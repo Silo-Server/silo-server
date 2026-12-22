@@ -27,6 +27,10 @@ type scheduledRefreshBatchKey struct{}
 // recorded during the batch into the flush's series debt sweep.
 type failedEpisodeDebtKey struct{}
 
+// sweepLeftToRetryKey marks a batch flush's link pass, which must not sweep the
+// series' episode debt when it fails.
+type sweepLeftToRetryKey struct{}
+
 // scheduledRefreshBatch collects the series whose seasons or episodes were
 // refreshed during one scheduled refresh batch. The series-wide link and debt
 // passes run once per collected series when the batch is flushed, instead of
@@ -142,13 +146,21 @@ func (s *MetadataService) syncSeriesEpisodeStateOrDefer(ctx context.Context, ser
 // batch's targets in the series, and the retry those claims bring runs both
 // passes again.
 func (s *MetadataService) syncDeferredSeriesEpisodeState(ctx context.Context, seriesID string) bool {
-	if err := s.ensureSeriesEpisodeLinks(ctx, seriesID); err != nil {
+	linkCtx := context.WithValue(ctx, sweepLeftToRetryKey{}, true)
+	if err := s.ensureSeriesEpisodeLinks(linkCtx, seriesID); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to ensure series episode links for a scheduled refresh batch", "component", "metadata",
 			"series_id", seriesID, "error", err)
 		return false
 	}
 	swept := s.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now())
 	return swept && ctx.Err() == nil
+}
+
+// sweepLeftToRetry reports whether a failed link pass must leave the series'
+// episode debt, and the claims on it, to the retry.
+func sweepLeftToRetry(ctx context.Context) bool {
+	left, _ := ctx.Value(sweepLeftToRetryKey{}).(bool)
+	return left
 }
 
 // syncRefreshDebtForTargetOrDefer syncs a successful season or episode

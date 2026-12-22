@@ -336,3 +336,51 @@ func TestScheduledRefreshBatchLeavesTargetDebtClaimedWhenItsSeriesSyncFails(t *t
 		t.Fatalf("target debt writes after a failed series sync = %d, want 0", got)
 	}
 }
+
+// The linker sweeps the series' episode debt itself when a link write fails,
+// which must not release the claims a flush keeps for the retry.
+func TestScheduledRefreshBatchKeepsClaimWhenALinkWriteFails(t *testing.T) {
+	h, seriesID, _, _, debts := seedSeriesSyncCounters(t)
+	h.service.hooks.ensureSeriesEpisodeLinks = nil
+	files := newFakeEpisodeLinkerFileRepo()
+	files.addFile(&models.MediaFile{ID: 1, FilePath: "/media/Show/Show S05E03.mkv"})
+	files.contentIDs[1] = seriesID
+	files.linkErrors = map[int]error{1: errors.New("link write failed")}
+	h.service.fileRepo = files
+
+	const target = "episode-s05e03"
+	lease := time.Now().Add(time.Hour)
+	debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, target)] = &models.MetadataRefreshDebt{
+		TargetType: RefreshTargetEpisode, ContentID: target,
+		ReasonMask: RefreshDebtReasonEpisodeIncomplete, LeaseExpiresAt: &lease,
+	}
+	ctx := t.Context()
+
+	batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
+	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, target); err != nil {
+		t.Fatalf("RefreshScheduledTarget: %v", err)
+	}
+	flush(ctx)
+
+	debt, err := debts.GetTarget(ctx, RefreshTargetEpisode, target)
+	if err != nil {
+		t.Fatalf("target debt after a failed link write: %v", err)
+	}
+	if debt.LeaseExpiresAt == nil || !debt.LeaseExpiresAt.Equal(lease) {
+		t.Fatalf("target lease = %v, want the claim kept until %v", debt.LeaseExpiresAt, lease)
+	}
+
+	// Once the write works, the retry links the file and settles the debt.
+	files.linkErrors = nil
+	batchCtx, flush = h.service.BeginScheduledRefreshBatch(ctx)
+	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, target); err != nil {
+		t.Fatalf("retrying RefreshScheduledTarget: %v", err)
+	}
+	flush(ctx)
+	if files.episodeLinks[1] != target {
+		t.Fatalf("file linked to %q after the retry, want %q", files.episodeLinks[1], target)
+	}
+	if debt, err := debts.GetTarget(ctx, RefreshTargetEpisode, target); err == nil && debt.LeaseExpiresAt != nil {
+		t.Fatal("the retry left the target claimed")
+	}
+}
