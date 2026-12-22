@@ -3,6 +3,7 @@ package taskmanager
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,10 @@ type ExecutionRepository interface {
 // ExecutionStatusFailed is the status of a run that failed.
 const ExecutionStatusFailed = "failed"
 
+// ExecutionStatusCancelled is the status of a run stopped before it finished,
+// by an administrator or at its max runtime.
+const ExecutionStatusCancelled = "cancelled" //nolint:misspell // Existing task state vocabulary.
+
 // InterruptedExecutionMessage is the error message of a run the server
 // stopped or lost before the task finished: a crash, a kill, or a shutdown
 // that canceled it.
@@ -45,6 +50,25 @@ const InterruptedExecutionMessage = "Interrupted: the server stopped before the 
 // stopping rather than by the task.
 func (r *ExecutionResult) IsInterrupted() bool {
 	return r != nil && r.Status == ExecutionStatusFailed && r.ErrorMessage == InterruptedExecutionMessage
+}
+
+// maxRuntimeMessagePrefix starts the error message of a run stopped at its
+// trigger's max runtime; the limit follows. History rows keep the message, so
+// changing it would leave MaxRuntimeReached blind to the ones already saved.
+const maxRuntimeMessagePrefix = "Stopped after reaching the max runtime of "
+
+// MaxRuntimeReached returns the limit of a run the task runner stopped at its
+// trigger's max runtime, and false for any other run.
+func (r *ExecutionResult) MaxRuntimeReached() (time.Duration, bool) {
+	if r == nil || r.Status != ExecutionStatusCancelled {
+		return 0, false
+	}
+	text, found := strings.CutPrefix(r.ErrorMessage, maxRuntimeMessagePrefix)
+	if !found {
+		return 0, false
+	}
+	limit, err := time.ParseDuration(text)
+	return limit, err == nil && limit > 0
 }
 
 // ExecutionTracker is an optional extension of ExecutionRepository that

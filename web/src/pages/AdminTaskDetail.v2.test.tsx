@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken } from "@/api/client";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import { adminKeys } from "@/hooks/queries/keys";
+import { AppIntlProvider, createAppIntl } from "@/i18n";
+import { ENGLISH_APP_LOCALE, setAppLocale } from "@/lib/appLocale";
 import AdminTaskDetail from "./AdminTaskDetail";
 
 beforeEach(() => {
@@ -14,6 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setAppLocale(ENGLISH_APP_LOCALE);
   vi.unstubAllGlobals();
 });
 it("keeps the original schedule guard and draft after412 until explicit revision adoption", async () => {
@@ -256,4 +259,74 @@ it("keeps a typed Max runtime as typed, and shows a stored one rounded", async (
   expect(writes[0]).toEqual({
     triggers: [{ type: "interval", interval_ms: 120_000, max_runtime_ms: 74_074 }],
   });
+});
+
+it("says in the interface language that a run reached its max runtime", async () => {
+  setAppLocale({ ...ENGLISH_APP_LOCALE, language: "de", catalog: "de", formatLocale: "de" });
+  const run = {
+    task_key: "fixture",
+    started_at: "2026-12-01T10:00:00Z",
+    completed_at: "2026-12-01T10:01:30Z",
+    status: "cancelled",
+    duration_ms: 90_000,
+  };
+  const stopped = {
+    ...run,
+    error_message: "Stopped after reaching the max runtime of 1m30s",
+    stop_reason: "max_runtime",
+    max_runtime_ms: 90_000,
+  };
+  const otherReason = { ...run, error_message: "Some other reason", stop_reason: "added_later" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url) =>
+      String(url).includes("/history")
+        ? jsonResponse({
+            items: [
+              { ...stopped, id: "2" },
+              { ...otherReason, id: "1" },
+            ],
+            page: { has_more: false },
+          })
+        : jsonResponse({
+            key: "fixture",
+            name: "Fixture task",
+            description: "Task description",
+            category: "system",
+            state: "idle",
+            progress: 0,
+            manual_only: false,
+            triggers: [],
+            execution_scope: "process",
+          }),
+    ),
+  );
+  render(
+    <AppIntlProvider
+      intl={createAppIntl("de", {
+        "web.admin.common.taskStatus.cancelled": [{ type: 0, value: "abgebrochen" }],
+        "web.admin.common.taskStatus.maxRuntimeReached": [
+          { type: 0, value: "Gestoppt nach " },
+          { type: 1, value: "limit" },
+        ],
+      })}
+    >
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={["/admin/tasks/fixture"]}>
+          <Routes>
+            <Route path="/admin/tasks/:key" element={<AdminTaskDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </AppIntlProvider>,
+  );
+
+  const reason = "Gestoppt nach 1 Min., 30 Sek.";
+  const badge = (await screen.findAllByText("abgebrochen"))[0]!;
+  expect(badge.closest("tr")).toHaveTextContent(reason);
+  expect(screen.getByRole("cell", { name: "Some other reason" })).toBeInTheDocument();
+  fireEvent.focus(badge.parentElement!);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
 });

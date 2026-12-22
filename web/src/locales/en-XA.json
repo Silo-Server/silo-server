@@ -33314,6 +33314,20 @@
       "value": "⟦Ţåšķ ƒåîļéđ. Îñšþéçţ åđɱîñîšţŕåţöŕ đîåĝñöšţîçš ƒöŕ đéţåîļš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "⟦Šţöþþéđ åƒţéŕ ŕéåçĥîñĝ ţĥé ɱåẋ ŕûñţîɱé öƒ "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

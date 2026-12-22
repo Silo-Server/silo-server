@@ -549,20 +549,36 @@ func TestTaskExecutionExposesMaintenanceStepsWithoutErrors(t *testing.T) {
 }
 
 func TestTaskExecutionErrorMessage(t *testing.T) {
+	const limitMessage = "Stopped after reaching the max runtime of 1h30m0.5s"
 	for _, tc := range []struct {
 		name    string
 		status  string
 		message string
-		want    string
+		want    map[string]any
 	}{
-		{name: "failure text stays private", status: "failed", message: "dial tcp 10.0.0.5:5432: refused", want: "Task failed. Inspect administrator diagnostics for details."},
-		{name: "max runtime stop explains itself", status: "cancelled", message: "Stopped after reaching the max runtime of 4h0m0s", want: "Stopped after reaching the max runtime of 4h0m0s"}, //nolint:misspell // Existing task state vocabulary.
-		{name: "admin cancel has none", status: "cancelled", want: ""}, //nolint:misspell // Existing task state vocabulary.
+		{name: "failure text stays private", status: "failed", message: "dial tcp 10.0.0.5:5432: refused", want: map[string]any{"error_message": "Task failed. Inspect administrator diagnostics for details."}},
+		// The message as saved history rows hold it.
+		{name: "max runtime stop explains itself", status: taskmanager.ExecutionStatusCancelled, message: limitMessage, want: map[string]any{"error_message": limitMessage, "stop_reason": "max_runtime", "max_runtime_ms": 5400500.0}},
+		{name: "a limit that can't be read keeps its text", status: taskmanager.ExecutionStatusCancelled, message: "Stopped after reaching the max runtime of a while", want: map[string]any{"error_message": "Stopped after reaching the max runtime of a while"}},
+		{name: "admin cancel has none", status: taskmanager.ExecutionStatusCancelled, want: map[string]any{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "detect_intro_markers", Status: tc.status, ErrorMessage: tc.message})
-			if got.ErrorMessage != tc.want {
-				t.Fatalf("ErrorMessage = %q, want %q", got.ErrorMessage, tc.want)
+			body, err := json.Marshal(taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "detect_intro_markers", StartedAt: fixedTime(), CompletedAt: fixedTime(), Status: tc.status, ErrorMessage: tc.message}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]any
+			if err := json.Unmarshal(body, &fields); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{}
+			for _, field := range []string{"error_message", "stop_reason", "max_runtime_ms"} {
+				if value, ok := fields[field]; ok {
+					got[field] = value
+				}
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("reason fields = %v, want %v", got, tc.want)
 			}
 		})
 	}
