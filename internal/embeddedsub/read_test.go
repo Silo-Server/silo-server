@@ -797,6 +797,34 @@ func TestReadBudgetIncludesMetadata(t *testing.T) {
 			t.Fatalf("oversized cue metadata: %v, want ErrTooLarge", err)
 		}
 	})
+	// A short window of a dense track needs little of its own budget. The
+	// unpacked cues come out of what index loads share, and go back to it.
+	t.Run("unpacked cues", func(t *testing.T) {
+		cues := make([]Cue, 1024)
+		for i := range cues {
+			cues[i] = Cue{Time: time.Duration(i) * time.Second, Duration: time.Second, ClusterPosition: int64(i + 1)}
+		}
+		track := &Track{Number: 1, Cues: packCues(cues)}
+		read := func() error {
+			_, err := readMatroskaPackets(t.Context(), nil, newBudget(16*1024), &Index{TimestampScale: 1_000_000}, track, time.Hour, time.Hour+time.Second, ReadOptions{}, 16)
+			return err
+		}
+		previous := indexConstructionBytes
+		defer func() { indexConstructionBytes = previous }()
+		indexConstructionBytes = newConstructionBudget(40 << 10)
+		for range 2 {
+			if err := read(); err != nil {
+				t.Fatalf("short window of a dense track: %v", err)
+			}
+		}
+		if got := indexConstructionBytes.left.Load(); got != 40<<10 {
+			t.Fatalf("shared budget after the reads = %d, want %d", got, 40<<10)
+		}
+		indexConstructionBytes = newConstructionBudget(16 << 10)
+		if err := read(); !errors.Is(err, ErrReadBusy) {
+			t.Fatalf("read past the shared budget: %v, want ErrReadBusy", err)
+		}
+	})
 	t.Run("laced packet structs", func(t *testing.T) {
 		m := matroskaRead{budget: newBudget(16 << 10), idx: &Index{TimestampScale: 1_000_000}, t: &Track{Number: 1}}
 		_, err := m.blockPackets(blockElement{id: matroska.IDSimpleBlock, data: []byte{0x81, 0, 0, 0x84, 255}}, 0, &clusterHead{}, nil)

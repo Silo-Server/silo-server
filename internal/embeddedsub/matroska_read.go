@@ -96,9 +96,15 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 	if t.allCueDurations {
 		lookback = t.maxCueDuration
 	}
-	// Each cue unpacked and one visited byte for it, plus int64 cue times
-	// for window filtering.
-	metadata := (int(unsafe.Sizeof(Cue{})) + 1) * t.Cues.Len()
+	// The unpacked cues are the track's index, not packets, so they draw on
+	// what index loads share. b would refuse a short window of a dense track.
+	unpacked := newBudgetWithin(maxIndexCues*int64(unsafe.Sizeof(Cue{})), indexConstructionBytes)
+	defer unpacked.release()
+	if err := unpacked.take(t.Cues.Len() * int(unsafe.Sizeof(Cue{}))); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReadBusy, err)
+	}
+	// One visited byte per cue, plus int64 cue times for window filtering.
+	metadata := t.Cues.Len()
 	if !whole {
 		metadata += 8 * t.Cues.Len()
 	}
