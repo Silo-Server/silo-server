@@ -20,7 +20,7 @@ type matchAttempt struct {
 }
 
 // needsEnglishTitles reports whether a library in language can miss a folder's
-// English title: search results carry titles only in the language asked for and
+// English title: some providers return titles only in the language asked for and
 // the original one.
 func needsEnglishTitles(language string) bool {
 	base := baseMetadataLanguage(language)

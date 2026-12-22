@@ -12,6 +12,8 @@ import (
 // library-language and original titles, so the folder's title is missing from
 // them. Searches are recorded as "language:title" because each one costs a
 // provider request.
+//
+//nolint:funlen // One table of the fallback's rules over the same few works.
 func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 	t.Parallel()
 	row := func(id, language, title string) SearchResult {
@@ -41,6 +43,7 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 		language     string
 		hints        *MatchHints
 		search       func(language, title string) ([]SearchResult, error)
+		rival        func(SearchQuery) ([]SearchResult, error) // a second provider
 		wantOutcome  MatchOutcome
 		wantTitle    string // the matched candidate's title
 		wantSearches []string
@@ -100,9 +103,24 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 			name: "failed English search is retried later", language: "ru", hints: hints("movie"),
 			search: func(language, title string) ([]SearchResult, error) {
 				if language == "en" {
-					return nil, errors.New("provider returned HTTP 503")
+					return nil, errors.New("tmdb: server error 503 after 3 retries")
 				}
 				return works("1")(language, title)
+			},
+			wantOutcome:  MatchOutcomeProviderTransient,
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			// The second provider's work may carry the same English title.
+			name: "English match waits while a rival's titles are missing", language: "ru", hints: hints("movie"),
+			search: works("1"),
+			rival: func(q SearchQuery) ([]SearchResult, error) {
+				if q.Language == "en" {
+					return nil, errors.New("tvdb: server error 503 after 3 retries")
+				}
+				return []SearchResult{{
+					Name: "Фонарщик", Year: 2022, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "9"},
+				}}, nil
 			},
 			wantOutcome:  MatchOutcomeProviderTransient,
 			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
@@ -149,9 +167,13 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 					TitleAliases: []TitleAlias{{Title: "Laternenmann"}}, TitleAliasesComplete: true,
 				},
 			}
+			providers := []Provider{provider}
+			if tc.rival != nil {
+				providers = append(providers, &loneNoYearTestProvider{slug: testTVDBProvider, search: tc.rival})
+			}
 			result, err := newTestHarness().service.ProcessWithProviders(context.Background(), ProcessRequest{
 				Mode: ModeInitialMatch, Hints: tc.hints, Language: tc.language,
-			}, []Provider{provider})
+			}, providers)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,5 +187,58 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 				t.Fatalf("searches = %q, want %q", searches, tc.wantSearches)
 			}
 		})
+	}
+}
+
+// languageEpisodeProvider names its one series and the episodes of its one
+// season in the language asked for.
+type languageEpisodeProvider struct{ loneNoYearTestProvider }
+
+func (p *languageEpisodeProvider) GetSeasons(context.Context, SeasonsRequest) ([]SeasonResult, error) {
+	return []SeasonResult{{SeasonNumber: 1}}, nil
+}
+
+func (p *languageEpisodeProvider) GetEpisodes(_ context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	titles := []string{"Первый огонь", "Долгая ночь", "Последняя искра"}
+	if req.Language == "en" {
+		titles = []string{"First Flame", "The Long Night", "Last Spark"}
+	}
+	episodes := make([]EpisodeResult, len(titles))
+	for i, title := range titles {
+		episodes[i] = EpisodeResult{SeasonNumber: 1, EpisodeNumber: i + 1, Title: title}
+	}
+	return episodes, nil
+}
+
+// A series folder without a year needs its episode titles to confirm the
+// match, and files named in English only agree with English episode titles,
+// even when the library-language search already returned the English name.
+func TestInitialMatchConfirmsUndatedSeriesByEnglishEpisodeTitles(t *testing.T) {
+	t.Parallel()
+	provider := &languageEpisodeProvider{loneNoYearTestProvider{
+		slug: testTMDBProvider,
+		search: func(SearchQuery) ([]SearchResult, error) {
+			return []SearchResult{{
+				Name: "Lantern Man", TitleLanguage: "en", Year: 2022, Provider: testTMDBProvider,
+				ProviderIDs: map[string]string{testTMDBProvider: "1"},
+			}}, nil
+		},
+		details: &MetadataResult{HasMetadata: true, Title: "Человек-фонарь", Year: 2022},
+	}}
+	service := newTestHarness().service
+	service.seasonRepo, service.episodeRepo = newFakeSeasonRepo(), newFakeEpisodeRepo()
+	result, err := service.ProcessWithProviders(context.Background(), ProcessRequest{
+		Mode: ModeInitialMatch, Language: "ru",
+		Hints: &MatchHints{Title: "Lantern Man", Type: "series", AllGroupFilePaths: []string{
+			"/tv/Lantern Man/Season 01/Lantern Man - S01E01 - First Flame.mkv",
+			"/tv/Lantern Man/Season 01/Lantern Man - S01E02 - The Long Night.mkv",
+			"/tv/Lantern Man/Season 01/Lantern Man - S01E03 - Last Spark.mkv",
+		}},
+	}, []Provider{provider})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result == nil || result.Decision == nil || result.Decision.Outcome != MatchOutcomeMatched {
+		t.Fatalf("result = %+v, want a match", result)
 	}
 }

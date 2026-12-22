@@ -1998,7 +1998,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
-		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
+		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool, language string) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
 			// retry instead of persisting when a remote provider failed transiently.
@@ -2009,7 +2009,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return selected, true
 			}
 			episodeWinner, validationErrors := validateSeriesMatchByEpisodes(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
 			if episodeWinner != nil {
@@ -2019,7 +2019,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return nil, false
 			}
 			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
 			return runtimeWinner, runtimeWinner != nil
@@ -2028,11 +2028,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		effectiveHints := selectionHints
 		// Every identity searched, primary first, for the checks below.
 		attempts := []*matchAttempt{{hints: selectionHints, results: allResults, candidates: candidates}}
-		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr)
+		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr, searchQuery.Language)
 		// tryAttempt selects from an attempt's candidates and keeps the
 		// strongest attempt for the decision record.
-		tryAttempt := func(attempt *matchAttempt) {
-			winner, matched = trySelection(attempt.hints, attempt.candidates, remoteTransientErr)
+		tryAttempt := func(attempt *matchAttempt, language string) {
+			winner, matched = trySelection(attempt.hints, attempt.candidates, remoteTransientErr, language)
 			if matched || attempt.hints == effectiveHints || len(candidates) == 0 ||
 				bestCandidateScore(attempt.hints, attempt.candidates) > bestCandidateScore(effectiveHints, candidates) {
 				candidates, effectiveHints = attempt.candidates, attempt.hints
@@ -2069,7 +2069,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				if len(attempt.candidates) == 0 {
 					continue
 				}
-				tryAttempt(attempt)
+				tryAttempt(attempt, searchQuery.Language)
 				if matched {
 					break
 				}
@@ -2080,17 +2080,24 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// titles. They only decide the match; metadata is still fetched in the
 		// library's language. Local sidecars hold the same titles in any
 		// language, so only remote providers are asked.
+		//
+		// While a provider is failing this waits for the item's retry: a rival
+		// known only by its English title could be missing from the results.
 		tryEnglishTitles := func(attempt *matchAttempt) {
 			query := searchQuery
 			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage
 			englishResults, englishTransientErr := searchProviders(query, true)
-			remoteTransientErr = remoteTransientErr || englishTransientErr
-			if attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language) {
-				tryAttempt(attempt)
+			if englishTransientErr {
+				return
+			}
+			// Episode files named in English are compared with English episode
+			// titles, so a series is worth another try with the same candidates.
+			if attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language) || contentType == matchContentTypeSeries {
+				tryAttempt(attempt, matchFallbackLanguage)
 			}
 		}
 		englishTitles := titleSearchFallback && needsEnglishTitles(searchQuery.Language)
-		if !matched && englishTitles {
+		if !matched && englishTitles && !hasTransientMatchError(providerMatchErrors) {
 			tryEnglishTitles(attempts[0])
 		}
 		// A search may still hold the right result under a title it didn't
@@ -2115,8 +2122,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
-		// Last, the English titles of the alternate identities. These are weaker
-		// guesses, so they wait while a failed lookup leaves the primary open.
+		// Last, the English titles of the alternate identities, which are weaker
+		// guesses than anything above.
 		if englishTitles {
 			for _, attempt := range attempts[1:] {
 				if matched || hasTransientMatchError(providerMatchErrors) {
@@ -3063,7 +3070,7 @@ func hasTransientMatchError(errs []error) bool {
 			return true
 		}
 		message := strings.ToLower(err.Error())
-		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504"} {
+		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504", "server error 5"} {
 			if strings.Contains(message, marker) {
 				return true
 			}

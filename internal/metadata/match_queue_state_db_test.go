@@ -72,6 +72,49 @@ func TestNormalizeMatchFailureKindTreatsUnknownAsTransient(t *testing.T) {
 	}
 }
 
+// A movie rejected before matching fell back to English titles is tried again
+// after the upgrade, but only in a library that fallback applies to.
+func TestEnglishTitleFallbackWakesOtherLanguageLibrariesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := context.Background()
+	movies := NewMovieMatchQueueRepository(pool, scannerrepo.NewFileRepository(pool))
+	fingerprint := matchQueueInputFingerprintSQL(movieMatchQueueFileIdentitySQL, "'movie'", "mf.media_folder_id", "folders.metadata_language", movieMatcherRevision)
+	previousRelease := strings.Replace(fingerprint, "'|english-titles'", "''", 1)
+
+	for language, wantAwake := range map[string]bool{"ru": true, "en": false} {
+		folderID := insertTestFolder(t, pool, "movie")
+		if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = $2 WHERE id = $1`, folderID, language); err != nil {
+			t.Fatal(err)
+		}
+		var fileID int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, base_type, content_group_key, file_size)
+			VALUES ($1, $2, 'movie', 'movie-group', 0) RETURNING id
+		`, folderID, fmt.Sprintf("/test/english-titles-%d/Example Movie.mkv", folderID)).Scan(&fileID); err != nil {
+			t.Fatal(err)
+		}
+		if err := movies.EnqueueMovieFile(ctx, fileID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE movie_match_queue queue
+			SET state = 'parked', parked_at = NOW(), failure_kind = 'candidate_rejected', input_fingerprint = `+previousRelease+`
+			FROM media_files mf JOIN media_folders folders ON folders.id = mf.media_folder_id
+			WHERE queue.media_file_id = $1 AND mf.id = $1`, fileID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := movies.WakeForChangedInputs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, `SELECT state FROM movie_match_queue WHERE media_file_id = $1`, fileID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if awake := state == "pending"; awake != wantAwake {
+			t.Errorf("%s library: rejected movie is %s after the upgrade, want awake = %t", language, state, wantAwake)
+		}
+	}
+}
+
 // The matcher reads a group's operator override, so a row parked or backed off
 // without it must wake when the override is saved, changed, or removed.
 func TestMatchQueueGroupOverrideWakesBackedOffRows(t *testing.T) {
