@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -287,6 +288,20 @@ func TestJellyfinDownloadIgnoresTheResumedPart(t *testing.T) {
 func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 	ticks := func(seconds int64) *int64 { return new(seconds * 10_000_000) }
 	played := clientDate(time.Now().Add(-time.Hour))
+	endOfFirstPart := func(ctx context.Context, store userstore.UserStore) error {
+		_, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "profile-1", MediaItemID: "movie-1", Position: 120, Duration: 240,
+			Hints: &userstore.VersionHints{FileID: 42, FilePositionSeconds: new(120.0)}, Session: userstore.PlaybackSample{SessionID: "app"}})
+		return err
+	}
+	// An import names no file and counts on the whole item.
+	importedPosition := func(ctx context.Context, store userstore.UserStore) error {
+		return errors.Join(store.ClearProgress(ctx, "profile-1", "movie-1"), store.SetProgressAt(ctx, "profile-1", "movie-1", 155, 240, false, time.Now()))
+	}
+	// An older server saved a finished last part with that part's length.
+	finishedLastPart := func(ctx context.Context, store userstore.UserStore) error {
+		return errors.Join(store.ClearProgress(ctx, "profile-1", "movie-1"), store.SetProgressAt(ctx, "profile-1", "movie-1", 0, 120, true, time.Now()),
+			store.UpdateProgressHints(ctx, "profile-1", "movie-1", userstore.VersionHints{FileID: 43}))
+	}
 	for _, tc := range []struct {
 		name   string
 		req    updateUserDataRequest
@@ -295,16 +310,12 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		file   int
 		// missing takes the first part out of the catalog.
 		missing bool
-		// saved replaces the bookmark 35 seconds into the second part.
-		saved *userstore.VersionHints
-		// imported replaces it with a whole-item position that names no file.
-		imported bool
-		// finished makes that a watched row whose length is the last part's.
-		finished bool
+		// save leaves another bookmark than 35 seconds into the second part.
+		save func(ctx context.Context, store userstore.UserStore) error
 	}{
-		{name: "position after the first part ended", saved: &userstore.VersionHints{FileID: 42, FilePositionSeconds: new(120.0)}, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 150, inFile: 30, file: 43},
-		{name: "position after finishing on an older server", imported: true, finished: true, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 30, inFile: 30, file: 42},
-		{name: "position over an import", imported: true, req: updateUserDataRequest{PlaybackPositionTicks: ticks(35)}, want: 155, inFile: 35, file: 43},
+		{name: "position after the first part ended", save: endOfFirstPart, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 150, inFile: 30, file: 43},
+		{name: "position after finishing on an older server", save: finishedLastPart, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 30, inFile: 30, file: 42},
+		{name: "position over an import", save: importedPosition, req: updateUserDataRequest{PlaybackPositionTicks: ticks(35)}, want: 155, inFile: 35, file: 43},
 		{name: "position while a part is missing", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "percentage while a part is missing", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "position", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 170, inFile: 50, file: 43},
@@ -320,26 +331,8 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 			}
 			service := &directUserDataService{storeProvider: provider, watchState: watchstate.NewService(provider), files: files}
 			bookmarkPartTwo(t, store)
-			if tc.imported {
-				if err := store.ClearProgress(t.Context(), "profile-1", "movie-1"); err != nil {
-					t.Fatal(err)
-				}
-				position, duration := 155.0, 240.0
-				if tc.finished {
-					position, duration = 0, 120
-				}
-				if err := store.SetProgressAt(t.Context(), "profile-1", "movie-1", position, duration, tc.finished, time.Now()); err != nil {
-					t.Fatal(err)
-				}
-				if tc.finished {
-					if err := store.UpdateProgressHints(t.Context(), "profile-1", "movie-1", userstore.VersionHints{FileID: 43}); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			if tc.saved != nil {
-				if _, err := userstore.SavePlaybackReport(t.Context(), store, userstore.PlaybackReport{ProfileID: "profile-1", MediaItemID: "movie-1",
-					Position: *tc.saved.FilePositionSeconds, Duration: 240, Hints: tc.saved, Session: userstore.PlaybackSample{SessionID: "app"}}); err != nil {
+			if tc.save != nil {
+				if err := tc.save(t.Context(), store); err != nil {
 					t.Fatal(err)
 				}
 			}
