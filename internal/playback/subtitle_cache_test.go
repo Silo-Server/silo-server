@@ -758,6 +758,48 @@ func TestWindowFromDecoderResetGivesUpOnStalledStorage(t *testing.T) {
 	}
 }
 
+// Searches stuck on stalled storage outlive their windows. They must not pile
+// up with every seek, and once the storage answers windows get their lead-in
+// again.
+func TestWindowFromDecoderResetBoundsStuckSearches(t *testing.T) {
+	dir := t.TempDir()
+	stalled, healthy := filepath.Join(dir, "stalled.sup"), filepath.Join(dir, "healthy.sup")
+	if err := syscall.Mkfifo(stalled, 0o600); err != nil {
+		t.Skip("cannot create a named pipe:", err)
+	}
+	release := sync.OnceFunc(func() {
+		if f, err := os.OpenFile(stalled, os.O_RDWR, 0); err == nil {
+			_ = f.Close()
+		}
+	})
+	t.Cleanup(release)
+	if err := os.WriteFile(healthy, testSupStream([]float64{1, 1000}, 0), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	from := func(path string, wait time.Duration) float64 {
+		return windowFromDecoderReset(context.Background(), StreamExtractOpts{InputPath: path, SeekSeconds: 1090}, wait).SeekSeconds
+	}
+	var seeks sync.WaitGroup
+	for range 3 * cap(supDecoderResetScans) {
+		seeks.Go(func() { from(stalled, 10*time.Millisecond) })
+	}
+	seeks.Wait()
+	if at := from(healthy, 10*time.Second); at != 1090 {
+		t.Fatalf("with every search stuck, the window starts at %g, want 1090: searches are not bounded", at)
+	}
+	release()
+	// Every place is free again only once every stuck search has ended.
+	for range cap(supDecoderResetScans) {
+		supDecoderResetScans <- struct{}{}
+	}
+	for range cap(supDecoderResetScans) {
+		<-supDecoderResetScans
+	}
+	if at := from(healthy, 10*time.Second); at != 1000 {
+		t.Fatalf("after the storage answered, the window starts at %g, want 1000", at)
+	}
+}
+
 // A windowed miss must trigger exactly one detached background warm no
 // matter how many windowed requests arrive while it runs, and once the warm
 // commits, the next windowed request extracts from the cached track.

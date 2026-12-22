@@ -99,9 +99,10 @@ or when a cluster without block positions in its cues holds both that set and a
 damaged block. A stalled read finishes in the background and keeps its
 packet-read slot. A window cut from the cached `.sup` starts at the same
 kind of set, within 10 minutes and 16 MiB. Finding it reads the file once up
-to the window, as FFmpeg's seek does, and is given up after 3 seconds or when
-the request ends. A window FFmpeg demuxes from the source starts where it was
-asked to, with no lead-in.
+to the window, as FFmpeg's seek does, and is given up after 3 seconds, when
+the request ends, or at once when 16 such searches are already running. One
+stuck on stalled storage counts until its read returns. A window FFmpeg
+demuxes from the source starts where it was asked to, with no lead-in.
 
 ## Use
 

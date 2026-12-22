@@ -244,10 +244,21 @@ func parseSupSegmentHeader(header []byte) (kind byte, at float64, size int64, er
 	return header[10], float64(binary.BigEndian.Uint32(header[2:6])) / 90000, int64(binary.BigEndian.Uint16(header[11:13])), nil
 }
 
+// supDecoderResetScans holds a place for each running findSupDecoderReset. A
+// scan takes milliseconds, so they only run out when storage stalls, and
+// repeated seeks then can't pile up blocked reads.
+var supDecoderResetScans = make(chan struct{}, 16)
+
 // findSupDecoderReset is readSupDecoderReset on the file at path, given up when
 // ctx ends or after wait. An open or read the storage holds up can't be
-// interrupted, so it is left to finish on its own.
+// interrupted, so it is left to finish on its own and keeps its place in
+// supDecoderResetScans until it does. With no place free, ok is false at once.
 func findSupDecoderReset(ctx context.Context, path string, position float64, wait time.Duration) (reset float64, ok bool) {
+	select {
+	case supDecoderResetScans <- struct{}{}:
+	default:
+		return 0, false
+	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	type result struct {
@@ -256,6 +267,7 @@ func findSupDecoderReset(ctx context.Context, path string, position float64, wai
 	}
 	found := make(chan result, 1)
 	go func() {
+		defer func() { <-supDecoderResetScans }()
 		f, err := fspath.Open(path)
 		if err != nil {
 			found <- result{}
