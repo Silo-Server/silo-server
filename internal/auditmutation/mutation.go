@@ -336,6 +336,7 @@ const (
 	ActionLoginSessionRevoked      = "user.login_session_revoked"
 	ActionLoginSessionsRevoked     = "user.login_sessions_revoked"
 	ActionDeviceKeyApproved        = "user.device_key_approved"
+	ActionApprovalBindingChanged   = "user.passkey_approval_changed"
 	ActionDeviceKeyDenied          = "user.device_key_denied"
 	ActionDeviceKeyRevoked         = "user.device_key_revoked"
 	ActionPersonKeyRevoked         = "user.person_key_revoked"
@@ -397,7 +398,7 @@ func Actions() []string {
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
 		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
 		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
-		ActionDeviceKeyRevoked, ActionPersonKeyRevoked,
+		ActionDeviceKeyRevoked, ActionPersonKeyRevoked, ActionApprovalBindingChanged,
 		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,
 		ActionDeviceKeyIntroduced, ActionAppCodeRedeemed, ActionAppGrantRedeemed,
 		ActionSignInLinkCreated, ActionSignInLinkRedeemed, ActionSignInLinkPasswordSet,

@@ -795,23 +795,23 @@ func (s *TranscodeSession) HasSubtitleRendition() bool {
 // buildSubtitleRenditionPlaylist answers master.m3u8 for a session with a
 // subtitle rendition: the multivariant playlist, or the variant or subtitle
 // media playlist it points at.
-func (s *TranscodeSession) buildSubtitleRenditionPlaylist(segPrefix, rawQuery string) ([]byte, error) {
+func (s *TranscodeSession) buildSubtitleRenditionPlaylist(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	rendition, query := splitSubtitleRenditionQuery(rawQuery)
 	track, query := splitQueryParam(query, SubtitleRenditionTrackQueryParam)
 	opts := s.Opts()
 	switch {
 	case rendition == subtitleRenditionVideo:
-		return s.buildVideoPlaylist(segPrefix, query)
+		return s.buildVideoPlaylist(ctx, segPrefix, query)
 	case rendition == "":
 		return subtitleRenditionMultivariantPlaylist(opts, query), nil
 	case rendition != subtitleRenditionSubtitles:
 		return nil, ErrSubtitleRenditionNotFound
 	case !subtitleRenditionsOnDemand(opts) && track == "":
-		return s.buildSubtitlePlaylist(segPrefix, query, subtitleSegmentPrefix)
+		return s.buildSubtitlePlaylist(ctx, segPrefix, query, subtitleSegmentPrefix)
 	}
 	if number, ok := parseSubtitleRenditionTrack(track); ok && subtitleRenditionsOnDemand(opts) {
 		if _, listed := renditionTrack(opts, number); listed {
-			return s.buildSubtitlePlaylist(segPrefix, query, subtitleTrackSegmentPrefix(number))
+			return s.buildSubtitlePlaylist(ctx, segPrefix, query, subtitleTrackSegmentPrefix(number))
 		}
 	}
 	return nil, ErrSubtitleRenditionNotFound
@@ -820,11 +820,11 @@ func (s *TranscodeSession) buildSubtitleRenditionPlaylist(segPrefix, rawQuery st
 // buildSubtitlePlaylist is a subtitle media playlist whose segments are named
 // namePrefix and their number: the synthetic grid for an encode, the video
 // playlist's segments for a copy remux.
-func (s *TranscodeSession) buildSubtitlePlaylist(segPrefix, query, namePrefix string) ([]byte, error) {
+func (s *TranscodeSession) buildSubtitlePlaylist(ctx context.Context, segPrefix, query, namePrefix string) ([]byte, error) {
 	if !strings.EqualFold(s.Opts().TargetCodecVideo, "copy") {
 		return s.generateSyntheticPlaylist(segPrefix, query, namePrefix, subtitleSegmentExt, false), nil
 	}
-	video, err := s.buildVideoPlaylist(segPrefix, query)
+	video, err := s.buildVideoPlaylist(ctx, segPrefix, query)
 	if err != nil {
 		return nil, err
 	}
