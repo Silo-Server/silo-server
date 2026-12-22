@@ -1320,6 +1320,9 @@
 # Servers creating the same partitions together all succeed, including when rows must leave the default partition.
 ./internal/partman TestEnsureFuturePartitionsOnTwoServersDB
 
+# A row written while the default partition is drained lands in the new partition instead of failing.
+./internal/partman TestHealDefaultConflictKeepsConcurrentWritesDB
+
 ./internal/downloads TestLocalDownloadCanceledWritePersistsFailureDB
 ./internal/downloads TestEphemeralDownloadCompletesOnlyOnWholeFileDB
 ./internal/downloads TestEphemeralDownloadRechecksProfileAccessDB

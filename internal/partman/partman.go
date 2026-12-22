@@ -126,9 +126,12 @@ func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 	return nil
 }
 
-// createPartition creates one partition unless it already exists, which needs no
-// lock on the parent or its partitions.
+// createPartition creates one partition unless it already exists, which it
+// checks without taking a lock.
 func (m *Manager) createPartition(ctx context.Context, name string, lower, upper time.Time) error {
+	if exists, err := partitionExists(ctx, m.pool, name); err != nil || exists {
+		return err
+	}
 	tx, err := m.beginWithLockTimeout(ctx)
 	if err != nil {
 		return err
@@ -171,21 +174,24 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 
 	// Another server may have created the partition between the failed create
 	// and this transaction.
-	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+quoteIdent(name)).Scan(&exists); err != nil {
-		return fmt.Errorf("check partition: %w", err)
-	}
-	if exists {
-		return nil
+	if exists, err := partitionExists(ctx, tx, name); err != nil || exists {
+		return err
 	}
 
-	// Block concurrent writes to the default partition for the duration of the
-	// heal. The missing partition is the current period, so live writers are
-	// actively routing rows into default; without this lock a row committed
-	// between the drain and the attach re-triggers the same check violation and
-	// rolls the whole heal back. Locking only the default leaf (not the parent)
-	// keeps the rest of the table readable and writable; tuple routing must
-	// lock the leaf to insert, so this is sufficient.
+	// Block concurrent writes for the duration of the heal. The missing
+	// partition is the current period, so live writers are actively routing rows
+	// into default; a row committed between the drain and the attach would
+	// re-trigger the same check violation and roll the whole heal back. Writers
+	// have to wait on the parent, before they pick a partition: one that picked
+	// default and waited there would fail its partition check after the attach,
+	// and the log writers drop a batch that fails that way. Reads of the other
+	// partitions continue.
+	if _, err := tx.Exec(ctx, fmt.Sprintf(
+		`LOCK TABLE ONLY public.%s IN SHARE ROW EXCLUSIVE MODE`,
+		quoteIdent(m.table),
+	)); err != nil {
+		return fmt.Errorf("lock parent: %w", markBusy(err))
+	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
 		`LOCK TABLE public.%s IN ACCESS EXCLUSIVE MODE`,
 		quoteIdent(defaultTable),
@@ -318,12 +324,24 @@ func (m *Manager) dropPartition(ctx context.Context, name string) error {
 	return tx.Commit(ctx)
 }
 
+// partitionExists reports whether a table with the partition's name exists. It
+// reads pg_class because to_regclass can miss a table that another session
+// committed since this transaction began.
+func partitionExists(ctx context.Context, db interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, name string) (bool, error) {
+	var exists bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = $1 AND relnamespace = 'public'::regnamespace)`, name).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check partition: %w", err)
+	}
+	return exists, nil
+}
+
 // beginWithLockTimeout starts a transaction that waits at most m.lockWait for
 // each lock. The timeout is transaction-local, so it never leaks into the
 // pooled session. The transaction holds the table's partition lock, so servers
-// that start or retry together take turns. Without it the loser of a create
-// fails because the partition already exists, and a create and a heal deadlock
-// because they lock the parent and the default partition in opposite orders.
+// that start or retry together take turns; otherwise the loser of a create
+// fails because the partition already exists.
 func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
@@ -333,11 +351,35 @@ func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 		_ = tx.Rollback(ctx)
 		return nil, fmt.Errorf("set lock timeout: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "silo:partitions:public:"+m.table); err != nil {
+	if err := m.lockPartitions(ctx, tx); err != nil {
 		_ = tx.Rollback(ctx)
-		return nil, fmt.Errorf("lock partitions: %w", markBusy(err))
+		return nil, fmt.Errorf("lock partitions: %w", err)
 	}
 	return tx, nil
+}
+
+// lockPartitions takes the table's partition lock for the transaction. It polls
+// because a blocked query holds a snapshot, which can deadlock a concurrent
+// index build; see ensureIndex.
+func (m *Manager) lockPartitions(ctx context.Context, tx pgx.Tx) error {
+	deadline := time.Now().Add(m.lockWait)
+	for {
+		var acquired bool
+		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, "silo:partitions:public:"+m.table).Scan(&acquired); err != nil {
+			return err
+		}
+		if acquired {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return ErrPartitionBusy
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // markBusy adds ErrPartitionBusy to an error caused by lock_timeout.
