@@ -662,6 +662,7 @@ describe("ChatGPTConnection", () => {
     const onSettingsTransitionStarted = vi.fn();
     render(
       <PlanControls
+        inUse
         model="gpt-6.1-sol"
         onModelChange={onModelChange}
         onSettingsTransitionStarted={onSettingsTransitionStarted}
@@ -681,6 +682,22 @@ describe("ChatGPTConnection", () => {
     expect(screen.getByText("Account managed above, under Providers.")).toBeInTheDocument();
     expect(screen.getByText("Using ChatGPT plan · active@example.test")).toBeInTheDocument();
     expect(mocks.success).toHaveBeenCalledWith("ChatGPT disconnected.");
+  });
+
+  it("names the plan as used only while it serves the Text model", () => {
+    status = {
+      ...status,
+      active_client_id: "active-app",
+      accounts: [{ client_id: "active-app", email: "active@example.test", connected: true }],
+    };
+    const view = render(<ChatGPTConnection />);
+    expect(screen.getByRole("combobox", { name: "ChatGPT account" })).toHaveTextContent(
+      "active@example.test",
+    );
+    expect(screen.queryByText("Using ChatGPT plan · active@example.test")).not.toBeInTheDocument();
+
+    view.rerender(<ChatGPTConnection inUse />);
+    expect(screen.getByText("Using ChatGPT plan · active@example.test")).toBeInTheDocument();
   });
 
   it("selects an inactive paused account without restarting sign-in", async () => {

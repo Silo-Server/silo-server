@@ -83,7 +83,9 @@ vi.mock("./AIProviders", () => ({
   AIProvidersList: ({ leading }: { leading?: ReactNode }) => leading ?? null,
 }));
 vi.mock("./ChatGPTConnection", () => ({
-  ChatGPTConnection: () => <div data-testid="chatgpt-account" />,
+  ChatGPTConnection: ({ inUse }: { inUse?: boolean }) => (
+    <div data-testid="chatgpt-account" data-in-use={String(inUse)} />
+  ),
   ChatGPTModelField: () => <div data-testid="chatgpt-model-field" />,
 }));
 
@@ -246,12 +248,20 @@ describe("The ChatGPT plan in the provider list", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect(screen.getAllByTestId("chatgpt-account")).toHaveLength(1);
+    expect(screen.getByTestId("chatgpt-account")).toHaveAttribute("data-in-use", "true");
 
     // One panel is open at a time: opening the Text model tile closes the row,
     // and the tile itself holds no account controls.
     await userEvent.click(screen.getAllByRole("button", { name: "Set up" })[0]!);
     expect(screen.getByTestId("chatgpt-model-field")).toBeInTheDocument();
     expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
+  });
+
+  it("tells its account panel when another provider serves text", async () => {
+    chatGPTStatus.current = status([account()]);
+    render(page);
+    await userEvent.click(screen.getAllByRole("button", { name: "Manage" })[0]!);
+    expect(screen.getByTestId("chatgpt-account")).toHaveAttribute("data-in-use", "false");
   });
 });
 

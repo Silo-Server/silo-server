@@ -72,6 +72,8 @@ function accountState(account: {
  * keeps only the plan's model picker (ChatGPTModelField).
  */
 export function ChatGPTConnection(props: {
+  /** The plan serves the Text model; signing in alone doesn't make it. */
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -87,9 +89,11 @@ export function ChatGPTConnection(props: {
 }
 
 function ChatGPTConnectionPanel({
+  inUse = false,
   onConnectionConfirmed,
   onSettingsTransitionStarted,
 }: {
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -313,7 +317,7 @@ function ChatGPTConnectionPanel({
           onChange={(value) => void choose(value)}
         />
       ) : null}
-      {connected && isAuthenticated(active) ? (
+      {inUse && connected && isAuthenticated(active) ? (
         <SettingFieldStatus>
           {t("web.admin.settings.ai.chatgptConnection.usingPlan", { email: active.email })}
         </SettingFieldStatus>

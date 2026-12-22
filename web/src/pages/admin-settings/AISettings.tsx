@@ -641,6 +641,7 @@ function ChatGPTProviderRow({
       {expanded ? (
         <>
           <ChatGPTConnection
+            inUse={inUse}
             onConnectionConfirmed={onConnectionConfirmed}
             onSettingsTransitionStarted={onSettingsTransitionStarted}
           />
