@@ -135,8 +135,8 @@ its last renewal. A graceful shutdown cancels runs in progress, records them
 the same way, and waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
-Plugin tasks and `sync_watch_providers` run each firing on one server, so
-theirs can wait a full interval after the restart instead (see
+Plugin tasks and `sync_watch_providers` run each firing on at most one server,
+so an overdue rerun of theirs can wait a full interval after the restart (see
 [one run per firing](architecture/plugin-scheduled-tasks.md#one-run-per-firing)).
 At startup, a task that has never run counts its first interval from when
 its schedule was saved. For an unsaved plugin interval, the current binding

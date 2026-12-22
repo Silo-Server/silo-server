@@ -200,10 +200,11 @@ Invariants:
 
 - Of the servers that fire one scheduled firing of a task that claims, at most
   one runs it, whether they fire together or seconds apart. Usually that is
-  exactly one. A worker checks its schedule and availability before it
-  claims. A server that stops after claiming can still miss that firing: its
-  claim outlives it, so the task waits for its next firing. For an interval
-  task restarted inside the claim's window, even on a one-server install, that
+  exactly one. A worker checks its schedule and availability before it claims.
+  A server that stops after claiming can still miss that firing: its claim
+  outlives it, so the task waits for its next firing. When an interval task's
+  interrupted run is already due again at a restart inside the claim's window,
+  even on a one-server install, its rerun loses the claim and the next firing
   is a full interval after the restart. The lock serializes claims of one
   task; the row, which outlives the transaction, is what a later server finds.
   An advisory lock alone would let a server that fires after the winner's run
