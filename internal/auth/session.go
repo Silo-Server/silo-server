@@ -578,6 +578,12 @@ func (r *SessionRepository) RevokeAsAdminTied(ctx context.Context, actorID, user
 		}
 		tiedRoot = tied && owner == userID
 	}
+	return r.revokeAsAdmin(ctx, actorID, userID, sessionID, tiedRoot)
+}
+
+// revokeAsAdmin is RevokeAsAdminTied once it knows whether the one session
+// named takes tied sessions along (tiedRoot).
+func (r *SessionRepository) revokeAsAdmin(ctx context.Context, actorID, userID int, sessionID *string, tiedRoot bool) (int, []string, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, nil, err

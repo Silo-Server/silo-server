@@ -140,7 +140,7 @@ var signInRowWriters = map[string]string{
 	"internal/auth/admin_users.go:MutateAdminAccountIn":                        identitiesFirst,
 	"internal/auth/password_reset.go:revokeSignInsInTransaction":               identitiesFirst,
 	"internal/auth/device_login.go:withdrawDeviceSignInApprovalsInTransaction": identitiesFirst,
-	"internal/auth/session.go:RevokeAsAdminTied":                               identitiesFirst,
+	"internal/auth/session.go:revokeAsAdmin":                                   identitiesFirst,
 	"internal/auth/repository.go:ReplaceTemporaryPassword":                     identitiesFirst,
 	"internal/auth/provider_recheck.go:applyAnswer":                            identitiesFirst,
 	"internal/auth/identity_repository.go:deleteIdentity":                      identitiesFirst,
