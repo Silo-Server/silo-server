@@ -439,6 +439,40 @@ func TestRecordsBelongToThePluginDB(t *testing.T) {
 	}
 }
 
+// A plugin has to reach every request for a title once: here 250 of them, made
+// at the same moment, one of which changes between two pages.
+func TestFindRecordsPagesDB(t *testing.T) {
+	w := newWorld(t)
+	first := w.new(w.person(basic()), request(waiting))
+	w.exec(`INSERT INTO request_system_records
+		SELECT (jsonb_populate_record(r, jsonb_build_object('id', 'copy-' || n))).*
+		FROM request_system_records r, generate_series(1, 249) n WHERE r.id = $1`, first.GetId())
+	host := pluginhost.NewRequestSystemHostServer(w.store, w.owner, nil)
+	req := &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: movie("1")}}
+	var found []string
+	for page := 1; ; page++ {
+		resp, err := host.FindRequestRecords(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found = append(found, ids(resp.GetRecords())...)
+		if req.PageToken = resp.GetNextPageToken(); req.PageToken == "" {
+			break
+		}
+		if page == 1 {
+			w.must("", updating(with(w.get(found[0]), ended)))
+		}
+	}
+	slices.Sort(found)
+	if n := len(slices.Compact(found)); n != 250 || len(found) != 250 {
+		t.Fatalf("read %d records, %d of them different; want 250", len(found), n)
+	}
+	req.PageToken = "made up"
+	if _, err := host.FindRequestRecords(t.Context(), req); status.Code(err) != grpccodes.InvalidArgument {
+		t.Fatalf("a made-up token = %v, want InvalidArgument", err)
+	}
+}
+
 func TestListsAndTitlesDB(t *testing.T) {
 	w := newWorld(t)
 	parent := w.person(grants{"request": {Level: needsApproval}})
@@ -458,9 +492,9 @@ func TestListsAndTitlesDB(t *testing.T) {
 	canceled = w.must("", updating(with(canceled, ended)))
 
 	late := w.must("", updating(with(w.new(other, request(waiting)), ended)))
-	found, err := w.store.FindRecords(t.Context(), w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: movie("1")}})
-	if want := []string{stranger.GetId(), late.GetId(), canceled.GetId()}; err != nil || !slices.Equal(ids(found), want) {
-		t.Fatalf("found %v, %v; want %v, what ended last", ids(found), err, want)
+	found, _, err := w.store.FindRecords(t.Context(), w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: movie("1")}})
+	if want := []string{late.GetId(), stranger.GetId(), canceled.GetId()}; err != nil || !slices.Equal(ids(found), want) {
+		t.Fatalf("found %v, %v; want %v, newest first", ids(found), err, want)
 	}
 	w.must(w.act(other, cancel, late), deleting(late))
 

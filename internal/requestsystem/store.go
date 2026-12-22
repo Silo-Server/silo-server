@@ -22,6 +22,9 @@ import (
 // ErrTooMany reports a read that asks for more than one call returns.
 var ErrTooMany = errors.New("too many request records asked for in one call")
 
+// ErrPageToken reports a page token this server did not hand out.
+var ErrPageToken = errors.New("the page token is not valid")
+
 // Owner is the plugin capability records belong to. It comes from the
 // connection a call arrives on, never from the call.
 type Owner struct {
@@ -180,22 +183,39 @@ func (s *Store) getRecords(ctx context.Context, db querier, owner Owner, ids []s
 }
 
 // FindRecords returns the owner's records for a title or a unique key with
-// their private data, at most MaxFound: newest first, and those that ended
-// after all others, so a title asked for often never loses one that counts.
-func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, error) {
+// their private data, newest first, and the token of the next page, empty on
+// the last.
+func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, string, error) {
 	column, keys := "r.title_keys", TitleKeys(req.GetTitle())
 	if key := req.GetUniqueKey(); key != "" {
 		column, keys = "r.unique_keys", []string{key}
 	}
 	if len(keys) == 0 {
-		return nil, nil
+		return nil, "", nil
 	}
-	return s.withData(ctx, s.pool, owner, `
+	match := &matching{}
+	match.add("r.plugin_id = ? AND r.capability_id = ? AND "+column+" && ?", owner.PluginID, owner.CapabilityID, keys)
+	if req.GetOpenOnly() {
+		match.add(openPhases)
+	}
+	if token := req.GetPageToken(); token != "" {
+		after, err := parsePageToken(token)
+		if err != nil {
+			return nil, "", err
+		}
+		match.add("(r.created_at, r.id) < (?, ?)", after.CreatedAt, after.ID)
+	}
+	records, err := s.withData(ctx, s.pool, owner, `
 		SELECT `+recordColumns+`, r.data
 		FROM request_system_records r
-		WHERE r.plugin_id = $1 AND r.capability_id = $2 AND `+column+` && $3 AND (NOT $4 OR `+openPhases+`)
-		ORDER BY r.phase = 'ended', r.created_at DESC, r.id DESC
-		LIMIT $5`, owner.PluginID, owner.CapabilityID, keys, req.GetOpenOnly(), MaxFound)
+		WHERE `+strings.Join(match.where, " AND ")+`
+		ORDER BY r.created_at DESC, r.id DESC
+		LIMIT `+strconv.Itoa(maxFound+1), match.args...)
+	if err != nil || len(records) <= maxFound {
+		return records, "", err
+	}
+	last := records[maxFound-1]
+	return records[:maxFound], Cursor{CreatedAt: last.GetCreatedAt().AsTime(), ID: last.GetId()}.pageToken(), nil
 }
 
 // querier is the pool, or the transaction of a caller that has one: waiting
@@ -344,6 +364,20 @@ type ListFilter struct {
 type Cursor struct {
 	CreatedAt time.Time
 	ID        string
+}
+
+// pageToken is the cursor as plugins get it.
+func (c Cursor) pageToken() string {
+	return strconv.FormatInt(c.CreatedAt.UnixMicro(), 10) + "." + c.ID
+}
+
+func parsePageToken(token string) (Cursor, error) {
+	created, id, _ := strings.Cut(token, ".")
+	micros, err := strconv.ParseInt(created, 10, 64)
+	if err != nil || id == "" {
+		return Cursor{}, ErrPageToken
+	}
+	return Cursor{CreatedAt: time.UnixMicro(micros), ID: id}, nil
 }
 
 // matching is a WHERE over request_system_records r.

@@ -40,7 +40,7 @@ func TestTitleRaceDB(t *testing.T) {
 	if want := (codes{committed, duplicate}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("one title requested twice: %v", got)
 	}
-	open, err := w.store.FindRecords(t.Context(), w.owner, &pluginv1.FindRequestRecordsRequest{
+	open, _, err := w.store.FindRecords(t.Context(), w.owner, &pluginv1.FindRequestRecordsRequest{
 		By: &pluginv1.FindRequestRecordsRequest_UniqueKey{UniqueKey: "movie:1"}, OpenOnly: true,
 	})
 	if err != nil || len(open) != 1 {

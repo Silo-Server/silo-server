@@ -22,7 +22,7 @@ const RequestSystemCapability = "request_system.v1"
 // *requestsystem.Store implements it.
 type RequestRecordStore interface {
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
-	FindRecords(ctx context.Context, owner requestsystem.Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, error)
+	FindRecords(ctx context.Context, owner requestsystem.Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, string, error)
 	Commit(ctx context.Context, owner requestsystem.Owner, req *pluginv1.CommitRequestRecordsRequest) (*pluginv1.CommitRequestRecordsResponse, error)
 }
 
@@ -103,11 +103,11 @@ func (s *RequestSystemHostServer) GetRequestRecords(ctx context.Context, req *pl
 
 // FindRequestRecords returns the plugin's records for a title or unique key.
 func (s *RequestSystemHostServer) FindRequestRecords(ctx context.Context, req *pluginv1.FindRequestRecordsRequest) (*pluginv1.FindRequestRecordsResponse, error) {
-	records, err := s.records.FindRecords(ctx, s.owner, req)
+	records, next, err := s.records.FindRecords(ctx, s.owner, req)
 	if err != nil {
 		return nil, s.failure("FindRequestRecords", err)
 	}
-	return &pluginv1.FindRequestRecordsResponse{Records: records}, nil
+	return &pluginv1.FindRequestRecordsResponse{Records: records, NextPageToken: next}, nil
 }
 
 // CommitRequestRecords applies the plugin's writes, all or none. A conflict
@@ -153,7 +153,7 @@ func (s *RequestSystemHostServer) NotifyRequest(ctx context.Context, req *plugin
 // failure is what the plugin is told. A server fault is logged here and
 // reaches the plugin without its cause.
 func (s *RequestSystemHostServer) failure(call string, err error) error {
-	if _, ok := errors.AsType[*requestsystem.InvalidWriteError](err); ok || errors.Is(err, requestsystem.ErrTooMany) {
+	if _, ok := errors.AsType[*requestsystem.InvalidWriteError](err); ok || errors.Is(err, requestsystem.ErrTooMany) || errors.Is(err, requestsystem.ErrPageToken) {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	if errors.Is(err, requestsystem.ErrRecordNotFound) {

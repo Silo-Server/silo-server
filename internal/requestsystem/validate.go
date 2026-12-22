@@ -10,14 +10,14 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
 
-// Limits of one call and one record. The contract names the first four; the
+// Limits of one call and one record. The contract names the first three; the
 // others keep a faulty plugin from filling a row or an index.
 const (
 	MaxWrites    = 50
 	MaxRecordIDs = 100
-	MaxFound     = 100
 	MaxDataBytes = 64 << 10
 
+	maxFound        = 100       // in one page
 	maxRecordBytes  = 256 << 10 // everything but the private data
 	maxExternalIDs  = 16
 	maxPermissions  = 32
