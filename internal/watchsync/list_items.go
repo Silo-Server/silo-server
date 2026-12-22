@@ -28,4 +28,7 @@ type ListItemState struct {
 	// TitleIDs are, on a watchlist title row, the prefixed IDs ("tmdb:550",
 	// "imdb:tt0137523", "tvdb:121361") the title has held. Writes add to them.
 	TitleIDs []string
+	// ListReadAt is, on a write of items read from the local list, when that
+	// read began. A removal recorded since then stays. It is not stored.
+	ListReadAt *time.Time
 }

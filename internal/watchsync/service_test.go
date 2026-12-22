@@ -541,6 +541,12 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				state.Year = cmp.Or(state.Year, old.Year)
 				state.TitleIDs = mergeTitleIDsForTest(old.TitleIDs, state.TitleIDs)
 				state.RemotePresent = state.RemotePresent || old.RemotePresent
+				if state.LastRemovedLocalAt == nil {
+					state.LastRemovedLocalAt = old.LastRemovedLocalAt
+				}
+				if state.ListReadAt != nil && !old.LocalPresent && old.LastRemovedLocalAt != nil && old.LastRemovedLocalAt.After(*state.ListReadAt) {
+					state.LocalPresent = false
+				}
 				r.listItemStates[i] = state
 				replaced = true
 				break
@@ -643,6 +649,9 @@ func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, connectionID s
 	// Mirror Postgres: successful transitions clear last_error.
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = true
+		if !s.LocalPresent && (s.LastRemovedLocalAt == nil || s.LastRemovedLocalAt.Before(exportedAt)) {
+			s.LastRemovedLocalAt = &exportedAt
+		}
 		s.LastExportedAt = &exportedAt
 		s.LastError = ""
 	})
@@ -663,6 +672,9 @@ func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connection
 		return r.markLocalRemovedErr
 	}
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		if !s.LocalPresent {
+			return
+		}
 		s.LocalPresent = false
 		s.LastRemovedLocalAt = &removedAt
 		s.LastError = ""

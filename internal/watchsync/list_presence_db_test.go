@@ -244,6 +244,8 @@ func (r *removalRace) wantGone(t *testing.T) {
 	}
 }
 
+// The provider rejects removals until the export is over, so the next import
+// still finds the listing the export made.
 func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
 	r := newRemovalRace(t, sqlite)
 	r.account.beforeExport = func(items []LocalFavorite) error {
@@ -253,10 +255,15 @@ func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
 		items[0].FavoritedAt = time.Now().UTC()
 		return nil
 	}
+	r.account.removeErr = errors.New("provider unavailable")
 	if fromEvent {
 		r.event(t, ListChangeAdded)
-	} else {
-		syncWithin(t, r.svc, r.conn)
+	} else if err := r.svc.SyncConnection(t.Context(), r.conn, "scheduled"); err == nil {
+		t.Error("sync succeeded, want the failed provider removal")
+	}
+	r.account.removeErr = nil
+	if len(r.account.listed) != 1 {
+		t.Fatalf("provider lists %v, want the exported movie", r.account.listed)
 	}
 	if r.account.beforeExport != nil {
 		t.Fatal("nothing was exported; the case needs a removal during an export")
@@ -268,10 +275,13 @@ func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
 }
 
 // The movie leaves the list before the added event runs, or between the list
-// read and the upsert that marks it listed.
+// read and the upsert that marks it listed. The sync has no row for it yet, so
+// the removal has nowhere to be recorded.
 func testRemovalBeforeExportDB(t *testing.T, sqlite, fromEvent, beforeUpsert bool) {
 	r := newRemovalRace(t, sqlite)
-	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
+	if fromEvent {
+		r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
+	}
 	r.account.beforeExport = func([]LocalFavorite) error {
 		t.Error("a movie off the list was exported")
 		return nil
@@ -295,27 +305,102 @@ func testRemovalBeforeExportDB(t *testing.T, sqlite, fromEvent, beforeUpsert boo
 	r.wantGone(t)
 }
 
-type failingPresenceStore struct{ userstore.UserStore }
-
-func (failingPresenceStore) ListFavoritesByMediaItems(context.Context, string, []string) (map[string]bool, error) {
-	return nil, errors.New("store unavailable")
+// faultyListStore runs afterList once the list was read, and fails presence
+// lookups while presenceErr is set.
+type faultyListStore struct {
+	userstore.UserStore
+	afterList   func()
+	presenceErr error
 }
 
-// A presence check that fails says nothing about the item: the added event
-// neither exports it nor records it as listed or removed.
+func (s *faultyListStore) ListFavorites(ctx context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
+	favorites, err := s.UserStore.ListFavorites(ctx, profileID, limit, offset)
+	runOnce(&s.afterList)
+	return favorites, err
+}
+
+func (s *faultyListStore) ListFavoritesByMediaItems(ctx context.Context, profileID string, ids []string) (map[string]bool, error) {
+	if s.presenceErr != nil {
+		return nil, s.presenceErr
+	}
+	return s.UserStore.ListFavoritesByMediaItems(ctx, profileID, ids)
+}
+
+// A presence check that fails says nothing about the item: a late added event
+// neither exports it nor records it as listed.
 func testAddedEventPresenceFailsDB(t *testing.T) {
 	r := newRemovalRace(t, false)
 	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
-	before := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
-	r.svc.WithUserStoreProvider(staticStoreProvider{store: failingPresenceStore{r.list}})
+	r.remove(t)
+	r.svc.WithUserStoreProvider(staticStoreProvider{store: &faultyListStore{UserStore: r.list, presenceErr: errors.New("store unavailable")}})
 	r.event(t, ListChangeAdded)
 	if len(r.account.listed) != 0 {
 		t.Errorf("provider lists %v, want nothing exported", r.account.listed)
 	}
-	after := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
-	if !after.LocalPresent || after.RemotePresent || after.LastError != before.LastError {
-		t.Errorf("shadow = %+v, want it unchanged from %+v", after, before)
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id); st.LocalPresent || st.RemotePresent {
+		t.Errorf("shadow = %+v, want local_present=false remote_present=false", st)
 	}
+}
+
+// A sync marks what it read as listed. A removal made after the read stays
+// recorded even when the store can't be asked again.
+func testRemovalOfSyncedItemAfterReadDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	at := time.Now().UTC().Add(-time.Hour)
+	r.account.listed["801"] = at
+	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", at)
+	store := &faultyListStore{UserStore: r.list, presenceErr: errors.New("store unavailable")}
+	store.afterList = func() { r.remove(t) }
+	r.svc.WithUserStoreProvider(staticStoreProvider{store: store})
+	if err := r.svc.SyncConnection(t.Context(), r.conn, "scheduled"); err != nil {
+		t.Logf("sync with failing presence lookups: %v", err)
+	}
+	if store.afterList != nil {
+		t.Fatal("the list was not read; the case needs a removal after the read")
+	}
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id); st.LocalPresent {
+		t.Errorf("shadow = %+v, want local_present=false", st)
+	}
+	store.presenceErr = nil
+	r.wantGone(t)
+}
+
+// The movie is removed in Silo, then added again at the provider. A removal
+// event that runs after both must not date the removal after the add.
+func testDelayedRemovalKeepsNewerAddDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", time.Now().UTC().Add(-time.Hour))
+	r.remove(t)
+	removed := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
+	r.account.listed["801"] = time.Now().UTC()
+
+	r.account.removeErr = errors.New("provider unavailable")
+	r.event(t, ListChangeRemoved)
+	r.account.removeErr = nil
+	late := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
+	if removed.LastRemovedLocalAt == nil || late.LastRemovedLocalAt == nil || !late.LastRemovedLocalAt.Equal(*removed.LastRemovedLocalAt) {
+		t.Errorf("removal dated %v, want it to stay at %v", late.LastRemovedLocalAt, removed.LastRemovedLocalAt)
+	}
+
+	syncWithin(t, r.svc, r.conn)
+	if listed, err := r.list.IsFavorite(t.Context(), r.profileID, r.id); err != nil || !listed {
+		t.Errorf("IsFavorite = (%v, %v), want the newer add", listed, err)
+	}
+	if len(r.account.listed) != 1 || len(r.account.removed) != 0 {
+		t.Errorf("provider lists %v and removed %v, want the newer add kept", r.account.listed, r.account.removed)
+	}
+}
+
+// With SQLite only the added event records a re-add. When it never ran, the
+// next sync's read is newer than the removal and lists the movie again.
+func testReaddWithoutEventSQLiteDB(t *testing.T) {
+	r := newRemovalRace(t, true)
+	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
+	if err := r.repo.MarkListItemLocalRemoved(t.Context(), r.conn.ID, ListKindFavorites, r.id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	syncWithin(t, r.svc, r.conn)
+	r.wantExported(t, r.conn, ListKindFavorites, r.id)
 }
 
 // The item joins the SQLite list after the run found it off the list, and

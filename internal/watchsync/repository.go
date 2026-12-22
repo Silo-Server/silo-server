@@ -1651,7 +1651,12 @@ func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []
 				title = CASE WHEN EXCLUDED.title <> '' THEN EXCLUDED.title ELSE watch_provider_list_items.title END,
 				year = CASE WHEN EXCLUDED.year <> 0 THEN EXCLUDED.year ELSE watch_provider_list_items.year END,
 				remote_present = watch_provider_list_items.remote_present OR EXCLUDED.remote_present,
-				local_present = EXCLUDED.local_present,
+				local_present = EXCLUDED.local_present AND (
+					watch_provider_list_items.local_present
+					OR $17::timestamptz IS NULL
+					OR watch_provider_list_items.last_removed_local_at IS NULL
+					OR watch_provider_list_items.last_removed_local_at <= $17
+				),
 				last_seen_remote_at = COALESCE(EXCLUDED.last_seen_remote_at, watch_provider_list_items.last_seen_remote_at),
 				last_seen_local_at = COALESCE(EXCLUDED.last_seen_local_at, watch_provider_list_items.last_seen_local_at),
 				last_exported_at = COALESCE(EXCLUDED.last_exported_at, watch_provider_list_items.last_exported_at),
@@ -1662,7 +1667,7 @@ func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []
 				updated_at = now()
 		`, state.ConnectionID, string(kind), state.MediaItemID, state.ProviderItemKey, state.Kind, state.Title, state.Year,
 			state.RemotePresent, state.LocalPresent, state.LastSeenRemoteAt, state.LastSeenLocalAt,
-			state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs)
+			state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs, state.ListReadAt)
 		if err != nil {
 			return fmt.Errorf("upsert list item state: %w", err)
 		}
@@ -1806,10 +1811,17 @@ func (r *PostgresRepository) ListListItemsWithSharedKeyHeld(ctx context.Context,
 }
 
 // MarkListItemExported leaves local_present alone: the export's upsert set it,
-// and a removal made while the provider call ran has cleared it since.
+// and a removal made while the provider call ran has cleared it since. Such a
+// removal is dated no earlier than the export, because a provider can date the
+// listing when it accepts it, and an import takes a listing dated after the
+// removal for a newer add.
 func (r *PostgresRepository) MarkListItemExported(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
 	return r.updateListItemState(ctx, connectionID, kind, mediaItemID, `
 		remote_present = true,
+		last_removed_local_at = CASE
+			WHEN local_present THEN last_removed_local_at
+			ELSE GREATEST(last_removed_local_at, $4)
+		END,
 		last_exported_at = $4,
 		last_seen_remote_at = COALESCE(last_seen_remote_at, $4),
 		last_error = ''
@@ -1824,6 +1836,8 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 	`, removedAt)
 }
 
+// MarkListItemLocalRemoved leaves a row already marked as removed alone, so a
+// late or repeated event can't date a removal after a newer add at the provider.
 func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_list_items w
@@ -1834,6 +1848,7 @@ func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conne
 		WHERE w.connection_id = $1::uuid
 		  AND w.list_kind = $2
 		  AND w.media_item_id = $3
+		  AND w.local_present
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM watch_provider_connections c

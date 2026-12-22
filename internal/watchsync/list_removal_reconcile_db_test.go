@@ -199,6 +199,9 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 		t.Run(store+" removal after the sync read the list", func(t *testing.T) { testRemovalBeforeExportDB(t, sqlite, false, true) })
 	}
 	t.Run("failed presence check exports nothing", testAddedEventPresenceFailsDB)
+	t.Run("removal after the sync read a synced item", testRemovalOfSyncedItemAfterReadDB)
+	t.Run("delayed removal event keeps a newer provider add", testDelayedRemovalKeepsNewerAddDB)
+	t.Run("sqlite readd without its event is exported", testReaddWithoutEventSQLiteDB)
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -562,7 +565,9 @@ type listAccountStub struct {
 	listed map[string]time.Time // TMDB ID to when it was listed
 	// beforeExport runs ahead of each export and can fail it.
 	beforeExport func([]LocalFavorite) error
-	removed      []string
+	// removeErr fails every removal while it is set.
+	removeErr error
+	removed   []string
 }
 
 func (p *listAccountStub) Key() string         { return p.key }
@@ -598,6 +603,9 @@ func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ C
 }
 
 func (p *listAccountStub) RemoveFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+	if p.removeErr != nil {
+		return ExportResult{}, p.removeErr
+	}
 	var result ExportResult
 	for _, item := range items {
 		delete(p.listed, strings.TrimPrefix(item.ProviderItemKey, "tmdb:"))

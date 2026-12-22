@@ -602,6 +602,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	if err != nil {
 		return ExportListResult{}, fmt.Errorf("open user store: %w", err)
 	}
+	readAt := s.now()
 	rows, err := b.localList(ctx, store, conn.ProfileID, 10000, 0)
 	if err != nil {
 		return ExportListResult{}, err
@@ -619,12 +620,10 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	result.LocalFound += len(titleItems)
 	items = append(items, titleItems...)
 	states = append(states, titleStates...)
-	if err := s.repo.UpsertListItemStates(ctx, states); err != nil {
-		return result, err
+	for i := range states {
+		states[i].ListReadAt = &readAt
 	}
-	// The upsert marked every item read above as listed, over any removal made
-	// since that read.
-	if items, err = s.dropLeftListItems(ctx, conn, b, items); err != nil {
+	if err := s.repo.UpsertListItemStates(ctx, states); err != nil {
 		return result, err
 	}
 	for {
@@ -648,7 +647,13 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 				unsendable = append(unsendable, LocalFavorite{MediaItemID: state.MediaItemID})
 			}
 		}
-		if err := s.settleUnsendableListItems(ctx, conn, b, unsendable); err != nil {
+		// An item can leave the list after the read above.
+		left, err := s.stillAbsentLocally(ctx, conn, b, s.checkableListItems(b, toSend))
+		if err != nil {
+			return result, err
+		}
+		toSend = withoutListItems(toSend, left)
+		if err := s.settleUnsendableListItems(ctx, conn, b, append(unsendable, left...)); err != nil {
 			return result, err
 		}
 		if len(toSend) == 0 {
