@@ -305,6 +305,22 @@ export function homeExcludedLibraryIds(value: unknown): number[] {
     : [];
 }
 
+/** Libraries ticked (true) or unticked (false) since a list was read. */
+export type LibraryIdChanges = ReadonlyMap<number, boolean>;
+
+/** `ids` with the changes made over it, keeping every other id. */
+export function withLibraryIdChanges(ids: readonly number[], changes: LibraryIdChanges): number[] {
+  return [...changes].reduce((list, [id, on]) => toggledLibraryIds(list, id, on), [...ids]);
+}
+
+/** The changes that turn `from` into `to`. */
+export function libraryIdChanges(from: readonly number[], to: readonly number[]): LibraryIdChanges {
+  return new Map([
+    ...from.filter((id) => !to.includes(id)).map((id) => [id, false] as const),
+    ...to.filter((id) => !from.includes(id)).map((id) => [id, true] as const),
+  ]);
+}
+
 /** The ids with one ticked or unticked, keeping ids that aren't on screen. */
 export function toggledLibraryIds(ids: readonly number[], id: number, on: boolean): number[] {
   const rest = ids.filter((entry) => entry !== id);

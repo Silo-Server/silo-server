@@ -50,6 +50,32 @@ it("names the shown rows that would have nothing left, and never saves an empty 
   expect(onSave).toHaveBeenCalledWith([9, 2], expect.any(Function));
 });
 
+it("keeps what another tab saved while it was open", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const dialog = (excludedIds: number[]) => (
+    <HomeLibrariesDialog
+      libraries={[
+        { id: 1, name: "Movies" },
+        { id: 2, name: "Anime" },
+        { id: 3, name: "TV" },
+      ]}
+      excludedIds={excludedIds}
+      rows={[]}
+      busy={false}
+      onSave={onSave}
+      onClose={() => {}}
+    />
+  );
+  const { rerender } = render(dialog([3]));
+  await user.click(screen.getByRole("checkbox", { name: "Movies" }));
+  await user.click(screen.getByRole("checkbox", { name: "TV" }));
+  rerender(dialog([3, 2]));
+  expect(screen.getByRole("checkbox", { name: "Anime" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledWith([2, 1], expect.any(Function));
+});
+
 it("sends one save for a double click, and lets a failed one be tried again", async () => {
   const user = userEvent.setup();
   const onSave = vi.fn();

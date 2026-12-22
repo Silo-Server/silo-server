@@ -19,7 +19,7 @@ import {
 } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useProfileSectionSettings } from "@/hooks/queries/sections";
-import { libraryNames } from "@/lib/homeRows/libraryChoice";
+import { libraryIdChanges, libraryNames, withLibraryIdChanges } from "@/lib/homeRows/libraryChoice";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -309,11 +309,19 @@ export default function HomeScreenSettings() {
   }
 
   const { homeLibraries } = adapter;
+  // Undo runs from a toast that outlasts this render.
+  const homeExcluded = useRef<readonly number[]>([]);
+  useEffect(() => {
+    homeExcluded.current = homeLibraries?.homeExcluded ?? [];
+  }, [homeLibraries]);
   function saveHomeLibraries(excludedIds: number[], undo?: number[], onFailed?: () => void) {
     // The toast can outlast this profile; its Undo must not write to another.
     const savedAs = captureProfileRequestContext();
     const undoSave = (previous: number[]) => {
-      if (savedAs && isCapturedProfileAuthorityActive(savedAs)) saveHomeLibraries(previous);
+      // Takes back this save alone, not what another tab changed since.
+      const changes = libraryIdChanges(excludedIds, previous);
+      if (savedAs && isCapturedProfileAuthorityActive(savedAs))
+        saveHomeLibraries(withLibraryIdChanges(homeExcluded.current, changes));
       else toast.error(t("web.settings.homeScreen.saveFailed"));
     };
     saveHomePreference.mutate(

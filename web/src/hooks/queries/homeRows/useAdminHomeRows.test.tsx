@@ -176,6 +176,21 @@ const writes = () =>
   );
 
 describe("useAdminHomeRows", () => {
+  it("offers a Home row only the enabled libraries", async () => {
+    const enabled = { id: 7, name: "Movies", type: "movies", enabled: true };
+    mocks.libraries.mockReturnValue({
+      data: [enabled, { id: 8, name: "Old", type: "movies", enabled: false }],
+    });
+    const implementation = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (operation: string, args: Args) =>
+      operation === "GET /api/v2/home/capabilities"
+        ? { library_choice: true }
+        : implementation(operation, args),
+    );
+    const { result } = setup();
+    await waitFor(() => expect(result.current.adapter.rowLibraries?.libraries).toEqual([enabled]));
+  });
+
   it("reports a failed first read as an error, not an empty page", async () => {
     const implementation = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation((operation: string, args: Args) =>

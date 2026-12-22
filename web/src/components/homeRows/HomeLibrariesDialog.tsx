@@ -12,8 +12,9 @@ import { exactAmount, useT } from "@/i18n";
 import { joinNames } from "@/lib/collections/nameList";
 import {
   rowLibraryState,
-  toggledLibraryIds,
+  withLibraryIdChanges,
   type ChoiceLibrary,
+  type LibraryIdChanges,
 } from "@/lib/homeRows/libraryChoice";
 import type { HomeRow } from "@/lib/homeRows/types";
 import { useHomeRowTitle } from "@/lib/sectionTitle";
@@ -46,7 +47,10 @@ export function HomeLibrariesDialog({
   const helpId = useId();
   // Opened without a Radix trigger, so it hands focus back itself.
   const [opener] = useState(() => document.activeElement);
-  const [ids, setIds] = useState<number[]>([...excludedIds]);
+  // Only what was ticked here, over the setting as it is now: another tab may
+  // change it while this is open.
+  const [changes, setChanges] = useState<LibraryIdChanges>(new Map());
+  const ids = withLibraryIdChanges(excludedIds, changes);
   // `busy` arrives a moment after a save starts, and a second click can beat
   // it. A save refused offline fails before `busy` ever shows.
   const saving = useRef(false);
@@ -88,7 +92,7 @@ export function HomeLibrariesDialog({
             selectedIds={ids}
             leavesOut
             disabled={busy}
-            onToggle={(id, on) => setIds((current) => toggledLibraryIds(current, id, on))}
+            onToggle={(id, on) => setChanges((current) => new Map(current).set(id, on))}
           />
           <p
             id={helpId}
