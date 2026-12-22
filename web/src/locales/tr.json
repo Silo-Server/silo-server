@@ -19001,6 +19001,20 @@
       "value": "Yeniden seç"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Bir hizmetin adresi değişti ve yedekte bu sunucunun o hizmet için kullanabileceği kimlik bilgileri yok. Geri yükleme sırasında temizlenen veya kapatılan: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Hizmeti kullanmak için yeniden kurun."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19219,6 +19233,20 @@
     {
       "type": 0,
       "value": "Yeniden başlatmadan sonra uygulanır: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Geri yüklendi: "
     },
     {
       "type": 1,

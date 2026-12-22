@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { classifyPlatform, type PlatformKind } from "@/components/admin/deviceOverrides";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
+import { formatAppVersion } from "@/lib/appVersion";
 import { useT } from "@/i18n";
 import { DeviceScopeControl, FilterRail, FleetPulse } from "./adminDevices/DeviceFilters";
 import { DeviceGroup } from "./adminDevices/DeviceGroup";
@@ -132,6 +133,7 @@ export default function AdminDevices() {
           device.username,
           device.email,
           device.device_platform,
+          formatAppVersion(device.client_version, device.client_build),
           profileText,
         ]
           .filter(Boolean)

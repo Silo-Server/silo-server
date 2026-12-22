@@ -19025,6 +19025,20 @@
       "value": "Välj igen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "En tjänsts adress har ändrats och säkerhetskopian saknar inloggningsuppgifter som den här servern kan använda för tjänsten. Återställningen rensade eller stängde av: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Konfigurera tjänsten igen för att använda den."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19235,6 +19249,20 @@
     {
       "type": 0,
       "value": "Gäller efter en omstart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Återställt: "
     },
     {
       "type": 1,

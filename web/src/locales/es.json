@@ -20744,6 +20744,20 @@
       "value": "Volver a elegir"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Cambió la dirección de un servicio y a la copia de seguridad le faltan credenciales que este servidor pueda usar con él. La restauración borró o desactivó: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Vuelve a configurar el servicio para usarlo."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20978,6 +20992,20 @@
     {
       "type": 0,
       "value": "Se aplica después de reiniciar: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restaurado: "
     },
     {
       "type": 1,

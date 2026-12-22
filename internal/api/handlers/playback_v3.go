@@ -8752,6 +8752,8 @@ func (h *PlaybackHandler) recordStartRefusalV3(ctx context.Context, userID int, 
 		MediaFileID:       fileID,
 		Reason:            reason,
 		ClientName:        subject.client.Name,
+		ClientVersion:     subject.client.Version,
+		ClientBuild:       subject.client.Build,
 		DevicePlatform:    subject.client.DevicePlatform,
 		DeviceModel:       req.ClientPlaybackContext.Device.Model,
 	})

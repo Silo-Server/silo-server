@@ -20853,6 +20853,20 @@
       "value": "בחירה מחדש"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "הכתובת של שירות השתנתה, ובגיבוי חסרים פרטי גישה שהשרת הזה יכול להשתמש בהם עבור השירות. השחזור ניקה או כיבה: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". כדי להשתמש בשירות, יש להגדיר אותו מחדש."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -21075,6 +21089,20 @@
     {
       "type": 0,
       "value": "ייכנס לתוקף אחרי הפעלה מחדש: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "הגדרות ששוחזרו: "
     },
     {
       "type": 1,

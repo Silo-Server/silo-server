@@ -17614,6 +17614,20 @@
       "value": "重新選擇"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "某項服務的位址已變更，且備份中沒有此伺服器可用於該服務的憑證。還原已清除或關閉："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。若要使用該服務，請重新設定。"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17816,6 +17830,20 @@
     {
       "type": 0,
       "value": "重新啟動後套用："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "已還原："
     },
     {
       "type": 1,

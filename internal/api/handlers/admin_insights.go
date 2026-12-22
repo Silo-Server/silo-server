@@ -348,12 +348,13 @@ type AdminInsightsDevices struct {
 	Audio           AdminInsightsAudioUsage
 }
 
-// AdminInsightsClientVersionRow is one reported client version: the sessions
+// AdminInsightsClientVersionRow is one reported client version and build: the sessions
 // it played in the window and when it was last seen.
 type AdminInsightsClientVersionRow struct {
 	ClientName       string
 	DevicePlatform   string
 	ClientVersion    string
+	ClientBuild      string // empty when the client reported none
 	IsJellyfinClient bool
 	Sessions         int64
 	LastSeenAt       *time.Time

@@ -125,6 +125,10 @@ type ImageCacheJobRepository struct {
 // a drifted method would quietly skip it: the compiler holds the two together.
 var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 
+// Likewise, a drifted DiscardClaimed would quietly record a superseded job as
+// succeeded.
+var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
+
 // ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
 // queued and running. It deliberately carries no succeeded/failed/total
 // breakdown — those need an unindexed full-table aggregate, while both counts
@@ -824,6 +828,30 @@ func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, l
 		return fmt.Errorf("marking metadata image cache job succeeded: %w", err)
 	}
 	return nil
+}
+
+// DiscardClaimed deletes a claimed job that ended without its source reaching
+// the target, because the target shows another source by now. Recording it as
+// succeeded would make a later enqueue of its source a no-op, although the
+// target never got that source's copy. The lease guard matches MarkSucceeded,
+// and so does a row with rerun_requested: it goes back to the queue.
+func (r *ImageCacheJobRepository) DiscardClaimed(ctx context.Context, id int64, lockedBy string) error {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM metadata_image_cache_jobs
+		WHERE id = $1
+		  AND status = 'running'
+		  AND locked_by = $2
+		  AND NOT rerun_requested
+	`, id, lockedBy)
+	if err != nil {
+		return fmt.Errorf("discarding superseded metadata image cache job: %w", err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// The lease is lost, which MarkSucceeded ignores, or a re-read is
+	// requested, which it queues.
+	return r.MarkSucceeded(ctx, id, lockedBy)
 }
 
 // MarkFailed records a failed attempt, parking known-terminal failures and

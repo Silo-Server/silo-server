@@ -20720,6 +20720,20 @@
       "value": "Odaberi ponovno"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Promijenila se adresa usluge, a sigurnosnoj kopiji nedostaju vjerodajnice koje ovaj poslužitelj može koristiti za nju. Vraćanje je očistilo ili isključilo sljedeće: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Ponovno postavite uslugu da biste je mogli koristiti."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20954,6 +20968,20 @@
     {
       "type": 0,
       "value": "Primjenjuje se nakon ponovnog pokretanja: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Vraćeno: "
     },
     {
       "type": 1,

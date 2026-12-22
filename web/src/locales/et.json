@@ -19393,6 +19393,20 @@
       "value": "Vali uuesti"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Teenuse aadress muutus ja varukoopias pole juurdepääsuandmeid, mida see server saaks selle teenuse jaoks kasutada. Taastamine tühjendas või lülitas välja: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Teenuse kasutamiseks seadistage see uuesti."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19603,6 +19617,20 @@
     {
       "type": 0,
       "value": "Rakendub pärast taaskäivitamist: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Taastati: "
     },
     {
       "type": 1,

@@ -17566,6 +17566,20 @@
       "value": "다시 선택"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "서비스 주소가 변경됐지만 백업에 이 서버에서 해당 서비스에 사용할 수 있는 자격 증명이 없어요. 복원 중에 지우거나 끈 항목: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". 서비스를 사용하려면 다시 설정하세요."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17768,6 +17782,20 @@
     {
       "type": 0,
       "value": "다시 시작한 후 적용됨: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "복원됨: "
     },
     {
       "type": 1,

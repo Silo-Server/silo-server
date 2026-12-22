@@ -23,6 +23,7 @@ import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
 import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
+import { personId, returnPage } from "@/lib/pageOwner";
 import { canAddProfile } from "@/lib/profile-management";
 import { useT, type MessageKey } from "@/i18n";
 import { getInitial } from "@/lib/text";
@@ -67,7 +68,7 @@ export default function Profiles() {
   );
   const [addSession, setAddSession] = useState<AddProfileSession | null>(null);
   const [preparingAdd, setPreparingAdd] = useState(false);
-  const { selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
+  const { user, selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeAuthRedirect(searchParams.get("redirect"));
@@ -87,8 +88,14 @@ export default function Profiles() {
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
 
-  function enterApp() {
-    const target = redirectTarget ?? "/";
+  function enterApp(profile: Profile) {
+    if (redirectTarget) {
+      // Used once: left in the history, it would send the next person who
+      // comes Back to this picker to the same page.
+      navigate(redirectTarget, { replace: true });
+      return;
+    }
+    const target = returnPage(personId(user, profile)) ?? "/";
     // Home is next: ask for its layout now rather than once it has mounted.
     if (target === "/") void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
     navigate(target);
@@ -102,7 +109,7 @@ export default function Profiles() {
     }
 
     selectProfile(profile);
-    enterApp();
+    enterApp(profile);
   }
 
   // Adding and managing profiles verify the household's primary profile
@@ -159,7 +166,7 @@ export default function Profiles() {
     setPinRequest(null);
     if (purpose === "select") {
       selectProfile(profile, profileToken);
-      enterApp();
+      enterApp(profile);
       return;
     }
     void continueManaging(purpose, profile, profileToken);
@@ -173,7 +180,7 @@ export default function Profiles() {
   ) {
     if (context.pin === "") {
       selectProfile(profile);
-      enterApp();
+      enterApp(profile);
       return;
     }
 
@@ -181,7 +188,7 @@ export default function Profiles() {
       const response = await verifyProfilePin(profile.id, context.pin);
       if (response.valid && response.profile_token) {
         selectProfile(profile, response.profile_token);
-        enterApp();
+        enterApp(profile);
         return;
       }
     } catch (err) {

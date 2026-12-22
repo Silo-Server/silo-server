@@ -19049,6 +19049,20 @@
       "value": "Velg på nytt"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "En tjenestes adresse er endret, og sikkerhetskopien mangler påloggingsinformasjon som denne serveren kan bruke for den. Gjenopprettingen tømte eller slo av: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Konfigurer tjenesten på nytt for å bruke den."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19259,6 +19273,20 @@
     {
       "type": 0,
       "value": "Tas i bruk etter en omstart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Gjenopprettet: "
     },
     {
       "type": 1,

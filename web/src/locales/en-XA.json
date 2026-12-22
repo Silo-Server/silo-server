@@ -20753,6 +20753,20 @@
       "value": "⟦Çĥööšé åĝåîñ~~~~~⟧"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "⟦Å šéŕṽîçé’š åđđŕéšš çĥåñĝéđ åñđ ţĥé ƀåçķûþ îš ɱîššîñĝ çŕéđéñţîåļš ţĥîš šéŕṽéŕ çåñ ûšé ƒöŕ îţ. Ţĥé ŕéšţöŕé çļéåŕéđ öŕ ţûŕñéđ öƒƒ: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Šéţ ţĥé šéŕṽîçé ûþ åĝåîñ ţö ûšé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 0,
@@ -20999,6 +21013,20 @@
     {
       "type": 0,
       "value": ".~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšţöŕéđ: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~⟧"
     }
   ],
   "web.admin.backups.restore.run.restoring": [

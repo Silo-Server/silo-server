@@ -19105,6 +19105,20 @@
       "value": "Valitse uudelleen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Palvelun osoite muuttui, eikä varmuuskopiossa ole tunnistetietoja, joita tämä palvelin voisi käyttää sen kanssa. Palautus tyhjensi tai poisti käytöstä: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Määritä palvelu uudelleen, jotta voit käyttää sitä."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19315,6 +19329,20 @@
     {
       "type": 0,
       "value": "Tulee voimaan uudelleenkäynnistyksen jälkeen: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Palautettu: "
     },
     {
       "type": 1,

@@ -18993,6 +18993,20 @@
       "value": "Opnieuw kiezen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Het adres van een dienst is gewijzigd en de back-up bevat geen inloggegevens die deze server ervoor kan gebruiken. Het herstel heeft het volgende gewist of uitgeschakeld: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Stel de dienst opnieuw in om die te gebruiken."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19203,6 +19217,20 @@
     {
       "type": 0,
       "value": "Wordt toegepast na een herstart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Hersteld: "
     },
     {
       "type": 1,

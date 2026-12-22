@@ -63,20 +63,20 @@ func seedBreakdowns(t *testing.T, pool *pgxpool.Pool) breakdownsSeed {
 	exec(`INSERT INTO media_files (media_folder_id, file_path, content_id) VALUES ($1, '/m/untitled.mkv', 'M3')`, s.movies)
 	row(&e1, `INSERT INTO media_files (media_folder_id, file_path, episode_id) VALUES ($1, '/tv/e1.mkv', 'E1') RETURNING id`, s.tv)
 
-	session := func(item string, file int, start time.Time, client, version string, routeFacts bool, audioIndex, targetChannels any, audioDecision string, subtitle any) {
+	session := func(item string, file int, start time.Time, client, version string, build any, routeFacts bool, audioIndex, targetChannels any, audioDecision string, subtitle any) {
 		t.Helper()
 		exec(`INSERT INTO admin_playback_history
 			(session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at,
-			 watched_seconds, played_seconds, measured, completed, client_name, client_version, device_platform,
+			 watched_seconds, played_seconds, measured, completed, client_name, client_version, client_build, device_platform,
 			 route_facts_recorded, audio_track_index, target_audio_channels, audio_decision, subtitle)
 			VALUES ($1, $2, 'p', $3, $4, 'direct', $5, $5::timestamptz + interval '2 hours', 7200, 7200, TRUE, TRUE,
-			 $6, $7, 'Android', $8, $9, $10, $11, $12)`,
-			"breakdowns-"+uuid.NewString(), s.user, item, file, start, client, version, routeFacts, audioIndex, targetChannels, audioDecision, subtitle)
+			 $6, $7, $8, 'Android', $9, $10, $11, $12, $13)`,
+			"breakdowns-"+uuid.NewString(), s.user, item, file, start, client, version, build, routeFacts, audioIndex, targetChannels, audioDecision, subtitle)
 	}
-	session("M1", m1, days(5), "Findroid", "0.15", true, 1, 2, "transcode", nil)
-	session("M2", m2, days(10).Add(36*time.Hour), "Silo Android", "1.2.0", true, nil, nil, "direct",
+	session("M1", m1, days(5), "Findroid", "0.15", nil, true, 1, 2, "transcode", nil)
+	session("M2", m2, days(10).Add(36*time.Hour), "Silo Android", "1.2.0", "30", true, nil, nil, "direct",
 		`{"track_id": "s1", "language": "spa", "source": "embedded", "delivery": "embedded", "forced": false, "hearing_impaired": true}`)
-	session("E1", e1, days(3), "Silo Android", "1.2.0", false, nil, nil, "", nil)
+	session("E1", e1, days(3), "Silo Android", "1.2.0", "31", false, nil, nil, "", nil)
 	return s
 }
 
@@ -180,10 +180,10 @@ func assertBreakdownsDevicesDB(t *testing.T, h *AdminHandler, month AdminInsight
 	}
 	versions := map[string]AdminInsightsClientVersionRow{}
 	for _, v := range dev.ClientVersions {
-		versions[v.ClientName+" "+v.ClientVersion] = v
+		versions[v.ClientName+" "+v.ClientVersion+"/"+v.ClientBuild] = v
 	}
-	if len(versions) != 2 || versions["Silo Android 1.2.0"].Sessions != 2 || versions["Silo Android 1.2.0"].IsJellyfinClient ||
-		versions["Findroid 0.15"].Sessions != 1 || !versions["Findroid 0.15"].IsJellyfinClient {
+	if len(versions) != 3 || versions["Silo Android 1.2.0/30"].Sessions != 1 || versions["Silo Android 1.2.0/31"].Sessions != 1 ||
+		versions["Silo Android 1.2.0/31"].IsJellyfinClient || versions["Findroid 0.15/"].Sessions != 1 || !versions["Findroid 0.15/"].IsJellyfinClient {
 		t.Errorf("client versions = %+v", dev.ClientVersions)
 	}
 	var native, jellyfin int64

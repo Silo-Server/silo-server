@@ -17406,6 +17406,20 @@
       "value": "Pilih semula"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Alamat satu perkhidmatan berubah dan sandaran tidak mempunyai bukti kelayakan yang boleh digunakan oleh pelayan ini untuk perkhidmatan itu. Pemulihan telah mengosongkan atau mematikan: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Sediakan perkhidmatan itu semula untuk menggunakannya."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17604,6 +17618,20 @@
     {
       "type": 0,
       "value": "Berkuat kuasa selepas dimulakan semula: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Dipulihkan: "
     },
     {
       "type": 1,

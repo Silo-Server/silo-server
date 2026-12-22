@@ -17562,6 +17562,20 @@
       "value": "重新选择"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "某项服务的地址已更改，而备份中缺少此服务器可用于该服务的凭据。本次恢复已清除或关闭："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。如需使用该服务，请重新设置。"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17764,6 +17778,20 @@
     {
       "type": 0,
       "value": "重启后生效："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "已恢复："
     },
     {
       "type": 1,

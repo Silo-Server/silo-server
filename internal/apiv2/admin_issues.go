@@ -68,6 +68,7 @@ type AdminIssuePlayback struct {
 	PlayMethod        string                                  `json:"play_method,omitempty" doc:"direct, remux or transcode"`
 	ClientName        string                                  `json:"client_name,omitempty"`
 	ClientVersion     string                                  `json:"client_version,omitempty"`
+	ClientBuild       string                                  `json:"client_build,omitempty" doc:"Build of that version the client reported, an opaque identifier"`
 	DevicePlatform    string                                  `json:"device_platform,omitempty"`
 	AdaptationReasons []string                                `json:"adaptation_reasons,omitempty"`
 	AudioTrackIndex   *int                                    `json:"audio_track_index,omitempty"`
@@ -252,7 +253,7 @@ func adminIssueReportOf(r issues.Report) AdminIssueReport {
 		Description: r.Description, PositionMS: r.PositionMS, RelayState: r.RelayState, CreatedAt: NewInstant(r.CreatedAt)}
 	if pc := r.PlaybackContext; pc != nil {
 		out.PlaybackContext = &AdminIssuePlayback{SessionID: pc.SessionID, Ended: pc.Ended, PlayMethod: pc.PlayMethod,
-			ClientName: pc.ClientName, ClientVersion: pc.ClientVersion, DevicePlatform: pc.DevicePlatform,
+			ClientName: pc.ClientName, ClientVersion: pc.ClientVersion, ClientBuild: pc.ClientBuild, DevicePlatform: pc.DevicePlatform,
 			AdaptationReasons: pc.AdaptationReasons, AudioTrackIndex: pc.AudioTrackIndex, TargetResolution: pc.TargetResolution,
 			TargetVideoCodec: pc.TargetVideoCodec, TargetAudioCodec: pc.TargetAudioCodec, TargetBitrateKbps: pc.TargetBitrateKbps,
 			OutputContainer: pc.OutputContainer, OutputProtocol: pc.OutputProtocol, HardwareAccel: pc.HardwareAccel,

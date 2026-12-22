@@ -436,7 +436,7 @@ freshness or worker protocol compatibility.
 | `id`, `name`, `type`, `url` | string, string, string, string | Identity. `type` is `proxy` or `transcode`. `url` is the backend address: what the API server dials for health checks, capability fetches, and dispatch, and what a proxy dials to reach a transcode node — a private/internal address is fine and keeps that traffic off the public network. |
 | `public_url` | string | Client-facing base URL, when it differs from `url`. Stream and download URLs handed to players are built on it. Only meaningful on proxy nodes: clients never talk to transcode nodes. Omitted when unset, and clients then use `url`, which must be publicly reachable. |
 | `enabled` | bool | Whether the node is eligible for new placement. Disabling also stops routine health sampling after pool reconciliation; existing streams continue. See [node configuration lifecycle](#node-configuration-lifecycle). |
-| `healthy` | bool | Result of the last health check. |
+| `healthy` | bool | Last stored health result, from whichever API server stored it. Each server places work by its own checks. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
 | `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. Neither a transcode node nor a proxy works without one. See [node keys](#node-keys). |
@@ -2501,8 +2501,9 @@ ended the attempt instead: the administrator's when an administrator stopped or
 terminated it, and none when it expired.
 
 `device_id` and `device_platform` are the device the client declared when playback
-started, as on the live session rows above; `client_name` and `client_version` are the
-app the client reported. `video_decision` and `audio_decision` are how each stream was
+started, as on the live session rows above; `client_name`, `client_version` and
+`client_build` are the app the client reported, its version and that version's build
+(an opaque identifier, never parsed or compared, and absent when unknown). `video_decision` and `audio_decision` are how each stream was
 delivered on the transport the attempt ended on, with the live rows' values: `direct`,
 `remux` (copied into a new container) or `transcode`. These describe the play, so the
 first finalization that knows one records it and later ones never change it, even one
@@ -2531,7 +2532,7 @@ null when unknown, which includes every attempt recorded before it existed; `end
 is also null for a server teardown the client never recovered from (an encoder exit).
 
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
-`watch_measurement`, `client_ip`, `device_identity`, `client_identity`,
+`watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
 `stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
 `rich_filters`, `session_detail` and `series_filter`, for feature detection.
 
@@ -2595,8 +2596,9 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), the AI usage read (`ai_usage`), the Problems read (`problems`) and the
-  paginated Problems read (`problems_page`).
+  (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
+  the AI usage read (`ai_usage`), the Problems read (`problems`) and the paginated Problems
+  read (`problems_page`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2642,8 +2644,9 @@ window. The implementation and its edge cases are documented in
   use the scanner's width-and-height buckets (`480p`, `720p`, `1080p`, `2160p`, `4320p`,
   `unknown`); a transcode target, stored as its exact output height, is classified with the
   source's aspect ratio, and transcodes recorded before route facts are `unknown`.
-  `client_versions` lists up to 50 reported client versions with the most sessions (sessions
-  without a version are left out). `protocol_buckets` splits each `bucket_unit` bucket's
+  `client_versions` lists up to 100 reported client versions with the most sessions, one row
+  per `client_build` (sessions without a version are left out; `client_build` is absent when
+  the client reported none and for sessions recorded before builds were kept). `protocol_buckets` splits each `bucket_unit` bucket's
   sessions between Silo's own clients and Jellyfin-protocol clients (the compatibility layer,
   or a client name carrying a known Jellyfin client token). `subtitles` and `audio` cover only
   sessions with route facts, since older rows cannot tell "none" from "not recorded":
@@ -2787,6 +2790,10 @@ window. The implementation and its edge cases are documented in
   Each kind filter affects only its own list and row count. The other lists, timeline,
   coverage and summary totals retain the full scope. Each refusal group counts starts with
   the same viewer, profile, title, reason, kind, client, platform and device model.
+
+  Each session carries the `client_version` and `client_build` its client reported, and each
+  refusal group those of its latest refused start, so one group can span app updates. Both
+  are absent when unknown.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older

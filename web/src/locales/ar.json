@@ -26001,6 +26001,20 @@
       "value": "الاختيار مرة أخرى"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "تغيّر عنوان إحدى الخدمات، ولا تتضمن النسخة الاحتياطية بيانات اعتماد يمكن لهذا الخادم استخدامها لها. مسحت الاستعادة ما يلي أو عطّلته: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". أعد إعداد الخدمة لاستخدامها."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -26251,6 +26265,20 @@
     {
       "type": 0,
       "value": "يُطبَّق بعد إعادة التشغيل: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "تمت استعادة ما يلي: "
     },
     {
       "type": 1,

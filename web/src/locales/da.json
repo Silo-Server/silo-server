@@ -19033,6 +19033,20 @@
       "value": "Vælg igen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "En tjenestes adresse er ændret, og backuppen mangler loginoplysninger, som denne server kan bruge til den. Gendannelsen ryddede eller slog følgende fra: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Konfigurer tjenesten igen for at bruge den."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19243,6 +19257,20 @@
     {
       "type": 0,
       "value": "Træder i kraft efter en genstart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Gendannet: "
     },
     {
       "type": 1,

@@ -22451,6 +22451,20 @@
       "value": "Vybrať znova"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adresa služby sa zmenila a v zálohe chýbajú prihlasovacie údaje, ktoré by pre ňu tento server mohol použiť. Obnovenie vymazalo alebo vyplo: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Ak chcete službu používať, znova ju nastavte."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22701,6 +22715,20 @@
     {
       "type": 0,
       "value": "Prejaví sa po reštarte: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Obnovené: "
     },
     {
       "type": 1,

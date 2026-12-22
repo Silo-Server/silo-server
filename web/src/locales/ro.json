@@ -20692,6 +20692,20 @@
       "value": "Alegeți din nou"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adresa unui serviciu s-a schimbat, iar backupul nu conține date de autentificare pe care acest server le poate folosi pentru serviciul respectiv. Restaurarea a șters sau a dezactivat: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configurați din nou serviciul pentru a-l folosi."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20914,6 +20928,20 @@
     {
       "type": 0,
       "value": "Se aplică după o repornire: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Setări restaurate: "
     },
     {
       "type": 1,

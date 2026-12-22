@@ -22459,6 +22459,20 @@
       "value": "Вибрати знову"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Адреса сервісу змінилася, а в резервній копії немає облікових даних, які цей сервер може для нього використати. Під час відновлення очищено або вимкнено: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Щоб користуватися сервісом, налаштуйте його знову."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22693,6 +22707,20 @@
     {
       "type": 0,
       "value": "Застосовується після перезапуску: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Відновлено: "
     },
     {
       "type": 1,

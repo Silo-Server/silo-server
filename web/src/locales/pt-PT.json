@@ -21088,6 +21088,20 @@
       "value": "Escolher novamente"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "O endereço de um serviço mudou e a cópia de segurança não tem credenciais que este servidor possa usar com ele. O restauro limpou ou desativou: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configure novamente o serviço para o usar."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -21310,6 +21324,20 @@
     {
       "type": 0,
       "value": "Aplicam-se após um reinício: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restaurado: "
     },
     {
       "type": 1,

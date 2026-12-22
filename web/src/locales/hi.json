@@ -19065,6 +19065,20 @@
       "value": "फिर से चुनें"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "किसी सेवा का पता बदल गया है और बैकअप में ऐसे क्रेडेंशियल नहीं हैं जिनका इस्तेमाल यह सर्वर उस सेवा के लिए कर सके। रीस्टोर ने साफ़ किया या बंद किया: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "। सेवा का इस्तेमाल करने के लिए उसे फिर से सेट अप करें।"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19279,6 +19293,20 @@
     {
       "type": 0,
       "value": "रीस्टार्ट के बाद लागू होने वाली सेटिंग: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "रीस्टोर किया गया: "
     },
     {
       "type": 1,

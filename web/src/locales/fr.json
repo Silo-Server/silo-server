@@ -20680,6 +20680,20 @@
       "value": "Choisir à nouveau"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Un service a changé d’adresse et la sauvegarde ne contient pas d’identifiants que ce serveur peut utiliser pour lui. La restauration a effacé ou désactivé : "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configurez de nouveau le service pour l’utiliser."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20902,6 +20916,20 @@
     {
       "type": 0,
       "value": "S’applique après un redémarrage : "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restaurés : "
     },
     {
       "type": 1,

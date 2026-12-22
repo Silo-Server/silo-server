@@ -19117,6 +19117,20 @@
       "value": "Chọn lại"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Địa chỉ của một dịch vụ đã thay đổi và bản sao lưu thiếu thông tin xác thực mà máy chủ này có thể dùng cho dịch vụ đó. Lần khôi phục đã xóa hoặc tắt: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Thiết lập lại dịch vụ để sử dụng."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19327,6 +19341,20 @@
     {
       "type": 0,
       "value": "Áp dụng sau khi khởi động lại: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Đã khôi phục: "
     },
     {
       "type": 1,

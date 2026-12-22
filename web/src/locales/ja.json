@@ -17578,6 +17578,20 @@
       "value": "選び直す"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "サービスのアドレスが変更されており、このサーバーで使用できる認証情報がバックアップにありません。復元によりクリアまたはオフにした項目："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。使用するには、サービスをもう一度設定してください。"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17776,6 +17790,20 @@
     {
       "type": 0,
       "value": "再起動後に適用されます："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "復元した項目："
     },
     {
       "type": 1,

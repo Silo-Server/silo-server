@@ -50,7 +50,10 @@ export default function OAuthComplete() {
         const tokens = await v2("POST /api/v2/auth/oauth/complete", { body: { code } });
         redeemed = true;
         if (unmounted.current) return;
-        const next = sanitizeAuthRedirect(tokens.next) || "/";
+        // With no address asked for, on to the profile step: it knows which
+        // page the chosen profile left. Home would open without looking.
+        const asked = sanitizeAuthRedirect(tokens.next);
+        const next = asked && asked !== "/" ? asked : "/profiles";
         setAccessToken(tokens.access_token);
         setRefreshToken(tokens.refresh_token);
         const user = userFromAccount(await v2("GET /api/v2/account/me"));

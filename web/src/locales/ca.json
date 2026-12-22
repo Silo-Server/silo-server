@@ -20744,6 +20744,20 @@
       "value": "Torna a triar"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "L’adreça d’un servei ha canviat i a la còpia de seguretat hi falten credencials que aquest servidor pugui utilitzar per a aquest servei. La restauració ha esborrat o desactivat: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Torna a configurar el servei per utilitzar-lo."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20978,6 +20992,20 @@
     {
       "type": 0,
       "value": "S’aplica després de reiniciar: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restaurat: "
     },
     {
       "type": 1,

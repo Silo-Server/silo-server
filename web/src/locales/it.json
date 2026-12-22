@@ -20700,6 +20700,20 @@
       "value": "Scegli di nuovo"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "L’indirizzo di un servizio è cambiato e nel backup mancano credenziali che questo server possa usare per quel servizio. Elementi cancellati o disattivati dal ripristino: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configura di nuovo il servizio per usarlo."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20922,6 +20936,20 @@
     {
       "type": 0,
       "value": "Si applica dopo un riavvio: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Elementi ripristinati: "
     },
     {
       "type": 1,

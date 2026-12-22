@@ -20157,6 +20157,20 @@
       "value": "\u200F\u202EChoose again\u202C"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA service’s address changed and the backup is missing credentials this server can use for it. The restore cleared or turned off: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Set the service up again to use it.\u202C"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 0,
@@ -20383,6 +20397,20 @@
     {
       "type": 0,
       "value": "\u200F\u202EApplies after a restart: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestored: \u202C"
     },
     {
       "type": 1,

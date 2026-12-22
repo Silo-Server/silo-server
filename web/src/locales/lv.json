@@ -21316,6 +21316,20 @@
       "value": "Izvēlēties vēlreiz"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Mainījās pakalpojuma adrese, un dublējumā trūkst akreditācijas datu, ko šis serveris varētu tam izmantot. Atjaunošana notīrīja vai izslēdza: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Lai izmantotu pakalpojumu, iestatiet to vēlreiz."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -21550,6 +21564,20 @@
     {
       "type": 0,
       "value": "Stāsies spēkā pēc restartēšanas: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Atjaunots: "
     },
     {
       "type": 1,

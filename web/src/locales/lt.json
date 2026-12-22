@@ -22683,6 +22683,20 @@
       "value": "Pasirinkti iš naujo"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Pasikeitė paslaugos adresas, o atsarginėje kopijoje trūksta prisijungimo duomenų, kuriuos šis serveris galėtų jai naudoti. Atkūrimo metu išvalyta arba išjungta: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Kad galėtumėte naudoti paslaugą, nustatykite ją iš naujo."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22937,6 +22951,20 @@
     {
       "type": 0,
       "value": "Įsigalioja paleidus iš naujo: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Atkurta: "
     },
     {
       "type": 1,

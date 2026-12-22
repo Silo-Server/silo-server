@@ -23063,6 +23063,20 @@
       "value": "Wybierz ponownie"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adres usługi się zmienił, a kopia zapasowa nie zawiera danych logowania, których ten serwer mógłby dla niej użyć. Podczas przywracania wyczyszczono lub wyłączono: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Skonfiguruj usługę ponownie, aby jej używać."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -23313,6 +23327,20 @@
     {
       "type": 0,
       "value": "Zacznie obowiązywać po ponownym uruchomieniu: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Przywrócono: "
     },
     {
       "type": 1,

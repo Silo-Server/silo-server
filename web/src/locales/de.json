@@ -19057,6 +19057,20 @@
       "value": "Neu auswählen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Die Adresse eines Dienstes hat sich geändert, und in der Sicherung fehlen Zugangsdaten, die dieser Server dafür verwenden kann. Die Wiederherstellung hat Folgendes geleert oder ausgeschaltet: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Richte den Dienst erneut ein, um ihn zu verwenden."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19267,6 +19281,20 @@
     {
       "type": 0,
       "value": "Wird nach einem Neustart wirksam: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Wiederhergestellt: "
     },
     {
       "type": 1,

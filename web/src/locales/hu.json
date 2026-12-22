@@ -19125,6 +19125,20 @@
       "value": "Újbóli kiválasztás"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Egy szolgáltatás címe megváltozott, és a biztonsági mentésből hiányoznak azok a hitelesítő adatok, amelyeket ez a szerver ehhez a szolgáltatáshoz használhatna. A visszaállítás során törölve vagy kikapcsolva: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". A szolgáltatás használatához állítsa be újra."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19331,6 +19345,20 @@
     {
       "type": 0,
       "value": "Újraindítás után lép érvénybe: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Visszaállítva: "
     },
     {
       "type": 1,

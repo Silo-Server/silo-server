@@ -17706,6 +17706,20 @@
       "value": "เลือกอีกครั้ง"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของบริการเปลี่ยนไป และข้อมูลสำรองไม่มีข้อมูลรับรองที่เซิร์ฟเวอร์นี้ใช้กับบริการนั้นได้ การกู้คืนได้ล้างหรือปิดรายการต่อไปนี้: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": " โปรดตั้งค่าบริการนั้นอีกครั้งเพื่อใช้งาน"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17900,6 +17914,16 @@
     {
       "type": 0,
       "value": "มีผลหลังจากรีสตาร์ต: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "กู้คืนแล้ว: "
     },
     {
       "type": 1,

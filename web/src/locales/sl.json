@@ -22419,6 +22419,20 @@
       "value": "Izberi znova"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Naslov storitve se je spremenil, v varnostni kopiji pa manjkajo poverilnice, ki bi jih ta strežnik lahko uporabil zanjo. Obnovitev je počistila ali izklopila naslednje: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Če želite storitev uporabljati, jo znova nastavite."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22653,6 +22667,20 @@
     {
       "type": 0,
       "value": "Uveljavi se po ponovnem zagonu: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Obnovljeno: "
     },
     {
       "type": 1,
