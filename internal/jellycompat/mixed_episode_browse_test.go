@@ -310,6 +310,65 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 	}
 }
 
+// favoriteLeavesUserData marks movie-1 and ep-1 as the profile's favorites.
+type favoriteLeavesUserData struct{ mockUserDataService }
+
+func (*favoriteLeavesUserData) ListFavoritesByMediaItems(context.Context, *Session, []string) (map[string]bool, error) {
+	return map[string]bool{"movie-1": true, "ep-1": true}, nil
+}
+
+// IsFavorite=false takes favorites out of a list and nothing else, so lists
+// that hold episodes without it keep the episodes that are not favorites.
+func TestIsFavoriteFalseKeepsOtherEpisodes(t *testing.T) {
+	for _, tc := range []struct {
+		parent, params string
+		wantIDs        []string
+		wantTotal      int
+	}{
+		{"", "SearchTerm=two&Recursive=true", []string{"movie-2", "ep-2", "ep-3"}, 3},
+		{"", "Filters=IsResumable&Recursive=true", []string{"movie-2", "ep-2", "ep-3"}, 3},
+		{"", "Filters=IsPlayed&Recursive=true", []string{"movie-2", "ep-2", "ep-3"}, 3},
+		{"", "Recursive=true", []string{"movie-2"}, 1},
+		{"collection-smart", "", []string{"ep-2"}, 1},
+		{"collection-smart", "IncludeItemTypes=Episode", []string{"ep-2"}, 1},
+		{"collection-smart", "IncludeItemTypes=Episode&Limit=0", nil, 1},
+		{"collection-smart", "IncludeItemTypes=Episode&Recursive=true", []string{"ep-2"}, 1},
+		{"collection-mixed", "Filters=IsNotFolder&Recursive=true", []string{"ep-2", "ep-3"}, 2},
+		{"collection-mixed", "IncludeItemTypes=Episode&Recursive=true&StartIndex=1&Limit=1", []string{"ep-3"}, 2},
+	} {
+		t.Run(tc.parent+"/"+tc.params, func(t *testing.T) {
+			movies := &mixedBrowseMovies{}
+			h, episodes := newMixedBrowseHandler(movies)
+			episodes.bySeason = map[string][]*models.Episode{
+				episodeBySeasonKey("series", 1): episodes.all[:2],
+				episodeBySeasonKey("series", 2): episodes.all[2:],
+			}
+			h.userData = &favoriteLeavesUserData{}
+			h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
+			h.collections = &fakeCollectionSource{
+				collections: []*models.LibraryCollection{
+					{ID: "collection-smart", LibraryID: 1, Title: "Episodes", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"episode","match":"all","groups":[{"match":"all","rules":[{"field":"show_title","op":"is","value":"Series"}]}]}`)},
+					{ID: "collection-mixed", LibraryID: 1, Title: "Mixed", Visibility: "visible"},
+				},
+				items: map[string][]*models.LibraryCollectionItem{
+					"collection-mixed": {{MediaItemID: "movie-1"}, {MediaItemID: "series"}},
+				},
+			}
+			h.queryExecutor = &fixedSmartMembers{ids: []string{"ep-1", "ep-2"}}
+			path := "/Items?IsFavorite=False&" + tc.params
+			if tc.parent != "" {
+				path += "&ParentId=" + h.codec.EncodeStringID(EncodedIDCollection, tc.parent)
+			}
+
+			result := performItemsRequest(t, h, path)
+
+			if gotIDs := decodedItemIDs(t, h.codec, result); !slices.Equal(gotIDs, tc.wantIDs) || result.TotalRecordCount != tc.wantTotal {
+				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, tc.wantTotal)
+			}
+		})
+	}
+}
+
 // Items/Counts reads isFavorite=false as the items that are not favorites, box
 // sets included, and a value that is no boolean as no filter.
 func TestItemCountsByFavorite(t *testing.T) {
@@ -317,6 +376,7 @@ func TestItemCountsByFavorite(t *testing.T) {
 		"":                  {MovieCount: 2, EpisodeCount: 3, BoxSetCount: 1, ItemCount: 6},
 		"?isFavorite=true":  {MovieCount: 1, EpisodeCount: 1, ItemCount: 2},
 		"?isFavorite=false": {MovieCount: 1, EpisodeCount: 2, BoxSetCount: 1, ItemCount: 4},
+		"?isFavorite=FaLsE": {MovieCount: 1, EpisodeCount: 2, BoxSetCount: 1, ItemCount: 4},
 		"?isFavorite=maybe": {MovieCount: 2, EpisodeCount: 3, BoxSetCount: 1, ItemCount: 6},
 	} {
 		movies := &mixedBrowseMovies{}

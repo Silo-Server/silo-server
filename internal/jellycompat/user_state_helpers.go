@@ -73,3 +73,9 @@ func resolveUserStateForContentIDs(ctx context.Context, session *Session, userDa
 	}
 	return favorites, progress, nil
 }
+
+// dropsFavoritesFromEpisodeList reports whether IsFavorite=false narrows a
+// search, resume or played list, which holds episodes without a type filter.
+func (q itemsQuery) dropsFavoritesFromEpisodeList() bool {
+	return q.isFavorite != nil && !*q.isFavorite && (q.searchTerm != "" || q.isResumable || q.isPlayed != nil && *q.isPlayed)
+}

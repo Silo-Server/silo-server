@@ -2512,8 +2512,9 @@ func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, 
 // beside other types, such as IncludeItemTypes=Episode,Movie; Ids narrow both
 // parts. The media_items browse serves the other types but holds no episodes
 // (#4257, #4546). Favorites or an Ids lookup without a type filter ask for
-// every type, as in Jellyfin, so they list episodes too (#5331); a plain
-// browse without a type filter keeps to the media_items types. As in Jellyfin,
+// every type, as in Jellyfin, so they list episodes too (#5331). So does
+// IsFavorite=false on a search, resume or played list; a plain browse without a
+// type filter keeps to the media_items types. As in Jellyfin,
 // a type filter at the user root and an IncludeItemTypes that names Episode
 // under a library ParentId search recursively even without Recursive. A
 // non-recursive library browse whose Episode comes only from an
@@ -2521,7 +2522,7 @@ func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, 
 // children, which are never episodes.
 func (h *ItemsHandler) mixedEpisodeBrowser(query itemsQuery) (episodeBrowser, bool) {
 	listsEpisode := (len(query.itemTypes) >= 2 && slices.Contains(query.itemTypes, compatEpisodeType)) ||
-		(!query.hasItemTypeFilter && (query.onlyFavorites() || len(query.specificIDs) > 0))
+		(!query.hasItemTypeFilter && (query.onlyFavorites() || query.dropsFavoritesFromEpisodeList() || len(query.specificIDs) > 0))
 	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode) || !listsEpisode || !query.allowsVideo() {
 		return nil, false
 	}

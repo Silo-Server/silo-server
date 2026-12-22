@@ -608,9 +608,10 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 
 	// Play all / Shuffle asks for the collection's playable leaves. A smart
 	// collection scoped to movies or episodes already lists only leaves, so
-	// unless the client shuffles it pages in SQL like a plain listing.
+	// unless the client shuffles or leaves out favorites it pages in SQL like a
+	// plain listing.
 	if query.wantsCollectionLeaves() {
-		if !membersAreLeaves || (query.sortExplicit && query.sort == compatBrowseRandomSort) {
+		if !membersAreLeaves || query.isFavorite != nil || (query.sortExplicit && query.sort == compatBrowseRandomSort) {
 			h.handleBoxSetLeaves(w, r, session, query, collection, leafType, order)
 			return
 		}
@@ -674,17 +675,22 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 
 	if query.sortExplicit || query.hasItemTypeFilter || query.hasMemberFilters() {
 		// Catalog browse reads media_items only, so an episode-scoped smart
-		// collection sorts its own members instead. Catalog and user-state
-		// filters still need the browse path.
-		if leafType == compatEpisodeType && !query.hasMemberFilters() {
+		// collection sorts its own members instead, less the favorites for
+		// IsFavorite=false. Other catalog and user-state filters still need the
+		// browse path.
+		if leafType == compatEpisodeType && !query.hasFiltersBeyondNotFavorite() {
 			if !query.allowsItemType(leafType) || !query.allowsVideo() {
 				writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 				return
 			}
-			sorted := contentIDs
+			sorted, favErr := h.dropFavorites(r.Context(), session, query, contentIDs)
+			if favErr != nil {
+				writeCompatUpstreamError(w, favErr)
+				return
+			}
 			if query.sortExplicit {
 				var sortErr error
-				if sorted, sortErr = h.sortEpisodeMembers(r.Context(), contentIDs, query); sortErr != nil {
+				if sorted, sortErr = h.sortEpisodeMembers(r.Context(), sorted, query); sortErr != nil {
 					writeCompatUpstreamError(w, sortErr)
 					return
 				}
@@ -1069,9 +1075,32 @@ func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session
 // Wholphin). Other recursive requests, including ones that only exclude types
 // or that also ask for series, keep the member listing so collection pages
 // don't fill with episodes. User-state, search, and catalog filters stay on
-// the member paths, which already support them.
+// the member paths, which already support them, except IsFavorite=false, which
+// only takes favorites out of the leaves.
 func (q itemsQuery) wantsCollectionLeaves() bool {
-	return q.recursive && (q.isNotFolder || q.includesOnlyLeafTypes) && !q.hasMemberFilters()
+	return q.recursive && (q.isNotFolder || q.includesOnlyLeafTypes) && !q.hasFiltersBeyondNotFavorite()
+}
+
+// hasFiltersBeyondNotFavorite reports whether the request narrows results by
+// anything other than IsFavorite=false.
+func (q itemsQuery) hasFiltersBeyondNotFavorite() bool {
+	if !q.onlyFavorites() {
+		q.isFavorite = nil
+	}
+	return q.hasMemberFilters()
+}
+
+// dropFavorites returns contentIDs without the profile's favorites when the
+// request sends IsFavorite=false, and unchanged otherwise.
+func (h *ItemsHandler) dropFavorites(ctx context.Context, session *Session, query itemsQuery, contentIDs []string) ([]string, error) {
+	if query.isFavorite == nil || *query.isFavorite {
+		return contentIDs, nil
+	}
+	favorites, err := resolveFavoritesForContentIDs(ctx, session, h.userData, contentIDs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(contentIDs), func(id string) bool { return favorites[id] }), nil
 }
 
 // handleBoxSetLeaves serves a collection's playable leaves: member movies and
@@ -1105,6 +1134,10 @@ func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request
 			writeCompatUpstreamError(w, err)
 			return
 		}
+	}
+	if leaves, err = h.dropFavorites(ctx, session, query, leaves); err != nil {
+		writeCompatUpstreamError(w, err)
+		return
 	}
 	if query.sortExplicit && query.sort == compatBrowseRandomSort {
 		leaves = slices.Clone(leaves)

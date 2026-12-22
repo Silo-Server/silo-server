@@ -300,7 +300,10 @@ As in Jellyfin, `IsFavorite` on `/Items` has three states: `true` keeps the
 profile's favorites, `false` keeps everything else, and leaving it out, or
 sending a value that is not a boolean, applies no filter. `Filters=IsFavorite`
 wins over `IsFavorite=false`. Collections are never favorites, so `false` keeps
-them. Endpoints that have no such parameter in Jellyfin, such as
+them. Silo has no favorite people, so `false` on `/Persons` lists everyone.
+`false` only takes items out of a list: a recursive browse without a type filter
+still lists no episodes, while a search, resume or played list still does.
+Endpoints that have no such parameter in Jellyfin, such as
 `/Items/Latest`, `/Shows/{id}/Seasons` and `/Shows/{id}/Episodes`, ignore
 `IsFavorite=false`.
 

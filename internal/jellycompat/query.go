@@ -571,7 +571,7 @@ func parseBool(s string, defaultVal bool) bool {
 // favoriteFilter reads Jellyfin's nullable IsFavorite: nil when raw is empty or
 // not a boolean, so only an explicit false excludes favorites.
 func favoriteFilter(raw string) *bool {
-	if value, ok := parseOptionalBool(raw); ok {
+	if value, ok := parseOptionalBool(strings.ToLower(strings.TrimSpace(raw))); ok {
 		return &value
 	}
 	return nil
