@@ -31,12 +31,13 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 		files []file
 		want  float64
 	}{
-		"one file":                 {[]file{{0, 0, 7200}}, 7200},
-		"two versions":             {[]file{{0, 0, 7200}, {0, 0, 7260}}, 7260},
-		"two parts":                {[]file{{1, 2, 3600}, {2, 2, 3000}}, 6600},
-		"a part with two copies":   {[]file{{1, 2, 3600}, {1, 2, 3500}, {2, 2, 3000}}, 6600},
-		"parts and the whole film": {[]file{{1, 2, 3600}, {2, 2, 3000}, {0, 0, 6500}}, 6600},
-		"nothing":                  {nil, 0},
+		"one file":                  {[]file{{0, 0, 7200}}, 7200},
+		"two versions":              {[]file{{0, 0, 7200}, {0, 0, 7260}}, 7260},
+		"two parts":                 {[]file{{1, 2, 3600}, {2, 2, 3000}}, 6600},
+		"a part with two copies":    {[]file{{1, 2, 3600}, {1, 2, 3500}, {2, 2, 3000}}, 6600},
+		"parts and the whole film":  {[]file{{1, 2, 3600}, {2, 2, 3000}, {0, 0, 6500}}, 6600},
+		"a whole film named Part 2": {[]file{{2, 0, 7200}}, 7200},
+		"nothing":                   {nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			movie := "duration-" + uuid.NewString()
@@ -49,11 +50,11 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 			}()
 			for _, file := range tc.files {
 				kind := ""
-				if file.total > 1 {
+				if file.part > 0 {
 					kind = "multipart_movie"
 				}
 				if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, duration, presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total)
-					VALUES ($1, $2, $3, $4, $5, 'split', $6, $7)`, movie, folder, "/"+uuid.NewString()+".mkv", file.duration, kind, file.part, file.total); err != nil {
+					VALUES ($1, $2, $3, $4, $5, 'split', NULLIF($6::int, 0), NULLIF($7::int, 0))`, movie, folder, "/"+uuid.NewString()+".mkv", file.duration, kind, file.part, file.total); err != nil {
 					t.Fatal(err)
 				}
 			}

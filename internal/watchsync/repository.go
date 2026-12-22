@@ -1343,7 +1343,8 @@ const mediaDurationQuery = `
 		WITH part AS (
 			SELECT media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
 			FROM (
-				SELECT *, presentation_kind = 'multipart_movie' AND presentation_part_total > 1 AS multipart,
+				-- A whole movie with a part number in its name is a multipart_movie without a total.
+				SELECT *, COALESCE(presentation_kind = 'multipart_movie' AND presentation_part_total > 1, FALSE) AS multipart,
 				       CASE WHEN presentation_kind = 'multipart_movie' THEN presentation_part_index END AS part_index
 				FROM media_files
 				WHERE content_id = $1 AND missing_since IS NULL
