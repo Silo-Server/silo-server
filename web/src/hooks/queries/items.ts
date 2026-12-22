@@ -850,7 +850,8 @@ function imageErrorMessage(err: unknown, fallback: string) {
 }
 
 // Refreshes every view that shows the item's artwork, and the series' views
-// for a season or episode.
+// for a season or episode. Home reads its rows again only when the refresh
+// signal changes, and the server's event for this edit may have to wait.
 async function invalidateAppliedImage(queryClient: QueryClient, item: ApplyImageItem) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: adminKeys.itemImages(item.content_id) }),
@@ -862,6 +863,7 @@ async function invalidateAppliedImage(queryClient: QueryClient, item: ApplyImage
     queryClient.invalidateQueries({ queryKey: catalogKeys.all }),
     queryClient.invalidateQueries({ queryKey: sectionKeys.all }),
   ]);
+  bumpHomeRefreshSignal(queryClient);
 
   // Cascade for seasons/episodes to parent series.
   if ((item.type === "season" || item.type === "episode") && item.series_id) {

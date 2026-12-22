@@ -76,7 +76,9 @@ vi.mock("sonner", () => ({
 }));
 
 import { V2ProblemError } from "@/api/v2/request";
+import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import {
+  useApplyItemImage,
   useRefreshItemMetadata,
   useUpdateItemMetadata,
   useUploadItemImage,
@@ -172,6 +174,20 @@ describe("item query helpers", () => {
     );
 
     expect(mocks.toastError).toHaveBeenCalledWith("The file is not a JPEG, PNG or WebP image");
+  });
+
+  it("refreshes Home's rows as soon as artwork is applied", async () => {
+    const queryClient = { invalidateQueries: vi.fn().mockResolvedValue(undefined) };
+    mocks.useQueryClient.mockReturnValue(queryClient);
+    vi.mocked(bumpHomeRefreshSignal).mockClear();
+    useApplyItemImage();
+    const options = mocks.useMutation.mock.calls[mocks.useMutation.mock.calls.length - 1]?.[0] as {
+      onSuccess: (data: unknown, variables: unknown) => Promise<void>;
+    };
+
+    await options.onSuccess({}, { item: { content_id: "movie-1", type: "movie" } });
+
+    expect(bumpHomeRefreshSignal).toHaveBeenCalledWith(queryClient);
   });
 
   it.each([
