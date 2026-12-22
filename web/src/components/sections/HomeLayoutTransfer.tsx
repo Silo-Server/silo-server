@@ -21,6 +21,7 @@ import {
   layoutProblemMessage as problemMessage,
   readInBatches,
 } from "@/hooks/queries/homeRows/useHomeLayoutExport";
+import { useHomeCapabilities } from "@/hooks/queries/sections";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { invalidateSettingValueQueries } from "@/hooks/queries/settingValues";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -36,6 +37,7 @@ import { fetchRecipeCatalog } from "@/lib/recipes";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { randomUUID } from "@/lib/uuid";
+import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 import {
   HOME_LAYOUT_MAX_LENGTH,
   HOME_LAYOUT_SKIP_REASON_LABELS,
@@ -145,6 +147,12 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     staleTime: 5 * 60 * 1000,
   });
   const recipeCatalog = recipeCatalogQuery.data;
+  const {
+    data: homeCapabilities,
+    isPending: capabilitiesPending,
+    isError: capabilitiesFailed,
+  } = useHomeCapabilities();
+  const supportsLibraryChoice = homeCapabilities?.library_choice === true;
   // Only an admin adds new rows of an admin-only kind (Editor's picks).
   const allowAdminOnlyRecipes = useOptionalAuth()?.user?.role === "admin";
 
@@ -154,7 +162,8 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
       !identityQuery.data ||
       !personalCollectionIds ||
       !profileIds ||
-      !recipeCatalog
+      !recipeCatalog ||
+      capabilitiesPending
     ) {
       return null;
     }
@@ -169,6 +178,7 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
         libraries,
         recipes,
         allowAdminOnlyRecipes,
+        supportsLibraryChoice,
         personalCollectionIds,
         profileIds,
       },
@@ -182,6 +192,8 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     recipeCatalog,
     libraries,
     allowAdminOnlyRecipes,
+    capabilitiesPending,
+    supportsLibraryChoice,
   ]);
 
   // Only pages whose export recorded the server's rows can tell which rows
@@ -225,12 +237,19 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
 
   const baselinesReady = !needsBaselines || Boolean(baselinesQuery.data);
   const targetReady = Boolean(
-    identityQuery.data && personalCollectionIds && profileIds && recipeCatalog && baselinesReady,
+    identityQuery.data &&
+    personalCollectionIds &&
+    profileIds &&
+    recipeCatalog &&
+    !capabilitiesPending &&
+    baselinesReady,
   );
   const targetError =
     identityQuery.isError ||
     (refs.personalCollections && collectionsQuery.isError) ||
     (refs.profiles && profilesQuery.isError) ||
+    // Taken for a server without library choices, it would drop the saved ones.
+    (capabilitiesFailed && !homeCapabilities) ||
     recipeCatalogQuery.isError;
 
   const hideOptions = useMemo(() => {
@@ -352,6 +371,7 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
         SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
       );
     }
+    void invalidateHomeRowCatalogQueries(qc);
     await qc.invalidateQueries({ queryKey: sectionKeys.all });
     setApplying(false);
     if (failures.length === 0) {

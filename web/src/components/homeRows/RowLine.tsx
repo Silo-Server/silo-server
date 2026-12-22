@@ -9,6 +9,7 @@ import {
   rowSwitchLabel,
   titleCount,
   type DescriptionPart,
+  type RowLibraryNote,
 } from "@/lib/homeRows/describe";
 import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
 import { useT } from "@/i18n";
@@ -25,6 +26,8 @@ export interface RowLineProps extends Pick<
   page: PageRef;
   pageLabel: string;
   description: DescriptionPart[];
+  /** Which libraries the row uses, or why it has nothing to show. */
+  libraryNote?: RowLibraryNote | null;
   /** The row's icon; its kind's group icon when absent. */
   icon?: LucideIcon;
   /** Where the row's poster peek comes from; null keeps its icon. */
@@ -66,6 +69,7 @@ export function RowLine({
   page,
   pageLabel,
   description,
+  libraryNote,
   icon,
   peek,
   switchDisabled,
@@ -75,6 +79,7 @@ export function RowLine({
 }: RowLineProps) {
   const t = useT();
   const rowTitle = useHomeRowTitle();
+  const notShowing = libraryNote?.showing === false;
   return (
     <ListRow
       {...rest}
@@ -83,6 +88,7 @@ export function RowLine({
       // A name someone typed can be in either script; the server's own titles are translated.
       titleDir={homeRowTitleKey(row) ? undefined : "auto"}
       collapsed={!row.shown}
+      dimmed={notShowing}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}
       tags={
@@ -122,9 +128,15 @@ export function RowLine({
               <MetaDot />
             </span>
           ) : null}
-          <Description parts={description} />
+          {notShowing ? null : <Description parts={description} />}
+          {libraryNote ? (
+            <>
+              {notShowing ? null : <MetaDot />}
+              <Description parts={libraryNote.parts} />
+            </>
+          ) : null}
           {/* A row of collections has no title limit; its description counts its collections. */}
-          {!holdsCollections(row.sectionType) && row.itemLimit > 0 ? (
+          {!notShowing && !holdsCollections(row.sectionType) && row.itemLimit > 0 ? (
             <>
               <MetaDot />
               {titleCount(row.itemLimit)}

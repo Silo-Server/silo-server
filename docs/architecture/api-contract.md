@@ -1807,6 +1807,11 @@ Because v2 rejects unknown query parameters, a client sends `include_items` only
 `getHomeCapabilities` (`GET /api/v2/home/capabilities`, v2-only) reports `include_items_max`, the
 largest value the layout accepts (4); the document is `not_configured`, without the field, when the
 home sections service is not wired.
+The same document reports `library_choice: true` when Home rows take a `library_choice` in their
+config and the server reads the profile setting `ui.home_libraries` (see
+[Libraries a Home row shows](../catalog-api.md#libraries-a-home-row-shows)). `SectionConfig` is an
+open object, so an older server stores the key without applying it; a client offers the controls
+only when the flag is present.
 `listHomeSections` and `listLibrarySections` take an optional `item_limit` (1 to 100) that caps
 every row: each row's limit becomes the smaller of its own effective limit and `item_limit`, and
 the response's per-row `item_limit` reports the capped value. The cap applies to the resolved rows

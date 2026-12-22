@@ -311,7 +311,7 @@ func (h *SectionHandler) previewAdminSection(ctx context.Context, req AdminSecti
 	if err := validateSectionPreview(req, false); err != nil {
 		return previewResponse{}, err
 	}
-	return h.fetchSectionPreview(ctx, req, apimw.GetUserID(ctx), apimw.GetProfileID(ctx), filter, false, false)
+	return h.fetchSectionPreview(ctx, req, apimw.GetUserID(ctx), apimw.GetProfileID(ctx), filter, nil, false, false)
 }
 
 // validateSectionPreview refuses a preview whose recipe or config cannot be
@@ -335,10 +335,12 @@ func validateSectionPreview(req AdminSectionPreviewRequest, profileRow bool) err
 // fetchSectionPreview fetches a validated preview row for the viewer userID
 // and profileID under filter. profileRow fetches it as a row the profile
 // built, so a row of collections shows the profile's personal collections.
+// homeExcluded are the libraries that profile leaves out of Home; nil for the
+// admin preview, which shows the row for every profile.
 // hideWatched applies Home's hide-watched filter for that profile: a wider
 // candidate window, then the titles it has played left out
 // (filterWatchedHomeSectionItems).
-func (h *SectionHandler) fetchSectionPreview(ctx context.Context, req AdminSectionPreviewRequest, userID int, profileID string, filter catalog.AccessFilter, profileRow, hideWatched bool) (previewResponse, error) {
+func (h *SectionHandler) fetchSectionPreview(ctx context.Context, req AdminSectionPreviewRequest, userID int, profileID string, filter catalog.AccessFilter, homeExcluded []int, profileRow, hideWatched bool) (previewResponse, error) {
 	var none previewResponse
 	limit := req.ItemLimit
 	if limit <= 0 || limit > 50 {
@@ -359,6 +361,18 @@ func (h *SectionHandler) fetchSectionPreview(ctx context.Context, req AdminSecti
 	}
 	if fetcher == nil {
 		return none, apiError(http.StatusInternalServerError, "preview_unavailable", "section fetcher not configured")
+	}
+
+	if req.LibraryID == nil {
+		scoped, err := h.scopeHomeRows(ctx, []sections.ResolvedSection{resolved}, homeExcluded, filter)
+		if err != nil {
+			return none, apiError(http.StatusInternalServerError, "preview_failed", err.Error())
+		}
+		if len(scoped) == 0 {
+			// The row shows no library this viewer can open.
+			return previewResponse{Items: []*models.MediaItem{}}, nil
+		}
+		resolved = scoped[0]
 	}
 
 	fetch := resolved

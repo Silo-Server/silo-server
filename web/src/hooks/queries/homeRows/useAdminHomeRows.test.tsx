@@ -7,6 +7,7 @@ import { v2Problem } from "@/api/v2/problems.test-support";
 import { useDeleteSection } from "@/hooks/queries/sections";
 import { RowChangedError } from "@/lib/homeRows/types";
 import { useAdminHomeRows } from "./useAdminHomeRows";
+import { cacheCatalogPages, HOME_CATALOG_PAGES } from "@/pages/homeSurfaceRefresh.test-support";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -175,6 +176,21 @@ const writes = () =>
   );
 
 describe("useAdminHomeRows", () => {
+  it("offers a Home row only the enabled libraries", async () => {
+    const enabled = { id: 7, name: "Movies", type: "movies", enabled: true };
+    mocks.libraries.mockReturnValue({
+      data: [enabled, { id: 8, name: "Old", type: "movies", enabled: false }],
+    });
+    const implementation = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (operation: string, args: Args) =>
+      operation === "GET /api/v2/home/capabilities"
+        ? { library_choice: true }
+        : implementation(operation, args),
+    );
+    const { result } = setup();
+    await waitFor(() => expect(result.current.adapter.rowLibraries?.libraries).toEqual([enabled]));
+  });
+
   it("reports a failed first read as an error, not an empty page", async () => {
     const implementation = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation((operation: string, args: Args) =>
@@ -189,8 +205,9 @@ describe("useAdminHomeRows", () => {
   });
 
   it("turns a row off with the version it read, and stays pending until the list refetches", async () => {
-    const { result } = setup();
+    const { result, client } = setup();
     await ready(result);
+    const stale = cacheCatalogPages(client);
     hold = { operation: "GET /api/v2/admin/sections" };
     let done!: Promise<void>;
     act(() => {
@@ -212,6 +229,7 @@ describe("useAdminHomeRows", () => {
     expect(result.current.adapter.pending).toBe(false);
     expect(result.current.adapter.rows[0]!.shown).toBe(false);
     expect(result.current.adapter.canReorder).toBe(true);
+    expect(stale()).toEqual(HOME_CATALOG_PAGES);
   });
 
   it("refuses a quick action when the row changed since the page loaded", async () => {

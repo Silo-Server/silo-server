@@ -365,8 +365,24 @@ func writeSortedInts(b *strings.Builder, values []int) {
 // FetchOne runs one section query and returns it with items. Continue
 // Watching and its Next Up read the profile's dropped series once between
 // them, or once for the whole request when the caller installed
-// catalog.WithDroppedSeriesMemo.
+// catalog.WithDroppedSeriesMemo. A Home row with a LibraryScope is read as if
+// the viewer could open only those of its libraries.
 func (f *Fetcher) FetchOne(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
+	if libraryID == nil {
+		// Row queries read libraryIDs in place of the filter's libraries, so
+		// they must never name one the viewer cannot open, nor be missing for a
+		// restricted viewer. Home passes the same list as both.
+		libraryIDs = narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
+	}
+	if resolved.LibraryScope != nil && libraryID == nil {
+		viewer := collectionRailQueryAccess(filter, nil, libraryIDs)
+		resolved.viewerAccess = &viewer
+		libraryIDs = narrowLibraryScope(resolved.LibraryScope, libraryIDs)
+		filter.AllowedLibraryIDs = libraryIDs
+		if len(libraryIDs) == 0 {
+			return SectionWithItems{ResolvedSection: resolved, Items: []*models.MediaItem{}, ItemMeta: map[string]SectionItemMeta{}}, nil
+		}
+	}
 	ctx = catalog.WithDroppedSeriesMemo(ctx)
 	result, err := f.fetchOne(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	keepTitleKeyForOwnTitle(resolved, &result)
@@ -541,8 +557,20 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 
 	effectiveLibID := libraryID
 	effectiveLibraryIDs := libraryIDs
+	// The reads below take effectiveLibraryIDs in place of the filter's
+	// libraries, so the row's own libraries only narrow the viewer's.
 	if effectiveLibID == nil && len(configLibraryIDs) > 0 {
-		effectiveLibraryIDs = configLibraryIDs
+		effectiveLibraryIDs = narrowLibraryScope(configLibraryIDs, libraryIDs)
+		if len(effectiveLibraryIDs) == 0 {
+			return SectionWithItems{ResolvedSection: resolved, Items: []*models.MediaItem{}, ItemMeta: map[string]SectionItemMeta{}}, nil
+		}
+	}
+
+	// Libraries the row leaves out must not use up the capped progress scan,
+	// so a row that leaves any out lists only its own libraries' entries.
+	var scanLibraryIDs []int
+	if resolved.LibraryScope != nil && effectiveLibID == nil {
+		scanLibraryIDs = effectiveLibraryIDs
 	}
 
 	dismissals := f.listContinueWatchingDismissals(ctx, store, profileID)
@@ -562,7 +590,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if continueType == ContinueTypeReading {
 		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
-				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
+				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, scanLibraryIDs, pageLimit, offset)
 				if err != nil {
 					return nil, fmt.Errorf("listing ebook reader progress: %w", err)
 				}
@@ -592,13 +620,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
 	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
-		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
-			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
-			if err != nil {
-				return nil, fmt.Errorf("listing progress: %w", err)
-			}
-			return entries, nil
-		})
+		f.inProgressPages(ctx, store, profileID, scanLibraryIDs))
 	if err != nil {
 		return SectionWithItems{}, err
 	}
@@ -765,11 +787,12 @@ func continueNextUpCutoff(items []*models.MediaItem, meta map[string]SectionItem
 	return &oldest
 }
 
-// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
+// ebookContinueWatchingProgressSQL lists in-progress ebook resume points for
 // Continue Reading. Like the video path (pgstore ListProgress "in_progress"),
 // rows the user hid via user_history_hidden_items are excluded while reading
-// activity after hidden_before counts again.
-var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
+// activity after hidden_before counts again. scope is extra SQL to AND in.
+func ebookContinueWatchingProgressSQL(scope string) string {
+	return fmt.Sprintf(`
 	SELECT content_id, progress::double precision, updated_at
 	FROM ebook_reader_progress
 	WHERE user_id = $1
@@ -783,17 +806,31 @@ var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
 				AND hhi.profile_id = ebook_reader_progress.profile_id
 				AND hhi.media_item_id = ebook_reader_progress.content_id
 				AND ebook_reader_progress.updated_at <= hhi.hidden_before
-		)
+		)%s
 	ORDER BY updated_at DESC, content_id ASC
 	LIMIT $3 OFFSET $4
-`, catalog.EbookFinishedProgressThresholdSQL)
+`, catalog.EbookFinishedProgressThresholdSQL, scope)
+}
 
-func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, limit, offset int) ([]userstore.WatchProgress, error) {
+// ebookProgressLibraryScopeSQL keeps ebooks with a copy in the libraries in $5.
+const ebookProgressLibraryScopeSQL = `
+		AND EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			WHERE mil.content_id = ebook_reader_progress.content_id
+				AND mil.media_folder_id = ANY($5::int[])
+		)`
+
+func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, libraryIDs []int, limit, offset int) ([]userstore.WatchProgress, error) {
 	if f.pool == nil || userID <= 0 || profileID == "" || limit <= 0 {
 		return nil, nil
 	}
 
-	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+	scope, args := "", []any{userID, profileID, limit, offset}
+	if len(libraryIDs) > 0 {
+		scope, args = ebookProgressLibraryScopeSQL, append(args, libraryIDs)
+	}
+	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressSQL(scope), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1464,7 +1501,11 @@ func (f *Fetcher) fetchCollection(ctx context.Context, s ResolvedSection, librar
 	// sort applies here — a viewer's personal override is honored on the
 	// collection's own browse page.
 	queryAccess := collectionRailQueryAccess(filter, libraryID, libraryIDs)
-	membership, err := catalog.ResolveLibraryCollectionMembership(collection, queryAccess, catalog.LibraryCollectionRatingSelection(ctx, f.RatingSources, collection))
+	viewerAccess := queryAccess
+	if s.viewerAccess != nil {
+		viewerAccess = *s.viewerAccess
+	}
+	membership, err := catalog.ResolveNarrowedCollectionMembership(collection, viewerAccess, queryAccess, catalog.LibraryCollectionRatingSelection(ctx, f.RatingSources, collection))
 	if err != nil {
 		// The stored query no longer parses or validates, e.g. a legacy
 		// per-profile rule. Like jellycompat, list nothing rather than fail

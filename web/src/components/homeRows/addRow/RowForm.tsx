@@ -21,8 +21,11 @@ import { variantFamily } from "@/lib/homeRows/variants";
 import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
 import { collectionRefsOf, withCollectionRefs } from "@/lib/homeRows/collectionList";
 import { holdsCollections } from "@/lib/sectionTypes";
+import { libraryScopeIds, type LibraryChoiceProblem } from "@/lib/homeRows/libraryChoice";
+import type { RowLibraries } from "@/lib/homeRows/types";
 import { CollectionPicker } from "./CollectionPicker";
 import { CollectionsRowEditor } from "./CollectionsRowEditor";
+import { LibraryChoiceField } from "./LibraryChoiceField";
 import { CuratedTitlesEditor } from "./CuratedTitlesEditor";
 import { LibraryPageChips } from "./LibraryPageChips";
 import { ParamFields, type ParamLibrary } from "./ParamFields";
@@ -76,11 +79,13 @@ function KindControl({
   onChange,
   choices,
   libraries,
+  libraryChoice,
 }: {
   draft: RowDraft;
   onChange: (draft: RowDraft) => void;
   choices: CollectionChoices;
   libraries: ParamLibrary[];
+  libraryChoice?: RowLibraries;
 }) {
   if (draft.sectionType === "collection") {
     return (
@@ -109,6 +114,7 @@ function KindControl({
         onChange={(query) => onChange(withRules(draft, query))}
         libraries={libraries}
         allowPersonalized
+        scopeLibraryIds={libraryChoice && libraryScopeIds(draft.config, libraryChoice.libraries)}
       />
     );
   }
@@ -146,6 +152,7 @@ export function RowForm({
   libraryPages,
   contentLocked = false,
   webOnlyChoice = false,
+  libraryChoice,
 }: {
   draft: RowDraft;
   onChange: (draft: RowDraft) => void;
@@ -170,6 +177,8 @@ export function RowForm({
   contentLocked?: boolean;
   /** A hero row may be kept off the apps (admin, on a server that supports it). */
   webOnlyChoice?: boolean;
+  /** A Home row of titles on a server with library choices: the Libraries control. */
+  libraryChoice?: RowLibraries & { problem: LibraryChoiceProblem | null; withNextUp: boolean };
 }) {
   const t = useT();
   const nameId = useId();
@@ -181,6 +190,7 @@ export function RowForm({
       onChange={onChange}
       choices={collectionChoices}
       libraries={libraries}
+      libraryChoice={libraryChoice}
     />
   );
   const setConfig = (config: Record<string, unknown>) => onChange({ ...draft, config });
@@ -190,6 +200,7 @@ export function RowForm({
     onChange: setConfig,
     libraries,
     onLibraryPage,
+    librariesElsewhere: libraryChoice !== undefined,
   };
   const fallbackTitle = collectionChoices.current?.title;
   const def = findRecipe(catalog, draft.sectionType);
@@ -221,7 +232,14 @@ export function RowForm({
       rule={preset ? presetShortText(preset) : undefined}
     />
   );
-  const showsLine = shows ? <ShowsSummary sectionType={draft.sectionType} {...shows} /> : null;
+  const showsLine = shows ? (
+    <ShowsSummary
+      sectionType={draft.sectionType}
+      kindChangeable={draft.sectionType === "continue_watching" && !variantLocked}
+      {...shows}
+      librariesChangeable={libraryChoice !== undefined}
+    />
+  ) : null;
   return (
     // minmax(0,1fr): a truncated line or a wide control can't widen the form past a phone screen.
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -246,6 +264,17 @@ export function RowForm({
         />
       ) : null}
       <ParamFields {...fieldProps} slot="primary" />
+      {libraryChoice ? (
+        <LibraryChoiceField
+          sectionType={draft.sectionType}
+          config={draft.config}
+          onChange={setConfig}
+          libraries={libraryChoice.libraries}
+          homeExcluded={libraryChoice.homeExcluded}
+          problem={libraryChoice.problem}
+          withNextUp={libraryChoice.withNextUp}
+        />
+      ) : null}
       <div className="grid gap-2">
         <Label htmlFor={nameId}>{t("web.home.addRow.form.rowName")}</Label>
         <Input

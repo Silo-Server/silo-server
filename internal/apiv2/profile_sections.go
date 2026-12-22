@@ -37,7 +37,7 @@ type SectionConfig map[string]any
 func (SectionConfig) Schema(_ huma.Registry) *huma.Schema {
 	return &huma.Schema{
 		Type:                 "object",
-		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type.",
+		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {\"mode\": \"all\" | \"except\" | \"only\", \"library_ids\": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones.",
 		AdditionalProperties: true,
 		Extensions:           map[string]any{extExtensionBag: "section-config"},
 	}
@@ -89,7 +89,7 @@ type SectionOverrideWrite struct {
 	Title           *string       `json:"title,omitempty" nullable:"false" maxLength:"200" doc:"Title override; empty keeps the admin title" example:"New this week"`
 	Featured        *bool         `json:"featured,omitempty" nullable:"true" doc:"Featured override; null or omitted keeps the admin value" example:"false"`
 	ItemLimit       *int          `json:"item_limit,omitempty" nullable:"true" minimum:"1" maximum:"500" doc:"Item-limit override; null or omitted keeps the admin value" example:"20"`
-	Config          SectionConfig `json:"config,omitzero" doc:"Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section"`
+	Config          SectionConfig `json:"config,omitzero" doc:"Legacy config override; {} saves an explicitly empty one, omitted saves none. An override of an admin section holding only library_choice changes the section's libraries and keeps the rest of its config; any other replaces the config whole. Validated by the recipe on a profile-built section"`
 	IsUserAdded     *bool         `json:"is_user_added,omitempty" nullable:"false" doc:"A profile-built section; an empty section_id implies it" example:"false"`
 	UserSectionType *string       `json:"user_section_type,omitempty" nullable:"false" maxLength:"64" doc:"Recipe of a profile-built section; must be registered on this server" example:"hidden_gems"`
 	UserConfig      SectionConfig `json:"user_config,omitzero" doc:"Config of a profile-built section; {} saves an explicitly empty one, omitted saves none. Validated by the recipe"`

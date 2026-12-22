@@ -639,6 +639,35 @@ func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolde
 	return folders, nil
 }
 
+// FolderKind is a library's type and whether it is enabled.
+type FolderKind struct {
+	Type    string
+	Enabled bool
+}
+
+// ListKinds answers the kind of every library by its id, disabled ones
+// included.
+func (r *FolderRepository) ListKinds(ctx context.Context) (map[int]FolderKind, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, type, enabled FROM media_folders`)
+	if err != nil {
+		return nil, fmt.Errorf("listing folder kinds: %w", err)
+	}
+	defer rows.Close()
+	kinds := map[int]FolderKind{}
+	for rows.Next() {
+		var id int
+		var kind FolderKind
+		if err := rows.Scan(&id, &kind.Type, &kind.Enabled); err != nil {
+			return nil, fmt.Errorf("listing folder kinds: %w", err)
+		}
+		kinds[id] = kind
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing folder kinds: %w", err)
+	}
+	return kinds, nil
+}
+
 // ExistingIDs returns the subset of ids that name a media folder, enabled or
 // not, in ascending order. It answers referential questions (may this id be
 // stored in a library allowlist?) without loading the rows.

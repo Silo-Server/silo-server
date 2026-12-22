@@ -1,6 +1,11 @@
 import type { components } from "@/api/v2/schema";
 import { t, type MessageKey } from "@/i18n";
 import type { ProfileSectionBaseline } from "@/lib/homeLayoutBaseline";
+import {
+  isPositiveInteger,
+  libraryFiltersReachable,
+  remapConfigLibraries,
+} from "@/lib/homeLayoutLibraries";
 import { collectionRefsOf } from "@/lib/homeRows/collectionList";
 import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
 
@@ -117,10 +122,6 @@ export type HomeLayoutParseResult =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
 function boundedString(value: unknown, max: number): value is string {
@@ -279,6 +280,7 @@ export type HomeLayoutSkipReason =
   | "unknown_recipe"
   | "custom_disabled"
   | "library"
+  | "library_choice"
   | "collection"
   | "profile";
 
@@ -286,6 +288,7 @@ export const HOME_LAYOUT_SKIP_REASON_LABELS: Record<HomeLayoutSkipReason, Messag
   unknown_recipe: "web.home.layout.transfer.skip.unknownRecipe",
   custom_disabled: "web.home.layout.transfer.skip.customDisabled",
   library: "web.home.layout.transfer.skip.library",
+  library_choice: "web.home.layout.transfer.skip.libraryChoice",
   collection: "web.home.layout.transfer.skip.collection",
   profile: "web.home.layout.transfer.skip.profile",
 };
@@ -297,6 +300,8 @@ export interface HomeLayoutImportTarget {
   recipes: ReadonlyMap<string, { adminOnly: boolean }>;
   /** The importing account is an admin, so admin-only kinds (Editor's picks) may be added. */
   allowAdminOnlyRecipes: boolean;
+  /** The server reads a row's library_choice; one that doesn't would drop or refuse it. */
+  supportsLibraryChoice: boolean;
   /** Personal collections the importing profile can see. */
   personalCollectionIds: ReadonlySet<string>;
   /** The importing account's profiles. */
@@ -342,10 +347,6 @@ export interface HomeLayoutImportPlan {
   hideWatchedItems?: boolean;
 }
 
-// Config members holding library IDs, read the way the backend reads them.
-const LIBRARY_ID_KEYS = ["filter_library_id", "generated_library_id", "library_id"] as const;
-const LIBRARY_ID_LIST_KEYS = ["filter_library", "filter_library_ids", "library_ids"] as const;
-
 function normalizeLibraryName(name: string): string {
   return name.trim().toLocaleLowerCase();
 }
@@ -381,41 +382,16 @@ function buildLibraryMap(
   return map;
 }
 
-// Rewrites the library IDs in a config through the map, or returns null when
-// one of them has no library here.
-function remapConfigLibraries(
-  config: Record<string, unknown>,
-  libraries: Map<number, HomeLayoutLibrary>,
-): Record<string, unknown> | null {
-  const next = { ...config };
-  for (const key of LIBRARY_ID_KEYS) {
-    const value = next[key];
-    if (!isPositiveInteger(value)) continue;
-    const mapped = libraries.get(value);
-    if (!mapped) return null;
-    next[key] = mapped.id;
-  }
-  for (const key of LIBRARY_ID_LIST_KEYS) {
-    const value = next[key];
-    if (!Array.isArray(value)) continue;
-    const ids: unknown[] = [];
-    for (const id of value) {
-      if (!isPositiveInteger(id)) {
-        ids.push(id);
-        continue;
-      }
-      const mapped = libraries.get(id);
-      if (!mapped) return null;
-      ids.push(mapped.id);
-    }
-    next[key] = ids;
-  }
-  return next;
-}
-
 // The config the server validates and resolves for a profile-built section.
 function effectiveConfig(override: SectionOverrideWrite): Record<string, unknown> {
   return override.user_config ?? override.config ?? {};
+}
+
+function hasUnsupportedChoice(
+  config: Record<string, unknown> | undefined,
+  target: HomeLayoutImportTarget,
+): boolean {
+  return !target.supportsLibraryChoice && config?.library_choice !== undefined;
 }
 
 function nonEmptyString(value: unknown): value is string {
@@ -439,6 +415,7 @@ function sectionSkipReason(
   if (recipe?.adminOnly && !target.allowAdminOnlyRecipes) return "custom_disabled";
 
   const config = effectiveConfig(override);
+  if (hasUnsupportedChoice(config, target)) return "library_choice";
   if (sameServer) return sameServerReferenceProblem(config, target, libraries);
   if (
     nonEmptyString(config.library_collection_id) ||
@@ -485,33 +462,6 @@ function sameServerReferenceProblem(
     return "profile";
   }
   return null;
-}
-
-function positiveIds(value: unknown): number[] {
-  if (isPositiveInteger(value)) return [value];
-  return Array.isArray(value) ? value.filter(isPositiveInteger) : [];
-}
-
-// Whether each library filter in a config names at least one library the
-// profile can open, read the way the server reads it: filter_library_ids
-// together with filter_library_id, else library_ids, plus a custom filter's
-// filter_library and an editorial section's library_id. An empty filter
-// means every library. The server limits a section to the libraries the
-// profile can open, so one reachable library is enough.
-function libraryFiltersReachable(
-  config: Record<string, unknown>,
-  libraries: Map<number, HomeLayoutLibrary>,
-): boolean {
-  const flat = [
-    ...positiveIds(config.filter_library_ids),
-    ...positiveIds(config.filter_library_id),
-  ];
-  const filters = [
-    flat.length > 0 ? flat : positiveIds(config.library_ids),
-    positiveIds(config.filter_library),
-    positiveIds(config.library_id),
-  ];
-  return filters.every((ids) => ids.length === 0 || ids.some((id) => libraries.has(id)));
 }
 
 function sectionTitle(override: SectionOverrideWrite): string {
@@ -578,7 +528,15 @@ export function planHomeLayoutImport(
         // The editor saves an admin section's config with the profile's other
         // changes. One the importing profile can't use is dropped, so the
         // section falls back to the admin's own config.
-        if (write.config && sameServerReferenceProblem(write.config, target, libraries)) {
+        if (hasUnsupportedChoice(write.config, target)) {
+          // The row's other changes still apply.
+          delete write.config;
+          plan.skippedSections.push({
+            page: sourceLabel,
+            title: sectionTitle(override),
+            reason: "library_choice",
+          });
+        } else if (write.config && sameServerReferenceProblem(write.config, target, libraries)) {
           delete write.config;
         }
         planned.overrides.push(write);
@@ -595,6 +553,8 @@ export function planHomeLayoutImport(
         plan.skippedSections.push({ page: sourceLabel, title: sectionTitle(override), reason });
         continue;
       }
+      // The server never reads the config beside user_config, so it goes quietly.
+      if (hasUnsupportedChoice(write.config, target)) delete write.config;
       write.id = newId();
       planned.overrides.push(write);
     }

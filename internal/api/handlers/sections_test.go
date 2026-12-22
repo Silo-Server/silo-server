@@ -228,3 +228,24 @@ func TestBuildSectionsNamesARowsSingleLibrary(t *testing.T) {
 		})
 	}
 }
+
+// A library choice the server cannot read is refused when a profile saves it,
+// on a hidden row too, whose choice Next Up still follows. A row of
+// collections has no titles to choose libraries for.
+func TestSaveProfileOverridesRefusesBadLibraryChoice(t *testing.T) {
+	const only = `"library_choice":{"mode":"only","library_ids":[1]}`
+	for name, write := range map[string]SectionOverrideWrite{
+		"hidden row": {SectionID: "s", Hidden: true, Config: json.RawMessage(`{"library_choice":{"mode":"none"}}`)},
+		"row of collections": {UserSectionType: string(sections.SectionCollectionPosters),
+			UserConfig: json.RawMessage(`{"collections":[{"library_collection_id":"c"}],` + only + `}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			write.ID = "o"
+			err := (&SectionHandler{}).saveProfileOverrides(t.Context(), SectionOverridesQuery{Scope: "home"}, nil, []SectionOverrideWrite{write}, true, nil, nil)
+			requirePreviewRejection(t, err, "invalid_config", "")
+			if !strings.Contains(err.Error(), "library_choice") {
+				t.Fatalf("error = %v, want one about library_choice", err)
+			}
+		})
+	}
+}

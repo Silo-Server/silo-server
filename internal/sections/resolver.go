@@ -43,7 +43,7 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 			Title:       s.Title,
 			Featured:    s.Featured,
 			ItemLimit:   ClampItemLimit(s.ItemLimit),
-			Config:      s.Config,
+			Config:      pageConfig(s.Scope, s.Config),
 			Position:    s.Position,
 			WebOnly:     s.WebOnly,
 			TitleKey:    s.TitleKey,
@@ -72,9 +72,7 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
 			}
-			if len(o.Config) > 0 && string(o.Config) != "" && string(o.Config) != jsonNullLiteral {
-				rs.Config = o.Config
-			}
+			rs.Config = EffectiveOverrideConfig(s, o.Config)
 		}
 
 		rs.Title = readableTitle(rs.SectionType, rs.Title, rs.Config)
@@ -125,7 +123,7 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			Title:       s.Title,
 			Featured:    s.Featured,
 			ItemLimit:   ClampItemLimit(s.ItemLimit),
-			Config:      s.Config,
+			Config:      pageConfig(s.Scope, s.Config),
 			Position:    s.Position,
 			WebOnly:     s.WebOnly,
 			TitleKey:    s.TitleKey,
@@ -155,9 +153,7 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
 			}
-			if len(o.Config) > 0 && string(o.Config) != "" && string(o.Config) != jsonNullLiteral {
-				rs.Config = o.Config
-			}
+			rs.Config = EffectiveOverrideConfig(s, o.Config)
 		}
 
 		// Both titles get the same readable fallback from the same config, so
@@ -264,6 +260,7 @@ func resolveUserAdded(o ProfileSectionOverride) ResolvedSection {
 	} else if len(o.Config) > 0 {
 		cfg = o.Config
 	}
+	cfg = pageConfig(o.Scope, cfg)
 
 	return ResolvedSection{
 		ID:          o.ID,

@@ -7952,7 +7952,7 @@ export interface paths {
     put?: never;
     /**
      * Preview a section as a profile would see it.
-     * @description Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.
+     * @description Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does, and so are the libraries the row's library_choice and the profile's ui.home_libraries leave out. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.
      */
     post: operations["previewAdminUserProfileSection"];
     delete?: never;
@@ -7970,7 +7970,7 @@ export interface paths {
     };
     /**
      * Get a page's sections as a profile's layout orders them.
-     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile sees each one, by the rule getProfileSectionSettings filters with. 404 not_found when the profile does not belong to the account.
+     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. 404 not_found when the profile does not belong to the account.
      */
     get: operations["getAdminUserProfileSectionSettings"];
     put?: never;
@@ -27596,7 +27596,7 @@ export interface components {
        */
       title_key?: string;
       /**
-       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings leaves such rows out; this read lists them so listed_ids stays complete.
+       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it.
        * @example true
        */
       visible_to_profile: boolean;
@@ -28718,7 +28718,7 @@ export interface components {
       pattern?: string;
     };
     AdminSection: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config: {
         [key: string]: unknown;
       };
@@ -28770,7 +28770,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28808,7 +28808,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28850,7 +28850,7 @@ export interface components {
       ordered_ids: string[];
     };
     AdminSectionPreview: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28875,7 +28875,7 @@ export interface components {
       total_count: number;
     };
     AdminSectionUpdate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -36805,6 +36805,11 @@ export interface components {
        * @example 4
        */
       include_items_max?: number;
+      /**
+       * @description Home sections of titles take a library_choice in their config, a profile override whose config holds only library_choice keeps the section's other settings, and Home applies the profile setting ui.home_libraries. Send library_choice only when this is true. Absent when the home sections service is not configured, and on a server that predates library choices
+       * @example true
+       */
+      library_choice?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -44137,7 +44142,7 @@ export interface components {
       overrides: components["schemas"]["SectionOverrideWrite"][];
     };
     SectionOverrideWrite: {
-      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section */
+      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. An override of an admin section holding only library_choice changes the section's libraries and keeps the rest of its config; any other replaces the config whole. Validated by the recipe on a profile-built section */
       config?: {
         [key: string]: unknown;
       };

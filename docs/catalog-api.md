@@ -114,6 +114,58 @@ A client that does not know `collections` sees a row with no `items` and leaves 
 leaves out any empty row. `getHomeCapabilities` reports `collection_rows: true` on a server
 that serves these rows; `listSectionRecipes` lists the `collection_posters` recipe there too.
 
+## Libraries a Home row shows
+
+Two settings decide which libraries a Home row of titles draws from. A client offers both only when
+`getHomeCapabilities` reports `library_choice: true`, and sends neither to a server that does not.
+
+- **The row's own choice** is `library_choice` in its `config`, or `user_config` on a profile-built
+  row. `{"mode":"all"}` shows every library, `{"mode":"except","library_ids":[3,7]}` all but those,
+  and `{"mode":"only","library_ids":[1]}` just those. `except` and `only` take 1 to 512 unique
+  positive ids up to 2147483647 and `all` takes none. An `except` row shows libraries added later;
+  an `only` row does not. An invalid choice, or one on a row of collections, is refused with 422
+  `validation_failed`, and so is a member the server does not know. Reading a stored choice ignores
+  such a member, and so should a client.
+- **Libraries on Home** is the profile setting `ui.home_libraries`. The libraries it lists are left
+  out of every Home row of titles, also rows added later, and it wins over a row's `only`.
+
+A title is left out only when every copy the viewer can open is in a library left out. Neither
+setting widens access: a library the viewer cannot open adds nothing, and ids of deleted libraries
+are ignored. Once a row has an `except` or `only` choice, or the profile leaves a library out, a
+library also has to be able to hold the row's media type to count: a row of movies has nothing left
+when only TV libraries remain. A mixed library can hold any type. A row left with no library is
+absent from the layout, the aggregate read and `getHomeSectionItems`, and browsing it as a catalog
+section answers not found; its Explore all page otherwise shows the same libraries as the row.
+Episode cards follow the episode's own files, not the series' libraries. A row that shows a
+collection the viewer may see still shows it, with the titles in the row's libraries.
+
+With `library_choice` present, the server ignores the config's older include keys
+(`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they apply.
+
+Both settings are preferences, not access control: if the server cannot read `ui.home_libraries`, it
+leaves nothing out and still shows only what the viewer can open.
+
+A profile override of an admin row whose `config` holds only `library_choice` keeps following the
+administrator's other settings of that row. Any other override config replaces the admin config
+whole. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
+include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectionSettings` also keeps
+a row that the profile itself limited to libraries it can no longer open, so the profile can change
+it. A row the administrator limited to such libraries stays out, there and on Home, also when the
+profile's override holds a `library_choice` alone.
+
+The separate Next Up row follows the choice of the page's first Continue Watching row, also while
+the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
+override. A client that predates `library_choice` and removes the row without sending its `config`
+drops the choice, and Next Up then follows the administrator's row. A Continue Watching row with an
+`only` choice that leaves the viewer no library to show, or only ones left out of Home, is passed
+over for the next one. An `except` choice still applies, so Next Up is absent when it leaves no
+library. Rows of collections and library pages ignore both settings, and so do search, Watch Tonight
+and the Jellyfin API.
+
+During a rolling upgrade, a node on an earlier version ignores both settings and reads an override
+that holds only `library_choice` as the row's whole config, so the row loses its other settings
+there. Change library choices only once every node runs a version that reports `library_choice`.
+
 ## Section titles
 
 A `Section` and a `SectionLayoutEntry` (Home and library pages), each row of

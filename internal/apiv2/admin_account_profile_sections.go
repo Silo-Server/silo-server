@@ -63,7 +63,7 @@ type AdminProfileSectionPreviewInput struct {
 // The member is the admin read's own, so the profile's schema stays as it is.
 type AdminProfileSectionSetting struct {
 	ProfileSectionSetting
-	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings leaves such rows out; this read lists them so listed_ids stays complete." example:"true"`
+	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it." example:"true"`
 }
 
 // AdminProfileSectionSettingCollection is the getAdminUserProfileSectionSettings envelope.
@@ -130,7 +130,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	Register(reg, adminProfileSectionsOperation(http.MethodGet, "/settings", "getAdminUserProfileSectionSettings",
 		"Get a page's sections as a profile's layout orders them.",
-		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile sees each one, by the rule getProfileSectionSettings filters with. 404 not_found when the profile does not belong to the account."),
+		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. 404 not_found when the profile does not belong to the account."),
 		func(ctx context.Context, in *AdminProfileSectionsInput) (*AdminProfileSectionSettingCollectionOutput, error) {
 			page, p := reg.adminProfileSectionsPage(ctx, in.ID, in.ProfileID, in.SectionOverridesScopeInput, adminProfileSectionsScope, false)
 			if p != nil {
@@ -165,7 +165,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	preview := adminProfileSectionsOperation(http.MethodPost, "/preview", "previewAdminUserProfileSection",
 		"Preview a section as a profile would see it.",
-		"Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.")
+		"Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does, and so are the libraries the row's library_choice and the profile's ui.home_libraries leave out. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.")
 	// A read: the Owner rules do not apply, a demo server serves it, and
 	// repeating it changes nothing.
 	preview.DemoRestricted = false
@@ -232,8 +232,7 @@ func (reg *Registry) adminProfileSectionsPage(ctx context.Context, rawID ID, pro
 }
 
 // adminProfileSectionSettingsOf annotates each settings row with whether the
-// profile sees it, under the browsing filter getProfileSectionSettings applies
-// to the profile's own read.
+// profile's library access, less the libraries it hid, reaches it.
 func adminProfileSectionSettingsOf(resolved []sections.ResolvedSection, page adminProfileSectionsPage) (*AdminProfileSectionSettingCollectionOutput, error) {
 	rows, err := profileSectionSettingsOf(resolved)
 	if err != nil {

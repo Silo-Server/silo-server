@@ -233,6 +233,9 @@ type SectionDefinition struct {
 	Title       string
 	ItemLimit   int
 	Config      json.RawMessage
+	// LibraryScope, when non-nil, is every library a Home row may show titles
+	// from (sections.ResolvedSection.LibraryScope).
+	LibraryScope []int
 	// FetchItems answers a row the catalog cannot express as a query
 	// (recommendations, trending, Continue Watching, ...) by building the
 	// row itself with up to limit items. The list starts with the items the
@@ -519,6 +522,17 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 	if err != nil {
 		return nil, err
 	}
+	viewerAccess := access
+	if section.LibraryScope != nil {
+		// Row-backed sections below apply the scope in FetchItems.
+		scope, none := access.LibraryScope(section.LibraryScope)
+		if none || len(section.LibraryScope) == 0 {
+			// LibraryScope reads an empty list as every library the viewer
+			// can open; an empty row scope is none.
+			scope = []int{}
+		}
+		access.AllowedLibraryIDs = scope
+	}
 
 	switch section.SectionType {
 	case "collection":
@@ -548,6 +562,9 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: true,
+			// Whether the viewer may see the collection does not depend on
+			// the libraries this row shows of it.
+			collectionViewer: &viewerAccess,
 		}, access)
 	case "favorites", "watchlist":
 		source := CatalogSourceFavorites
@@ -827,7 +844,7 @@ func (r *CatalogResolver) resolveLibraryCollectionSource(ctx context.Context, re
 		return r.resolveLibraryCollectionCursor(ctx, req, access, collectionRepo)
 	}
 	collection, err := collectionRepo.GetByID(ctx, req.CollectionID)
-	if err != nil || !CanAccessLibraryCollection(collection, access) {
+	if err != nil || !CanAccessLibraryCollection(collection, req.collectionAccess(access)) {
 		return nil, ErrCatalogSourceNotFound
 	}
 
@@ -847,7 +864,7 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 	collection *models.LibraryCollection,
 	collectionRepo *LibraryCollectionRepository,
 ) (*CatalogResult, error) {
-	membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
+	membership, err := r.catalogLibraryCollectionMembership(ctx, collection, req.collectionAccess(access), access)
 	if err != nil {
 		return nil, err
 	}
@@ -2079,6 +2096,7 @@ type catalogPageSection struct {
 	Config           json.RawMessage
 	CollectionID     string // library collection ID
 	UserCollectionID string // personal user collection ID
+	LibraryScope     []int  // see SectionDefinition
 	// FetchItems builds a row-backed section; see SectionDefinition.
 	FetchItems func(ctx context.Context, limit int) (SectionRowItems, error)
 }
@@ -2132,7 +2150,7 @@ func (r *CatalogResolver) loadCatalogSection(ctx context.Context, req CatalogReq
 		}
 		section = catalogPageSection{ID: req.SectionID, Scope: req.Scope,
 			SectionType: definition.SectionType, Title: definition.Title,
-			ItemLimit: definition.ItemLimit, Config: definition.Config, FetchItems: definition.FetchItems}
+			ItemLimit: definition.ItemLimit, Config: definition.Config, LibraryScope: definition.LibraryScope, FetchItems: definition.FetchItems}
 		if req.Scope == "library" {
 			section.LibraryID = new(req.LibraryID)
 		}
@@ -2272,8 +2290,8 @@ func bytesTrimSpace(raw []byte) []byte {
 
 // catalogLibraryCollectionMembership resolves how the catalog lists a library
 // collection's members for the viewer, within the libraries access allows.
-func (r *CatalogResolver) catalogLibraryCollectionMembership(ctx context.Context, collection *models.LibraryCollection, access AccessFilter) (LibraryCollectionMembership, error) {
-	membership, err := ResolveLibraryCollectionMembership(collection, access, LibraryCollectionRatingSelection(ctx, r.ratingPolicy, collection))
+func (r *CatalogResolver) catalogLibraryCollectionMembership(ctx context.Context, collection *models.LibraryCollection, viewer, access AccessFilter) (LibraryCollectionMembership, error) {
+	membership, err := ResolveNarrowedCollectionMembership(collection, viewer, access, LibraryCollectionRatingSelection(ctx, r.ratingPolicy, collection))
 	if err != nil {
 		return LibraryCollectionMembership{}, fmt.Errorf("%w: library collection query_definition: %w", ErrInvalidCatalogRequest, err)
 	}
@@ -2429,7 +2447,7 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 		if err != nil || collection.Visibility != LibraryCollectionVisibilityVisible {
 			return "", nil, ErrCatalogSourceNotFound
 		}
-		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
+		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, req.collectionAccess(access), access)
 		if err != nil {
 			return "", nil, err
 		}

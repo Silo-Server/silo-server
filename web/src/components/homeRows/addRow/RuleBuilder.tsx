@@ -91,6 +91,7 @@ export function RuleBuilder({
   context = "homeRow",
   allLibrariesLabel: allLibrariesProp,
   librariesId,
+  scopeLibraryIds,
 }: {
   value: QueryDefinition;
   onChange: (value: QueryDefinition) => void;
@@ -103,6 +104,11 @@ export function RuleBuilder({
   allLibrariesLabel?: string;
   /** An id for the libraries control, so another part of the page can move focus to it. */
   librariesId?: string;
+  /**
+   * The libraries the rules look in, when the form around them has its own
+   * Libraries control; the sentence then leaves its picker out.
+   */
+  scopeLibraryIds?: number[];
 }) {
   const t = useT();
   const allLibrariesLabel = allLibrariesProp ?? t("web.home.addRow.rules.allLibraries");
@@ -125,7 +131,7 @@ export function RuleBuilder({
 
   // The rule just added, "group:rule", whose value control takes focus.
   const [focusRule, setFocusRule] = useState<string | null>(null);
-  const valueScope = { libraryIds: value.library_ids, mediaScope: scope };
+  const valueScope = { libraryIds: scopeLibraryIds ?? value.library_ids, mediaScope: scope };
 
   const setGroups = (next: QueryGroup[]) => onChange({ ...value, groups: next });
   const setGroup = (index: number, group: QueryGroup) =>
@@ -210,11 +216,13 @@ export function RuleBuilder({
         className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[0.9375rem]"
       >
         {t(
-          summaryShowsAName
-            ? "web.home.addRow.rules.sentenceNamed"
-            : value.library_ids.length > 0
-              ? "web.home.addRow.rules.sentencePicked"
-              : "web.home.addRow.rules.sentenceAll",
+          scopeLibraryIds
+            ? "web.home.addRow.rules.sentenceScope"
+            : summaryShowsAName
+              ? "web.home.addRow.rules.sentenceNamed"
+              : value.library_ids.length > 0
+                ? "web.home.addRow.rules.sentencePicked"
+                : "web.home.addRow.rules.sentenceAll",
           {
             count: value.library_ids.length,
             rules: groups.length > 0 ? "yes" : "no",

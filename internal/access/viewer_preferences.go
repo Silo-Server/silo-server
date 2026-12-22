@@ -31,6 +31,10 @@ type ViewerPreferences struct {
 	// HideWatchedItemsOnHome is home.hide_watched_items, carried so Home
 	// requests read it from the scope too.
 	HideWatchedItemsOnHome bool
+	// HomeExcludedLibraryIDs are the libraries the profile leaves out of Home
+	// (ui.home_libraries), carried for the same reason. Unlike
+	// DisabledLibraryIDs they narrow Home's rows only.
+	HomeExcludedLibraryIDs []int
 	// CardAvailability reports that the profile's poster badges are on and
 	// include the availability badge (ui.card_overlays_enabled and
 	// ui.card_overlays, each falling back to the server-wide default). Card
@@ -80,6 +84,7 @@ var viewerPreferenceKeys = []string{
 	settingskeys.UiNextUpMode,
 	settingskeys.UiNextUpNewReleasesFirst,
 	settingskeys.HomeHideWatchedItems,
+	settingskeys.UiHomeLibraries,
 	settingskeys.UiCardOverlays,
 	settingskeys.UiCardOverlaysEnabled,
 }
@@ -148,6 +153,15 @@ func ResolveViewerPreferencesStrict(
 			_ = json.Unmarshal(value.Value, &out.NextUpNewReleasesFirst)
 		case settingskeys.HomeHideWatchedItems:
 			_ = json.Unmarshal(value.Value, &out.HideWatchedItemsOnHome)
+		case settingskeys.UiHomeLibraries:
+			var home struct {
+				ExcludeLibraryIDs json.RawMessage `json:"exclude_library_ids"`
+			}
+			if json.Unmarshal(value.Value, &home) == nil {
+				if ids := parseLibraryIDList(home.ExcludeLibraryIDs); len(ids) > 0 {
+					out.HomeExcludedLibraryIDs = ids
+				}
+			}
 		case settingskeys.UiCardOverlays:
 			cardOverlays = value.Value
 		case settingskeys.UiCardOverlaysEnabled:

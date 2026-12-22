@@ -430,7 +430,9 @@ func Find(types []Type, id string) (Type, bool) {
 // only narrows the definition. A definition that would lose its whole scope
 // is refused (false) rather than widened: a list that names libraries but
 // none here would read as "every library", and so would a missing
-// filter_library_id.
+// filter_library_id, and a Home row's library_choice of only those libraries.
+// A choice of every library except some keeps showing the rest. Beside a
+// choice the other keys are ignored, so none of them refuses the definition.
 func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) (json.RawMessage, bool) {
 	var doc map[string]any
 	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil || doc == nil {
@@ -443,7 +445,28 @@ func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) 
 		}
 		return mapLibrary(int(n))
 	}
-	changed := false
+	changed, chosen := false, false
+	if choice, ok := doc["library_choice"].(map[string]any); ok {
+		chosen = choice["mode"] == "all"
+		if list, ok := choice["library_ids"].([]any); ok && len(list) > 0 {
+			chosen = choice["mode"] == "except" || choice["mode"] == "only"
+			out := []any{}
+			for _, v := range list {
+				if local, ok := remap(v); ok {
+					out = append(out, local)
+				}
+			}
+			switch {
+			case len(out) > 0:
+				choice["library_ids"] = out
+			case choice["mode"] == "except":
+				doc["library_choice"] = map[string]any{"mode": "all"}
+			default:
+				return nil, false
+			}
+			changed = true
+		}
+	}
 	for _, key := range []string{"library_ids", "filter_library_ids"} {
 		list, ok := doc[key].([]any)
 		if !ok {
@@ -456,16 +479,25 @@ func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) 
 			}
 		}
 		if len(list) > 0 && len(out) == 0 {
-			return nil, false
+			if !chosen {
+				return nil, false
+			}
+			if key == "filter_library_ids" {
+				// A list with something in it marks the older query format,
+				// so emptying it would change how the rest is read.
+				continue
+			}
 		}
 		doc[key], changed = out, true
 	}
 	if v, ok := doc["filter_library_id"]; ok && v != nil {
 		local, ok := remap(v)
-		if !ok {
+		switch {
+		case ok:
+			doc["filter_library_id"], changed = local, true
+		case !chosen:
 			return nil, false
 		}
-		doc["filter_library_id"], changed = local, true
 	}
 	if !changed {
 		return raw, true

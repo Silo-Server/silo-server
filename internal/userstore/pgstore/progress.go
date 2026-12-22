@@ -963,6 +963,25 @@ func (s *PostgresUserStore) ListProgress(ctx context.Context, profileID, status 
 	return s.queryProgressRows(ctx, query, s.userID, profileID, limit, offset)
 }
 
+// ListInProgressInLibraries requires an episode's own membership, as its card
+// does: a series can be in a library that has none of its episodes.
+//
+// Without OFFSET 0 the planner may hash every title of the libraries before
+// reading one progress row, which costs far more than probing for each row.
+func (s *PostgresUserStore) ListInProgressInLibraries(ctx context.Context, profileID string, libraryIDs []int, limit, offset int) ([]userstore.WatchProgress, error) {
+	query := progressListSelect + progressStatusPredicate("in_progress") + `
+		  AND (EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			WHERE mil.content_id = user_watch_progress.media_item_id AND mil.media_folder_id = ANY($5::int[]) OFFSET 0
+		  ) OR EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = user_watch_progress.media_item_id AND el.media_folder_id = ANY($5::int[]) OFFSET 0
+		  ))
+		ORDER BY updated_at DESC, media_item_id
+		LIMIT $3 OFFSET $4`
+	return s.queryProgressRows(ctx, query, s.userID, profileID, limit, offset, libraryIDs)
+}
+
 func (s *PostgresUserStore) ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT media_item_id`+progressVisibleFrom, s.userID, profileID)
 	if err != nil {

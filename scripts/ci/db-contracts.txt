@@ -2696,6 +2696,12 @@
 ./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
 ./internal/api/handlers TestPatchNotInterestedDB
 ./internal/api/handlers TestApplyWatchedBatchDB
+./internal/api/handlers TestHomeLibraryChoiceDB
+./internal/api/handlers TestHomeLibraryChoiceEpisodesDB
+./internal/api/handlers TestHomeRowLibrariesStayWithinAccessDB
+./internal/api/handlers TestPrivateAdminRowStaysOutDB
+./internal/api/handlers TestLeftOutTitlesDontFillTheProgressScanDB
+./internal/api/handlers TestNextUpFollowsTheClientsRowsDB
 ./internal/catalog TestLookupAdminCatalogItemsDB
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB

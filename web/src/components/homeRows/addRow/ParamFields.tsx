@@ -105,7 +105,8 @@ function PersonalListFields({
   config,
   onChange,
   libraries,
-}: FieldProps & { libraries: ParamLibrary[] }) {
+  librariesElsewhere,
+}: FieldProps & { libraries: ParamLibrary[]; librariesElsewhere: boolean }) {
   const t = useT();
   const id = useId();
   const filterType =
@@ -134,16 +135,18 @@ function PersonalListFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label={t("web.home.addRow.libraries")}>
-        <LibraryMultiSelect
-          libraries={libraries}
-          emptyLabel={t("web.home.addRow.params.allLibraries")}
-          value={libraryIds}
-          onChange={(ids) =>
-            onChange({ ...config, filter_library_ids: ids.length > 0 ? ids : undefined })
-          }
-        />
-      </Field>
+      {librariesElsewhere ? null : (
+        <Field label={t("web.home.addRow.libraries")}>
+          <LibraryMultiSelect
+            libraries={libraries}
+            emptyLabel={t("web.home.addRow.params.allLibraries")}
+            value={libraryIds}
+            onChange={(ids) =>
+              onChange({ ...config, filter_library_ids: ids.length > 0 ? ids : undefined })
+            }
+          />
+        </Field>
+      )}
       <Field label={t("web.home.addRow.order")} htmlFor={`${id}-order`}>
         <Select
           value={listOrderValue(config)}
@@ -314,11 +317,14 @@ export function ParamFields({
   slot,
   libraries,
   onLibraryPage,
+  librariesElsewhere = false,
 }: FieldProps & {
   sectionType: string;
   slot: "primary" | "more";
   libraries: ParamLibrary[];
   onLibraryPage: boolean;
+  /** The form has its own Libraries control, so these fields leave theirs out. */
+  librariesElsewhere?: boolean;
 }) {
   const t = useT();
   if (!hasParamFields(sectionType, slot, config, onLibraryPage)) return null;
@@ -332,12 +338,18 @@ export function ParamFields({
       );
     }
     if (sectionType === "trending_discover") return <TrendingShowField {...props} />;
-    return <LibraryFilterField {...props} libraries={libraries} />;
+    return librariesElsewhere ? null : <LibraryFilterField {...props} libraries={libraries} />;
   }
   switch (sectionType) {
     case "watchlist":
     case "favorites":
-      return <PersonalListFields {...props} libraries={libraries} />;
+      return (
+        <PersonalListFields
+          {...props}
+          libraries={libraries}
+          librariesElsewhere={librariesElsewhere}
+        />
+      );
     case "returning_shows":
       return (
         <NumberField

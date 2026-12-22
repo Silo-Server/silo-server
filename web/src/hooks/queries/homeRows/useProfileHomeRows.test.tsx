@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, type ProfileRequestContextSnapshot } from "@/api/client";
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { cacheCatalogPages, HOME_CATALOG_PAGES } from "@/pages/homeSurfaceRefresh.test-support";
 import { useProfileHomeRows } from "./useProfileHomeRows";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), error: vi.fn(), success: vi.fn() }));
@@ -147,7 +148,7 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useProfileHomeRows(), { wrapper });
+  return { ...renderHook(() => useProfileHomeRows(), { wrapper }), queryClient };
 }
 
 async function ready() {
@@ -162,6 +163,32 @@ const shownTitles = (sections: SettingsSectionEntry[]) =>
   sections.filter((s) => !s.hidden).map((s) => s.id);
 
 describe("useProfileHomeRows", () => {
+  it.each(["save", "reset"])(
+    "marks Home's Explore all pages stale after a %s, and only for Home",
+    async (kind) => {
+      const { result, queryClient } = await ready();
+      const write = (id: string) =>
+        act(() => {
+          if (kind === "reset") return result.current.reset();
+          const row = result.current.sections.find((section) => section.id === id)!;
+          const config = { library_choice: { mode: "except", library_ids: [3] } };
+          result.current.saveSection({ ...row, config });
+        });
+      act(() => void result.current.setPage({ kind: "library", libraryId: 7 }));
+      await waitFor(() => expect(result.current.canEdit).toBe(true));
+      const stale = cacheCatalogPages(queryClient);
+      write("lib");
+      await waitFor(() => expect(result.current.pending).toBe(false));
+      expect(stale()).toEqual([]);
+
+      act(() => void result.current.setPage({ kind: "home" }));
+      await waitFor(() => expect(result.current.canEdit).toBe(true));
+      write("a");
+      await waitFor(() => expect(result.current.pending).toBe(false));
+      expect(stale()).toEqual(HOME_CATALOG_PAGES);
+    },
+  );
+
   it("merges changes made while a save is in flight into one next save", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");

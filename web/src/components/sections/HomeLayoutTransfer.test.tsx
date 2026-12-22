@@ -38,6 +38,8 @@ beforeEach(() => {
   mocks.request.mockImplementation(
     async (operation: string, args: { query?: unknown; body?: unknown } = {}) => {
       switch (operation) {
+        case "GET /api/v2/home/capabilities":
+          return {};
         case "GET /api/v2/system/identity":
           return { server_id: "srv-1" };
         case "GET /api/v2/profile/sections/baseline":
@@ -177,5 +179,45 @@ describe("HomeLayoutImportDialog", () => {
         expect.objectContaining({ section_id: "default-continue-watching", position: 1 }),
       ],
     });
+  });
+
+  it.each([
+    ["true", async () => ({ library_choice: true }), true],
+    ["false", async () => ({}), false],
+    ["unknown", async () => Promise.reject(new Error("Unavailable")), null],
+  ])("imports a row's library choice when support for it is %s", async (_case, answer, sent) => {
+    const fallback = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (operation: string, args?: unknown) =>
+      operation === "GET /api/v2/home/capabilities" ? answer() : fallback(operation, args),
+    );
+    renderDialog();
+    const config = { library_choice: { mode: "all" } };
+    fireEvent.change(screen.getByLabelText("Layout file"), {
+      target: {
+        value: JSON.stringify({
+          format: "silo-home-layout",
+          version: 1,
+          exported_at: "2026-12-20T00:00:00.000Z",
+          server_id: "srv-1",
+          libraries: [],
+          pages: [{ scope: "home", overrides: [{ section_id: "s-1", hidden: true, config }] }],
+        }),
+      },
+    });
+
+    const importButton = await screen.findByRole("button", { name: "Import" });
+    if (sent === null) {
+      // Importing without the choices would lose the ones saved here.
+      expect(await screen.findByText(/Couldn.t load/)).toBeInTheDocument();
+      expect(importButton).toBeDisabled();
+      return;
+    }
+    await waitFor(() => expect(importButton).toBeEnabled());
+    fireEvent.click(importButton);
+    await waitFor(() => expect(mocks.savedPuts).toHaveLength(1));
+    const [saved] = (mocks.savedPuts[0]?.body as { overrides: unknown[] }).overrides;
+    expect(saved).toMatchObject({ section_id: "s-1", hidden: true });
+    if (sent) expect(saved).toMatchObject({ config });
+    else expect(saved).not.toHaveProperty("config");
   });
 });

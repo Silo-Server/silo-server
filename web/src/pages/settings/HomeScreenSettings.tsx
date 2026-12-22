@@ -1,6 +1,8 @@
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { ActionMenuItem } from "@/components/calm/ActionMenu";
 import type { PageMoreMenuItem } from "@/components/calm/PageMoreMenu";
 import { AddRowDialog } from "@/components/homeRows/addRow/AddRowDialog";
+import { HomeLibrariesDialog } from "@/components/homeRows/HomeLibrariesDialog";
 import { HomePreferencesCard } from "@/components/homeRows/HomePreferencesCard";
 import { HomeRowsPage, type SharedRowMenuItems } from "@/components/homeRows/HomeRowsPage";
 import { RemoveRowDialog } from "@/components/homeRows/RemoveRowDialog";
@@ -10,9 +12,19 @@ import { useRowFocus } from "@/components/homeRows/useRowFocus";
 import { useRowDialog, useRowLinks } from "@/components/homeRows/useRowLinks";
 import { HomeLayoutImportDialog } from "@/components/sections/HomeLayoutTransfer";
 import { Button } from "@/components/ui/button";
+import { useChangeHomeLibraries } from "@/hooks/queries/homeRows/useChangeHomeLibraries";
 import { useHomeLayoutExport } from "@/hooks/queries/homeRows/useHomeLayoutExport";
-import { useProfileHomeRowsAdapter } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
+import {
+  toHomeRow,
+  useProfileHomeRowsAdapter,
+} from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
+import { useProfileSectionSettings } from "@/hooks/queries/sections";
+import {
+  libraryIdChanges,
+  libraryNames,
+  type LibraryIdChanges,
+} from "@/lib/homeRows/libraryChoice";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -20,7 +32,7 @@ import {
 } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
-import { useAppLanguage, useT } from "@/i18n";
+import { exactAmount, useAppLanguage, useT } from "@/i18n";
 import { collectionKind, profilePageName, type CollectionSummary } from "@/lib/homeRows/describe";
 import { pageLabel } from "@/lib/homeRows/pages";
 import type { HomeRow } from "@/lib/homeRows/types";
@@ -90,11 +102,20 @@ export default function HomeScreenSettings() {
   const landing = useRef<{ ids: string[]; onAdded: (newIds: string[]) => void } | null>(null);
   const [removing, setRemoving] = useState<HomeRow | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [homeLibrariesOpen, setHomeLibrariesOpen] = useState(false);
+  // The setting is about Home's rows even while a library page is open.
+  const onHome = adapter.page.kind === "home";
+  const homeSettings = useProfileSectionSettings("home");
+  const homePageRows = useMemo(
+    () => (onHome ? adapter.rows : (homeSettings.data?.sections ?? []).map(toHomeRow)),
+    [onHome, adapter.rows, homeSettings.data],
+  );
   // Set when a confirmed delete takes away the control that opened its dialog.
   const removedOpener = useRef(false);
 
   const homePreferences = useEffectiveSettings({ keys: HOME_PREFERENCE_KEYS });
   const saveHomePreference = useSetSettingValue();
+  const changeHomeLibraries = useChangeHomeLibraries(adapter.homeLibraries?.libraries);
   const hideWatchedItems =
     homePreferences.data?.[SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS]?.value === true;
   const newReleasesFirst =
@@ -293,6 +314,45 @@ export default function HomeScreenSettings() {
     );
   }
 
+  const { homeLibraries } = adapter;
+  function saveHomeLibraries(changes: LibraryIdChanges, isUndo = false, onFailed?: () => void) {
+    // The toast can outlast this profile; its Undo must not write to another.
+    const savedAs = captureProfileRequestContext();
+    const undoSave = (undo: LibraryIdChanges) => {
+      if (savedAs && isCapturedProfileAuthorityActive(savedAs)) saveHomeLibraries(undo, true);
+      else toast.error(t("web.settings.homeScreen.saveFailed"));
+    };
+    changeHomeLibraries.mutate(changes, {
+      onSuccess: ({ before, after }) => {
+        setHomeLibrariesOpen(false);
+        const leftOut = (homeLibraries?.libraries ?? []).filter((library) =>
+          after.includes(library.id),
+        );
+        toast.success(
+          leftOut.length > 0
+            ? t("web.home.preferences.librariesSaved", {
+                libraries: libraryNames(leftOut),
+                amount: exactAmount(leftOut.length),
+              })
+            : t("web.home.preferences.librariesSavedAll"),
+          isUndo
+            ? undefined
+            : {
+                action: {
+                  label: t("web.home.preferences.librariesUndo"),
+                  // Takes back this save alone, not what another tab changed.
+                  onClick: () => undoSave(libraryIdChanges(after, before)),
+                },
+              },
+        );
+      },
+      onError: () => {
+        onFailed?.();
+        toast.error(t("web.settings.homeScreen.saveFailed"));
+      },
+    });
+  }
+
   let notice = null;
   if (adapter.overridesFailed) {
     notice = (
@@ -326,6 +386,8 @@ export default function HomeScreenSettings() {
       notices={notice}
     >
       <HomePreferencesCard
+        homeLibraries={homeLibraries}
+        onHomeLibrariesChange={() => setHomeLibrariesOpen(true)}
         nextUpMode={nextUpMode}
         nextUpChosen={nextUp?.source === "profile"}
         onNextUpModeChange={handleNextUpModeChange}
@@ -346,10 +408,21 @@ export default function HomeScreenSettings() {
           // Without the effective values a save cannot tell which row it overrides.
           homePreferences.isError ||
           saveHomePreference.isPending ||
+          changeHomeLibraries.isPending ||
           nextUpWriter.isSaving
         }
       />
 
+      {homeLibrariesOpen && homeLibraries ? (
+        <HomeLibrariesDialog
+          libraries={homeLibraries.libraries}
+          excludedIds={homeLibraries.homeExcluded}
+          rows={homePageRows}
+          busy={changeHomeLibraries.isPending}
+          onSave={(changes, onFailed) => saveHomeLibraries(changes, false, onFailed)}
+          onClose={() => setHomeLibrariesOpen(false)}
+        />
+      ) : null}
       <RemoveRowDialog
         row={removing}
         page={adapter.page}

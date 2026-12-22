@@ -313,6 +313,12 @@ func (s *SQLiteUserStore) ListProgressPage(_ context.Context, profileID, status 
 	return ListProgressPage(s.db, profileID, status, after, limit)
 }
 
+// ListInProgressInLibraries is unsupported: library membership lives in
+// Postgres.
+func (s *SQLiteUserStore) ListInProgressInLibraries(context.Context, string, []int, int, int) ([]userstore.WatchProgress, error) {
+	return nil, userstore.ErrProgressLibrariesUnsupported
+}
+
 // ListProgressFiltered cannot push the type/library predicate down: the
 // per-user SQLite store has no catalog tables (media_items/episodes/
 // media_item_libraries live in the shared Postgres schema). It therefore

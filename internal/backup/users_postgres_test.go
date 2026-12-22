@@ -198,6 +198,8 @@ func seedUsers(t *testing.T, f *selectiveFixture) userSeed {
 	dbExec(t, pool, `INSERT INTO user_home_item_dismissals (user_id, profile_id, surface, media_item_id) VALUES ($1, $2, 'continue_watching', $3)`, s.alice, main, s.movies[1])
 	dbExec(t, pool, `INSERT INTO user_setting_values (user_id, key, scope, profile_id, value) VALUES ($1, 'ui.disabled_library_ids', 'profile', $2, $3::jsonb)`,
 		s.alice, main, "["+strconv.Itoa(s.lib2)+"]")
+	dbExec(t, pool, `INSERT INTO user_setting_values (user_id, key, scope, profile_id, value) VALUES ($1, 'ui.home_libraries', 'profile', $2, $3::jsonb)`,
+		s.alice, main, fmt.Sprintf(`{"exclude_library_ids":[%d,%d]}`, s.lib1, s.lib2))
 	dbExec(t, pool, `INSERT INTO notification_preferences (user_id, profile_id, enabled) VALUES ($1, $2, false)`, s.alice, main)
 	s.collectionID = "pc-" + s.suffix
 	poster := "user-collection-images/" + s.collectionID + "/poster/original.ab.jpg"
@@ -537,6 +539,7 @@ func checkNewAccount(t *testing.T, f *selectiveFixture, s userSeed, newAlice int
 		{"collection items", `SELECT count(*) FROM user_personal_collection_items i JOIN user_personal_collections c ON c.user_id = i.user_id AND c.id = i.collection_id
 			WHERE c.user_id = $1 AND c.name = 'Faves' AND i.media_item_id = ANY($2)`, []any{newAlice, []string{s.movies[0], moved}}, 2},
 		{"hidden libraries remapped", `SELECT count(*) FROM user_setting_values WHERE user_id = $1 AND profile_id = $2 AND key = 'ui.disabled_library_ids' AND value = '[]'::jsonb`, []any{newAlice, mainID}, 1},
+		{"home libraries remapped", `SELECT count(*) FROM user_setting_values WHERE user_id = $1 AND profile_id = $2 AND key = 'ui.home_libraries' AND value = jsonb_build_object('exclude_library_ids', jsonb_build_array($3::int))`, []any{newAlice, mainID, s.lib1}, 1},
 		{"profile preferences", `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2 AND subtitle_language = 'fr'`, []any{newAlice, mainID}, 1},
 		{"notification preferences", `SELECT count(*) FROM notification_preferences WHERE user_id = $1 AND profile_id = $2 AND NOT enabled`, []any{newAlice, mainID}, 1},
 		{"unmarked hide with -infinity", `SELECT count(*) FROM user_history_hidden_items WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND removed_before = '-infinity'`, []any{newAlice, mainID, s.unmarked}, 1},
