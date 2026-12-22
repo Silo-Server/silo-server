@@ -90,12 +90,13 @@ export function useStagedRequestPermissions(
     staged.clear();
     setConflict(false);
   }
-  // A save or a reload can end after another system took over. What it brings
-  // then belongs to nothing on screen.
-  const shownSystem = useRef(systemKey);
+  // A save or a reload can end after another system took over, and a reload
+  // after newer edits. What it brings then belongs to nothing on screen.
+  const { draft } = staged;
+  const shown = useRef({ systemKey, draft });
   useEffect(() => {
-    shownSystem.current = systemKey;
-  }, [systemKey]);
+    shown.current = { systemKey, draft };
+  }, [systemKey, draft]);
   const errors = staged.draft ? permissionErrors(staged.draft) : {};
 
   return {
@@ -115,7 +116,7 @@ export function useStagedRequestPermissions(
      * system runs requests: there is nothing left to reload.
      */
     save: async (): Promise<boolean> => {
-      const { base, draft } = staged;
+      const { base } = staged;
       if (!system || !base || !draft) return true;
       try {
         const saved = await saveSettings.mutateAsync({
@@ -127,12 +128,12 @@ export function useStagedRequestPermissions(
             etag: base.saved.etag,
           },
         });
-        if (shownSystem.current === systemKey) {
+        if (shown.current.systemKey === systemKey) {
           staged.adopt(permissionRecord({ etag: base.catalogETag, rows: base.rows }, saved, kind));
         }
         return true;
       } catch (error) {
-        if (shownSystem.current !== systemKey || !isRequestEditorConflict(error)) throw error;
+        if (shown.current.systemKey !== systemKey || !isRequestEditorConflict(error)) throw error;
         setConflict(true);
         return false;
       }
@@ -141,13 +142,17 @@ export function useStagedRequestPermissions(
       staged.reset();
       setConflict(false);
     },
-    /** Starts over from what the server has now; false when it can't be read. */
+    /**
+     * Starts over from what the server has now, unless there are newer edits by
+     * then; false when it can't be read.
+     */
     reload: async (): Promise<boolean> => {
       const [newCatalog, newSettings] = await Promise.all([catalog.refetch(), settings.refetch()]);
-      if (shownSystem.current !== systemKey) return true;
+      if (shown.current.systemKey !== systemKey) return true;
       if (newCatalog.isError || newSettings.isError || !newCatalog.data || !newSettings.data) {
         return false;
       }
+      if (shown.current.draft !== draft) return true;
       staged.adopt(
         permissionRecord(
           { etag: newCatalog.data.etag, rows: permissionRows(newCatalog.data.permissions) },

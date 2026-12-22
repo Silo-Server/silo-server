@@ -89,13 +89,13 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
     setConflict(false);
     setError("");
   }
-  // A save can end after another plugin took over. What it brings then belongs
-  // to nothing on screen.
-  const shownSystem = useRef(systemKey);
-  useEffect(() => {
-    shownSystem.current = systemKey;
-  }, [systemKey]);
+  // A save or a reload can end after another plugin took over, and a reload
+  // after newer edits. What it brings then belongs to nothing on screen.
   const { base, draft } = staged;
+  const shown = useRef({ systemKey, draft });
+  useEffect(() => {
+    shown.current = { systemKey, draft };
+  }, [systemKey, draft]);
   const errors = draft ? permissionErrors(draft) : {};
 
   async function save(): Promise<boolean> {
@@ -108,13 +108,13 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
         etag: base.etag,
       });
       queryClient.setQueryData(queryKey, saved);
-      if (shownSystem.current === systemKey) {
+      if (shown.current.systemKey === systemKey) {
         staged.adopt({ rows: base.rows, settings: saved.settings, etag: saved.etag });
       }
       return true;
     } catch (cause) {
       const stale =
-        shownSystem.current === systemKey &&
+        shown.current.systemKey === systemKey &&
         cause instanceof V2ProblemError &&
         cause.status === 412;
       setConflict(stale);
@@ -130,6 +130,7 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
   async function reload() {
     const result = await query.refetch();
     if (!result.data || result.isError) return;
+    if (shown.current.systemKey !== systemKey || shown.current.draft !== draft) return;
     staged.adopt({
       rows: permissionRows(result.data.permissions),
       settings: result.data.settings,

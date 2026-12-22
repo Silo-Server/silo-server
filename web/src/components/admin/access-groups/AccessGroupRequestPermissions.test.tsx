@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -102,6 +102,45 @@ it("says when it can't tell what runs requests, and looks again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("First permission")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps edits made while a reload is on its way", async () => {
+  let land: (() => void) | undefined;
+  let refused = false;
+  open({
+    "GET /admin/request-system": () => system(plugin("a.plugin")),
+    [`PUT ${path("a.plugin")}/settings/groups/1`]: () => {
+      refused = true;
+      return problem("precondition_failed", 412);
+    },
+    [`GET ${path("a.plugin")}/settings/groups/1`]: () => {
+      const answer = json({ settings: [] }, 200, tagged(refused ? "newer" : "first"));
+      if (!refused) return answer;
+      return new Promise((resolve) => (land = () => resolve(answer)));
+    },
+  });
+  const choose = async (label: string) => {
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+  };
+  await choose("Allowed");
+  fireEvent.click(screen.getByText("Save group"));
+  await screen.findByText("Not saved");
+  fireEvent.click(await screen.findByRole("button", { name: /^Reload/ }));
+  await choose("Off");
+  await waitFor(() => expect(land).toBeDefined());
+  land!();
+  await act(async () => {});
+  expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent("Off");
+  // They are still out of date, so the reload is still offered, and it works.
+  fireEvent.click(screen.getByRole("button", { name: /^Reload/ }));
+  await waitFor(() => {
+    land!();
+    expect(screen.getByRole("combobox", { name: "Access" })).not.toHaveTextContent("Off");
+  });
+  expect(screen.queryByRole("button", { name: /^Reload/ })).toBeNull();
 });
 
 it.each([

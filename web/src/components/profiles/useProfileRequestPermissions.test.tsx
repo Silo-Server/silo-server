@@ -172,3 +172,34 @@ it.each([
     else expect(access).toBeNull();
   },
 );
+
+it("keeps a reload that lands after a switch away from the other plugin's fields", async () => {
+  const SECOND = PATH.replace("a.plugin", "b.plugin");
+  let running = "a.plugin";
+  let land: (() => void) | undefined;
+  let refused = false;
+  open({
+    "GET /request-system/status": () => json(systemStatus({ plugin_id: running })),
+    [`GET ${PATH}`]: () =>
+      refused
+        ? new Promise((resolve) => (land = () => resolve(permissions("Extra")())))
+        : permissions("Extra")(),
+    [`PUT ${PATH}`]: () => {
+      refused = true;
+      return problem("precondition_failed", 412);
+    },
+    [`GET ${SECOND}`]: permissions("Second"),
+  });
+  await choose("Access", "Off");
+  fireEvent.click(screen.getByText("Save profile"));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+  await waitFor(() => expect(land).toBeDefined());
+  running = "b.plugin";
+  fireEvent.click(screen.getByText("Read the status again"));
+  await screen.findByText("Second");
+  await choose("Access", "Off");
+  land!();
+  await act(async () => {});
+  expect(screen.getByText("Second")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent("Off");
+});
