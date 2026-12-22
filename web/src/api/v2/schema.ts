@@ -24548,7 +24548,7 @@ export interface components {
       /** @description IANA time zone; null clears it */
       air_timezone?: string | null;
       content_rating?: string | null;
-      /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
+      /** @description Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged */
       countries?: string[] | null;
       /**
        * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted

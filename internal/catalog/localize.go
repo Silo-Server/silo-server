@@ -11,10 +11,16 @@ import (
 // These match metadata.FieldName and its siblings. Catalog cannot import
 // metadata because metadata already depends on catalog.
 const (
-	fieldOverviewLocked     = 1
-	fieldRuntimeLocked      = 7
-	fieldImagesLocked       = 10
-	fieldReleaseDatesLocked = 13
+	fieldOverviewLocked      = 1
+	fieldGenresLocked        = 2
+	fieldStudiosLocked       = 3
+	fieldRatingLocked        = 6
+	fieldRuntimeLocked       = 7
+	fieldTagsLocked          = 8
+	fieldContentRatingLocked = 9
+	fieldImagesLocked        = 10
+	fieldAirScheduleLocked   = 11
+	fieldReleaseDatesLocked  = 13
 	// One lock per artwork slot, on the row that shows it. FieldImages still
 	// locks every slot of an item, and of its seasons and episodes.
 	fieldPosterLocked   = 14

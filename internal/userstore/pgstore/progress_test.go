@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -181,7 +182,9 @@ func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStat
 
 // TestPostgresSeriesLatestViewedAtDB checks that a series is dated by the
 // latest visible finished play of any of its episodes, from history or a
-// completed progress row, in one grouped query (#4638).
+// completed progress row, in one grouped query (#4638), and that
+// SeriesPlayCounts adds up the same plays, counting an episode's completed
+// progress row only when it has no visible completed history.
 func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -208,25 +211,31 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 		CREATE TEMP TABLE user_watch_history (user_id integer, profile_id text, media_item_id text, completed boolean, watched_at timestamptz);
 		INSERT INTO episodes VALUES
 			('history-e1', 'series-history'), ('history-e2', 'series-history'),
-			('progress-e1', 'series-progress'),
+			('progress-e1', 'series-progress'), ('progress-e2', 'series-progress'),
 			('hidden-e1', 'series-hidden'),
 			('unfinished-e1', 'series-unfinished');
 		INSERT INTO user_watch_history VALUES
+			(1, 'p', 'history-e1', TRUE, '2026-05-26T10:00:00Z'),
 			(1, 'p', 'history-e1', TRUE, '2026-05-27T10:00:00Z'),
 			(1, 'p', 'history-e2', TRUE, '2026-05-28T10:00:00Z'),
 			(1, 'p', 'history-e2', FALSE, '2026-05-30T10:00:00Z'),
 			(1, 'other', 'progress-e1', TRUE, '2026-06-01T10:00:00Z'),
+			(1, 'p', 'progress-e2', TRUE, '2026-05-20T10:00:00Z'),
 			(1, 'p', 'hidden-e1', TRUE, '2026-05-20T10:00:00Z');
 		INSERT INTO user_watch_progress VALUES
 			(1, 'p', 'progress-e1', 1500, TRUE, '2026-05-29T18:30:00Z'),
+			(1, 'p', 'progress-e2', 1500, TRUE, '2026-05-22T10:00:00Z'),
+			(1, 'p', 'history-e1', 1500, TRUE, '2026-05-27T10:00:00Z'),
 			(1, 'p', 'unfinished-e1', 300, FALSE, '2026-05-29T19:00:00Z'),
 			(1, 'p', 'hidden-e1', 1500, TRUE, '2026-05-21T00:00:00Z');
-		INSERT INTO user_history_hidden_items VALUES (1, 'p', 'hidden-e1', '2026-05-21T00:00:00Z');
+		INSERT INTO user_history_hidden_items VALUES
+			(1, 'p', 'hidden-e1', '2026-05-21T00:00:00Z'),
+			(1, 'p', 'progress-e2', '2026-05-21T00:00:00Z');
 	`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := newStore(pool, 1).SeriesLatestViewedAt(t.Context(), "p",
-		[]string{"series-history", "series-progress", "series-hidden", "series-unfinished", "series-missing"})
+	series := []string{"series-history", "series-progress", "series-hidden", "series-unfinished", "series-missing"}
+	got, err := newStore(pool, 1).SeriesLatestViewedAt(t.Context(), "p", series)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +245,13 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("SeriesLatestViewedAt = %v, want %v", got, want)
+	}
+	plays, err := newStore(pool, 1).SeriesPlayCounts(t.Context(), "p", series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"series-history": 3, "series-progress": 2}; !maps.Equal(plays, want) {
+		t.Fatalf("SeriesPlayCounts = %v, want %v", plays, want)
 	}
 }
 

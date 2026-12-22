@@ -80,6 +80,10 @@ type StreamHandler struct {
 	// here took over (same instance). May be nil; the finish hook then
 	// records the stop's history without its provider event.
 	FinishOtherEnd func(ctx context.Context, claim nativeEndClaim, sessionID string)
+	// TeardownSession is the PlaybackHandler's teardown of what an aborted
+	// session still runs, here or on a node (same instance). May be nil
+	// (tests); an abort then leaves the session's transcode running.
+	TeardownSession func(ctx context.Context, session *playback.Session)
 	// PlaybackConfig returns the current playback config; read it through
 	// ffmpegPath(). May be nil (tests).
 	PlaybackConfig func() config.PlaybackConfig
@@ -742,12 +746,11 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	if err != nil || file == nil {
 		return nil, apiError(http.StatusNotFound, "not_found", "Media file not found")
 	}
+	// As for a subtitle, a missing file fails this request and not the play:
+	// the file may be back in a moment or be a version the session is not
+	// playing, and a running transcode can still have it open.
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
 		if isPlaybackFileMissing(err) {
-			// Another version may be playing in place of the requested one.
-			if fileID == session.MediaFileID {
-				h.abortPlaybackSession(ctx, session)
-			}
 			return nil, apiError(http.StatusNotFound, "not_found", playbackFileMissingMessage(err))
 		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
@@ -812,10 +815,36 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h == nil || session == nil || session.ID == "" {
 		return
 	}
-	if err := h.sessionMgr.StopSession(session.ID); err != nil {
+	// session is from the start of the request. A replan holds the lifecycle
+	// lock until it has moved the play to its new transcode, so wait for one
+	// and reload: that transcode is the one to tear down.
+	unlock := func() {}
+	if h.TM != nil {
+		unlock = h.TM.LockSessionLifecycle(session.ID)
+	}
+	live, err := h.sessionMgr.GetSession(session.ID)
+	if err != nil || live.MediaFileID != session.MediaFileID {
+		// Already ended, or moved to a file other than the missing one.
+		unlock()
 		return
 	}
+	session = live
+	err = h.sessionMgr.StopSession(session.ID)
+	unlock()
+	if err != nil {
+		return
+	}
+	// The play ends even if its client hangs up: a teardown without a recorded
+	// end would leave other servers an attempt whose transcode is gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
+	defer cancel()
 	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
+	// StopSession removed the only record of the session's transcode that a
+	// later stop or expiry would close it from. This runs after the end is
+	// recorded, because stopping a node can take seconds.
+	if h.TeardownSession != nil {
+		defer h.TeardownSession(ctx, session)
+	}
 	h.finalizeSessionAbort(ctx, session, true, "stream_abort")
 	// An earlier stop that won the row and never finished is finished as
 	// that stop by the playback handler, which has its writers.
