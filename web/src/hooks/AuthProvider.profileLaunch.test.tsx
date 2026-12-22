@@ -8,6 +8,7 @@ import authenticationRequired from "../../../contracts/api/v2/fixtures/authentic
 import {
   captureProfileRequestContext,
   getProfileToken,
+  refreshAuthentication,
   reportProfileUnverified,
   setAccessToken,
   setProfileToken,
@@ -328,6 +329,32 @@ describe("AuthProvider profile at launch", () => {
       expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none"),
     );
     expect(localStorage.getItem(EPOCH_KEY)).toBe("signed-in");
+  });
+
+  it("keeps its profile when the refusal is for a token it has renewed since", async () => {
+    launch();
+    await restored();
+    click("pick kid");
+    let refuse!: (response: Response) => void;
+    vi.mocked(server.fetch).mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (refuse = resolve)),
+    );
+
+    changeSessionInAnotherTab("refresh-9", "viewing-ended");
+    await act(async () => {
+      expect(await refreshAuthentication()).toBe(true);
+    });
+    await act(async () => {
+      refuse(
+        new Response(JSON.stringify(authenticationRequired), {
+          status: 401,
+          headers: { "Content-Type": "application/problem+json" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
   });
 
   it("tells other tabs about a sign-out only once all of it is stored", async () => {

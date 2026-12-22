@@ -42,15 +42,18 @@ export function useFollowOtherTabs(followBrowserSession: () => void): void {
 
       askedEpoch = epoch;
       const session = captureSessionIdentity();
+      const askedToken = getAccessToken();
       try {
         // Not refreshed on a 401: the stored refresh token is the other tab's.
         await v2("GET /api/v2/account/me", { retryAuthentication: false });
       } catch (error) {
         if (disposed || !isSessionIdentityCurrent(session)) return;
-        if (error instanceof V2ProblemError && error.status === 401) {
+        const refused = error instanceof V2ProblemError && error.status === 401;
+        if (refused && getAccessToken() === askedToken) {
           followBrowserSession();
         } else if (askedEpoch === epoch) {
-          // No answer about the session: the next event asks again.
+          // No answer about the session, or one about a token this tab has
+          // renewed since: the next event asks again.
           askedEpoch = null;
         }
       }
