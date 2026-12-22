@@ -73,6 +73,30 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
 		},
 		{
+			name: "provider without title languages keeps the library title", language: "ru", hints: hints("movie"),
+			search: func(language, title string) ([]SearchResult, error) {
+				out, err := works("1")(language, title)
+				if language == "en" {
+					out[0].TitleLanguage = ""
+				} else {
+					out[0].Name, out[0].TitleLanguage, out[0].TitleIsFallback = out[0].OriginalTitle, "ja", true
+				}
+				return out, err
+			},
+			wantOutcome: MatchOutcomeMatched, wantTitle: "原題1",
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			name: "English result without a provider ID can't be the match", language: "ru", hints: hints("movie"),
+			search: func(language, title string) ([]SearchResult, error) {
+				out, err := works("1")(language, title)
+				out[0].ProviderIDs = nil
+				return out, err
+			},
+			wantOutcome:  MatchOutcomeCandidateRejected,
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
 			name: "failed English search is retried later", language: "ru", hints: hints("movie"),
 			search: func(language, title string) ([]SearchResult, error) {
 				if language == "en" {
