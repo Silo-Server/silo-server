@@ -189,12 +189,29 @@ const (
 	// range the plan promises (from dv_bl_compat_id), still requires the
 	// active output to carry that range, and never claims Dolby Vision output.
 	ClaimClientDV8BaseLayerFallbackV3 = "client_dv8_base_layer_fallback_v1"
-	ClientDV8HDR10PlusSanitizerV3     = "client_dv8_hdr10plus_sanitizer_v1"
-	ClientNativeHLSPlaybackV3         = "native_hls_playback_v1"
-	ClientPostResumeRecoveryV3        = "client_post_resume_video_recovery_v1"
-	ClientSurfaceRecoveryV3           = "client_surface_recovery_v1"
-	DeviceQuirkRegistryRevisionV3     = "2026-07-13.1"
+	// ClaimClientDV10BaseLayerFallbackV3 is the AV1 counterpart, with the same
+	// original_http scope and server gates: the executor decodes a
+	// single-layer Dolby Vision Profile 10 stream through an ordinary AV1
+	// decoder and presents its standards-compatible base layer. It is a
+	// separate claim because the Profile 8 claim promises an HEVC decoder.
+	ClaimClientDV10BaseLayerFallbackV3 = "client_dv10_base_layer_fallback_v1"
+	ClientDV8HDR10PlusSanitizerV3      = "client_dv8_hdr10plus_sanitizer_v1"
+	ClientNativeHLSPlaybackV3          = "native_hls_playback_v1"
+	ClientPostResumeRecoveryV3         = "client_post_resume_video_recovery_v1"
+	ClientSurfaceRecoveryV3            = "client_surface_recovery_v1"
+	DeviceQuirkRegistryRevisionV3      = "2026-07-13.1"
 )
+
+// FeatureExplicitCodecListsV3 means the delivery lists every video and audio
+// codec it accepts. An empty list rules out that type of stream.
+const FeatureExplicitCodecListsV3 = "explicit_codec_lists_v1"
+
+// FeatureH2648BitOnlyV3 restricts H.264 copies on one web delivery to 8 bits.
+const FeatureH2648BitOnlyV3 = "h264_8bit_only_v1"
+
+// FeatureCodecManagedRangeV3 advertises codec-specific presentation claims
+// on original_http. The generic claim remains valid for older clients.
+const FeatureCodecManagedRangeV3 = "codec_managed_dynamic_range_v1"
 
 // FeatureHLSVariableSubstitutionV3 is an hls delivery feature: the client
 // resolves EXT-X-DEFINE variables in media playlists, so a playlist the
@@ -392,7 +409,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -1189,6 +1206,10 @@ type SourceDescriptorV3 struct {
 	// with strict decoders get the encode on the first plan; downloads, which
 	// cannot recover, never remux it.
 	VideoCopyUnsafe bool `json:"video_copy_unsafe,omitempty"`
+	// videoMaxDecPicBuffering is the decoded picture buffer an HEVC source's
+	// sequence parameter set declares, 0 when unknown. It is a planner input
+	// read from the file on every plan, unexported so it stays off the wire.
+	videoMaxDecPicBuffering int
 }
 
 type VideoClaimsV3 struct {

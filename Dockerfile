@@ -9,6 +9,7 @@ FROM node:24-slim AS frontend
 RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 WORKDIR /app/web
 COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/patches/ ./patches/
 COPY web/vendor/foliate-js ./vendor/foliate-js
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
@@ -25,14 +26,15 @@ RUN pnpm run build
 FROM scratch AS frontend_dist
 COPY --from=frontend /app/web/dist/. /
 
-# Stage 2: Build Go binary
-# The floating 1.27 tag is deliberate so images get Go patch releases without a manual bump.
-FROM golang:1.27 AS build
+# Match the runtime distribution and keep the native build cached across Go changes.
+FROM golang:1.27-trixie AS libvips
+RUN --mount=type=bind,source=scripts/build-libvips.sh,target=/tmp/build-libvips.sh sh /tmp/build-libvips.sh
+
+FROM libvips AS build
 ENV CGO_ENABLED=1
 ENV GOPROXY=https://proxy.golang.org,direct
 ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
-RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
@@ -90,7 +92,7 @@ COPY --from=node_darwin /silo-darwin-arm64 /silo-darwin-arm64
 # CI rebuilds this stage without the layer cache (no-cache-filters: runtime in
 # trusted-linux-build.yml) so every image picks up Debian security updates; the
 # upgrade covers packages already in the base image between Debian's refreshes
-# of the trixie-slim tag. The pinned Intel media packages below are the exception.
+# of the trixie-slim tag. Update the pinned Intel packages and libvips separately.
 FROM debian:trixie-slim AS runtime
 ARG TARGETARCH
 # Debian trixie's Intel media driver cannot encode H.264, HEVC or AV1 on Panther
@@ -111,9 +113,9 @@ ARG INTEL_NEO_VERSION=26.44.40734.8
 # IGC 1.x compiler, which install alongside the current ones.
 ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
-ARG SILO_FFMPEG_VERSION=8.1.3-silo7
-ARG SILO_FFMPEG_SHA256_AMD64=e29fbadd8aa17c97d29f0d149a44ea3b66547d827900b67cf29b4eb41c6ba3aa
-ARG SILO_FFMPEG_SHA256_ARM64=e1aafb1904ad3dde8a5f5dbcaf84837269f085263a9c1a82ea7696b58b27afc6
+ARG SILO_FFMPEG_VERSION=8.1.3-silo8
+ARG SILO_FFMPEG_SHA256_AMD64=94006c913565b6f87836387e0344d86fafdd1eac85d9cf74a84d057ff0121ea1
+ARG SILO_FFMPEG_SHA256_ARM64=bb49450970dbd0fb478d955cf240e0c568033694ee16c1cb502b4bc1e1f60149
 # SHA-256 of the PGDG signing key file (primary key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8).
 # The key comes from the same host as the packages, so pin it here.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
@@ -131,7 +133,9 @@ RUN apt-get update && \
       > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      git libvips42 fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      git fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      libcgif0 libexif12 libexpat1 libglib2.0-0t64 libheif1 libhwy1t64 \
+      libimagequant0 libjpeg62-turbo liblcms2-2 libpng16-16t64 librsvg2-2 libtiff6 libwebpdemux2 \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 \
       libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
       libgnutls30t64 libharfbuzz0b libmp3lame0 libopenmpt0t64 \
@@ -230,6 +234,10 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 # that Debian removes stops being trusted by npm as well.
 ENV NODE_OPTIONS=--use-openssl-ca
 LABEL io.silo.intel-qsv-runtime="${INTEL_QSV_RUNTIME}"
+COPY --from=libvips /usr/local/lib/libvips.so.42.* /usr/local/lib/
+COPY --from=libvips /usr/local/share/doc/libvips/ /usr/local/share/doc/libvips/
+RUN ldconfig && ldd /usr/local/lib/libvips.so.42 > /tmp/vips-deps && \
+    ! grep -q 'not found' /tmp/vips-deps && rm /tmp/vips-deps
 COPY --from=build /silo /usr/local/bin/silo
 # Not run here: a Mac copies it out to run a transcode node with VideoToolbox.
 COPY --chmod=0755 --from=node_darwin_dist /silo-darwin-arm64 /usr/share/silo/nodes/silo-darwin-arm64

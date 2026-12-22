@@ -21,6 +21,7 @@ vi.mock("@/hooks/useIsActingAdmin", async () => {
 });
 
 import { RequireAdmin } from "@/App";
+import { resetPageOwner } from "@/lib/pageOwner";
 
 function makeUser(role: User["role"]): User {
   return { id: 1, username: "admin", email: "", role, permissions: [], download_allowed: false };
@@ -56,6 +57,7 @@ function renderAt(path: string) {
 describe("RequireAdmin", () => {
   beforeEach(() => {
     auth = { user: null, profile: null };
+    resetPageOwner();
   });
 
   it("opens the admin area for the admin's primary profile", () => {
