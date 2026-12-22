@@ -336,6 +336,7 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	t.Run("refused starts", problemsRefusals)
 	t.Run("problem list cut", problemsListCut)
 	t.Run("group cap", problemsGroupCap)
+	t.Run("renamed profile", problemsRenamedProfile)
 }
 
 // problemsGroupCap covers the group cap: one client more than the cap lists the
@@ -520,6 +521,26 @@ func problemsGroupByMethod(t *testing.T, f *problemsFixture) {
 	byReason := f.read(t, AdminInsightsProblemsQuery{ClientName: "replan", GroupBy: InsightsProblemsGroupAdaptationReason})
 	if len(byReason.Groups) != 3 || byReason.Coverage.Sessions != 1 || len(byReason.Problems) != 1 || byReason.Problems[0].PlayMethod != "direct" {
 		t.Errorf("two reasons and a direct plan: groups=%+v coverage=%+v rows=%+v", byReason.Groups, byReason.Coverage, byReason.Problems)
+	}
+}
+
+// problemsRenamedProfile: the session list and the refused starts name a
+// renamed profile as it is now, not as its rows recorded it (#3450).
+func problemsRenamedProfile(t *testing.T) {
+	f := newProblemsFixture(t)
+	f.seed(t, problemsSession{client: "renamed", endReason: PlaybackEndAborted, events: func(a, s string) []playback.RouteEventRecordV3 {
+		return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanSummaryV3, "Silo Android", summaryOf(0, 0, 0, false))}
+	}})
+	f.refuse(t, "renamed", "source_unreadable")
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO user_profiles (id, user_id, name) VALUES ('p-viewer', $1, 'Renamed')`, f.user); err != nil {
+		t.Fatal(err)
+	}
+	out := f.read(t, AdminInsightsProblemsQuery{})
+	if len(out.Problems) != 1 || out.Problems[0].ProfileName != "Renamed" {
+		t.Errorf("problem sessions = %+v, want one under the current name", out.Problems)
+	}
+	if len(out.Refusals) != 1 || out.Refusals[0].ProfileName != "Renamed" {
+		t.Errorf("refused starts = %+v, want one under the current name", out.Refusals)
 	}
 }
 

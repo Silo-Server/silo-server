@@ -55,6 +55,8 @@ type AdminInsightsWindowQuery struct {
 	// across accounts (every account can have a "default" profile), so it is
 	// rejected without UserID.
 	ProfileID string
+
+	profilesOutsidePostgres bool
 }
 
 // AdminInsightsPeopleQuery extends the shared window query with People table controls.
@@ -652,6 +654,7 @@ func (h *AdminHandler) ReadAdminInsightsActivity(ctx context.Context, q AdminIns
 }
 
 func (h *AdminHandler) ReadAdminInsightsPeople(ctx context.Context, q AdminInsightsPeopleQuery, refresh bool) (*AdminInsightsPeople, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.InsightsSource != nil {
 		if refresh {
 			ctx = h.InsightsSource.Refresh(ctx)
@@ -717,6 +720,7 @@ func (h *AdminHandler) ReadAdminInsightsLibrary(ctx context.Context, q AdminInsi
 }
 
 func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminInsightsProblemsQuery, refresh bool) (*AdminInsightsProblems, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.InsightsSource != nil {
 		if refresh {
 			ctx = h.InsightsSource.Refresh(ctx)
@@ -732,6 +736,7 @@ func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminIns
 // ReadAdminInsightsTitle reads one title's detail. It is small and keyed by an
 // arbitrary content id, so it skips the cache.
 func (h *AdminHandler) ReadAdminInsightsTitle(ctx context.Context, q AdminInsightsTitleQuery) (*AdminInsightsTitle, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.pool == nil {
 		return nil, ErrAdminDashboardUnavailable
 	}

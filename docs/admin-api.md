@@ -436,7 +436,7 @@ freshness or worker protocol compatibility.
 | `id`, `name`, `type`, `url` | string, string, string, string | Identity. `type` is `proxy` or `transcode`. `url` is the backend address: what the API server dials for health checks, capability fetches, and dispatch, and what a proxy dials to reach a transcode node — a private/internal address is fine and keeps that traffic off the public network. |
 | `public_url` | string | Client-facing base URL, when it differs from `url`. Stream and download URLs handed to players are built on it. Only meaningful on proxy nodes: clients never talk to transcode nodes. Omitted when unset, and clients then use `url`, which must be publicly reachable. |
 | `enabled` | bool | Whether the node is eligible for new placement. Disabling also stops routine health sampling after pool reconciliation; existing streams continue. See [node configuration lifecycle](#node-configuration-lifecycle). |
-| `healthy` | bool | Result of the last health check. |
+| `healthy` | bool | Last stored health result, from whichever API server stored it. Each server places work by its own checks. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
 | `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. Neither a transcode node nor a proxy works without one. See [node keys](#node-keys). |
@@ -2197,10 +2197,12 @@ session recorded before watch time was measured only knows where it ended
 (`end_position_seconds`), so its end position is capped at its wall-clock length;
 that estimate still counts pauses and seeks.
 
-Profile display names live in the per-user stores rather than in watch history,
-so they are read back from that profile's most recent `admin_playback_history`
-row with a nonempty profile name; a profile with no such row falls back to its
-profile id, even if it has unnamed rows. Ties are broken on a stable key
+A profile lists under its current display name (`user_profiles.name`). The
+leaderboard is cached for five minutes, so a rename can take that long to
+show. A profile that no longer exists lists under the name on its most recent
+`admin_playback_history` row with a nonempty profile name, and under its
+profile id when it has no such row; so does every profile when
+`userdb.backend=sqlite` keeps profiles outside Postgres. Ties are broken on a stable key
 (`media_item_id`, or `user_id`/`profile_id`) so equal rows keep their order
 between refreshes. No poster URLs are returned — the bar-list widgets do not need them, and it keeps
 the query cheap.
@@ -2442,8 +2444,18 @@ to the operation, acting account and profile, filters and limit; `offset` is ref
 read the live log. Account and file identifiers are strings, instants are RFC 3339, and
 `duration_seconds` is null when the media duration was never recorded. A deleted account
 lists with an empty `username`; an item no longer in the catalog lists with an empty
-`media_title` and `media_type`. A missing database returns 503; storage errors are
-masked as 500.
+`media_title` and `media_type`. `profile_name` is the profile's current display name, so
+renaming a profile renames it on the attempts recorded before the rename, and `search`
+matches the listed `profile_name` and the name recorded at playback, so an old name
+still finds its plays. History keeps the name it recorded when it first stored the
+attempt, even if the session resumes and ends again. For deleted profiles and
+`userdb.backend=sqlite`, History shows that recorded name or the profile ID if the
+name is missing.
+
+Insights uses the same rule for individual problem sessions. People, title viewers and
+refused starts show the current name when available, then the latest nonempty recorded
+name, then the profile ID. Cached results can show the earlier name until the cache
+refreshes. A missing database returns 503. The server masks storage errors as 500.
 
 `ended_after` and `ended_before`
 (RFC 3339 instants) bound the window: `ended_after` keeps attempts that ended at or
@@ -2601,7 +2613,10 @@ window. The implementation and its edge cases are documented in
   `library_id`, `search`, `sort` (`watch_time`, `plays`, `direct_pct`, `completion_pct`,
   `last_seen`), `dir` (`asc`, `desc`), `limit` (1..100), and `offset`, returning account
   rollups with `total_watch_seconds`, nested household profiles, and live session indicators.
-  An account or profile appears when it has any session in the window. `top_profiles` ranks
+  An account or profile appears when it has any session in the window. Search matches the
+  username, a profile's displayed name or its latest nonempty name recorded in playback
+  history. If history has no nonempty name for a profile, search also matches its ID.
+  A match returns the whole account with its profiles. `top_profiles` ranks
   up to 10 profiles across all accounts by plays, whatever the sort, search or page.
 - `GET /api/v2/admin/insights/titles` (`getAdminInsightsTitles`) accepts optional
   `library_id`, `user_id`, `profile_id`, `sort` (`plays`, `watch_time`, `viewers`) and `limit`

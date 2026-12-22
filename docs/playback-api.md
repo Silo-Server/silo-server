@@ -518,6 +518,16 @@ id); clients never retry automatically and treat `429` as drop.
 | HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}` (or `.../st/{st}/segment/{name}`, resolved from a path-reference playlist); `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
+| CJK subtitle font | GET `/api/v2/subtitle-fonts/cjk/{region}` |
+
+A client that draws subtitle text itself but has no Chinese, Japanese or Korean glyphs can
+read the server's Noto Sans CJK. `GET /api/v2/capabilities/subtitle-fonts`
+(`getSubtitleFontsCapability`) lists the regional forms in `cjk_regions` and the file's size
+in `cjk_size_bytes`; `state` is `not_configured` on a server without the font. The server's
+container image includes it. `getCJKSubtitleFont` answers an OpenType collection with that
+region's face first, for renderers that only draw a collection's first face. Every region
+has the same characters. The file is about 19 MB, so fetch it only for a track that needs
+it, and keep it.
 
 A text subtitle the API sends whole (a sidecar, a downloaded subtitle, or a
 conversion) carries a weak `ETag` of its bytes; a `GET` whose `If-None-Match`
