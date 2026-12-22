@@ -343,7 +343,9 @@ func partitionExists(ctx context.Context, db interface {
 // that start or retry together take turns; otherwise the loser of a create
 // fails because the partition already exists.
 func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
-	tx, err := m.pool.Begin(ctx)
+	// Read committed, whatever the database's default: a check after the wait
+	// has to see what the previous holder committed.
+	tx, err := m.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}

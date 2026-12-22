@@ -160,6 +160,7 @@ func partitionRaceDB(ctx context.Context, t *testing.T) (*pgxpool.Pool, string, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	config.MaxConns = 4 // the lock holder, two contenders and the query that watches them
 	config.ConnConfig.RuntimeParams["application_name"] = table
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
