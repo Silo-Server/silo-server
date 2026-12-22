@@ -50,8 +50,8 @@ func (r *fakeSignalRepo) GetNotInterestedMarks(context.Context, int, string) ([]
 	return r.fallbackMarks, nil
 }
 
-func (r *fakeSignalRepo) GetWatchProgressForUser(context.Context, int, string) ([]WatchProgressRow, error) {
-	return r.fallbackProgress, nil
+func (r *fakeSignalRepo) EachWatchProgressPage(_ context.Context, _ int, _ string, page func([]WatchProgressRow) error) error {
+	return page(slices.Clone(r.fallbackProgress))
 }
 
 func (r *fakeSignalRepo) GetEbookReaderProgressForUser(context.Context, int, string) ([]WatchProgressRow, error) {
@@ -331,7 +331,24 @@ func TestSignalReaderRecentCompletedResolvesTiesAcrossPages(t *testing.T) {
 	}
 }
 
-// On the Postgres user store a profile's progress rows are one repo query and
+// allWatchProgress reads every progress row of a profile, ebooks last.
+func allWatchProgress(t *testing.T, reader *SignalReader, userID int, profileID string) []WatchProgressRow {
+	t.Helper()
+	var rows []WatchProgressRow
+	if err := reader.EachWatchProgressPage(t.Context(), userID, profileID, func(page []WatchProgressRow) error {
+		rows = append(rows, page...)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ebooks, err := reader.EbookProgress(t.Context(), userID, profileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(rows, ebooks...)
+}
+
+// On the Postgres user store a profile's progress rows come from the repo and
 // the store's progress is never paged; a store outside Postgres is walked.
 // Ebook reading progress is added either way. The query's times are cut to
 // the store's whole seconds.
@@ -343,10 +360,7 @@ func TestWatchProgressReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) 
 			fallbackProgress: []WatchProgressRow{{MediaItemID: "in-postgres", Completed: true, UpdatedAt: second.Add(700 * time.Millisecond)}},
 			ebookProgress:    []WatchProgressRow{{MediaItemID: "ebook", PositionSeconds: 1, DurationSeconds: 1, Completed: true}},
 		}
-		rows, err := NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside).WatchProgressForUser(t.Context(), 7, "p1")
-		if err != nil {
-			t.Fatal(err)
-		}
+		rows := allWatchProgress(t, NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside), 7, "p1")
 		var ids []string
 		for _, row := range rows {
 			ids = append(ids, row.MediaItemID)

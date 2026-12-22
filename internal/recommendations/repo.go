@@ -1894,41 +1894,65 @@ func (r *Repo) ResolveCanonicalContentRefs(ctx context.Context, contentIDs []str
 	return result, rows.Err()
 }
 
-// GetWatchProgressForUser returns all watch progress entries for a user/profile.
-func (r *Repo) GetWatchProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
-		FROM   user_watch_progress
-		WHERE  user_id = $1 AND profile_id = $2
-		  AND  NOT EXISTS (
-			SELECT 1
-			FROM   user_history_hidden_items hhi
-			WHERE  hhi.user_id = user_watch_progress.user_id
-			  AND  hhi.profile_id = user_watch_progress.profile_id
-			  AND  hhi.media_item_id = user_watch_progress.media_item_id
-			  AND  user_watch_progress.updated_at <= hhi.hidden_before
-		  )`,
-		userID, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("get watch progress: %w", err)
-	}
-	defer rows.Close()
-
-	var result []WatchProgressRow
-	for rows.Next() {
-		var wp WatchProgressRow
-		if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan watch progress: %w", err)
+// EachWatchProgressPage calls page with every watch progress entry of a
+// user/profile, in media item ID order, up to watchProgressPageSize at a time:
+// an imported history can hold hundreds of thousands. page must not keep the
+// slice, which the next page reuses.
+func (r *Repo) EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error {
+	var buf []WatchProgressRow
+	after := ""
+	for {
+		rows, err := r.pool.Query(ctx, `
+			SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
+			FROM   user_watch_progress
+			WHERE  user_id = $1 AND profile_id = $2 AND media_item_id > $3
+			  AND  NOT EXISTS (
+				SELECT 1
+				FROM   user_history_hidden_items hhi
+				WHERE  hhi.user_id = user_watch_progress.user_id
+				  AND  hhi.profile_id = user_watch_progress.profile_id
+				  AND  hhi.media_item_id = user_watch_progress.media_item_id
+				  AND  user_watch_progress.updated_at <= hhi.hidden_before
+			  )
+			ORDER  BY media_item_id
+			LIMIT  $4`,
+			userID, profileID, after, watchProgressPageSize)
+		if err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
 		}
-		result = append(result, wp)
+		buf = buf[:0]
+		for rows.Next() {
+			var wp WatchProgressRow
+			if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan watch progress: %w", err)
+			}
+			buf = append(buf, wp)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
+		}
+		if len(buf) > 0 {
+			if err := page(buf); err != nil {
+				return err
+			}
+			after = buf[len(buf)-1].MediaItemID
+		}
+		if len(buf) < watchProgressPageSize {
+			return nil
+		}
 	}
-	return result, rows.Err()
 }
+
+// watchProgressPageSize is the most progress rows EachWatchProgressPage reads
+// at once. A variable so a test can lower it.
+var watchProgressPageSize = 5000
 
 // ebookReaderProgressForUserQuery maps ebook reader progress onto the
 // WatchProgressRow shape (progress as position with duration 1). Rows hidden
 // via user_history_hidden_items are excluded with the same semantics as
-// GetWatchProgressForUser: hidden when updated_at <= hidden_before, visible
+// EachWatchProgressPage: hidden when updated_at <= hidden_before, visible
 // again once new reading activity lands after hidden_before.
 var ebookReaderProgressForUserQuery = fmt.Sprintf(`
 	SELECT content_id,
