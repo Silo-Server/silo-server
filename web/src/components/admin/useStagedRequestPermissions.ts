@@ -110,12 +110,13 @@ export function useStagedRequestPermissions(
     isSaving: saveSettings.isPending,
     loadFailed: (catalog.isError || settings.isError) && !staged.base,
     /**
-     * Saves the staged edits. Throws when that failed; a 412 also sets
-     * `conflict`, unless another system runs requests by then.
+     * Saves the staged edits. False when they were out of date, which `conflict`
+     * then says. Any other failure is thrown, as is that one once another
+     * system runs requests: there is nothing left to reload.
      */
-    save: async () => {
+    save: async (): Promise<boolean> => {
       const { base, draft } = staged;
-      if (!system || !base || !draft) return;
+      if (!system || !base || !draft) return true;
       try {
         const saved = await saveSettings.mutateAsync({
           system,
@@ -126,11 +127,14 @@ export function useStagedRequestPermissions(
             etag: base.saved.etag,
           },
         });
-        if (shownSystem.current !== systemKey) return;
-        staged.adopt(permissionRecord({ etag: base.catalogETag, rows: base.rows }, saved, kind));
+        if (shownSystem.current === systemKey) {
+          staged.adopt(permissionRecord({ etag: base.catalogETag, rows: base.rows }, saved, kind));
+        }
+        return true;
       } catch (error) {
-        if (shownSystem.current === systemKey && isRequestEditorConflict(error)) setConflict(true);
-        throw error;
+        if (shownSystem.current !== systemKey || !isRequestEditorConflict(error)) throw error;
+        setConflict(true);
+        return false;
       }
     },
     discard: () => {

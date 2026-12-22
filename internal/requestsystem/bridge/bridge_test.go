@@ -52,7 +52,7 @@ type both struct {
 
 func (b *both) service() *Service { return &Service{builtIn: b, system: b, records: b} }
 
-func (b *both) WatchlistRemoved(_ context.Context, _ requestsystem.Owner, _ requestsystem.Person, title *pluginv1.RequestTitle) error {
+func (b *both) WatchlistRemoved(_ context.Context, _ requestsystem.Person, title *pluginv1.RequestTitle) error {
 	id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
 	b.left = append(b.left, id)
 	return nil
@@ -387,6 +387,7 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	if state, err := b.service().RequestFromWatchlist(t.Context(), me, queue[5]); err != nil || !state.Requestable {
 		t.Errorf("a refusal = %+v, %v; want the entry kept", state, err)
 	}
+	b.inactive = true // its requests wait, and so does what it has to know
 	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) || !slices.Equal(b.asked, []string{"withdraw"}) {
 		t.Errorf("removal = %v; plugin told %v, built-in %v", err, b.left, b.asked)
 	}

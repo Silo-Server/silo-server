@@ -86,11 +86,11 @@ func LibraryChanged(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, s
 	return nil
 }
 
-// WatchlistRemoved records that a person took a title off their watchlist, if
-// they have a request for it that is not over. Pass the transaction that
-// removes the entry when there is one. ids are the title's external IDs by
-// provider.
-func WatchlistRemoved(ctx context.Context, db Execer, owner requestsystem.Owner, person requestsystem.Person, mediaType string, ids map[string]string) error {
+// WatchlistRemoved records that a person took a title off their watchlist, for
+// every plugin that has a request of theirs for it that is not over: one that
+// is not in use hears of it when it is back. Pass the transaction that removes
+// the entry when there is one. ids are the title's external IDs by provider.
+func WatchlistRemoved(ctx context.Context, db Execer, person requestsystem.Person, mediaType string, ids map[string]string) error {
 	keys := make([]string, 0, len(ids))
 	for provider, id := range ids {
 		if id != "" {
@@ -100,17 +100,16 @@ func WatchlistRemoved(ctx context.Context, db Execer, owner requestsystem.Owner,
 	// One event per request's title, named as the plugin named it.
 	if _, err := db.Exec(ctx, `
 		INSERT INTO request_system_events (plugin_id, capability_id, kind, subject, user_id, profile_id, title)
-		SELECT $1, $2, '`+kindWatchlistRemoved+`', $3::int || ':' || $4 || ':' || md5(array_to_string(r.title_keys, E'\n')), $3, $4, r.title
+		SELECT r.plugin_id, r.capability_id, '`+kindWatchlistRemoved+`', $1::int || ':' || $2 || ':' || md5(array_to_string(r.title_keys, E'\n')), $1, $2, r.title
 		FROM (
-			SELECT DISTINCT ON (title_keys) title_keys,
+			SELECT DISTINCT ON (plugin_id, capability_id, title_keys) plugin_id, capability_id, title_keys,
 				jsonb_build_object('mediaType', media_type, 'externalIds', external_ids, 'name', name, 'year', year) AS title
 			FROM request_system_records
-			WHERE plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4
-			  AND title_keys && $5 AND phase <> 'ended'
-			ORDER BY title_keys, created_at DESC
+			WHERE user_id = $1 AND profile_id = $2 AND title_keys && $3 AND phase <> 'ended'
+			ORDER BY plugin_id, capability_id, title_keys, created_at DESC
 		) r
-		ORDER BY 4`+replaceWaiting,
-		owner.PluginID, owner.CapabilityID, person.AccountID, person.ProfileID, keys); err != nil {
+		ORDER BY 1, 2, 4`+replaceWaiting,
+		person.AccountID, person.ProfileID, keys); err != nil {
 		return fmt.Errorf("recording a watchlist removal: %w", err)
 	}
 	return nil

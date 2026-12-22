@@ -34,9 +34,9 @@ type Plugins interface {
 	SendSettings(ctx context.Context, installationID int) (bool, error)
 }
 
-// Declare records the permissions a plugin's description says exist. It grants
-// none.
-type Declare func(ctx context.Context, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error
+// Declare records the permissions a plugin's description says exist, in the
+// transaction that saves the description. It grants none.
+type Declare func(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error
 
 // Settings are the administrator's choices.
 type Settings struct {
@@ -190,21 +190,29 @@ func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, share
 		if description, err = m.describe(ctx, *active); err != nil {
 			return nil, err
 		}
-		if err := m.declare(ctx, *active, description); err != nil {
-			return nil, err
-		}
 		plugin, capability = &active.PluginID, &active.CapabilityID
 	}
-	out, err := scanSettings(m.pool.QueryRow(ctx, `
-		UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
-			media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
-		WHERE id AND ($7::bigint = -1 OR revision = $7)
-		RETURNING `+settingsColumns,
-		plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrStaleSettings
+	var out *Settings
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		out, err = scanSettings(tx.QueryRow(ctx, `
+			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
+				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
+			WHERE id AND ($7::bigint = -1 OR revision = $7)
+			RETURNING `+settingsColumns,
+			plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrStaleSettings
+		}
+		if err != nil || active == nil {
+			return err
+		}
+		return m.declare(ctx, tx, *active, description)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	return out, nil
 }
 
 func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
@@ -241,17 +249,19 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	// The administrator may have chosen another system meanwhile, and another
 	// server may have asked later and got its answer sooner. The revision is
 	// the administrator's, so a description does not change it.
-	saved, err := m.pool.Exec(ctx, `
-		UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = $6
-		WHERE id AND plugin_id = $1 AND capability_id = $2 AND (described_at IS NULL OR described_at <= $6)`,
-		settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked)
-	if err != nil {
-		return fmt.Errorf("saving the request system's description: %w", err)
-	}
-	if saved.RowsAffected() == 0 {
-		return nil
-	}
-	return m.declare(ctx, *settings.Active, description)
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		saved, err := tx.Exec(ctx, `
+			UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = $6
+			WHERE id AND plugin_id = $1 AND capability_id = $2 AND (described_at IS NULL OR described_at <= $6)`,
+			settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked)
+		if err != nil {
+			return fmt.Errorf("saving the request system's description: %w", err)
+		}
+		if saved.RowsAffected() == 0 {
+			return nil
+		}
+		return m.declare(ctx, tx, *settings.Active, description)
+	})
 }
 
 // now is the database's time. A description counts from when the plugin was

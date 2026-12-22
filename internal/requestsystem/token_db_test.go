@@ -123,7 +123,7 @@ func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
 			w.must(w.act(who, cancel, record), deleting(record))
 		}, true},
 		"taken off the watchlist": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
-			if err := events.WatchlistRemoved(t.Context(), w.pool, w.owner, who, "movie", record.GetTitle().GetExternalIds()); err != nil {
+			if err := events.WatchlistRemoved(t.Context(), w.pool, who, "movie", record.GetTitle().GetExternalIds()); err != nil {
 				t.Fatal(err)
 			}
 			w.must("", updating(with(record, ended)))

@@ -62,14 +62,15 @@ func TestLimitFollowsTheSystemThatTakesRequests(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
 		elsewhere       bool
+		reported        int // by the other system
 		used, remaining int
 		reason          string
 	}{
 		{name: "used up here", used: 5, reason: "quota_exceeded"},
-		{name: "room there", elsewhere: true, used: 1, remaining: 4},
-		{name: "used up there", elsewhere: true, used: 6, reason: "quota_exceeded"},
+		{name: "room there", elsewhere: true, reported: 1, used: 1, remaining: 4},
+		{name: "used up there", elsewhere: true, reported: 6, used: 6, reason: "quota_exceeded"},
 	} {
-		svc.SetUsageElsewhere(func(context.Context, int, int) (int, bool, error) { return tc.used, tc.elsewhere, nil })
+		svc.SetUsageElsewhere(func(context.Context, int, int) (int, bool, error) { return tc.reported, tc.elsewhere, nil })
 		policy, err := svc.EffectivePolicy(t.Context(), 1)
 		if err != nil || policy.Used != tc.used || policy.Remaining != tc.remaining {
 			t.Errorf("%s: used %d with %d left, %v; want %d with %d", tc.name, policy.Used, policy.Remaining, err, tc.used, tc.remaining)

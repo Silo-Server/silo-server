@@ -107,11 +107,17 @@ func declare(key string, mediaTypes ...string) *pluginv1.RequestPermission {
 
 func (w *world) observe(owner requestsystem.Owner, declared ...*pluginv1.RequestPermission) {
 	w.t.Helper()
-	if err := w.perms.Observe(w.t.Context(), owner, &pluginv1.DescribeRequestSystemResponse{
-		MediaTypes: []string{movie, series}, Permissions: declared, Ready: true,
-	}); err != nil {
+	if err := w.describe(owner, []string{movie, series}, declared...); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+func (w *world) describe(owner requestsystem.Owner, mediaTypes []string, declared ...*pluginv1.RequestPermission) error {
+	return pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
+		return permissions.Observe(w.t.Context(), tx, owner, &pluginv1.DescribeRequestSystemResponse{
+			MediaTypes: mediaTypes, Permissions: declared, Ready: true,
+		})
+	})
 }
 
 func (w *world) group() int64 {
@@ -492,6 +498,11 @@ func TestSettingChangedWhileWaitingDB(t *testing.T) {
 	if got != "approval" {
 		t.Fatalf("4K that needs approval = %q", got)
 	}
+	w.exec(`UPDATE users SET enabled = false WHERE id = $1`, who.AccountID)
+	if got := w.decide(admin, record); got != "no request" {
+		t.Fatalf("approving the request of a disabled account = %q", got)
+	}
+	w.exec(`UPDATE users SET enabled = true WHERE id = $1`, who.AccountID)
 	w.set(account(who), say(uhd, movie, off))
 	if got := w.decide(admin, record); got != "no "+uhd {
 		t.Fatalf("approving 4K the person lost = %q", got)
@@ -771,9 +782,7 @@ func TestDeclarationsGrantNothingDB(t *testing.T) {
 
 	// A key that only looks shared never gets as far as the catalog.
 	before := catalog().Revision
-	if err := w.perms.Observe(t.Context(), w.owner, &pluginv1.DescribeRequestSystemResponse{
-		MediaTypes: []string{movie}, Permissions: []*pluginv1.RequestPermission{declare("request.8k")}, Ready: true,
-	}); err == nil || catalog().Revision != before {
+	if err := w.describe(w.owner, []string{movie}, declare("request.8k")); err == nil || catalog().Revision != before {
 		t.Fatalf("declaring a reserved key = %v", err)
 	}
 }

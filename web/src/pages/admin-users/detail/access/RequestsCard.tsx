@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { ArrowUpRight, Info, TriangleAlert } from "lucide-react";
 
 import type { AdminUser, RequestUserLimit } from "@/api/types";
-import type { RequestPermissionSettings } from "@/api/adminRequestSystem";
+import type { RequestPermissionSettings, RequestSystemRef } from "@/api/adminRequestSystem";
 import { isRequestEditorConflict } from "@/api/v2/adminRequests";
 import { RequestLimitFields } from "@/components/admin/RequestLimitFields";
 import { useMediaTypeText, usePermissionText } from "@/components/requests/permissionText";
@@ -154,6 +154,17 @@ function inheritedRequestText(source: RequestPolicySource, value: string): strin
   return inheritedFrom(source.kind === "group" ? "group" : "default", value);
 }
 
+/** What an account's own settings for one plugin's permissions were read as. */
+interface PermissionRecord {
+  system: RequestSystemRef;
+  rows: PermissionRow[];
+  saved: RequestPermissionSettings;
+}
+
+function sameSystem(a: RequestSystemRef, b: RequestSystemRef | undefined): boolean {
+  return a.plugin_id === b?.plugin_id && a.capability_id === b.capability_id;
+}
+
 interface RequestsDraft {
   requests: RowDraft<boolean>;
   /** Undefined while the account's limit is not loaded. */
@@ -190,15 +201,17 @@ export function RequestsCard({
   const [legacyConflict, setLegacyConflict] = useState(false);
   const limitRecord = limitBase ?? accountLimit.data;
   const limitRecordDraft = limitRecord ? requestLimitDraft(limitRecord) : undefined;
-  // The same for the plugin's permissions, with the rows the edit shows.
-  const [permissionBase, setPermissionBase] = useState<
-    { rows: PermissionRow[]; saved: RequestPermissionSettings } | undefined
-  >(undefined);
+  // The same for the plugin's permissions, with the rows the edit shows. What
+  // was edited for one plugin means nothing once another runs requests.
+  const [permissionBase, setPermissionBase] = useState<PermissionRecord | undefined>(undefined);
+  const livePermissions: PermissionRecord | undefined =
+    permissions.system && permissions.rows && permissions.own
+      ? { system: permissions.system, rows: permissions.rows, saved: permissions.own }
+      : undefined;
   const permissionRecord =
-    permissionBase ??
-    (permissions.rows && permissions.own
-      ? { rows: permissions.rows, saved: permissions.own }
-      : undefined);
+    permissionBase && !sameSystem(permissionBase.system, permissions.system)
+      ? undefined
+      : (permissionBase ?? livePermissions);
   const permissionRecordDrafts = permissionRecord
     ? permissionDrafts(permissionRecord.rows, permissionRecord.saved.settings, "account")
     : undefined;
@@ -245,7 +258,9 @@ export function RequestsCard({
     },
     validate: (d) =>
       (d.limit && hasRequestLimitErrors(requestLimitErrors(d.limit))) ||
-      (d.permissions && Object.keys(permissionErrors(d.permissions)).length > 0)
+      (d.permissions &&
+        permissionsChanged(d) &&
+        Object.keys(permissionErrors(d.permissions)).length > 0)
         ? t("web.admin.users.detail.access.requests.fixLimit")
         : null,
     extra: {
@@ -259,17 +274,17 @@ export function RequestsCard({
           });
           setLimitBase(saved);
         }
-        if (permissions.system && permissionRecord && d.permissions && permissionsChanged(d)) {
-          const { rows, saved: before } = permissionRecord;
+        if (permissionRecord && d.permissions && permissionsChanged(d)) {
+          const { system, rows, saved: before } = permissionRecord;
           const saved = await savePermissions.mutateAsync({
-            system: permissions.system,
+            system,
             scope: { kind: "account", id: user.id },
             save: {
               settings: permissionSettings(rows, d.permissions, before.settings),
               etag: before.etag,
             },
           });
-          setPermissionBase({ rows, saved });
+          setPermissionBase({ system, rows, saved });
         }
       },
       reload: async () => {
@@ -286,7 +301,7 @@ export function RequestsCard({
         const oldPermissions = permissionRecordDrafts;
         let freshPermissions = oldPermissions;
         if (permissionRecord && own?.data) {
-          setPermissionBase({ rows: permissionRecord.rows, saved: own.data });
+          setPermissionBase({ ...permissionRecord, saved: own.data });
           freshPermissions = permissionDrafts(permissionRecord.rows, own.data.settings, "account");
         }
         // The approval, the limit and each permission the admin left alone take
@@ -321,7 +336,8 @@ export function RequestsCard({
 
   const d = draft.draft;
   const limitErrors = d?.limit ? requestLimitErrors(d.limit) : {};
-  const permissionsInvalid = d?.permissions ? permissionErrors(d.permissions) : {};
+  const permissionsInvalid =
+    d?.permissions && permissionRecord ? permissionErrors(d.permissions) : {};
   const changed = new Set(draft.changed);
 
   async function resetLegacy() {
@@ -459,11 +475,7 @@ export function RequestsCard({
         ...draft,
         start: () => {
           setLimitBase(accountLimit.data);
-          setPermissionBase(
-            permissions.rows && permissions.own
-              ? { rows: permissions.rows, saved: permissions.own }
-              : undefined,
-          );
+          setPermissionBase(livePermissions);
           draft.start();
         },
       }}

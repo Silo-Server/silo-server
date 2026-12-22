@@ -79,7 +79,7 @@ func (a *Assembly) NotifyRequest(ctx context.Context, owner requestsystem.Owner,
 
 // UsePlugins connects the installed plugins.
 func (a *Assembly) UsePlugins(installed portal.Plugins) {
-	a.manager = portal.NewManager(a.pool, installed, a.permissions.Observe)
+	a.manager = portal.NewManager(a.pool, installed, permissions.Observe)
 	a.runner = portal.NewRunner(a.manager, a.records, outbox{a.outbox}, library.NewWatcher(a.pool), library.SweepInterval)
 }
 
@@ -141,8 +141,8 @@ func (a *Assembly) Front(builtIn *mediarequests.Service) Front {
 // records implements bridge.Records.
 type records struct{ *Assembly }
 
-func (r records) WatchlistRemoved(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error {
-	if err := events.WatchlistRemoved(ctx, r.pool, owner, person, title.GetMediaType(), title.GetExternalIds()); err != nil {
+func (r records) WatchlistRemoved(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error {
+	if err := events.WatchlistRemoved(ctx, r.pool, person, title.GetMediaType(), title.GetExternalIds()); err != nil {
 		return err
 	}
 	r.runner.Wake()

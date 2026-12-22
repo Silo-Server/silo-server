@@ -82,8 +82,9 @@ type BuiltIn interface {
 
 // Records is what Silo keeps about the requests of plugins.
 type Records interface {
-	// WatchlistRemoved tells the plugin that a title left a watchlist.
-	WatchlistRemoved(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error
+	// WatchlistRemoved tells every plugin with an open request of the person
+	// that the title left their watchlist, once that plugin runs.
+	WatchlistRemoved(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error
 	// RequestsUsed counts the requests an account made of the plugin in the
 	// last days, as its limit does.
 	RequestsUsed(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error)
@@ -685,18 +686,14 @@ func keysOf(title mediarequests.WatchlistTitle) []string {
 	return keys
 }
 
-// WithdrawWatchlistRequest tells both systems a title left the watchlist. The
-// plugin decides about its own request: only it knows whether anything was
-// ordered yet.
+// WithdrawWatchlistRequest tells every system a title left the watchlist,
+// whichever runs. A plugin decides about its own request: only it knows whether
+// anything was ordered yet.
 func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error {
 	if err := s.builtIn.WithdrawWatchlistRequest(ctx, viewer, mediaType, tmdbID); err != nil {
 		return err
 	}
-	active, err := s.system.Active(ctx)
-	if err != nil || active == nil {
-		return err
-	}
-	return s.records.WatchlistRemoved(ctx, active.Owner, personOf(viewer), titleRef(mediaType, tmdbID))
+	return s.records.WatchlistRemoved(ctx, personOf(viewer), titleRef(mediaType, tmdbID))
 }
 
 // deliveredWindow is how many delivered requests a Home row reads, as the

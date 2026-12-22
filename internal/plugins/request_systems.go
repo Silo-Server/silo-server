@@ -97,16 +97,16 @@ func (s *Service) RequestSystemClient(ctx context.Context, pluginID, capabilityI
 // saved them, and an administrator's page reaches one server. It reports false
 // when the plugin is not running here: it reads them when it starts.
 func (s *Service) SendSettings(ctx context.Context, installationID int) (bool, error) {
-	if !s.host.Running(installationID) {
-		return false, nil
-	}
 	// A start reads the settings under this lock too. Without it, a plugin
-	// started meanwhile could get the older ones read here.
+	// being started could keep the older ones, or get those read here.
 	lock := s.runtimeLock(installationID)
 	if err := lock.lockContext(ctx); err != nil {
 		return false, err
 	}
 	defer lock.Unlock()
+	if !s.host.Running(installationID) {
+		return false, nil
+	}
 	config, err := s.globalConfigEntries(ctx, installationID)
 	if err != nil {
 		return false, err

@@ -105,15 +105,16 @@ it("says when it can't tell what runs requests, and looks again", async () => {
 });
 
 it.each([
-  ["another plugin", plugin("b.plugin")],
-  ["the built-in system", null],
-])("says that a save failed after %s took over", async (_name, next) => {
+  ["another plugin", plugin("b.plugin"), "internal", 500],
+  ["another plugin", plugin("b.plugin"), "precondition_failed", 412],
+  ["the built-in system", null, "internal", 500],
+])("says that a save failed after %s took over", async (_name, next, type, status) => {
   let running: ReturnType<typeof plugin> | null = plugin("a.plugin");
   let fail = () => {};
   open({
     "GET /admin/request-system": () => system(running),
     [`PUT ${path("a.plugin")}/settings/groups/1`]: () =>
-      new Promise((resolve) => (fail = () => resolve(problem("internal", 500)))),
+      new Promise((resolve) => (fail = () => resolve(problem(type, status)))),
   });
   fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Allowed" }));

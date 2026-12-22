@@ -210,7 +210,11 @@ describe("Requests settings and the request system", () => {
 
   it.each([
     ["saved", (body: unknown) => json(body, 200, tagged("server-2")), []],
-    ["refused as out of date", () => problem("precondition_failed", 412), []],
+    [
+      "refused as out of date",
+      () => problem("precondition_failed", 412),
+      [["Couldn’t save request permissions. precondition_failed"]],
+    ],
     ["failed", () => problem("internal", 500), [["Couldn’t save request permissions. internal"]]],
   ])(
     "leaves the new system's fields alone when a save is %s after a switch",

@@ -308,7 +308,10 @@ func TestRemovalsWaitForAnInactivePluginDB(t *testing.T) {
 	w.request(gone, "1", "waiting")
 	w.request(stays, "2", "waiting")
 	w.changed("1")
-	if err := events.WatchlistRemoved(t.Context(), w.pool, w.owner, stays, "movie", map[string]string{"tmdb": "2"}); err != nil {
+	// The plugin that runs now has a request for the title as well.
+	other := newWorld(t)
+	other.request(stays, "2", "waiting")
+	if err := events.WatchlistRemoved(t.Context(), w.pool, stays, "movie", map[string]string{"tmdb": "2"}); err != nil {
 		t.Fatal(err)
 	}
 	w.exec(`DELETE FROM users WHERE id = $1`, gone.AccountID)
@@ -317,6 +320,7 @@ func TestRemovalsWaitForAnInactivePluginDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	other.must(1)
 	w.must(2)
 	var kinds []string
 	for _, event := range w.plugin.handed {
@@ -405,7 +409,7 @@ func TestAccountDeletedDuringDeliveryDB(t *testing.T) {
 	w.request(other, "1", "waiting")
 	off := func(person requestsystem.Person, tmdb string) {
 		t.Helper()
-		if err := events.WatchlistRemoved(t.Context(), w.pool, w.owner, person, "movie", map[string]string{"tmdb": tmdb, "imdb": ""}); err != nil {
+		if err := events.WatchlistRemoved(t.Context(), w.pool, person, "movie", map[string]string{"tmdb": tmdb, "imdb": ""}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -58,12 +58,13 @@ type Catalog struct {
 // answer, before the plugin gets an action. It grants nothing: a permission
 // without a setting is off. A permission or media type that is no longer
 // declared can't be used and keeps its settings for when it comes back; a new
-// name for the same key changes the text alone.
+// name for the same key changes the text alone. Pass the transaction that saves
+// the rest of the description.
 //
 // Silo's own keys mean what Silo says. A declaration of "request" or
 // "request.approve" is ignored, and "request.4k" keeps Silo's wording, so a
 // plugin can't pass off something else under it.
-func (s *Store) Observe(ctx context.Context, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+func Observe(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
 	if owner.PluginID == "" || owner.CapabilityID == "" {
 		return errors.New("a request system needs its plugin and capability")
 	}
@@ -92,7 +93,7 @@ func (s *Store) Observe(ctx context.Context, owner requestsystem.Owner, descript
 		declared = append(declared, one)
 	}
 	encoded, _ := json.Marshal(declared) // Only strings, so it can't fail.
-	if _, err := s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO request_permission_systems AS sy (plugin_id, capability_id, media_types, permissions)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (plugin_id, capability_id) DO UPDATE

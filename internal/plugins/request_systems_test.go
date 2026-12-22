@@ -53,8 +53,8 @@ func TestSendSettings(t *testing.T) {
 		t.Fatalf("a plugin that fails: sent %v, %v", sent, err)
 	}
 
-	// While the plugin is being started again, its start decides.
-	plugin.got = nil
+	// While the plugin is being started, nobody can say yet that it does not run.
+	plugin.got, host.clientErr = nil, pluginhost.ErrClientNotFound
 	lock := svc.runtimeLock(7)
 	lock.Lock()
 	defer lock.Unlock()

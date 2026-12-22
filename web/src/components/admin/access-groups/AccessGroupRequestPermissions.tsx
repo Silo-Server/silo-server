@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminAuthority } from "@/api/v2/adminAuthority";
-import { isRequestEditorConflict } from "@/api/v2/adminRequests";
 import { readableErrorText } from "@/api/v2/request";
 import { EditorConflict } from "@/components/admin/EditorConflict";
 import { useStagedRequestPermissions } from "@/components/admin/useStagedRequestPermissions";
@@ -44,16 +43,13 @@ export function useGroupRequestPermissions(groupID: number, authority: AdminAuth
     save: async (): Promise<boolean> => {
       setError("");
       try {
-        await staged.save();
-        return true;
+        return await staged.save();
       } catch (cause) {
-        if (!isRequestEditorConflict(cause)) {
-          setError(
-            t("web.admin.settings.requests.permissions.saveFailed", {
-              reason: readableErrorText(cause, t("web.admin.access.groups.saveFailed")),
-            }),
-          );
-        }
+        setError(
+          t("web.admin.settings.requests.permissions.saveFailed", {
+            reason: readableErrorText(cause, t("web.admin.access.groups.saveFailed")),
+          }),
+        );
         return false;
       }
     },

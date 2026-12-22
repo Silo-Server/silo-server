@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
@@ -32,8 +33,9 @@ type shop struct {
 	err      error
 	asked    func() // runs while the plugin is asked
 	declared []string
-	running  bool // on this server
-	settings int  // times it got its settings here
+	refuses  error // to record what it declares
+	running  bool  // on this server
+	settings int   // times it got its settings here
 	setErr   error
 }
 
@@ -98,7 +100,10 @@ func newShop(t *testing.T) (*shop, *portal.Manager) {
 		s.exec(`DELETE FROM plugin_installations WHERE id = $1`, s.install)
 		s.exec(`UPDATE request_system_settings SET plugin_id = NULL, capability_id = NULL, share_requester_email = false, ready = false, problem = '', media_types = '{}'`)
 	})
-	return s, portal.NewManager(pool, s, func(_ context.Context, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+	return s, portal.NewManager(pool, s, func(_ context.Context, _ pgx.Tx, _ requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error {
+		if s.refuses != nil {
+			return s.refuses
+		}
 		s.declared = nil
 		for _, permission := range description.GetPermissions() {
 			s.declared = append(s.declared, permission.GetKey())
@@ -287,6 +292,20 @@ func TestLaterDescriptionStandsDB(t *testing.T) {
 	system, err := m.Active(ctx)
 	if err != nil || !slices.Equal(system.MediaTypes, now.MediaTypes) || !slices.Equal(s.declared, []string{"request.4k"}) {
 		t.Fatalf("active = %+v, %v, declared %q; want the later answer", system, err, s.declared)
+	}
+
+	// What the plugin offers and the permissions it declares change together,
+	// or not at all.
+	s.says = &pluginv1.DescribeRequestSystemResponse{MediaTypes: []string{"movie"}, Problem: "Add a server."}
+	if _, err := m.Update(ctx, &s.owner, false, 0); !errors.Is(err, portal.ErrStaleSettings) || !slices.Equal(s.declared, []string{"request.4k"}) {
+		t.Errorf("a refused change = %v, declared %q; want the permissions left alone", err, s.declared)
+	}
+	s.refuses = errors.New("no")
+	_, updated := m.Update(ctx, &s.owner, false, -1)
+	refreshed := m.Refresh(ctx)
+	system, err = m.Active(ctx)
+	if err != nil || !errors.Is(updated, s.refuses) || !errors.Is(refreshed, s.refuses) || !system.Ready || !slices.Equal(system.MediaTypes, now.MediaTypes) {
+		t.Errorf("active = %+v, %v after %v and %v; want the description that goes with the permissions", system, err, updated, refreshed)
 	}
 }
 

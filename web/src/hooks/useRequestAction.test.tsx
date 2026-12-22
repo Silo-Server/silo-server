@@ -240,6 +240,7 @@ describe("requesting a title", () => {
     // Nothing was typed since, so leaving it once more reads nothing.
     await user.click(box);
     await user.tab();
+    await act(async () => {});
     expect(server.actions()).toHaveLength(3);
   });
 

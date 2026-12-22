@@ -172,13 +172,17 @@ func scanPerson(line pgx.CollectableRow) (*person, error) {
 	return &out, nil
 }
 
-// holdings returns what the person holds for one media type.
+// holdings returns what the person holds for one media type; nothing once
+// their account is disabled, so what they still have waiting never starts.
 func (p *person) holdings(pluginID, mediaType string) map[string]holding {
 	held := map[string]holding{}
+	if !p.enabled {
+		return held
+	}
 	approve := p.policy.allowance(Key{"", requestsystem.PermissionApprove, mediaType}, p.primary)
 	// A block is about asking. An administrator keeps the queue through one,
 	// and while requests are off.
-	if approve.level == LevelAllowed && p.enabled && (p.admin || !p.blocked && !p.closed) {
+	if approve.level == LevelAllowed && (p.admin || !p.blocked && !p.closed) {
 		held[requestsystem.PermissionApprove] = holding{level: LevelAllowed}
 	}
 	if p.blocked || p.closed {

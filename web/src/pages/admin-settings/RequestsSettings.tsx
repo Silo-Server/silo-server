@@ -185,10 +185,9 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   async function savePermissions() {
     if (permissions.changes === 0) return;
     try {
+      // A conflict shows its own notice at the fields.
       await permissions.save();
     } catch (error) {
-      // A conflict shows its own notice at the fields.
-      if (isRequestEditorConflict(error)) return;
       const reason = readableErrorText(error, "");
       toast.error(
         reason

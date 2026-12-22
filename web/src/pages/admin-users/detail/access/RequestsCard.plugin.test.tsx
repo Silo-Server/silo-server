@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AdminUser } from "@/api/types";
@@ -7,6 +8,7 @@ import {
   RequestTestApp,
   requestServer,
 } from "@/components/requests/requestSystem.test-support";
+import { adminKeys } from "@/hooks/queries/keys";
 import { POLICY_DEFAULTS } from "@/test/policyDefaults";
 import { stubRadixDom } from "../adminUserTab.test-support";
 import { CardEditingProvider } from "../cardEditing";
@@ -142,6 +144,15 @@ function serve(routes: Parameters<typeof requestServer>[0]) {
   });
 }
 
+function ReadSystemAgain() {
+  const client = useQueryClient();
+  return (
+    <button onClick={() => void client.invalidateQueries({ queryKey: adminKeys.requestSystem() })}>
+      Read the system again
+    </button>
+  );
+}
+
 function open() {
   const editor = { user: USER, etag: '"user"', profileContext: { profileId: "owner" } } as never;
   render(
@@ -149,6 +160,7 @@ function open() {
       <CardEditingProvider>
         <AccessTab user={USER} editor={editor} manageable policyManageable available />
       </CardEditingProvider>
+      <ReadSystemAgain />
     </RequestTestApp>,
   );
 }
@@ -202,4 +214,47 @@ it("says when it can't tell which system runs requests, and asks again on retry"
   expect(within(card()).queryByRole("alert")).toBeNull();
   // Nothing was read about the permissions of a system nobody named.
   expect(server.calls.filter((call) => call.route.includes("undefined"))).toEqual([]);
+});
+
+it("lets go of permission edits when another plugin takes over", async () => {
+  const SECOND = PERMISSIONS.replace("a.plugin", "b.plugin");
+  let running = plugin;
+  serve({
+    "GET /admin/request-system": () =>
+      json(
+        { active: running, share_requester_email: false, ready: true, available: [] },
+        200,
+        tagged("system"),
+      ),
+    [`GET ${SECOND}`]: () =>
+      json(
+        {
+          ...plugin,
+          plugin_id: "b.plugin",
+          media_types: ["movie"],
+          permissions: [],
+          suggestions_accepted: true,
+        },
+        200,
+        tagged("second"),
+      ),
+    [`GET ${SECOND}/settings/server`]: () => json({ settings: [] }, 200, tagged("server")),
+    [`GET ${SECOND}/settings/users/7`]: () => json({ settings: [] }, 200, tagged("own")),
+  });
+  open();
+  await within(card()).findByText("Allowed");
+  fireEvent.click(screen.getByRole("button", { name: "Edit Requests" }));
+  fireEvent.keyDown(await within(card()).findByRole("combobox", { name: "Access" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(await screen.findByRole("option", { name: "Off" }));
+  expect(card().querySelector('[data-changed="true"]')).not.toBeNull();
+
+  running = { ...plugin, plugin_id: "b.plugin" };
+  fireEvent.click(screen.getByText("Read the system again"));
+  await waitFor(() =>
+    expect(within(card()).queryByRole("combobox", { name: "Access" })).toBeNull(),
+  );
+  expect(card().querySelector('[data-changed="true"]')).toBeNull();
+  expect(within(card()).getByRole("button", { name: "Save" })).toBeDisabled();
 });
