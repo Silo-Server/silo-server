@@ -5473,6 +5473,13 @@
               "users"
             ],
             "type": "string"
+          },
+          "settings": {
+            "description": "The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
+            "items": {
+              "$ref": "#/components/schemas/AdminBackupRestoreReportSetting"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5561,6 +5568,31 @@
           "outcome",
           "notes",
           "data"
+        ],
+        "type": "object"
+      },
+      "AdminBackupRestoreReportSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "description": "restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview",
+            "enum": [
+              "restored",
+              "cleared",
+              "needs_another_key",
+              "kept_stricter",
+              "unverified_backup",
+              "managed_by_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "status"
         ],
         "type": "object"
       },
@@ -9576,6 +9608,10 @@
           "available": {
             "type": "boolean"
           },
+          "client_version": {
+            "description": "Devices here and in listAdminUserDevices carry client_version and client_build",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -9741,6 +9777,14 @@
       "AdminDeviceDetail": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "connections": {
             "items": {
               "$ref": "#/components/schemas/AdminDeviceConnection"
@@ -9820,6 +9864,14 @@
       "AdminDeviceMetadata": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },
@@ -14651,6 +14703,10 @@
             "description": "Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles",
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version",
+            "type": "boolean"
+          },
           "library": {
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
@@ -14797,6 +14853,10 @@
       "AdminInsightsClientVersionRow": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept",
+            "type": "string"
+          },
           "client_name": {
             "type": "string"
           },
@@ -14926,7 +14986,7 @@
             "type": "string"
           },
           "client_versions": {
-            "description": "Up to 50 reported client versions with the most sessions; sessions without a version are left out",
+            "description": "Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsClientVersionRow"
             },
@@ -15899,7 +15959,15 @@
       "AdminInsightsProblemRefusal": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported on the latest of these refusals; absent when unknown",
             "type": "string"
           },
           "count": {
@@ -15993,7 +16061,15 @@
             },
             "type": "array"
           },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported; absent when unknown",
             "type": "string"
           },
           "device_model": {
@@ -18054,6 +18130,10 @@
           "audio_track_index": {
             "format": "int64",
             "type": "integer"
+          },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier",
+            "type": "string"
           },
           "client_name": {
             "type": "string"
@@ -22625,6 +22705,10 @@
           "available": {
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Entries carry client_build",
+            "type": "boolean"
+          },
           "client_identity": {
             "description": "Entries carry client_name and client_version",
             "type": "boolean"
@@ -22758,6 +22842,10 @@
               "string",
               "null"
             ]
+          },
+          "client_build": {
+            "description": "Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept",
+            "type": "string"
           },
           "client_ip": {
             "description": "Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt",
@@ -33733,6 +33821,14 @@
       "AdminUserDevice": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },

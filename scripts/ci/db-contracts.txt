@@ -1185,6 +1185,8 @@
 # Identity changes that clear markers send local detection back to the file.
 ./internal/intromarkers TestMarkerInvalidationTimeTracksIdentityChangesPostgres
 ./internal/intromarkers TestMovieWithInvalidatedMarkersIsAnalyzedAgainPostgres
+# Stored marker payloads are packed, and both repository reads unpack them.
+./internal/intromarkers TestRepositoryPacksStoredPayloadsPostgres
 ./migrations TestTrackMarkerInvalidationBackfillPostgres
 
 # Login sessions record the device that signed in.
@@ -2721,3 +2723,6 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Replacing the activity log indexes keeps every lookup they served indexed.
+./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB
