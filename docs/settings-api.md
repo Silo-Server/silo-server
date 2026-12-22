@@ -581,6 +581,17 @@ imply a database-bounded query or a snapshot. The web collects up to 100 pages o
 200 records and rejects missing/repeated continuations or overflow without
 publishing a partial list.
 
+`GET /api/v2/admin/devices/accounts` lists the accounts that have a device, by
+username (or email) without regard to case, with each account's device, profile,
+override and flagged-device counts. It takes `limit` and `cursor`. With
+`summary=true` the response also counts every device by override count, family and
+last activity, whatever the page. It reads every account's devices for each page,
+as the device list does. Admin › Devices opens on this list, reads one account's
+devices from `GET /api/v2/admin/users/{id}/devices` when its group opens, and
+collects the full device list only for a search, a filter or another grouping.
+The server's flag rule and device families must match the web's `detectAnomalies`
+and `classifyPlatform`, which the page uses once it has the devices.
+
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility
 rows; it is **not** a complete list of canonical overrides. Existing web editors
@@ -589,8 +600,8 @@ values. Metadata reads capture account/profile authority and discard stale
 responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
-`GET /api/v2/admin/devices/capabilities` returns `available` and `client_version`
-(devices carry the two app fields) for the same administrator authority. Missing account/store dependencies produce
+`GET /api/v2/admin/devices/capabilities` returns `available`, `client_version`
+(devices carry the two app fields) and `accounts` (the account list exists) for the same administrator authority. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 
