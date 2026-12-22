@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, type ProfileRequestContextSnapshot } from "@/api/client";
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import type { ProfileSectionUpdates } from "@/hooks/queries/sections";
+import { useSectionRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import HomeScreenSettings from "./HomeScreenSettings";
 
 const mocks = vi.hoisted(() => ({
@@ -165,18 +167,16 @@ afterEach(() => {
 
 async function open() {
   const user = userEvent.setup();
-  const view = render(
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const app = (page: ReactNode) => (
     <MemoryRouter>
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <HomeScreenSettings />
-      </QueryClientProvider>
-    </MemoryRouter>,
+      <QueryClientProvider client={client}>{page}</QueryClientProvider>
+    </MemoryRouter>
   );
+  const view = render(app(<HomeScreenSettings />));
   await screen.findByRole("button", { name: "More for Alpha" });
   await waitFor(() => expect(rowSwitch("Alpha")).toBeEnabled());
-  return { user, view };
+  return { user, view, show: (page: ReactNode) => view.rerender(app(page)) };
 }
 
 const updatesSwitch = () => screen.findByRole("switch", { name: "Get updates from the server" });
@@ -210,6 +210,27 @@ it("turns updates off at once and reads the pages again", async () => {
     expect(puts("GET /api/v2/profile/sections/settings").length).toBeGreaterThan(reads),
   );
   expect(await updatesSwitch()).not.toBeChecked();
+});
+
+// Home loads each row's titles itself and starts over on the refresh signal;
+// its layout can read the same before and after the save.
+it.each([
+  ["a row", "PUT /api/v2/profile/sections", async () => rowSwitch("Beta")],
+  ["the updates switch", UPDATES_PUT, updatesSwitch],
+])("refreshes a Home opened while %s was saving", async (_, operation, control) => {
+  const release = gate(operation);
+  const { user, show } = await open();
+  await user.click(await control());
+  await waitFor(() => expect(puts(operation)).toHaveLength(1));
+  const signals: unknown[] = [];
+  function OpenHome() {
+    signals.push(useSectionRefreshSignal().data);
+    return null;
+  }
+  show(<OpenHome />);
+  const before = signals.at(-1);
+  await release();
+  await waitFor(() => expect(signals.at(-1)).not.toBe(before));
 });
 
 it("sends one change for a quick double click", async () => {

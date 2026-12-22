@@ -32,7 +32,7 @@ import {
 import { stableJson } from "@/lib/homeRows/stableJson";
 import type { PageRef } from "@/lib/homeRows/types";
 import { V2ProblemError } from "@/api/v2/request";
-import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
+import { bumpHomeRefreshSignal, invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 
 /** One page as the profile edits it: its rows in order and the server rows it removed. */
 interface PageState {
@@ -110,16 +110,19 @@ function unlockedRow(row: SettingsSectionEntry): SettingsSectionEntry {
 }
 
 /**
- * Reads the pages again after a save, but not what waits while updates are off:
- * a save doesn't change the switch, the server compares every page for that
- * answer, and turning updates on asks for it anew.
+ * Reads the pages again after a save, but after one that landed not what waits
+ * while updates are off: a save doesn't change the switch, the server compares
+ * every page for that answer, and turning updates on asks for it anew.
  */
-function refreshRows(queryClient: QueryClient) {
+async function refreshRows(queryClient: QueryClient, landed: boolean) {
   const updates = hashKey(sectionKeys.profileUpdates());
-  return queryClient.invalidateQueries({
+  await queryClient.invalidateQueries({
     queryKey: sectionKeys.all,
-    predicate: ({ queryKey }) => hashKey(queryKey) !== updates,
+    predicate: ({ queryKey }) => !landed || hashKey(queryKey) !== updates,
   });
+  // A page opened while the save was under way loads its rows' titles itself,
+  // and its layout may read the same as before.
+  bumpHomeRefreshSignal(queryClient);
 }
 
 const lockToastId = (rowId: string) => `row-lock:${rowId}`;
@@ -312,9 +315,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       // It covers Home and every library page. A failed one may still have landed.
       void invalidateHomeRowCatalogQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["home-row-peek"] });
-      await (landed
-        ? refreshRows(queryClient)
-        : queryClient.invalidateQueries({ queryKey: sectionKeys.all }));
+      await refreshRows(queryClient, landed);
     },
     [queryClient],
   );
@@ -407,9 +408,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       }
       // A failed save may still have landed, so refetch after every attempt.
       if (entry.page.kind === "home") void invalidateHomeRowCatalogQueries(queryClient);
-      await (failed
-        ? queryClient.invalidateQueries({ queryKey: sectionKeys.all })
-        : refreshRows(queryClient));
+      await refreshRows(queryClient, !failed);
       // A newer change by the same profile carries the user's latest state,
       // this save's edits included, so it names this save's rows too: the
       // overrides it builds on may not hold them yet if the save failed or
