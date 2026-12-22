@@ -699,7 +699,7 @@ var itemArtworkAssignments = func() string {
 }()
 
 // writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row. It reports whether a row was written. An update
+// field an existing row doesn't lock. It reports whether a row was written. An update
 // that leaves the item matched also clears match_ignored_at, since an
 // admin's ignore only means something while the item is unmatched.
 func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update bool) (bool, error) {
