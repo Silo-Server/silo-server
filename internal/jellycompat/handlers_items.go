@@ -247,10 +247,10 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		h.handleBoxSetChildren(w, r, session, query)
 	case query.hasItemTypeFilter && len(query.itemTypes) == 0:
 		// Every requested type is one catalog browse cannot serve. BoxSet has
-		// its own listing (unless a user-state filter applies — collections
-		// carry no favorite/played state, so those return empty, matching the
-		// pre-existing favorites guard); CollectionFolder means the library
-		// views; anything else (Playlist, MusicAlbum, ...) is empty.
+		// its own listing, unless the request filters on state a collection
+		// never has: favorites, played or resumable. IsFavorite=false keeps
+		// collections. CollectionFolder means the library views; anything else
+		// (Playlist, MusicAlbum, ...) is empty.
 		hasUserStateFilter := query.onlyFavorites() || query.isResumable || query.isPlayed != nil
 		switch {
 		case query.wantsBoxSets && !hasUserStateFilter:

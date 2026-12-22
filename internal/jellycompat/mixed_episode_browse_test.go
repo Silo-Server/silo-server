@@ -334,7 +334,8 @@ func TestItemCountsByFavorite(t *testing.T) {
 }
 
 // Latest, seasons and episodes have no IsFavorite parameter in Jellyfin, so
-// false there must not hide favorites; only HandleItems applies it.
+// false there must not hide favorites; HandleItems and HandleItemCounts read it
+// themselves.
 func TestSharedItemsQueryIgnoresIsFavoriteFalse(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/Items/Latest?IsFavorite=false", nil)
 	if got := buildBrowseParams(parseItemsQuery(req, NewResourceIDCodec())).Get("is_favorite"); got != "" {
