@@ -113,7 +113,7 @@ interrupted_write='
         exit 1 if $i == $count && $start + $length + 2 == $size &&
           ($i > 1 || length $value == $length) &&
           ($multi ? $name eq "EXEC" : $name ne "MULTI");
-        exit 1 if $value =~ /\r\n\*[0-9]+\r\n\$/;
+        exit 1 if $value =~ /\*[0-9]+\r\n\$/;
         exit !(substr($_, $start + length $value) =~ /\A\r?\z/);
       }
       exit 1 if substr($_, $start + $length, 2) ne "\r\n";
