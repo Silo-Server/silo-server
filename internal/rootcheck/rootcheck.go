@@ -139,10 +139,12 @@ func (c *probeCoordinator) probe(
 		c.inFlight[path] = call
 		go func() {
 			call.result = probe(path, sync.OnceFunc(func() { close(call.statAnswered) }))
-			close(call.done)
+			// Forget the call before anyone sees it finish, so a caller that
+			// probes again starts a new one.
 			c.mu.Lock()
 			delete(c.inFlight, path)
 			c.mu.Unlock()
+			close(call.done)
 		}()
 	}
 	c.mu.Unlock()

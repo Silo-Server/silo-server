@@ -73,6 +73,24 @@ on a full library scan (`scopeRootVanished`). A folder whose parent is gone too,
 or that sits below a dangling symlink, stays protected, and the library root's
 own probes still apply to that scan.
 
+Playback marks a file too: a start, replan, or media request on the API server
+that finds the file gone hides it at once instead of waiting for a scan. It
+first looks for a dangling symlink at or above the file and checks the
+configured roots holding it, for at most two seconds per request
+(`resolveVanishedPlaybackFile`). When it finds such a link, or a root is
+unreachable, empty, or does not answer in time, the file counts as out of reach
+and stays listed. As in a scan, a link whose target was really deleted looks the
+same, so its title stays listed until the link itself is removed. Transcode
+nodes, media proxies, downloads, and the Jellyfin routes never mark files.
+
+A start whose requested file is out of reach plays another version of the title
+that is there, under the same rules as after a planner refusal: the request
+allows alternate versions, and the viewer may play the version. It looks for the
+other versions together, for at most two more seconds
+(`canStartAnotherVersionV3`). A pinned version, a version in several parts, a
+title with no other version that plays, and every other request answer `404`
+(a replan, its `source_unavailable` refusal).
+
 Arr webhooks report an upgrade as a delete followed by an import, in either
 order and possibly in separate deliveries. Neither order changes the outcome;
 the title is only hidden between the two.
