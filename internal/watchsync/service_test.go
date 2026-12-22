@@ -1083,7 +1083,7 @@ func (r *serviceFakeRepo) withScrobbleSweepLock(ctx context.Context, fn func(con
 	return fn(ctx)
 }
 
-func (r *serviceFakeRepo) canSweepScrobble(context.Context, ScrobbleSession, Connection, bool) (bool, error) {
+func (r *serviceFakeRepo) canSweepScrobble(context.Context, ScrobbleSession, Connection) (bool, error) {
 	return true, nil
 }
 

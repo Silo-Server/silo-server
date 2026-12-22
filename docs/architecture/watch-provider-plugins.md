@@ -350,7 +350,8 @@ so it gets a stop for every ended session, however old, except a Jellyfin
 client's staged stop that was dropped after its hour. The event's
 `occurred_at` is when the play ended. The sweep keeps that time as the session's
 `updated_at` before it sends, because the lifecycle row is pruned after a day,
-and a failed attempt does not change it. When the title was started again on the
+and a failed attempt does not change it. Only a Watch Party stop differs: the
+party recovery worker retries it, dated to the retry. When the title was started again on the
 connection, the stop waits until that newer play has ended, then carries the
 profile's saved position: a provider that keys by title would otherwise end its
 current session or go back to the old position. A finished play is still sent as

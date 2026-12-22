@@ -46,9 +46,9 @@ type scrobbleSweepStore interface {
 	// lifecycle row that holds the end is pruned after a day.
 	listEndedScrobbles(ctx context.Context, keepers, mirrors []string) ([]ScrobbleSession, error)
 	// canSweepScrobble reports whether session, listed earlier, may still be
-	// sent to conn. afterNewer allows it once a newer play of the title is
-	// over; otherwise any newer play rules it out.
-	canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection, afterNewer bool) (bool, error)
+	// sent to conn. A newer play of the title that began since the listing
+	// rules it out: the event would report the wrong position.
+	canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection) (bool, error)
 	// recordSweptScrobble stores the outcome of sending session as action. It
 	// leaves updated_at, the play's end, alone, so a later attempt still dates
 	// the event to the play.
@@ -171,14 +171,14 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 	return sessions, nil
 }
 
-func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection, afterNewer bool) (bool, error) {
+func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection) (bool, error) {
 	var open bool
 	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM watch_provider_scrobble_sessions s
 		WHERE s.playback_session_id = $3 AND s.connection_id = $4::uuid AND s.stop_sent_at IS NULL
 			AND NOT EXISTS (`+unsettledNewerPlaySQL+`)
 			AND ($5 OR NOT EXISTS (`+newerPlaySQL+`))
-	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, afterNewer).Scan(&open); err != nil {
+	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, session.Superseded).Scan(&open); err != nil {
 		return false, fmt.Errorf("check ended scrobble session: %w", err)
 	}
 	if !open {
@@ -190,10 +190,10 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 func (r *PostgresRepository) recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error {
 	if _, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
-		SET last_action = $3, last_progress = $4, last_error = $5, stop_sent_at = COALESCE($6, stop_sent_at)
+		SET last_action = $3, last_progress = $4, last_error = $5, stop_sent_at = COALESCE($6, stop_sent_at), duration_seconds = $7
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 			AND last_action NOT IN (`+reservedScrobbleActions+`)
-	`, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, lastError, stopSentAt); err != nil {
+	`, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, lastError, stopSentAt, session.DurationSeconds); err != nil {
 		return fmt.Errorf("record swept scrobble session: %w", err)
 	}
 	return nil
@@ -291,25 +291,22 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 	if !ok {
 		return nil
 	}
-	mirror := stopsEndedSessions(provider)
-	action, session, err := s.sweptScrobble(ctx, conn, session, mirror)
+	action, session, err := s.sweptScrobble(ctx, conn, session, stopsEndedSessions(provider))
 	if err != nil || action == "" {
 		return err
 	}
-	afterNewer := mirror || session.Completed
 	event := scrobbleWithTitles(scrobbleEventFromSession(session, conn, session.EndedAt), titles)
 	if session.PartyProviderAccountID != nil && action == scrobbleActionStop {
-		if current, err := s.repo.canSweepScrobble(ctx, session, conn, afterNewer); err != nil || !current {
+		if current, err := s.repo.canSweepScrobble(ctx, session, conn); err != nil || !current {
 			return err
 		}
 		// Share the party stop lease with terminal playback and recovery.
 		// A reconnect during setup must not redirect this session.
 		call, cancel := context.WithTimeout(ctx, ConfirmedStopDispatchTimeout)
 		defer cancel()
-		if err := s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent { return event }); err != nil {
-			return err
-		}
-		return s.repo.dateConfirmedScrobble(ctx, session)
+		// An error may come after the delivery, so date the session either way.
+		err := s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent { return event })
+		return errors.Join(err, s.repo.dateConfirmedScrobble(ctx, session))
 	}
 	cfg, err := s.serverConfig(ctx, conn.Provider)
 	if err == nil {
@@ -320,7 +317,7 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 	}
 	// Earlier sessions and the refresh took time: the viewer may have opted
 	// out, reconnected or started the title again, or a late stop arrived.
-	if current, err := s.repo.canSweepScrobble(ctx, session, conn, afterNewer); err != nil || !current {
+	if current, err := s.repo.canSweepScrobble(ctx, session, conn); err != nil || !current {
 		return err
 	}
 	return s.sendSweptScrobble(ctx, scrobbler, cfg, conn, session, event, action)

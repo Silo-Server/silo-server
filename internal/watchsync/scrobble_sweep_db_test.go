@@ -3,6 +3,7 @@ package watchsync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -290,22 +291,30 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 // Slow providers can keep a sweep busy long enough for the viewer to play one
 // of its later titles again. The old position must not follow the new one.
 func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
-	ctx := t.Context()
-	f := newSweepDBFixture(t)
-	f.addPlay(t, "movie-first", "stop", "stopped", 40*time.Minute)
-	f.addPlay(t, "movie-second", "stop", "stopped", 30*time.Minute)
-	var sent []string
-	service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
-		sent = append(sent, event.MediaItemID)
-		again := f.addPlay(t, "movie-second", "stop", "stopped", 5*time.Minute)
-		f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '10 minutes' WHERE playback_session_id=$1`, again)
-		return nil
-	})))
-	if err := service.SweepOpenScrobbles(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(sent, []string{"movie-first"}) {
-		t.Fatalf("sent %v, want only movie-first", sent)
+	for _, mirror := range []bool{false, true} {
+		t.Run(fmt.Sprintf("mirror=%v", mirror), func(t *testing.T) {
+			ctx := t.Context()
+			f := newSweepDBFixture(t)
+			f.addPlay(t, "movie-first", "stop", "stopped", 40*time.Minute)
+			f.addPlay(t, "movie-second", "stop", "stopped", 30*time.Minute)
+			var sent []string
+			onStop := func(event ScrobbleEvent) error {
+				sent = append(sent, event.MediaItemID)
+				again := f.addPlay(t, "movie-second", "stop", "stopped", 5*time.Minute)
+				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '10 minutes' WHERE playback_session_id=$1`, again)
+				return nil
+			}
+			var provider Provider = f.keeper(onStop)
+			if mirror {
+				provider = f.mirror(onStop)
+			}
+			if err := NewService(f.repo, registryWith(t, provider)).SweepOpenScrobbles(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(sent, []string{"movie-first"}) {
+				t.Fatalf("sent %v, want only movie-first", sent)
+			}
+		})
 	}
 }
 
