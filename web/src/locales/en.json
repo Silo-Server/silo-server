@@ -155695,6 +155695,12 @@
       "value": "Open this server in the Silo app on this phone or tablet. It signs in as you, with no password."
     }
   ],
+  "web.settings.setupDevice.handheldTitle": [
+    {
+      "type": 0,
+      "value": "Sign in on this phone or tablet"
+    }
+  ],
   "web.settings.setupDevice.keyReplaced": [
     {
       "type": 0,

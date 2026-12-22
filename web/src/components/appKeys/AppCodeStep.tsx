@@ -7,6 +7,7 @@ import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { SetupLinkCode } from "@/components/appKeys/SetupLinkCode";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { isHandheldDevice } from "@/lib/handheld";
 import { parseSetupLink } from "@/lib/setupLink";
 import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
 import { useT } from "@/i18n";
@@ -51,7 +52,17 @@ export function JoinCodeStep({ appCode, onRenew, renewing }: StepProps<JoinAppCo
  * account. The scan code is not such a link: it is text for the Silo app's
  * scanner, which any QR reader can read and nothing opens.
  */
-export function SessionCodeStep({
+export function SessionCodeStep(
+  props: StepProps<SessionAppCode> & {
+    /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
+    setup?: boolean;
+  },
+) {
+  // A renewed code starts afresh, with its own deadline.
+  return <SessionCode key={props.appCode.code} {...props} />;
+}
+
+function SessionCode({
   appCode,
   onRenew,
   renewing,
@@ -69,15 +80,20 @@ export function SessionCodeStep({
   const link = setup ? appCode.setup?.universal_link : undefined;
   const setupLink = link && parseSetupLink(link) ? link : undefined;
   const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
+  const [handheld] = useState(isHandheldDevice);
+  const title = !setup
+    ? "web.settings.openInSilo.codeTitle"
+    : setupLink && handheld
+      ? "web.settings.setupDevice.handheldTitle"
+      : "web.settings.setupDevice.codeTitle";
   return (
     <AppCodeStep
-      key={appCode.code}
       appCode={appCode}
       onRenew={onRenew}
       renewing={renewing}
       expiresAt={deadline}
       expiredNote={expiredNote}
-      title={t(setup ? "web.settings.setupDevice.codeTitle" : "web.settings.openInSilo.codeTitle")}
+      title={t(title)}
     >
       {setupLink ? (
         <SetupLinkCode

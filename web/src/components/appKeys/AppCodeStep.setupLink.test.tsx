@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { SessionAppCode } from "@/api/v2/appCodes";
+import vectors from "@/lib/setupLink.vectors.json";
+import { SessionCodeStep } from "./AppCodeStep";
+import { MIN_LINK_LIFE_MS } from "./SetupLinkCode";
+
+const state = vi.hoisted(() => ({ handheld: true, open: vi.fn() }));
+vi.mock("@/lib/handheld", () => ({ isHandheldDevice: () => state.handheld }));
+vi.mock("@/lib/setupLinkOpen", async (original) => ({
+  ...(await original<typeof import("@/lib/setupLinkOpen")>()),
+  openSetupLink: state.open,
+}));
+vi.mock("react-qr-code", async () =>
+  (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
+);
+
+const first = vectors.cases.find((c) => c.valid)!;
+// The renewed code: same server, a different code.
+const renewedCode = "Q".repeat(42) + "A";
+const second = {
+  ...first,
+  code: renewedCode,
+  link: first.link.replace(/[^.]+$/, renewedCode),
+};
+
+function setupCode(c: typeof first, expiresIn: number) {
+  return {
+    code: c.code,
+    expires_in: expiresIn,
+    server_address: c.address,
+    link_allowed: true,
+    setup: { universal_link: c.link },
+  } as unknown as SessionAppCode;
+}
+
+beforeEach(() => {
+  state.handheld = true;
+  state.open.mockReset();
+  sessionStorage.clear();
+});
+afterEach(cleanup);
+
+it("heads the panel for this phone, not for scanning, when it shows the button", () => {
+  render(<SessionCodeStep appCode={setupCode(first, 600)} setup />);
+  expect(screen.getByRole("heading", { name: "Sign in on this phone or tablet" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Scan this with your phone or tablet" })).toBeNull();
+});
+
+it("keeps the scan heading on a computer", () => {
+  state.handheld = false;
+  render(<SessionCodeStep appCode={setupCode(first, 600)} setup />);
+  expect(screen.getByRole("heading", { name: "Scan this with your phone or tablet" })).toBeTruthy();
+});
+
+// The renewed code brings its own deadline: the link panel must see it, or
+// the new link never opens and every tap asks for yet another code.
+it("opens the renewed code's link after a tap on one about to expire", () => {
+  const onRenew = vi.fn();
+  const short = (MIN_LINK_LIFE_MS - 30_000) / 1000;
+  const view = render(
+    <SessionCodeStep appCode={setupCode(first, short)} setup onRenew={onRenew} />,
+  );
+  fireEvent.click(screen.getByRole("link", { name: "Continue in the Silo App" }));
+  expect(onRenew).toHaveBeenCalledTimes(1);
+
+  view.rerender(<SessionCodeStep appCode={setupCode(second, 600)} setup onRenew={onRenew} />);
+  expect(state.open).toHaveBeenCalledWith(second.link);
+});
