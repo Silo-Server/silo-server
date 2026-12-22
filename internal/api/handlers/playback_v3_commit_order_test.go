@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -72,6 +74,68 @@ func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {
 				if strings.Contains(rr.Body.String(), `"outcome":"playable"`) || !strings.Contains(rr.Body.String(), "session_expired") {
 					t.Fatalf("shutdown attempt replay: %d %s", rr.Code, rr.Body.String())
 				}
+			}
+		})
+	}
+}
+
+// faultyAttemptStoreV3 fails one call to the attempt store and then works
+// again, as a database that restarts under a playback start does.
+type faultyAttemptStoreV3 struct {
+	playback.PlanStoreV3
+	lookupErr, saveErr error
+}
+
+func (s *faultyAttemptStoreV3) GetAttemptByPlaybackAttemptID(ctx context.Context, id string) (*playback.AttemptRecordV3, error) {
+	if err := s.lookupErr; err != nil {
+		s.lookupErr = nil
+		return nil, err
+	}
+	return s.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, id)
+}
+
+func (s *faultyAttemptStoreV3) SaveAttempt(ctx context.Context, record playback.AttemptRecordV3) error {
+	if err := s.saveErr; err != nil {
+		s.saveErr = nil
+		return err
+	}
+	return s.PlanStoreV3.SaveAttempt(ctx, record)
+}
+
+// A start that loses the database while it reads or saves its attempt answers
+// a retryable 503 and stores no decision, so the same body plays once the
+// database is back. A failure a retry would only repeat stays a 500.
+func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
+	shutdown := &pgconn.PgError{Code: "57P01"}
+	for _, tc := range []struct {
+		name  string
+		store faultyAttemptStoreV3
+		// unplayable makes the start save a refusal instead of a plan.
+		unplayable bool
+		status     int
+		code       string
+	}{
+		{name: "lookup", store: faultyAttemptStoreV3{lookupErr: shutdown}, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
+		{name: "plan save", store: faultyAttemptStoreV3{saveErr: shutdown}, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
+		{name: "refusal save", store: faultyAttemptStoreV3{saveErr: shutdown}, unplayable: true, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
+		{name: "lookup bug", store: faultyAttemptStoreV3{lookupErr: &pgconn.PgError{Code: "42703"}}, status: http.StatusInternalServerError, code: "internal_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDirectStartV3(t, &directStateV3{}, 1)
+			tc.store.PlanStoreV3 = f.handler.PlanStoreV3
+			f.handler.PlanStoreV3 = &tc.store
+			if tc.unplayable {
+				f.request.Capabilities.VideoDecode = nil
+				f.request.ClientPlaybackContext.Deliveries = nil
+			}
+			response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+			failure, ok := errors.AsType[*PlaybackOperationError](err)
+			if !ok || failure.Status != tc.status || failure.Code != tc.code || (failure.RetryAfter > 0) != (tc.status == http.StatusServiceUnavailable) {
+				t.Fatalf("start = %+v, error %+v; want %d %s", response, err, tc.status, tc.code)
+			}
+			response, err = f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+			if err != nil || (response.PlaybackPlan == nil) != tc.unplayable || response.Terminal != nil && response.Terminal.Reason == "internal_error" {
+				t.Fatalf("retry = %+v, error %v; want the decision a healthy start gets", response, err)
 			}
 		})
 	}

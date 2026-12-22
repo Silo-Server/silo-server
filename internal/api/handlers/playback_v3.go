@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -2460,7 +2461,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		cancelSpeculative()
-		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
+		return playback.DecisionResponseV3{}, playbackAttemptStoreOperationError(lookupErr, "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
 	directCtx := attachDirectRequestV3(r.Context(), direct)
@@ -2998,17 +2999,25 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 // because a concurrent duplicate saved it first: the duplicate's decision when
 // it is the same request on a live session, otherwise the matching error.
 func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, saveErr error) (playback.DecisionResponseV3, *transportErrorV3) {
-	persistFailed := &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", cause: saveErr}
+	// A transient failure must not be stored as this attempt's decision: every
+	// retry would replay it after the database is back.
+	failed := func(err error) *transportErrorV3 {
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", retryable: transient, dependencyUnavailable: transient, cause: err}
+	}
 	reused := errors.Is(saveErr, playback.ErrIdempotencyKeyReusedV3)
 	if !reused && !errors.Is(saveErr, playback.ErrPlaybackAttemptExistsV3) {
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if pgfault.Transient(lookupErr) {
+		return playback.DecisionResponseV3{}, failed(lookupErr)
+	}
 	if lookupErr != nil || existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID || !requestDigests.matches(existing.RequestDigest) {
 		if reused {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt ID was reused with different input."}
 		}
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt belongs to a different API surface."}

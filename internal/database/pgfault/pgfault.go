@@ -1,0 +1,59 @@
+// Package pgfault tells a PostgreSQL failure that passes on its own from one
+// that does not.
+package pgfault
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Transient reports whether err is a database outage or contention that a
+// later attempt can get past: the server could not be reached, the connection
+// was lost, the wait ran out, or PostgreSQL ended the statement for a reason
+// outside it. A statement whose connection was lost may still have committed,
+// so only an idempotent operation may be repeated on the strength of this.
+//
+// A canceled caller is not an outage, and any other error PostgreSQL itself
+// reports, such as a constraint violation or a missing column, would only
+// happen again.
+func Transient(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	// PostgreSQL's own verdict comes first: a refused login is also a
+	// ConnectError, and waiting does not fix it.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return transientState(pgErr.Code)
+	}
+	if _, ok := errors.AsType[*pgconn.ConnectError](err); ok {
+		return true
+	}
+	// Covers context.DeadlineExceeded, which is a net.Error too.
+	if _, ok := errors.AsType[net.Error](err); ok {
+		return true
+	}
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, pgconn.ErrConnClosed)
+}
+
+func transientState(code string) bool {
+	switch code {
+	case "08P01": // protocol_violation: a driver or proxy bug
+		return false
+	case "40001", // serialization_failure
+		"40P01", // deadlock_detected
+		"53300", // too_many_connections
+		"55P03", // lock_not_available (lock_timeout)
+		"57014", // query_canceled (statement_timeout)
+		"57P01", // admin_shutdown
+		"57P02", // crash_shutdown
+		"57P03", // cannot_connect_now
+		"57P05": // idle_session_timeout
+		return true
+	}
+	return strings.HasPrefix(code, "08") // connection_exception
+}

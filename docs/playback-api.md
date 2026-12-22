@@ -234,8 +234,11 @@ The body is the v3 start request plus `installation_id`. `file_id` and
 `profile_id` are strings; `profile_id` must be the authenticated profile. Start
 is idempotent on `playback_attempt_id` plus a digest of the request: replaying
 the same body returns the stored decision, and the same attempt id with a
-different body is `409 idempotency_conflict`. Replaying an attempt whose session
-has ended (stopped, expired, or no longer live on this server) returns `201`
+different body is `409 idempotency_conflict`. A start that loses the database
+while it looks up or saves the attempt answers `503 dependency_unavailable` with
+`Retry-After` and stores no failure; send the same body again. Replaying an
+attempt whose session has ended (stopped, expired, or no longer live on this
+server) returns `201`
 with `outcome: "adaptation_unavailable"`, `terminal.reason: "session_expired"`
 and `terminal.retryable: true`; mint a new attempt. A replay of a stored
 decision that a media proxy serves (its primary `stream.url` is absolute) returns
