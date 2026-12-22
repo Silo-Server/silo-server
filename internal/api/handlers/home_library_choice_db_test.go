@@ -163,6 +163,14 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 	f.exec(t, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, both, f.b)
 	inA, inB := append([]string{both}, onlyA...), []string{onlyB, both}
 
+	// Other tests' libraries may be on the server, so a case that needs no
+	// library to be left limits the viewer to a and b.
+	var other int
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`, f.profile+"-other").Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, other) })
+
 	const rowID = "home-library-choice"
 	// The title rule keeps other tests' titles out of the row.
 	f.exec(t, `UPDATE media_items SET title=$1 WHERE content_id=ANY($2)`, f.profile, f.ids)
@@ -175,6 +183,7 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		scope        string
 		bType        string // b's library type, else movies
 		bDisabled    bool
+		alsoInOther  string   // a title that is in the other library too
 		want         []string // nil: Home has no such row
 	}{
 		{name: "everything", want: f.ids},
@@ -182,7 +191,8 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		{name: "except a keeps the title also in b", choice: choiceConfig("except", f.a), want: inB},
 		{name: "only a", choice: choiceConfig("only", f.a), want: inA},
 		{name: "home-wide", homeExcluded: []int{f.b}, want: inA},
-		{name: "a copy in a disabled library is no copy", homeExcluded: []int{f.a}, bDisabled: true},
+		{name: "a copy in a disabled library is no copy", homeExcluded: []int{f.a}, allowed: []int{f.a, f.b}, bDisabled: true},
+		{name: "a copy in a disabled library, unrestricted viewer", homeExcluded: []int{f.a}, bDisabled: true, alsoInOther: onlyA[0], want: onlyA[:1]},
 		{name: "a copy in a disabled library, restricted viewer", choice: choiceConfig("except", f.a), allowed: []int{f.a, f.b}, bDisabled: true},
 		{name: "a disabled library with nothing left out", bDisabled: true, want: f.ids},
 		{name: "every copy left out", choice: choiceConfig("only", f.a), homeExcluded: []int{f.a}},
@@ -203,6 +213,10 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 			if tc.bDisabled {
 				f.exec(t, `UPDATE media_folders SET enabled=false WHERE id=$1`, f.b)
 				defer f.exec(t, `UPDATE media_folders SET enabled=true WHERE id=$1`, f.b)
+			}
+			if tc.alsoInOther != "" {
+				f.exec(t, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, tc.alsoInOther, other)
+				defer f.exec(t, `DELETE FROM media_item_libraries WHERE media_folder_id=$1`, other)
 			}
 			f.allowed = tc.allowed
 			f.leaveOutOfHome(t, tc.homeExcluded...)
@@ -343,7 +357,7 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		{name: "Continue Watching chose a library out of reach", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.b)}, allowed: []int{f.a}, nextUp: []string{next[f.a]}},
 		{name: "the next Continue Watching row's choice", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", 1<<31-1)}, second: exceptA, nextUp: []string{next[f.b]}},
 		{name: "home-wide", mode: "separate", homeExcluded: []int{f.b}, watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
-		{name: "only a movie library left", mode: "separate", aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
+		{name: "only a movie library left", mode: "separate", allowed: []int{f.a, f.b}, aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, cmp.Or(tc.aType, "mixed"), f.a)
