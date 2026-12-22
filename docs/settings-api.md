@@ -566,7 +566,10 @@ changes. Jellyfin's separate library projection is unchanged.
 Both require acting-administrator authority. Account IDs are strings; device IDs
 remain opaque and are scoped to their account. Profile identities and counts stay
 separate from the login account. Timestamps use UTC milliseconds, with absent or
-unparseable historical metadata represented as null.
+unparseable historical metadata represented as null. `client_version` and
+`client_build` are the app version and build the device last reported in
+`X-Silo-Client-Version` and `X-Silo-Client-Build` when it registered (a settings
+read or write, or a playback start). They are absent when it reported none.
 
 The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
@@ -585,8 +588,8 @@ values. Metadata reads capture account/profile authority and discard stale
 responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
-`GET /api/v2/admin/devices/capabilities` returns `available` for the same
-administrator authority. Missing account/store dependencies produce
+`GET /api/v2/admin/devices/capabilities` returns `available` and `client_version`
+(devices carry the two app fields) for the same administrator authority. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 
@@ -653,6 +656,13 @@ Watch-state rules:
   wins, including over an unplayed mark, unless it is the write of the last
   event applied for that external user and item, recognized by its time and
   position. There is no exactly-once guarantee beyond these rules.
+- Watch-state deliveries for one external user and item are applied one at a
+  time across API servers, so these rules also hold for events that arrive
+  together. The exception is a Plex playback start, whose time is not saved: a
+  stop or completion that arrived before the start but is applied after it is
+  handled as if the start had not happened yet. A delivery that waits 30 seconds
+  in all, for its item and for other deliveries on the same server, fails with
+  500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server
 addresses: it must be on the public internet unless the account is an admin or

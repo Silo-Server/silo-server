@@ -41,6 +41,16 @@ func (r markItemRepo) GetByIDs(_ context.Context, ids []string) ([]*models.Media
 	return out, nil
 }
 
+func (r markItemRepo) ListSeriesIDs(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		if item, ok := r.items[id]; ok && item.Type == "series" {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (r markItemRepo) EnsureAccessible(_ context.Context, id string, _ catalog.AccessFilter) error {
 	if _, ok := r.items[id]; ok {
 		return nil

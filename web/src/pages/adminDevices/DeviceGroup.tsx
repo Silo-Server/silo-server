@@ -8,6 +8,7 @@ import {
   PlatformTile,
   platformLabel,
 } from "@/components/admin/deviceOverrides";
+import { formatAppVersion } from "@/lib/appVersion";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 import { bucketRecency, type DeviceAnomalyReason, type DeviceGroupData } from "./fleet";
@@ -133,6 +134,7 @@ function DeviceRow({
   activeProfileId: string | null;
 }) {
   const t = useT();
+  const appVersion = formatAppVersion(device.client_version, device.client_build);
   const lastPointerDown = useRef(Number.NEGATIVE_INFINITY);
   const lastPointerUp = useRef(Number.NEGATIVE_INFINITY);
   const kind = classifyPlatform(device.device_platform);
@@ -196,6 +198,12 @@ function DeviceRow({
         </div>
         <div className="text-muted-foreground/80 mt-0.5 flex items-center gap-1.5 truncate text-[0.6875rem]">
           <span className="truncate">{platformLabel(device.device_platform)}</span>
+          {appVersion ? (
+            <>
+              <span className="text-muted-foreground/40">{t("web.admin.devices.separator")}</span>
+              <bdi className="tabular-nums">{appVersion}</bdi>
+            </>
+          ) : null}
           <span className="text-muted-foreground/40">{t("web.admin.devices.separator")}</span>
           <span className={cn("tabular-nums", recency === "<24h" && "text-success-label")}>
             {formatRelative(device.last_updated)}

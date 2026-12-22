@@ -75,6 +75,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 
 	checkEpisodeSpanExpiry(t, store, now, older, newer)
 	checkOfflineClockSkew(t, store)
+	checkOfflineCompletionLatch(t, store)
 	checkLegacyExpiry(t, store)
 
 	// Marking an item watched may lift its visible date past a restored
@@ -169,6 +170,51 @@ func checkOfflineClockSkew(t *testing.T, store userstore.UserStore) {
 	}
 	if got, err := store.GetProgress(ctx, "p1", "skew"); err != nil || got == nil || got.PositionSeconds != 300 {
 		t.Errorf("seek after offline update = %+v, %v", got, err)
+	}
+}
+
+// A film finished offline, then opened on another device before the first one
+// reconnects, is watched and keeps the newer resume point. Marking it unwatched
+// after it was finished wins over the late report, even once a new play has
+// created another progress row.
+func checkOfflineCompletionLatch(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	finishedAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	openedAt := finishedAt.Add(30 * time.Minute)
+	for _, unmarked := range []bool{false, true} {
+		item := uuid.NewString()
+		if unmarked {
+			if err := store.ClearWatchedState(ctx, "p1", []string{item}, finishedAt.Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if applied, err := store.SetProgressIfNewer(ctx, "p1", item, 360, 3600, false, openedAt); err != nil || !applied {
+			t.Fatalf("newer progress = %v, %v", applied, err)
+		}
+		_, cursor, err := store.ListProgressSince(ctx, "p1", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if applied, err := store.SetProgressIfNewer(ctx, "p1", item, 0, 3600, true, finishedAt); err != nil || applied {
+			t.Fatalf("older completion = %v, %v; want it to lose to the newer progress", applied, err)
+		}
+		latched, err := store.LatchCompletion(ctx, "p1", item, finishedAt)
+		if err != nil || latched == unmarked {
+			t.Fatalf("latch, unmarked=%t: %v, %v", unmarked, latched, err)
+		}
+		got, err := store.GetProgress(ctx, "p1", item)
+		if err != nil || got == nil || got.Completed == unmarked || got.PositionSeconds != 360 || got.UpdatedAt != openedAt.Format(time.RFC3339) {
+			t.Fatalf("after latch, unmarked=%t: %+v, %v", unmarked, got, err)
+		}
+		delta, _, err := store.ListProgressSince(ctx, "p1", cursor)
+		if err != nil || (len(delta) == 1) == unmarked {
+			t.Fatalf("delta after latch, unmarked=%t: %+v, %v", unmarked, delta, err)
+		}
+		// A retried report changes nothing.
+		if latched, err := store.LatchCompletion(ctx, "p1", item, finishedAt); err != nil || latched {
+			t.Fatalf("repeated latch, unmarked=%t: %v, %v", unmarked, latched, err)
+		}
 	}
 }
 

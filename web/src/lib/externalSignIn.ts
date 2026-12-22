@@ -92,9 +92,10 @@ export function oauthStartHref(
   return `/api/v2/auth/oauth/${encodeURIComponent(String(installationId))}/start${search ? `?${search}` : ""}`;
 }
 
-/** Sends the browser to another page (a provider, or a server start). */
-export function leaveForProvider(url: string): void {
-  window.location.assign(url);
+/** Sends the browser to another page (a provider, or a server start), in place of this one if asked. */
+export function leaveForProvider(url: string, options: { replace?: boolean } = {}): void {
+  if (options.replace) window.location.replace(url);
+  else window.location.assign(url);
 }
 
 // Set when someone signs out in this tab, so the login page does not send

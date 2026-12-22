@@ -404,7 +404,7 @@ describe("Profiles", () => {
     await click(findButton(container, "Main"));
 
     expect(selectProfile).toHaveBeenCalled();
-    expect(mocks.navigate).toHaveBeenCalledWith("/rooms/abc?room_token=xyz");
+    expect(mocks.navigate).toHaveBeenCalledWith("/rooms/abc?room_token=xyz", { replace: true });
   });
 
   it("ignores unsafe redirect targets when selecting a profile", async () => {

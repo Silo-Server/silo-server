@@ -620,18 +620,30 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 // LoadArtifact returns a file's stored artifact for key whatever its status,
 // or nil when there is none.
 func (r *Repository) LoadArtifact(ctx context.Context, fileID int, key mediaartifact.Key) (*mediaartifact.Artifact, error) {
-	return r.artifacts.Load(ctx, fileID, key)
+	artifact, err := r.artifacts.Load(ctx, fileID, key)
+	if err != nil || artifact == nil {
+		return nil, err
+	}
+	return new(unpackArtifact(*artifact)), nil
 }
 
 // LoadArtifacts returns the stored artifacts for key of the given files,
 // keyed by file ID.
 func (r *Repository) LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error) {
-	return r.artifacts.LoadMany(ctx, fileIDs, key)
+	artifacts, err := r.artifacts.LoadMany(ctx, fileIDs, key)
+	if err != nil {
+		return nil, err
+	}
+	for fileID, artifact := range artifacts {
+		artifacts[fileID] = unpackArtifact(artifact)
+	}
+	return artifacts, nil
 }
 
-// UpsertArtifact stores a complete or unusable artifact.
+// UpsertArtifact stores a complete or unusable artifact, with its payload
+// packed (see packed_payload.go).
 func (r *Repository) UpsertArtifact(ctx context.Context, a mediaartifact.Artifact) error {
-	return r.artifacts.Upsert(ctx, a)
+	return r.artifacts.Upsert(ctx, packArtifact(a))
 }
 
 // RecordArtifactFailure records a failed analysis with a backed-off retry

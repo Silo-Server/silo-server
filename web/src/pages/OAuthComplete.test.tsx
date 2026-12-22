@@ -81,6 +81,17 @@ it("redeems the code once and goes on to where the sign-in started", async () =>
   );
 });
 
+// Home would open with an only profile chosen and drop the page kept for that profile.
+it("goes on to the profile step when the sign-in started from no address", async () => {
+  request.mockImplementation(async (operation: string) =>
+    operation === "POST /api/v2/auth/oauth/complete"
+      ? { ...COMPLETION, next: "/" }
+      : { id: "1", username: "alice" },
+  );
+  mount();
+  await landedOn("/profiles");
+});
+
 it("sends a refused code back to the login page, which does not restart the provider", async () => {
   request.mockRejectedValue(v2Problem(400, "invalid_grant", "raw"));
   mount();
