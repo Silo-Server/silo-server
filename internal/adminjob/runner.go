@@ -829,7 +829,8 @@ func (r *Runner) executeLibraryRefresh(job *models.AdminJob) {
 				return
 			case <-ticker.C:
 				current, err := r.repo.GetByID(ctx, job.ID)
-				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration) {
+				// Recovery can also fail the job for good, without a later claim.
+				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration || current.Status == StatusFailed) {
 					cancel()
 					return
 				}
@@ -961,6 +962,17 @@ func (r *Runner) executeTemplateBundleApply(job *models.AdminJob) {
 func (r *Runner) requeueStaleJobs() {
 	ctx, cancel := context.WithTimeout(r.executionContext(), 30*time.Second)
 	defer cancel()
+
+	failed, err := r.repo.FailStaleAtClaimLimit(ctx, r.staleAfter, time.Now().UTC().Add(r.retention))
+	if err != nil {
+		// Requeueing now could run a job past its limit. The next pass retries.
+		slog.Warn("admin jobs: failed to stop repeatedly interrupted jobs", "error", err)
+		return
+	}
+	for _, job := range failed {
+		slog.Error("admin jobs: job failed after repeated interruptions", "job_id", job.ID, "job_type", job.JobType, "claims", job.ClaimGeneration)
+		r.publishJob(ctx, notifications.TypeJobFailed, job)
+	}
 
 	if requeued, err := r.repo.RequeueStaleRunning(ctx, r.staleAfter); err != nil {
 		slog.Warn("admin jobs: failed to requeue stale jobs", "error", err)

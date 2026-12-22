@@ -1631,6 +1631,10 @@
 ./internal/adminjob TestLibraryRefreshSkipsIgnoredItemsDB
 ./internal/adminjob TestLibraryDeleteRetryPublishesAfterCommitDB
 
+# An admin job that keeps losing its worker fails instead of being requeued
+# forever; storage transitions, yielding image cleanups and canceled jobs do not.
+./internal/adminjob TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB
+
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
