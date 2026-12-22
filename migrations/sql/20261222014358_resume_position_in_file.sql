@@ -7,7 +7,7 @@
 -- Rows from before this column need no backfill. Two kinds can read wrong, and
 -- nothing in them says so: a multipart movie a watch provider import saved
 -- against its longest part, and a Jellyfin play of a part that never stopped,
--- which names no file.
+-- which names no file or the part last stopped.
 ALTER TABLE user_watch_progress
     ADD COLUMN last_file_position_seconds double precision;
 

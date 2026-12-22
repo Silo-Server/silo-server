@@ -250,7 +250,7 @@ Nothing is saved while any part is missing or has no known duration.
 
 `syncProgress` doesn't name a file, so it can't say which part an offline play was in.
 The newest event applies as it is: finishing any part offline marks the whole item
-watched. A finish that arrives after newer progress in a part changes nothing.
+watched. A finish that arrives after newer online progress in a part changes nothing.
 
 Jellyfin apps list each part as a version and report the position inside it. The server
 converts both ways. It saves the whole item, returns the position inside the part, and

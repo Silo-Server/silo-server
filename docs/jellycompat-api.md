@@ -278,8 +278,8 @@ last part can mark it played.
 - **Playback reports.** The position counts inside the reported media source.
 - **One file instead of the parts.** A position saved in a part is returned as the place in the
   whole file.
-- **User-data updates.** `PlaybackPositionTicks` counts inside the part that details list
-  first. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
+- **User-data updates.** `PlaybackPositionTicks` counts inside the part to resume, or inside
+  the first part when nothing is saved. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
   the saved position and applies the other fields.
 - **Downloads.** One that names no media source gets the item's widest version, whichever part
   is partly watched.
