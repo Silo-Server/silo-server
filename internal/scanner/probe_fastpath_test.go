@@ -135,17 +135,21 @@ case " $* " in *" -show_streams "*) mv "$REPLACEMENT" "$ORIGINAL" ;; esac
 
 		// A parameter set read that storage failed leaves the buffer unread for
 		// a later repair. One FFprobe rejects over the content settles at 0.
-		for message, wantRead := range map[string]bool{"Input/output error": false, "Invalid data found": true} {
+		for failure, wantRead := range map[string]bool{
+			"echo Input/output error >&2; exit 1": false,
+			"exit 127":                            false,
+			"echo Invalid data found >&2; exit 1": true,
+		} {
 			writeFakeTool(t, wrapper, `#!/bin/sh
-case " $* " in *" -show_data "*) echo "`+message+`" >&2; exit 1 ;; esac
+case " $* " in *" -show_data "*) `+failure+` ;; esac
 exec "$REAL_FFPROBE" "$@"
 `)
 			got, err := probeFileStreamsOnly(t.Context(), wrapper, path)
 			if err != nil || len(got.VideoTracks) != 1 {
-				t.Fatalf("%s: got %+v, %v, want the main probe's tracks", message, got, err)
+				t.Fatalf("%s: got %+v, %v, want the main probe's tracks", failure, got, err)
 			}
 			if pictures := got.VideoTracks[0].MaxDecPicBuffering; (pictures != nil) != wantRead || wantRead && *pictures != 0 {
-				t.Errorf("%s: buffer = %v, want read = %v", message, pictures, wantRead)
+				t.Errorf("%s: buffer = %v, want read = %v", failure, pictures, wantRead)
 			}
 		}
 	})

@@ -137,7 +137,7 @@ func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
 			width: 3840, height: 2160,
 		},
 		{
-			// The Annex B dump above with a second SPS that is only a header:
+			// The Annex B dump above with a second SPS cut inside its header:
 			// the stream may switch to a set nobody could read.
 			name: "second SPS unreadable",
 			dump: `
@@ -147,7 +147,7 @@ func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
 00000030: 9000 0003 0000 0300 ba00 00a0 0a08 0c1f  ................
 00000040: 3b65 9594 aca5 654a 4c2f 0168 0800 0003  ;e....eJL/.h....
 00000050: 0008 0000 0300 c040 0000 0000 0144 01c0  .......@.....D..
-00000060: 73c1 8900 0000 0142 01                   s......B.
+00000060: 73c1 8900 0000 0142                      s......B
 `,
 			width: 3840, height: 2160,
 		},

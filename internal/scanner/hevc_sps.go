@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -106,10 +105,7 @@ func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string,
 		if probeTimedOut(ctx, probeCtx) {
 			return 0, fmt.Errorf("%w: no parameter sets for %s within %s", errHEVCReadRetryable, filePath, hevcParameterSetProbeTimeout)
 		}
-		// FFprobe that didn't start, was killed or couldn't read the file
-		// says nothing about the content.
-		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) || !exitErr.Exited() || probeStderrAccessFailure(exitErr.Stderr) != nil {
+		if !IsProbeRejection(probeCtx, filePath, err) {
 			return 0, fmt.Errorf("%w: %s: %w", errHEVCReadRetryable, filePath, err)
 		}
 		return 0, fmt.Errorf("ffprobe parameter set read failed for %s: %w", filePath, err)
@@ -171,7 +167,10 @@ func parseFFprobeDataDump(dump string) []byte {
 func hevcDecPicBuffering(extradata []byte, width, height int) int {
 	best, untiled := 0, false
 	for _, nal := range hevcExtradataNALs(extradata) {
-		if len(nal) < 2 || (nal[0]&1)<<5|nal[1]>>3 != 0 {
+		if len(nal) < 2 {
+			return 0 // Cut inside its header, so it could be any set.
+		}
+		if (nal[0]&1)<<5|nal[1]>>3 != 0 {
 			continue
 		}
 		switch int(nal[0]>>1) & 0x3f {
