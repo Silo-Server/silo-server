@@ -2082,17 +2082,19 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// language, so only remote providers are asked.
 		//
 		// While a provider is failing this waits for the item's retry: a rival
-		// known only by its English title could be missing from the results.
+		// known only by its English title could be missing from the results. The
+		// titles that did arrive still count as rivals in the checks below.
 		tryEnglishTitles := func(attempt *matchAttempt) {
 			query := searchQuery
 			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage
 			englishResults, englishTransientErr := searchProviders(query, true)
+			changed := attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language)
 			if englishTransientErr {
 				return
 			}
 			// Episode files named in English are compared with English episode
-			// titles, so a series is worth another try with the same candidates.
-			if attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language) || contentType == matchContentTypeSeries {
+			// titles, so they are worth another try with the same candidates.
+			if changed || hasLocalEpisodeTitles(attempt.hints) {
 				tryAttempt(attempt, matchFallbackLanguage)
 			}
 		}

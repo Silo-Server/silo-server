@@ -407,6 +407,16 @@ func episodeCoordinateEvidenceIsSufficient(
 	return discriminating || candidateCorroboratingSourceCount(validation.candidate) >= 2
 }
 
+// hasLocalEpisodeTitles reports whether the files validation would sample are
+// named after their episodes.
+func hasLocalEpisodeTitles(hints *MatchHints) bool {
+	if hints.Type != matchContentTypeSeries {
+		return false
+	}
+	return slices.ContainsFunc(selectLocalEpisodeCoordinateHints(hints.AllGroupFilePaths, hints.LibraryRoots...),
+		func(episode localEpisodeMatchHint) bool { return episode.Title != "" })
+}
+
 func distinctEpisodeSeasons(episodes []localEpisodeMatchHint) int {
 	seasons := make(map[int]struct{})
 	for _, episode := range episodes {
