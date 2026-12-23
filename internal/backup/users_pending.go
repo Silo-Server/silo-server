@@ -274,8 +274,8 @@ func sharesWith(e *ProfileEntry, created map[string]string) []string {
 }
 
 // profilePending counts one matched profile's pending changes per data
-// type and returns their total, and how many of the ids its data names this
-// server lacks but a restore would try to match by provider id.
+// type and returns their total, and how many of the ids its data names a
+// restore finds here only by provider id.
 func (u *userPlanner) profilePending(ctx context.Context, plan *accountPlan, pp *profilePlan, profiles map[string]string, known *itemResolver) (total, unmatched int, err error) {
 	p := u.pending
 	p.profiles++
