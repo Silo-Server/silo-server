@@ -15,6 +15,7 @@ import (
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -195,9 +196,10 @@ func (r *TaskRegistry) SyncNow(ctx context.Context) {
 // a server that missed a change announcement, or whose sync failed, catches
 // up without a restart. A failed sync is retried after retryWait.
 func (r *TaskRegistry) RunSyncs(ctx context.Context, interval, retryWait time.Duration) {
-	timer := time.NewTimer(interval)
+	first := pace.Offset(interval)
+	timer := time.NewTimer(first)
 	defer timer.Stop()
-	due := time.Now().Add(interval)
+	due := time.Now().Add(first)
 	for {
 		select {
 		case <-ctx.Done():

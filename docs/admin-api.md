@@ -1464,10 +1464,13 @@ and its view of a media mount is the authoritative one.
 It requires an acting administrator; a secondary profile does not acquire that
 authority from being on an administrator account. It reads the immutable
 snapshot the sampler already published and never probes a device, mount,
-dependency, or worker, so it costs nothing, cannot hang whatever a mount or GPU
-query is doing, and always answers `200`. In a cluster, successive requests can
+dependency, or worker itself, so it cannot hang whatever a mount or GPU query is
+doing, and always answers `200`. In a cluster, successive requests can
 describe different API hosts. Responses use the native API's default no-store
-policy.
+policy. A host nobody has asked for five minutes samples once a minute instead of
+every five seconds. The first request after that waits for a new sample, usually
+just over half a second and at most two. If none comes in time, it gets the old
+one, with its `sampled_at` and `stale` as for any other sample.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -3291,9 +3294,14 @@ attempt is recorded as ended by an administrator, as above. The server
 stops the live session and its transcode, runs the stop and history writer, and
 writes the Redis key `silo:streamauth:<session_id>` so no replica serves or
 reconstructs the session from a stream token that is still inside its TTL
-([restart-resilient playback](architecture/restart-resilient-playback.md)). Only
-then is the dismissal dispatched on the session's realtime control lane, without
-waiting for an acknowledgement. Terminates for one session are serialized, so a
+([restart-resilient playback](architecture/restart-resilient-playback.md)). The
+server waits at most two seconds for that write, then dispatches the dismissal
+on the session's realtime control lane, whether or not the key is written yet,
+and doesn't wait for an acknowledgement. While Redis stalls, the write is retried
+in the background for up to 30 seconds, and other replicas can serve the session
+until it lands. If it never lands, each replica finds the recorded end in
+PostgreSQL at a check it makes every 15 seconds, and refuses the session (the
+restart-resilient playback document lists the exceptions). Terminates for one session are serialized, so a
 repeat observes the first outcome instead of racing it. With several API
 replicas, the terminate runs on the replica that holds the session's lane, which
 ends its live session and notifies the player. When no replica holds a lane, or

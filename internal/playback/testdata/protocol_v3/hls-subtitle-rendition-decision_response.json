@@ -40,6 +40,7 @@
     "explicit_codec_lists_v1",
     "codec_managed_dynamic_range_v1",
     "h264_8bit_only_v1",
+    "multipart_item_timeline_v1",
     "seek_from_v1"
   ],
   "outcome": "playable",

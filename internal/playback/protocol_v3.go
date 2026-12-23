@@ -216,11 +216,12 @@ const FeatureCodecManagedRangeV3 = "codec_managed_dynamic_range_v1"
 
 // FeatureHLSVariableSubstitutionV3 is an hls delivery feature: the client
 // resolves EXT-X-DEFINE variables in media playlists, so a playlist the
-// server rewrites (FFmpeg's real copy playlist, a transcode node's
-// playlist relayed by the API) may carry a credential-sized query once
-// instead of on every segment URI. Long titles otherwise exceed the 4 MiB
-// some players accept. The playlists the server builds itself use the
-// substitution for every client regardless. /api/v2 advertises it in the
+// server builds (the synthetic VOD or keyframe playlist) or rewrites
+// (FFmpeg's real copy playlist, a transcode node's playlist relayed by the
+// API) may carry a credential-sized query once instead of on every segment
+// URI. Long titles otherwise exceed the 4 MiB some players accept. Without
+// it every playlist stays literal, since players such as webOS's and Tizen
+// AVPlay's do not resolve EXT-X-DEFINE. /api/v2 advertises it in the
 // capabilities features list.
 const FeatureHLSVariableSubstitutionV3 = "hls_variable_substitution_v1"
 
@@ -251,6 +252,19 @@ func ProgressiveRangeRefusalV3(request StartRequestV3) bool {
 // It is attempt-sticky (see AttemptStickyFeaturesV3). It exists only on
 // /api/v2 (see NativeServerFeaturesV3).
 const FeaturePausedTimeoutV3 = "paused_timeout_v1"
+
+// FeatureMultipartItemTimelineV3 is the client's statement that it reads a
+// multipart presentation's saved position (a multipart movie's CD1/CD2, a
+// split episode's part1/part2) as a position on the whole item: it resumes
+// by mapping that position to a part and a position inside it, or by leaving
+// start_position out. With it, the server saves a part's progress, history,
+// and watched state on the item's whole timeline. Without it the server saves
+// nothing for a part, because a client that sent the whole-item position back
+// as a position inside one part would seek wrongly and overwrite it.
+// Multipart audiobooks are unaffected: their clients report the item position
+// themselves. It is attempt-sticky (see AttemptStickyFeaturesV3). It exists
+// only on /api/v2 (see NativeServerFeaturesV3).
+const FeatureMultipartItemTimelineV3 = "multipart_item_timeline_v1"
 
 // FeatureHLSTransportMarkerV3 is an hls delivery feature: the client accepts
 // the TransportQueryParam marker on the HLS URLs a plan publishes and follows
@@ -410,7 +424,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3, FeatureSeekFromV1)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3, FeatureMultipartItemTimelineV3, FeatureSeekFromV1)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -925,6 +939,16 @@ type ClientPlaybackContextV3 struct {
 	Deliveries map[string]DeliveryCapabilityV3 `json:"deliveries"`
 }
 
+// MultipartStartV3 is the server's own record of a multipart video start, or of
+// a start that holds a saved point in a part that is gone.
+type MultipartStartV3 struct {
+	// PartIndex is the part that plays, which no replan changes.
+	PartIndex int `json:"part_index"`
+	// HoldUntilSeconds is the saved whole-item position this start could not
+	// resume from. The attempt saves no resume point until it passes it.
+	HoldUntilSeconds float64 `json:"hold_until_seconds,omitempty"`
+}
+
 // WatchPartyPreparationV3 identifies an upcoming selection. The server
 // supplies its revision and validates membership and the pinned file.
 type WatchPartyPreparationV3 struct {
@@ -934,6 +958,10 @@ type WatchPartyPreparationV3 struct {
 
 type StartRequestV3 struct {
 	WatchPartyPreparation *WatchPartyPreparationV3 `json:"watch_party_preparation,omitempty"`
+	// MultipartStart is what the server decided at start (see MultipartStartV3).
+	// It is kept on the durable request so another replica
+	// sees it, and is never read from a client.
+	MultipartStart *MultipartStartV3 `json:"multipart_start,omitempty"`
 
 	ProtocolVersion   int      `json:"protocol_version"`
 	ClientFeatures    []string `json:"client_features"`
@@ -1952,10 +1980,14 @@ func HasFeatureV3(features []string, wanted string) bool {
 //     stayed paused too long. The server reads it from the durable normalized
 //     request, which a replan rewrites, so a replan that omitted it would
 //     turn the client's notice into the legacy answer.
+//   - multipart_item_timeline_v1 decides whether a part's progress is saved
+//     on its item's whole timeline or not at all. A writer on another replica
+//     reads it from the durable normalized request, so a replan that omitted
+//     it would stop saving the play partway through.
 //
 // Stop/start is the explicit boundary for changing any of them.
 func AttemptStickyFeaturesV3() []string {
-	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3, FeaturePausedTimeoutV3}
+	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3, FeaturePausedTimeoutV3, FeatureMultipartItemTimelineV3}
 }
 
 // PinAttemptStickyFeaturesV3 returns requested with every attempt-sticky

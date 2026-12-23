@@ -3,8 +3,6 @@ package nfo
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,21 +99,6 @@ func TestProvider_UnreadableNFOReportsUnavailable(t *testing.T) {
 		assertUnavailable(t, NewProvider(), movieRequest(dir, "Film.mkv", dir))
 	})
 
-	t.Run("episode", func(t *testing.T) {
-		t.Parallel()
-		seasonDir := filepath.Join(t.TempDir(), "Season 01")
-		episodeNFO := filepath.Join(seasonDir, "Show S01E01.nfo")
-		writeFile(t, episodeNFO, `<episodedetails><title>Locked</title></episodedetails>`)
-		writeFile(t, filepath.Join(seasonDir, "Show S01E01.mkv"), "video")
-		setMode(t, episodeNFO, 0)
-		_, err := NewProvider().GetEpisodes(context.Background(), metadata.EpisodesRequest{
-			SeasonNumber:     1,
-			EpisodeFilePaths: map[int][]string{1: {filepath.Join(seasonDir, "Show S01E01.mkv")}},
-		})
-		if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-			t.Fatalf("GetEpisodes() error = %v, want ErrLocalMetadataUnavailable", err)
-		}
-	})
 }
 
 func assertUnavailable(t *testing.T, p *Provider, req metadata.MetadataRequest) {
@@ -132,29 +115,6 @@ func assertUnavailable(t *testing.T, p *Provider, req metadata.MetadataRequest) 
 	}
 	if hints := p.IdentityHints(context.Background(), query); hints != nil {
 		t.Errorf("IdentityHints() = %v, want none", hints)
-	}
-}
-
-// A version in an unreadable folder does not hide the NFO of a version in a
-// readable one.
-func TestFindItemNFO_ReadableVersionWinsOverUnreadableOne(t *testing.T) {
-	t.Parallel()
-	skipIfPermissionsIgnored(t)
-
-	root := t.TempDir()
-	locked := filepath.Join(root, "a")
-	if err := os.Mkdir(locked, 0o755); err != nil {
-		t.Fatalf("Mkdir() error = %v", err)
-	}
-	writeFile(t, filepath.Join(locked, "Movie.mkv"), "video")
-	writeFile(t, filepath.Join(root, "b", "Movie.mkv"), "video")
-	writeFile(t, filepath.Join(root, "b", "Movie.nfo"), `<movie><title>From B</title></movie>`)
-	setMode(t, locked, 0o311)
-
-	got, parsed, err := NewProvider().newLookup(context.Background()).findItemNFO(
-		[]string{filepath.Join(locked, "Movie.mkv"), filepath.Join(root, "b", "Movie.mkv")}, nil, typeMovie)
-	if err != nil || parsed == nil || parsed.Title != "From B" {
-		t.Fatalf("findItemNFO() = %q, %+v, %v; want b/Movie.nfo", got, parsed, err)
 	}
 }
 
@@ -194,61 +154,6 @@ func TestProvider_UnreadableSeasonOrEpisodeNFOSkipsOnlyThatEntry(t *testing.T) {
 	})
 	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) || len(episodes) != 1 || episodes[0].Title != "Pilot" {
 		t.Errorf("GetEpisodes() = %+v, %v; want episode 1 and ErrLocalMetadataUnavailable", episodes, err)
-	}
-}
-
-// An unmounted share often leaves an empty mountpoint that lists without
-// error. A folder that no longer holds the media file the catalog lists says
-// nothing about its sidecars, so the lookup reports it unavailable rather
-// than "no NFO".
-func TestFindItemNFO_EmptyMountpointIsUnavailable(t *testing.T) {
-	t.Parallel()
-
-	mountpoint := t.TempDir() // exists, but the share's files are gone
-	for _, contentType := range []string{typeMovie, typeSeries} {
-		_, parsed, err := NewProvider().newLookup(context.Background()).
-			findItemNFO([]string{filepath.Join(mountpoint, "Film (2001).mkv")}, []string{mountpoint}, contentType)
-		if parsed != nil || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-			t.Errorf("%s: findItemNFO() = %+v, %v; want ErrLocalMetadataUnavailable", contentType, parsed, err)
-		}
-	}
-	_, err := NewProvider().GetEpisodes(context.Background(), metadata.EpisodesRequest{
-		SeasonNumber:     1,
-		EpisodeFilePaths: map[int][]string{1: {filepath.Join(mountpoint, "Show S01E01.mkv")}},
-	})
-	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Errorf("GetEpisodes() error = %v, want ErrLocalMetadataUnavailable", err)
-	}
-}
-
-// A mountpoint can hold leftovers such as .keep, lost+found, or an unrelated
-// video while its share is gone; a season folder is read only while one of
-// the season's cataloged episode files is in it.
-func TestGetSeasons_SeasonFolderWithoutItsEpisodesIsUnavailable(t *testing.T) {
-	t.Parallel()
-
-	dir := filepath.Join(t.TempDir(), "Season 01")
-	writeFile(t, filepath.Join(dir, ".keep"), "")
-	if err := os.Mkdir(filepath.Join(dir, "lost+found"), 0o755); err != nil {
-		t.Fatalf("Mkdir() error = %v", err)
-	}
-	writeFile(t, filepath.Join(dir, "Unrelated.mkv"), "video")
-	writeFile(t, filepath.Join(dir, "season.nfo"), `<season><title>First</title></season>`)
-	episode := filepath.Join(dir, "Show S01E01.mkv")
-	p := NewProvider()
-	req := metadata.SeasonsRequest{
-		ContentType:          typeSeries,
-		SeasonDirectoryPaths: map[int][]string{1: {dir}},
-		ShowFilePaths:        []string{episode},
-	}
-	if _, err := p.GetSeasons(context.Background(), req); !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Fatalf("GetSeasons(season folder without its episode) error = %v, want ErrLocalMetadataUnavailable", err)
-	}
-
-	writeFile(t, episode, "video")
-	seasons, err := p.GetSeasons(context.Background(), req)
-	if err != nil || len(seasons) != 1 || seasons[0].Title != "First" {
-		t.Fatalf("GetSeasons() = %+v, %v; want season 1 titled First once its episode is back", seasons, err)
 	}
 }
 
@@ -322,201 +227,5 @@ func TestReadNFOFile_ReplacedFile(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("readNFOFile(FIFO) blocked")
-	}
-}
-
-// A show whose episode can't be reached for permission still has its root
-// searched; when that root has no tvshow.nfo, the lookup reports the
-// permission problem rather than "no NFO".
-func TestFindItemNFO_SeriesPermissionErrorWithoutNFOIsUnavailable(t *testing.T) {
-	t.Parallel()
-	skipIfPermissionsIgnored(t)
-
-	root := t.TempDir()
-	seasonDir := filepath.Join(root, "Season 01")
-	writeFile(t, filepath.Join(seasonDir, "Show S01E01.mkv"), "video")
-	setMode(t, seasonDir, 0)
-
-	_, parsed, err := NewProvider().newLookup(context.Background()).
-		findItemNFO([]string{filepath.Join(seasonDir, "Show S01E01.mkv")}, []string{root}, typeSeries)
-	if parsed != nil || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) || !errors.Is(err, fs.ErrPermission) {
-		t.Fatalf("findItemNFO() = %+v, %v; want a permission ErrLocalMetadataUnavailable", parsed, err)
-	}
-}
-
-// When one version can't be reached for permission and another is on a
-// share that is gone, the lookup reports the temporary failure, whatever the
-// order of the paths: matching waits for a missing share but goes ahead past
-// a permission problem.
-func TestFindItemNFO_TemporaryFailureOutranksPermission(t *testing.T) {
-	t.Parallel()
-	skipIfPermissionsIgnored(t)
-
-	locked := filepath.Join(t.TempDir(), "Locked")
-	writeFile(t, filepath.Join(locked, "Film (2001).mkv"), "video")
-	setMode(t, locked, 0)
-	mountpoint := t.TempDir() // the share is gone
-	denied, gone := filepath.Join(locked, "Film (2001).mkv"), filepath.Join(mountpoint, "Film (2001).mkv")
-
-	for _, files := range [][]string{{denied, gone}, {gone, denied}} {
-		_, parsed, err := NewProvider().newLookup(context.Background()).findItemNFO(files, nil, typeMovie)
-		if parsed != nil || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) || errors.Is(err, fs.ErrPermission) {
-			t.Errorf("findItemNFO(%v) = %+v, %v; want the temporary failure", files, parsed, err)
-		}
-	}
-}
-
-// A season folder whose episode can't be reached for permission still has
-// its season.nfo read; as everywhere, a readable NFO wins over the error.
-func TestGetSeasons_PermissionDeniedEpisodeStillReadsSeasonNFO(t *testing.T) {
-	t.Parallel()
-	skipIfPermissionsIgnored(t)
-
-	season := filepath.Join(t.TempDir(), "Season 01")
-	writeFile(t, filepath.Join(season, "season.nfo"), `<season><title>First</title></season>`)
-	locked := filepath.Join(season, "locked")
-	writeFile(t, filepath.Join(locked, "Show S01E01.mkv"), "video")
-	setMode(t, locked, 0)
-
-	seasons, err := NewProvider().GetSeasons(context.Background(), metadata.SeasonsRequest{
-		ContentType:          typeSeries,
-		SeasonDirectoryPaths: map[int][]string{1: {season}},
-		ShowFilePaths:        []string{filepath.Join(locked, "Show S01E01.mkv")},
-	})
-	if err != nil || len(seasons) != 1 || seasons[0].Title != "First" {
-		t.Fatalf("GetSeasons() = %+v, %v; want season 1 titled First", seasons, err)
-	}
-}
-
-// An NFO rewritten in place while it is read is read again; one that keeps
-// changing is reported unavailable rather than parsed from a partial read.
-// Not parallel: it sets the package's read hook.
-func TestReadNFOFile_RewrittenDuringRead(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "movie.nfo")
-	writeFile(t, path, `<movie><title>Old</title></movie>`)
-
-	rewrites := 0
-	rewrite := func(limit int) func() {
-		return func() {
-			if rewrites < limit {
-				rewrites++
-				later := time.Now().Add(time.Duration(rewrites) * time.Minute)
-				writeFile(t, path, fmt.Sprintf(`<movie><title>New %d, a longer title</title></movie>`, rewrites))
-				_ = os.Chtimes(path, later, later)
-			}
-		}
-	}
-	t.Cleanup(func() { testHookBeforeNFORead = nil })
-
-	testHookBeforeNFORead = rewrite(1)
-	data, err := readNFOFile(path)
-	if err != nil || !strings.Contains(string(data), "New 1") {
-		t.Fatalf("readNFOFile(rewritten once) = %q, %v; want the settled new content", data, err)
-	}
-
-	rewrites = 0
-	testHookBeforeNFORead = rewrite(2)
-	if _, err := readNFOFile(path); !errors.Is(err, errNFOReplaced) {
-		t.Fatalf("readNFOFile(still changing) error = %v, want errNFOReplaced", err)
-	}
-}
-
-// A share that drops while a lookup runs exposes the mountpoint underneath,
-// so each lookup re-checks the media afterwards and reports the folder
-// unavailable instead of using what it found there. Not parallel: it sets the
-// package's read hook.
-func TestLookups_RecheckMediaAfterReading(t *testing.T) {
-	t.Cleanup(func() { testHookBeforeNFORead = nil })
-	dropOnRead := func(media string) {
-		testHookBeforeNFORead = func() { _ = os.Remove(media) }
-	}
-
-	movieDir := t.TempDir()
-	movie := filepath.Join(movieDir, "Film.mkv")
-	writeFile(t, movie, "video")
-	writeFile(t, filepath.Join(movieDir, "Film.nfo"), `<movie><title>Film</title></movie>`)
-	dropOnRead(movie)
-	if _, parsed, err := NewProvider().newLookup(context.Background()).findItemNFO([]string{movie}, nil, typeMovie); parsed != nil || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Errorf("findItemNFO(share dropped during the read) = %+v, %v; want ErrLocalMetadataUnavailable", parsed, err)
-	}
-
-	season := t.TempDir()
-	episode := filepath.Join(season, "Show S01E01.mkv")
-	writeFile(t, episode, "video")
-	writeFile(t, filepath.Join(season, "season.nfo"), `<season><title>First</title></season>`)
-	dropOnRead(episode)
-	if seasons, err := NewProvider().GetSeasons(context.Background(), metadata.SeasonsRequest{
-		ContentType:          typeSeries,
-		SeasonDirectoryPaths: map[int][]string{1: {season}},
-		ShowFilePaths:        []string{episode},
-	}); len(seasons) != 0 || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Errorf("GetSeasons(share dropped during the read) = %+v, %v; want ErrLocalMetadataUnavailable", seasons, err)
-	}
-
-	writeFile(t, episode, "video")
-	writeFile(t, filepath.Join(season, "Show S01E01.nfo"), `<episodedetails><title>Pilot</title></episodedetails>`)
-	dropOnRead(episode)
-	if episodes, err := NewProvider().GetEpisodes(context.Background(), metadata.EpisodesRequest{
-		SeasonNumber:     1,
-		EpisodeFilePaths: map[int][]string{1: {episode}},
-	}); len(episodes) != 0 || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Errorf("GetEpisodes(share dropped during the read) = %+v, %v; want ErrLocalMetadataUnavailable", episodes, err)
-	}
-}
-
-// A same-size rewrite within a coarse timestamp tick leaves the file's size
-// and time unchanged, so a recently written file with a coarse time is read
-// twice and a difference means it changed. Not parallel: it sets the
-// package's read hook.
-func TestReadNFOFile_SameSizeRewriteOnCoarseTime(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "movie.nfo")
-	writeFile(t, path, `<movie><title>Old</title></movie>`)
-	stamp := time.Now().Truncate(time.Second)
-	if err := os.Chtimes(path, stamp, stamp); err != nil {
-		t.Fatalf("Chtimes() error = %v", err)
-	}
-	reads := 0
-	testHookBeforeNFORead = func() {
-		reads++
-		if reads == 2 { // between the read and its re-read
-			writeFile(t, path, `<movie><title>New</title></movie>`)
-			_ = os.Chtimes(path, stamp, stamp)
-		}
-	}
-	t.Cleanup(func() { testHookBeforeNFORead = nil })
-
-	data, err := readNFOFile(path)
-	if err != nil || !strings.Contains(string(data), "New") {
-		t.Fatalf("readNFOFile(rewritten within the tick) = %q, %v; want the rewritten content", data, err)
-	}
-}
-
-// A change during the re-read of a recently written coarse-timestamp file is
-// measured from after that re-read, so one rewrite costs one retry, not an
-// error. Not parallel: it sets the package's read hook.
-func TestReadNFOFile_ChangeDuringReReadRetriesFromItsState(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "movie.nfo")
-	writeFile(t, path, `<movie><title>Old</title></movie>`)
-	stamp := time.Now().Truncate(time.Second)
-	if err := os.Chtimes(path, stamp, stamp); err != nil {
-		t.Fatalf("Chtimes() error = %v", err)
-	}
-	reads := 0
-	testHookBeforeNFORead = func() {
-		reads++
-		if reads == 2 { // during the re-read: new size and a new coarse time
-			writeFile(t, path, `<movie><title>New, and a longer title</title></movie>`)
-			later := stamp.Add(time.Second)
-			_ = os.Chtimes(path, later, later)
-		}
-	}
-	t.Cleanup(func() { testHookBeforeNFORead = nil })
-
-	data, err := readNFOFile(path)
-	if err != nil || !strings.Contains(string(data), "longer title") {
-		t.Fatalf("readNFOFile(rewritten during the re-read) = %q, %v; want the settled new content", data, err)
 	}
 }

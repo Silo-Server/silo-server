@@ -236,6 +236,7 @@ ENV NODE_OPTIONS=--use-openssl-ca
 LABEL io.silo.intel-qsv-runtime="${INTEL_QSV_RUNTIME}"
 COPY --from=libvips /usr/local/lib/libvips.so.42.* /usr/local/lib/
 COPY --from=libvips /usr/local/share/doc/libvips/ /usr/local/share/doc/libvips/
+COPY internal/playback/dovirpu/testdata/LICENSE-dovi_tool /usr/local/share/doc/dovi_tool/LICENSE
 RUN ldconfig && ldd /usr/local/lib/libvips.so.42 > /tmp/vips-deps && \
     ! grep -q 'not found' /tmp/vips-deps && rm /tmp/vips-deps
 COPY --from=build /silo /usr/local/bin/silo
