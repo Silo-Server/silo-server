@@ -41,8 +41,9 @@ type ABSSessionStore struct {
 // logout that revokes a whole profile (RevokeTokensForPrincipal). So either
 // the revocation committed first and the check of from below sees it, or it
 // waits for this commit and its revoking UPDATE sees the new rows. A
-// disabled account gets no new tokens. Duplicate tokens are silently ignored
-// (ON CONFLICT DO NOTHING).
+// password sign-in is the exception for a logout, which leaves its source,
+// the login session, live. A disabled account gets no new tokens. Duplicate
+// tokens are silently ignored (ON CONFLICT DO NOTHING).
 func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource, tokens ...abs.ABSToken) error {
 	if len(tokens) == 0 {
 		return errors.New("abs_session_store: no tokens to issue")

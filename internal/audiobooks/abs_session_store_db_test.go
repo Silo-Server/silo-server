@@ -122,19 +122,16 @@ func TestABSLogoutRevokesTokensBeingIssuedDB(t *testing.T) {
 	// behind one another.
 	waitQueued := func(n int) {
 		t.Helper()
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-			var queued int
-			if err := pool.QueryRow(ctx, `WITH RECURSIVE queue(pid) AS (
+		pollCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		for queued := 0; queued < n; {
+			if err := pool.QueryRow(pollCtx, `WITH RECURSIVE queue(pid) AS (
 				SELECT $1::int
 				UNION SELECT a.pid FROM pg_stat_activity a JOIN queue q ON q.pid = ANY(pg_blocking_pids(a.pid)))
 				SELECT count(*) - 1 FROM queue`, pid).Scan(&queued); err != nil {
-				t.Fatal(err)
-			}
-			if queued >= n {
-				return
+				t.Fatalf("waiting for %d queued requests, have %d: %v", n, queued, err)
 			}
 		}
-		t.Fatalf("fewer than %d requests ever waited", n)
 	}
 
 	refreshed, loggedOut := make(chan error, 1), make(chan error, 1)
