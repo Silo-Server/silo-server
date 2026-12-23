@@ -110,7 +110,7 @@ func TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB(t *testing.T) {
 	})
 
 	t.Run("episode columns", func(t *testing.T) {
-		fx.exec(`UPDATE episodes SET overview = 'Second overview', runtime = 42, updated_at = now() WHERE content_id = $1`, fx.id("E"))
+		fx.exec(`UPDATE episodes SET overview = 'Second overview', overview_language = 'fr', runtime = 42, updated_at = now() WHERE content_id = $1`, fx.id("E"))
 		fx.requireEvents("an episode overview and runtime update")
 		fx.exec(`UPDATE episodes SET title = 'Pilot, retitled' WHERE content_id = $1`, fx.id("E"))
 		fx.requireEvents("an episode title update", "E")

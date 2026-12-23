@@ -1103,11 +1103,11 @@ used, as before the setting existed. A refresh that writes an item in its base
 language fetches the missing text in the fallback language and stores it there.
 Gaps the fallback language cannot fill keep the original-language text.
 Descriptions and taglines in either language are stored with that language, so
-AI translation into the library's language covers them. Text stored before
-servers recorded this counts as being in the item's own language until a manual
-refresh or a full library refresh. A manual refresh asks for fallback text even where text is stored. A scheduled
-refresh asks only for fields that have no stored text, and not again for text
-no language had on an earlier pass.
+AI translation into the item's language covers them. Text stored before servers
+recorded this counts as being in the item's own language until a manual refresh
+or a full library refresh. A manual refresh asks for fallback text even where
+text is stored. A scheduled refresh asks only for fields that have no stored
+text, and not again for text no language had on an earlier pass.
 Text in another library's language row is never filled: those rows fall back to
 the base row when read.
 

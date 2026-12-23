@@ -561,7 +561,7 @@ func TestTranslationRejectsSyntheticLanguageTags(t *testing.T) {
 		if _, err := svc.RequestOnView(context.Background(), TargetItem, "series1", tag, nil); !errors.Is(err, ErrInvalidRequest) {
 			t.Errorf("RequestOnView(%q) err = %v, want ErrInvalidRequest", tag, err)
 		}
-		svc.AutoEnqueue(context.Background(), "series1", tag)
+		svc.AutoEnqueue(context.Background(), string(TargetItem), "series1", tag)
 		if len(repo.jobs) != 0 {
 			t.Errorf("synthetic tag %q created %d job(s), want 0", tag, len(repo.jobs))
 		}
@@ -611,5 +611,37 @@ func TestFallbackDescriptionIsTranslatedFromItsOwnLanguage(t *testing.T) {
 	}
 	if len(prompts) != 1 || !strings.Contains(prompts[0], "from English") {
 		t.Errorf("prompts %q, want one from English", prompts)
+	}
+}
+
+// A refresh of one season or episode asks for that one only, and does so even
+// while a job for the whole series runs, which may have read its texts earlier.
+func TestAutoEnqueueCoversOnlyTheRefreshedTarget(t *testing.T) {
+	repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
+	svc := queuedService(t, repo, content, locs, chat)
+	if _, err := svc.Enqueue(t.Context(), JobRequest{ContentID: "series1", TargetLanguage: "fr", IncludeChildren: true}); err != nil {
+		t.Fatal(err)
+	}
+	svc.AutoEnqueue(t.Context(), string(TargetEpisode), "ep1", "fr")
+	svc.AutoEnqueue(t.Context(), string(TargetSeason), "sea1", "fr")
+	type target struct {
+		kind     TargetKind
+		id       string
+		children bool
+	}
+	got := map[target]bool{}
+	for _, job := range repo.jobs {
+		got[target{job.TargetKind, job.ContentID, job.IncludeChildren}] = true
+	}
+	if len(repo.jobs) != 3 || !got[target{TargetEpisode, "ep1", false}] || !got[target{TargetSeason, "sea1", true}] {
+		t.Errorf("jobs = %v, want the episode's and the season's own next to the series'", got)
+	}
+
+	// Nothing to translate starts no job.
+	content.episodes[0].Overview = ""
+	clear(repo.jobs)
+	svc.AutoEnqueue(t.Context(), string(TargetEpisode), "ep1", "fr")
+	if len(repo.jobs) != 0 {
+		t.Errorf("an episode without a description started %d job(s)", len(repo.jobs))
 	}
 }

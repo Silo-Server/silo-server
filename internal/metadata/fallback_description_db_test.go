@@ -22,10 +22,10 @@ func (noDetailFiles) GetByEpisodeID(context.Context, string) ([]*models.MediaFil
 	return nil, nil
 }
 
-type autoTranslateRequests chan [2]string
+type autoTranslateRequests chan [3]string
 
-func (r autoTranslateRequests) AutoEnqueue(_ context.Context, contentID, language string) {
-	r <- [2]string{contentID, language}
+func (r autoTranslateRequests) AutoEnqueue(_ context.Context, targetType, contentID, language string) {
+	r <- [3]string{targetType, contentID, language}
 }
 
 // A Slovak library whose provider has only English descriptions stores the
@@ -108,8 +108,8 @@ func TestFallbackDescriptionIsTranslatedDB(t *testing.T) {
 		must(f.service.RefreshTargetForLibrary(ctx, target, contentID, folder))
 		select {
 		case got := <-requests:
-			if got != [2]string{id, "sk"} {
-				t.Errorf("%s refresh: automatic translation of %v, want %s into sk", target, got, id)
+			if got != [3]string{target, contentID, "sk"} {
+				t.Errorf("%s refresh: automatic translation of %v, want %s into sk", target, got, contentID)
 			}
 		case <-time.After(5 * time.Second):
 			t.Errorf("the %s refresh asked for no automatic translation", target)

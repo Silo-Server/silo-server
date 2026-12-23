@@ -176,11 +176,12 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 
 // AutoEnqueue is the metadata-refresh fallback hook: when the library opted
 // in and the providers left translatable fields without a localization for
-// language, it queues a non-force item job covering the children. Cheap on
+// language, it queues a non-force job for what was refreshed: an item or season
+// with its children, or one episode. Cheap on
 // repeat refreshes — a missing-field count guards the enqueue, and the run
 // loop re-checks per field, so fully translated items never reach the model.
 // Errors are logged, never returned: a refresh must not fail on this.
-func (s *Service) AutoEnqueue(ctx context.Context, itemContentID, language string) {
+func (s *Service) AutoEnqueue(ctx context.Context, targetType, contentID, language string) {
 	cfg, _ := s.translationConfig(ctx)
 	if !cfg.Ready() {
 		return
@@ -189,24 +190,36 @@ func (s *Service) AutoEnqueue(ctx context.Context, itemContentID, language strin
 	if target == "" {
 		return
 	}
-	missing, err := s.content.CountMissingFields(ctx, itemContentID, target)
+	req := JobRequest{
+		TargetKind:      TargetKind(targetType),
+		ContentID:       contentID,
+		TargetLanguage:  target,
+		IncludeChildren: targetType != string(TargetEpisode),
+	}
+	missing, err := s.countMissing(ctx, req)
 	if err != nil {
 		s.logger.WarnContext(ctx, "metadata translation: missing-field count failed",
-			"content_id", itemContentID, "language", target, "error", err)
+			"content_id", contentID, "language", target, "error", err)
 		return
 	}
 	if missing == 0 {
 		return
 	}
-	if _, err := s.Enqueue(ctx, JobRequest{
-		TargetKind:      TargetItem,
-		ContentID:       itemContentID,
-		TargetLanguage:  target,
-		IncludeChildren: true,
-	}); err != nil {
+	if _, err := s.Enqueue(ctx, req); err != nil {
 		s.logger.WarnContext(ctx, "metadata translation: auto-enqueue failed",
-			"content_id", itemContentID, "language", target, "error", err)
+			"content_id", contentID, "language", target, "error", err)
 	}
+}
+
+// countMissing counts the fields a job for req would translate.
+func (s *Service) countMissing(ctx context.Context, req JobRequest) (int, error) {
+	if req.TargetKind == TargetItem {
+		return s.content.CountMissingFields(ctx, req.ContentID, req.TargetLanguage)
+	}
+	fields, _, err := s.collectFields(ctx, &Job{
+		TargetKind: req.TargetKind, ContentID: req.ContentID, TargetLanguage: req.TargetLanguage, IncludeChildren: req.IncludeChildren,
+	})
+	return len(fields), err
 }
 
 // EnqueueLibrary queues the prewarm of every item in a library that still

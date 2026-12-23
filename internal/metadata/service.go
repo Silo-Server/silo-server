@@ -254,7 +254,8 @@ type metadataRatingSourceRepo interface {
 // Implemented by *translation.Service; AutoEnqueue must be cheap and must
 // never fail the refresh (it logs its own errors).
 type AutoTranslator interface {
-	AutoEnqueue(ctx context.Context, itemContentID, language string)
+	// targetType is the RefreshTarget that was refreshed.
+	AutoEnqueue(ctx context.Context, targetType, contentID, language string)
 }
 
 type metadataContentFileLister interface {
@@ -993,7 +994,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
-	s.maybeAutoTranslate(ctx, folderID, final.ContentID)
+	s.maybeAutoTranslate(ctx, folderID, RefreshTargetItem, final.ContentID)
 
 	return &final, nil
 }
@@ -1004,7 +1005,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 // need it too, since its text may be the fallback language's. Runs in the
 // background — a refresh never waits on (or fails because of) the translation
 // seam.
-func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, contentID string) {
+func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, targetType, contentID string) {
 	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil {
 		return
 	}
@@ -1016,7 +1017,7 @@ func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, 
 	if library == "" {
 		return
 	}
-	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), contentID, library)
+	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), targetType, contentID, library)
 }
 
 // adoptableFolderLanguage reports whether a folder-scoped refresh should
@@ -4524,7 +4525,7 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
-		s.maybeAutoTranslate(ctx, folderID, seriesID)
+		s.maybeAutoTranslate(ctx, folderID, targetType, contentID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	case RefreshTargetEpisode:
 		seriesID, err := s.refreshEpisodeTarget(ctx, contentID, folderID, mode, reset)
@@ -4532,7 +4533,7 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
-		s.maybeAutoTranslate(ctx, folderID, seriesID)
+		s.maybeAutoTranslate(ctx, folderID, targetType, contentID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	default:
 		return fmt.Errorf("unsupported metadata refresh target type %q", targetType)
