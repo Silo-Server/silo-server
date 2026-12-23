@@ -1467,6 +1467,7 @@ export function usePlaybackSession(
           return { kind: "superseded" };
         }
 
+        requestedCapabilitiesRef.current = capabilityRequestKey;
         requestedQualityRef.current = startQuality;
         requestedAppliesCapRef.current = true;
         requestedAppliesQualityPolicyRef.current = true;
@@ -1557,6 +1558,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      capabilityRequestKey,
       endAdoption,
       endReconnect,
       explicitAudioTrackIndex,
