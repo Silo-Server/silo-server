@@ -136,7 +136,7 @@ func TestSearchItemsUsesCatalogSearchProviderWithCompatScope(t *testing.T) {
 }
 
 // rollupPageStore answers the series rollup query from counts, or fails it
-// with err, and has no progress. It is also its own store provider.
+// with err. It has no progress, and every item is a favorite. It is also its own store provider.
 type rollupPageStore struct {
 	userstore.UserStore
 	userstore.SeriesEpisodeRollupStore
@@ -147,8 +147,20 @@ type rollupPageStore struct {
 func (s *rollupPageStore) ForUser(context.Context, int) (userstore.UserStore, error) { return s, nil }
 func (s *rollupPageStore) Close() error                                              { return nil }
 
-func (s *rollupPageStore) SeriesEpisodeWatchCounts(context.Context, string, []string) (map[string]userstore.SeriesWatchCounts, error) {
-	return s.counts, s.err
+func (s *rollupPageStore) SeriesEpisodeWatchCounts(_ context.Context, _ string, ids []string) (map[string]userstore.SeriesWatchCounts, error) {
+	counts := make(map[string]userstore.SeriesWatchCounts, len(ids))
+	for _, id := range ids {
+		counts[id] = s.counts[id]
+	}
+	return counts, s.err
+}
+
+func (s *rollupPageStore) ListFavoritesByMediaItems(_ context.Context, _ string, ids []string) (map[string]bool, error) {
+	favorites := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		favorites[id] = true
+	}
+	return favorites, nil
 }
 
 func (s *rollupPageStore) ListProgressByMediaItems(context.Context, string, []string) (map[string]userstore.WatchProgress, error) {

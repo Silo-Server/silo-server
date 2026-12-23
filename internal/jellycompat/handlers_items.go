@@ -3168,7 +3168,10 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 // library in one request that way (#5312). The catalog caps a page at
 // compatBrowseMaxLimit, so pages are read until the browse reports no more. An
 // item added between page reads shifts the offsets, so an item a later page
-// repeats is kept once. A random order is shuffled once over
+// repeats is kept once. The total stays the first page's, so items added while
+// the pages are read can make the list longer than it. A user store outside
+// PostgreSQL filters in Silo and returns every match as one page, because each
+// page would repeat its scan of the catalog. A random order is shuffled once over
 // every match, then StartIndex is applied: pages shuffled on their own would
 // skip items, and so would skipping StartIndex items in title order first.
 func (h *ItemsHandler) browseAllItems(ctx context.Context, session *Session, query itemsQuery) (*upstreamBrowseResponse, error) {
@@ -3182,7 +3185,9 @@ func (h *ItemsHandler) browseAllItems(ctx context.Context, session *Session, que
 	var all *upstreamBrowseResponse
 	seen := make(map[string]struct{})
 	for {
-		page, err := h.content.BrowseItems(ctx, session, buildBrowseParams(query))
+		params := buildBrowseParams(query)
+		params.Set("unpaged", "true")
+		page, err := h.content.BrowseItems(ctx, session, params)
 		if err != nil {
 			return nil, err
 		}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -490,6 +492,10 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 			filters.IsPlayed = new(parseBool(isPlayedFilter, false))
 		}
 		filters.Limit = requestedLimit
+		if parseBool(params.Get("unpaged"), false) {
+			// Every page would scan the catalog again from its start.
+			filters.Limit = math.MaxInt
+		}
 		result, err := s.browseConfiguredUserState(ctx, session, filters, includeTotal, func(page catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
 			result, err := s.browseRepo.BrowsePage(ctx, page, false)
 			if err != nil {
@@ -510,9 +516,11 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		if err != nil {
 			return nil, err
 		}
-		presignCompatListItems(ctx, s.detailSvc, result.Items)
-		fillListItemDurations(ctx, s.detailSvc, result.Items)
-		s.EnrichSeriesUserData(ctx, session, result.Items)
+		for page := range slices.Chunk(result.Items, compatBrowseMaxLimit) {
+			presignCompatListItems(ctx, s.detailSvc, page)
+			fillListItemDurations(ctx, s.detailSvc, page)
+			s.EnrichSeriesUserData(ctx, session, page)
+		}
 		return result, nil
 	}
 

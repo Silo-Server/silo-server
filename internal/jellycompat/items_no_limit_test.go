@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // pagedLibraryContent is a media_items browse over n movies. It caps a page at
@@ -239,5 +240,29 @@ func TestBrowseItemsWithoutLimitBoundsDetailBatches(t *testing.T) {
 	}
 	if want := []int{1000, 1000, 37}; !slices.Equal(content.batches, want) {
 		t.Fatalf("detail batches = %v, want %v", content.batches, want)
+	}
+}
+
+// With a user store outside PostgreSQL, Silo filters the catalog itself. A
+// browse without Limit scans the catalog once, not once per 1,000 matches.
+func TestBrowseItemsWithoutLimitScansConfiguredStoreOnce(t *testing.T) {
+	source := &stubBrowseSource{}
+	for i := range 2037 {
+		source.items = append(source.items, &models.MediaItem{ContentID: fmt.Sprintf("movie-%d", i), Type: "movie"})
+	}
+	h := &ItemsHandler{content: &directContentService{browseRepo: source, storeProvider: &rollupPageStore{}}}
+
+	result, err := h.browseAllItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "profile-1"},
+		itemsQuery{isFavorite: true, enableTotalRecordCount: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != 2037 || result.Total != 2037 {
+		t.Fatalf("items = %d total = %d, want 2037", len(result.Items), result.Total)
+	}
+	for i := 1; i < len(source.calls); i++ {
+		if source.calls[i].filters.Offset <= source.calls[i-1].filters.Offset {
+			t.Fatalf("catalog read %d restarts at offset %d, after %d", i, source.calls[i].filters.Offset, source.calls[i-1].filters.Offset)
+		}
 	}
 }
