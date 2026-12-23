@@ -1,11 +1,8 @@
 # A viewer with a playback-quality limit is listed a movie they cannot play, or loses one they can.
 ./internal/catalog TestMovieQualityCeilingDB
 
-# Two scans or a scan and a merge that commit at once leave a playable movie hidden, or the reverse.
-./internal/catalog TestStoredMovieQualityConcurrentWritesDB
-
 # A probe, move, merge, split, delete or type change leaves the stored quality of a movie out of date.
 ./internal/catalog TestStoredMovieQualityFollowsFilesDB
 
-# A scan deadlocks on a title another transaction holds, or its stored quality is never corrected.
-./internal/catalog TestStoredMovieQualityRetryDB
+# A scan waits on a title another transaction holds, or its stored quality is never corrected.
+./internal/catalog TestStoredMovieQualityRepairDB

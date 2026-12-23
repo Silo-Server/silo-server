@@ -20,7 +20,14 @@ type SmartCountRefresher struct {
 	Executor *QueryExecutor
 }
 
+// RefreshAll repairs the movie quality stored on library memberships, which
+// the counts read, and then refreshes every smart collection.
 func (r *SmartCountRefresher) RefreshAll(ctx context.Context) (refreshed int, errs int) {
+	if r != nil && r.Pool != nil {
+		if err := repairMovieQuality(ctx, r.Pool); err != nil {
+			slog.WarnContext(ctx, "smart-count refresher: repairing stored movie quality failed", "component", "catalog", "error", err)
+		}
+	}
 	refreshed, errs = r.refreshMatching(ctx, nil)
 	if r != nil && r.Pool != nil {
 		if err := r.pruneOrphanedSmartMembers(ctx); err != nil {
@@ -72,30 +79,7 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 	if len(libraryIDs) == 0 {
 		return 0, 0
 	}
-	return r.refreshMatching(ctx, r.withSharedTitles(ctx, libraryIDs))
-}
-
-// withSharedTitles adds to the scanned libraryIDs those that hold one of the
-// same titles. A 1080p copy added to one library changes which movies of
-// another play under a playback-quality ceiling.
-func (r *SmartCountRefresher) withSharedTitles(ctx context.Context, libraryIDs []int) []int {
-	if r == nil || r.Pool == nil {
-		return libraryIDs
-	}
-	rows, err := r.Pool.Query(ctx, `
-		SELECT f.id FROM media_folders f
-		WHERE f.id = ANY($1) OR EXISTS (
-			SELECT 1 FROM media_item_libraries scanned
-			JOIN media_item_libraries other ON other.content_id = scanned.content_id
-			WHERE scanned.media_folder_id = ANY($1) AND other.media_folder_id = f.id)`, libraryIDs)
-	if err == nil {
-		var ids []int
-		if ids, err = pgx.CollectRows(rows, pgx.RowTo[int]); err == nil {
-			return ids
-		}
-	}
-	slog.WarnContext(ctx, "smart-count refresher: finding libraries with shared titles failed", "component", "catalog", "error", err)
-	return libraryIDs
+	return r.refreshMatching(ctx, libraryIDs)
 }
 
 // refreshMatching refreshes every smart collection when libraryIDs is nil,
@@ -104,17 +88,8 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
 	}
-	// The counts below read the quality stored on library memberships. Finish
-	// the updates that writers had to leave (movie_quality_retries) first.
-	err := pgx.BeginTxFunc(ctx, r.Pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `SELECT public.retry_movie_quality_libraries()`)
-		return err
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "smart-count refresher: updating stored movie quality failed", "component", "catalog", "error", err)
-	}
 	rows, err := r.Pool.Query(ctx, `
-		SELECT id, query_definition, smart_rule_generation
+		SELECT id, query_definition
 		FROM library_collections
 		WHERE collection_type = 'smart'
 	`)
@@ -125,14 +100,13 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	defer rows.Close()
 
 	type entry struct {
-		id         string
-		def        []byte
-		generation int64
+		id  string
+		def []byte
 	}
 	var batch []entry
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.id, &e.def, &e.generation); err != nil {
+		if err := rows.Scan(&e.id, &e.def); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: scan failed", "component", "catalog", "error", err)
 			return refreshed, errs + 1
 		}
@@ -147,7 +121,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 
 	for _, e := range batch {
-		if err := r.refreshOne(ctx, e.id, e.def, e.generation, true); err != nil {
+		if err := r.refreshOne(ctx, e.id, e.def, true); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: collection failed", "component", "catalog", "collection_id", e.id, "error", err)
 			errs++
 			continue
@@ -174,12 +148,11 @@ func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID stri
 	}
 	var def []byte
 	var typ string
-	var generation int64
 	if err := r.Pool.QueryRow(ctx, `
-		SELECT collection_type, query_definition, smart_rule_generation
+		SELECT collection_type, query_definition
 		FROM library_collections
 		WHERE id = $1
-	`, collectionID).Scan(&typ, &def, &generation); err != nil {
+	`, collectionID).Scan(&typ, &def); err != nil {
 		return fmt.Errorf("loading collection: %w", err)
 	}
 	if typ != "smart" {
@@ -188,7 +161,7 @@ func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID stri
 		}
 		return nil
 	}
-	return r.refreshOne(ctx, collectionID, def, generation, includeMembers)
+	return r.refreshOne(ctx, collectionID, def, includeMembers)
 }
 
 // RefreshSmartMembers refreshes only collectionID's materialized rows in
@@ -306,8 +279,8 @@ func deleteSmartMembersIfAnyInTx(ctx context.Context, tx pgx.Tx, collectionID st
 	return nil
 }
 
-func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, generation int64, includeMembers bool) error {
-	countErr := r.refreshCount(ctx, id, defJSON, generation)
+func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, includeMembers bool) error {
+	countErr := r.refreshCount(ctx, id, defJSON)
 	var memberErr error
 	if includeMembers {
 		if err := r.RefreshSmartMembers(ctx, id); err != nil {
@@ -319,7 +292,7 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 
 // ceilingsInUse reads which playback-quality ceilings an account, a profile or
 // an access group sets.
-func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) (map[string]bool, error) {
+func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) ([]string, error) {
 	rows, err := r.Pool.Query(ctx, `
 		SELECT max_playback_quality FROM users WHERE max_playback_quality <> ''
 		UNION SELECT max_playback_quality FROM user_profiles WHERE max_playback_quality <> ''
@@ -327,21 +300,20 @@ func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) (map[string]boo
 	if err != nil {
 		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
 	}
-	values, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	ceilings, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
 	}
-	inUse := make(map[string]bool, 2)
-	for _, value := range values {
-		inUse[access.NormalizePlaybackQuality(value)] = true
+	for i, ceiling := range ceilings {
+		ceilings[i] = access.NormalizePlaybackQuality(ceiling)
 	}
-	return inUse, nil
+	slices.Sort(ceilings)
+	return slices.Compact(ceilings), nil
 }
 
-// refreshCount stores how many members the rules defJSON, of generation, match
-// for a viewer without limits and for one with each playback-quality ceiling in
-// use.
-func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte, generation int64) error {
+// refreshCount stores how many members the rules defJSON match for a viewer
+// without limits, and for one with each playback-quality ceiling in use.
+func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte) error {
 	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
 	if err != nil {
 		return fmt.Errorf("parse query_definition: %w", err)
@@ -371,39 +343,22 @@ func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJS
 		return fmt.Errorf("update cache: %w", err)
 	}
 
-	inUse, err := r.ceilingsInUse(ctx)
+	ceilings, err := r.ceilingsInUse(ctx)
 	if err != nil {
 		return err
 	}
-	// NULL for a ceiling nobody has, which spares a count of the catalog.
-	within := func(quality string) (*int, error) {
-		if !inUse[quality] {
-			return nil, nil
+	for _, quality := range ceilings {
+		playable, err := count(AccessFilter{MaxPlaybackQuality: quality})
+		if err != nil {
+			return err
 		}
-		if total == 0 || !MediaScopeMatchesItemType(previewDef.MediaScope, "movie") {
-			return &total, nil
+		if _, err := r.Pool.Exec(ctx, `
+			INSERT INTO library_collection_quality_counts (collection_id, quality, total, playable)
+			SELECT id, $2, $3, $4 FROM library_collections WHERE id = $1
+			ON CONFLICT (collection_id, quality) DO UPDATE SET total = EXCLUDED.total, playable = EXCLUDED.playable
+		`, id, quality, total, playable); err != nil {
+			return fmt.Errorf("update count by quality: %w", err)
 		}
-		n, err := count(AccessFilter{MaxPlaybackQuality: quality})
-		return &n, err
-	}
-	within1080p, err := within(access.PlaybackQualityStandard)
-	if err != nil {
-		return err
-	}
-	within2160p, err := within(access.PlaybackQuality4K)
-	if err != nil {
-		return err
-	}
-	// A recount that read older rules must not replace the current ones' row.
-	if _, err := r.Pool.Exec(ctx, `
-		INSERT INTO library_collection_quality_counts AS qc (collection_id, rule_generation, total, within_1080p, within_2160p)
-		SELECT lc.id, $2, $3, $4, $5 FROM library_collections lc WHERE lc.id = $1
-		ON CONFLICT (collection_id) DO UPDATE
-		SET rule_generation = EXCLUDED.rule_generation, total = EXCLUDED.total,
-		    within_1080p = EXCLUDED.within_1080p, within_2160p = EXCLUDED.within_2160p
-		WHERE qc.rule_generation <= EXCLUDED.rule_generation
-	`, id, generation, total, within1080p, within2160p); err != nil {
-		return fmt.Errorf("update counts by quality: %w", err)
 	}
 	return nil
 }

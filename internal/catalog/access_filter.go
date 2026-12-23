@@ -139,13 +139,6 @@ func (f AccessFilter) viewerLibraries() *libraryAccess {
 	return &libraryAccess{allowed: f.AllowedLibraryIDs, disabled: f.DisabledLibraryIDs}
 }
 
-// playableFileAccess is the file-level access of f: its ceiling and the
-// viewer's own library access.
-func (f AccessFilter) playableFileAccess() AccessFilter {
-	libraries := f.viewerLibraries()
-	return AccessFilter{AllowedLibraryIDs: libraries.allowed, DisabledLibraryIDs: libraries.disabled, MaxPlaybackQuality: f.MaxPlaybackQuality}
-}
-
 // playableFilesKey is the part of f that JSON and the library lists do not
 // show: the viewer's own libraries, which decide what plays under a
 // playback-quality ceiling once WithLibraryScope has narrowed f. Without a

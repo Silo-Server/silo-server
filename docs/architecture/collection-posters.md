@@ -111,20 +111,19 @@ media types, a playback-quality ceiling) is shown its own count instead: `Librar
 counts the members the collection's catalog page lists for it (manga chapters excluded), and
 `catalog.CollectionsShownToViewer` applies it. A collection is left out for that viewer when it
 has members and the viewer can open none, or when its count could not be read; it never falls back
-to the stored count. Whether a smart collection has members is counted live, never taken from its
-cache. A collection empty for everyone stays listed. This covers the library Collections tab,
+to the stored count. Whether a smart collection has members is counted live, not taken from its
+cache, except for the viewer described next. A collection empty for everyone stays listed. This covers the library Collections tab,
 server collections and Jellyfin BoxSets (list, by ID, detail and session-authorized images).
 Unrestricted viewers and the admin collection routes keep the stored count.
 
 A viewer whose only limit is a playback-quality ceiling gets its numbers without that extra
-work, except on Jellyfin, where every viewer is counted live. `ListLibraryCollectionsOptions.Viewer`
-has the list count stored members under the ceiling in the pass that counts them anyway.
-`SmartCountRefresher` keeps each smart collection's count for both ceilings in
-`library_collection_quality_counts` whenever it recounts the collection, for the ceilings some
-account, profile or access group sets. A row belongs to one `smart_rule_generation` and one
-`item_count_cached`. While a collection has no matching row, and whenever the kept number is zero,
-it is counted live. A scan also recounts collections drawing from a library that shares titles
-with the scanned one, because a 1080p copy there changes what plays here.
+work, except on Jellyfin, where every viewer is counted live. The list itself reads them
+(`ListLibraryCollectionsOptions.Viewer`): stored members are counted under the ceiling in the pass
+that counts them anyway, and a smart collection shows the count `SmartCountRefresher` keeps in
+`library_collection_quality_counts` for each ceiling some account, profile or access group sets. A
+kept count is used only beside the `item_count_cached` it was counted with, and is as old as that
+one. Without it the collection is counted live. A 1080p copy added to another library reaches the
+kept count with the next hourly recount, and the collection's page at once.
 
 ## Personal collections
 

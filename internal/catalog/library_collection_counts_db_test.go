@@ -19,8 +19,7 @@ import (
 // most collectionCountConcurrency for the smart ones, and as many again to
 // recount without the viewer's access the smart ones it can open nothing in,
 // however many are listed. A viewer whose only limit is a playback-quality
-// ceiling costs one read of the smart collections' kept counts, plus the live
-// counts of the collections where that ceiling leaves nothing.
+// ceiling costs nothing either, but for a smart collection without a kept count.
 func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -94,12 +93,10 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, limited) })
 	(&SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}).RefreshLibraries(ctx, []int{library})
-	// A count of older rules, or from before another server's recount, is not read.
-	for i, stale := range []string{`rule_generation = rule_generation - 1`, `total = total + 1`} {
-		tag, err := pool.Exec(ctx, `UPDATE library_collection_quality_counts SET within_2160p = 99, `+stale+` WHERE collection_id = (SELECT id FROM library_collections WHERE slug = $1)`, fmt.Sprintf("%s-%d", prefix, storedCount+i))
-		if err != nil || tag.RowsAffected() != 1 {
-			t.Fatalf("aging a kept count changed %d rows (%v)", tag.RowsAffected(), err)
-		}
+	// A count from before another server's recount is not read.
+	tag, err := pool.Exec(ctx, `UPDATE library_collection_quality_counts SET playable = 99, total = total + 1 WHERE collection_id = (SELECT id FROM library_collections WHERE slug = $1)`, fmt.Sprintf("%s-%d", prefix, storedCount))
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("aging a kept count changed %d rows (%v)", tag.RowsAffected(), err)
 	}
 
 	for _, tc := range []struct {
@@ -112,8 +109,8 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 		{"unrestricted", AccessFilter{}, 0, -1, false},
 		{"rating limited", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}, 1 + collectionCountConcurrency, 1, false},
 		{"every member hidden", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "G"}}, 1 + 2*collectionCountConcurrency, 0, true},
-		{"quality limited", AccessFilter{MaxPlaybackQuality: access.PlaybackQuality4K}, 3, 1, false},
-		{"every member above the quality limit", AccessFilter{MaxPlaybackQuality: access.PlaybackQualityStandard}, 2 + 2*collectionCountConcurrency, 0, true},
+		{"quality limited", AccessFilter{MaxPlaybackQuality: access.PlaybackQuality4K}, 1, 1, false},
+		{"every member above the quality limit", AccessFilter{MaxPlaybackQuality: access.PlaybackQualityStandard}, 2 * collectionCountConcurrency, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Read as a listing for this viewer reads them.

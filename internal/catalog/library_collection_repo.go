@@ -96,10 +96,12 @@ type UpdateLibraryCollectionInput struct {
 
 type ListLibraryCollectionsOptions struct {
 	IncludeHidden bool
+	// IDs lists only the collections it names, when not nil.
+	IDs []string
 	// Viewer is who the list is for. When a playback-quality ceiling is all
-	// that narrows their catalog, stored members are counted under it in the
-	// listing's own pass (LibraryCollection.ItemCountQuality), which spares
-	// ViewerCollectionCounts a second one.
+	// that narrows their catalog, the list also reads how many members they can
+	// open (LibraryCollection.PlayableItemCount), which spares
+	// ViewerCollectionCounts a pass of its own.
 	Viewer AccessFilter
 }
 
@@ -136,7 +138,7 @@ func NewLibraryCollectionRepository(pool *pgxpool.Pool) *LibraryCollectionReposi
 // collection into items x libraries rows before aggregating them back.
 const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUNT(*) FROM library_collection_items lci
 	           WHERE lci.collection_id = lc.id
-	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount
+	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount + `, NULL::integer`
 
 // A listing counts members for the whole list at once (see
 // listLibraryCollectionsSQL), so the columns come in two parts around the member count.
@@ -199,6 +201,7 @@ func scanLibraryCollection(row pgx.Row) (*models.LibraryCollection, error) {
 		&collection.UpdatedAt,
 		&collection.HideWatched,
 		&libraryIDs,
+		&collection.PlayableItemCount,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -491,17 +494,28 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 		conditions = append(conditions, "lc.visibility = 'visible'")
 		counted += " AND lc.visibility = 'visible'"
 	}
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	if opts.IDs != nil {
+		named := fmt.Sprintf("lc.id = ANY($%d::text[])", bind(opts.IDs))
+		conditions = append(conditions, named)
+		counted += " AND " + named
+	}
 	if len(conditions) == 0 {
 		conditions = append(conditions, "1 = 1")
 	}
-	ceiling, chapters := "", ""
-	if opts.Viewer.onlyCeiling() != "" {
-		ceiling = MembershipCeilingSQL("in_library", opts.Viewer, func(value any) int {
-			args = append(args, value)
-			return len(args)
-		})
-		// The viewer's own count leaves out manga chapters, as the page does.
-		chapters = " AND NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = lci.media_item_id)"
+	playableMembers, playableItems := "", "NULL::integer"
+	if quality := opts.Viewer.onlyCeiling(); quality != "" {
+		// The collection's page leaves out manga chapters.
+		playableMembers = fmt.Sprintf(`, COUNT(*) FILTER (WHERE
+				EXISTS (SELECT 1 FROM media_item_libraries playable WHERE playable.content_id = lci.media_item_id%s)
+				AND NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = lci.media_item_id)) AS playable`,
+			MembershipCeilingSQL("playable", opts.Viewer, bind))
+		playableItems = fmt.Sprintf(`CASE WHEN lc.collection_type <> 'smart' THEN COALESCE(members.playable, 0) ELSE (
+			SELECT kept.playable FROM library_collection_quality_counts kept
+			WHERE kept.collection_id = lc.id AND kept.quality = $%d AND kept.total = lc.item_count_cached) END`, bind(quality))
 	}
 
 	// One aggregate counts the members of every listed collection that shows
@@ -510,10 +524,10 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 	// the list cost an index search per member of every collection.
 	return fmt.Sprintf(`
 		WITH members AS MATERIALIZED (
-			SELECT lci.collection_id, COUNT(*) AS items
+			SELECT lci.collection_id, COUNT(*) AS items%s
 			FROM library_collection_items lci
 			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
-			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id%s)%s
+			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
 			GROUP BY lci.collection_id
 		)
 		SELECT %s
@@ -522,7 +536,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, counted, ceiling, chapters, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
+	`, playableMembers, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount+", "+playableItems,
 		scopeJoin, strings.Join(conditions, " AND ")), args
 }
 
@@ -536,40 +550,17 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	}
 	defer rows.Close()
 
-	collections, err := scanLibraryCollections(rows)
-	if err != nil {
-		return nil, err
-	}
-	quality := opts.Viewer.onlyCeiling()
-	for _, c := range collections {
-		if !collectionUsesLiveQuery(c) {
-			c.ItemCountQuality = quality
-		}
-	}
-	return collections, nil
+	return scanLibraryCollections(rows)
 }
 
 // ListVisibleByIDs returns the visible collections among ids, in no
-// particular order. An id that names no collection, or a hidden one, is
-// absent.
-func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids []string) ([]*models.LibraryCollection, error) {
+// particular order, for viewer (ListLibraryCollectionsOptions.Viewer). An id
+// that names no collection, or a hidden one, is absent.
+func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids []string, viewer AccessFilter) ([]*models.LibraryCollection, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	query := fmt.Sprintf(`
-		SELECT %s
-		FROM library_collections lc
-		%s
-		WHERE lc.visibility = 'visible' AND lc.id = ANY($1::text[])
-	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
-
-	rows, err := r.pool.Query(ctx, query, ids)
-	if err != nil {
-		return nil, fmt.Errorf("listing library collections by id: %w", err)
-	}
-	defer rows.Close()
-
-	return scanLibraryCollections(rows)
+	return r.ListAll(ctx, nil, ListLibraryCollectionsOptions{IDs: ids, Viewer: viewer})
 }
 
 // ListContainingItem returns the visible collections that store a membership

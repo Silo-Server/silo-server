@@ -71,7 +71,7 @@ func (c *CollectionRowCards) libraryCards(ctx context.Context, ids []string, sco
 	if len(ids) == 0 || h == nil || h.repo == nil {
 		return out, nil
 	}
-	collections, err := h.repo.ListVisibleByIDs(ctx, ids)
+	collections, err := h.repo.ListVisibleByIDs(ctx, ids, scope.Filter)
 	if err != nil {
 		return nil, fmt.Errorf("loading row collections: %w", err)
 	}

@@ -1903,14 +1903,13 @@ func browseCeilingAccess(filters BrowseFilters) AccessFilter {
 }
 
 // compatMediaFileAccess is the file-level part of the viewer's access carried
-// on BrowseFilters.
+// on BrowseFilters: its ceiling and the viewer's own libraries.
 func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
-	return AccessFilter{
-		AllowedLibraryIDs:  filters.LibraryIDs,
-		DisabledLibraryIDs: filters.DisabledLibraryIDs,
-		MaxPlaybackQuality: filters.MaxPlaybackQuality,
-		playableFiles:      filters.playableFiles,
-	}.playableFileAccess()
+	libraries := filters.playableFiles
+	if libraries == nil {
+		libraries = &libraryAccess{allowed: filters.LibraryIDs, disabled: filters.DisabledLibraryIDs}
+	}
+	return AccessFilter{AllowedLibraryIDs: libraries.allowed, DisabledLibraryIDs: libraries.disabled, MaxPlaybackQuality: filters.MaxPlaybackQuality}
 }
 
 // facetFileAccessSQL returns " AND ..." conditions restricting a facet

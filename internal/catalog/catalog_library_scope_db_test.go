@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -539,143 +538,39 @@ func TestStoredMovieQualityFollowsFilesDB(t *testing.T) {
 	check("the file is deleted")
 }
 
-// qualityRace drives transactions on one movie's files that overlap.
-type qualityRace struct {
-	*testing.T
-	pool  *pgxpool.Pool
-	movie string
-}
-
-func (r qualityRace) begin(level pgx.TxIsoLevel, sql string, args ...any) pgx.Tx {
-	r.Helper()
-	tx, err := r.pool.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: level})
-	if err != nil {
-		r.Fatal(err)
-	}
-	r.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	// Fails a wait for another open transaction, which could be a deadlock.
-	r.exec(tx, `SET LOCAL lock_timeout = '5s'`)
-	r.exec(tx, sql, args...)
-	return tx
-}
-
-func (r qualityRace) exec(tx pgx.Tx, sql string, args ...any) {
-	r.Helper()
-	if _, err := tx.Exec(r.Context(), sql, args...); err != nil {
-		r.Fatal(err)
-	}
-}
-
-func (r qualityRace) commit(tx pgx.Tx) {
-	r.Helper()
-	if err := tx.Commit(r.Context()); err != nil {
-		r.Fatal(err)
-	}
-}
-
-// runCommitTriggers does what a commit does and keeps the transaction open.
-const runCommitTriggers = `SET CONSTRAINTS ALL IMMEDIATE`
-
-// startCommit runs tx's commit triggers and returns once they wait for a lock.
-func (r qualityRace) startCommit(tx pgx.Tx) <-chan error {
-	r.Helper()
-	done := make(chan error, 1)
-	pid := tx.Conn().PgConn().PID()
-	go func() {
-		_, err := tx.Exec(r.Context(), runCommitTriggers)
-		done <- err
-	}()
-	for waiting := false; !waiting && len(done) == 0; {
-		if err := r.pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted)`, pid).Scan(&waiting); err != nil {
-			r.Fatal(err)
-		}
-	}
-	return done
-}
-
-func (r qualityRace) finishCommit(tx pgx.Tx, done <-chan error) {
-	r.Helper()
-	if err := <-done; err != nil {
-		r.Fatal(err)
-	}
-	r.commit(tx)
-}
-
-func (r qualityRace) wantListed(step string, want bool) {
-	r.Helper()
-	items, err := NewItemRepository(r.pool).GetListedByIDsWithAccess(r.Context(), []string{r.movie}, AccessFilter{MaxPlaybackQuality: "1080p"})
-	if err != nil || (len(items) == 1) != want {
-		r.Errorf("%s: listed for a 1080p viewer is %t (%v), want %t", step, len(items) == 1, err, want)
-	}
-}
-
-const upgradeFileSQL = `UPDATE media_files SET resolution = '2160p' WHERE file_path = $1`
-
-// TestStoredMovieQualityConcurrentWritesDB covers transactions that commit at
-// once and cannot see each other's rows.
-func TestStoredMovieQualityConcurrentWritesDB(t *testing.T) {
-	pool, movie, libraries := movieQualityFixture(t, 2)
-	r := qualityRace{t, pool, movie}
-	hd, uhd := movie+"hd", movie+"uhd"
-
-	// One scan stores a file of a title that another is still adding.
-	file := r.begin("", addMovieFileSQL, movie, libraries[0], hd, "1080p")
-	r.exec(file, runCommitTriggers)
-	title := r.begin("", addMovieSQL, movie)
-	r.exec(title, addMembership, movie, libraries[1])
-	r.exec(title, addMovieFileSQL, movie, libraries[1], uhd, "2160p")
-	added := r.startCommit(title)
-	r.commit(file)
-	r.finishCommit(title, added)
-	r.wantListed("a 1080p file and its movie added at once", true)
-
-	// Two libraries replace their 1080p files while the title becomes a movie.
-	batchEquivExec(t, pool, addMembership, movie, libraries[0])
-	batchEquivExec(t, pool, `UPDATE media_files SET resolution = '1080p' WHERE content_id = $1`, movie)
-	batchEquivExec(t, pool, `UPDATE media_items SET type = 'series' WHERE content_id = $1`, movie)
-	retype := r.begin("", `UPDATE media_items SET type = 'movie' WHERE content_id = $1`, movie)
-	first, second := r.begin("", upgradeFileSQL, hd), r.begin("", upgradeFileSQL, uhd)
-	r.exec(retype, runCommitTriggers)
-	firstDone, secondDone := r.startCommit(first), r.startCommit(second)
-	r.commit(retype)
-	// Both share the lock, so neither sees the other's file.
-	for _, done := range []<-chan error{firstDone, secondDone} {
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.commit(first)
-	r.commit(second)
-	(&SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}).RefreshLibraries(t.Context(), libraries)
-	r.wantListed("the last two 1080p files replaced as the title becomes a movie", false)
-}
-
-// TestStoredMovieQualityRetryDB covers the writes that cannot update the stored
-// value as they commit: waiting for another transaction's membership row could
-// deadlock, and a REPEATABLE READ writer does not see the latest files.
-func TestStoredMovieQualityRetryDB(t *testing.T) {
-	pool, movie, libraries := movieQualityFixture(t, 2)
-	r := qualityRace{t, pool, movie}
-	hd, uhd := movie+"hd", movie+"uhd"
+// TestStoredMovieQualityRepairDB covers a write whose trigger cannot update the
+// stored quality, because it would have to wait for a membership row another
+// transaction holds, which could deadlock.
+func TestStoredMovieQualityRepairDB(t *testing.T) {
+	pool, movie, libraries := movieQualityFixture(t, 1)
+	ctx := t.Context()
 	batchEquivExec(t, pool, addMovieSQL, movie)
-	for i, path := range []string{hd, uhd} {
-		batchEquivExec(t, pool, addMembership, movie, libraries[i])
-		batchEquivExec(t, pool, addMovieFileSQL, movie, libraries[i], path, "1080p")
+	batchEquivExec(t, pool, addMembership, movie, libraries[0])
+	batchEquivExec(t, pool, addMovieFileSQL, movie, libraries[0], movie, "2160p")
+	wantListed := func(step string, want bool) {
+		t.Helper()
+		items, err := NewItemRepository(pool).GetListedByIDsWithAccess(ctx, []string{movie}, AccessFilter{MaxPlaybackQuality: "1080p"})
+		if err != nil || (len(items) == 1) != want {
+			t.Fatalf("%s: listed for a 1080p viewer is %t (%v), want %t", step, len(items) == 1, err, want)
+		}
 	}
-	refresher := &SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}
+	wantListed("a 2160p file", false)
 
-	first, second := r.begin(pgx.RepeatableRead, upgradeFileSQL, hd), r.begin(pgx.RepeatableRead, upgradeFileSQL, uhd)
-	r.commit(first)
-	r.commit(second)
-	refresher.RefreshLibraries(t.Context(), libraries)
-	r.wantListed("REPEATABLE READ writers replaced the last 1080p files", false)
-
-	holder := r.begin("", `UPDATE media_item_libraries SET first_seen_at = first_seen_at WHERE content_id = $1`, movie)
-	writer := r.begin("", `UPDATE media_files SET resolution = '1080p' WHERE file_path = $1`, hd)
-	r.commit(writer)
-	if err := holder.Rollback(t.Context()); err != nil {
+	holder, err := pool.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	refresher.RefreshLibraries(t.Context(), libraries)
-	r.wantListed("a 1080p file added while another transaction held the memberships", true)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(ctx, `UPDATE media_item_libraries SET first_seen_at = first_seen_at WHERE content_id = $1`, movie); err != nil {
+		t.Fatal(err)
+	}
+	batchEquivExec(t, pool, `UPDATE media_files SET resolution = '1080p' WHERE content_id = $1`, movie)
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantListed("a 1080p file while the membership is held", false)
+	if err := repairMovieQuality(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	wantListed("after the repair", true)
 }

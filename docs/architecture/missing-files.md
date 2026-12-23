@@ -149,23 +149,23 @@ filter values several times slower, so the answer is kept on the membership row 
 - The viewer may play the movie when the value is NULL or names a library they can use. That
   holds for any membership row of a library they can use, so a "Movies 4K" page needs no second
   lookup to find the 1080p copy in "Movies". `catalog.MembershipCeilingSQL` renders it.
-- In a library of 4K releases, little may play for a viewer limited to 1080p. An index and extended
-  statistics on the 1080p column keep such a listing from walking the whole catalog in sort order.
+- In a library of 4K releases, little may play for a viewer limited to 1080p. A partial index on the
+  1080p column lets such a listing start from the titles that do, instead of walking the catalog in
+  sort order until a page is full.
 - Triggers on `media_files`, `media_item_libraries` and `media_items.type` keep both columns, so
-  every writer is covered, including a node still on an older version. They note the titles a
-  transaction touches in `movie_quality_pending`, and a deferred trigger there updates the columns
-  once, as the transaction commits. The rank they compare is
-  `playback_quality_rank`, the SQL form of `access.QualityAllowed`. Changing that rule needs a
-  migration that replaces the function and recomputes the columns.
-- A file and a membership can be written at once by two transactions that do not see each other.
-  `refresh_movie_quality_libraries` takes an advisory lock for the movie before it reads the files,
-  so the second one waits for the first to commit. Call it only at commit: held any earlier, that
-  lock deadlocks with the file, item and membership rows that scans and merges lock.
-- At commit it waits for no other lock. A title goes to `movie_quality_retries` when another
-  transaction holds its membership row, when its writer runs at `REPEATABLE READ` and cannot see
-  the latest files, or when it became a movie at the same moment. `SmartCountRefresher` retries
-  those about 10 seconds after a scan, at startup and every hour. Until then such a row can keep
-  its old value.
+  every writer is covered, including a node still on an older version. They run as the transaction
+  commits: earlier, the membership rows they lock could deadlock with the rows a scan or merge locks
+  next. The rank they compare is `playback_quality_rank`, the SQL form of `access.QualityAllowed`.
+  Changing that rule needs a migration that replaces the function, and the repair then updates the
+  columns.
+- `SmartCountRefresher` repairs both columns 15 seconds after startup and every hour, by comparing
+  every movie with its files (the `stale_movie_quality` view). That also fills them after the update
+  that adds them. Until then every movie is listed, as before that update.
+- Between repairs a value can be out of date in two cases: two transactions change one movie's files
+  and commit at the same moment, so neither sees the other, or another transaction holds the
+  membership row, which the trigger skips rather than wait and risk a deadlock. A limited viewer may
+  then miss a movie or see one that will not play, for an hour at most. Playback always checks the
+  file itself.
 
 ## Files without video
 
