@@ -308,9 +308,11 @@ func (s *Store) Window(ctx context.Context, path string, ref playback.EmbeddedSu
 		return nil, err
 	}
 	v := versionOf(path, info)
+	keptUnread := false
 	t, err := s.repo.Track(ctx, ref.MediaFileID, ref.StreamIndex)
 	switch {
 	case err != nil:
+		keptUnread = true
 		slog.WarnContext(ctx, "kept subtitle track lookup failed", "component", "keptsub", "file_id", ref.MediaFileID, "error", err)
 	case t.matches(v, ref):
 		in, err := s.keptWindow(ctx, t, from, to)
@@ -324,11 +326,7 @@ func (s *Store) Window(ctx context.Context, path string, ref playback.EmbeddedSu
 		}
 		slog.Log(ctx, level, "subtitle window from the kept track failed; reading the source", "component", "keptsub",
 			"file_id", t.MediaFileID, "stream_index", t.StreamIndex, "error", err)
-		in, err = s.sourceWindow(ctx, path, ref, v, from, to)
-		if in != nil {
-			in.KeptUnread = true
-		}
-		return in, err
+		keptUnread = true
 	case to == embeddedsub.WholeTo:
 		// A window open to the end reads most of the track: read it whole,
 		// keep it, and cut the window from that.
@@ -338,7 +336,11 @@ func (s *Store) Window(ctx context.Context, path string, ref playback.EmbeddedSu
 		}
 		return s.keptWindow(ctx, t, from, to)
 	}
-	return s.sourceWindow(ctx, path, ref, v, from, to)
+	in, err := s.sourceWindow(ctx, path, ref, v, from, to)
+	if in != nil {
+		in.KeptUnread = keptUnread
+	}
+	return in, err
 }
 
 // sourceWindow reads a window through the source's index.

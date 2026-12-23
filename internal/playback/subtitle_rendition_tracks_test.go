@@ -924,9 +924,10 @@ func (w *stalledWindows) Window(ctx context.Context, _ string, _ EmbeddedSubtitl
 }
 
 // halfReadWindows stands in for a kept track whose long windows can't be read
-// from the copy, and find nothing in the source.
+// from the copy: they find nothing in the source, or fail with err.
 type halfReadWindows struct {
 	EmbeddedSubtitleSource
+	err error
 }
 
 func (w *halfReadWindows) Window(ctx context.Context, path string, _ EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error) {
@@ -935,6 +936,9 @@ func (w *halfReadWindows) Window(ctx context.Context, path string, _ EmbeddedSub
 		return nil, err
 	}
 	in := &SubtitlePacketInput{Index: idx, Track: &idx.Tracks[0], KeptUnread: to-from > renditionBlock}
+	if in.KeptUnread && w.err != nil {
+		return nil, w.err
+	}
 	if !in.KeptUnread {
 		in.Packets = []embeddedsub.Packet{renditionTestCue(2, 2, "kept")}
 	}
@@ -944,16 +948,19 @@ func (w *halfReadWindows) Window(ctx context.Context, path string, _ EmbeddedSub
 // A block read from the source because the kept copy couldn't be read says
 // nothing about its segments, whose own windows may come from the copy.
 func TestOnDemandBlockWithoutItsKeptCopyIsNotShared(t *testing.T) {
-	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{renditionTestCue(2, 2, "kept")}, bytes.Clone)
+	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{renditionTestCue(2, 2, "source")}, bytes.Clone)
 	if _, err := exec.LookPath(ffprobePathFromFFmpeg(session.opts.FFmpegPath)); err != nil {
 		t.Skip("ffprobe is not installed")
 	}
 	session.opts.MediaFileID = 42
 	session.opts.SubtitleRenditionTracks[0].Codec = "subrip"
-	SetRenditionKeptTracks(&halfReadWindows{})
 	t.Cleanup(func() { SetRenditionKeptTracks(nil) })
-	if body := renditionTestSegment(t, session, 1); !strings.Contains(body, "kept") {
-		t.Errorf("segment = %q, want the kept copy's cue", body)
+	for _, err := range []error{nil, &embeddedsub.DamagedError{}} {
+		renditionCues = newRenditionCueCache(renditionCueCacheBytes, renditionLoads)
+		SetRenditionKeptTracks(&halfReadWindows{err: err})
+		if body := renditionTestSegment(t, session, 1); !strings.Contains(body, "kept") {
+			t.Errorf("segment after a block read that failed with %v = %q, want the kept copy's cue", err, body)
+		}
 	}
 }
 

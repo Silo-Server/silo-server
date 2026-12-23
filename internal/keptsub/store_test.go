@@ -220,8 +220,14 @@ func TestWindows(t *testing.T) {
 	if kept, _ := repo.Track(t.Context(), file.ID, 1); kept == nil {
 		t.Fatal("an open window didn't keep the track")
 	}
-	// A kept copy that can't be read leaves the window to the source, marked
-	// so that no other window is cut from it.
+	// A kept copy that can't be looked up or read leaves the window to the
+	// source, marked so that no other window is cut from it.
+	repo.trackHook = func(context.Context) error { return errors.New("database unavailable") }
+	unknown, err := s.Window(t.Context(), path, forced, 5*time.Second, 8*time.Second)
+	if err != nil || len(unknown.Packets) != 1 || !unknown.KeptUnread {
+		t.Fatalf("window with the lookup failing: %+v, %v", unknown, err)
+	}
+	repo.trackHook = nil
 	mirrored, _ := filepath.Glob(filepath.Join(s.mirrorDir(), "*"))
 	for _, path := range mirrored {
 		if err := os.RemoveAll(path); err != nil {

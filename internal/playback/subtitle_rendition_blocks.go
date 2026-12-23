@@ -170,6 +170,7 @@ func renditionBlockSplits(in *SubtitlePacketInput, cues []byte, clockStart time.
 // packets reads the packets that show in [from, to), from the track's kept
 // copy or else the source.
 func (r *renditionReader) packets(ctx context.Context, from, to time.Duration) (*SubtitlePacketInput, error) {
+	keptUnread := false
 	// A window open to the end would have the kept tracks read the
 	// whole track first; it is read from the source.
 	if r.kept != nil && to != embeddedsub.WholeTo {
@@ -187,6 +188,7 @@ func (r *renditionReader) packets(ctx context.Context, from, to time.Duration) (
 		}
 		slog.InfoContext(ctx, "on-demand subtitle rendition window not read from the kept track; reading the source", "component", "playback",
 			"playback_session_id", r.opts.LogSessionID(), "track_number", r.track.Number, "error", err)
+		keptUnread = true
 	}
 	res, err := embeddedsub.ReadPackets(ctx, r.opts.InputPath, r.idx, r.track.Number, from, to, embeddedsub.ReadOptions{MaxBytes: renditionWindowMaxBytes})
 	var damaged *embeddedsub.DamagedError
@@ -200,7 +202,7 @@ func (r *renditionReader) packets(ctx context.Context, from, to time.Duration) (
 	if err != nil {
 		return nil, err
 	}
-	return &SubtitlePacketInput{Index: r.idx, Track: r.track, Packets: res.Packets, SourceStartTime: r.clockStart}, nil
+	return &SubtitlePacketInput{Index: r.idx, Track: r.track, Packets: res.Packets, SourceStartTime: r.clockStart, KeptUnread: keptUnread}, nil
 }
 
 func acquireRenditionSlot(ctx context.Context) error {

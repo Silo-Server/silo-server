@@ -45,7 +45,7 @@ type SubtitlePacketInput struct {
 	// conversion subtracts it explicitly.
 	SourceStartTime time.Duration
 	// KeptUnread marks a window read from the source because the track's kept
-	// copy couldn't be read this time. Another window may still come from the
+	// copy couldn't be looked up or read this time. Another window may still come from the
 	// copy, whose index can find packets the source's doesn't.
 	KeptUnread bool
 }
