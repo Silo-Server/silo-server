@@ -146,6 +146,4 @@ coverage or different manifest hashes.
 ## Complementary CI regression gate
 
 For exact no-op rescan statement and tuple-write regression budgets in CI, see
-`TestScanCostNoopRescanDB` and `BenchmarkScanCost` in
-`internal/metadata/scan_cost_db_test.go` and
-`internal/metadata/scan_cost_bench_test.go`.
+`TestScanCostNoopRescanDB` in `internal/metadata/scan_cost_db_test.go`.

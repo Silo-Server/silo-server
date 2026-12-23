@@ -217,9 +217,10 @@ func seedListEpisodeCatalog(t *testing.T, pool *pgxpool.Pool, series, episode, m
 	return tv, movies
 }
 
-// seedListEntries puts the items, newest first, on profile p1's Favorites
-// and watchlist in a SQLite user store and in the PostgreSQL user store of
-// a new account, and answers both stores and that account's ID.
+// seedListEntries puts the items, newest first, on profile p1's Favorites,
+// watchlist and not-interested list in a SQLite user store and in the
+// PostgreSQL user store of a new account, and answers both stores and that
+// account's ID.
 func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []string) (sqliteStore userstore.UserStore, pgUser int, pgStore userstore.UserStore) {
 	t.Helper()
 	ctx := context.Background()
@@ -230,7 +231,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("open user database: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	for _, table := range []string{"favorites", "watchlist"} {
+	for _, table := range []string{"favorites", "watchlist", "not_interested"} {
 		for i, id := range ids {
 			if _, err := db.DB.Exec(`INSERT INTO `+table+` (profile_id, media_item_id, added_at) VALUES ('p1', ?, ?)`,
 				id, start.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339)); err != nil {
@@ -243,7 +244,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("seed user: %v", err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, pgUser) })
-	for _, table := range []string{"user_favorites", "user_watchlist"} {
+	for _, table := range []string{"user_favorites", "user_watchlist", "user_not_interested"} {
 		for i, id := range ids {
 			if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (user_id, profile_id, media_item_id, added_at) VALUES ($1, 'p1', $2, $3)`,
 				pgUser, id, start.Add(-time.Duration(i)*time.Minute)); err != nil {

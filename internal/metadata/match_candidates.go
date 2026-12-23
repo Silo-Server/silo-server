@@ -284,14 +284,6 @@ func normalizedKey(ids map[string]string) string {
 	return strings.Join(parts, ",")
 }
 
-// NormalizeCandidates deduplicates raw search results into MatchCandidate
-// entries. Results with identical provider ID fingerprints are merged:
-// provider IDs are unioned, sources list every provider slug that returned
-// the result, and agreement_hints notes when multiple providers agree.
-func NormalizeCandidates(results []SearchResult, contentType string) []MatchCandidate {
-	return NormalizeCandidatesForLanguage(results, contentType, "")
-}
-
 // NormalizeCandidatesForLanguage deduplicates results while preferring an
 // explicitly localized provider title over a provider-marked fallback.
 func NormalizeCandidatesForLanguage(results []SearchResult, contentType, language string) []MatchCandidate {
@@ -610,11 +602,6 @@ func (s *MetadataService) SearchAndNormalize(ctx context.Context, query SearchQu
 	}
 
 	return candidates, nil
-}
-
-func scoreMatchCandidate(hints *MatchHints, candidate MatchCandidate) float64 {
-	score, _, _ := scoreMatchCandidateDetailed(hints, candidate)
-	return score
 }
 
 func scoreMatchCandidateDetailed(hints *MatchHints, candidate MatchCandidate) (float64, string, []string) {

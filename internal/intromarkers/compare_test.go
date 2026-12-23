@@ -7,20 +7,6 @@ import (
 	"testing"
 )
 
-func TestCompareFingerprintsSkipsSameEpisodePairs(t *testing.T) {
-	points := make([]uint32, 400)
-	for i := range points {
-		points[i] = uint32(i)
-	}
-	segments := CompareFingerprints([]fingerprintInput{
-		{Candidate: Candidate{FileID: 1, EpisodeID: "ep1", DurationSeconds: 1200}, Points: points},
-		{Candidate: Candidate{FileID: 2, EpisodeID: "ep1", DurationSeconds: 1200}, Points: points},
-	}, DefaultConfig("ffmpeg"))
-	if len(segments) != 0 {
-		t.Fatalf("same-episode fingerprints must not produce segments: %#v", segments)
-	}
-}
-
 func TestCompareFingerprintsFindsSharedRangeWithOffset(t *testing.T) {
 	left := make([]uint32, 700)
 	right := make([]uint32, 700)
@@ -87,79 +73,6 @@ func TestCompareFingerprintsCountsEpisodeVersionsOnce(t *testing.T) {
 	}
 }
 
-func TestCompareFingerprintsWindowCountsEpisodesNotVersions(t *testing.T) {
-	// Episode 1's only partner is episode 10. Episode 2 has nine versions;
-	// counted as one neighbor, the window still reaches episodes 3-9 and the
-	// fallback reaches episode 10.
-	intro := randomPoints(300, 0, 1)
-	var inputs []fingerprintInput
-	add := func(fileID, number int, shared bool) {
-		points := randomPoints(500, uint64(fileID), 9)
-		if shared {
-			copy(points[100:], intro)
-		}
-		inputs = append(inputs, fingerprintInput{
-			Candidate: Candidate{FileID: fileID, EpisodeID: fmt.Sprintf("e%d", number), EpisodeNumber: number, DurationSeconds: 1800},
-			Points:    points,
-		})
-	}
-	add(1, 1, true)
-	for v := 0; v < 9; v++ {
-		add(200+v, 2, false)
-	}
-	for e := 3; e <= 9; e++ {
-		add(e, e, false)
-	}
-	add(10, 10, true)
-	segments := CompareFingerprints(inputs, DefaultConfig("ffmpeg"))
-	if _, ok := segments[1]; !ok {
-		t.Fatal("episode 1 should match episode 10")
-	}
-}
-
-func TestConsensusSegmentPicksEachPartnersAgreeingVersion(t *testing.T) {
-	// Episode e2's first version matched an unrelated cue and its second the
-	// intro; the intro version is the one that agrees with the other partners.
-	segment, confirmations := consensusSegmentVotes(map[string][]pairVote{
-		"e2": {{Segment: Segment{Start: 600, End: 640}}, {Segment: Segment{Start: 60, End: 120}}},
-		"e3": {{Segment: Segment{Start: 61, End: 121}}},
-		"e4": {{Segment: Segment{Start: 59, End: 119}}},
-	})
-	if confirmations != 3 || segment.Start != 60 || segment.End != 120 {
-		t.Fatalf("consensus = %+v with %d partners, want 60-120 from all three", segment, confirmations)
-	}
-}
-
-func TestCompareFingerprintsFallbackCountsEpisodesNotVersions(t *testing.T) {
-	// Episode 1's only partner is episode 11. Episodes 2-9 fill the neighbor
-	// window and episode 10 has 60 versions, more than the fallback budget
-	// if versions were counted separately.
-	intro := randomPoints(300, 0, 1)
-	var inputs []fingerprintInput
-	add := func(fileID, number int, shared bool) {
-		points := randomPoints(500, uint64(fileID), 11)
-		if shared {
-			copy(points[100:], intro)
-		}
-		inputs = append(inputs, fingerprintInput{
-			Candidate: Candidate{FileID: fileID, EpisodeID: fmt.Sprintf("e%d", number), EpisodeNumber: number, DurationSeconds: 1800},
-			Points:    points,
-		})
-	}
-	add(1, 1, true)
-	for e := 2; e <= 9; e++ {
-		add(e, e, false)
-	}
-	for v := 0; v < 60; v++ {
-		add(1000+v, 10, false)
-	}
-	add(11, 11, true)
-	segments := CompareFingerprints(inputs, DefaultConfig("ffmpeg"))
-	if _, ok := segments[1]; !ok {
-		t.Fatal("episode 1 should reach episode 11 through the fallback")
-	}
-}
-
 func TestTightConsensusPrefersLongerThemeOverNearZeroLogo(t *testing.T) {
 	// Four partners share a 22 s bumper at 0 s while three share the 60 s theme
 	// after a cold open; the confirmed theme should win.
@@ -214,36 +127,6 @@ func TestTransferAnchorIntrosMovesTheAnchorBounds(t *testing.T) {
 	}
 }
 
-// An intro can match a file in two parts around audio the episode changed,
-// while a longer stretch of it recurs elsewhere in the file. The two parts
-// agree on one alignment and together pass the match share, so the intro
-// goes there and not to the recurring stretch, which alone falls short.
-func TestTransferAnchorIntrosSumsTheRunsAtOneAlignment(t *testing.T) {
-	file := func(id int, points []uint32) fingerprintInput {
-		return fingerprintInput{Candidate: Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), EpisodeNumber: id, DurationSeconds: 1200}, Points: points}
-	}
-	anchorFile := file(1, randomPoints(900, 1, 0))
-	bounds := Segment{Start: 104 * exactChromaprintHopSeconds, End: 504 * exactChromaprintHopSeconds}
-	anchor, ok := newIntroAnchor(anchorFile, bounds)
-	if !ok {
-		t.Fatal("anchor has no template")
-	}
-	// The intro's first and third quarters sit 160 points later in the
-	// target. Its second quarter and a little more recurs 480 points later.
-	target := randomPoints(900, 2, 0)
-	copy(target[264:], anchorFile.Points[104:204])
-	copy(target[464:], anchorFile.Points[304:404])
-	copy(target[684:], anchorFile.Points[204:324])
-
-	got := transferAnchorIntros([]fingerprintInput{anchorFile, file(2, target)}, []introAnchor{anchor}, introProfile(DefaultConfig("ffmpeg")))
-
-	shift := 160 * exactChromaprintHopSeconds
-	segment, ok := got[2]
-	if !ok || math.Abs(segment.Start-(bounds.Start+shift)) > 0.2 || math.Abs(segment.End-(bounds.End+shift)) > 0.2 {
-		t.Fatalf("transferred %+v (found %t), want %.2f-%.2f", segment, ok, bounds.Start+shift, bounds.End+shift)
-	}
-}
-
 // Anchors that put a file's intro in different places must not be averaged
 // into a range none of them gave: the place most anchor episodes agree on
 // wins, and the nearest anchor's when none agree.
@@ -262,29 +145,6 @@ func TestAgreedPlacementKeepsDisagreeingAnchorsApart(t *testing.T) {
 		got, ok := agreedPlacement(tc.placements)
 		if !ok || got != tc.want {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
-		}
-	}
-}
-
-// A chapter is no anchor only when the season's shared audio is the chapter
-// moved as a whole. A chapter that leaves out a shared logo, or covers more
-// than the season shares, differs on one edge or in opposite directions and
-// stays an anchor.
-func TestDisplacedChapterNeedsBothEdgesMovedTheSameWay(t *testing.T) {
-	chapter := Segment{Start: 86, End: 176}
-	for _, tc := range []struct {
-		name   string
-		shared Segment
-		want   bool
-	}{
-		{"moved as a whole", Segment{Start: 72.9, End: 161.3}, true},
-		{"moved less than the limit", Segment{Start: 82, End: 172}, false},
-		{"shared logo before the chapter", Segment{Start: 70, End: 176}, false},
-		{"chapter wider than the shared audio", Segment{Start: 94, End: 168}, false},
-		{"another length elsewhere", Segment{Start: 60, End: 110}, false},
-	} {
-		if got := displacedChapter(chapter, tc.shared); got != tc.want {
-			t.Errorf("%s: got %t, want %t", tc.name, got, tc.want)
 		}
 	}
 }

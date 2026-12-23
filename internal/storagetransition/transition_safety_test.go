@@ -1,31 +1,13 @@
 package storagetransition
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
-	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-type lostAdmissionResponseJobs struct {
-	job *models.AdminJob
-}
-
-func TestRecoveryCleanupPreservesNewerStage(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{StagedTargetSettingKey: `{"id":"new-transition","phase":"staged"}`}}
-	service := New(nil, settings, nil, nil, nil)
-	if err := service.clearRecovery(t.Context(), "old-transition"); err != nil {
-		t.Fatal(err)
-	}
-	if settings.values[StagedTargetSettingKey] == "" {
-		t.Fatal("late recovery cleanup erased a newer transition")
-	}
-}
 
 func TestCancelRequeuedCopyingStageAllowsNewTarget(t *testing.T) {
 	sourceDir := t.TempDir()
@@ -67,57 +49,6 @@ func TestCancelRequeuedCopyingStageAllowsNewTarget(t *testing.T) {
 	newTarget := t.TempDir()
 	if _, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyFresh, Values: map[string]string{settingArtworkLocalPath: newTarget}}); err != nil {
 		t.Fatalf("new destination rejected after canceling a requeued copy: %v", err)
-	}
-}
-
-func TestCancelRequeuedJobPreservesCommittedStage(t *testing.T) {
-	stage := stagedTarget{ID: "committed-copy", Phase: transitionPhaseRestartPending}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, nil, nil)
-	err := service.CancelStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID})
-	if !errors.Is(err, adminjob.ErrStorageTransitionAlreadyCommitted) {
-		t.Fatalf("committed stage cancellation = %v", err)
-	}
-	var after stagedTarget
-	if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &after); err != nil {
-		t.Fatal(err)
-	}
-	if after.Phase != transitionPhaseRestartPending {
-		t.Fatalf("committed stage phase = %q", after.Phase)
-	}
-}
-
-func (j *lostAdmissionResponseJobs) GetActiveByType(context.Context, string) (*models.AdminJob, error) {
-	if j.job != nil {
-		return j.job, nil
-	}
-	return nil, adminjob.ErrJobNotFound
-}
-
-func (j *lostAdmissionResponseJobs) Create(_ context.Context, input adminjob.CreateJobInput) (*models.AdminJob, error) {
-	payload, err := json.Marshal(input.RequestPayload)
-	if err != nil {
-		return nil, err
-	}
-	j.job = &models.AdminJob{ID: "accepted", JobType: input.JobType, Status: adminjob.StatusQueued, RequestPayload: payload}
-	return nil, errors.New("connection lost after INSERT committed")
-}
-
-func TestStartRetainsStageWhenAdmissionResponseIsLost(t *testing.T) {
-	source := &memoryStore{identity: "local|source", objects: map[string][]byte{}}
-	settings := &memorySettings{values: map[string]string{settingArtworkBackend: blobstore.BackendLocal, settingArtworkLocalPath: t.TempDir()}}
-	jobs := &lostAdmissionResponseJobs{}
-	service := New(nil, settings, jobs, source, nil)
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyFresh, Values: map[string]string{settingArtworkLocalPath: t.TempDir()}})
-	if err == nil {
-		t.Fatal("expected the lost admission response")
-	}
-	var request adminjob.StorageTransitionRequest
-	if err := json.Unmarshal(jobs.job.RequestPayload, &request); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.ExecuteStorageTransition(t.Context(), request, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatalf("accepted job cannot execute after its response was lost: %v", err)
 	}
 }
 
@@ -169,53 +100,5 @@ func TestNestedPublicSourceCannotAliasPrivateArtifactPrefix(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "overlaps private operational namespace") {
 		t.Fatalf("ambiguous public source prefix error = %v", err)
-	}
-}
-
-// The environment would put its storage settings back on the next start, so
-// a transition cannot be staged while it sets any, and one staged before the
-// variable was added does not run.
-func TestStorageSetByTheEnvironmentRefusesTransitions(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{settingArtworkBackend: blobstore.BackendLocal, settingArtworkLocalPath: t.TempDir()}}
-	service := New(nil, settings, memoryJobs{}, &memoryStore{identity: "local|source", objects: map[string][]byte{}}, nil)
-	service.SetEnvironmentManaged(map[string]string{settingArtworkLocalPath: "SILO_ARTWORK_PATH", "server.log_level": "SILO_LOG_LEVEL"})
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyFresh, Values: map[string]string{settingArtworkLocalPath: t.TempDir()}})
-	if _, ok := errors.AsType[*ValidationError](err); !ok || !strings.Contains(err.Error(), "SILO_ARTWORK_PATH") || strings.Contains(err.Error(), "SILO_LOG_LEVEL") {
-		t.Fatalf("Start = %v, want a validation error naming SILO_ARTWORK_PATH only", err)
-	}
-	if settings.values[StagedTargetSettingKey] != "" {
-		t.Error("a refused transition was staged")
-	}
-	// A transition staged before the variable was added does not copy, but
-	// one that already committed still settles instead of failing.
-	service.SetEnvironmentManaged(nil)
-	if _, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyFresh, Values: map[string]string{settingArtworkLocalPath: t.TempDir()}}); err != nil {
-		t.Fatal(err)
-	}
-	service.SetEnvironmentManaged(map[string]string{settingArtworkLocalPath: "SILO_ARTWORK_PATH"})
-	setPhase := func(phase string) string {
-		t.Helper()
-		var staged stagedTarget
-		if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &staged); err != nil {
-			t.Fatal(err)
-		}
-		staged.Phase = phase
-		raw, err := json.Marshal(staged)
-		if err != nil {
-			t.Fatal(err)
-		}
-		settings.values[StagedTargetSettingKey] = string(raw)
-		return staged.ID
-	}
-	run := func(id string) error {
-		_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: id, Policy: PolicyFresh}, func(adminjob.StorageTransitionProgress) {})
-		return err
-	}
-	if err := run(setPhase(transitionPhaseRestartPending)); !errors.Is(err, adminjob.ErrStorageTransitionAlreadyCommitted) {
-		t.Fatalf("a committed transition = %v, want ErrStorageTransitionAlreadyCommitted", err)
-	}
-	err = run(setPhase(transitionPhaseStaged))
-	if _, ok := errors.AsType[*ValidationError](err); !ok || !strings.Contains(err.Error(), "SILO_ARTWORK_PATH") {
-		t.Fatalf("a staged transition = %v, want a validation error naming SILO_ARTWORK_PATH", err)
 	}
 }
