@@ -691,6 +691,11 @@ export function usePlaybackSession(
   const requestedCapRef = useRef<number | null>(maxBitrateKbps ?? null);
   const requestedTierRef = useRef<PlaybackNetworkTier | undefined>(networkTier);
   const requestedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  // The capability report on the request in flight, and the one behind the
+  // adopted plan. A request sent while a new display is still being probed
+  // carries a report that never settles as such.
+  const requestedCapabilitiesRef = useRef("");
+  const planCapabilitiesRef = useRef("");
   const requestedAppliesCapRef = useRef(true);
   const requestedAppliesQualityPolicyRef = useRef(true);
   const activeBandwidthCapRef = useRef<number | null>(maxBitrateKbps ?? null);
@@ -1032,6 +1037,9 @@ export function usePlaybackSession(
         !reconnectRef.current.active &&
         failedTransportRevisionRef.current !== planRevisionRef.current &&
         playing !== null &&
+        // The decode engine picks its HDR or SDR output when a stream opens.
+        (playing.source.dynamic_range === "sdr" ||
+          planCapabilitiesRef.current === requestedCapabilitiesRef.current) &&
         keepsOriginalStream(playing, answered);
       const plan: PlanV3 =
         inPlace && playing
@@ -1051,6 +1059,7 @@ export function usePlaybackSession(
       const sessionId = plan.session_id ?? decision.session_id ?? sessionIdRef.current;
       planAttemptIdRef.current = randomUUID();
       planRef.current = plan;
+      planCapabilitiesRef.current = requestedCapabilitiesRef.current;
       sessionEndedRef.current = false;
       sessionIdRef.current = sessionId ?? null;
       if (!inPlace) planRevisionRef.current += 1;
@@ -1149,6 +1158,7 @@ export function usePlaybackSession(
       planSummaryFlushRef.current?.();
       const bandwidthEstimateKbps = detectBandwidthEstimateKbpsV3();
       requestedEstimateRef.current = bandwidthEstimateKbps;
+      requestedCapabilitiesRef.current = capabilityRequestKey;
       requestedCapRef.current = maxBitrateKbps ?? null;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = startQuality;
@@ -1186,6 +1196,7 @@ export function usePlaybackSession(
     [
       allowAlternateVersions,
       partyPreparation,
+      capabilityRequestKey,
       clientCapabilities,
       clientPlaybackContext,
       config,
@@ -1795,6 +1806,7 @@ export function usePlaybackSession(
       const bandwidthEstimateSource =
         options.bandwidthEstimateKbps !== undefined ? options.bandwidthEstimateSource : undefined;
       requestedEstimateRef.current = bandwidthEstimateKbps;
+      requestedCapabilitiesRef.current = capabilityRequestKey;
       requestedCapRef.current = maxBitrateKbps ?? null;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = qualityRef.current;
@@ -2051,6 +2063,7 @@ export function usePlaybackSession(
     [
       adoptDecision,
       beginAdoption,
+      capabilityRequestKey,
       clientCapabilities,
       clientPlaybackContext,
       config,
@@ -2070,7 +2083,6 @@ export function usePlaybackSession(
     ) {
       return;
     }
-    const previousCapabilities = activeCapabilityRequestKeyRef.current;
     activeCapabilityRequestKeyRef.current = capabilityRequestKey;
 
     const plan = planRef.current;
@@ -2102,12 +2114,11 @@ export function usePlaybackSession(
     // fallback version may give way to the requested one, and a failed stream
     // needs replacing, so those still ask.
     if (
-      previousCapabilities !== null &&
       plan.source.dynamic_range === "sdr" &&
       plan.effective_media_file_id === plan.requested_media_file_id &&
       !replanInFlightRef.current &&
       failedTransportRevisionRef.current !== planRevisionRef.current &&
-      !mayChangeSDRPlan(previousCapabilities, capabilityRequestKey)
+      !mayChangeSDRPlan(planCapabilitiesRef.current, capabilityRequestKey)
     ) {
       return;
     }

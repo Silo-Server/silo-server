@@ -867,6 +867,53 @@ describe("usePlaybackSession output capability changes", () => {
       unmount();
     });
 
+    it("replans an SDR plan requested before the new display was probed", async () => {
+      // Only the HDR10 probe proves this browser's HEVC support, so a report
+      // sent while it runs again leaves HEVC out.
+      let probing = Promise.resolve();
+      Object.defineProperty(navigator, "mediaCapabilities", {
+        configurable: true,
+        value: { decodingInfo: () => probing.then(() => ({ supported: true, smooth: true })) },
+      });
+      onTestFinished(() => void Reflect.deleteProperty(navigator, "mediaCapabilities"));
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(plan());
+      let finishProbe: (() => void) | undefined;
+      probing = new Promise((resolve) => (finishProbe = resolve));
+
+      await moveTo(true);
+      act(() => result.current.changeQuality("720p", 30));
+      await waitFor(() => expect(result.current.planRevision).toBe(2));
+      act(() => finishProbe?.());
+
+      await waitFor(() =>
+        expect(replans.map((r) => r.operation)).toEqual(["quality_change", "output_change"]),
+      );
+      unmount();
+    });
+
+    it("reopens an HDR original for the new display when only a subtitle pick gets through", async () => {
+      const base = plan();
+      const hdrPlan = plan({
+        delivery: "original_http",
+        source: { ...base.source, dynamic_range: "hdr10" },
+      });
+      let answers = 0;
+      const { result, unmount, moveTo, replans } = await playOnSDRDisplay(hdrPlan, () =>
+        ++answers === 1
+          ? jsonResponse({ error: "temporary failure" }, { status: 503 })
+          : jsonResponse(playable("session-hdr", hdrPlan, OUTPUT_CHANGE)),
+      );
+
+      await moveTo(true);
+      await waitFor(() => expect(result.current.replanning).toBe(false));
+      act(() => result.current.changeSubtitleTrack(null, 30));
+      await waitFor(() =>
+        expect(replans.map((r) => r.operation)).toEqual(["output_change", "track_change"]),
+      );
+      await waitFor(() => expect(result.current.planRevision).toBe(2));
+      unmount();
+    });
+
     it("replans after another replan that was in flight", async () => {
       let resolveReplan: ((response: Response) => void) | undefined;
       const { result, unmount, moveTo, replans } = await playOnSDRDisplay(
