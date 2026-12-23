@@ -78692,6 +78692,84 @@
       "value": "⟦Ṁåẋ ûšéš ɱûšţ ƀé å þöšîţîṽé ñûɱƀéŕ~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.inviteCodes.group.change": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé ĝŕöûþ~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeDescription": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé ŵĥö šîĝñ ûþ ŵîţĥ "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " ƒŕöɱ ñöŵ öñ ĵöîñ ţĥîš ĝŕöûþ. Éẋîšţîñĝ åççöûñţš šţåý îñ ţĥéîŕ çûŕŕéñţ ĝŕöûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé åççéšš ĝŕöûþ öƒ îñṽîţé çöđé "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeTitle": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé åççéšš ĝŕöûþ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changed": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ĝŕöûþ çĥåñĝéđ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.defaultOnly": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ åççéšš ĝŕöûþš, šö ţĥîš çöđé ŵîļļ ûšé ţĥé đéƒåûļţ ĝŕöûþ. "
+    },
+    {
+      "type": 8,
+      "value": "retry",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ŕéţŕý"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.hint": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé ŵĥö šîĝñ ûþ ŵîţĥ ţĥîš çöđé ĵöîñ ţĥîš ĝŕöûþ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.nameUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ĝŕöûþ ñåɱé ûñåṽåîļåƀļé~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.inviteCodes.loadFailed": [
     {
       "type": 0,

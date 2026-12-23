@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+
+import InviteCodesTab from "./InviteCodesTab";
+
+const mocks = vi.hoisted(() => ({ v2: vi.fn(), groups: vi.fn() }));
+vi.mock("@/api/v2/request", async (original) => ({
+  ...(await original<typeof import("@/api/v2/request")>()),
+  v2: mocks.v2,
+}));
+vi.mock("@/hooks/queries/admin/accessGroups", () => ({
+  accessGroupsKey: () => ["accessGroups"],
+  useAccessGroups: mocks.groups,
+}));
+vi.mock("@/hooks/queries/admin/settings", () => ({
+  useAdminServerSettings: () => ({ data: undefined }),
+}));
+
+const LIST = "GET /api/v2/admin/invite-codes";
+const CAPABILITIES = "GET /api/v2/admin/invite-codes/capabilities";
+const CREATE = "POST /api/v2/admin/invite-codes";
+const UPDATE = "PUT /api/v2/admin/invite-codes/{id}";
+
+const guestsCode = {
+  id: "5",
+  code: "GUESTS2026",
+  label: "",
+  max_uses: 5,
+  use_count: 0,
+  enabled: true,
+  access_group_id: "2",
+  created_at: "2026-01-01T00:00:00Z",
+};
+const loaded = {
+  data: [
+    { id: 1, name: "Family", is_default: true },
+    { id: 2, name: "Guests", is_default: false },
+  ],
+  isError: false,
+  isFetching: false,
+};
+let update: () => Promise<unknown>;
+
+beforeEach(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  update = () => Promise.resolve({});
+  mocks.groups.mockReturnValue(loaded);
+  mocks.v2.mockReset().mockImplementation((operation: string) => {
+    if (operation === LIST) return Promise.resolve({ items: [guestsCode] });
+    if (operation === CAPABILITIES) return Promise.resolve({ access_group_assignment: true });
+    if (operation === UPDATE) return update();
+    return Promise.resolve({});
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function renderTab() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <InviteCodesTab />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function sentBody(operation: string) {
+  return mocks.v2.mock.calls.filter(([name]) => name === operation).at(-1)?.[1].body;
+}
+
+async function pickGroup(name: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Access group" }));
+  await userEvent.click(screen.getByRole("option", { name }));
+}
+
+it("creates a code in the chosen group, and names no group for the default", async () => {
+  renderTab();
+  await screen.findByText("Guests");
+  await userEvent.click(screen.getByRole("button", { name: "Create code" }));
+  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(sentBody(CREATE)).toBeDefined());
+  expect(sentBody(CREATE)).not.toHaveProperty("access_group_id");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  mocks.v2.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: "Create code" }));
+  await pickGroup("Guests");
+  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(sentBody(CREATE)).toMatchObject({ access_group_id: "2" }));
+});
+
+it("clears a code's group with null, and drops a refusal once the choice changes", async () => {
+  update = () => Promise.reject(new Error("refused by the server"));
+  renderTab();
+  await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
+  await pickGroup("Family (default)");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  const dialog = screen.getByRole("dialog");
+  expect(await within(dialog).findByText("refused by the server")).toBeInTheDocument();
+  expect(sentBody(UPDATE)).toEqual({ access_group_id: null });
+
+  await pickGroup("Guests");
+  expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
+  update = () => Promise.resolve({});
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("never shows a group whose name failed to load as the default, and still creates codes", async () => {
+  mocks.groups.mockReturnValue({ data: undefined, isError: true, isFetching: false });
+  renderTab();
+  expect(await screen.findByText("Group name unavailable")).toBeInTheDocument();
+  expect(screen.queryByText(/default/i)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Create code" }));
+  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(sentBody(CREATE)).toBeDefined());
+});

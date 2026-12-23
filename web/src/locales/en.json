@@ -72320,6 +72320,76 @@
       "value": "Max uses must be a positive number"
     }
   ],
+  "web.admin.settings.inviteCodes.group.change": [
+    {
+      "type": 0,
+      "value": "Change group"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeDescription": [
+    {
+      "type": 0,
+      "value": "People who sign up with "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " from now on join this group. Existing accounts stay in their current group."
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeLabel": [
+    {
+      "type": 0,
+      "value": "Change access group of invite code "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changeTitle": [
+    {
+      "type": 0,
+      "value": "Change access group"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.changed": [
+    {
+      "type": 0,
+      "value": "Access group changed"
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.defaultOnly": [
+    {
+      "type": 0,
+      "value": "Couldn’t load access groups, so this code will use the default group. "
+    },
+    {
+      "type": 8,
+      "value": "retry",
+      "children": [
+        {
+          "type": 0,
+          "value": "Retry"
+        }
+      ]
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.hint": [
+    {
+      "type": 0,
+      "value": "People who sign up with this code join this group."
+    }
+  ],
+  "web.admin.settings.inviteCodes.group.nameUnavailable": [
+    {
+      "type": 0,
+      "value": "Group name unavailable"
+    }
+  ],
   "web.admin.settings.inviteCodes.loadFailed": [
     {
       "type": 0,

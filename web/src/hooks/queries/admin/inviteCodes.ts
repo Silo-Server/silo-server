@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { v2, type V2Result } from "@/api/v2/request";
 import type {
   CreateInviteCodeRequest,
@@ -8,6 +8,7 @@ import type {
 import { adminKeys } from "../keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
+import { accessGroupsKey } from "./accessGroups";
 
 export type InviteCode = V2Result<"GET /api/v2/admin/invite-codes">["items"][number];
 
@@ -25,6 +26,16 @@ export function useAdminInviteCodes() {
   return { ...query, data: query.data?.pages.flatMap((page) => page.items) };
 }
 
+/** Whether this server lets a code name the access group its signups join. */
+export function useInviteCodeGroupsSupported(): boolean {
+  const { data } = useQuery({
+    queryKey: adminKeys.inviteCodeCapabilities(),
+    queryFn: () => v2("GET /api/v2/admin/invite-codes/capabilities"),
+    staleTime: ADMIN_STALE_TIME,
+  });
+  return data?.access_group_assignment === true;
+}
+
 export function useCreateInviteCode() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -38,10 +49,12 @@ export function useCreateInviteCode() {
       toast.success(t("web.admin.settings.hooks.inviteCodes.created"));
       queryClient.invalidateQueries({ queryKey: adminKeys.inviteCodes() });
     },
-    onError: (err) => {
+    onError: (err, body) => {
       toast.error(
         err instanceof Error ? err.message : t("web.admin.settings.hooks.inviteCodes.createFailed"),
       );
+      // The chosen group may be gone.
+      if (body.access_group_id) void queryClient.invalidateQueries({ queryKey: accessGroupsKey() });
     },
   });
 }
@@ -59,6 +72,30 @@ export function useUpdateInviteCode() {
       toast.error(
         err instanceof Error ? err.message : t("web.admin.settings.hooks.inviteCodes.updateFailed"),
       );
+    },
+  });
+}
+
+/** Moves later signups with a code to another group. The caller shows a refusal. */
+export function useSetInviteCodeAccessGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, access_group_id }: { id: string; access_group_id: string | null }) =>
+      v2("PUT /api/v2/admin/invite-codes/{id}", {
+        path: { id },
+        body: { access_group_id },
+        retryAuthentication: false,
+      }),
+    onSuccess: () => {
+      toast.success(t("web.admin.settings.inviteCodes.group.changed"));
+    },
+    onError: () => {
+      // The chosen group may be gone.
+      void queryClient.invalidateQueries({ queryKey: accessGroupsKey() });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.inviteCodes() });
     },
   });
 }

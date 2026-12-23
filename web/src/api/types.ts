@@ -5134,12 +5134,16 @@ export interface CreateInviteCodeRequest {
   code?: string;
   label: string;
   max_uses: number;
+  /** Omitted: the server's default group. */
+  access_group_id?: string;
 }
 
 export interface UpdateInviteCodeRequest {
   label?: string;
   max_uses?: number;
   enabled?: boolean;
+  /** Null: the server's default group. Omitted: unchanged. */
+  access_group_id?: string | null;
 }
 
 export interface TopUpInviteCodeRequest {

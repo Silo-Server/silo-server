@@ -10,7 +10,9 @@ import {
   useUpdateInviteCode,
   useTopUpInviteCode,
   useDeleteInviteCode,
+  useInviteCodeGroupsSupported,
 } from "@/hooks/queries/admin/inviteCodes";
+import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +31,13 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import {
+  ChangeInviteCodeGroupForm,
+  InviteCodeGroupSelect,
+  InviteCodeGroupsFailed,
+  RetryGroupsButton,
+  type InviteCodeGroups,
+} from "./InviteCodeAccessGroup";
 import { InviteCodeList } from "./InviteCodeList";
 import {
   TOUCH_DIALOG_CLOSE_CLASS,
@@ -54,6 +63,16 @@ export default function InviteCodesTab() {
   const deleteCode = useDeleteInviteCode();
   const [createOpen, setCreateOpen] = useState(false);
   const [topUpCode, setTopUpCode] = useState<InviteCode | null>(null);
+  const [groupCode, setGroupCode] = useState<InviteCode | null>(null);
+  const [groupBusy, setGroupBusy] = useState(false);
+  const groupsSupported = useInviteCodeGroupsSupported();
+  const groupsQuery = useAccessGroups();
+  const groups: InviteCodeGroups = {
+    list: groupsQuery.data,
+    failed: groupsQuery.isError,
+    retrying: groupsQuery.isFetching,
+    retry: () => void groupsQuery.refetch(),
+  };
   const [confirmDeleteCode, setConfirmDeleteCode] = useState<InviteCode | null>(null);
 
   function handleToggleCode(code: InviteCode) {
@@ -116,6 +135,33 @@ export default function InviteCodesTab() {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={groupCode !== null}
+        onOpenChange={(open) => {
+          // A refusal shows in the dialog, so it stays open until the server answers.
+          if (!open && !groupBusy) setGroupCode(null);
+        }}
+      >
+        <DialogContent className={TOUCH_DIALOG_CLOSE_CLASS}>
+          <DialogHeader>
+            <DialogTitle>{t("web.admin.settings.inviteCodes.group.changeTitle")}</DialogTitle>
+            <DialogDescription className="break-words">
+              {t("web.admin.settings.inviteCodes.group.changeDescription", {
+                code: groupCode?.code ?? "",
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          {groupCode && (
+            <ChangeInviteCodeGroupForm
+              code={groupCode}
+              groups={groups}
+              onBusy={setGroupBusy}
+              onClose={() => setGroupCode(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <div className="flex justify-end">
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
@@ -127,7 +173,11 @@ export default function InviteCodesTab() {
             <DialogHeader>
               <DialogTitle>{t("web.admin.settings.inviteCodes.create.title")}</DialogTitle>
             </DialogHeader>
-            <CreateInviteCodeForm onClose={() => setCreateOpen(false)} />
+            <CreateInviteCodeForm
+              groups={groups}
+              groupsSupported={groupsSupported}
+              onClose={() => setCreateOpen(false)}
+            />
           </DialogContent>
         </Dialog>
       </div>
@@ -164,11 +214,16 @@ export default function InviteCodesTab() {
           })}
         </div>
       )}
+      {groupsSupported && groups.failed && !groups.list && (
+        <InviteCodeGroupsFailed groups={groups} />
+      )}
       <InviteCodeList
         codes={codes}
+        groups={groupsSupported ? groups : null}
         onCopy={(code) => void handleCopy(code.code)}
         onToggle={handleToggleCode}
         onTopUp={setTopUpCode}
+        onChangeGroup={setGroupCode}
         onDelete={handleDelete}
       />
       {hasNextPage && (
@@ -184,11 +239,20 @@ export default function InviteCodesTab() {
   );
 }
 
-function CreateInviteCodeForm({ onClose }: { onClose: () => void }) {
+function CreateInviteCodeForm({
+  groups,
+  groupsSupported,
+  onClose,
+}: {
+  groups: InviteCodeGroups;
+  groupsSupported: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const [code, setCode] = useState(() => randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase());
   const [label, setLabel] = useState("");
   const [maxUses, setMaxUses] = useState("10");
+  const [groupId, setGroupId] = useState<string | null>(null);
   const createMutation = useCreateInviteCode();
 
   function handleSubmit(e: FormEvent) {
@@ -198,7 +262,10 @@ function CreateInviteCodeForm({ onClose }: { onClose: () => void }) {
       toast.error(t("web.admin.settings.inviteCodes.form.maxUsesInvalid"));
       return;
     }
-    createMutation.mutate({ code, label, max_uses: max }, { onSuccess: onClose });
+    createMutation.mutate(
+      { code, label, max_uses: max, ...(groupId !== null && { access_group_id: groupId }) },
+      { onSuccess: onClose },
+    );
   }
 
   return (
@@ -233,6 +300,22 @@ function CreateInviteCodeForm({ onClose }: { onClose: () => void }) {
           required
         />
       </div>
+      {/* A group already picked stays visible even if the list goes away. */}
+      {(groupsSupported || groupId !== null) &&
+        (groups.failed && !groups.list && groupId === null ? (
+          <div role="alert" className="text-sm">
+            {t("web.admin.settings.inviteCodes.group.defaultOnly", {
+              retry: (chunks) => <RetryGroupsButton groups={groups}>{chunks}</RetryGroupsButton>,
+            })}
+          </div>
+        ) : (
+          <InviteCodeGroupSelect
+            value={groupId}
+            onChange={setGroupId}
+            groups={groups}
+            hint={t("web.admin.settings.inviteCodes.group.hint")}
+          />
+        ))}
       <Button
         type="submit"
         className={cn("w-full", TOUCH_FIELD_CLASS)}
