@@ -65836,6 +65836,18 @@
       "value": "Umum"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Menyimpan tajuk filem dan siri daripada pembekal dalam setiap bahasa supaya profil boleh melihat dan mencarinya dalam bahasa mereka sendiri. Menggunakan kira-kira 4 MB ruang pangkalan data bagi setiap 1,000 item. Item sedia ada akan dikemas kini semasa muat semula seterusnya."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Penyimpanan tajuk dalam semua bahasa"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
