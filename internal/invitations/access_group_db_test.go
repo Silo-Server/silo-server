@@ -3,7 +3,6 @@ package invitations
 import (
 	"context"
 	"errors"
-	"runtime"
 	"testing"
 	"time"
 
@@ -120,11 +119,11 @@ func TestAccessGroupDeleteWaitsForResendDB(t *testing.T) {
 		resent, err = NewRepository(resendPool).Resend(ctx, inv.ID, e.groupInput(groupID, time.Hour), HashToken(e.name("resent")))
 		resendDone <- err
 	}()
-	e.waitForLock(ctx, t, "resend")
+	waitForLock(t, e.pool, "resend-"+e.suffix)
 	go func() {
 		deleteDone <- access.NewGroupStore(deletePool).DeleteMovingMembers(ctx, groupID, access.GroupPrecondition{Any: true})
 	}()
-	e.waitForLock(ctx, t, "delete")
+	waitForLock(t, e.pool, "delete-"+e.suffix)
 	if err := gate.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -160,19 +159,4 @@ func (e *joinEnv) namedPool(t *testing.T, label string) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
-}
-
-// waitForLock returns once a session of the labelled pool waits for a lock.
-func (e *joinEnv) waitForLock(ctx context.Context, t *testing.T, label string) {
-	t.Helper()
-	for {
-		var waiting bool
-		if err := e.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event_type = 'Lock')`, label+"-"+e.suffix).Scan(&waiting); err != nil {
-			t.Fatalf("waiting for the %s to block: %v", label, err)
-		}
-		if waiting {
-			return
-		}
-		runtime.Gosched()
-	}
 }

@@ -118,14 +118,11 @@ func (r *Repository) Resend(ctx context.Context, id int64, input models.CreateIn
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
 	// Read the group unlocked to lock it before the invitation row. Only the
 	// group's delete changes it, and that revokes the invitation too.
-	var groupID *int64
-	if err := tx.QueryRow(ctx, `SELECT access_group_id FROM invitations WHERE id=$1`, id).Scan(&groupID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("reading invitation access group: %w", err)
+	current, err := scanInvitation(tx.QueryRow(ctx, `SELECT `+invitationColumns+invitationFrom+`WHERE i.id=$1`, id))
+	if err != nil {
+		return nil, err
 	}
-	if err := lockAccessGroup(ctx, tx, groupID); err != nil {
+	if err := lockAccessGroup(ctx, tx, current.AccessGroupID); err != nil {
 		if errors.Is(err, access.ErrGroupNotFound) {
 			return nil, ErrNotClaimable
 		}

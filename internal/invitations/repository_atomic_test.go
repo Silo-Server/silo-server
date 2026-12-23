@@ -96,12 +96,18 @@ func (f atomicInvitationFixture) counts(t *testing.T, inv *models.Invitation, wa
 }
 func (f atomicInvitationFixture) waitBlocked(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	waitForLock(t, f.pool, f.schema)
+}
+
+// waitForLock returns once a session with this application_name waits for a lock.
+func waitForLock(t *testing.T, pool *pgxpool.Pool, application string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	for {
 		var blocked bool
-		if err := f.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock')`, f.schema).Scan(&blocked); err != nil {
-			t.Fatal(err)
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock')`, application).Scan(&blocked); err != nil {
+			t.Fatalf("waiting for %s to block: %v", application, err)
 		}
 		if blocked {
 			return

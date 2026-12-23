@@ -471,6 +471,7 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 }
 
 // Delete removes an access group. User memberships are cleared by the FK.
+// A group that live invitations use is refused (GroupUsedByInvitationsError).
 // The default group cannot be deleted — promote another group to default
 // first — so new-user creation always finds a governing group.
 func (s *GroupStore) Delete(ctx context.Context, id int64) error {
