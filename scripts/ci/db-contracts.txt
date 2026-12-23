@@ -1,3 +1,5 @@
+# Add new tests to scripts/ci/db-contracts/<package>.txt, not here: every pull
+# request that added a line to this file conflicted with the others.
 # Database contracts that replace duplicate unit or SQL-shape assertions.
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.

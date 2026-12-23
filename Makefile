@@ -136,11 +136,11 @@ test-go: embed-stub
 # run. Migrate a fresh database first with
 # DATABASE_URL=<url> SECRET_KEY=<32+ chars> go run ./cmd/silo/ --migrate-only.
 DB_PINS := scripts/ci/db-pins.txt
-DB_CONTRACTS := scripts/ci/db-contracts.txt
+DB_CONTRACTS := scripts/ci/db-contracts.txt scripts/ci/db-contracts
 DB_PINS_SHARD ?= $(or $(CI_DB_PINS_SHARD),all)
 test-db-pins: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
-		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS) -shard "$(DB_PINS_SHARD)"
+		go run ./scripts/ci/dbpins -list $(DB_PINS) $(addprefix -list ,$(DB_CONTRACTS)) -shard "$(DB_PINS_SHARD)"
 
 # Run what one Go test job in CI runs: its share of the packages without a
 # database, then of the listed database tests, from the same test binaries.
@@ -149,14 +149,14 @@ test-db-pins: embed-stub
 TEST_SHARD ?= all
 test-shard: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
-		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS) -shard "$(TEST_SHARD)" -unit
+		go run ./scripts/ci/dbpins -list $(DB_PINS) $(addprefix -list ,$(DB_CONTRACTS)) -shard "$(TEST_SHARD)" -unit
 
 .PHONY: test-db-contracts
 # Existing database boundary tests own assertions retired from unit tests.
 # Use the same runner so a missing or skipped keeper fails validation.
 test-db-contracts: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
-		go run ./scripts/ci/dbpins -list $(DB_CONTRACTS)
+		go run ./scripts/ci/dbpins $(addprefix -list ,$(DB_CONTRACTS))
 
 # WEBTEST_ARGS passes extra vitest flags through; CI uses it to shard the
 # suite across runners (--shard=N/M).

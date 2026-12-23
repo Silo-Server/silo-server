@@ -115,6 +115,7 @@ def classify(paths):
             web_apiv2_types = True
         if (path in GO_ONLY_CONTRACTS
                 or path in {"scripts/ci/db-pins.txt", "scripts/ci/db-contracts.txt"}
+                or (path.startswith("scripts/ci/db-contracts/") and path.endswith(".txt"))
                 or (path.startswith("internal/apiv2/") and path.endswith(".go"))
                 or (path.startswith("cmd/") and not path.startswith("cmd/settingsgen/"))):
             go = True

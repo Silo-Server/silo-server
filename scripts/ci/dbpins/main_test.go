@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,11 +31,42 @@ func TestParseList(t *testing.T) {
 	}
 }
 
+// A package list that names another package's test would bring back the shared
+// file that every pull request conflicted on.
+func TestReadListsFromDirectory(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, list string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(list), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "not a list\n")
+	write("internal/a.txt", "./internal/a TestOne\n")
+	write("internal/a/b.txt", "./internal/a/b TestTwo\n")
+	pins, err := readLists([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []pin{{"./internal/a/b", "TestTwo"}, {"./internal/a", "TestOne"}}
+	if !reflect.DeepEqual(pins, want) {
+		t.Fatalf("pins = %v, want %v", pins, want)
+	}
+	write("internal/a.txt", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("accepted another package's test")
+	}
+}
+
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
 func TestCommittedListsAndShards(t *testing.T) {
-	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt", "../db-contracts"})
 	if err != nil {
 		t.Fatal(err)
 	}

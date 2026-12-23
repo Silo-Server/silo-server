@@ -15,7 +15,10 @@
 // Usage (the repository root is the cwd; SILO_TEST_DATABASE_URL names a
 // migrated, disposable database):
 //
-//	go run ./scripts/ci/dbpins -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt
+//	go run ./scripts/ci/dbpins -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt -list scripts/ci/db-contracts
+//
+// A -list that names a directory reads one list per package from it: the tests
+// of ./internal/catalog are in internal/catalog.txt under that directory.
 package main
 
 import (
@@ -27,9 +30,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -105,7 +110,7 @@ func main() {
 
 func runMain() int {
 	var lists listFlag
-	flag.Var(&lists, "list", "file naming the pinned tests; repeat to run several lists in one pass")
+	flag.Var(&lists, "list", "file naming the pinned tests, or a directory with one such file per package; repeat to run several lists in one pass")
 	shared := flag.Bool("shared", false, "run every package against SILO_TEST_DATABASE_URL instead of a copy of it")
 	shard := flag.String("shard", "all", "package shard to run: all or index/total (one-based)")
 	unit := flag.Bool("unit", false, "also run the shard's share of every package's tests, without a database")
@@ -272,12 +277,54 @@ func summarizeRun(res *results, pins []pin, module string, waitErr error) (strin
 	return report, problems
 }
 
+// listFile is one list to read. dir is the only package it may name, or empty
+// for a list that names any package.
+type listFile struct {
+	path, dir string
+}
+
+// listFiles replaces each directory among paths with the package lists in it.
+func listFiles(paths []string) ([]listFile, error) {
+	var files []listFile
+	for _, root := range paths {
+		info, err := os.Stat(root)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			files = append(files, listFile{path: root})
+			continue
+		}
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || filepath.Ext(path) != ".txt" {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			dir := "./" + filepath.ToSlash(strings.TrimSuffix(rel, ".txt"))
+			files = append(files, listFile{path: path, dir: dir})
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
 // readLists parses each list and merges them; a test may be listed once
 // across all of them.
 func readLists(paths []string) ([]pin, error) {
 	var pins []pin
 	listedIn := map[pin]string{}
-	for _, path := range paths {
+	files, err := listFiles(paths)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		path := file.path
 		data, err := os.ReadFile(path) //nolint:gosec // paths come from the -list flags of the make target or the developer
 		if err != nil {
 			return nil, err
@@ -285,6 +332,11 @@ func readLists(paths []string) ([]pin, error) {
 		listed, err := parseList(string(data))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		for _, p := range listed {
+			if file.dir != "" && p.dir != file.dir {
+				return nil, fmt.Errorf("%s lists %s %s, but holds only the tests of %s", path, p.dir, p.test, file.dir)
+			}
 		}
 		for _, p := range listed {
 			if other, ok := listedIn[p]; ok {
