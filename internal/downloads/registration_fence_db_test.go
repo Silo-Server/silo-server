@@ -3,6 +3,7 @@ package downloads
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // fenceDownload is a download of contentID on fileID, managed on the
@@ -153,5 +156,117 @@ func TestReplacementCannotRestoreARevokedAppDownloadDB(t *testing.T) {
 	got, err := f.repo.ReplaceManagedEntry(ctx, existing, next)
 	if err != nil || got.Status != StatusRevoked || got.Revision != existing.Revision {
 		t.Fatalf("stale replacement: %+v %v", got, err)
+	}
+}
+
+// TestRegistrationAndRetitleSerializeOnTheFileRowDB: a download registration
+// that waits for a retitle of its file writes nothing, so no download of the
+// old title is left on the file once it names another one.
+func TestRegistrationAndRetitleSerializeOnTheFileRowDB(t *testing.T) {
+	ctx, f := retitleFenceFixture(t)
+	// A download the retitle parks; holding it stops the retitle after
+	// it took the file row and before it commits.
+	parked := f.fenceDownload("fence-parked", f.fileID, f.contentID, false)
+	if err := f.repo.Create(ctx, parked); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(context.Background()) }()
+	var holdPID int
+	if err := hold.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holdPID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM downloads WHERE id = $1 FOR UPDATE`, parked.ID); err != nil {
+		t.Fatal(err)
+	}
+	retitled := make(chan error, 1)
+	go func() {
+		ok, err := retitleFixtureFile(ctx, f)
+		if err == nil && !ok {
+			err = errors.New("retitle did not move the row")
+		}
+		retitled <- err
+	}()
+	retitlePID := waitBlockedBy(ctx, t, f.pool, holdPID)
+	registered := make(chan error, 1)
+	late := f.fenceDownload("fence-late", f.fileID, f.contentID, false)
+	go func() { registered <- f.repo.Create(ctx, late) }()
+	waitBlockedBy(ctx, t, f.pool, retitlePID)
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-retitled; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-registered; !errors.Is(err, catalog.ErrItemNotFound) {
+		t.Fatalf("registration after the retitle: err = %v, want not found", err)
+	}
+	if got, found := downloadFileOf(t, f.pool, late.ID); found {
+		t.Fatalf("download of the old title was written on file %d after the retitle", got)
+	}
+	if got, _ := downloadFileOf(t, f.pool, parked.ID); got != retitleStandIn(ctx, t, f) {
+		t.Fatalf("parked download is on file %d, want the stand-in", got)
+	}
+}
+
+// retitleFenceFixture seeds a managed fixture whose file has the OSHash
+// retitleFixtureFile looks for, under a deadline for the whole test.
+func retitleFenceFixture(t *testing.T) (context.Context, managedFixture) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	f := seedManagedFixture(t)
+	if _, err := f.pool.Exec(ctx, `UPDATE media_files SET file_hash = 'fence-hash' WHERE id = $1`, f.fileID); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, f
+}
+
+// retitleFixtureFile renames the fixture's file to a path naming another
+// title, through the scanner's retitle, and returns whether it moved.
+func retitleFixtureFile(ctx context.Context, f managedFixture) (bool, error) {
+	files := scanner.NewFileRepository(f.pool)
+	newPath := fmt.Sprintf("/tmp/downloads-fence-retitled-%d.mkv", f.fileID)
+	candidates, err := files.MovedFileCandidates(ctx, f.folderID, newPath, 1024, "fence-hash")
+	if err != nil {
+		return false, err
+	}
+	for _, moved := range candidates {
+		if moved.ID == f.fileID {
+			return files.RetitleMovedFile(ctx, moved, models.MediaFile{MediaFolderID: f.folderID, FilePath: newPath})
+		}
+	}
+	return false, errors.New("the fixture's file is not a moved-file candidate")
+}
+
+// retitleStandIn returns the stand-in the retitle left for the fixture's
+// file.
+func retitleStandIn(ctx context.Context, t *testing.T, f managedFixture) int {
+	t.Helper()
+	var id int
+	if err := f.pool.QueryRow(ctx, `SELECT id FROM media_files WHERE stand_in_for_file_id = $1 AND missing_since IS NOT NULL`, f.fileID).Scan(&id); err != nil {
+		t.Fatalf("no stand-in for the retitled file: %v", err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, id) })
+	return id
+}
+
+// waitBlockedBy waits until a session waits for a lock pid holds and returns
+// that session's pid.
+func waitBlockedBy(ctx context.Context, t *testing.T, pool *pgxpool.Pool, pid int) int {
+	t.Helper()
+	for {
+		var blocked int
+		err := pool.QueryRow(ctx, `SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, pid).Scan(&blocked)
+		if err == nil {
+			return blocked
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no session waited for session %d: %v", pid, ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 }

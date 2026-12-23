@@ -86,6 +86,73 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 	}
 }
 
+// A drift repair of an item waits for an admin's ID edit holding that item, and
+// then leaves the edited ID alone instead of writing back the ID it read before
+// the edit.
+func TestProviderIDDriftRepairWaitsForItemEditPostgres(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	suffix := uuid.NewString()
+	contentID, tmdbID := "drift-repair-edit-"+suffix, "drift-"+suffix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+	})
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, genres, status, tmdb_id)
+		VALUES ($1, 'movie', 'Drift Repair', '{}'::text[], 'matched', $2)`, contentID, tmdbID); err != nil {
+		t.Fatalf("seed item: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+		VALUES ($1, 'movie', 'tmdb', $2)`, contentID, "stale-"+tmdbID); err != nil {
+		t.Fatalf("seed durable id: %v", err)
+	}
+
+	// The edit locks the item as lockCuratedProviderIDs does.
+	edit, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin edit: %v", err)
+	}
+	defer edit.Rollback(ctx) //nolint:errcheck // a no-op once the edit commits
+	if _, err := edit.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
+		t.Fatalf("lock item: %v", err)
+	}
+	row := providerIDDriftRow{ContentID: contentID, ItemType: "movie", Status: "matched", TMDBID: tmdbID}
+	repaired := make(chan error, 1)
+	go func() {
+		wrote, err := NewProviderIDIntegrityRepairer(pool).insertProviderIDsForDriftRow(ctx, row, providerEntriesFromDrift(row))
+		if err == nil && wrote {
+			err = errors.New("repair wrote provider ids read before the edit")
+		}
+		repaired <- err
+	}()
+	waitForMediaItemLockWait(t, pool, repaired)
+	editedID := "edited-" + tmdbID
+	if _, err := edit.Exec(ctx, `UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`, contentID, editedID); err != nil {
+		t.Fatalf("edit column: %v", err)
+	}
+	if _, err := edit.Exec(ctx, `
+		UPDATE media_item_provider_ids SET provider_id = $2
+		WHERE content_id = $1 AND provider = 'tmdb'`, contentID, editedID); err != nil {
+		t.Fatalf("edit durable id: %v", err)
+	}
+	if err := edit.Commit(ctx); err != nil {
+		t.Fatalf("commit edit: %v", err)
+	}
+	if err := <-repaired; err != nil {
+		t.Fatalf("repair: %v", err)
+	}
+	var durable string
+	if err := pool.QueryRow(ctx, `
+		SELECT provider_id FROM media_item_provider_ids
+		WHERE content_id = $1 AND provider = 'tmdb'`, contentID).Scan(&durable); err != nil {
+		t.Fatalf("read durable id: %v", err)
+	}
+	if durable != editedID {
+		t.Fatalf("durable tmdb = %q, want the edited %q", durable, editedID)
+	}
+}
+
 // A repair that moves an ID off a provisional owner leaves the owner alone
 // when an edit it waited for took the ID off the owner.
 func TestProviderIDDriftRepairSkipsChangedOwnerPostgres(t *testing.T) {

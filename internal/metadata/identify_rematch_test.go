@@ -339,6 +339,42 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 	}
 }
 
+// A correction to a title with no listed credits drops the wrong title's, except
+// a group a lock holds. A confirmed match leaves them alone.
+func TestCorrectionClearsCreditsTheNewMatchLacks(t *testing.T) {
+	const contentID = "146000000000000100"
+	cast, crew := actor("Wrong Actor", "Lead"), crewMember("Wrong Director", models.PersonKindDirector)
+	stored := []models.ItemPerson{cast, crew}
+	for _, tc := range []struct {
+		name         string
+		tmdb         string
+		locked       []MetadataField
+		stored       []models.ItemPerson
+		wantReplaced bool
+		wantPeople   []string
+	}{
+		{name: "cast lock", tmdb: "200", locked: []MetadataField{FieldCast}, stored: stored, wantReplaced: true, wantPeople: []string{"Wrong Actor"}},
+		{name: "crew lock", tmdb: "200", locked: []MetadataField{FieldCrew}, stored: stored, wantReplaced: true, wantPeople: []string{"Wrong Director"}},
+		{name: "both locked", tmdb: "200", locked: []MetadataField{FieldCast, FieldCrew}, stored: stored},
+		{name: "confirmed match", tmdb: "100", stored: stored},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, repo := newLocalPipelineHarness()
+			h.service.personRepo = stubPersonRepo{ids: []int64{1, 2}}
+			seedDescribedWrongMatch(t, h, contentID, tc.locked...)
+			repo.people[contentID] = tc.stored
+			runIdentify(t, h, contentID, tc.tmdb, "en")
+			people, replaced := h.itemRepo.replacedPeople[contentID]
+			if replaced != tc.wantReplaced {
+				t.Fatalf("ReplacePeople called = %v, want %v", replaced, tc.wantReplaced)
+			}
+			if got := personNames(people); len(got)+len(tc.wantPeople) > 0 && !slices.Equal(got, tc.wantPeople) {
+				t.Errorf("people = %v, want %v", got, tc.wantPeople)
+			}
+		})
+	}
+}
+
 // A correction that can't clear what the new match lacks fails before it stores
 // the new identity, so retrying is still a correction and clears it.
 func TestCorrectionFailingToClearCanBeRetried(t *testing.T) {

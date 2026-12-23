@@ -574,6 +574,51 @@ func droppedTestDescriptor(media ...pluginv1.WatchSyncMediaType) *pluginv1.Watch
 	}
 }
 
+// A complete snapshot that cannot read a row may be hiding a series that is
+// still dropped, so it is not complete, and the sync undrops nothing for it. An
+// unreadable tombstone reads as absent, which the snapshot already treats as
+// undropped.
+func TestPluginProviderDroppedSnapshotWithUnreadableRowIsIncomplete(t *testing.T) {
+	dropped := func(key string) *pluginv1.WatchSyncRemoteState {
+		return &pluginv1.WatchSyncRemoteState{
+			ProviderItemKey: key,
+			Media: &pluginv1.WatchSyncMedia{
+				MediaType:   pluginv1.WatchSyncMediaType_WATCH_SYNC_MEDIA_TYPE_SERIES,
+				Title:       "Show",
+				ExternalIds: map[string]string{"tmdb": "201"},
+			},
+			Dropped: &pluginv1.WatchSyncRemoteListState{},
+		}
+	}
+	for _, tc := range []struct {
+		name         string
+		bad          *pluginv1.WatchSyncRemoteState
+		wantComplete bool
+	}{
+		{"missing key", dropped(""), false},
+		{"missing dropped payload", &pluginv1.WatchSyncRemoteState{ProviderItemKey: "x", Media: dropped("x").GetMedia()}, false},
+		{"bad tombstone", &pluginv1.WatchSyncRemoteState{Dropped: &pluginv1.WatchSyncRemoteListState{Removed: true}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeWatchSyncPluginClient{listResponse: &pluginv1.WatchSyncListRemoteStateResponse{
+				CompleteSnapshot: true,
+				Items:            []*pluginv1.WatchSyncRemoteState{dropped("s1"), tc.bad},
+			}}
+			provider := testPluginProviderWithDescriptor(t, client, droppedTestDescriptor())
+			batch, err := provider.FetchDropped(context.Background(), ServerConfig{}, Connection{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if batch.Complete != tc.wantComplete {
+				t.Fatalf("Complete = %v, want %v", batch.Complete, tc.wantComplete)
+			}
+			if len(batch.Rows) != 1 || batch.Rows[0].ProviderItemKey != "s1" {
+				t.Fatalf("rows = %#v", batch.Rows)
+			}
+		})
+	}
+}
+
 // A warning that echoes any secret the read carried, not only the tokens, is
 // redacted before it reaches the sync run.
 func TestPluginProviderRedactsEverySecretFromPageWarnings(t *testing.T) {

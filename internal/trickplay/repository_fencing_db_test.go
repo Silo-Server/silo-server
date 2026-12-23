@@ -5,6 +5,32 @@ import (
 	"time"
 )
 
+// A media file whose ID is past 32 bits is queued, generated and served, and
+// blob GC sees its published revision as live. A liveness answer that misses it
+// deletes sheets still in use.
+func TestTrickplayQueuesBigintMediaFileIDsDB(t *testing.T) {
+	f := newFixture(t)
+	folder := f.library(t, "movies", true)
+	initialID := f.file(t, folder, "bigint-file")
+	fileID := initialID + 1<<33
+	f.exec(t, `UPDATE public.media_files SET id = $1 WHERE id = $2`, fileID, initialID)
+	f.files = append(f.files, fileID)
+	f.reconcile(t)
+	if _, exists := f.row(t, fileID); !exists {
+		t.Fatal("a bigint media file was not queued")
+	}
+	revision := f.generate(t, fileID, "server")
+	manifests, err := f.repo.Manifests(t.Context(), []int{fileID}, testStore)
+	if err != nil || manifests[fileID].Revision != revision {
+		t.Fatalf("bigint manifest: %+v %v", manifests, err)
+	}
+	prefix := revisionPrefix(fileID, revision)
+	live, err := BlobNamespace().Live(t.Context(), f.pool, []string{prefix})
+	if err != nil || !live[prefix] {
+		t.Fatalf("bigint revision liveness: %+v %v", live, err)
+	}
+}
+
 func TestExpiredLeaseRejectsCompletionBeforeReconcileDB(t *testing.T) {
 	f := newFixture(t)
 	folder := f.library(t, "movies", true)
