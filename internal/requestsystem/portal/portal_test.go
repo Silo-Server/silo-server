@@ -144,7 +144,11 @@ func (d *desk) GetRecords(_ context.Context, _ requestsystem.Owner, ids []string
 	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool { return !slices.Contains(ids, r.GetId()) }), nil
 }
 func (d *desk) TitleRecords(_ context.Context, _ requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error) {
-	return slices.Repeat([][]*pluginv1.RequestRecord{slices.Clone(d.records)}, len(titles)), nil
+	out := make([][]*pluginv1.RequestRecord, len(titles))
+	for i := range out {
+		out[i] = slices.Clone(d.records) // the caller may shorten its list
+	}
+	return out, nil
 }
 func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, _ int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error) {
 	if d.paged {
