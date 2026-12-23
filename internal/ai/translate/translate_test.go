@@ -2,8 +2,10 @@ package aitranslate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +37,34 @@ func TestTranslateRetriesOmittedKeysThenFails(t *testing.T) {
 	}
 }
 
+// The send cap must leave room for every batch to be halved down to one segment
+// that the model answers only on its last attempt.
+func TestTranslateSplitRecoversEveryBatch(t *testing.T) {
+	alone := map[string]int{}
+	out, err := Translate(t.Context(), func(_ context.Context, _, user string) (string, error) {
+		var batch map[string]string
+		if err := json.Unmarshal([]byte(user[strings.LastIndexByte(user, '\n')+1:]), &batch); err != nil {
+			t.Fatal(err)
+		}
+		for key, text := range batch {
+			switch text {
+			case "line 40", "line 80", "line 120", "line 160":
+				if len(batch) == 1 {
+					alone[text]++
+				}
+				if alone[text] <= maxFormatRetries {
+					delete(batch, key)
+				}
+			}
+		}
+		reply, err := json.Marshal(batch)
+		return string(reply), err
+	}, Request{Segments: segments(160), BatchSize: 40, SplitOnOmission: true}, nil)
+	if err != nil || !slices.Equal(out, segments(160)) {
+		t.Fatalf("err = %v, want every segment in place", err)
+	}
+}
+
 // A model that drops something from every reply must not multiply what the
 // provider bills, and canceling must stop the halving at once.
 func TestTranslateSplitStops(t *testing.T) {
@@ -45,7 +75,7 @@ func TestTranslateSplitStops(t *testing.T) {
 		maxSent  int
 		wantErr  error
 	}{
-		{name: "send cap", maxSent: 3*total + 10, wantErr: ErrInvalidModelResponse},
+		{name: "send cap", maxSent: 3*total + 25*6, wantErr: ErrInvalidModelResponse},
 		{name: "canceled", cancelAt: 2, maxSent: 40 + 20, wantErr: context.Canceled},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

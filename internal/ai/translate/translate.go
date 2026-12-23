@@ -49,7 +49,8 @@ type Request struct {
 }
 
 // ErrInvalidModelResponse reports a batch the model kept answering with
-// unparsable or incomplete JSON after every format retry.
+// unparsable or incomplete JSON after every format retry, or until the run
+// reached its send cap.
 var ErrInvalidModelResponse = errors.New("invalid model response")
 
 // errSplitRange tells translateRange to ask for each half of the range.
@@ -85,11 +86,12 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 	copy(out, req.Segments)
 
 	// budget caps the segments a run may send, repeats included. Three times
-	// the input is all that retries alone can use. The few extra let a batch be
-	// halved, with rounding, down to one segment that needs every attempt.
-	// Without a cap, a model that omits something from every reply would double
-	// that and send about two requests per segment.
-	budget := (maxFormatRetries+1)*total + bits.Len(uint(req.BatchSize))
+	// the input is all that retries alone can use. The few extra per batch let
+	// each one be halved, with rounding, down to one segment that needs every
+	// attempt. Without a cap, a model that omits something from every reply
+	// would double that and send about two requests per segment.
+	batches := (total + req.BatchSize - 1) / req.BatchSize
+	budget := (maxFormatRetries+1)*total + batches*bits.Len(uint(req.BatchSize))
 
 	for start := 0; start < total; start += req.BatchSize {
 		if err := ctx.Err(); err != nil {
@@ -161,7 +163,7 @@ func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, 
 			return nil, err
 		}
 		if *budget < len(batch) {
-			return nil, fmt.Errorf("%w: too many retries for the number of %s", ErrInvalidModelResponse, noun)
+			return nil, fmt.Errorf("%w: send cap reached after replies with omitted %s or bad JSON", ErrInvalidModelResponse, noun)
 		}
 		*budget -= len(batch)
 		content, err := chat(ctx, req.SystemPrompt, user.String())
