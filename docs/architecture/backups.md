@@ -2338,7 +2338,9 @@ neither list.
   would create gets a wider effective policy under the restored data than
   live: its role and libraries applied to its access group, or the default
   group when it names none, as account creation resolves them, and the
-  request policy that group gives a new account. A sign-in
+  request policy that group gives a new account. An invite code that names a
+  group is dropped too when the backup predates `invite_codes.access_group_id`:
+  without the group it would create accounts in the default one. A sign-in
   provider that creates accounts on first sign-in (`auto_provision`) is
   compared the same way, for the user it would create in the default group;
   where that is wider it is carried with account creation off, so people

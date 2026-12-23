@@ -535,8 +535,8 @@ func credentialOwners(tables []secretTable, live []string) ([]int, error) {
 }
 
 // inviteeGrant is what an account created from an invitation or an invite
-// code gets: a role, the invitation's libraries, and an access group (the
-// default group when none is named, unless the role is admin).
+// code gets: a role, the invitation's libraries, and the access group it names
+// (the default group when none is named, unless the role is admin).
 type inviteeGrant struct {
 	role       string
 	libraryIDs []int
@@ -546,8 +546,8 @@ type inviteeGrant struct {
 // grantOf reads the grant of a carried row of table, if it grants one.
 func grantOf(table string, row map[string]any) (inviteeGrant, bool) {
 	switch table {
-	case "invite_codes":
-		return inviteeGrant{role: models.RoleUser}, true
+	case tableInviteCodes:
+		return inviteeGrant{role: models.RoleUser, groupID: rowGroup(row)}, true
 	case "plugin_auth_bindings":
 		// An account a provider creates is a user in the default group
 		// (auth.AccountResolver); one the provider makes an admin is the
@@ -567,12 +567,18 @@ func grantOf(table string, row map[string]any) (inviteeGrant, bool) {
 				}
 			}
 		}
-		if id, ok := row["access_group_id"].(float64); ok {
-			g.groupID = new(int64(id))
-		}
+		g.groupID = rowGroup(row)
 		return g, true
 	}
 	return inviteeGrant{}, false
+}
+
+// rowGroup is the access group a carried row names, nil for none.
+func rowGroup(row map[string]any) *int64 {
+	if id, ok := row["access_group_id"].(float64); ok {
+		return new(int64(id))
+	}
+	return nil
 }
 
 // grantPolicy is what an account created from a grant would get: its
@@ -624,7 +630,7 @@ func inviteeAccess(ctx context.Context, tx pgx.Tx, g inviteeGrant) (*models.User
 	}
 	group, err := access.ReadGroupInTransaction(ctx, tx, *user.AccessGroupID)
 	if errors.Is(err, access.ErrGroupNotFound) {
-		// The carry drops an invitation whose group is gone.
+		// The carry drops an invitation or invite code whose group is gone.
 		return user, access.ApplyGroupPolicy(user, nil), nil
 	}
 	if err != nil {

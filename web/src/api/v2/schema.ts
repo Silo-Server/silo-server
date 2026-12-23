@@ -24247,6 +24247,11 @@ export interface components {
       delivery?: "link" | "email";
     };
     AdminInviteCode: {
+      /**
+       * @description The access group an account created with the code joins; null for the server's default group. Servers that predate access_group_assignment omit it
+       * @example 2
+       */
+      access_group_id?: string | null;
       code: string;
       /**
        * Format: date-time
@@ -24276,6 +24281,8 @@ export interface components {
       use_count: number;
     };
     AdminInviteCodeCapabilitiesOutputBody: {
+      /** @description Whether signup codes accept and return access_group_id; servers that predate it omit this */
+      access_group_assignment?: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
@@ -24289,6 +24296,11 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminInviteCodeCreateInputBody: {
+      /**
+       * @description The access group accounts created with the code join. Omitted or null: the server's default group
+       * @example 1
+       */
+      access_group_id?: string | null;
       code: string;
       label?: string;
       /** Format: int64 */
@@ -24299,6 +24311,11 @@ export interface components {
       additional_uses: number;
     };
     AdminInviteCodeUpdateInputBody: {
+      /**
+       * @description The access group later signups with the code join; existing accounts stay where they are. Null: the server's default group. Omitted: unchanged
+       * @example 1
+       */
+      access_group_id?: string | null;
       enabled?: boolean;
       label?: string;
       /** Format: int64 */

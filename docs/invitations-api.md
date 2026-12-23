@@ -84,7 +84,11 @@ profile, including when the profile is created after acceptance. Other
 household profiles still get their own tour.
 Omitted library IDs inherit access; `[]` is an explicit empty override. An ID
 that names no library returns `422 validation_failed` at `body.library_ids`, and
-deleting a library removes its ID from stored invitations. Omit optional members
+deleting a library removes its ID from stored invitations. An
+`access_group_id` that names no group returns `422 validation_failed` at
+`body.access_group_id`. [Deleting a group](admin-users-api.md#access-groups) is
+refused while a pending invitation uses it and revokes its expired ones, which
+can then no longer be resent (`409 conflict`). Omit optional members
 instead of sending null. Explicit false must remain false.
 Default-profile requests are refused before effects when unsupported. Only the
 server Owner may create or resend an invitation with role `admin`; another
@@ -164,10 +168,10 @@ operations are under `/api/v2/admin/invite-codes`:
 
 | Method | Suffix | Result |
 |---|---|---|
-| GET | `/capabilities` | Availability and client-selected-code support |
+| GET | `/capabilities` | Availability, client-selected-code and access-group support |
 | GET | (none) | Cursor-paged code metadata, including use count |
 | POST | (none) | Create or resolve an existing code; `201` |
-| PUT | `/{id}` | Assign label, maximum uses, or enabled state; `204` |
+| PUT | `/{id}` | Assign label, maximum uses, enabled state, or access group; `204` |
 | POST | `/{id}/top-up` | Add uses once; return current code |
 | DELETE | `/{id}` | Delete the code; `204`, or `404` when absent |
 
@@ -179,17 +183,33 @@ profile, and page size.
 
 Creation requires `code` and positive `max_uses`; `label` is optional. The caller
 chooses the code before sending. Retrying that code resolves to its existing row
-when creator, label, and maximum uses still match; it never replenishes redeemed
-uses or enables a disabled code. Changed configuration returns `409`. The web form
-generates a code once and retains it after an uncertain response.
+when creator, label, maximum uses, and access group still match; it never
+replenishes redeemed uses or enables a disabled code. Changed configuration
+returns `409`. The web form generates a code once and retains it after an
+uncertain response.
 
-Updates accept optional non-null `label`, positive `max_uses`, and `enabled`.
+Updates accept optional non-null `label`, positive `max_uses`, and `enabled`, and
+the nullable `access_group_id` described below.
 Absolute assignments retain the existing last-writer-wins policy without
 `If-Match`. Top-up accepts positive `additional_uses`; it adds to the maximum and
 is non-retryable. After an uncertain response, inspect the current maximum before
 trying again. The web disables automatic retries and authentication replay for
 these mutations and exposes explicit continuation for additional list pages.
 
-The signup redemption contract is unchanged.
+`access_group_id` names the access group an account created with the code joins, as
+a string ID. It is `null` in responses, and `null` or omitted on creation, for the
+server's default group. On update, omitting it keeps the group, `null` returns the
+code to the default group, and an ID sets it. A change applies to the next signup;
+existing accounts keep their group. An unknown group returns `422 validation_failed`
+at `body.access_group_id`. Send the member only when `/capabilities` reports
+`access_group_assignment: true`; earlier servers reject it.
+
+A group that a code names cannot be deleted
+([Access groups](admin-users-api.md#access-groups)).
+
+During a rolling upgrade, a node still on the previous version redeems every code
+into the default group. Assign groups to codes after every node is upgraded.
+
+The signup request and response are unchanged.
 There are no Apple, Android, or Jellyfin administrator invite-code consumers to
 migrate.

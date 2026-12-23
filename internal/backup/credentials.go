@@ -260,11 +260,14 @@ var secretTables = []secretTable{
 			AND (r.access_group_id IS NULL OR EXISTS (SELECT 1 FROM access_groups g WHERE g.id = r.access_group_id))`,
 		describe: `format('invitation %s', r.id)`,
 	}},
-	{name: "invite_codes", handling: secretCarried, why: "invite codes", carry: &carrySpec{
+	{name: tableInviteCodes, handling: secretCarried, why: "invite codes", carry: &carrySpec{
 		key: "id", same: []string{"id", "code"}, credential: everyRow,
 		owners:   []string{"created_by"},
-		owned:    `(r.created_by IS NULL OR ` + ownerCarried("created_by") + `) AND ` + grantCarried("invite_codes"),
+		owned:    `(r.created_by IS NULL OR ` + ownerCarried("created_by") + `) AND ` + grantCarried(tableInviteCodes),
 		describe: `format('invite code %s %L', r.id, r.label)`,
+		// Carried into a backup taken before codes named a group, it would
+		// create accounts in the default group.
+		binding: &carryBinding{column: "access_group_id", exists: `EXISTS (SELECT 1 FROM access_groups g WHERE g.id = r.access_group_id)`},
 	}},
 	{name: "autoscan_webhook_endpoints", handling: secretCarried, why: "autoscan webhook tokens", carry: &carrySpec{
 		key: "source_id", same: []string{"source_id", "secret_hash"}, credential: everyRow,

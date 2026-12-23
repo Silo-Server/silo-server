@@ -413,6 +413,7 @@ func checkCredentials(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, in
 	}
 	checkCarryAuthority(t, loader, pool, dsn, into, restored, userID, keptID, liveKeys)
 	checkCarryInvitation(t, loader, pool, dsn, into, restored, "invite-"+suffix)
+	checkCarryInviteCode(t, loader, pool, dsn, into, restored, userID, "code-"+suffix)
 	checkOutboundConnections(t, loader, pool, dsn, into, restored, userID)
 	checkInterruptedWork(t, loader, pool, dsn, into, restored, userID)
 	checkOutboundSettings(t, loader, pool, dsn, into, restored)
@@ -811,6 +812,51 @@ func checkCarryInvitation(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	setStreams(restored, 1)
 	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
 		t.Fatalf("carried %+v (%v), want the invitation kept under the same policy", carried, err)
+	}
+}
+
+// checkCarryInviteCode: an invite code that names an access group is carried
+// only where a signup with it still joins that group with no more access than
+// live: not into a backup without the group, with a wider one, or from before
+// codes named a group, where signups would join the default group.
+func checkCarryInviteCode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool, userID int64, code string) {
+	t.Helper()
+	ctx := t.Context()
+	var group, id int64
+	if err := pool.QueryRow(ctx, `INSERT INTO access_groups (name, max_streams) VALUES ($1, 1) RETURNING id`, code).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM invite_codes WHERE code = $1`, code)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM access_groups WHERE id = $1`, group)
+	})
+	if err := pool.QueryRow(ctx, `INSERT INTO invite_codes (code, max_uses, created_by, access_group_id) VALUES ($1, 1, $2, $3) RETURNING id`, code, userID, group).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	dropped := fmt.Sprintf("invite code %d ''", id)
+	for _, step := range []struct {
+		name, sql string
+		kept      bool
+	}{
+		{name: "a backup without the group"},
+		{name: "a group with no stream cap in the backup", sql: fmt.Sprintf(`INSERT INTO access_groups (id, name, max_streams) OVERRIDING SYSTEM VALUE VALUES (%d, 'Restored group', 0)`, group)},
+		{name: "the same group", sql: fmt.Sprintf(`UPDATE access_groups SET max_streams = 1 WHERE id = %d`, group), kept: true},
+		{name: "a backup from before codes named a group", sql: `ALTER TABLE invite_codes DROP COLUMN access_group_id`},
+	} {
+		if step.sql != "" {
+			dbExec(t, restored, step.sql)
+		}
+		carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		var rows int
+		if err := restored.QueryRow(ctx, `SELECT count(*) FROM invite_codes WHERE code = $1`, code).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		if (rows == 1) != step.kept || slices.Contains(carried.Dropped, dropped) == step.kept {
+			t.Fatalf("%s: %d copies of the code, dropped %v; want kept = %v", step.name, rows, carried.Dropped, step.kept)
+		}
 	}
 }
 

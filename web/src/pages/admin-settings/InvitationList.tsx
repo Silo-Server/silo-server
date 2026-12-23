@@ -9,7 +9,7 @@ import {
   DiagnosticsCard,
   DiagnosticsCardList,
 } from "@/components/admin/libraries/DiagnosticsListParts";
-import { useLibrariesTableLayout } from "@/components/admin/libraries/diagnosticsListState";
+import { useWideTableLayout } from "@/components/admin/libraries/diagnosticsListState";
 import { LineName, MetaLine } from "@/components/MetaLine";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { emailDir } from "@/lib/direction";
@@ -36,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { DeliveryLabel } from "./InvitationDisplay";
 import { STATUS_BADGES, isLinkInvitation } from "./invitationRules";
 import { MENU_ITEM_CLASS } from "./touchClasses";
+import { useAccessGroupName } from "./useAccessGroupName";
 
 /** What the invitations list needs from the tab, shared by every row. */
 export interface InvitationListProps {
@@ -48,6 +50,29 @@ export interface InvitationListProps {
   resendBlocked: boolean;
   onResend: (invitation: Invitation, delivery: InvitationDeliveryChoice) => void;
   onRevoke: (invitation: Invitation) => void;
+}
+
+/** What a row adds to the tab's props: the list's lookup for the group column. */
+interface SharedRowProps extends Omit<InvitationListProps, "invitations"> {
+  groupName: (invitation: Invitation) => ReactNode;
+}
+
+/** Shown when an invitation has no access group, or its group can't be named. */
+const NO_GROUP = "—";
+
+/**
+ * Names the access group an invitation puts its account in. Only an open
+ * invitation without a group reads as the default one: an admin account is never
+ * grouped, and a used or revoked invitation loses its group when that is deleted.
+ */
+function useInvitationGroupName() {
+  const nameOf = useAccessGroupName(useAccessGroups().data);
+  return (invitation: Invitation): ReactNode => {
+    const groupId = invitation.access_group_id || null;
+    const open = invitation.status === "pending" || invitation.status === "expired";
+    if (invitation.role === "admin" || (groupId === null && !open)) return NO_GROUP;
+    return nameOf(groupId) ?? NO_GROUP;
+  };
 }
 
 interface InvitationAction {
@@ -66,14 +91,7 @@ interface InvitationAction {
  */
 function useInvitationRow(
   invitation: Invitation,
-  {
-    emailDelivery,
-    viewerIsOwner,
-    resending,
-    resendBlocked,
-    onResend,
-    onRevoke,
-  }: Omit<InvitationListProps, "invitations">,
+  { emailDelivery, viewerIsOwner, resending, resendBlocked, onResend, onRevoke }: SharedRowProps,
 ) {
   const t = useT();
   // Resending re-grants the role, so only the Owner resends an admin invitation.
@@ -169,10 +187,11 @@ function useInvitationRow(
   };
 }
 
-/** The invitation history: a table from `lg` up, cards below it. */
-export function InvitationList({ invitations, ...shared }: InvitationListProps) {
+/** The invitation history: a table from `xl` up, cards below it. */
+export function InvitationList({ invitations, ...props }: InvitationListProps) {
   const t = useT();
-  const showTable = useLibrariesTableLayout();
+  const shared = { ...props, groupName: useInvitationGroupName() };
+  const showTable = useWideTableLayout();
   if (!showTable) {
     return (
       <DiagnosticsCardList>
@@ -188,6 +207,7 @@ export function InvitationList({ invitations, ...shared }: InvitationListProps) 
         <TableRow>
           <TableHead>{t("web.admin.settings.invitations.table.recipient")}</TableHead>
           <TableHead>{t("web.admin.settings.invitations.table.role")}</TableHead>
+          <TableHead>{t("web.admin.settings.invitations.create.accessGroup")}</TableHead>
           <TableHead>{t("web.admin.settings.invitations.table.status")}</TableHead>
           <TableHead>{t("web.admin.settings.invitations.table.delivery")}</TableHead>
           <TableHead>{t("web.admin.settings.invitations.table.created")}</TableHead>
@@ -205,7 +225,7 @@ export function InvitationList({ invitations, ...shared }: InvitationListProps) 
 
 interface RowProps {
   invitation: Invitation;
-  shared: Omit<InvitationListProps, "invitations">;
+  shared: SharedRowProps;
 }
 
 function InvitationRow({ invitation, shared }: RowProps) {
@@ -222,9 +242,15 @@ function InvitationRow({ invitation, shared }: RowProps) {
         {row.detailsLine}
       </TableCell>
       <TableCell className="text-muted-foreground capitalize">{invitation.role}</TableCell>
+      <TableCell className="text-muted-foreground whitespace-normal">
+        <span className="block max-w-48 min-w-28 wrap-anywhere">
+          {shared.groupName(invitation)}
+        </span>
+      </TableCell>
       <TableCell>
         <Badge variant={row.badge.variant}>{t(row.badge.label)}</Badge>
-        {row.expires && <span className="text-muted-foreground ms-2 text-xs">{row.expires}</span>}
+        {/* Below the badge, so the table fits its section from `xl` up. */}
+        {row.expires && <div className="text-muted-foreground mt-1 text-xs">{row.expires}</div>}
       </TableCell>
       <TableCell>
         <DeliveryLabel delivery={invitation.delivery} />
@@ -286,6 +312,9 @@ function InvitationCard({ invitation, shared }: RowProps) {
       </div>
 
       <CardFields>
+        <CardField label={t("web.admin.settings.invitations.create.accessGroup")}>
+          <span className="wrap-anywhere">{shared.groupName(invitation)}</span>
+        </CardField>
         <CardField label={t("web.admin.settings.invitations.table.delivery")}>
           <DeliveryLabel delivery={invitation.delivery} />
         </CardField>

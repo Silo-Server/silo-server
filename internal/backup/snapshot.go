@@ -34,6 +34,7 @@ const (
 	tableUserProfiles        = "user_profiles"
 	tableDownloadedSubtitles = "downloaded_subtitles"
 	tableAPIKeys             = "api_keys"
+	tableInviteCodes         = "invite_codes"
 )
 
 // sourceLibraryPoster names what references a library poster blob.

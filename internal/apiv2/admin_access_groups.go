@@ -115,6 +115,15 @@ func groupProblem(ctx context.Context, err error) *Problem {
 	if used, ok := errors.AsType[*access.GroupUsedBySignInError](err); ok {
 		return NewProblem(TypeConflict, "A sign-in provider's group mapping assigns this group ("+strings.Join(used.PluginIDs, ", ")+"). Change its rules and fallback group first.")
 	}
+	if used, ok := errors.AsType[*access.GroupUsedByInvitationsError](err); ok {
+		if used.Count == 1 {
+			return NewProblem(TypeConflict, "1 pending invitation uses this group. Revoke it before deleting the group.")
+		}
+		return NewProblem(TypeConflict, strconv.Itoa(used.Count)+" pending invitations use this group. Revoke them before deleting the group.")
+	}
+	if used, ok := errors.AsType[*access.GroupUsedBySignupCodesError](err); ok {
+		return NewProblem(TypeConflict, "Invite codes put new accounts in this group"+signupCodeNames(used)+". Choose another group for those codes, or delete them, first.")
+	}
 	switch {
 	case errors.Is(err, access.ErrGroupNotFound):
 		return NewProblem(TypeNotFound, "Access group not found.")
@@ -130,6 +139,23 @@ func groupProblem(ctx context.Context, err error) *Problem {
 		return NewProblem(TypeInternalError, "Unable to manage access group.")
 	}
 }
+
+// signupCodeNames lists the codes blocking a group delete by label, as " (a, b
+// and 3 more)" or " (3 without a label)", or nothing when they are not known.
+func signupCodeNames(used *access.GroupUsedBySignupCodesError) string {
+	if used.Total == 0 {
+		return ""
+	}
+	if len(used.Labels) == 0 {
+		return " (" + strconv.Itoa(used.Total) + " without a label)"
+	}
+	names := strings.Join(used.Labels, ", ")
+	if more := used.Total - len(used.Labels); more > 0 {
+		names += " and " + strconv.Itoa(more) + " more"
+	}
+	return " (" + names + ")"
+}
+
 func groupGuard(ctx context.Context, match, none string, g *access.Group) (access.GroupPrecondition, *Problem) {
 	if p := EvaluateGuardedPreconditions(match, none, groupTag(ctx, g)); p != nil {
 		return access.GroupPrecondition{}, p

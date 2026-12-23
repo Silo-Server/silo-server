@@ -5138,6 +5138,8 @@ export interface CreateInviteCodeRequest {
   code?: string;
   label: string;
   max_uses: number;
+  /** Omitted: the server's default group. */
+  access_group_id?: string;
 }
 
 export interface UpdateInviteCodeRequest {
