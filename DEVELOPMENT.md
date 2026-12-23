@@ -82,7 +82,9 @@ make dev-frontend
 
 `.env.example` ships a non-empty `MEDIA_ROOT` because Compose validates the
 whole file even when you only start PostgreSQL and Redis. Change it before
-testing libraries against real media.
+testing libraries against real media. On a host that enforces SELinux,
+that folder needs a label containers can read, type `container_file_t`; the
+Compose file does not relabel your media.
 
 ### Working on the plugin SDK at the same time
 
