@@ -176,11 +176,11 @@ func PlaybackTranscodePreset(raw string) string {
 }
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
-// address-only stream grant: a static video stream that carries no credential
+// address-only stream grant: a static video or subtitle stream without a credential
 // is served as the owner of a live PlaybackInfo negotiation made from the same
 // client address. Anyone sharing that address (household or carrier NAT, a VPN
 // exit, a proxy that collapses clients to one address) who knows the item and
-// source IDs can then stream the file. The Jellyfin API reads it live on each
+// source IDs can then stream the file or read its subtitles. The Jellyfin API reads it live on each
 // request that reaches that grant.
 const JellyfinCompatAddressStreamGrantSettingKey = "jellyfin_compat.address_stream_grant_enabled"
 
