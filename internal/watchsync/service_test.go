@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,6 +156,7 @@ func (r *serviceFakeRepo) UpsertConnection(
 		conn.ListBindingGeneration = old.ListBindingGeneration
 		if old.ProviderAccountID != conn.ProviderAccountID {
 			conn.ListBindingGeneration++
+			conn.SyncCursors = signInSyncCursors(maps.Clone(old.SyncCursors), old.ProviderAccountID, conn.ProviderAccountID)
 		}
 	}
 	conn = cloneConnectionForTest(conn)
@@ -244,17 +246,17 @@ func applyConnectionSyncUpdateForTest(conn Connection, update ConnectionSyncUpda
 
 func (r *serviceFakeRepo) DeferConnectionsForAccount(
 	_ context.Context,
-	provider string,
-	providerAccountID string,
+	origin Connection,
 	until time.Time,
 	lastError string,
 ) (int, error) {
-	if providerAccountID == "" {
+	current, ok := r.connections[connectionKey(origin.Provider, origin.UserID, origin.ProfileID)]
+	if !ok || origin.ProviderAccountID == "" || !sameListBinding(current, origin) {
 		return 0, nil
 	}
 	deferred := 0
 	for key, conn := range r.connections {
-		if conn.Provider != provider || conn.ProviderAccountID != providerAccountID {
+		if conn.Provider != origin.Provider || conn.ProviderAccountID != origin.ProviderAccountID {
 			continue
 		}
 		untilCopy := until
@@ -677,7 +679,11 @@ func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, conn Conn
 	return nil
 }
 
-func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
+func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	return r.markListItemLocalRemoved(conn.ID, kind, mediaItemID, removedAt)
+}
+
+func (r *serviceFakeRepo) markListItemLocalRemoved(connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
 	if r.markLocalRemovedErr != nil {
 		return r.markLocalRemovedErr
 	}
@@ -705,8 +711,8 @@ func (r *serviceFakeRepo) markListItemError(connectionID string, kind ListKind, 
 	return nil
 }
 
-func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
 		if s.LastRemovedLocalAt != nil && s.LastRemovedLocalAt.Equal(removedAt) {
 			s.LocalPresent = true
 		}
@@ -714,11 +720,11 @@ func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, connection
 	return nil
 }
 
-func (r *serviceFakeRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
+func (r *serviceFakeRepo) SettleUnsendableListItemExport(_ context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
 	if listed {
 		return r.markListItemError(connectionID, kind, mediaItemID, reason)
 	}
-	return r.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
+	return r.markListItemLocalRemoved(connectionID, kind, mediaItemID, at)
 }
 
 func (r *serviceFakeRepo) ListRatingEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {

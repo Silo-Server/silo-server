@@ -574,7 +574,7 @@ func (s *Service) applyRemoteListTombstone(
 			// Counted once the local list changed, so a failed bookkeeping
 			// write below still reports the change.
 			result.Removed++
-			if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+			if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 				return nil, err
 			}
 			state.LocalPresent = false
@@ -639,7 +639,7 @@ func (s *Service) reconcileMissingRemoteListItems(ctx context.Context, conn Conn
 				return err
 			}
 			result.Removed++
-			if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+			if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 				return err
 			}
 		}

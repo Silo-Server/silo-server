@@ -28,7 +28,7 @@ type Repository interface {
 	GetConnectionByID(ctx context.Context, id string) (Connection, bool, error)
 	DeleteConnection(ctx context.Context, provider string, userID int, profileID string) error
 	ListConnectionsDueForSync(ctx context.Context, now time.Time) ([]Connection, error)
-	DeferConnectionsForAccount(ctx context.Context, provider, providerAccountID string, until time.Time, lastError string) (int, error)
+	DeferConnectionsForAccount(ctx context.Context, origin Connection, until time.Time, lastError string) (int, error)
 	AdmitSyncRun(ctx context.Context, conn Connection, run SyncRun) (syncRunAdmission, error)
 	CompleteSyncRun(ctx context.Context, run SyncRun) (SyncRun, error)
 	ListSyncRuns(ctx context.Context, connectionID string, limit int) ([]SyncRun, error)
@@ -49,10 +49,10 @@ type Repository interface {
 	ListListItemsWithSharedKeyHeld(ctx context.Context, connectionID string, kind ListKind, mediaItemIDs []string) (map[string]bool, error)
 	MarkListItemExported(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error
 	MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
-	MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
+	MarkListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
 	// UndoListItemLocalRemoved reverts the removal recorded at removedAt. It
 	// leaves a row a later removal or re-add has changed.
-	UndoListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
+	UndoListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
 	// MarkListItemError records why a pending export failed. It leaves a row
 	// removed or exported meanwhile, whose removal the error would hold back.
 	MarkListItemError(ctx context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error
@@ -352,17 +352,34 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 	var saved Connection
 	err := r.withListBindingLock(ctx, conn, func(ctx context.Context) error {
 		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-			var previous int64
+			var id, accountID string
+			var generation int64
+			var cursors []byte
 			err := tx.QueryRow(ctx, `
-				SELECT list_binding_generation FROM watch_provider_connections
+				SELECT id::text, provider_account_id, list_binding_generation, sync_cursors
+				FROM watch_provider_connections
 				WHERE provider = $1 AND user_id = $2 AND profile_id = $3 FOR UPDATE
-			`, conn.Provider, conn.UserID, conn.ProfileID).Scan(&previous)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			`, conn.Provider, conn.UserID, conn.ProfileID).Scan(&id, &accountID, &generation, &cursors)
+			switch {
+			case err == nil:
+				conn.ID = id
+				conn.SyncCursors = signInSyncCursors(decodeSyncCursors(cursors), accountID, conn.ProviderAccountID)
+			case errors.Is(err, pgx.ErrNoRows):
+				// A sign-in can carry a snapshot of a row disconnected while
+				// it was in flight. Give the new row its own identity and state.
+				if conn.ID != "" {
+					conn.ID = ""
+					conn.SyncCursors = nil
+					conn.LastInboundSyncAt, conn.LastProgressSyncAt, conn.LastOutboundSyncAt = nil, nil, nil
+					conn.LastFavoritesSyncAt, conn.LastWatchlistSyncAt = nil, nil
+					conn.LastScrobbleErrorAt, conn.RateLimitedUntil = nil, nil
+					conn.LastError = ""
+				}
+			default:
 				return fmt.Errorf("read watch provider list binding: %w", err)
 			}
-			existed := err == nil
 			saved, err = r.upsertConnection(ctx, tx, conn)
-			if err != nil || !existed || saved.ListBindingGeneration == previous {
+			if err != nil || id == "" || saved.ListBindingGeneration == generation {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM watch_provider_list_items WHERE connection_id = $1::uuid`, saved.ID); err != nil {
@@ -375,6 +392,18 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 		return Connection{}, err
 	}
 	return saved, nil
+}
+
+func signInSyncCursors(cursors map[string]string, previousAccountID, accountID string) map[string]string {
+	if previousAccountID == accountID {
+		return cursors
+	}
+	delete(cursors, pluginFavoritesCursorKey)
+	delete(cursors, pluginWatchlistCursorKey)
+	if previousAccountID != "" && accountID != "" {
+		return withoutDroppedCursors(withoutRatingCursors(cursors))
+	}
+	return cursors
 }
 
 func (r *PostgresRepository) upsertConnection(ctx context.Context, tx pgx.Tx, conn Connection) (Connection, error) {
@@ -415,20 +444,18 @@ func (r *PostgresRepository) upsertConnection(ctx context.Context, tx pgx.Tx, co
 			refresh_token = EXCLUDED.refresh_token,
 			token_expires_at = EXCLUDED.token_expires_at,
 			plugin_credentials = EXCLUDED.plugin_credentials,
-			last_inbound_sync_at = EXCLUDED.last_inbound_sync_at,
-			last_progress_sync_at = EXCLUDED.last_progress_sync_at,
-			last_outbound_sync_at = EXCLUDED.last_outbound_sync_at,
 			last_favorites_sync_at = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
-				THEN EXCLUDED.last_favorites_sync_at END,
+				THEN watch_provider_connections.last_favorites_sync_at END,
 			last_watchlist_sync_at = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
-				THEN EXCLUDED.last_watchlist_sync_at END,
+				THEN watch_provider_connections.last_watchlist_sync_at END,
 			watchlist_titles_since = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
 				THEN watch_provider_connections.watchlist_titles_since END,
-			last_scrobble_error_at = EXCLUDED.last_scrobble_error_at,
-			last_error = EXCLUDED.last_error,
-			rate_limited_until = EXCLUDED.rate_limited_until,
-			sync_cursors = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
-				THEN EXCLUDED.sync_cursors ELSE EXCLUDED.sync_cursors - $36::text[] END,
+			last_error = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				AND watch_provider_connections.rate_limited_until > now() AND EXCLUDED.last_error = ''
+				THEN watch_provider_connections.last_error ELSE EXCLUDED.last_error END,
+			rate_limited_until = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				THEN watch_provider_connections.rate_limited_until END,
+			sync_cursors = EXCLUDED.sync_cursors,
 			list_binding_generation = watch_provider_connections.list_binding_generation
 				+ (watch_provider_connections.provider_account_id <> EXCLUDED.provider_account_id)::int,
 			updated_at = GREATEST(clock_timestamp(), watch_provider_connections.updated_at + interval '1 microsecond')
@@ -469,7 +496,6 @@ func (r *PostgresRepository) upsertConnection(ctx context.Context, tx pgx.Tx, co
 		conn.ExportRatingsEnabled,
 		conn.SyncDroppedEnabled,
 		encodeStoredConnectionSettings(conn.ConnectionSettings),
-		[]string{pluginFavoritesCursorKey, pluginWatchlistCursorKey},
 	)
 	saved, err := r.scanConnection(row)
 	if err != nil {
@@ -628,24 +654,29 @@ func (r *PostgresRepository) ListConnectionsDueForSync(
 }
 
 // DeferConnectionsForAccount stamps rate_limited_until on every connection
-// bound to the same provider account. Provider rate limits apply to the API
-// key/account, not the Silo profile, so all sibling connections must sit out
-// the same window.
+// bound to the same provider account while the originating binding still
+// matches. Lock peers in the same order for concurrent rate-limit responses.
 func (r *PostgresRepository) DeferConnectionsForAccount(
 	ctx context.Context,
-	provider string,
-	providerAccountID string,
+	origin Connection,
 	until time.Time,
 	lastError string,
 ) (int, error) {
-	if strings.TrimSpace(providerAccountID) == "" {
+	if origin.ID == "" || strings.TrimSpace(origin.ProviderAccountID) == "" {
 		return 0, nil
 	}
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE watch_provider_connections
-		SET rate_limited_until = $1, last_error = $2, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
-		WHERE provider = $3 AND provider_account_id = $4
-	`, until, lastError, provider, providerAccountID)
+		WITH peers AS MATERIALIZED (
+			SELECT id, list_binding_generation FROM watch_provider_connections
+			WHERE provider = $3 AND provider_account_id = $4
+			ORDER BY id FOR UPDATE
+		)
+		UPDATE watch_provider_connections c
+		SET rate_limited_until = $1, last_error = $2, updated_at = GREATEST(clock_timestamp(), c.updated_at + interval '1 microsecond')
+		FROM peers
+		WHERE c.id = peers.id
+		  AND EXISTS (SELECT 1 FROM peers WHERE id = $5::uuid AND list_binding_generation = $6)
+	`, until, lastError, origin.Provider, origin.ProviderAccountID, origin.ID, origin.ListBindingGeneration)
 	if err != nil {
 		return 0, fmt.Errorf("defer watch provider connections for account: %w", err)
 	}
@@ -1935,18 +1966,14 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 
 // MarkListItemLocalRemoved leaves a row already marked as removed alone, so a
 // late or repeated event can't date a removal after a newer add at the provider.
-func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	_, err := r.pool.Exec(ctx, `
-		UPDATE watch_provider_list_items w
-		SET local_present = false,
-			last_removed_local_at = $4,
-			last_error = '',
-			updated_at = now()
-		WHERE w.connection_id = $1::uuid
-		  AND w.list_kind = $2
-		  AND w.media_item_id = $3
-		  AND w.local_present
-		  AND NOT EXISTS (
+func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	return r.updateListItemState(ctx, conn, kind, mediaItemID, `
+		local_present = false,
+		last_removed_local_at = $4,
+		last_error = ''
+	`, removedAt, `
+		AND w.local_present
+		AND NOT EXISTS (
 			SELECT 1
 			FROM watch_provider_connections c
 			JOIN `+localListTable(kind)+` l
@@ -1954,26 +1981,13 @@ func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conne
 			 AND l.profile_id = c.profile_id
 			WHERE c.id = w.connection_id
 			  AND l.media_item_id = w.media_item_id
-		  )
-	`, connectionID, string(kind), mediaItemID, removedAt)
-	if err != nil {
-		return fmt.Errorf("mark list item local removed: %w", err)
-	}
-	return nil
+		)
+	`)
 }
 
-func (r *PostgresRepository) UndoListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	_, err := r.pool.Exec(ctx, `
-		UPDATE watch_provider_list_items
-		SET local_present = true, updated_at = now()
-		WHERE connection_id = $1::uuid AND list_kind = $2 AND media_item_id = $3
-		  AND local_present = false
-		  AND last_removed_local_at = $4
-	`, connectionID, string(kind), mediaItemID, removedAt)
-	if err != nil {
-		return fmt.Errorf("undo list item local removed: %w", err)
-	}
-	return nil
+func (r *PostgresRepository) UndoListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	return r.updateListItemState(ctx, conn, kind, mediaItemID,
+		"local_present = true", removedAt, "AND NOT local_present AND last_removed_local_at = $4")
 }
 
 func (r *PostgresRepository) MarkListItemError(ctx context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error {
@@ -2045,7 +2059,7 @@ func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Conne
 			WHERE id = $1::uuid AND provider_account_id = $5 AND list_binding_generation = $6
 			FOR SHARE
 		), applied AS (
-			UPDATE watch_provider_list_items
+			UPDATE watch_provider_list_items w
 			SET `+setClause+`, updated_at = now()
 			WHERE connection_id = (SELECT id FROM binding) AND list_kind = $2 AND media_item_id = $3
 			  `+predicate+`

@@ -680,6 +680,9 @@
 ./internal/watchsync TestListConfirmationDoesNotCrossRebindDB
 ./internal/watchsync TestListRebindStateDB
 ./internal/watchsync TestListApplyAndRebindUseOneConnectionPoolDB
+./internal/watchsync TestListSideEffectsDoNotCrossRebindBackDB
+./internal/watchsync TestListConcurrentSignInDB
+./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
 
 # A list export the run can't send leaves the pending set, so a sync ends
 # instead of reading the row forever, and a later sync still sends it.

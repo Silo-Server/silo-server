@@ -558,7 +558,7 @@ func (s *Service) reconcileLocalListTitles(ctx context.Context, conn Connection,
 				return err
 			}
 		}
-		if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 			return err
 		}
 	}

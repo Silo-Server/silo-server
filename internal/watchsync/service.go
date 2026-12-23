@@ -710,10 +710,6 @@ func (s *Service) persistConnection(
 		}
 	}
 	rebound := ok && conn.ProviderAccountID != "" && account.ID != "" && account.ID != conn.ProviderAccountID
-	if rebound {
-		// Rating and dropped-show read cursors belong to the previous account.
-		conn.SyncCursors = withoutDroppedCursors(withoutRatingCursors(conn.SyncCursors))
-	}
 	conn.Provider = providerKey
 	conn.UserID = userID
 	conn.ProfileID = profileID
@@ -1061,8 +1057,7 @@ func (s *Service) notifySignalsChanged(ctx context.Context, userID int, profileI
 // account. The pending export/removal rows are left untouched and picked up
 // by the first run after the deferral expires.
 func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connection, rle RateLimitedError) error {
-	// A reconnect can reuse the row while the RPC is in flight. Apply the
-	// throttle to the account that actually received the request.
+	// The response applies only while the originating binding still matches.
 	retryAfter := rle.RetryAfter
 	switch {
 	case retryAfter <= 0:
@@ -1078,7 +1073,7 @@ func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connectio
 	deferred := 1
 	if strings.TrimSpace(conn.ProviderAccountID) != "" {
 		var err error
-		deferred, err = s.repo.DeferConnectionsForAccount(ctx, conn.Provider, conn.ProviderAccountID, until, lastError)
+		deferred, err = s.repo.DeferConnectionsForAccount(ctx, conn, until, lastError)
 		if err != nil {
 			return err
 		}
@@ -1086,6 +1081,7 @@ func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connectio
 		update := connectionError(lastError)
 		update.RateLimitedUntil = &until
 		update.ExpectedProviderAccountID = &conn.ProviderAccountID
+		update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
 		if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 			return err
 		}

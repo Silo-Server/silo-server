@@ -525,7 +525,7 @@ func testConcurrentReaddBeatsRemovalDB(t *testing.T) {
 		t.Fatalf("processLocalListEvent: %v", err)
 	}
 	// Direct MarkListItemLocalRemoved is also guarded against an existing local row.
-	if err := h.repo.MarkListItemLocalRemoved(ctx, conn.ID, ListKindFavorites, movieID, time.Now().UTC()); err != nil {
+	if err := h.repo.MarkListItemLocalRemoved(ctx, conn, ListKindFavorites, movieID, time.Now().UTC()); err != nil {
 		t.Fatalf("MarkListItemLocalRemoved: %v", err)
 	}
 	if err := svc.SyncConnection(ctx, conn, "scheduled"); err != nil {

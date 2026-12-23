@@ -91,24 +91,20 @@ func (s *Service) prepareLocalListEvent(ctx context.Context, event LocalListEven
 }
 
 func (s *Service) markLocalListEventRemovals(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, at time.Time) ([]LocalFavorite, error) {
-	var absent []LocalFavorite
-	err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
-		var err error
-		absent, err = s.markAbsentListItems(ctx, conn, b, items, at)
-		if err == nil {
-			return nil
-		}
-		// Only this event knows about a SQLite removal. If presence cannot
-		// be read, mark it and let scheduled reconciliation check.
-		s.recordListEventError(ctx, conn, err)
-		var fallbackErr error
-		for _, item := range items {
-			fallbackErr = errors.Join(fallbackErr, s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at))
-		}
-		absent = nil
-		return fallbackErr
-	})
-	return absent, err
+	// The shadow writes check the binding themselves. A SQLite removal needs
+	// to reach the shadow even while a sync holds the advisory binding guard.
+	absent, err := s.markAbsentListItems(ctx, conn, b, items, at)
+	if err == nil || errors.Is(err, errListAccountChanged) {
+		return absent, err
+	}
+	// Only this event knows about a SQLite removal. If presence cannot be
+	// read, mark it and let scheduled reconciliation check.
+	s.recordListEventError(ctx, conn, err)
+	var fallbackErr error
+	for _, item := range items {
+		fallbackErr = errors.Join(fallbackErr, s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, item.MediaItemID, at))
+	}
+	return nil, fallbackErr
 }
 
 func (s *Service) dispatchLocalListEvent(ctx context.Context, entry localListEventWork, b listBinding, change ListChange, at time.Time) error {
@@ -152,7 +148,7 @@ func (s *Service) recordListEventError(ctx context.Context, conn Connection, err
 func (s *Service) removeLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite, markedAt time.Time) error {
 	var toRemove []LocalFavorite
 	err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
-		// A re-add can commit while the removal waits for the provider lock.
+		// A user can re-add the item after the event records its removal.
 		absent, err := s.undoReAddedListItems(ctx, conn, b, items, markedAt)
 		if err != nil {
 			return err
@@ -218,7 +214,7 @@ func (s *Service) markAbsentListItems(ctx context.Context, conn Connection, b li
 		return nil, err
 	}
 	for _, item := range absent {
-		if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
+		if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, item.MediaItemID, at); err != nil {
 			return nil, err
 		}
 	}
@@ -294,7 +290,7 @@ func (s *Service) undoReAddedListItems(ctx context.Context, conn Connection, b l
 		if off[item.MediaItemID] {
 			continue
 		}
-		if err := s.repo.UndoListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, markedAt); err != nil {
+		if err := s.repo.UndoListItemLocalRemoved(ctx, conn, b.kind, item.MediaItemID, markedAt); err != nil {
 			return nil, err
 		}
 	}

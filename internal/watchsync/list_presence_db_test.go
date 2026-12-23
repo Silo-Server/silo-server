@@ -66,9 +66,9 @@ func runOnce(hook *func()) {
 	}
 }
 
-func (r *hookRepo) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time) error {
+func (r *hookRepo) MarkListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, at time.Time) error {
 	runOnce(&r.beforeMark)
-	err := r.PostgresRepository.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
+	err := r.PostgresRepository.MarkListItemLocalRemoved(ctx, conn, kind, mediaItemID, at)
 	runOnce(&r.afterMark)
 	return err
 }
@@ -442,7 +442,7 @@ func testDelayedRemovalKeepsNewerAddDB(t *testing.T) {
 func testReaddWithoutEventSQLiteDB(t *testing.T) {
 	r := newRemovalRace(t, true)
 	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
-	if err := r.repo.MarkListItemLocalRemoved(t.Context(), r.conn.ID, ListKindFavorites, r.id, time.Now().UTC()); err != nil {
+	if err := r.repo.MarkListItemLocalRemoved(t.Context(), r.conn, ListKindFavorites, r.id, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	syncWithin(t, r.svc, r.conn)

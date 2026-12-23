@@ -99,7 +99,7 @@ func TestListItemsSharingProviderKeyDB(t *testing.T) {
 	localRemove := func(ids ...string) {
 		t.Helper()
 		for _, id := range ids {
-			if err := repo.MarkListItemLocalRemoved(ctx, conn.ID, ListKindFavorites, id, now); err != nil {
+			if err := repo.MarkListItemLocalRemoved(ctx, conn, ListKindFavorites, id, now); err != nil {
 				t.Fatal(err)
 			}
 		}
