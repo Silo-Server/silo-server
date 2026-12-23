@@ -42,7 +42,9 @@ export function mayPlayAPart(
 
 /**
  * Where localPosition, a position inside the part fileId, falls on the whole
- * item. Null when a part is missing or its duration is unknown.
+ * item. Null when a part is missing or its duration is unknown. A part counts as
+ * long as its longest copy in any library, so with copies of different lengths
+ * this can differ from what the server saves. It only moves the progress bar.
  */
 export function multipartItemPosition(
   variants: PlaybackVariant[] | undefined,

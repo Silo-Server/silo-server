@@ -39,7 +39,8 @@ can look like the whole item.
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file
 changes and the column doesn't. The trigger can also clear a correct value when a play moves
-to another part at the same local position. The whole-item position then places the point.
+to another part or copy at the same local position, or a rescan changed an earlier part's
+length. The whole-item position then places the point until the next write.
 
 `internal/playback/parttimeline` does the conversion for native playback and for the Jellyfin
 layer. Don't add part arithmetic elsewhere. Jellyfin apps see the resumed part listed first. A

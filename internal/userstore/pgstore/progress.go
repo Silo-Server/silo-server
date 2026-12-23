@@ -149,30 +149,33 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	if !ordered {
 		sample.AcceptedAt = time.Time{}
 	}
+	write := progressWrite{
+		position: position, duration: report.Duration, completed: completed,
+		sample: &sample, always: !ordered, stop: ordered, late: report.Paused && !report.Stop, hints: report.Hints,
+	}
+	if !completed {
+		_, err := s.updateProgress(ctx, s.pool.Exec, report.ProfileID, report.MediaItemID, write)
+		return false, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var wasCompleted bool
-	if completed {
-		if wasCompleted, err = s.progressCompleted(ctx, tx, report.ProfileID, report.MediaItemID); err != nil {
-			return false, err
-		}
-	}
-	written, err := s.updateProgress(ctx, tx.Exec, report.ProfileID, report.MediaItemID, progressWrite{
-		position: position, duration: report.Duration, completed: completed,
-		sample: &sample, always: !ordered, stop: ordered, late: report.Paused && !report.Stop, hints: report.Hints,
-	})
+	wasCompleted, err := s.progressCompleted(ctx, tx, report.ProfileID, report.MediaItemID)
 	if err != nil {
 		return false, err
 	}
-	if !written && completed {
+	written, err := s.updateProgress(ctx, tx.Exec, report.ProfileID, report.MediaItemID, write)
+	if err != nil {
+		return false, err
+	}
+	if !written {
 		if written, err = s.completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample); err != nil {
 			return false, err
 		}
 	}
-	return written && completed && !wasCompleted, tx.Commit(ctx)
+	return written && !wasCompleted, tx.Commit(ctx)
 }
 
 // lockSampleAttemptSQL locks the attempt while it is live and the sample is
@@ -319,7 +322,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 	return tag.RowsAffected() > 0, nil
 }
 
-// updateProgressArgs are the parameters progressUpsertSQL numbers $1 to $9.
+// updateProgressArgs are the parameters progressUpsertSQL numbers $1 to $18.
 func (s *PostgresUserStore) updateProgressArgs(profileID, mediaItemID string, write progressWrite) []any {
 	var acceptedAt *time.Time
 	var sessionID string
@@ -1613,8 +1616,8 @@ func scanEpisodeWatchCounts[K comparable](rows pgx.Rows, result map[K]userstore.
 }
 
 // UpdateProgressHints writes the version hints of an existing progress row.
-// Heartbeats and stops repeat the hints of the file being played, so the
-// update matches only when a hint changed: the stamp trigger restamps
+// Playback writes its hints with the position instead. Repeating the stored
+// hints matches no row: the stamp trigger restamps
 // synced_seq on every update, which would resend an unchanged row to every
 // offline-sync device.
 func (s *PostgresUserStore) UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints userstore.VersionHints) error {

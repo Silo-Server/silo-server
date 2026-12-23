@@ -72,6 +72,11 @@ func TestPostgresOlderServerReplacesFilePosition(t *testing.T) {
 			ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET position_seconds = excluded.position_seconds,
 				duration_seconds = excluded.duration_seconds, resume_at = excluded.resume_at, resume_session_id = excluded.resume_session_id,
 				updated_at = excluded.updated_at, event_at = excluded.updated_at`},
+		{name: "heartbeat with its file", sql: `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, resume_at, resume_session_id, last_file_id)
+			VALUES ($1, 'p1', $2, 50, 120, FALSE, now(), now(), 'older', 2)
+			ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET position_seconds = excluded.position_seconds,
+				duration_seconds = excluded.duration_seconds, resume_at = excluded.resume_at, resume_session_id = excluded.resume_session_id,
+				updated_at = excluded.updated_at, event_at = excluded.updated_at, last_file_id = excluded.last_file_id`},
 		{name: "same position in one file", sql: `UPDATE user_watch_progress SET duration_seconds = 7200, resume_at = clock_timestamp(), updated_at = now()
 			WHERE user_id = $1 AND media_item_id = $2`},
 		{name: "clear", sql: `UPDATE user_watch_progress SET position_seconds = 0, completed = FALSE, updated_at = now() WHERE user_id = $1 AND media_item_id = $2`},

@@ -1093,8 +1093,9 @@ func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
 	caller := PlaybackCaller{UserID: account, ProfileID: "p-1", InstallationID: serviceInstallation}
 
 	counter.reset()
-	for sequence := int64(1); sequence <= 2; sequence++ {
-		view, err := h.ApplyProgressV2(ctx, caller, session.ID, PlaybackProgressCommand{Sequence: sequence, Position: float64(600 * sequence)})
+	report := func(sequence int64, position float64, paused bool) {
+		t.Helper()
+		view, err := h.ApplyProgressV2(ctx, caller, session.ID, PlaybackProgressCommand{Sequence: sequence, Position: position, IsPaused: paused})
 		if err != nil || view.Outcome != PlaybackOutcomeApplied {
 			t.Fatalf("report %d = %+v, %v", sequence, view, err)
 		}
@@ -1102,6 +1103,15 @@ func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
 			t.Fatalf("report %d sent %d statements, want at most 5", sequence, statements)
 		}
 	}
+	report(1, 600, false)
+	report(2, 1200, true)
+	report(3, 1200, true) // a paused client repeats its position
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index":1,"hold_until_seconds":3000}')
+		WHERE session_id = $1::uuid`, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	report(4, 1300, false) // below the place its start protects
 	var position float64
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = 'movie-budget'`, account).Scan(&position); err != nil || position != 1200 {
 		t.Fatalf("resume point = %v, %v; want 1200", position, err)

@@ -7,9 +7,8 @@ import (
 )
 
 // RunProgressHints verifies that a version hints write reaches offline-sync
-// deltas only when a hint changes. Every native heartbeat and playback stop
-// repeats the hints of the file being played, so an unchanged write must not
-// restamp the row's sync cursor.
+// deltas only when a hint changes: an unchanged write must not restamp the
+// row's sync cursor.
 func RunProgressHints(t *testing.T, newStore func(*testing.T) userstore.UserStore) {
 	const profileID, itemID = "p1", "m1"
 	ctx := t.Context()

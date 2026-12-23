@@ -13,8 +13,9 @@ ALTER TABLE user_watch_progress
 
 -- An older server, or a writer that does not know the file, replaces the point
 -- without this column. Its value would then belong to another play. A writer
--- that does set the column can trip this only by moving to another part at the
--- same local position; the whole-item position then still places that point.
+-- that does set the column trips this when the local position is unchanged but
+-- the file, position or duration is not, as on a move to another part or copy.
+-- The whole-item position then places the point until the next write.
 -- +goose StatementBegin
 CREATE FUNCTION clear_replaced_file_position() RETURNS trigger AS $$
 BEGIN

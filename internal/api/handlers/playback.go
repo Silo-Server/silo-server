@@ -1107,8 +1107,10 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
 // Errors are logged but do not fail the HTTP request. It reports whether the
-// store wrote the position and checked, as it did, that sample was still its
-// attempt's latest.
+// attempt needs no second look: the store wrote the position and checked, as
+// it did, that sample was still its attempt's latest, or it had nothing to
+// save. A client that stays paused and a start below its hold (holdUntilV3)
+// send such samples every few seconds.
 func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time, holdUntil float64) bool {
 	if h.StoreProvider == nil || h.fileResolver == nil {
 		return false
@@ -1160,7 +1162,8 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
 	}
-	return written && userstore.OrdersPlaybackSamples(store)
+	settled := written || sample.IsPaused || holdUntil > 0
+	return err == nil && settled && userstore.OrdersPlaybackSamples(store)
 }
 
 type nativeStopKey struct{}

@@ -1153,8 +1153,10 @@ Direct players such as webOS may send an empty `PlaySessionId` on
 Silo saves their reported position when the authenticated item/source identifiers
 match exactly one started, active playback. Pending negotiations and terminal
 sessions do not qualify; ambiguous matches are ignored. A final stop sample is
-saved even when the viewer did not pause first. Samples remain last-write-wins,
-including backward seeks to a positive position. Zero or omitted positions leave
+saved even when the viewer did not pause first. Reports while playing remain
+last-write-wins, including backward seeks to a positive position. A stop or a
+repeated pause gives way to another session that saved since
+([order between sessions](architecture/multipart-progress.md#order-between-sessions)). Zero or omitted positions leave
 the bookmark unchanged so startup reports cannot erase a saved resume point.
 Without a per-play identifier a delayed sample cannot be distinguished from a new one. Unidentified stops do not change audio selection
 or tear down resources. Native idle cleanup reaps the upstream session, but the
