@@ -13,9 +13,11 @@ import type { MessageKey } from "@/locales/keys";
 
 import { activityMethodMeta, formatDecisionLabel } from "../adminActivityPresentation";
 import {
+  endLabel,
   formatHistoryDuration,
   historyRowTitle,
   normalizeMethodKey,
+  wasCutShort,
   watchTimeSummary,
 } from "./historyFormat";
 
@@ -151,6 +153,11 @@ export function HistoryTableRow({
             ? t("web.admin.history.row.completed")
             : t("web.admin.history.row.partial")}
         </Badge>
+        {wasCutShort(row) ? (
+          <div className="text-muted-foreground mt-1 max-w-[11rem] text-xs whitespace-normal">
+            {endLabel(row, t)}
+          </div>
+        ) : null}
       </TableCell>
       <TableCell>
         <div className="space-y-1 tabular-nums">
