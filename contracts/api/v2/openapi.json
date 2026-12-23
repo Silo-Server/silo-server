@@ -2256,7 +2256,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/profile-avatars/farm-cow.png"
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -36720,6 +36720,14 @@
             ],
             "type": "string"
           },
+          "image_url": {
+            "description": "Server-relative signed link to the PNG. It expires; read the catalog again for a new one.",
+            "examples": [
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          },
           "label": {
             "description": "Localized accessible name.",
             "examples": [
@@ -36728,7 +36736,8 @@
             "type": "string"
           },
           "url": {
-            "description": "Server-relative PNG path.",
+            "deprecated": true,
+            "description": "Deprecated: use image_url. Public static path, kept for released apps.",
             "examples": [
               "/profile-avatars/farm-cow.png"
             ],
@@ -61410,7 +61419,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/profile-avatars/farm-cow.png"
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -264865,6 +264874,225 @@
           }
         },
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/profile-avatars/{key}": {
+      "get": {
+        "operationId": "getPresetAvatar",
+        "parameters": [
+          {
+            "description": "Preset ID and content revision.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^farm-[a-z0-9-]+\\.[0-9a-f]{32}\\.png$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exp",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Image bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Image unchanged",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed If-None-Match"
+          },
+          "404": {
+            "description": "Invalid or expired link, or a picture this server does not hold"
+          }
+        },
+        "summary": "Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "preset-avatar",
+        "x-silo-raw-reason": "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."
+      },
+      "head": {
+        "operationId": "headPresetAvatar",
+        "parameters": [
+          {
+            "description": "Preset ID and content revision.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^farm-[a-z0-9-]+\\.[0-9a-f]{32}\\.png$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exp",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Image unchanged",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed If-None-Match"
+          },
+          "404": {
+            "description": "Invalid or expired link, or a picture this server does not hold"
+          }
+        },
+        "summary": "Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "preset-avatar",
+        "x-silo-raw-reason": "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."
       }
     },
     "/api/v2/profile/export": {
