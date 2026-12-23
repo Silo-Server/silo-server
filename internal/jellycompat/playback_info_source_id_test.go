@@ -46,6 +46,11 @@ func (s *recordingContentService) GetItemDetail(ctx context.Context, session *Se
 	return s.stubContentService.GetItemDetail(ctx, session, contentID, libraryID)
 }
 
+func (s *recordingContentService) GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error) {
+	s.requested = append(s.requested, contentID)
+	return s.stubContentService.GetItemVersions(ctx, session, contentID)
+}
+
 // newTwoVersionPlaybackInfoHandler serves movie-1 with file versions 42 and 43,
 // both owned by movie-1.
 func newTwoVersionPlaybackInfoHandler(t *testing.T) (*PlaybackHandler, *recordingContentService) {

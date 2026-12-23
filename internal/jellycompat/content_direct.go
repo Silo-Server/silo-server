@@ -748,6 +748,17 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 	return &result, nil
 }
 
+// GetItemVersions leaves out audiobooks and podcasts as GetItemDetail does:
+// resolveFilter excludes both types.
+func (s *directContentService) GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error) {
+	versions, err := s.detailSvc.GetItemVersions(ctx, contentID, s.resolveFilter(ctx, session))
+	if err != nil {
+		return nil, wrapCatalogError(err)
+	}
+	sortCompatVersions(versions, true)
+	return versions, nil
+}
+
 // enrichDetailUserData populates the per-profile UserData on an item detail from
 // the user store: leaf progress for movies/episodes, and an episode rollup for
 // series (which never own a progress row of their own). Shared by GetItemDetail
@@ -1606,14 +1617,10 @@ func mediaItemToListItem(mi *models.MediaItem) upstreamListItem {
 	return item
 }
 
-func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
-	versions := append([]catalog.FileVersion(nil), d.Versions...)
-	// applyListFileFields picks the same first version in SQL (widest first
-	// track, ties in file id order); keep the two orders in step. The catalog
-	// ranks movie, episode and extra versions best first, so those break ties
-	// by file id here. Other types arrive in their builder's order (an
-	// audiobook's or ebook's parts in sequence), which ties keep.
-	idTieBreak := d.Type == compatMovieType || d.Type == compatEpisodeType || d.Type == "extra"
+// sortCompatVersions puts the widest version first. applyListFileFields picks
+// the same first version in SQL (widest first track, ties in file id order);
+// keep the two orders in step.
+func sortCompatVersions(versions []catalog.FileVersion, idTieBreak bool) {
 	sort.SliceStable(versions, func(i, j int) bool {
 		wi, wj := compatPrimaryVideoTrack(versions[i]).Width, compatPrimaryVideoTrack(versions[j]).Width
 		if wi != wj {
@@ -1621,6 +1628,14 @@ func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 		}
 		return idTieBreak && versions[i].FileID < versions[j].FileID
 	})
+}
+
+func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
+	versions := append([]catalog.FileVersion(nil), d.Versions...)
+	// The catalog ranks movie, episode and extra versions best first, so those
+	// break ties by file id here. Other types arrive in their builder's order
+	// (an audiobook's or ebook's parts in sequence), which ties keep.
+	sortCompatVersions(versions, d.Type == compatMovieType || d.Type == compatEpisodeType || d.Type == "extra")
 	detail := upstreamItemDetail{
 		ContentID:        d.ContentID,
 		Type:             d.Type,

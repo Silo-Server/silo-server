@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -160,4 +161,23 @@ func TestTrickplayPlaylistIsCompressedWithExactLength(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(decoded), "#EXTM3U\n") || !strings.Contains(string(decoded), "#EXT-X-TILES:") {
 		t.Fatalf("decoded playlist invalid (%v):\n%s", err, decoded)
 	}
+}
+
+// A scrubbing client asks for sheet after sheet, and none needs the item's
+// credits, artwork or progress.
+func TestTrickplaySheetDoesNotBuildTheItemDetail(t *testing.T) {
+	handler, content := newTwoVersionPlaybackInfoHandler(t)
+	handler.Trickplay = versionedTrickplaySheets{}
+	handler.content = versionsOnlyContent{content}
+	itemID := handler.codec.EncodeStringID(EncodedIDItem, "movie-1")
+	rec := getWithToken(negotiatedTrickplayRouter(handler), "/Videos/"+itemID+"/Trickplay/300/0.jpg")
+	if rec.Code != http.StatusOK || rec.Body.String() != "42" {
+		t.Fatalf("sheet: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+type versionsOnlyContent struct{ ContentService }
+
+func (versionsOnlyContent) GetItemDetail(context.Context, *Session, string, *int) (*upstreamItemDetail, error) {
+	return nil, errors.New("built the whole item detail")
 }
