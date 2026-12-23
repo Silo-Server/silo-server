@@ -160,6 +160,15 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const windowInvalid =
     windowDays === null && general.draft?.window_days !== baseGeneral?.window_days;
 
+  // What a permission that follows these settings comes to, edits included.
+  const generalNow = general.base &&
+    general.draft && {
+      ...general.base,
+      global_auto_approval_enabled: general.draft.auto_approve,
+      global_max_requests: maxRequests ?? general.base.global_max_requests,
+      global_window_days: windowDays ?? general.base.global_window_days,
+    };
+
   const dirtyCount = general.changes + permissions.changes;
   useReportUnsavedChanges(dirtyCount > 0);
   const saveable =
@@ -393,7 +402,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
         </fieldset>
 
         {plugin ? (
-          <RequestPermissionsGroup system={plugin} staged={permissions} />
+          <RequestPermissionsGroup system={plugin} staged={permissions} general={generalNow} />
         ) : (
           <RequestServersGroup
             servers={servers}

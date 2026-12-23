@@ -162,6 +162,58 @@ describe("Requests settings and the request system", () => {
     expect(screen.getByRole("switch", { name: "Allow requests" })).toBeInTheDocument();
   });
 
+  it("lets one media type differ from the general settings, and says what the others come to", async () => {
+    const basic = {
+      ...extra,
+      key: "request",
+      name: "Request titles",
+      shared: true,
+      media_types: ["movie", "series"],
+    };
+    const server = serve(
+      { ...builtInSystem, active: plugin, ready: true },
+      {
+        [`GET ${PERMISSIONS}`]: () =>
+          json(
+            {
+              ...plugin,
+              media_types: ["movie", "series"],
+              permissions: [basic],
+              suggestions_accepted: true,
+            },
+            200,
+            tagged("catalog"),
+          ),
+        [`PUT ${PERMISSIONS}/settings/server`]: (body) => json(body, 200, tagged("server-2")),
+      },
+    );
+    const user = open();
+    const [movies, series] = await screen.findAllByRole("group", { name: /^Request titles, / });
+    // Nothing is left to decide on, and each menu says what it stands for.
+    expect(screen.queryByText("New")).toBeNull();
+    expect(within(movies!).getByText("Needs approval")).toBeInTheDocument();
+    expect(within(movies!).getByText(/^5 requests per/)).toBeInTheDocument();
+    fireEvent.keyDown(within(series!).getByRole("combobox", { name: "Access" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Off" }));
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() =>
+      expect(server.sent(`PUT ${PERMISSIONS}/settings/server`)).toEqual([
+        {
+          settings: [
+            expect.objectContaining({
+              permission: "request",
+              media_type: "series",
+              level: "off",
+              limit_mode: "inherit",
+            }),
+          ],
+        },
+      ]),
+    );
+  });
+
   it("saves the server's permissions with the page, and marks what the plugin added", async () => {
     const other = {
       permission: "older",

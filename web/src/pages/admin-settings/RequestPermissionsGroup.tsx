@@ -13,10 +13,13 @@ import {
   useRequestPermissionCatalog,
 } from "@/hooks/queries/admin/requestSystem";
 import { useT } from "@/i18n";
+import { formatRequestQuota, type RequestServerDefaults } from "@/lib/requestAccess";
 import {
   formatPermissionLevel,
   permissionRows,
+  resolvePermission,
   rowsWithoutSetting,
+  serverLimits,
   type PermissionRow,
 } from "@/lib/requestPermissions";
 import { FieldGroup } from "./FieldGroup";
@@ -30,9 +33,12 @@ type Staged = ReturnType<typeof useStagedRequestPermissions>;
 export function RequestPermissionsGroup({
   system,
   staged,
+  general,
 }: {
   system: RequestSystemRef;
   staged: Staged;
+  /** The approval and limit for every media type, which the basic permission follows. */
+  general?: RequestServerDefaults;
 }) {
   const t = useT();
   const catalog = useRequestPermissionCatalog(system).data;
@@ -44,6 +50,12 @@ export function RequestPermissionsGroup({
     [base],
   );
   const added = catalog?.suggestions_accepted ? unset : [];
+  // Two menus that both say "Use general settings" need what that comes to.
+  const inherited = (row: PermissionRow) => {
+    if (!general) return undefined;
+    const { level, quota } = resolvePermission(row, [["server", [], serverLimits(general)]]);
+    return { level: formatPermissionLevel(level), limit: formatRequestQuota(quota) };
+  };
 
   return (
     <FieldGroup
@@ -88,6 +100,7 @@ export function RequestPermissionsGroup({
               onChange={(key, row) => staged.update((all) => ({ ...all, [key]: row }))}
               errors={staged.errors}
               inheritLabel={t("web.admin.settings.requests.permissions.asSettings")}
+              inherited={inherited}
               added={new Set(added.map((row) => row.key))}
               disabled={staged.isSaving}
             />
