@@ -11,11 +11,16 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -188,7 +193,35 @@ func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {
 			namedSidecarsV3(v.source, ".en.full-dialog", ".en.signs-and-songs")
 			namedSidecarsV3(v.sibling, ".eng.signs-and-songs", ".FULL-DIALOG.eng")
 		}},
+		{name: "untagged embedded pair", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			for _, file := range []*models.MediaFile{v.source, v.sibling} {
+				embeddedTitlesV3(file, "SUBRIP")
+				file.SubtitleTracks[0].Language = ""
+			}
+		}},
+		{name: "undetermined language with matching titles", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			for _, file := range []*models.MediaFile{v.source, v.sibling} {
+				embeddedTitlesV3(file, full)
+				file.SubtitleTracks[0].Language = "und"
+			}
+		}},
+		{name: "untagged standalone sidecars with different languages", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			const description = ".Full-Dialogue" //nolint:misspell // Keep the reported subtitle filenames.
+			standaloneSidecarV3(v.source, "English"+description)
+			standaloneSidecarV3(v.sibling, "Spanish"+description)
+		}},
 	})
+}
+
+func standaloneSidecarV3(file *models.MediaFile, base string) {
+	tags, _ := naming.SubtitleDescriptorTags(base)
+	name := base + ".srt"
+	video := filepath.Base(file.FilePath)
+	stem := video[:len(video)-len(filepath.Ext(video))]
+	file.SubtitleTracks = nil
+	file.ExternalSubtitles = []models.ExternalSubtitle{{
+		Path: filepath.Join(filepath.Dir(file.FilePath), "Subs", stem, name), Title: name, Format: "srt", Language: tags.Language,
+	}}
 }
 
 // embeddedTitlesV3 gives file one English subtitle track per title and no others.
@@ -319,15 +352,17 @@ func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
 
 func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		store      recipeCardStoreV3
-		wantDirect bool
-		directPath bool
+		name            string
+		store           recipeCardStoreV3
+		wantDirect      bool
+		directPath      bool
+		savedProxyLimit bool
 	}{
 		{name: "missing"},
 		{name: "disabled", store: &recordingRecipeCardStoreV3{disabled: true}},
 		{name: "write fails", store: &recordingRecipeCardStoreV3{putErr: errors.New("grant store unavailable")}},
 		{name: "write fails on pinned route", store: &recordingRecipeCardStoreV3{putErr: errors.New("grant store unavailable")}, directPath: true},
+		{name: "write fails with saved proxy limit", store: &recordingRecipeCardStoreV3{putErr: errors.New("grant store unavailable")}, directPath: true, savedProxyLimit: true},
 		{name: "working", store: &recordingRecipeCardStoreV3{}, wantDirect: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -348,6 +383,7 @@ func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 				return cfg
 			}
 			caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+			ctx := newAuthorizedPlaybackContext()
 			if tc.directPath {
 				handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{
 					Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3,
@@ -355,7 +391,11 @@ func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 				req.MediaTransport = playback.MediaTransportDirectV3
 				caller.ConnectionDeviceID = "tv-1"
 			}
-			started, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+			if tc.savedProxyLimit {
+				req.ClientFeatures = append(req.ClientFeatures, playback.FeatureBufferingQualityV1)
+				ctx = saveProxyVersionLimitV3(t, handler, &caller)
+			}
+			started, err := handler.StartPlaybackV2(ctx, caller, req)
 			if started.SessionID != "" {
 				t.Cleanup(func() { handler.tm.CloseTranscodeSession(started.SessionID, "") })
 			}
@@ -379,6 +419,30 @@ func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 			}
 		})
 	}
+}
+
+func saveProxyVersionLimitV3(t *testing.T, handler *PlaybackHandler, caller *PlaybackCaller) context.Context {
+	t.Helper()
+	pool := connectionTestPool(t)
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`,
+		fmt.Sprintf("proxy-version-%d", time.Now().UnixNano())).Scan(&caller.UserID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(t.Context()), `DELETE FROM users WHERE id = $1`, caller.UserID)
+	})
+	handler.JWTSecret = "proxy-version-test"
+	handler.Connections = &connectionstore.Store{Pool: pool}
+	ctx := apimw.SetClaims(newAuthorizedPlaybackContext(), &auth.Claims{UserID: caller.UserID, Role: "user", TokenType: auth.TokenTypeAccess})
+	ctx = clientip.SetContext(ctx, "203.0.113.7")
+	key, _ := connectionstore.Key(ctx, handler.JWTSecret, connectionstore.ClassRegular, "")
+	if key == "" {
+		t.Fatal("expected a regular connection key")
+	}
+	if err := handler.Connections.Observe(ctx, caller.UserID, caller.ConnectionDeviceID, key, 12_000); err != nil {
+		t.Fatal(err)
+	}
+	return ctx
 }
 
 // A start already moved to another file, by the bandwidth search or by resuming

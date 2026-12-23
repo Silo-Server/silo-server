@@ -750,10 +750,10 @@ the conversion. It must fit the bandwidth budget, keep the selected audio track
 and subtitle, and offer every audio language the requested version does. It must
 also have subtitles in the selected audio's language, forced ones included, where
 the requested version does; subtitles in other languages can be missing. The
-selected subtitle is matched by language, flags and descriptive title, including
-descriptors in sidecar names. If that leaves any doubt or the sibling's
-transport is unavailable, the server tries the requested version's conversion.
-The response identifies the chosen version in
+selected subtitle needs a known language and is matched by language, flags and
+descriptive title, including descriptors in sidecar names. If that leaves any
+doubt or the sibling's transport is unavailable, the server tries the requested
+version's conversion. The response identifies the chosen version in
 `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location

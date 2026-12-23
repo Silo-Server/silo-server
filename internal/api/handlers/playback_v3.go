@@ -2417,14 +2417,17 @@ func selectSameSubtitleV3(source, target *models.MediaFile, request *playback.St
 // index, or -1 when it can't be told from the others. Tracks alike in language
 // and forced/SDH flags can differ in content (signs and songs, full dialog),
 // so the title must match, and match one track in each file. Where each file
-// has a single such track, one without a title matches too. A downloaded
-// subtitle has no title and belongs to one file, so it matches nothing.
+// has a single such track, one without a title matches too. A subtitle with
+// an unknown language or a download tied to one file matches nothing.
 func sameSubtitleIndexV3(source, target *models.MediaFile, index int) int {
 	from, to := subtitleTraitsV3(source), subtitleTraitsV3(target)
 	if index < 0 || index >= len(from) {
 		return -1
 	}
 	want := from[index]
+	if lang.PrimaryLanguage(want.language) == "" {
+		return -1
+	}
 	alike := func(tracks []subtitleTraitV3) (variant, titled []int) {
 		for i, got := range tracks {
 			if !strings.EqualFold(got.language, want.language) || got.forced != want.forced || got.hearingImpaired != want.hearingImpaired {
@@ -2928,9 +2931,18 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	baseReq, baseFile, baseAudioIndex := req, effectiveFile, audioIndex
 	// Every planning pass of this start shares one bound on reading indexes.
 	r = r.WithContext(withCueIndexReadsV3(r.Context()))
+	var preferredDirectFileID int
 	pass, r := planUnderKeysV3(h, r, h.connectionKeyV3(r.Context(), mediaHostAPI),
 		func(keys keyPassV3) startPassV3 {
-			return h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr, resumeTracks)
+			planned := h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr, resumeTracks)
+			// A proxy-key bandwidth limit can select the same direct version
+			// earlier in planning. It still replaces the API-key conversion.
+			if planned.preferredDirectVersion {
+				preferredDirectFileID = planned.file.ID
+			} else if planned.result.PlayMethod == playback.PlayDirect && planned.file.ID == preferredDirectFileID {
+				planned.preferredDirectVersion = true
+			}
+			return planned
 		},
 		func(p startPassV3) playback.PlannerResultV3 { return p.result },
 		func(p startPassV3) mediaAuthModeV3 {
