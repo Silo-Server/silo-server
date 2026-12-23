@@ -277,16 +277,17 @@ open pull requests, so a job costs queue time as well as its own minutes. Add a
 step to an existing job before you add a job, and run a check only when its
 inputs change.
 
-- `Go test` has two shards: `internal/apiv2` with the packages that import it,
-  and everything else.
+- `Go test` has four shards: `internal/apiv2` with the packages that import it,
+  and the rest split three ways. Each shard compiles its packages once, runs all
+  their tests without a database, then runs the listed tests that need Postgres.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
-  with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
+  with changed Go files. It includes `go vet`, so `Go test` runs with `-vet=off`.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
   module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to
   avoid repeating the suite's assertions. It also type-checks the macOS node, which
   Linux never compiles.
-- `Go database` runs the tests that need Postgres, on four runners.
-- `Web` lints, typechecks and builds in one job. `Web test` runs the suite.
+- `Web` lints, typechecks and builds in one job. `Web test` splits the suite over
+  two runners.
 - `Repository checks` needs no toolchain and runs on every pull request.
 
 A daily [security audit](.github/workflows/security-audit.yml) runs govulncheck
@@ -297,14 +298,16 @@ Touching `internal/apiv2` registrations? Run
 the gates above fail when the artifact, the fixture tree, or the web types are
 stale.
 
-`make test-go` has no database, so every DB-backed test in it skips. The
-`Go database` jobs read both [query budgets](scripts/ci/db-pins.txt) and
-[database contracts](scripts/ci/db-contracts.txt). Shard 1 runs the
-`internal/apiv2`-dependent packages, and the other shards balance the rest. Each
-package runs its tests against its own copy of the migrated database.
-Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/4`
-through `DB_PINS_SHARD=4/4` to reproduce one shard. A missing, skipped or failing
-test in either list fails the job. A test that pins a statement count or query plan
+CI compiles this repository's own packages without optimization
+(`.github/actions/setup-go`), because its Go jobs spend far longer compiling than
+running tests. The image build still optimizes the binary it ships.
+
+`make test-go` has no database, so every DB-backed test in it skips. The `Go test`
+jobs also run the tests listed in [query budgets](scripts/ci/db-pins.txt) and
+[database contracts](scripts/ci/db-contracts.txt), each package against its own
+copy of the migrated database. Run `make test-db-pins` for both lists locally, or
+`make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to reproduce one CI
+job. A missing, skipped or failing test in either list fails the job. A test that pins a statement count or query plan
 belongs in the budget list, added in the same change. Run this target when you
 change database or query code or add a pin. It needs a disposable, migrated
 database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`

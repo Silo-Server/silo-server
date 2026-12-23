@@ -48,6 +48,51 @@ func TestCommittedListsAndShards(t *testing.T) {
 	}
 }
 
+// Every package with tests must run on exactly one shard. A package that no
+// shard picks would silently stop being tested.
+func TestEveryPackageRunsOnOneShard(t *testing.T) {
+	pins := []pin{{"./internal/a", "TestOne"}, {"./internal/b", "TestTwo"}, {apiv2Package, "TestThree"}}
+	packages := []testPackage{
+		{dir: "./internal/a", files: 3},
+		{dir: apiv2Package, files: 9},
+		{dir: "./internal/contractspec", files: 1},
+		{dir: "./internal/c", files: 5},
+		{dir: "./internal/d", files: 2},
+		{dir: "./internal/e", files: 2},
+	}
+	for _, shards := range [][]string{{"all"}, {"1/2", "2/2"}, {"1/3", "2/3", "3/3"}} {
+		ran := map[string]int{}
+		for i, shard := range shards {
+			group, err := selectShard(pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := map[string]bool{}
+			for _, p := range group {
+				listed[p.dir] = true
+			}
+			unlisted, err := shardPackages(packages, pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range unlisted {
+				listed[p.dir] = true
+				if len(shards) > 2 && isAPIV2Group(p.dir) != (i == 0) {
+					t.Errorf("shard %s runs %s, which belongs with the internal/apiv2 group", shard, p.dir)
+				}
+			}
+			for dir := range listed {
+				ran[dir]++
+			}
+		}
+		for _, p := range packages {
+			if ran[p.dir] != 1 {
+				t.Errorf("with shards %v, %s runs %d times", shards, p.dir, ran[p.dir])
+			}
+		}
+	}
+}
+
 func checkShards(t *testing.T, pins []pin, shards []string) {
 	t.Helper()
 	hasAPIV2 := false
