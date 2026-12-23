@@ -268,6 +268,48 @@ func (c *completionCheck) reported(ctx context.Context, s *Service, quality Qual
 	return reported
 }
 
+// msgOnlyAboveLimit is the last_error of a target heldTooLong failed.
+const msgOnlyAboveLimit = "the download server reports this as done, but the library only has a version above the requester's playback quality limit"
+
+// heldTooLong reports whether a completion reported did not let stand should
+// fail the target: the library holds what was asked for only above the
+// requester's ceiling, and the server has reported the completion, with the raw
+// status external, for stalledTargetHorizon. Such a server counts the copy it
+// has as the delivery and sends no other, and a target that is neither failed
+// nor completed can be neither withdrawn nor retried. A failed one can. The
+// library still completes a failed request that delivered nothing if a version
+// the requester may play arrives.
+func (c *completionCheck) heldTooLong(ctx context.Context, s *Service, target Target, external string) bool {
+	if external != target.ExternalStatus || target.UpdatedAt.After(s.now().Add(-stalledTargetHorizon)) {
+		return false
+	}
+	if quality, ok := s.requesterPresenceQuality(ctx, c.req); !ok || quality == "" {
+		return false
+	}
+	// Read again under the ceiling: a batched answer may be older than a
+	// copy that arrived since, and must not fail its target.
+	playable, err := s.pluginCompletionStands(ctx, c.req)
+	held := false
+	if err == nil && !playable {
+		held, err = s.heldAtAnyQuality(ctx, c.req)
+	}
+	if err != nil {
+		c.err = err
+	}
+	return err == nil && held
+}
+
+// heldAtAnyQuality reports whether the library fulfills req with every version
+// counting.
+func (s *Service) heldAtAnyQuality(ctx context.Context, req Request) (bool, error) {
+	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, "")
+	if err != nil {
+		return false, err
+	}
+	held, _, err := s.requestFulfilled(ctx, req, matches[req.TMDBID], "")
+	return held, err
+}
+
 func isSeasonRequest(req Request) bool {
 	return req.MediaType == MediaTypeSeries && len(req.Seasons) > 0
 }

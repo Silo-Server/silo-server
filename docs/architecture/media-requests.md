@@ -55,8 +55,8 @@ deleted follows its account's limit. Batches look up presence once per media
 type and limit. When a limit cannot be read, viewer reads and request lists count
 every version. If the library has a match, creation returns a temporary
 dependency error until it can check the limit. Completion,
-retirement, the fulfilled notification and a season request's submission wait
-for a later pass that reads it.
+retirement, the fulfilled notification and the submission of a season request,
+or of any title the library already holds, wait for a later pass that reads it.
 
 For season requests, even a copy above the limit means the series is already
 in the library. While a download server that takes series cannot fetch single
@@ -421,7 +421,13 @@ target (with dual quality forced) asked for the 4K copy, so its report is
 judged with every version counting: it stands for a movie or whole series, and
 for a season request once the seasons are in at any quality. While the
 requester's ceiling cannot be read, an HD target's completion is held until
-the next pass.
+the next pass. A server that counts the copy it already has as the delivery
+would hold the target for good, and a sent request cannot be withdrawn. So once
+the server has reported the same completion for 24 hours, the target fails with
+that reason (`heldTooLong`). An admin can then retry or close the request. If
+it delivered nothing, the library still completes it when a version the
+requester may play arrives within 30 days. If its 4K target completed, the HD
+one needs a retry.
 Once a request is completed, a season also counts when any episode of it is
 present: an episode the server cannot find would otherwise hold its
 notification open for good. A season with no episode in the library never

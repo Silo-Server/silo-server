@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -679,7 +680,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 	if primaryRequests[raw.ID] == nil {
-		if err := s.addUnrequestableSeries(ctx, mediaType, primaryPresence, primaryCandidates, quality); err != nil {
+		if err := s.addUnrequestableSeries(ctx, mediaType, primaryPresence, primaryCandidates, quality, s.moreSeasonsOffered); err != nil {
 			return nil, err
 		}
 	}
@@ -707,7 +708,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 			primaryRequests[raw.ID] = &withProgress
 		}
 		if available && seriesHasOpenSeason(raw, counts) {
-			more, err := s.moreSeasonsRequestable(ctx)
+			more, err := s.moreSeasonsOffered(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -847,7 +848,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		return nil, ErrAlreadyRequested
 	}
 	if !match.Available && !normalized.WholeSeries {
-		if err := s.addUnrequestableSeries(ctx, normalized.MediaType, matches, candidates, quality); err != nil {
+		if err := s.addUnrequestableSeries(ctx, normalized.MediaType, matches, candidates, quality, s.moreSeasonsRequestable); err != nil {
 			return nil, err
 		}
 		if matches[normalized.TMDBID].Available {
@@ -883,6 +884,17 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if normalized.MediaType == MediaTypeSeries && !normalized.WholeSeries {
 		// A series partly in the library can still be requested for the
 		// seasons it is missing.
+		if len(normalized.Seasons) == 0 && !match.Available && quality != "" &&
+			(detail == nil || len(airedSeasons(detail, s.now())) == 0) {
+			// Without seasons from TMDB this would become a whole-series
+			// request, which one episode fulfills. Refuse it for a series the
+			// library holds above the limit, as for one it holds below.
+			held, err := s.lookupPresence(ctx, normalized.MediaType, candidates, "")
+			if err != nil {
+				return nil, err
+			}
+			match = held[normalized.TMDBID]
+		}
 		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, match, quality)
 		if err != nil {
 			return nil, err
@@ -2019,7 +2031,7 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 			return nil, err
 		}
 		unrequested := slices.DeleteFunc(slices.Clone(candidates), func(c PresenceCandidate) bool { return requests[c.TMDBID] != nil })
-		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality); err != nil {
+		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality, s.moreSeasonsOffered); err != nil {
 			return nil, err
 		}
 		available[mediaType] = presence
@@ -2269,7 +2281,9 @@ func (s *Service) titleCandidates(ctx context.Context, mediaType MediaType, ids 
 // never be sent, so it counts as in the library. Movies, whole-series requests
 // and titles with an active request are not affected; callers leave the latter
 // two out. It reads nothing when no series misses under a ceiling.
-func (s *Service) addUnrequestableSeries(ctx context.Context, mediaType MediaType, matches map[int]PresenceMatch, candidates []PresenceCandidate, quality string) error {
+// seasonsRequestable is moreSeasonsRequestable, or moreSeasonsOffered for a
+// read.
+func (s *Service) addUnrequestableSeries(ctx context.Context, mediaType MediaType, matches map[int]PresenceMatch, candidates []PresenceCandidate, quality string, seasonsRequestable func(context.Context) (bool, error)) error {
 	if mediaType != MediaTypeSeries || quality == "" {
 		return nil
 	}
@@ -2281,12 +2295,25 @@ func (s *Service) addUnrequestableSeries(ctx context.Context, mediaType MediaTyp
 	if err != nil || len(held) == 0 {
 		return err
 	}
-	more, err := s.moreSeasonsRequestable(ctx)
-	if err != nil || more {
+	more, err := seasonsRequestable(ctx)
+	if err != nil {
 		return err
 	}
-	maps.Copy(matches, held)
+	if !more {
+		maps.Copy(matches, held)
+	}
 	return nil
+}
+
+// moreSeasonsOffered is moreSeasonsRequestable for a page of titles: one
+// unreadable server must not fail the page, and a request that may never be
+// sent is not offered.
+func (s *Service) moreSeasonsOffered(ctx context.Context) (bool, error) {
+	more, err := s.moreSeasonsRequestable(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "requests: season support lookup failed; not offering missing seasons", "component", "requests", "err", err)
+	}
+	return more && err == nil, nil
 }
 
 // enrichExternalIDs fills missing IMDb and TVDB IDs from TMDB and, for a
@@ -2447,6 +2474,25 @@ func (s *Service) submitAfterCommit(ctx context.Context, req Request, actor View
 	return submitted
 }
 
+// waitForReadableQuality returns ErrRequesterQualityUnknown for a movie or a
+// whole-series request the library holds while its requester's ceiling cannot
+// be read. The library completes a request before it is sent, but not then, so
+// this one may already have the copy it would download again. A season request
+// waits for the ceiling whether or not its series is held.
+func (s *Service) waitForReadableQuality(ctx context.Context, req Request) error {
+	if isSeasonRequest(req) {
+		return nil
+	}
+	if _, ok := s.requesterPresenceQuality(ctx, req); ok {
+		return nil
+	}
+	held, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, "")
+	if err == nil && held[req.TMDBID].Available {
+		err = ErrRequesterQualityUnknown
+	}
+	return err
+}
+
 // submitApprovedRequest sends an approved request to the router plugin. Only
 // the caller that claims the submission sends it, so concurrent approvals and
 // reconcile passes on any server cannot double-submit. A failed attempt is
@@ -2480,6 +2526,9 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 	}
 	needsSeasonRouter := false
+	if err := s.waitForReadableQuality(ctx, req); err != nil {
+		return nil, err
+	}
 	if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
 		// A season request for a series already in the library goes only to
 		// a server whose plugin takes seasons; any other would add the whole
@@ -3248,7 +3297,7 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 				return reconcileUnchanged, nil
 			}
 		} else {
-			updated, retired, err := s.retireStalledTargets(ctx, req, targets)
+			updated, retired, err := s.retireStalledTargets(ctx, req, targets, isLiveTarget)
 			if err != nil {
 				return reconcileUnchanged, err
 			}
@@ -3260,6 +3309,13 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 					return reconcileUnchanged, err
 				}
 			}
+		}
+	}
+
+	if !present {
+		var err error
+		if targets, err = s.retire4KAboveLimit(ctx, req, targets); err != nil {
+			return reconcileUnchanged, err
 		}
 	}
 
@@ -3395,9 +3451,10 @@ func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
 // download refresh pass apply statuses here. A completion the plugin reports
 // does not always stand: a season request waits for its seasons, and a title
 // held only above the requester's ceiling for a version they may play (see
-// completionCheck); until then the target keeps its status and
-// only the raw status is written. When the library cannot be read, the other
-// statuses are still applied and the error is returned afterwards.
+// completionCheck). Until then the target keeps its status and only the raw
+// status is written, or it fails once held too long (see heldTooLong). When
+// the library cannot be read, the other statuses are still applied and the
+// error is returned afterwards.
 func (s *Service) applyTargetStatuses(ctx context.Context, check *completionCheck, targets []Target, statuses []RouterTargetStatus) (reconcileChange, error) {
 	change := reconcileUnchanged
 	answered := make([]bool, len(targets))
@@ -3415,10 +3472,19 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			continue
 		}
 		status := target.Status
+		message, external := st.Message, st.ExternalStatus
 		newStatus := check.reported(ctx, s, target.Quality, target.Status, st.Status)
+		held := st.Status == StatusCompleted && newStatus == target.Status
+		if held {
+			// The raw status marks a hold that has begun, so it needs one.
+			external = cmp.Or(external, string(StatusCompleted))
+			if check.heldTooLong(ctx, s, *target, external) {
+				newStatus, message = StatusFailed, msgOnlyAboveLimit
+			}
+		}
 		switch {
 		case newStatus != "" && newStatus != target.Status:
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", external, message, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
 				continue
@@ -3428,6 +3494,13 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			}
 			status = newStatus
 			change = mergeReconcileChange(change, newStatus)
+		case held && external != target.ExternalStatus:
+			// Rewriting the status starts heldTooLong's clock now rather than
+			// at the target's last change, which a long download left behind.
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, target.Status, "", external, "", Viewer{})
+			if err != nil && !errors.Is(err, ErrInvalidState) {
+				return reconcileUnchanged, err
+			}
 		case st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus:
 			// The server's own state moved without changing the target's
 			// status (say, a download went from importing to stalled). Keep
@@ -3691,15 +3764,19 @@ const ExternalStatusPresenceConfirmed = "presence_confirmed"
 //     itself closed out by presence, since presence cannot tell a 1080p copy
 //     from a 2160p one.
 //
-// targets is every target of req. The request status follows from the usual
-// target aggregate. It returns the request as of the last retirement, if any.
-func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets []Target) (*Request, bool, error) {
+// targets is every target of req, and only those retirable admits are closed
+// out. The request status follows from the usual target aggregate. It returns
+// the request as of the last retirement, if any.
+func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets []Target, retirable func(Target) bool) (*Request, bool, error) {
 	now := s.now()
 	queuedCutoff := now.Add(-stalledTargetHorizon)
 	downloadCutoff := now.Add(-stalledDownloadHorizon)
 	var updated *Request
 	retired := false
 	for _, t := range targets {
+		if !retirable(t) {
+			continue
+		}
 		switch t.Status {
 		case StatusQueued:
 			if t.UpdatedAt.After(queuedCutoff) {
@@ -3735,6 +3812,31 @@ func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets
 		)
 	}
 	return updated, retired, nil
+}
+
+// retire4KAboveLimit is retireStalledTargets for the 4K targets of a request
+// whose title the library does not hold under the requester's ceiling. A 4K
+// target asked for the 4K copy, so every version counts for it. It returns the
+// request's targets as they stand afterwards.
+func (s *Service) retire4KAboveLimit(ctx context.Context, req Request, targets []Target) ([]Target, error) {
+	cutoff := s.now().Add(-stalledTargetHorizon)
+	stalled4K := func(t Target) bool {
+		return t.Quality == Quality2160p && isLiveTarget(t) && t.UpdatedAt.Before(cutoff)
+	}
+	if !slices.ContainsFunc(targets, stalled4K) {
+		return targets, nil
+	}
+	if quality, ok := s.requesterPresenceQuality(ctx, req); !ok || quality == "" {
+		return targets, nil
+	}
+	if held, err := s.heldAtAnyQuality(ctx, req); err != nil || !held {
+		return targets, err
+	}
+	_, retired, err := s.retireStalledTargets(ctx, req, targets, stalled4K)
+	if err != nil || !retired {
+		return targets, err
+	}
+	return s.store.ListTargets(ctx, req.ID)
 }
 
 // downloadRetirable reports whether presence may close out a downloading

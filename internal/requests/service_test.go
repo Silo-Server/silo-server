@@ -1903,6 +1903,7 @@ func (f *fakeStore) updateTargetLocked(targetID int64, status Status, externalID
 				}
 				f.targets[rid][i].Status = status
 				f.targets[rid][i].LastError = lastErr
+				f.targets[rid][i].UpdatedAt = time.Now()
 				if status == StatusCompleted || status == StatusFailed {
 					f.targets[rid][i].Download = nil
 					delete(f.downloadChecked, targetID)

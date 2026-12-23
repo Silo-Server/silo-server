@@ -777,3 +777,169 @@ func TestSeriesHeldOnlyIn4KNeedsASeasonRouter(t *testing.T) {
 		})
 	}
 }
+
+// A server that counts the 4K copy it already has as the delivery never sends
+// another. Its HD target fails once it was held for a day, so the request can
+// be retried or closed, unless a playable copy arrived or this is the first
+// time the server says so.
+func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	movie := Request{MediaType: MediaTypeMovie, TMDBID: 603}
+	season := Request{MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1}}
+	for _, tc := range []struct {
+		name     string
+		req      Request
+		held     time.Duration
+		reported string
+		hdCopy   bool
+		want     Status
+	}{
+		{"movie held for an hour", movie, time.Hour, "imported", false, StatusQueued},
+		{"movie held for a day", movie, 25 * time.Hour, "imported", false, StatusFailed},
+		{"season held for a day", season, 25 * time.Hour, "imported", false, StatusFailed},
+		{"long download that just finished", movie, 25 * time.Hour, "queued", false, StatusQueued},
+		{"playable copy arrived", movie, 25 * time.Hour, "imported", true, StatusCompleted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.integrations = []Integration{routerInst("router-1")}
+			req := tc.req
+			req.ID, req.Status, req.Outcome = "r1", StatusQueued, OutcomeActive
+			req.RequestedByUserID, req.RequestedByProfileID = standardUser, "profile-1"
+			store.requests["r1"] = &req
+			store.candidates = []*Request{&req}
+			if _, err := store.CreateTarget(t.Context(), Target{RequestID: "r1", IntegrationID: "router-1", Quality: Quality1080p,
+				Status: StatusQueued, ExternalStatus: tc.reported, UpdatedAt: now.Add(-tc.held)}); err != nil {
+				t.Fatal(err)
+			}
+			presence := severanceS1InUHDOnly()
+			presence.available[MediaTypeMovie] = map[int]bool{603: true}
+			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeMovie: {603: !tc.hdCopy}}
+			svc := seasonService(store, presence)
+			svc.Now = func() time.Time { return now }
+			svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+			svc.SetRouterProvider(&fakeRouterProvider{seasonCapable: map[int]bool{1: true}, statuses: []RouterTargetStatus{
+				{Quality: Quality1080p, ConnectionID: "router-1", Status: StatusCompleted, ExternalStatus: "imported"}}})
+			// A second pass must not fail a hold the first one just saw begin.
+			for range 2 {
+				if _, err := svc.ReconcileRequests(t.Context(), 10); err != nil {
+					t.Fatal(err)
+				}
+			}
+			targets, _ := store.ListTargets(t.Context(), "r1")
+			if targets[0].Status != tc.want {
+				t.Fatalf("target = %s, want %s", targets[0].Status, tc.want)
+			}
+		})
+	}
+}
+
+// With 4K forced and the HD target failed, a 4K target its server never
+// reports as done still closes on the 4K copy, or the HD one could not be
+// retried.
+func TestStalled4KTargetClosesForAStandardRequester(t *testing.T) {
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	store := newFakeStore()
+	store.settings.ForceDualQuality = true
+	store.integrations = []Integration{routerInst("router-1")}
+	req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusQueued, Outcome: OutcomeActive,
+		RequestedByUserID: standardUser, RequestedByProfileID: "profile-1"}
+	store.requests["r1"] = req
+	store.candidates = []*Request{req}
+	for q, status := range map[Quality]Status{Quality1080p: StatusFailed, Quality2160p: StatusQueued} {
+		if _, err := store.CreateTarget(t.Context(), Target{RequestID: "r1", IntegrationID: "router-1", Quality: q, Status: status, UpdatedAt: now.Add(-25 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+	store.settings.ForceDualQuality = true
+	svc.Now = func() time.Time { return now }
+	if _, err := svc.ReconcileRequests(t.Context(), 10); err != nil {
+		t.Fatal(err)
+	}
+	targets, _ := store.ListTargets(t.Context(), "r1")
+	for _, target := range targets {
+		if target.Quality == Quality2160p && target.Status != StatusCompleted {
+			t.Fatalf("4K target = %s, want completed", target.Status)
+		}
+	}
+}
+
+// While the requester's limit cannot be read, an approved movie the library
+// holds waits instead of being downloaded again; one it lacks is sent.
+func TestUnreadableCeilingDefersSendingAHeldMovie(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		presence *fakePresence
+		want     int
+	}{
+		{"held", uhdOnlyMovie(), 0},
+		{"not in the library", &fakePresence{}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.integrations = []Integration{routerInst("router-1")}
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusApproved, Outcome: OutcomeActive,
+				RequestedByUserID: standardUser, RequestedByProfileID: "profile-1"}
+			store.requests["r1"] = req
+			store.candidates = []*Request{req}
+			svc := qualityTestService(store, tc.presence, &fakeTMDBClient{})
+			svc.SetEntitlementResolver(failingCeiling{})
+			router := &fakeRouterProvider{}
+			svc.SetRouterProvider(router)
+			if _, err := svc.ReconcileRequests(t.Context(), 10); err != nil {
+				t.Fatal(err)
+			}
+			if router.fulfillCalls != tc.want {
+				t.Fatalf("submissions = %d, want %d", router.fulfillCalls, tc.want)
+			}
+		})
+	}
+}
+
+// Without seasons from TMDB, a request naming none cannot become a whole-series
+// request for a series held above the limit: one episode would fulfill it.
+func TestSeriesHeldOnlyIn4KIsNotRequestedWholeWithoutSeasons(t *testing.T) {
+	for name, detail := range map[string]*tmdb.MediaDetail{
+		"TMDB is down":           nil,
+		"TMDB lists no air date": {ID: 95396, MediaType: "tv", Title: "Severance", Seasons: []tmdb.SeasonSummary{{Number: 1}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newFakeStore()
+			presence := severanceS1InUHDOnly()
+			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}}
+			svc := qualityTestService(store, presence, &fakeTMDBClient{detail: detail})
+			_, err := svc.CreateRequest(t.Context(), testViewer(standardUser), CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance"})
+			if !errors.Is(err, ErrAlreadyAvailable) || len(store.created) != 0 {
+				t.Fatalf("create = %v with %d requests, want already available and none", err, len(store.created))
+			}
+		})
+	}
+}
+
+// A server whose season support cannot be read must not fail a page that shows
+// a series held above the viewer's limit. Creating a request still reports it.
+func TestPagesSurviveUnreadableSeasonSupport(t *testing.T) {
+	store := newFakeStore()
+	store.integrations = []Integration{routerInst("series")}
+	presence := severanceS1InUHDOnly()
+	presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}}
+	svc := qualityTestService(store, presence, &fakeTMDBClient{detail: severanceDetail(), page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+		Results: []tmdb.MediaResult{{ID: 95396, MediaType: "tv", Title: "Severance"}}}})
+	svc.SetRouterProvider(&fakeRouterProvider{featuresErr: errors.New("capability unreadable")})
+	viewer := testViewer(standardUser)
+	page, err := svc.Search(t.Context(), viewer, "severance", MediaTypeSeries, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := svc.GetDetail(t.Context(), viewer, MediaTypeSeries, 95396)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Results[0].Request.Requestable || detail.Request.Requestable {
+		t.Fatal("offered a request no server is known to take")
+	}
+	if _, err := svc.CreateRequest(t.Context(), viewer, CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1}}); err == nil || errors.Is(err, ErrAlreadyAvailable) {
+		t.Fatalf("create = %v, want the lookup failure", err)
+	}
+}

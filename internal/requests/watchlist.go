@@ -540,7 +540,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 				unrequested = append(unrequested, candidates[i])
 			}
 		}
-		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality); err != nil {
+		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality, s.moreSeasonsOffered); err != nil {
 			return nil, err
 		}
 		following, err := s.followedTitles(ctx, viewer, mediaType, active)
