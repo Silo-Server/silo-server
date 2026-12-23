@@ -37,9 +37,8 @@ type countingRemote struct {
 	calls atomic.Int64
 }
 
-func (r *countingRemote) Slug() string       { return "remote" }
-func (r *countingRemote) Name() string       { return "Remote" }
-func (r *countingRemote) ForTypes() []string { return []string{"movie", "series"} }
+func (r *countingRemote) Slug() string { return "remote" }
+func (r *countingRemote) Name() string { return "Remote" }
 func (r *countingRemote) GetMetadata(context.Context, metadata.MetadataRequest) (*metadata.MetadataResult, error) {
 	r.calls.Add(1)
 	return &metadata.MetadataResult{HasMetadata: true, Title: "Remote Title"}, nil

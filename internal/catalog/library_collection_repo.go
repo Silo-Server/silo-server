@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -125,18 +126,25 @@ func NewLibraryCollectionRepository(pool *pgxpool.Pool) *LibraryCollectionReposi
 // scope_lcl). The member count and library IDs are per-collection subqueries,
 // not joins plus GROUP BY: joining items and libraries multiplied every
 // collection into items x libraries rows before aggregating them back.
-const libraryCollectionColumns = `lc.id, lc.library_id, lc.slug, lc.title, lc.description,
+const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUNT(*) FROM library_collection_items lci
+	           WHERE lci.collection_id = lc.id
+	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount
+
+// A listing counts members for the whole list at once (see
+// listLibraryCollectionsSQL), so the columns come in two parts around the member count.
+const (
+	libraryCollectionColumnsToCount = `lc.id, lc.library_id, lc.slug, lc.title, lc.description,
 	lc.collection_type, lc.visibility, COALESCE(scope_lcl.sort_order, lc.sort_order), scope_lcl.group_id, lc.featured, lc.poster_url,
 	lc.backdrop_url, lc.poster_thumbhash, lc.backdrop_thumbhash, lc.poster_auto_generated, lc.poster_from_template,
 	lc.source_url, lc.query_definition, lc.sort_config, lc.source_config,
 	lc.management_mode, lc.management_source, lc.management_key, lc.last_sync_status,
 	lc.last_sync_message, lc.last_sync_at, lc.sync_schedule, lc.next_sync_at,
 	CASE WHEN lc.collection_type = 'smart' THEN lc.item_count_cached
-	     ELSE (SELECT COUNT(*) FROM library_collection_items lci
-	           WHERE lci.collection_id = lc.id
-	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)) END,
+	     ELSE `
+	libraryCollectionColumnsFromCount = ` END,
 	lc.created_at, lc.updated_at,
 	ARRAY(SELECT lcl.library_id FROM library_collection_libraries lcl WHERE lcl.collection_id = lc.id ORDER BY lcl.library_id)`
+)
 
 const libraryCollectionScopeFallbackJoin = `LEFT JOIN LATERAL (
 	SELECT group_id, sort_order
@@ -456,35 +464,54 @@ func (r *LibraryCollectionRepository) ListByLibrary(ctx context.Context, library
 	return r.ListAll(ctx, &libraryID, opts)
 }
 
-func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
+func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOptions) (string, []any) {
 	var (
 		conditions []string
 		args       []any
-		scopeJoin  string
+		scopeJoin  = libraryCollectionScopeFallbackJoin
+		counted    = "lc.collection_type <> 'smart'"
 	)
 	if libraryID != nil {
 		scopeJoin = `JOIN library_collection_libraries scope_lcl
 			ON scope_lcl.collection_id = lc.id AND scope_lcl.library_id = $1`
+		counted += " AND lc.id IN (SELECT collection_id FROM library_collection_libraries WHERE library_id = $1)"
 		args = append(args, *libraryID)
-	} else {
-		scopeJoin = libraryCollectionScopeFallbackJoin
 	}
 	if !opts.IncludeHidden {
 		conditions = append(conditions, "lc.visibility = 'visible'")
+		counted += " AND lc.visibility = 'visible'"
 	}
 	if len(conditions) == 0 {
 		conditions = append(conditions, "1 = 1")
 	}
 
-	query := fmt.Sprintf(`
+	// One aggregate counts the members of every listed collection that shows
+	// its own count; a smart one shows its cached count. A subquery per
+	// collection looked each member up in media_item_libraries on its own, so
+	// the list cost an index search per member of every collection.
+	return fmt.Sprintf(`
+		WITH members AS MATERIALIZED (
+			SELECT lci.collection_id, COUNT(*) AS items
+			FROM library_collection_items lci
+			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
+			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
+			GROUP BY lci.collection_id
+		)
 		SELECT %s
 		FROM library_collections lc
 		%s
+		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, libraryCollectionColumns, scopeJoin, strings.Join(conditions, " AND "))
+	`, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
+		scopeJoin, strings.Join(conditions, " AND ")), args
+}
 
-	rows, err := r.pool.Query(ctx, query, args...)
+func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
+	query, args := listLibraryCollectionsSQL(libraryID, opts)
+	// A cached statement's generic plan reads every library's members for a
+	// library with few of them.
+	rows, err := r.pool.Query(ctx, query, database.PlanPerRunArgs(r.pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing library collections: %w", err)
 	}

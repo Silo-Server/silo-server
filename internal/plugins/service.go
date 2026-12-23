@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -503,6 +504,7 @@ func (s *Service) installCatalog(ctx context.Context, req InstallCatalogRequest,
 		var prepared *PreparedReplacement
 		prepared, err = s.installer.PrepareCatalogReplacement(ctx, existing, target)
 		if err == nil {
+			defer prepared.Close()
 			result, err = s.applyReplacement(ctx, existing, prepared)
 		}
 	case target.LegacyArchive:
@@ -564,21 +566,28 @@ func (s *Service) UpdateToAvailableVersion(ctx context.Context, installationID i
 	return s.installations.GetByID(ctx, installationID)
 }
 
-func (s *Service) InstallBinaryUpload(ctx context.Context, binaryData []byte) (*InstallResult, error) {
-	if len(binaryData) == 0 {
+// InstallBinaryUpload installs an uploaded plugin binary, read from binary.
+func (s *Service) InstallBinaryUpload(ctx context.Context, binary *io.SectionReader) (*InstallResult, error) {
+	if binary.Size() == 0 {
 		return nil, fmt.Errorf("binary data is required")
 	}
 
-	manifest, manifestJSON, err := s.installer.loadManifestFromBinary(ctx, binaryData)
+	checksum := sha256.New()
+	if _, err := io.Copy(checksum, wholeBinary(binary)); err != nil {
+		return nil, fmt.Errorf("read uploaded plugin binary: %w", err)
+	}
+	actualChecksum := hex.EncodeToString(checksum.Sum(nil))
+	manifest, manifestJSON, err := s.installer.loadManifestFromBinary(ctx, binary, actualChecksum)
 	if err != nil {
 		return nil, err
 	}
-	checksum := sha256.Sum256(binaryData)
-	actualChecksum := hex.EncodeToString(checksum[:])
+	if err := checkReportedChecksum(manifest, actualChecksum); err != nil {
+		return nil, err
+	}
 
 	var result *InstallResult
 	if s.installations == nil {
-		result, err = s.installer.installBinary(ctx, binaryData, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
+		result, err = s.installer.installBinary(ctx, binary, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
 		if err != nil {
 			return nil, err
 		}
@@ -591,7 +600,7 @@ func (s *Service) InstallBinaryUpload(ctx context.Context, binaryData []byte) (*
 		return nil, fmt.Errorf("list existing plugin installations for %q: %w", manifest.GetPluginId(), err)
 	}
 	if len(existing) == 0 {
-		result, err = s.installer.installBinary(ctx, binaryData, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
+		result, err = s.installer.installBinary(ctx, binary, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
 		if err != nil {
 			return nil, err
 		}
@@ -606,7 +615,7 @@ func (s *Service) InstallBinaryUpload(ctx context.Context, binaryData []byte) (*
 		return nil, err
 	}
 
-	prepared, err := s.installer.prepareBinary(existing[0], binaryData, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
+	prepared, err := s.installer.prepareBinary(existing[0], binary, actualChecksum, manifest, manifestJSON, nil, unsignedSignature, false)
 	if err != nil {
 		return nil, err
 	}

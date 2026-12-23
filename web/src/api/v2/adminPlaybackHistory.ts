@@ -99,6 +99,7 @@ export function adminPlaybackHistoryItemFromV2(
     device_platform: entry.device_platform,
     client_name: entry.client_name,
     client_version: entry.client_version,
+    client_build: entry.client_build,
     video_decision: entry.video_decision,
     audio_decision: entry.audio_decision,
     end_reason: entry.end_reason,

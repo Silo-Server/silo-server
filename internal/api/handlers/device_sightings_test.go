@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -120,4 +123,42 @@ func TestEffectiveReadRegistersOnlyTheCallersOwnDevice(t *testing.T) {
 			t.Error("a repeat read within the throttle window upserted the device again")
 		}
 	})
+
+	// The throttle does not hide an app update or a rollback: the device
+	// registers again with the build it now runs.
+	t.Run("app updated", func(t *testing.T) {
+		handler, store := newValuesTestHandler(t)
+		for _, build := range []string{"30", "31", "30"} {
+			headers := http.Header{"X-Silo-Client-Version": {"1.3.0"}, "X-Silo-Client-Build": {build}}
+			readEffectiveAs(t, WithClientHeaders(ctx, headers), handler, EffectiveSettingsQuery{})
+			if got := registeredDevice(t, store, "profile-1", "device-1"); got == nil || got.ClientVersion != "1.3.0" || got.ClientBuild != build {
+				t.Errorf("device after a read from build %s = %+v", build, got)
+			}
+		}
+	})
+}
+
+// A client may report its version and build only in the start body. The device
+// records what the session does.
+func TestPlaybackStartRegistersTheAppNamedInTheBody(t *testing.T) {
+	file := v3HandlerFixtureFile(t)
+	_, store := newValuesTestHandler(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{file.ID: file}})
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.StoreProvider = testUserStoreProvider{store: store}
+	handler.DeviceSightings = NewDeviceSightings()
+	handler.InstallationID = serviceInstallation
+	request := v3HandlerStartRequest()
+	request.ClientPlaybackContext.AppVersion, request.ClientPlaybackContext.AppBuild = "1.3.0", "31"
+
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: 1}), "profile-1")
+	response, err := handler.StartPlaybackV2(ctx, PlaybackCaller{
+		UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation, ClientName: "Silo tvOS", DeclaredDevice: livingRoom,
+	}, request)
+	if err != nil || response.Outcome != playback.OutcomePlayableV3 {
+		t.Fatalf("start: err=%v terminal=%+v", err, response.Terminal)
+	}
+	if got := registeredDevice(t, store, "profile-1", "device-1"); got == nil || got.ClientVersion != "1.3.0" || got.ClientBuild != "31" {
+		t.Errorf("registered device = %+v, want version 1.3.0 build 31", got)
+	}
 }

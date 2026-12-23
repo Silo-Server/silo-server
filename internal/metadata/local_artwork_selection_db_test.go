@@ -28,9 +28,8 @@ type viewSource struct {
 	view LocalArtworkView
 }
 
-func (v *viewSource) Slug() string       { return "nfo" }
-func (v *viewSource) Name() string       { return "View Source" }
-func (v *viewSource) ForTypes() []string { return []string{"movie"} }
+func (v *viewSource) Slug() string { return "nfo" }
+func (v *viewSource) Name() string { return "View Source" }
 func (v *viewSource) ItemSidecarPaths(context.Context, MetadataRequest) LocalSidecars {
 	return LocalSidecars{}
 }

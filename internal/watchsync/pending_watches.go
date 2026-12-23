@@ -156,12 +156,24 @@ func (r *PostgresRepository) SavePendingWatches(ctx context.Context, connectionI
 	if current != providerAccountID {
 		return nil
 	}
+	// A provider that reads its whole history returns the same unmatched
+	// watches on every sync. The ones already kept as they are drop out before
+	// the insert, because ON CONFLICT locks, and so writes, every row it meets.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO watch_provider_pending_watches
 			(connection_id, provider_account_id, kind, provider_item_key, last_watched_at, watch, applied_episodes, updated_at)
-		SELECT DISTINCT ON (w.kind, w.key) $1::uuid, $2, w.kind, w.key, w.watched_at, w.watch, w.applied, now()
-		FROM unnest($3::text[], $4::text[], $5::timestamptz[], $6::jsonb[], $7::text[]) AS w(kind, key, watched_at, watch, applied)
-		ORDER BY w.kind, w.key, w.watched_at DESC
+		SELECT $1::uuid, $2, w.kind, w.key, w.watched_at, w.watch, w.applied, now()
+		FROM (
+			SELECT DISTINCT ON (u.kind, u.key) u.*
+			FROM unnest($3::text[], $4::text[], $5::timestamptz[], $6::jsonb[], $7::text[]) AS u(kind, key, watched_at, watch, applied)
+			ORDER BY u.kind, u.key, u.watched_at DESC
+		) w
+		WHERE NOT EXISTS (
+			SELECT 1 FROM watch_provider_pending_watches kept
+			WHERE kept.connection_id = $1::uuid AND kept.kind = w.kind AND kept.provider_item_key = w.key
+			  AND kept.provider_account_id = $2 AND kept.last_watched_at = w.watched_at
+			  AND kept.watch = w.watch AND kept.applied_episodes = w.applied
+		)
 		ON CONFLICT (connection_id, kind, provider_item_key) DO UPDATE
 		SET provider_account_id = EXCLUDED.provider_account_id,
 		    last_watched_at = EXCLUDED.last_watched_at,

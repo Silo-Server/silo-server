@@ -350,7 +350,7 @@ func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
 			if tc.full {
 				_, err = h.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: seriesID, Language: "fr", Mode: ModeScheduledRefresh}, []Provider{provider})
 			} else {
-				err = h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, stored.ContentID)
+				err = h.service.RefreshScheduledTargetForLibrary(t.Context(), RefreshTargetEpisode, stored.ContentID, 0, "")
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -421,7 +421,7 @@ func TestOriginalLanguageTextTakesNoRow(t *testing.T) {
 		_, err = h.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: seriesID, Language: "en", Mode: mode}, []Provider{provider})
 		check("series refresh", err)
 		if mode == ModeScheduledRefresh {
-			check("episode refresh", h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, episodeID))
+			check("episode refresh", h.service.RefreshScheduledTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0, ""))
 		}
 	}
 }

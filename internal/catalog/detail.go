@@ -809,6 +809,19 @@ type WatchDetail struct {
 	PosterThumbhash   string `json:"-"`
 	BackdropURL       string `json:"-"`
 	BackdropThumbhash string `json:"-"`
+	// files are the rows Versions was built from.
+	files []*models.MediaFile
+}
+
+// File returns the media file behind one of the detail's versions as the
+// detail read it, or nil when it read none with that ID.
+func (d *WatchDetail) File(id int) *models.MediaFile {
+	for _, file := range d.files {
+		if file != nil && file.ID == id {
+			return file
+		}
+	}
+	return nil
 }
 
 func (d ItemDetail) MarshalJSON() ([]byte, error) {
@@ -1917,7 +1930,7 @@ func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID strin
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -3861,7 +3874,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -4110,6 +4123,7 @@ func (s *DetailService) newWatchDetail(
 		Credits:          credits,
 		Recap:            recap,
 		Preview:          preview,
+		files:            files,
 	}
 }
 

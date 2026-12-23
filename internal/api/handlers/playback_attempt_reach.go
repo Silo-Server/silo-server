@@ -13,7 +13,36 @@ import (
 // ownedAttemptV2 loads the live attempt row for sessionID and checks it
 // belongs to the caller.
 func (h *PlaybackHandler) ownedAttemptV2(ctx context.Context, caller PlaybackCaller, sessionID string) (*playback.AttemptRecordV3, error) {
-	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
+	return checkAttemptOwner(ctx, caller, sessionID, h.PlanStoreV3.GetAttempt)
+}
+
+// progressAttemptReader is a plan store that can read an attempt for a
+// progress report without its plan documents. The record it returns holds the
+// attempt's identity, media files, stop and party preparation, and of its
+// documents only CurrentPlan's Delivery and source duration, and
+// NormalizedRequest's ProgressPersistence, WatchPartyPreparation and
+// ClientFeatures. Everything else is zero, so use it for nothing else.
+type progressAttemptReader interface {
+	GetProgressAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error)
+}
+
+// ownedProgressAttemptV2 is ownedAttemptV2 for a progress report, which needs
+// only what progressAttemptReader reads. Activating a prepared Watch Party
+// attempt needs the whole record.
+func (h *PlaybackHandler) ownedProgressAttemptV2(ctx context.Context, caller PlaybackCaller, sessionID string) (*playback.AttemptRecordV3, error) {
+	reader, ok := h.PlanStoreV3.(progressAttemptReader)
+	if !ok {
+		return h.ownedAttemptV2(ctx, caller, sessionID)
+	}
+	record, err := checkAttemptOwner(ctx, caller, sessionID, reader.GetProgressAttempt)
+	if err == nil && record.PartyPreparationRevision != 0 {
+		return h.ownedAttemptV2(ctx, caller, sessionID)
+	}
+	return record, err
+}
+
+func checkAttemptOwner(ctx context.Context, caller PlaybackCaller, sessionID string, get func(context.Context, string) (*playback.AttemptRecordV3, error)) (*playback.AttemptRecordV3, error) {
+	record, err := get(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, playback.ErrSessionNotFound) {
 			return nil, playbackSessionNotFoundOperationError()

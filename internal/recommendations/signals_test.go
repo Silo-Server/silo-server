@@ -50,8 +50,8 @@ func (r *fakeSignalRepo) GetNotInterestedMarks(context.Context, int, string) ([]
 	return r.fallbackMarks, nil
 }
 
-func (r *fakeSignalRepo) GetWatchProgressForUser(context.Context, int, string) ([]WatchProgressRow, error) {
-	return r.fallbackProgress, nil
+func (r *fakeSignalRepo) EachWatchProgressPage(_ context.Context, _ int, _ string, page func([]WatchProgressRow) error) error {
+	return page(slices.Clone(r.fallbackProgress))
 }
 
 func (r *fakeSignalRepo) GetEbookReaderProgressForUser(context.Context, int, string) ([]WatchProgressRow, error) {
@@ -331,7 +331,24 @@ func TestSignalReaderRecentCompletedResolvesTiesAcrossPages(t *testing.T) {
 	}
 }
 
-// On the Postgres user store a profile's progress rows are one repo query and
+// allWatchProgress reads every progress row of a profile, ebooks last.
+func allWatchProgress(t *testing.T, reader *SignalReader, userID int, profileID string) []WatchProgressRow {
+	t.Helper()
+	var rows []WatchProgressRow
+	if err := reader.EachWatchProgressPage(t.Context(), userID, profileID, func(page []WatchProgressRow) error {
+		rows = append(rows, page...)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ebooks, err := reader.EbookProgress(t.Context(), userID, profileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(rows, ebooks...)
+}
+
+// On the Postgres user store a profile's progress rows come from the repo and
 // the store's progress is never paged; a store outside Postgres is walked.
 // Ebook reading progress is added either way. The query's times are cut to
 // the store's whole seconds.
@@ -343,10 +360,7 @@ func TestWatchProgressReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) 
 			fallbackProgress: []WatchProgressRow{{MediaItemID: "in-postgres", Completed: true, UpdatedAt: second.Add(700 * time.Millisecond)}},
 			ebookProgress:    []WatchProgressRow{{MediaItemID: "ebook", PositionSeconds: 1, DurationSeconds: 1, Completed: true}},
 		}
-		rows, err := NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside).WatchProgressForUser(t.Context(), 7, "p1")
-		if err != nil {
-			t.Fatal(err)
-		}
+		rows := allWatchProgress(t, NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside), 7, "p1")
 		var ids []string
 		for _, row := range rows {
 			ids = append(ids, row.MediaItemID)
@@ -361,6 +375,40 @@ func TestWatchProgressReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) 
 		}
 		if !rows[0].UpdatedAt.Equal(second) {
 			t.Fatalf("outside postgres %v: %s updated at %v, want %v", outside, ids[0], rows[0].UpdatedAt, second)
+		}
+	}
+}
+
+// profileSignalRepo answers each read with what only that profile has.
+type profileSignalRepo struct{ fakeSignalRepo }
+
+func (*profileSignalRepo) GetWatchedItemIDSet(_ context.Context, userID int, profileID string) (map[string]struct{}, error) {
+	return map[string]struct{}{fmt.Sprintf("watched-%d-%s", userID, profileID): {}}, nil
+}
+
+func (*profileSignalRepo) GetNotInterestedMarks(_ context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
+	return []NotInterestedMark{{MediaItemID: fmt.Sprintf("marked-%d-%s", userID, profileID)}}, nil
+}
+
+// What one profile watched or marked never filters another's rows, on the same
+// account or a different one, when one request reads for both.
+func TestSignalMemoKeepsProfilesApart(t *testing.T) {
+	ctx := WithSignalMemo(t.Context())
+	reader := NewSignalReader(&profileSignalRepo{}, nil)
+	for range 2 { // The second round is answered from the memo.
+		for _, viewer := range []struct {
+			userID    int
+			profileID string
+		}{{1, "a"}, {1, "b"}, {2, "a"}} {
+			own := fmt.Sprintf("%d-%s", viewer.userID, viewer.profileID)
+			watched, err := reader.WatchedItemIDSet(ctx, viewer.userID, viewer.profileID)
+			if _, ok := watched["watched-"+own]; err != nil || !ok || len(watched) != 1 {
+				t.Errorf("profile %s: watched = %v, %v, want its own", own, watched, err)
+			}
+			marks, err := reader.NotInterestedMarks(ctx, viewer.userID, viewer.profileID)
+			if err != nil || len(marks) != 1 || marks[0].MediaItemID != "marked-"+own {
+				t.Errorf("profile %s: marks = %v, %v, want its own", own, marks, err)
+			}
 		}
 	}
 }

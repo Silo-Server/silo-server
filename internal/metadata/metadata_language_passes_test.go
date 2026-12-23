@@ -18,10 +18,8 @@ type requestRecordingProvider struct {
 	requests []MetadataRequest
 }
 
-func (p *requestRecordingProvider) Slug() string       { return "capture" }
-func (p *requestRecordingProvider) Name() string       { return "capture" }
-func (p *requestRecordingProvider) ForTypes() []string { return []string{"movie"} }
-
+func (p *requestRecordingProvider) Slug() string { return "capture" }
+func (p *requestRecordingProvider) Name() string { return "capture" }
 func (p *requestRecordingProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
