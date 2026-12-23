@@ -121,6 +121,11 @@ func TestSearchCursorPostgres(t *testing.T) {
 	if got := traverse("Quasar", true, ordered); len(got) != 7 || got[0] != want[7] {
 		t.Fatalf("custom sort wrong %v", got)
 	}
+	// The count leaves out the sort, and with it the sort's own library list.
+	newest := SearchCursorOptions{Definition: QueryDefinition{Sort: QuerySort{Field: "added_at", Order: "desc"}}}
+	if got := traverse("Quasar", true, newest); len(got) != 7 || got[0] != want[7] {
+		t.Fatalf("date added sort wrong %v", got)
+	}
 	sortedBoundary, err := repo.SeekSearchCursor(ctx, "Quasar", []string{"movie"}, 2, nil, filter, ordered)
 	if err != nil {
 		t.Fatal(err)

@@ -59,11 +59,11 @@ type fakeImageFolderRepo struct {
 	folder *models.MediaFolder
 }
 
-func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
+func (r fakeImageFolderRepo) GetPosterPath(_ context.Context, id int) (string, error) {
 	if r.folder != nil && r.folder.ID == id {
-		return r.folder, nil
+		return r.folder.PosterPath, nil
 	}
-	return nil, catalog.ErrFolderNotFound
+	return "", catalog.ErrFolderNotFound
 }
 
 // fakeLibraryArtwork resolves every key to one URL, as the artwork resolver

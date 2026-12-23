@@ -19888,6 +19888,11 @@ export interface components {
        */
       group_id: string | null;
       /**
+       * @description Each viewer sees the collection without the titles its profile has watched: on the collection's page, in its Home and library rows, and in its counts. Members and posters stay the same for everyone; a capped smart collection picks its members first, so it can show fewer titles than its limit. A series counts as watched once every episode is. Jellyfin clients see every member. Servers that predate it omit this; read an absent value as false
+       * @example false
+       */
+      hide_watched?: boolean;
+      /**
        * Format: int64
        * @description Turned-on rows on the administrator Home page that show this collection; turned-off rows are not counted. Set on listAdminCollections items only. Rows profiles added themselves are not counted.
        */
@@ -19968,6 +19973,11 @@ export interface components {
       artwork: boolean;
       groups: boolean;
       /**
+       * @description Collections take hide_watched on create and update, and answer it; servers that predate it omit this
+       * @example true
+       */
+      hide_watched?: boolean;
+      /**
        * @description Import sources a new collection can be created from; empty when imports is false
        * @example [
        *       "mdblist",
@@ -20035,6 +20045,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       /**
        * @description Opaque identifier
        * @example 1
@@ -20246,6 +20258,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       library_ids?: string[];
       management_key?: string;
       management_mode?: string;
@@ -26222,6 +26236,8 @@ export interface components {
       ended_before: boolean;
       /** @description Entries carry lifecycle_seq */
       lifecycle_seq: boolean;
+      /** @description The list accepts media_transport and entries may carry it */
+      media_transport?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description The list accepts search, play_method, device_platform, client_name, source_video_codec, subtitle_burn_in, stream_location, adaptation_reason, library_id, started_after and started_before */
@@ -26331,6 +26347,11 @@ export interface components {
       media_item_id: string;
       /** @description Episode or item title; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the attempt's last plan used: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Absent when unknown, which includes attempts recorded before the server stored it, and Jellyfin-protocol and Audiobookshelf attempts
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       /** @description Delivered muxer/container (e.g. fmp4, mpegts); null when unreported */
@@ -26565,6 +26586,11 @@ export interface components {
       media_item_id?: string;
       /** @description Episode or item title, as admin playback history names it; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions.
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       node_display_name?: string;
@@ -26726,6 +26752,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description Rows may carry media_transport */
+      media_transport?: boolean;
       network_access_route: boolean;
       node_observations: boolean;
       node_routing: boolean;
@@ -32926,7 +32954,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -88957,6 +88985,8 @@ export interface operations {
         limit?: number;
         /** @description Only attempts of this catalog item */
         media_item_id?: string;
+        /** @description Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all */
+        media_transport?: "all" | "regular" | "direct";
         /** @description Filter by finalized play method */
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
@@ -114947,7 +114977,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -132880,7 +132910,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
