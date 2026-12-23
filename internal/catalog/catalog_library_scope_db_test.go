@@ -734,7 +734,7 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	// one English track is in its 2160p file.
 	batchEquivExec(t, pool, `UPDATE media_files SET audio_tracks = '[{"language":"eng"}]' WHERE content_id = $1`, movie)
 	browse := NewBrowseRepository(pool)
-	favorites := BrowseFilters{IsFavorite: true, UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p", Limit: 20}
+	favorites := BrowseFilters{IsFavorite: true, KeepRuledOutMovies: true, UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p", Limit: 20}
 	page, err := browse.Browse(ctx, favorites)
 	if err != nil {
 		t.Fatalf("favorites browse: %v", err)

@@ -86,12 +86,14 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	// The ceiling hides movies with no version within it
 	// (moviePlayableUnderCeilingSQL), so it bounds rows too. Normalized, so
 	// spellings of one ceiling share an entry.
+	quality := access.NormalizePlaybackQuality(f.MaxPlaybackQuality)
 	b.WriteString("|quality=")
-	b.WriteString(access.NormalizePlaybackQuality(f.MaxPlaybackQuality))
+	b.WriteString(quality)
 
-	// A filter narrowed by WithLibraryScope counts a movie's files from the
-	// viewer's own libraries, which the lists above no longer show.
-	if f.playableFiles != nil {
+	// Under a ceiling, a filter narrowed by WithLibraryScope counts a movie's
+	// files from the viewer's own libraries, which the lists above no longer
+	// show. Without one they decide nothing, so viewers share the entry.
+	if quality != "" && f.playableFiles != nil {
 		b.WriteString("|playablefrom=")
 		writeOptionalSortedIntsKey(b, f.playableFiles.allowed)
 		b.WriteString("|playabledisabled=")

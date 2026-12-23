@@ -2,8 +2,12 @@ package jellycompat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +180,91 @@ func TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].ContentID != movie {
 		t.Fatalf("items = %v, want %s", items, movie)
+	}
+}
+
+// directContentWithLibrary is the catalog content service for a viewer who
+// sees one library.
+type directContentWithLibrary struct {
+	*directContentService
+	library int
+}
+
+func (s directContentWithLibrary) ListUserLibraries(context.Context, *Session) ([]upstreamUserLibrary, error) {
+	return []upstreamUserLibrary{{ID: s.library, Name: "Movies", Type: "movies"}}, nil
+}
+
+// TestStoredCollectionReadsKeepToListedMembersDB covers a stored collection
+// that holds a movie whose only version is above the viewer's quality ceiling.
+// Play all and Shuffle must not queue it (#6241), and favorites and named-item
+// reads filter the members the collection lists, so neither brings it back.
+func TestStoredCollectionReadsKeepToListedMembersDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("compat-stored-ceiling-%d", time.Now().UnixNano())
+	hd, uhd, profile := prefix+"-hd", prefix+"-uhd", prefix+"-profile"
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var library, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM library_collections WHERE id = $1`, prefix)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id = ANY($1)`, []string{hd, uhd})
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{hd, uhd})
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
+	exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, prefix, library)
+	for id, resolution := range map[string]string{hd: "1080p", uhd: "2160p"} {
+		exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'released', '{}')`, id)
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library)
+		exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, $4)`, id, library, "/"+id+".mkv", resolution)
+		exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, prefix, id)
+		exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, NOW())`, userID, profile, id)
+	}
+
+	h, _ := newMixedBrowseHandler(&mixedBrowseMovies{})
+	h.browseRepo = catalog.NewBrowseRepository(pool)
+	h.accessFilter = func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+	}
+	h.content = directContentWithLibrary{&directContentService{
+		catalogUserState: true, browseRepo: h.browseRepo, accessFilter: h.accessFilter,
+	}, library}
+	h.collections = &fakeCollectionSource{
+		collections: []*models.LibraryCollection{{ID: prefix, LibraryID: library, Title: prefix, Visibility: "visible", CollectionType: "manual"}},
+		items:       map[string][]*models.LibraryCollectionItem{prefix: {{MediaItemID: hd}, {MediaItemID: uhd}}},
+	}
+
+	ids := h.codec.EncodeStringID(EncodedIDItem, hd) + "," + h.codec.EncodeStringID(EncodedIDItem, uhd)
+	for _, params := range []string{
+		"Recursive=true&Filters=IsNotFolder",
+		"Recursive=true&Filters=IsNotFolder&SortBy=Random",
+		"IncludeItemTypes=Movie&Filters=IsFavorite",
+		"IncludeItemTypes=Movie&SortBy=SortName&Ids=" + ids,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/Items?"+params+"&ParentId="+h.codec.EncodeStringID(EncodedIDCollection, prefix), nil)
+		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{StreamAppUserID: userID, ProfileID: profile}))
+		rec := httptest.NewRecorder()
+		h.HandleItems(rec, req)
+		var result queryResultDTO
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &result) != nil {
+			t.Fatalf("%s = %d %s", params, rec.Code, rec.Body.String())
+		}
+		if got := decodedItemIDs(t, h.codec, result); !slices.Equal(got, []string{hd}) || result.TotalRecordCount != 1 {
+			t.Errorf("%s = %v (total %d), want only the listed member %s", params, got, result.TotalRecordCount, hd)
+		}
 	}
 }
 

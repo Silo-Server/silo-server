@@ -24,6 +24,7 @@
 ./internal/catalog TestCatalogHidesMoviesAboveQualityCeilingDB
 ./internal/catalog TestPersonalSourcesKeepMoviesAboveQualityCeilingDB
 ./internal/jellycompat TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB
+./internal/jellycompat TestStoredCollectionReadsKeepToListedMembersDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB

@@ -587,8 +587,9 @@ func collageAccessKey(access AccessFilter) string {
 		encoded = fmt.Appendf(nil, "%#v", access)
 	}
 	// JSON skips the viewer libraries a narrowed filter keeps for counting
-	// files under a playback-quality ceiling (WithLibraryScope).
-	if files := access.playableFiles; files != nil {
+	// files under a playback-quality ceiling (WithLibraryScope). Without a
+	// ceiling they change nothing, so viewers keep sharing the entry.
+	if files := access.playableFiles; files != nil && access.MaxPlaybackQuality != "" {
 		encoded = fmt.Appendf(encoded, "|playable=%#v|%#v", sortedClone(files.allowed), sortedClone(files.disabled))
 	}
 	return shortHash(encoded)

@@ -575,8 +575,10 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 // (playableFileAccess), or "" when the filter sets no playback-quality ceiling.
 // It is the movie counterpart of EpisodePlayableUnderCeilingSQL: a movie whose
 // every file exceeds the ceiling has no version the viewer may play, so
-// listings leave it out rather than offer a title that cannot start. bind
-// records a value and returns its placeholder position.
+// listings leave it out rather than offer a title that cannot start. A movie's
+// files name no episode; saying so lets the check read only
+// idx_media_files_present_movie. bind records a value and returns its
+// placeholder position.
 func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(any) int) string {
 	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
 		return ""
@@ -586,6 +588,7 @@ func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(a
 		SELECT 1 FROM media_files mf
 		WHERE mf.content_id = ` + alias + `.content_id
 		  AND mf.missing_since IS NULL
+		  AND mf.episode_id IS NULL
 		  AND ` + fileAccess + `
 	))`
 }

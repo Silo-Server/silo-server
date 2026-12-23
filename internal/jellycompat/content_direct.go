@@ -1240,8 +1240,12 @@ func (s *directContentService) ListEpisodesBySeasonID(ctx context.Context, sessi
 
 // readsRecords reports whether a browse reads favorites, played history or
 // named items, which keep a movie the quality ceiling rules out, even when the
-// user store resolves the state after the browse.
+// user store resolves the state after the browse. Under a collection the same
+// filters narrow the members it lists for the viewer.
 func readsRecords(params url.Values) bool {
+	if params.Get("collection_id") != "" {
+		return false
+	}
 	return parseBool(params.Get("is_favorite"), false) || parseBool(params.Get("is_played"), false) ||
 		parseBool(params.Get("named_items"), false)
 }

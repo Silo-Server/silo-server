@@ -662,9 +662,6 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	// A smart collection has one member list per viewer, chosen under the
-	// quality ceiling and the collection's item limit. Played, favorites and
-	// named-item reads filter that list; they never add to it.
 	contentIDs, err := h.collectionMemberIDs(r.Context(), session, collection)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
@@ -1050,10 +1047,18 @@ const (
 // time and store no rows in library_collection_items, so ListItems returns
 // nothing for them — that previously left smart-collection BoxSets showing a
 // non-zero ChildCount but no browsable children. Resolve them via the query
-// executor; stored collections keep the materialized ListItems path.
+// executor; stored collections read their materialized items.
+//
+// A collection has one member list per viewer, which leaves out a movie the
+// viewer's quality ceiling rules out. Leaves (Play all, Shuffle), played,
+// favorites and named-item reads draw from that list and never add to it.
 func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection) ([]string, error) {
 	if catalog.IsLiveQueryType(collection.CollectionType) {
 		return h.smartCollectionContentIDs(ctx, session, collection)
+	}
+	if pool := h.compatPool(); pool != nil {
+		ids, _, err := h.storedCollectionContentIDPage(ctx, session, pool, collection.ID, 0, 0)
+		return ids, err
 	}
 	members, err := h.collections.ListItems(ctx, collection.ID)
 	if err != nil {
@@ -1162,8 +1167,8 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 // alone isn't enough, since playback can mark a file missing before a scan
 // removes the episode's episode_libraries row. Until that scan, an
 // episode-scoped smart collection, which goes by membership, can still list
-// such an episode. Playback-quality limits apply at PlaybackInfo, as for
-// every listing. Without a database pool it falls back to live-file presence.
+// such an episode. Playback-quality limits on episodes apply at PlaybackInfo.
+// Without a database pool it falls back to live-file presence.
 func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, episodeIDs []string) (map[string]bool, error) {
 	if len(episodeIDs) == 0 {
 		return map[string]bool{}, nil

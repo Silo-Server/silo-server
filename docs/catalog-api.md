@@ -622,8 +622,8 @@ own records keep it: favorites, the watchlist, watch history (including the
 Jellyfin played filter) and hand-picked or imported personal collections,
 including ones another profile shares with the viewer, in their pages, counts,
 filter values and Home rows. Smart collections, server and personal, leave it
-out, and a Jellyfin favorites, played or `Ids` read under one filters the members it lists for
-that viewer, so it never returns more than the collection's item limit. A
+out. Jellyfin favorites, played, Play all and Shuffle reads under a server collection, and `Ids`
+reads that also filter or sort, draw only from the members it lists for that viewer. A
 read by ID still answers with no playable version. People search and ranking
 count only listed movie credits. Opening the movie by ID still shows its cast.
 
