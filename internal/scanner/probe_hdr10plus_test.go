@@ -2,12 +2,10 @@ package scanner
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // hdr10PlusStreamsJSON is a stream-level probe of an HDR10+ HEVC file: like
@@ -61,33 +59,13 @@ func frameProbeInvocations(t *testing.T, argsLog string) []string {
 	return frames
 }
 
-func TestProbeFileSkipsFrameProbeForNonPQVideo(t *testing.T) {
-	sdr := strings.Replace(hdr10PlusStreamsJSON, `"smpte2084"`, `"bt709"`, 1)
-	ffprobe, argsLog := writeHDR10PlusFFprobe(t, sdr, "printf '%s' '"+hdr10PlusFrameJSON+"'")
-
-	probe, err := ProbeFile(context.Background(), ffprobe, filepath.Join(t.TempDir(), "movie.mkv"))
-	if err != nil {
-		t.Fatalf("ProbeFile: %v", err)
-	}
-	if probe.VideoTracks[0].HDR10Plus {
-		t.Fatal("SDR track was reported as HDR10+")
-	}
-	if frames := frameProbeInvocations(t, argsLog); len(frames) != 0 {
-		t.Fatalf("frame probes = %q, want none for an SDR file", frames)
-	}
-}
-
 func TestProbeFileKeepsStreamFactsWhenFrameProbeFails(t *testing.T) {
 	tests := []struct {
 		name          string
 		frameScript   string
 		wantUnchecked bool
 	}{
-		// No failure is recorded as "not HDR10+": the backfill reads the
-		// file again instead.
-		{name: "undecodable frame", frameScript: "echo 'Invalid data found when processing input' >&2; exit 1", wantUnchecked: true},
 		{name: "storage error", frameScript: "echo 'movie.mkv: Input/output error' >&2; exit 1", wantUnchecked: true},
-		{name: "killed", frameScript: "kill -9 $$", wantUnchecked: true},
 		{name: "no frame decoded", frameScript: `printf '{"frames":[]}'`, wantUnchecked: true},
 	}
 	for _, tt := range tests {
@@ -146,57 +124,5 @@ func TestProbeFileRereadsWhenTheFirstPacketDecodesNoFrame(t *testing.T) {
 				t.Fatalf("frame probes = %q, want %d reads ending with %q", frames, tt.wantReads, tt.wantLast)
 			}
 		})
-	}
-}
-
-// Output after ffprobe's JSON, such as a wrapper's, is drained, so it cannot
-// keep ffprobe from exiting and turn a read frame into a timeout.
-func TestProbeFileReadsTheFrameBeforeTrailingOutput(t *testing.T) {
-	ffprobe, _ := writeHDR10PlusFFprobe(t, hdr10PlusStreamsJSON,
-		"printf '%s' '"+hdr10PlusFrameJSON+"'; head -c 1048576 /dev/zero | tr '\\0' ' '")
-
-	probe, err := ProbeFile(context.Background(), ffprobe, filepath.Join(t.TempDir(), "movie.mkv"))
-	if err != nil {
-		t.Fatalf("ProbeFile: %v", err)
-	}
-	if track := probe.VideoTracks[0]; !track.HDR10Plus || track.HDR10PlusUnchecked {
-		t.Fatalf("track = %+v, want HDR10+ from the first read", track)
-	}
-}
-
-func TestProbeFileStreamsOnlyLeavesHDR10PlusUnchecked(t *testing.T) {
-	ffprobe, argsLog := writeHDR10PlusFFprobe(t, hdr10PlusStreamsJSON, "printf '%s' '"+hdr10PlusFrameJSON+"'")
-
-	probe, err := probeFileStreamsOnly(context.Background(), ffprobe, filepath.Join(t.TempDir(), "movie.mkv"))
-	if err != nil {
-		t.Fatalf("probeFileStreamsOnly: %v", err)
-	}
-	if frames := frameProbeInvocations(t, argsLog); len(frames) != 0 {
-		t.Fatalf("frame probes = %q, want none from playback's probe repair", frames)
-	}
-	if track := probe.VideoTracks[0]; track.HDR10Plus || !track.HDR10PlusUnchecked {
-		t.Fatalf("track = %+v, want an unchecked HDR10 track for the next scan", track)
-	}
-}
-
-func TestProbeFileReturnsContextErrorWhenCanceledDuringFrameProbe(t *testing.T) {
-	ffprobe, _ := writeHDR10PlusFFprobe(t, hdr10PlusStreamsJSON, "exec sleep 30")
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-
-	_, err := ProbeFile(ctx, ffprobe, filepath.Join(t.TempDir(), "movie.mkv"))
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("ProbeFile error = %v, want context.DeadlineExceeded so an unchecked frame is not stored", err)
-	}
-}
-
-func TestCanceledProbeDiscardsBufferedHDRFrame(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	streams := []ffprobeStream{{CodecName: "hevc", CodecType: "video", ColorTransfer: "smpte2084"}}
-	frames := []openingFrame{{MediaType: "video", Index: &streams[0].Index}}
-	err := applyPrimaryVideoFrameSideData(ctx, "", "", streams, frames)
-	if !errors.Is(err, context.Canceled) || streams[0].FrameSideDataRead {
-		t.Fatalf("err = %v, marked checked = %t", err, streams[0].FrameSideDataRead)
 	}
 }

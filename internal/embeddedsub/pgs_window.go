@@ -77,7 +77,7 @@ func (m *matroskaRead) pgsLeadIn(ctx context.Context, wait time.Duration, first 
 	defer cancel()
 
 	// The cues from the window's first packet back, latest first.
-	cues := m.t.Cues
+	cues := m.cues
 	var before []int
 	for i, c := range cues {
 		if c.Time <= first.PTS && c.Time >= satSub(first.PTS, MaxPGSLeadIn) {

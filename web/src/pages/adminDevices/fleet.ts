@@ -1,4 +1,6 @@
 import type { AdminDeviceSummary } from "@/api/types";
+import type { AdminDeviceAccount, AdminDevicesSummary } from "@/api/v2/adminDevices";
+import type { AdminUserDeviceRow } from "@/api/v2/adminUserActivity";
 import {
   classifyPlatform,
   platformKindLabel,
@@ -88,13 +90,7 @@ export interface DeviceAnomalyReason {
   detail: string;
 }
 
-export function detectAnomalies(
-  devices: AdminDeviceSummary[],
-  t: Translate,
-): Map<string, DeviceAnomalyReason> {
-  const flagged = new Map<string, DeviceAnomalyReason>();
-  if (devices.length === 0) return flagged;
-
+function platformMedians(devices: ListedDevice[]): Map<PlatformKind, number> {
   const byPlatform = new Map<PlatformKind, number[]>();
   devices.forEach((d) => {
     const k = classifyPlatform(d.device_platform);
@@ -108,7 +104,19 @@ export function detectAnomalies(
     const mid = Math.floor(sorted.length / 2);
     medianByPlatform.set(k, sorted[mid] ?? 0);
   });
+  return medianByPlatform;
+}
 
+/**
+ * `medianByPlatform` covers every device; pass it when `devices` is only some of
+ * them. The server's deviceFlagged counts by the same rule.
+ */
+export function detectAnomalies(
+  devices: ListedDevice[],
+  t: Translate,
+  medianByPlatform = platformMedians(devices),
+): Map<string, DeviceAnomalyReason> {
+  const flagged = new Map<string, DeviceAnomalyReason>();
   devices.forEach((d) => {
     const platform = classifyPlatform(d.device_platform);
     const count = d.override_count ?? 0;
@@ -165,7 +173,7 @@ export function detectAnomalies(
 
     const [summaryFirst = "", summarySecond] = summaryParts;
     const [detailFirst = "", detailSecond] = detailParts;
-    flagged.set(d.device_id, {
+    flagged.set(deviceKey(d.user_id, d.device_id), {
       outlier,
       stale,
       overrideCount: count,
@@ -186,7 +194,11 @@ export function detectAnomalies(
   return flagged;
 }
 
-export function deviceKeyHints(device: AdminDeviceSummary): string {
+export function isHdrHint(device: AdminDeviceSummary): boolean {
+  return /tv|shield/.test(deviceKeyHints(device));
+}
+
+function deviceKeyHints(device: AdminDeviceSummary): string {
   // We don't have key info on the summary, so we approximate "HDR-related"
   // and "Subtitle custom" using the override count + platform — good enough
   // as a soft hint for saved-view filtering until we add a key facet to the
@@ -203,6 +215,138 @@ export interface DeviceGroupData {
   anomalyCount: number;
 }
 
+/** One device ID can belong to several users, such as a browser two people share. */
+export const deviceKey = (userId: number, deviceId: string) => `${userId}:${deviceId}`;
+
+/** What a device's row and its flag read, whichever list it came from. */
+export type ListedDevice = Omit<AdminDeviceSummary, "profiles" | "profile_count">;
+
+/** An account's devices in the shape, and the order, the full list has them. */
+export function accountDevices(
+  rows: AdminUserDeviceRow[],
+  account: Pick<AdminDeviceSummary, "user_id" | "username" | "email">,
+): ListedDevice[] {
+  return rows
+    .map((row) => ({
+      ...row,
+      user_id: account.user_id,
+      username: account.username,
+      email: account.email,
+      last_updated: row.last_updated ?? "",
+    }))
+    .sort((a, b) => b.last_updated.localeCompare(a.last_updated));
+}
+
+function userLabel(d: Pick<AdminDeviceSummary, "user_id" | "username" | "email">, t: Translate) {
+  return d.username || d.email || t("web.admin.devices.group.userFallback", { id: d.user_id });
+}
+
+/** The group of a user whose devices aren't loaded yet. */
+export function accountGroup(account: AdminDeviceAccount, t: Translate): DeviceGroupData {
+  return {
+    key: `u:${account.user_id}`,
+    label: userLabel(account, t),
+    href: `/admin/users/${account.user_id}`,
+    devices: [],
+    meta: {
+      devices: account.device_count,
+      profiles: account.profile_count,
+      overrides: account.override_count,
+    },
+    anomalyCount: account.flagged_count,
+  };
+}
+
+/** The counts around the list: the stats bar and the filter rail. */
+export interface FleetStats {
+  users: number;
+  devices: number;
+  profiles: number;
+  overrides: number;
+  withOverrides: number;
+  /** Each device's override count, highest first. */
+  overrideCounts: number[];
+  platforms: Map<PlatformKind, number>;
+  overrideRanges: Map<Exclude<OverrideRange, "all">, number>;
+  recency: Map<Exclude<RecencyBucket, "all">, number>;
+  savedViews: Record<SavedView, number>;
+}
+
+function overrideStats(overrideCounts: number[]) {
+  const overrideRanges: FleetStats["overrideRanges"] = new Map();
+  let overrides = 0;
+  let withOverrides = 0;
+  let heavy = 0;
+  for (const n of overrideCounts) {
+    const bucket = bucketOverrideCount(n);
+    overrideRanges.set(bucket, (overrideRanges.get(bucket) ?? 0) + 1);
+    overrides += n;
+    if (n > 0) withOverrides++;
+    if (n >= 3) heavy++;
+  }
+  return { overrideCounts, overrideRanges, overrides, withOverrides, heavy };
+}
+
+export function fleetStats(
+  devices: AdminDeviceSummary[],
+  anomalies: Map<string, DeviceAnomalyReason>,
+): FleetStats {
+  const { heavy, ...overrides } = overrideStats(
+    devices.map((d) => d.override_count ?? 0).sort((a, b) => b - a),
+  );
+  const platforms: FleetStats["platforms"] = new Map();
+  const recency: FleetStats["recency"] = new Map();
+  for (const d of devices) {
+    const kind = classifyPlatform(d.device_platform);
+    platforms.set(kind, (platforms.get(kind) ?? 0) + 1);
+    const bucket = bucketRecency(d.last_updated);
+    recency.set(bucket, (recency.get(bucket) ?? 0) + 1);
+  }
+  return {
+    ...overrides,
+    users: new Set(devices.map((d) => d.user_id)).size,
+    devices: devices.length,
+    profiles: devices.reduce((sum, d) => sum + (d.profiles?.length ?? 0), 0),
+    platforms,
+    recency,
+    savedViews: {
+      anomalies: devices.filter((d) => anomalies.has(deviceKey(d.user_id, d.device_id))).length,
+      recent: devices.filter((d) => (ageInDays(d.last_updated) ?? Infinity) < 7).length,
+      hdr: devices.filter(isHdrHint).length,
+      subtitle: heavy,
+      dormant: devices.filter((d) => (ageInDays(d.last_updated) ?? 0) > 30).length,
+    },
+  };
+}
+
+/** The same counts from the server's, before the full list is loaded. */
+export function fleetStatsOfSummary(summary: AdminDevicesSummary): FleetStats {
+  const { heavy, ...overrides } = overrideStats(
+    summary.override_counts.flatMap((c) => Array<number>(c.devices).fill(c.overrides)),
+  );
+  const { day, week, month, older, unknown } = summary.activity;
+  return {
+    ...overrides,
+    users: summary.accounts,
+    devices: summary.devices,
+    profiles: summary.profiles,
+    platforms: new Map(summary.platform_kinds.map((p) => [p.kind, p.devices])),
+    recency: new Map([
+      ["<24h", day],
+      ["<7d", week],
+      ["<30d", month],
+      [">30d", older + unknown],
+    ]),
+    savedViews: {
+      anomalies: summary.flagged_devices,
+      recent: day + week,
+      hdr: summary.hdr_capable,
+      subtitle: heavy,
+      dormant: older,
+    },
+  };
+}
+
 export function buildGroups(
   devices: AdminDeviceSummary[],
   groupBy: GroupBy,
@@ -215,8 +359,7 @@ export function buildGroups(
     if (groupBy === "user") {
       return {
         key: `u:${d.user_id}`,
-        label:
-          d.username || d.email || t("web.admin.devices.group.userFallback", { id: d.user_id }),
+        label: userLabel(d, t),
         href: `/admin/users/${d.user_id}`,
       };
     }

@@ -497,6 +497,4 @@ from so the approver can tell.
 ## Clusters
 
 All state lives in `device_login_requests` in Postgres. A request started on
-one node can be looked up, approved, canceled and collected on any other;
-`TestDeviceLoginAcrossNodesDB` covers it with two services on separate
-connection pools.
+one node can be looked up, approved, canceled and collected on any other.

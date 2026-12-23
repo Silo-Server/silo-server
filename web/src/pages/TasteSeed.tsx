@@ -375,7 +375,10 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   );
 
   return (
-    <div className="flex h-[calc(100dvh-var(--impersonation-banner-height))] flex-col">
+    <div
+      data-nav-scope
+      className="flex h-[calc(100dvh-var(--impersonation-banner-height))] flex-col"
+    >
       <header className="border-border shrink-0 border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-3 px-4 py-4 sm:px-6 md:gap-x-6 md:py-5">
           <div className="min-w-0 basis-full md:flex-1">
