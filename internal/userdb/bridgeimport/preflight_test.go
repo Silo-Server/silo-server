@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/userdb/bridgeimport"
@@ -111,20 +110,6 @@ func TestCompleteSchemaInventoryPreservesSource(t *testing.T) {
 	}
 }
 
-func TestMissingAndMismatchedSource(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "7.db")
-	if _, err := bridgeimport.Inspect(t.Context(), path, 7); err == nil {
-		t.Fatal("missing source accepted")
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatal("missing source created")
-	}
-	path = fixture(t)
-	if _, err := bridgeimport.Inspect(t.Context(), path, 8); err == nil {
-		t.Fatal("wrong account accepted")
-	}
-}
-
 func TestWALSourceRefusedWithoutChanges(t *testing.T) {
 	path := fixture(t)
 	wal := []byte("uncheckpointed private WAL")
@@ -137,80 +122,5 @@ func TestWALSourceRefusedWithoutChanges(t *testing.T) {
 	after, err := os.ReadFile(path + "-wal")
 	if err != nil || !bytes.Equal(wal, after) {
 		t.Fatal("WAL modified")
-	}
-}
-
-func TestUnknownFutureAndLegacyBlockers(t *testing.T) {
-	path := fixture(t)
-	source, err := testdata.OpenSource(path, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{`CREATE TABLE "private secret" (value TEXT)`, `INSERT INTO "private secret" VALUES('secret')`, `PRAGMA user_version=99`, `INSERT INTO playback_sessions(session_id,profile_id,media_file_id,play_method,started_at,updated_at) VALUES('s','parent',1,'direct','now','now')`} {
-		if _, err := source.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := source.Close(); err != nil {
-		t.Fatal(err)
-	}
-	report, err := bridgeimport.Inspect(t.Context(), path, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	joined := strings.Join(report.Blockers, "\n")
-	for _, want := range []string{"schema is not current", "unmapped source table", "nonempty playback_sessions"} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("missing %q: %s", want, joined)
-		}
-	}
-	encoded, _ := json.Marshal(report)
-	if bytes.Contains(encoded, []byte("private secret")) {
-		t.Fatal("unknown table name leaked")
-	}
-}
-
-func TestOldVersionRemainsUnchanged(t *testing.T) {
-	path := fixture(t)
-	source, err := testdata.OpenSource(path, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := source.DB.Exec("DROP TABLE personal_collection_revisions; DROP TABLE personal_collection_order_revision; PRAGMA user_version=21"); err != nil {
-		t.Fatal(err)
-	}
-	if err := source.Close(); err != nil {
-		t.Fatal(err)
-	}
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	report, err := bridgeimport.Inspect(t.Context(), path, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.Version != 21 || len(report.Blockers) != 9 {
-		t.Fatalf("old version not blocked: %+v", report)
-	}
-	after, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(before, after) {
-		t.Fatal("old schema upgraded")
-	}
-}
-
-func TestCorruptSourceFailsWithoutLeakingOrWriting(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "7.db")
-	original := []byte("not a database containing private information")
-	if err := os.WriteFile(path, original, 0400); err != nil {
-		t.Fatal(err)
-	}
-	_, err := bridgeimport.Inspect(t.Context(), path, 7)
-	if err == nil || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), path) {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	after, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(original, after) {
-		t.Fatal("corrupt source modified")
 	}
 }

@@ -1718,6 +1718,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/devices/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read device registration and settings metadata across account stores. */
+    get: operations["listAdminDeviceAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/devices/capabilities": {
     parameters: {
       query?: never;
@@ -13189,6 +13206,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/notifications/push/devices/{device_id}/reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Clear this account's Android installation for a device_id so an app that lost its installation key, as after a reinstall or cleared storage, can register again from any generation.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
+    post: operations["resetPushDeviceInstallation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/notifications/push/devices/{device_id}/retire": {
     parameters: {
       query?: never;
@@ -14024,6 +14061,24 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profile-avatars/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    get: operations["getPresetAvatar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    head: operations["headPresetAvatar"];
     patch?: never;
     trace?: never;
   };
@@ -17466,7 +17521,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /** @description Whether the profile is locked with a PIN */
@@ -19011,6 +19066,8 @@ export interface components {
       restart_required: boolean;
       /** @enum {string} */
       section: "libraries" | "plugins" | "settings" | "collections" | "home_sections" | "users";
+      /** @description The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed */
+      settings?: components["schemas"]["AdminBackupRestoreReportSetting"][];
     };
     AdminBackupRestoreReportProfile: {
       created: boolean;
@@ -19046,6 +19103,20 @@ export interface components {
         | "user_store_unsupported"
         | "template_not_available"
         | "collection_not_mapped";
+    };
+    AdminBackupRestoreReportSetting: {
+      key: string;
+      /**
+       * @description restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview
+       * @enum {string}
+       */
+      status:
+        | "restored"
+        | "cleared"
+        | "needs_another_key"
+        | "kept_stricter"
+        | "unverified_backup"
+        | "managed_by_environment";
     };
     AdminBackupRestoreSection: {
       /**
@@ -19817,6 +19888,11 @@ export interface components {
        */
       group_id: string | null;
       /**
+       * @description Each viewer sees the collection without the titles its profile has watched: on the collection's page, in its Home and library rows, and in its counts. Members and posters stay the same for everyone; a capped smart collection picks its members first, so it can show fewer titles than its limit. A series counts as watched once every episode is. Jellyfin clients see every member. Servers that predate it omit this; read an absent value as false
+       * @example false
+       */
+      hide_watched?: boolean;
+      /**
        * Format: int64
        * @description Turned-on rows on the administrator Home page that show this collection; turned-off rows are not counted. Set on listAdminCollections items only. Rows profiles added themselves are not counted.
        */
@@ -19897,6 +19973,11 @@ export interface components {
       artwork: boolean;
       groups: boolean;
       /**
+       * @description Collections take hide_watched on create and update, and answer it; servers that predate it omit this
+       * @example true
+       */
+      hide_watched?: boolean;
+      /**
        * @description Import sources a new collection can be created from; empty when imports is false
        * @example [
        *       "mdblist",
@@ -19964,6 +20045,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       /**
        * @description Opaque identifier
        * @example 1
@@ -20175,6 +20258,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       library_ids?: string[];
       management_key?: string;
       management_mode?: string;
@@ -20685,10 +20770,75 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDeviceAccount: {
+      /** Format: int64 */
+      device_count: number;
+      email: string;
+      /**
+       * Format: int64
+       * @description The account's devices that summary.flagged_devices counts
+       */
+      flagged_count: number;
+      /**
+       * Format: int64
+       * @description Saved per-device settings across the account's devices
+       */
+      override_count: number;
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up across the account's devices
+       */
+      profile_count: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+    };
+    AdminDeviceAccountPage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminDeviceAccount"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Present when the request set summary */
+      summary?: components["schemas"]["AdminDevicesSummary"];
+    };
+    AdminDeviceActivity: {
+      /**
+       * Format: int64
+       * @description Less than a day
+       */
+      day: number;
+      /**
+       * Format: int64
+       * @description From 7 to 30 days
+       */
+      month: number;
+      /**
+       * Format: int64
+       * @description More than 30 days
+       */
+      older: number;
+      /**
+       * Format: int64
+       * @description No known activity
+       */
+      unknown: number;
+      /**
+       * Format: int64
+       * @description A day or more, less than 7 days
+       */
+      week: number;
+    };
     AdminDeviceCapabilitiesOutputBody: {
+      /** @description listAdminDeviceAccounts lists the accounts that have devices, with totals */
+      accounts?: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Devices here and in listAdminUserDevices carry client_version and client_build */
+      client_version?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -20748,6 +20898,10 @@ export interface components {
       } | null;
     };
     AdminDeviceDetail: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       connections?: components["schemas"]["AdminDeviceConnection"][];
       device_id: string;
       device_name: string;
@@ -20773,6 +20927,10 @@ export interface components {
       username: string;
     };
     AdminDeviceMetadata: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -20794,6 +20952,26 @@ export interface components {
       user_id: string;
       username: string;
     };
+    AdminDeviceOverrideCount: {
+      /** Format: int64 */
+      devices: number;
+      /** Format: int64 */
+      overrides: number;
+    };
+    AdminDevicePlatformKind: {
+      /** Format: int64 */
+      devices: number;
+      /**
+       * @description Device family, from device_platform; unknown when it names none
+       * @enum {string}
+       */
+      kind: "tv" | "mobile" | "tablet" | "desktop" | "unknown";
+      /**
+       * Format: int64
+       * @description Upper median of the family's override counts
+       */
+      median_overrides: number;
+    };
     AdminDeviceProfile: {
       /**
        * Format: date-time
@@ -20808,6 +20986,36 @@ export interface components {
        */
       profile_id: string;
       profile_name: string;
+    };
+    AdminDevicesSummary: {
+      /**
+       * Format: int64
+       * @description Accounts with a device
+       */
+      accounts: number;
+      /** @description Devices by the age of last_updated */
+      activity: components["schemas"]["AdminDeviceActivity"];
+      /** Format: int64 */
+      devices: number;
+      /**
+       * Format: int64
+       * @description Devices with overrides and no activity for more than 30 days, with 6 or more overrides, or with 4 or more that are at least twice their family's median
+       */
+      flagged_devices: number;
+      /**
+       * Format: int64
+       * @description Devices whose platform or name suggests a TV
+       */
+      hdr_capable: number;
+      /** @description How many devices have each number of overrides, most overrides first */
+      override_counts: components["schemas"]["AdminDeviceOverrideCount"][];
+      /** @description Device families that have a device */
+      platform_kinds: components["schemas"]["AdminDevicePlatformKind"][];
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up
+       */
+      profiles: number;
     };
     AdminDiagnosticDetail: {
       app_build: string;
@@ -22889,6 +23097,8 @@ export interface components {
       available: boolean;
       /** @description Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles */
       breakdowns: boolean;
+      /** @description Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version */
+      client_build?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
@@ -22939,6 +23149,8 @@ export interface components {
       transcode_sessions: number;
     };
     AdminInsightsClientVersionRow: {
+      /** @description Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept */
+      client_build?: string;
       client_name: string;
       client_version: string;
       device_platform: string;
@@ -22996,7 +23208,7 @@ export interface components {
        * @enum {string}
        */
       bucket_unit: "day" | "week" | "month";
-      /** @description Up to 50 reported client versions with the most sessions; sessions without a version are left out */
+      /** @description Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out */
       client_versions: components["schemas"]["AdminInsightsClientVersionRow"][];
       codecs: string[];
       coverage: components["schemas"]["AdminInsightsCoverage"];
@@ -23382,7 +23594,11 @@ export interface components {
       watch_seconds: number;
     };
     AdminInsightsProblemRefusal: {
+      /** @description Build of that version, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported on the latest of these refusals; absent when unknown */
+      client_version?: string;
       /**
        * Format: int64
        * @description Refused starts with the same viewer, profile, title, reason and client
@@ -23506,7 +23722,11 @@ export interface components {
     AdminInsightsProblemSession: {
       /** @description Why that plan's route adapts; empty when none or not recorded */
       adaptation_reasons: string[];
+      /** @description Build of that version the client reported, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported; absent when unknown */
+      client_version?: string;
       device_model: string;
       device_platform: string;
       end_reason: string;
@@ -24289,6 +24509,8 @@ export interface components {
       audio_decision?: string;
       /** Format: int64 */
       audio_track_index?: number;
+      /** @description Build of that version the client reported, an opaque identifier */
+      client_build?: string;
       client_name?: string;
       client_version?: string;
       device_platform?: string;
@@ -25998,6 +26220,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Entries carry client_build */
+      client_build?: boolean;
       /** @description Entries carry client_name and client_version */
       client_identity: boolean;
       /** @description Entries carry client_ip */
@@ -26046,6 +26270,8 @@ export interface components {
        * @enum {string|null}
        */
       audio_decision: "direct" | "remux" | "transcode" | null;
+      /** @description Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept */
+      client_build?: string;
       /** @description Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt */
       client_ip: string | null;
       /** @description App name the client reported; null when unknown */
@@ -30363,6 +30589,10 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     AdminUserDevice: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -30816,6 +31046,8 @@ export interface components {
       allowed: boolean;
       /** @description A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation. */
       binds_login_session: boolean;
+      /** @description resetPushDeviceInstallation is served: after a push_installation_key_mismatch refusal the app can reset its own installation and register again. Absent means false. */
+      installation_reset_available?: boolean;
       platforms: string[];
       /** @description Local ordered registration storage is configured; does not assert provider delivery availability. */
       registration_available: boolean;
@@ -30849,6 +31081,10 @@ export interface components {
        * @example 3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35
        */
       server_id?: string;
+    };
+    AndroidPushResetReceipt: {
+      /** @description True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations. */
+      reset: boolean;
     };
     AndroidPushRetirementReceipt: {
       /**
@@ -31536,13 +31772,20 @@ export interface components {
        */
       id: string;
       /**
+       * Format: uri-reference
+       * @description Server-relative signed link to the PNG. It expires; read the catalog again for a new one.
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
+       */
+      image_url?: string;
+      /**
        * @description Localized accessible name.
        * @example Cow
        */
       label: string;
       /**
        * Format: uri-reference
-       * @description Server-relative PNG path.
+       * @deprecated
+       * @description Deprecated: use image_url. Public static path, kept for released apps.
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
@@ -41354,7 +41597,7 @@ export interface components {
       width?: number;
     };
     PlaybackStartBody: {
-      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
+      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
       /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;
@@ -41864,7 +42107,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /**
@@ -64156,6 +64399,118 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminDeviceAccounts: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Include summary, which counts every device. A client that pages asks for it with the first page. */
+        summary?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeviceAccountPage"];
+        };
       };
       /** @description Bad Request */
       400: {
@@ -163747,6 +164102,116 @@ export interface operations {
       };
     };
   };
+  resetPushDeviceInstallation: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it. */
+        "X-Push-Installation-Key": string;
+      };
+      path: {
+        device_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AndroidPushResetReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   retirePushDevice: {
     parameters: {
       query?: never;
@@ -170584,6 +171049,118 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+    };
+  };
+  getPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+        };
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  headPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

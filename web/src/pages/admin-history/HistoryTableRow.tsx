@@ -5,6 +5,7 @@ import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,8 @@ import {
   normalizeMethodKey,
   watchTimeSummary,
 } from "./historyFormat";
+
+const SEPARATOR = " · ";
 
 const EM_DASH = "—";
 
@@ -50,6 +53,7 @@ export function HistoryTableRow({
     </>
   );
   const profileLabel = row.profile_name || row.profile_id;
+  const appVersion = formatAppVersion(row.client_version, row.client_build);
   return (
     <TableRow
       onClick={(e) => {
@@ -106,8 +110,12 @@ export function HistoryTableRow({
             <span>{row.client_name ?? EM_DASH}</span>
             <JellyfinSessionPill session={row} />
           </div>
-          {row.device_platform ? (
-            <div className="text-muted-foreground text-[0.6875rem]">{row.device_platform}</div>
+          {row.device_platform || appVersion ? (
+            <div className="text-muted-foreground text-[0.6875rem]">
+              {row.device_platform}
+              {row.device_platform && appVersion ? SEPARATOR : null}
+              {appVersion ? <bdi>{appVersion}</bdi> : null}
+            </div>
           ) : null}
         </div>
       </TableCell>

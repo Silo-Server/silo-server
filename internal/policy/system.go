@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 const defaultSystemPollInterval = 60 * time.Second
@@ -485,7 +486,7 @@ func (s *System) requestReload() {
 }
 
 func (s *System) poll(ctx context.Context) {
-	ticker := time.NewTicker(s.pollInterval)
+	ticker := pace.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 
 	for {

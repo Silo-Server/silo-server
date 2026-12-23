@@ -167,7 +167,7 @@ func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, to
 	}
 	var sheetsGraph string
 	if req.Sheets != nil {
-		graph, failure := r.prepareSheets(ctx, req, attempt, toneMap)
+		graph, failure := r.prepareSheets(ctx, req, attempt, hw, toneMap)
 		if failure != nil {
 			failure.Decoder = decoder
 			return Result{}, failure
@@ -286,7 +286,7 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 				return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonArgs, Err: err}
 			}
 			req.Sheets = &out
-			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.toneMap)
+			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.hw, a.toneMap)
 			if failure != nil {
 				failure.Decoder = a.decoder
 				return Result{}, failure

@@ -660,7 +660,8 @@ export default function ItemGrid(props: ItemGridProps) {
   );
 
   return (
-    <div ref={setAnchorEl}>
+    // A page that is a grid starts on its first card, past the filters.
+    <div ref={setAnchorEl} data-nav-default>
       {loading ? (
         <div ref={containerRef} role="list" className={gridClasses}>
           {Array.from({ length: 24 }).map((_, i) => (

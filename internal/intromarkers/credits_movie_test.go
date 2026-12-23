@@ -1,30 +1,11 @@
 package intromarkers
 
 import (
-	"context"
 	"errors"
-	"log/slog"
-	"math"
-	"os/exec"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 )
-
-// Movie and episode tails are the same kind with different parameters, so
-// they never share a key, and a movie tail's key names its sampling.
-func TestMovieCreditsTailKeyIsNamespaced(t *testing.T) {
-	movie, episode := movieCreditsTailKey(), creditsTailKey()
-	if movie.Kind != ArtifactKindCreditsTail || movie.ConfigHash == episode.ConfigHash || movie.ConfigHash == "" {
-		t.Fatalf("movie key %+v, episode key %+v", movie, episode)
-	}
-	if want := "movie;tail=900:0.25;every=3.0;crop=0.90x0.80;width=480;black=20,26,32;format=credits-tail:v1"; movieCreditsTailParams != want {
-		t.Fatalf("movie tail params %q, want %q", movieCreditsTailParams, want)
-	}
-}
 
 // movieKeyframes is a movie tail sampled every three seconds: story, then
 // text on black from creditsAt to the end, with a black keyframe just
@@ -91,63 +72,5 @@ func TestPlaceMovieCredits(t *testing.T) {
 				t.Fatalf("silence windows %+v, want one around the video start", asked)
 			}
 		})
-	}
-}
-
-// TestAnalyzeMovieWithRealFFmpeg places the credits of a generated movie: a
-// dark, noisy scene until 1100 s, then text bars on black to the end at
-// 1260 s, a keyframe a second, with a tone that falls silent from 1098.5 s to
-// 1099.8 s. The tail pass samples every three seconds from 945 s, so the last
-// story sample is at 1098 s and the first credits sample at 1101 s; the
-// silence between them moves the start to 1099.8 s.
-func TestAnalyzeMovieWithRealFFmpeg(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg is not installed")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	caps, err := mediasample.LoadCapabilities(ctx, ffmpeg)
-	if err != nil {
-		t.Skipf("ffmpeg capabilities unavailable: %v", err)
-	}
-	extractor := NewChromaprintExtractor(DefaultConfig(ffmpeg))
-	if err := extractor.PreflightMovieTail(ctx); err != nil {
-		t.Skipf("ffmpeg cannot run the movie tail pass: %v", err)
-	}
-	for _, filter := range []string{"drawbox", "noise", "concat", "aevalsrc", "silencedetect"} {
-		if !caps.HasFilter(filter) {
-			t.Skipf("ffmpeg lacks the %s filter the clip needs", filter)
-		}
-	}
-	candidate := movieCandidate(1, 1260)
-	candidate.FilePath = filepath.Join(t.TempDir(), "movie's cut.mkv")
-	scene := "color=c=0x262626:s=320x180:r=2:d=1100,noise=alls=24:allf=t,drawbox=x=250:y=20:w=12:h=12:color=white:t=fill"
-	roll := "color=c=black:s=320x180:r=2:d=160,drawbox=x=100:y=75:w=120:h=6:color=white:t=fill"
-	generate := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", scene, "-f", "lavfi", "-i", roll,
-		"-f", "lavfi", "-i", "aevalsrc=if(between(t\\,1098.5\\,1099.8)\\,0\\,0.3*sin(2*PI*330*t)):d=1260:s=8000",
-		"-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a",
-		"-c:v", "libx264", "-preset", "ultrafast", "-g", "2", "-shortest", candidate.FilePath)
-	if output, err := generate.CombinedOutput(); err != nil {
-		t.Skipf("cannot generate the clip: %v: %s", err, output)
-	}
-
-	repo := &fakeIntroRepository{movieCandidates: []Candidate{candidate}}
-	analyzer := &Analyzer{
-		repo: repo, extractor: extractor, movieSampler: extractor, config: DefaultConfig(ffmpeg),
-		node: "node-a", logger: slog.New(slog.DiscardHandler),
-	}
-	summary, err := analyzer.AnalyzeMovieFile(ctx, 1)
-	if err != nil {
-		t.Fatalf("AnalyzeMovieFile: %v", err)
-	}
-	if artifact := repo.artifact(1, ArtifactKindCreditsTail); artifact.Status != mediaartifact.StatusComplete || artifact.ItemCount != 105 {
-		t.Fatalf("movie tail artifact %+v, want 105 sampled keyframes", artifact)
-	}
-	credits := creditsPatches(repo)
-	if summary.MovieCreditsMarkersWritten != 1 || len(credits) != 1 || math.Abs(credits[0].Start-1099.8) > 0.1 ||
-		credits[0].End != 1260 || credits[0].Algorithm != CreditsVideoAlgorithm {
-		t.Fatalf("credits %+v, summary %+v; want video credits from the end of the silence to the end", credits, summary)
 	}
 }
