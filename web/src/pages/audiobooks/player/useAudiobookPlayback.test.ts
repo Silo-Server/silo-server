@@ -322,6 +322,25 @@ describe("useAudiobookPlayback", () => {
     });
   });
 
+  it("starts from the part containing the initial absolute position", async () => {
+    const part = (id: number): AudiobookFile => ({
+      id,
+      path: `${id}.mp3`,
+      duration_seconds: 300,
+      chapters: [],
+    });
+    const { result } = renderAudiobookPlayback({
+      files: [part(1), part(2)],
+      initialPositionSeconds: 450,
+    });
+    await flushAsyncWork();
+    expect(result.current.currentTime).toBe(450);
+    expect(JSON.parse(String(startCalls()[0]?.[1]?.body))).toMatchObject({
+      file_id: 2,
+      start_position: 150,
+    });
+  });
+
   it("maps anchored player time and restarts a non-global seek at its file-local target", async () => {
     stubPlaybackFetch((body, count) =>
       audioOnlyDecision(`anchored-${count}`, body.start_position, {

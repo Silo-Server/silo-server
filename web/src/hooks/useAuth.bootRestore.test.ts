@@ -76,14 +76,22 @@ describe("boot restore when a later refresh gets no verdict", () => {
     setRefreshToken(null);
   });
 
-  it("keeps the session when the account read's refresh answers 503", async () => {
+  it.each<[string, () => Response]>([
+    ["answers 503", () => problem(503, dependencyUnavailable)],
+    [
+      "cannot reach the server",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ])("keeps the session when the account read's refresh %s", async (_name, refuse) => {
     let refreshes = 0;
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>(async (input) => {
         if (String(input) === "/api/v2/auth/refresh") {
           refreshes += 1;
-          return refreshes === 1 ? refreshed("first") : problem(503, dependencyUnavailable);
+          return refreshes === 1 ? refreshed("first") : refuse();
         }
         return problem(401, authenticationRequired);
       }),

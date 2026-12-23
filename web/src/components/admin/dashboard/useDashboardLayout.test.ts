@@ -79,6 +79,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// A tab close or navigation inside the debounce window would otherwise drop the
+// edit, and the next visit would adopt the older server copy over it.
+it.each(["the page is hidden", "the dashboard closes"])(
+  "sends a queued save at once when %s",
+  (leave) => {
+    vi.useFakeTimers();
+    const saved = { id: "egress-24h", span: 6, rows: 3, range: "day" };
+    writeStored([saved]);
+    serverLayout([saved]);
+    const { result, unmount } = renderHook(() => useDashboardLayout());
+    act(() => result.current.setWidgetRange("egress-24h", "week"));
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    act(() => {
+      if (leave === "the page is hidden") window.dispatchEvent(new Event("pagehide"));
+      else unmount();
+    });
+
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith({
+      version: 1,
+      entries: [{ ...saved, range: "week" }],
+    });
+  },
+);
+
 describe("useDashboardLayout account scoping", () => {
   const OTHER_ADMIN_USER_ID = 2;
 

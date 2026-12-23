@@ -83,3 +83,16 @@ it("keeps failed revocation open and requires an explicit retry", async () => {
   expect(mocks.revoke).toHaveBeenCalledTimes(2);
   expect(mocks.clear).not.toHaveBeenCalled();
 });
+it("names the selected account before revoking every session", async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <LoginSessionsPanel adminUser={{ id: 7, username: "admin2" }} />
+    </MemoryRouter>,
+  );
+  await user.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Sign admin2 out everywhere?");
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(mocks.all).not.toHaveBeenCalled();
+});

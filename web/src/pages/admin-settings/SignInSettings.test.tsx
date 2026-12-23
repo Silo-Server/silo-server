@@ -423,4 +423,19 @@ describe("SignInSettings confirming with what will be saved", () => {
       ),
     ).toContain("true");
   });
+
+  it("asks before turning the provider off", async () => {
+    const user = userEvent.setup();
+    mount();
+    const writes = () => opCalls("PUT /api/v2/admin/plugins/installations/{id}/auth-binding");
+    const oidc = providerPanel("OpenID Connect");
+    await user.click(within(oidc).getByRole("button", { name: "Turn off" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("won’t be able to sign in until you turn it back on");
+    expect(writes()).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await waitFor(() =>
+      expect(writes()[0]?.options?.body).toMatchObject({ capability_id: "oidc", enabled: false }),
+    );
+  });
 });

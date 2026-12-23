@@ -39,7 +39,6 @@ function brotliQualityForAsset(fileName: string, byteLength: number): number {
 // TODO: make each one VM-safe (see the TODO in the file) and empty this list.
 const THREADS_TESTS = [
   "src/api/v2/request.deadline.test.ts",
-  "src/lib/pointerCapability.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",
   "src/hooks/queries/authCore.v2.test.ts",

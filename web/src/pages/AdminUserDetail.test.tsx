@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -167,13 +167,13 @@ vi.mock("./admin-users/detail/downloads/DownloadsTab", () => ({
   DownloadsTab: () => <p>Downloads content</p>,
 }));
 
-function renderUserDetail() {
+function renderUserDetail(path = "/admin/users/7") {
   const router = createMemoryRouter(
     [
       { path: "/admin/users/:id", element: <AdminUserDetail /> },
       { path: "/admin/users", element: <p>All accounts</p> },
     ],
-    { initialEntries: ["/admin/users/7"] },
+    { initialEntries: [path] },
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -181,6 +181,7 @@ function renderUserDetail() {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 type Ui = ReturnType<typeof userEvent.setup>;
 
@@ -235,5 +236,32 @@ describe("more actions", () => {
     expect(dialog).toHaveTextContent("its 2 profiles, watch history, and saved preferences");
     expect(within(dialog).getByRole("button", { name: "Delete account" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Disable instead" })).toBeInTheDocument();
+  });
+});
+
+describe("unsaved card changes", () => {
+  it("asks before switching tabs, and Keep editing stays", async () => {
+    const ui = userEvent.setup();
+    const router = renderUserDetail("/admin/users/7?tab=access");
+    await ui.click(screen.getByRole("button", { name: "Edit Playback & streaming" }));
+    const playback = screen.getByRole("region", { name: "Playback & streaming" });
+    await ui.click(
+      within(within(playback).getByRole("group", { name: "Simultaneous streams" })).getByRole(
+        "button",
+        { name: "Custom" },
+      ),
+    );
+    const streams = within(playback).getByRole("spinbutton", { name: "Simultaneous streams" });
+    await ui.clear(streams);
+    await ui.type(streams, "2");
+
+    await ui.click(screen.getByRole("tab", { name: "Overview" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await ui.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.search).toBe("?tab=access");
+    expect(within(playback).getByRole("spinbutton", { name: "Simultaneous streams" })).toHaveValue(
+      2,
+    );
   });
 });
