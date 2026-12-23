@@ -289,8 +289,8 @@ describe("the page left behind when someone else takes over", () => {
   it("opens Home when a reload finds another profile chosen meanwhile", async () => {
     // Another tab switched the browser to Ben.
     const ben = ACCOUNTS.laura.profiles[1]!;
-    storage.set(storage.KEYS.PROFILE_ID, ben.id);
-    storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(ben));
+    localStorage.setItem(storage.KEYS.PROFILE_ID, ben.id);
+    localStorage.setItem(storage.KEYS.CURRENT_PROFILE, JSON.stringify(ben));
     await load();
     expect(page()).toBe("Home for Ben: /");
   });
