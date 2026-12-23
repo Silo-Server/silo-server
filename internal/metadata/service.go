@@ -5606,8 +5606,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			s.syncSeriesEpisodeStateOrDefer(syncCtx, seriesID)
 		}
 	}()
-	// Listing the series' files once serves both the sidecar context and the
-	// local identity check.
+	// Listing the series' files once serves the sidecar context, the local
+	// identity check and every language's provider search.
 	localCtx := s.localProviderContextForContent(ctx, seriesID, folderID)
 	childCtx, err := s.seriesChildLocalContextForContent(ctx, seriesID, folderID, localCtx)
 	if err != nil {
@@ -5646,7 +5646,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	fetchTarget := func(language string, strict bool) (*targetAnswer, error) {
 		var answer targetAnswer
 		var err error
-		if answer.providerIDs, err = s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, strict); err != nil {
+		if answer.providerIDs, err = s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, localCtx, skipLocal, strict); err != nil {
 			return nil, err
 		}
 		var seasonSearched, episodeSearched localArtworkLevel
@@ -5767,7 +5767,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 
 // resolveSeriesRefreshProviderIDs fails a Reset to Provider (reset) when a
 // provider's search didn't answer, as processInternal's search does.
-func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, series *models.MediaItem, folderID int, language string, skipLocal, reset bool) (map[string]string, error) {
+func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, series *models.MediaItem, folderID int, language string, localCtx localProviderContext, skipLocal, reset bool) (map[string]string, error) {
 	accumulatedIDs := make(map[string]string)
 	if series == nil {
 		return accumulatedIDs, nil
@@ -5796,7 +5796,6 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 		ProviderIDs: accumulatedIDs,
 		Language:    language,
 	}
-	localCtx := s.localProviderContextForContent(ctx, series.ContentID, folderID)
 	searchQuery.FilePath = localCtx.filePath
 	searchQuery.RepresentativeFilePath = localCtx.representativeFilePath
 	searchQuery.ObservedRootPath = localCtx.observedRootPath
