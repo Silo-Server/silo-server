@@ -1998,9 +1998,13 @@ func (h *ItemsHandler) episodeRollupStore(ctx context.Context, v ItemViewer) (us
 
 // parentRollupUserData is getAggregateUserData for a series or season row,
 // computed by the SQL rollup without loading its episodes. ok is false when
-// the store cannot aggregate or the query fails; the caller then folds the
-// episodes itself.
+// the store cannot aggregate or the query fails, and for a season when the
+// viewer has a quality ceiling, which the store does not know; the caller then
+// folds the episodes itself.
 func (h *ItemsHandler) parentRollupUserData(ctx context.Context, v ItemViewer, itemType, contentID string) (*catalog.SeasonUserData, bool) {
+	if itemType == "season" && v.Access.HasQualityCeiling() {
+		return nil, false
+	}
 	rollup, ok := h.episodeRollupStore(ctx, v)
 	if !ok {
 		return nil, false
@@ -2030,9 +2034,11 @@ func (h *ItemsHandler) parentRollupUserData(ctx context.Context, v ItemViewer, i
 // seriesSeasonRollups returns each season number's available episode count
 // and, when the viewer's store is reachable, its aggregate user data. A store
 // with the SQL rollup answers both in one query; otherwise the series'
-// episodes are loaded and their progress folded.
+// episodes are loaded and their progress folded. A viewer with a quality
+// ceiling takes the second path too: the store does not know the ceiling, and
+// episodes above it are left out of the season's list.
 func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, seriesID string) (map[int]int, map[int]*catalog.SeasonUserData, error) {
-	if rollup, ok := h.episodeRollupStore(ctx, v); ok {
+	if rollup, ok := h.episodeRollupStore(ctx, v); ok && !v.Access.HasQualityCeiling() {
 		counts, err := rollup.SeriesSeasonWatchCounts(ctx, v.ProfileID, seriesID)
 		if err == nil {
 			episodeCounts := make(map[int]int, len(counts))
@@ -2051,6 +2057,16 @@ func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, se
 	episodesBySeason, err := h.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if v.Access.HasQualityCeiling() {
+		episodes, err := h.episodeRepo.WithinQualityCeiling(ctx, flattenEpisodeGroups(episodesBySeason), v.Access)
+		if err != nil {
+			return nil, nil, err
+		}
+		episodesBySeason = make(map[int][]*models.Episode, len(episodesBySeason))
+		for _, ep := range episodes {
+			episodesBySeason[ep.SeasonNumber] = append(episodesBySeason[ep.SeasonNumber], ep)
+		}
 	}
 	progressMap, hasProgressMap := h.progressMapForEpisodes(ctx, v, flattenEpisodeGroups(episodesBySeason))
 	episodeCounts := make(map[int]int, len(episodesBySeason))

@@ -75,6 +75,11 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		return nil, catalog.ErrItemNotFound
 	}
 
+	episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+	if err != nil {
+		return nil, err
+	}
+
 	season := &models.Season{
 		ContentID:    seasonID,
 		SeriesID:     seriesID,
@@ -146,7 +151,9 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
 				detail.SeasonUserData = userData
 			} else if episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, detail.ContentID); err == nil {
-				detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)
+				if episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access); err == nil {
+					detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)
+				}
 			}
 		}
 	case "series":

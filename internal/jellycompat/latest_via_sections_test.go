@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -27,6 +28,10 @@ func (s *seriesEpisodeSource) ListBySeason(context.Context, string, int) ([]*mod
 
 func (s *seriesEpisodeSource) ListBySeriesGroupedBySeason(context.Context, string) (map[int][]*models.Episode, error) {
 	return nil, nil
+}
+
+func (*seriesEpisodeSource) WithinQualityCeiling(_ context.Context, episodes []*models.Episode, _ catalog.AccessFilter) ([]*models.Episode, error) {
+	return episodes, nil
 }
 
 func (s *seriesEpisodeSource) ListBySeriesIDs(_ context.Context, ids []string) (map[string][]*models.Episode, error) {

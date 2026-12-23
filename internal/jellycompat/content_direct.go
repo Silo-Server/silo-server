@@ -229,6 +229,7 @@ type episodeListSource interface {
 	ListBySeriesGroupedBySeason(ctx context.Context, seriesID string) (map[int][]*models.Episode, error)
 	ListBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]*models.Episode, error)
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.Episode, error)
+	WithinQualityCeiling(ctx context.Context, episodes []*models.Episode, filter catalog.AccessFilter) ([]*models.Episode, error)
 }
 
 // directContentService implements ContentService by calling catalog repos directly.
@@ -1056,7 +1057,7 @@ func (s *directContentService) ListSeasons(ctx context.Context, session *Session
 		return nil, fmt.Errorf("list seasons: %w", err)
 	}
 
-	rollups, err := s.seasonEpisodeRollups(ctx, session, seriesID)
+	rollups, err := s.seasonEpisodeRollups(ctx, session, seriesID, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -1106,10 +1107,13 @@ type seasonRollup struct {
 // seasonEpisodeRollups returns the rollup of each season number in a series
 // that has available episodes. A store with the SQL rollup answers it in one
 // aggregate. Other stores, and a failed rollup while the request is live,
-// load every available episode of the series and fold its progress.
-func (s *directContentService) seasonEpisodeRollups(ctx context.Context, session *Session, seriesID string) (map[int]seasonRollup, error) {
+// load every available episode of the series and fold its progress. So does a
+// viewer with a quality ceiling, which the store does not know: episodes above
+// it are not listed, so they are not counted. A season left with none keeps a
+// zero count, since marking a series played walks every season.
+func (s *directContentService) seasonEpisodeRollups(ctx context.Context, session *Session, seriesID string, filter catalog.AccessFilter) (map[int]seasonRollup, error) {
 	store, storeErr := s.userStore(ctx, session)
-	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
+	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok && !filter.HasQualityCeiling() {
 		counts, err := rollupStore.SeriesSeasonWatchCounts(ctx, session.ProfileID, seriesID)
 		if err == nil {
 			rollups := make(map[int]seasonRollup, len(counts))
@@ -1133,6 +1137,20 @@ func (s *directContentService) seasonEpisodeRollups(ctx context.Context, session
 	groupedEpisodes, err := s.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID)
 	if err != nil {
 		return nil, fmt.Errorf("list seasons episodes: %w", err)
+	}
+	if filter.HasQualityCeiling() {
+		var all []*models.Episode
+		for seasonNumber, episodes := range groupedEpisodes {
+			all = append(all, episodes...)
+			groupedEpisodes[seasonNumber] = nil
+		}
+		counted, err := s.episodeRepo.WithinQualityCeiling(ctx, all, filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range counted {
+			groupedEpisodes[ep.SeasonNumber] = append(groupedEpisodes[ep.SeasonNumber], ep)
+		}
 	}
 	// One progress read for the whole series. Without a store, or when the
 	// read fails, every episode counts as unplayed.
@@ -1164,7 +1182,14 @@ func (s *directContentService) GetSeason(ctx context.Context, session *Session, 
 
 	season, err := s.seasonRepo.GetBySeriesAndNumber(ctx, seriesID, seasonNumber)
 	if err == nil {
-		episodes, _ := s.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
+		episodes, err := s.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
+		if err != nil {
+			return nil, fmt.Errorf("list season episodes: %w", err)
+		}
+		episodes, err = s.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+		if err != nil {
+			return nil, err
+		}
 		if s.detailSvc != nil {
 			if localized, locErr := s.detailSvc.LocalizeSeasonModel(ctx, season, filter); locErr == nil && localized != nil {
 				season = localized
@@ -1183,6 +1208,10 @@ func (s *directContentService) GetSeason(ctx context.Context, session *Session, 
 	episodes, epErr := s.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
 	if epErr != nil || len(episodes) == 0 {
 		return nil, &HTTPError{StatusCode: 404, Message: "season not found"}
+	}
+	episodes, err = s.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+	if err != nil {
+		return nil, err
 	}
 	us := syntheticSeason(seriesID, seasonNumber, len(episodes))
 	s.enrichSeasonUserData(ctx, session, &us, episodes)

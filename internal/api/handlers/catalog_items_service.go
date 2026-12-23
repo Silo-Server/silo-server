@@ -584,7 +584,19 @@ func (h *CatalogResourceHandler) seriesSeasons(ctx context.Context, v ItemViewer
 		if s.SeasonNumber == 0 {
 			title = specialsSeasonTitle
 		}
-		episodes, _ := h.items.episodeRepo.ListBySeason(ctx, id, s.SeasonNumber)
+		episodes, err := h.items.episodeRepo.ListBySeason(ctx, id, s.SeasonNumber)
+		if filter.HasQualityCeiling() {
+			if err == nil {
+				episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+			}
+			if err != nil {
+				return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+			}
+			if len(episodes) == 0 {
+				continue
+			}
+			s.EpisodeCount = len(episodes)
+		}
 		resp = append(resp, seasonResponse{
 			ContentID:    fmt.Sprintf("%s-S%02d", id, s.SeasonNumber),
 			SeasonNumber: s.SeasonNumber,
@@ -628,10 +640,14 @@ func (h *CatalogResourceHandler) SeriesSeason(ctx context.Context, v ItemViewer,
 					return SeasonView{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 				}
 			}
+			h.items.maybeRequestStaleSeasonMetadataRefresh(ctx, season.ContentID, episodes)
+			episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access)
+			if err != nil {
+				return SeasonView{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+			}
 			if !rolledUp {
 				userData = h.items.getAggregateUserData(ctx, v, episodes)
 			}
-			h.items.maybeRequestStaleSeasonMetadataRefresh(ctx, season.ContentID, episodes)
 			resp := h.items.toSeasonResponseFromEpisodes(ctx, v, id, season, episodes, userData, v.Access.ImageSizeFor(imagesize.SlotPoster))
 			h.items.resolveSeasonPlayTarget(ctx, v, id, &resp)
 			return h.withSeasonAvailability(ctx, v, id, resp), nil
@@ -645,6 +661,10 @@ func (h *CatalogResourceHandler) SeriesSeason(ctx context.Context, v ItemViewer,
 	}
 	if len(episodes) == 0 {
 		return SeasonView{}, apiError(http.StatusNotFound, "not_found", "Season not found")
+	}
+	episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access)
+	if err != nil {
+		return SeasonView{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	title := "Season " + strconv.Itoa(num)
 	if num == 0 {

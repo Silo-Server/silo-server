@@ -330,3 +330,47 @@ func TestItemImageTagsAgreeAcrossResponsesDB(t *testing.T) {
 		})
 	}
 }
+
+// Under a quality ceiling a season's ChildCount and UnplayedItemCount cover
+// the episodes the season lists, in the season list and in its detail, and a
+// season with nothing within the ceiling is not listed. An episode whose file is
+// missing is not above the ceiling: it stays listed and counted.
+func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
+	f := newImageTagFixture(t)
+	codec := f.handler.codec
+	// The first series has its first episode watched and gets a 4K second
+	// one; the second series is 4K only.
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id = $1`, f.series[0]+"-e1")
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = ANY($1)`, []string{f.series[0] + "-e2", f.series[1] + "-e1", f.series[1] + "-e2"})
+
+	for _, tc := range []struct {
+		ceiling string
+		missing bool // the second series' first file has gone
+		want    [2]string
+	}{
+		{"", false, [2]string{"2 episodes, 1 unplayed", "2 episodes, 2 unplayed"}},
+		{"1080p", false, [2]string{"1 episodes, 0 unplayed", "not listed"}},
+		{"1080p", true, [2]string{"1 episodes, 0 unplayed", "1 episodes, 1 unplayed"}},
+	} {
+		f.restrict = func(filter *catalog.AccessFilter) { filter.MaxPlaybackQuality = tc.ceiling }
+		if tc.missing {
+			f.exec(t, `UPDATE media_files SET missing_since = now() WHERE episode_id = $1`, f.series[1]+"-e1")
+		}
+		for i, seriesID := range f.series {
+			route, seasonID := codec.EncodeStringID(EncodedIDItem, seriesID), codec.EncodeStringID(EncodedIDSeason, f.seasons[i])
+			seasons := decodeItems(t, f.call(t, f.handler.HandleSeasons, "/Shows/"+route+"/Seasons", map[string]string{"id": route}))
+			got := "not listed"
+			if season, ok := seasons[seasonID]; ok {
+				got = fmt.Sprintf("%d episodes, %d unplayed", season.ChildCount, season.UserData.UnplayedItemCount)
+				listed := decodeItems(t, f.call(t, f.handler.HandleEpisodes, "/Shows/"+route+"/Episodes?SeasonId="+seasonID, map[string]string{"id": route}))
+				detail := decodeItem(t, f.call(t, f.handler.HandleItem, "/Items/"+seasonID, map[string]string{"id": seasonID}))
+				if len(listed) != season.ChildCount || detail.ChildCount != season.ChildCount {
+					t.Errorf("ceiling %q, series %d: ChildCount = %d, detail %d, episodes listed %d", tc.ceiling, i, season.ChildCount, detail.ChildCount, len(listed))
+				}
+			}
+			if got != tc.want[i] {
+				t.Errorf("ceiling %q, series %d: season = %s, want %s", tc.ceiling, i, got, tc.want[i])
+			}
+		}
+	}
+}

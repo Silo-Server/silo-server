@@ -461,6 +461,11 @@ func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []
 const SQLTrimSpaceChars = `E' \t\n\013\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004` +
 	`\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'`
 
+// HasQualityCeiling reports whether the filter caps playback quality.
+func (f AccessFilter) HasQualityCeiling() bool {
+	return access.NormalizePlaybackQuality(f.MaxPlaybackQuality) != ""
+}
+
 // MediaFileQualityCeilingSQL renders the playback-quality ceiling as a SQL
 // condition over the given media_files alias, or "" when the filter sets no
 // ceiling. It mirrors access.QualityAllowed, trimming whitespace the way Go
@@ -491,6 +496,17 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 		return ""
 	}
 	return episodePlayableSQL(episodeExpr, filter, bind)
+}
+
+// EpisodeNotAboveCeilingSQL is EpisodePlayableUnderCeilingSQL for the reads of
+// one series: it also keeps an episode with no present file, which the ceiling
+// does not hide, so a season lists and counts the same episodes.
+func EpisodeNotAboveCeilingSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
+	playable := EpisodePlayableUnderCeilingSQL(episodeExpr, filter, bind)
+	if playable == "" {
+		return ""
+	}
+	return `(` + playable + ` OR NOT ` + episodePlayableSQL(episodeExpr, AccessFilter{}, bind) + `)`
 }
 
 // episodePlayableSQL requires a present linked or spanning file the viewer
