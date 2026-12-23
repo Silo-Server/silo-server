@@ -481,7 +481,8 @@ Transcoding and delivery changes remain available for that file. If it cannot
 play, the server returns an adaptation refusal instead of substituting another
 version with a potentially different timeline. Omitted or `true` retains the
 existing alternate-version behavior. The choice is persisted with the attempt
-and cannot be relaxed by a replan.
+and cannot be relaxed by a replan. A multipart resume can open another part of the
+same version ([multipart video](progress-api.md#multipart-video)).
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed
@@ -584,13 +585,24 @@ The server persists an applied sample from the live session when this replica
 holds it and from the attempt row otherwise. It checks for a newer sequence
 after writing. A replay retries persistence in case the first write failed,
 using the original acceptance time. Retrying an older heartbeat therefore
-cannot replace a newer seek or completion from another device. An idle or
+cannot replace a newer seek or completion from another device. A late stop
+doesn't either
+([which session keeps the resume point](progress-api.md#which-session-keeps-the-resume-point)).
+An idle or
 paused session that expires without reporting progress leaves the resume
 point alone. The exception is an expiry whose attempt row is missing or
 cannot be read: the server then records the play from its own copy, which
-can save the starting position as progress. An attempt started with `progress_persistence: "client"`
+can save the starting position as progress. It never replaces anything saved
+since the play started, and saves no position for a part of a multipart item.
+An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
+
+For multipart movies and split episodes, list `multipart_item_timeline_v1` in
+`client_features` at start and leave out `start_position` to resume. The server
+opens the right part and saves progress and history for the whole item.
+Report positions within the playing file, including the final sample on stop.
+See [multipart video](progress-api.md#multipart-video) for resume and completion.
 
 Stop accepts `{installation_id, stop_id}` plus an optional final sample
 `{sequence, position, is_paused}`; `sequence` and `position` appear together or
@@ -744,9 +756,10 @@ API, progressive URLs use the query parameter and HLS URLs normally use the
 can omit a copy of the reference on each line.
 
 The API keeps `?st=` for an attempt that lists `hls_variable_substitution_v1`
-or sets `client_playback_context.output.sink_type` to `cast`. Variable substitution
-names the reference once in the playlist. The Android Cast sender reads it from the
-query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+or sets `client_playback_context.output.sink_type` to `cast`. For an attempt that
+lists the feature, a long playlist names the reference once. Without it, a Cast
+playlist repeats the reference on each segment URI. The Android Cast sender reads
+it from the query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
 When a media proxy serves a signed HLS URL directly, it uses
 `/stream/transcode/{token}/master.m3u8` even for Cast.
 

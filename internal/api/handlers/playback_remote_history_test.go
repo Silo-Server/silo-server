@@ -98,7 +98,7 @@ func TestRemoteHistoryEffects(t *testing.T) {
 					t.Fatal(err)
 				}
 				f.session.Position = *command.Position
-				result := f.handler.persistStopAndHistory(withNativeStop(f.ctx, f.session.ID, receipt), f.session)
+				result := f.handler.persistStopAndHistory(f.handler.withNativeStop(f.ctx, nil, f.session.ID, receipt), f.session)
 				if result.WatchStateErr != nil || result.ProgressWritten {
 					t.Fatalf("recovered checkpoint superseded a newer seek: %+v", result)
 				}

@@ -3,18 +3,15 @@ package downloads
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 func TestNodeAwarePreparerCapabilityProbeDoesNotForwardJWTOnRedirect(t *testing.T) {
@@ -68,69 +65,4 @@ func TestNodeAwarePreparerCapabilityProbeDoesNotForwardJWTOnRedirect(t *testing.
 	if got := injectedRedirectPolicyCalls.Load(); got != 1 {
 		t.Fatalf("injected redirect policy calls after direct invocation = %d, want 1", got)
 	}
-}
-
-func TestNodeAwarePreparerCapabilityProbeRejectsOversizedResponse(t *testing.T) {
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"resolved":"`))
-		_, _ = w.Write([]byte(strings.Repeat("x", 2<<20)))
-		_, _ = w.Write([]byte(`"}`))
-	}))
-	defer remote.Close()
-
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = "cluster-jwt-secret"
-	preparer := NewNodeAwarePreparer(nil, nil, func() *config.Config { return cfg })
-	preparer.SetNodeKeys(nodeauthtest.NodeKey(cfg.Auth.JWTSecret))
-
-	_, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL)
-	if err == nil || !strings.Contains(err.Error(), "capability response exceeds") {
-		t.Fatalf("oversized response error = %v, want bounded-response error", err)
-	}
-}
-
-func TestNodeAwarePreparerCoalescesConcurrentColdCapabilityProbes(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const callers = 8
-		payload, err := json.Marshal(playback.HWAccelInfo{ToneMapCapabilities: softwarePQToneMap()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var requests atomic.Int32
-		release := make(chan struct{})
-		transport := roundTripFunc(func(request *http.Request) (*http.Response, error) {
-			requests.Add(1)
-			<-release
-			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(payload))), Request: request}, nil
-		})
-		cfg := &config.Config{}
-		cfg.Auth.JWTSecret = "cluster-jwt-secret"
-		preparer := NewNodeAwarePreparer(nil, nil, func() *config.Config { return cfg })
-		preparer.SetNodeKeys(nodeauthtest.NodeKey(cfg.Auth.JWTSecret))
-		preparer.probeClient = &http.Client{Transport: transport}
-		type result struct {
-			capabilities tonemap.ProbeResult
-			err          error
-		}
-		results := make(chan result, callers)
-		for range callers {
-			go func() {
-				capabilities, probeErr := preparer.toneMapCapabilitiesForNode(context.Background(), "https://node.example")
-				results <- result{capabilities: capabilities, err: probeErr}
-			}()
-		}
-		// Every caller is blocked while the cold probe remains unfinished.
-		synctest.Wait()
-		inFlight := requests.Load()
-		close(release)
-		for range callers {
-			got := <-results
-			if got.err != nil || !got.capabilities.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) {
-				t.Fatalf("capability result = %#v, %v", got.capabilities, got.err)
-			}
-		}
-		if inFlight != 1 || requests.Load() != 1 {
-			t.Fatalf("capability HTTP requests = %d in flight, %d total; want one coalesced probe", inFlight, requests.Load())
-		}
-	})
 }

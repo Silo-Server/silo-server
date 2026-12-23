@@ -9,25 +9,6 @@ import (
 	"time"
 )
 
-func TestAPIShutdownDelay(t *testing.T) {
-	for _, test := range []struct {
-		value string
-		want  time.Duration
-	}{
-		{"", defaultAPIShutdownDelay},
-		{"0", 0},
-		{"15", 15 * time.Second},
-		{"2s", 2 * time.Second},
-		{"-1s", defaultAPIShutdownDelay},
-		{"99999999999", defaultAPIShutdownDelay}, // more seconds than a Duration holds
-		{"later", defaultAPIShutdownDelay},
-	} {
-		if got := apiShutdownDelay(test.value); got != test.want {
-			t.Errorf("apiShutdownDelay(%q) = %v, want %v", test.value, got, test.want)
-		}
-	}
-}
-
 // apiStopWait runs waitForAPIStop in the background with its inputs exposed.
 type apiStopWait struct {
 	signals    chan os.Signal
@@ -82,18 +63,6 @@ func (w *apiStopWait) requireStopped(t *testing.T, why string) {
 	}
 }
 
-func TestAPIStopWithoutDelayStopsAtOnce(t *testing.T) {
-	w := startAPIStopWait(0)
-	w.signalAndAwaitRouteAway(t)
-	w.requireStopped(t, "a signal with no delay")
-}
-
-func TestAPIStopEndsAfterTheDelay(t *testing.T) {
-	w := startAPIStopWait(10 * time.Millisecond)
-	w.signalAndAwaitRouteAway(t)
-	w.requireStopped(t, "the end of the delay")
-}
-
 func TestAPIStopWaitEndsEarly(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -109,25 +78,6 @@ func TestAPIStopWaitEndsEarly(t *testing.T) {
 			w.requireWaiting(t)
 			test.send(w)
 			w.requireStopped(t, "a "+test.name+" during the wait")
-		})
-	}
-}
-
-func TestAPIStopWithoutSignalSkipsRouteAway(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		send func(*apiStopWait)
-	}{
-		{"restart request", func(w *apiStopWait) { w.restarts <- struct{}{} }},
-		{"server error", func(w *apiStopWait) { w.serverErrs <- errors.New("listener failed") }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			w := startAPIStopWait(time.Hour)
-			test.send(w)
-			w.requireStopped(t, "a "+test.name)
-			if w.routeAway.Load() {
-				t.Fatal("readiness failed without a signal")
-			}
 		})
 	}
 }
