@@ -535,8 +535,8 @@ func credentialOwners(tables []secretTable, live []string) ([]int, error) {
 }
 
 // inviteeGrant is what an account created from an invitation or an invite
-// code gets: a role, the invitation's libraries, and the access group it names (the
-// default group when none is named, unless the role is admin).
+// code gets: a role, the invitation's libraries, and the access group it names
+// (the default group when none is named, unless the role is admin).
 type inviteeGrant struct {
 	role       string
 	libraryIDs []int

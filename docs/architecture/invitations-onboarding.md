@@ -16,19 +16,14 @@ code's row stays locked until commit, so a concurrent change of group applies to
 the next signup.
 
 The foreign key is `ON DELETE RESTRICT`. Clearing the column instead would send the
-code's next signups to the default group, which may allow more. Both group deletes
-in `internal/access` therefore refuse while any code names the group. Disabled and
-used-up codes count, because they can be enabled or topped up again. The check reads
-the codes without locking them, and the foreign key catches a code saved meanwhile;
-both answer 409.
+code's next signups to the default group, which may allow more. Disabled and used-up
+codes hold the group too, because they can be enabled or topped up again. The check
+before a group delete reads the codes without locking them, and the foreign key
+catches a code saved meanwhile; both give the same refusal.
 
-During a rolling upgrade, a node on the previous version does not read the column
-and redeems a grouped code into the default group. Assign groups after every node is
-upgraded.
-
-A full restore carries a live code only where it grants no more than it does live
-([Backups](backups.md)). It drops a code whose group is missing or wider in the
-backup, or whose backup predates the column.
+Related rules: [group deletes](../admin-users-api.md#access-groups),
+[rolling upgrades](../invitations-api.md#signup-invite-codes) and
+[full restores](backups.md).
 
 ## Invitation model
 

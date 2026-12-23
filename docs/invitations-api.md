@@ -183,9 +183,10 @@ profile, and page size.
 
 Creation requires `code` and positive `max_uses`; `label` is optional. The caller
 chooses the code before sending. Retrying that code resolves to its existing row
-when creator, label, maximum uses, and access group still match; it never replenishes redeemed
-uses or enables a disabled code. Changed configuration returns `409`. The web form
-generates a code once and retains it after an uncertain response.
+when creator, label, maximum uses, and access group still match; it never
+replenishes redeemed uses or enables a disabled code. Changed configuration
+returns `409`. The web form generates a code once and retains it after an
+uncertain response.
 
 Updates accept optional non-null `label`, positive `max_uses`, and `enabled`, and
 the nullable `access_group_id` described below.
@@ -203,8 +204,8 @@ existing accounts keep their group. An unknown group returns `422 validation_fai
 at `body.access_group_id`. Send the member only when `/capabilities` reports
 `access_group_assignment: true`; earlier servers reject it.
 
-A group that any signup code names cannot be deleted, including a disabled or
-used-up code ([Access groups](admin-users-api.md#access-groups)).
+A group that a code names cannot be deleted
+([Access groups](admin-users-api.md#access-groups)).
 
 During a rolling upgrade, a node still on the previous version redeems every code
 into the default group. Assign groups to codes after every node is upgraded.

@@ -194,27 +194,18 @@ func (r *InviteCodeRepository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-// RedeemCode atomically increments use_count for the given code.
-// Returns ErrInviteCodeNotFound if the code doesn't exist,
-// ErrInviteCodeExhausted if use_count >= max_uses, or
-// ErrInviteCodeDisabled if the code is disabled.
-func (r *InviteCodeRepository) RedeemCode(ctx context.Context, code string) error {
-	_, err := redeemCode(ctx, r.pool, code)
-	return err
-}
-
-// redeemCode spends one use of code and returns the access group the code
-// assigns, nil for the default group.
-func redeemCode(ctx context.Context, db interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}, code string) (*int64, error) {
+// redeemCode spends one use of code in tx and returns the access group the
+// code assigns, nil for the default group. It returns ErrInviteCodeNotFound,
+// ErrInviteCodeDisabled or ErrInviteCodeExhausted for a code with no use to
+// spend.
+func redeemCode(ctx context.Context, tx pgx.Tx, code string) (*int64, error) {
 	query := `UPDATE invite_codes
 		SET use_count = use_count + 1, updated_at = NOW()
 		WHERE code = $1 AND enabled = true AND use_count < max_uses
 		RETURNING access_group_id`
 
 	var groupID *int64
-	err := db.QueryRow(ctx, query, code).Scan(&groupID)
+	err := tx.QueryRow(ctx, query, code).Scan(&groupID)
 	if err == nil {
 		return groupID, nil
 	}
@@ -222,7 +213,7 @@ func redeemCode(ctx context.Context, db interface {
 		return nil, fmt.Errorf("redeeming invite code: %w", err)
 	}
 	// Determine why: code doesn't exist, disabled, or exhausted.
-	ic, err := scanInviteCode(db.QueryRow(ctx, `SELECT `+inviteCodeColumns+` FROM invite_codes WHERE code = $1`, code))
+	ic, err := scanInviteCode(tx.QueryRow(ctx, `SELECT `+inviteCodeColumns+` FROM invite_codes WHERE code = $1`, code))
 	if err != nil {
 		return nil, ErrInviteCodeNotFound
 	}

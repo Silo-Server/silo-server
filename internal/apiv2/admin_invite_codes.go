@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -48,10 +47,10 @@ type AdminInviteCodeUpdateInput struct {
 	ID      ID `path:"id" pattern:"^[1-9][0-9]*$"`
 	RawBody []byte
 	Body    struct {
-		Label         *string `json:"label,omitempty" nullable:"false" maxLength:"512"`
-		MaxUses       *int    `json:"max_uses,omitempty" nullable:"false" minimum:"1" maximum:"2147483647"`
-		Enabled       *bool   `json:"enabled,omitempty" nullable:"false"`
-		AccessGroupID *ID     `json:"access_group_id,omitempty" nullable:"true" doc:"The access group later signups with the code join; existing accounts stay where they are. Null: the server's default group. Omitted: unchanged"`
+		Label         *string   `json:"label,omitempty" nullable:"false" maxLength:"512"`
+		MaxUses       *int      `json:"max_uses,omitempty" nullable:"false" minimum:"1" maximum:"2147483647"`
+		Enabled       *bool     `json:"enabled,omitempty" nullable:"false"`
+		AccessGroupID Patch[ID] `json:"access_group_id,omitzero" doc:"The access group later signups with the code join; existing accounts stay where they are. Null: the server's default group. Omitted: unchanged"`
 	}
 }
 type AdminInviteCodeTopUpInput struct {
@@ -197,16 +196,13 @@ func registerAdminInviteCodes(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		group, p := inviteCodeGroup(in.Body.AccessGroupID)
-		if p != nil {
-			return nil, p
+		group := models.Optional[int64]{Set: in.Body.AccessGroupID.Present}
+		if group.Set && !in.Body.AccessGroupID.Null {
+			if group.Value, p = inviteCodeGroup(&in.Body.AccessGroupID.Value); p != nil {
+				return nil, p
+			}
 		}
-		// The framework already judged the syntax; this only tells an omitted
-		// group from a null one.
-		var sent map[string]json.RawMessage
-		_ = json.Unmarshal(in.RawBody, &sent)
-		_, groupSent := sent["access_group_id"]
-		if err := reg.deps.AdminInviteCodes.Update(ctx, id, models.UpdateInviteCodeInput{Label: in.Body.Label, MaxUses: in.Body.MaxUses, Enabled: in.Body.Enabled, AccessGroupID: models.Optional[int64]{Set: groupSent, Value: group}}); err != nil {
+		if err := reg.deps.AdminInviteCodes.Update(ctx, id, models.UpdateInviteCodeInput{Label: in.Body.Label, MaxUses: in.Body.MaxUses, Enabled: in.Body.Enabled, AccessGroupID: group}); err != nil {
 			return nil, inviteCodeProblem(err)
 		}
 		return nil, nil

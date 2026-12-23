@@ -319,6 +319,9 @@
 ./internal/invitations TestAccessGroupDeleteKeepsLiveInvitationGroupDB
 ./internal/invitations TestAccessGroupDeleteRevokesExpiredInvitationDB
 ./internal/invitations TestAccessGroupDeleteWaitsForResendDB
+./internal/access TestDeleteGroupUsedBySignupCodesDB
+./internal/apiv2 TestAdminInviteCodeAccessGroupDB
+./internal/auth TestSignupJoinsInviteCodeGroupDB
 ./internal/invitations TestJoinWithAppCodeDB
 ./internal/invitations TestJoinWithAppCodeRefusalsDB
 ./internal/invitations TestJoinWithAppCodeConcurrentRedeemDB
