@@ -333,8 +333,9 @@ narrow both parts the same way, so `Ids` with a type filter that names
 `Episode` returns the named episodes. A series or season `ParentId` keeps
 such a lookup to its own episodes, as in Jellyfin, and a collection
 `ParentId` keeps it to the collection's members, the episodes of an
-episode-scoped smart collection included. This also applies to unsorted
-lookups and lists that name another collection or the Collections view.
+episode-scoped smart collection included. For a collection `ParentId`, that
+also applies to lookups that neither filter nor sort, and to lists that name
+another collection or the Collections view.
 `Filters=IsNotFolder` and `IsFolder=false` exclude series, seasons, BoxSets,
 and library views before paging and counting on `/Items`. They preserve
 collection order and the membership limit of a smart collection. A bare
