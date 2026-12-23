@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -489,7 +490,6 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 				return file, err
 			}
 			slog.WarnContext(ctx, "video bitrate read failed", "component", "scanner", "file_id", file.ID, "error", err)
-			e.failedBitrateReads.Store(file.ID, tonemap.RevisionForFile(file).Fingerprint())
 			return file, nil
 		}
 		current = repaired
@@ -536,7 +536,11 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeCtx, cancel := context.WithTimeout(sharedCtx, timeout)
 		defer cancel()
+		critical := NeedsCriticalProbeRepair(current)
 		if e.probeSlots != nil {
+			if !critical && len(e.probeSlots) == cap(e.probeSlots) {
+				return current, nil // plays without the bitrate; the next play reads it
+			}
 			select {
 			case e.probeSlots <- struct{}{}:
 				defer func() { <-e.probeSlots }()
@@ -559,6 +563,9 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			}
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
+		if err != nil && !critical {
+			e.failedBitrateReads.Store(current.ID, revisionKey)
+		}
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
 			return e.recordProbeRejection(sharedCtx, current, err)
 		}
@@ -576,6 +583,16 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 				return nil, false
 			}
 			updated := *latest
+			if !NeedsCriticalProbeRepair(latest) {
+				// Only the bitrate is missing. The rest of the row, such as its
+				// chapter thumbnails, stays as it is.
+				updated.VideoTracks = slices.Clone(latest.VideoTracks)
+				updated.VideoTracks[0].BitrateRead = true
+				if len(probe.VideoTracks) > 0 {
+					updated.VideoTracks[0].Bitrate = probe.VideoTracks[0].Bitrate
+				}
+				return &updated, true
+			}
 			applyProbeData(&updated, probe, "local")
 			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
 			carryUnprobedChapters(latest.Chapters, &updated)

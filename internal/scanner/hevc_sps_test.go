@@ -239,4 +239,25 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 			t.Fatalf("size %d: file %p, error %v, %d reads, want %d", step.size, got, err, calls, step.calls)
 		}
 	}
+
+	// With every probe slot busy the play goes ahead without the read. A read
+	// that works stores the bitrate and nothing else.
+	unread.FileSize++
+	unread.Chapters = []models.MediaChapter{{Title: "One", Source: chapterSourceEmbedded, ThumbnailPath: "one.jpg"}}
+	ensurer.probeFile = func(context.Context, string, string) (*ProbeData, error) {
+		return &ProbeData{VideoTracks: []VideoTrackInfo{{Bitrate: 8_000}}, Chapters: []ChapterInfo{{Title: "One"}}}, nil
+	}
+	ensurer.probeSlots = make(chan struct{}, 1)
+	ensurer.probeSlots <- struct{}{}
+	if got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread); err != nil || got.VideoTracks[0].BitrateRead {
+		t.Fatalf("busy: tracks %+v, error %v, want the read skipped", got.VideoTracks, err)
+	}
+	<-ensurer.probeSlots
+	got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread)
+	if err != nil || got.VideoTracks[0].Bitrate != 8_000 || !got.VideoTracks[0].BitrateRead {
+		t.Fatalf("tracks %+v, error %v, want the bitrate read", got.VideoTracks, err)
+	}
+	if len(got.AudioTracks) != 2 || len(got.Chapters) != 1 || got.Chapters[0].ThumbnailPath != "one.jpg" {
+		t.Fatalf("the read changed audio %+v or chapters %+v", got.AudioTracks, got.Chapters)
+	}
 }
