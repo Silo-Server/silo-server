@@ -488,9 +488,10 @@ directly, never by acquiring the lock again.
 The `backup` task runs daily at `backup.time` (server local time) and on
 "Back up now". `ShouldRun` reads `backup.enabled`, so turning backups off stops
 only scheduled runs. The setting owns the time: each server points the task's
-trigger at it at startup and on every settings change, so an edit to the task
-schedule itself does not stick. Task history records each run with its id,
-status, size, duration, missing blobs, and what rotation removed.
+trigger at it at startup, on every settings change, and every ten minutes in
+case it missed one, so an edit to the task schedule itself does not stick.
+Task history records each run with its id, status, size, duration, missing
+blobs, and what rotation removed.
 
 | Key | Default | Rule |
 |---|---|---|
