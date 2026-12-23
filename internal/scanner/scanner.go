@@ -2880,17 +2880,30 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 		return err
 	}
 
+	// Every book scan runs this over the whole folder, so roots that already
+	// name their item are left unwritten. The comparison stays outside the
+	// DISTINCT ON: inside, a root holding two items would swap its owner on
+	// every scan.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
-		SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
-			mf.media_folder_id, mf.canonical_root_path, mf.content_id
-		FROM media_files mf
-		JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.missing_since IS NULL
-		  AND mf.content_id IS NOT NULL
-		  AND COALESCE(mf.canonical_root_path, '') <> ''
-		  AND mi.type IN ('audiobook', 'podcast')
+		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
+		FROM (
+			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
+				mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			FROM media_files mf
+			JOIN media_items mi ON mi.content_id = mf.content_id
+			WHERE mf.media_folder_id = $1
+			  AND mf.missing_since IS NULL
+			  AND mf.content_id IS NOT NULL
+			  AND COALESCE(mf.canonical_root_path, '') <> ''
+			  AND mi.type IN ('audiobook', 'podcast')
+		) present
+		WHERE NOT EXISTS (
+			SELECT 1 FROM media_item_roots mir
+			WHERE mir.media_folder_id = present.media_folder_id
+			  AND mir.canonical_root_path = present.canonical_root_path
+			  AND mir.content_id = present.content_id
+		)
 		ON CONFLICT (media_folder_id, canonical_root_path)
 		DO UPDATE SET content_id = EXCLUDED.content_id,
 			last_seen_at = NOW()

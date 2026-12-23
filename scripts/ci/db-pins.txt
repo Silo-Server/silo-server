@@ -295,6 +295,9 @@
 ./internal/scanner TestEbookScanBatchesSkipQueries
 ./internal/scanner TestEbookSkipPreloadPreservesEligibility
 
+# Audiobook scans leave folder roots that already name their item unwritten.
+./internal/scanner TestAudioRootRestoreLeavesCurrentRootsUnwrittenDB
+
 # Variant finalization: one narrow scope load, one owner lookup, and one
 # batched write of the variant columns alone.
 ./internal/scanner TestFinalizeVariantsBatchesQueriesDB

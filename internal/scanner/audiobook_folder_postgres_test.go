@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // A book whose tags name no author, narrator or series takes them from its
@@ -108,5 +109,51 @@ func TestAudiobookFolderFallbackKeepsItemDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE media_folder_id = $1 AND missing_since IS NOT NULL AND file_path LIKE $2`,
 		folder.ID, bookDir+"%").Scan(&missing); err != nil || missing != 1 {
 		t.Errorf("old path rows marked missing = %d, err %v; want 1", missing, err)
+	}
+}
+
+// Every book scan restores the folder's roots. One that already names its item
+// keeps its row version, and one that names another item is corrected.
+func TestAudioRootRestoreLeavesCurrentRootsUnwrittenDB(t *testing.T) {
+	pool := newBookScanTestPool(t)
+	folder := newBookScanTestFolder(t, pool, "audiobooks")
+	ctx := t.Context()
+	s := NewScanner(NewFileRepository(pool), "", nil, 1, false, 0)
+	prefix := t.Name() + filepath.Base(t.TempDir()) + time.Now().Format("150405.000000000")
+	book, other, root := prefix+"-book", prefix+"-other", "/books/"+prefix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_roots WHERE media_folder_id=$1`, folder.ID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, book, other)
+	})
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'audiobook', 'Book'), ($2, 'audiobook', 'Other')`, book, other)
+	exec(`INSERT INTO media_files (media_folder_id, file_path, file_size, canonical_root_path, content_id) VALUES ($1, $2, 1024, $3, $4)`,
+		folder.ID, root+"/01.mp3", root, book)
+	restore := func() (contentID, version string) {
+		t.Helper()
+		if err := s.syncFolderScopedAudioLibraryState(ctx, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT content_id, xmin::text FROM media_item_roots WHERE media_folder_id = $1 AND canonical_root_path = $2`,
+			folder.ID, root).Scan(&contentID, &version); err != nil {
+			t.Fatal(err)
+		}
+		return contentID, version
+	}
+	owner, first := restore()
+	if owner != book {
+		t.Fatalf("root names %s, want %s", owner, book)
+	}
+	if _, again := restore(); again != first {
+		t.Error("restoring a current root rewrote it")
+	}
+	exec(`UPDATE media_item_roots SET content_id = $2 WHERE media_folder_id = $1`, folder.ID, other)
+	if owner, _ := restore(); owner != book {
+		t.Errorf("a root naming another item stayed on %s", owner)
 	}
 }
