@@ -203,7 +203,7 @@ export function AmbiguousRootsSection({
           <SelectContent>
             {libraries.map((library) => (
               <SelectItem key={library.id} value={String(library.id)} className="max-lg:min-h-11">
-                {library.name}
+                <span dir="auto">{library.name}</span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -614,7 +614,10 @@ function RootOverrideDialog({
           <div className="space-y-1.5">
             <Label>{t("web.admin.libraries.rootOverride.titleLabel")}</Label>
             <Input
-              className={DIALOG_CONTROL_CLASS}
+              // The title reads in its own direction on the page's start side; the
+              // translated placeholder keeps the page's direction.
+              dir={forcedTitle ? "auto" : undefined}
+              className={cn("align-with-page", DIALOG_CONTROL_CLASS)}
               value={forcedTitle}
               onChange={(e) => setForcedTitle(e.target.value)}
               placeholder={t("web.admin.libraries.rootOverride.titlePlaceholder")}
