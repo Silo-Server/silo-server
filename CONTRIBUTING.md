@@ -302,8 +302,9 @@ CI compiles this repository's own packages without optimization
 (`.github/actions/setup-go`), because its Go jobs spend far longer compiling than
 running tests. The image build still optimizes the binary it ships.
 
-`make test-go` has no database, so every DB-backed test in it skips. The `Go test`
-jobs also run the tests listed in [query budgets](scripts/ci/db-pins.txt) and
+`make test-go` skips every DB-backed test unless `SILO_TEST_DATABASE_URL` is set.
+The `Go test` jobs also run the tests listed in
+[query budgets](scripts/ci/db-pins.txt) and
 [database contracts](scripts/ci/db-contracts.txt), each package against its own
 copy of the migrated database. A missing, skipped or failing test in either list
 fails the job. A test that pins a statement count or query plan belongs in the
@@ -311,9 +312,10 @@ budget list, added in the same change.
 
 Run `make test-db-pins` for both lists when you change database or query code or
 add a pin, or `make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to
-reproduce one CI job. Both need a disposable, migrated database that nothing else
-is connected to (`go run ./scripts/ci/dbpins -shared` runs the lists against it
-directly instead). With the PostgreSQL service from
+reproduce one CI job. Both copy a disposable, migrated database, so nothing else
+may be connected to it. To run the lists without copying, use
+`go run ./scripts/ci/dbpins -shared -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt`.
+With the PostgreSQL service from
 [DEVELOPMENT.md](DEVELOPMENT.md#local-development)
 running under the Compose defaults:
 
