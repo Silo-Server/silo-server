@@ -51,6 +51,7 @@ type Repository interface {
 	ListListItemsWithSharedKeyHeld(ctx context.Context, connectionID string, kind ListKind, mediaItemIDs []string) (map[string]bool, error)
 	MarkListItemExported(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error
 	MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
+	MarkListItemImportedRemoval(ctx context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error)
 	MarkListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
 	// UndoListItemLocalRemoved reverts the removal recorded at removedAt. It
 	// leaves a row a later removal or re-add has changed.
@@ -1754,10 +1755,12 @@ func (r *PostgresRepository) MarkHistoryExportSatisfiedByScrobble(ctx context.Co
 const upsertedListItemPresent = `(EXCLUDED.local_present AND (
 					watch_provider_list_items.local_present OR NOT $17::boolean
 					OR watch_provider_list_items.xmin::text = $18
+					OR (EXCLUDED.remote_present AND EXCLUDED.last_seen_remote_at IS NOT NULL
+						AND watch_provider_list_items.last_removed_local_at IS NULL)
 				))`
 
-// UpsertListItemStates clears the removal time of a row it records as listed.
-// removedAtProvider relies on that.
+// UpsertListItemStates clears a removal marker when a provider listing
+// confirms the item is present. A local read alone cannot confirm a re-add.
 func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
 	for _, state := range states {
 		if _, err := r.upsertListItemState(ctx, state, false); err != nil {
@@ -1801,7 +1804,8 @@ func (r *PostgresRepository) upsertListItemState(ctx context.Context, state List
 			last_exported_at = COALESCE(EXCLUDED.last_exported_at, watch_provider_list_items.last_exported_at),
 			last_removed_remote_at = COALESCE(EXCLUDED.last_removed_remote_at, watch_provider_list_items.last_removed_remote_at),
 			last_removed_local_at = CASE
-				WHEN `+upsertedListItemPresent+` THEN NULL
+				WHEN `+upsertedListItemPresent+` AND EXCLUDED.remote_present
+					AND EXCLUDED.last_seen_remote_at IS NOT NULL AND NOT $19::boolean THEN NULL
 				WHEN $17::boolean THEN watch_provider_list_items.last_removed_local_at
 				ELSE COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at)
 			END,
@@ -1875,6 +1879,7 @@ func (r *PostgresRepository) ListListItemStates(ctx context.Context, connectionI
 	return scanListItemStates(rows)
 }
 
+// A re-add needs confirmation even if an earlier removal never got a reply.
 func (r *PostgresRepository) ListPendingListItemExports(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 100
@@ -1885,7 +1890,7 @@ func (r *PostgresRepository) ListPendingListItemExports(ctx context.Context, con
 		WHERE connection_id = $1::uuid
 		  AND list_kind = $2
 		  AND local_present = true
-		  AND remote_present = false
+		  AND (remote_present = false OR last_removed_local_at IS NOT NULL)
 		  AND last_error = ''
 		ORDER BY last_seen_local_at ASC NULLS LAST, created_at ASC
 		LIMIT $3
@@ -2018,25 +2023,61 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 	`, removedAt, "")
 }
 
+// MarkListItemImportedRemoval records provider absence without creating a
+// local removal marker. It returns a new version only if the run still has
+// the previous version, so a listing later in the batch can acknowledge it.
+func (r *PostgresRepository) MarkListItemImportedRemoval(ctx context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error) {
+	if !removedLocally && (state.LocalPresent || state.LastRemovedLocalAt == nil) {
+		return "", r.MarkListItemRemoteRemoved(ctx, conn, state.ListKind, state.MediaItemID, removedAt)
+	}
+	var nextVersion string
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		previousVersion, err := lockListItemState(ctx, tx, conn, state.ListKind, state.MediaItemID)
+		if err != nil {
+			return err
+		}
+		setClause := `remote_present = false, last_removed_remote_at = $4, last_error = ''`
+		if removedLocally {
+			// Keep a PostgreSQL re-add that committed while we waited.
+			setClause += `, local_present = w.local_present AND ` + listItemPresentLocally(state.ListKind)
+		}
+		version, err := writeListItemState(ctx, tx.QueryRow, conn, state.ListKind, state.MediaItemID, setClause, removedAt, "")
+		if previousVersion == state.RowVersion {
+			nextVersion = version
+		}
+		return err
+	})
+	return nextVersion, err
+}
+
 // MarkListItemLocalRemoved leaves a row already marked as removed alone, so a
 // late or repeated event can't date a removal after a newer add at the provider.
 func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	return r.updateListItemState(ctx, conn, kind, mediaItemID, `
-		local_present = false,
-		last_removed_local_at = $4,
-		last_error = ''
-	`, removedAt, `
-		AND w.local_present
-		AND NOT EXISTS (
+	return pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if _, err := lockListItemState(ctx, tx, conn, kind, mediaItemID); err != nil {
+			return err
+		}
+		_, err := writeListItemState(ctx, tx.QueryRow, conn, kind, mediaItemID, `
+			local_present = false,
+			last_removed_local_at = $4,
+			last_error = ''
+		`, removedAt, `
+			AND w.local_present
+			AND NOT `+listItemPresentLocally(kind))
+		return err
+	})
+}
+
+func listItemPresentLocally(kind ListKind) string {
+	return `EXISTS (
 			SELECT 1
 			FROM watch_provider_connections c
-			JOIN `+localListTable(kind)+` l
+			JOIN ` + localListTable(kind) + ` l
 			  ON l.user_id = c.user_id
 			 AND l.profile_id = c.profile_id
 			WHERE c.id = w.connection_id
 			  AND l.media_item_id = w.media_item_id
-		)
-	`)
+		)`
 }
 
 func (r *PostgresRepository) UndoListItemLocalRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
@@ -2104,10 +2145,37 @@ func (r *PostgresRepository) SetListItemProviderKey(ctx context.Context, connect
 }
 
 func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Connection, kind ListKind, mediaItemID, setClause string, value any, predicate string) error {
+	_, err := writeListItemState(ctx, r.pool.QueryRow, conn, kind, mediaItemID, setClause, value, predicate)
+	return err
+}
+
+func lockListItemState(ctx context.Context, tx pgx.Tx, conn Connection, kind ListKind, mediaItemID string) (string, error) {
+	// Lock in the same order as the rebind. Read membership in the next
+	// statement so it sees a re-add that committed while this one waited.
+	var version string
+	err := tx.QueryRow(ctx, `
+		WITH binding AS MATERIALIZED (
+			SELECT id FROM watch_provider_connections
+			WHERE id = $1::uuid AND provider_account_id = $4 AND list_binding_generation = $5
+			FOR SHARE
+		)
+		SELECT w.xmin::text FROM watch_provider_list_items w
+		JOIN binding b ON b.id = w.connection_id
+		WHERE w.list_kind = $2 AND w.media_item_id = $3
+		FOR NO KEY UPDATE OF w
+	`, conn.ID, string(kind), mediaItemID, conn.ProviderAccountID, conn.ListBindingGeneration).Scan(&version)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("lock list item state before reading local membership: %w", err)
+	}
+	return version, nil
+}
+
+func writeListItemState(ctx context.Context, queryRow func(context.Context, string, ...any) pgx.Row, conn Connection, kind ListKind, mediaItemID, setClause string, value any, predicate string) (string, error) {
 	// Rebinding can reuse the ID. Lock the matching connection until the
 	// result is written so a rebind cannot slip between the check and update.
 	var bound bool
-	err := r.pool.QueryRow(ctx, `
+	var version string
+	err := queryRow(ctx, `
 		WITH binding AS (
 			SELECT id FROM watch_provider_connections
 			WHERE id = $1::uuid AND provider_account_id = $5 AND list_binding_generation = $6
@@ -2117,16 +2185,17 @@ func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Conne
 			SET `+setClause+`, updated_at = now()
 			WHERE connection_id = (SELECT id FROM binding) AND list_kind = $2 AND media_item_id = $3
 			  `+predicate+`
+			RETURNING w.xmin::text AS version
 		)
-		SELECT EXISTS (SELECT 1 FROM binding)
-	`, conn.ID, string(kind), mediaItemID, value, conn.ProviderAccountID, conn.ListBindingGeneration).Scan(&bound)
+		SELECT EXISTS (SELECT 1 FROM binding), COALESCE((SELECT version FROM applied), '')
+	`, conn.ID, string(kind), mediaItemID, value, conn.ProviderAccountID, conn.ListBindingGeneration).Scan(&bound, &version)
 	if err != nil {
-		return fmt.Errorf("update list item state: %w", err)
+		return "", fmt.Errorf("update list item state: %w", err)
 	}
 	if !bound {
-		return errListAccountChanged
+		return "", errListAccountChanged
 	}
-	return nil
+	return version, nil
 }
 
 func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event ScrobbleEvent, confirm bool) ([]Connection, error) {

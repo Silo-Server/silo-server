@@ -23,9 +23,9 @@ type scheduledRemovalPresenceHook struct {
 	beforeRead func()
 }
 
-func (s *scheduledRemovalPresenceHook) ListFavoritesByMediaItems(ctx context.Context, profileID string, ids []string) (map[string]bool, error) {
+func (s *scheduledRemovalPresenceHook) ListFavoritesByMediaItemsForSync(ctx context.Context, profileID, connectionID string, ids []string) (map[string]bool, error) {
 	runOnce(&s.beforeRead)
-	return s.UserStore.ListFavoritesByMediaItems(ctx, profileID, ids)
+	return s.UserStore.ListFavoritesByMediaItemsForSync(ctx, profileID, connectionID, ids)
 }
 
 func testScheduledRemovalSharedKeyDB(t *testing.T, sqlite bool) {

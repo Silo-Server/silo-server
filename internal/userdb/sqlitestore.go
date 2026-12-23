@@ -456,6 +456,14 @@ func (s *SQLiteUserStore) AddFavoriteAt(_ context.Context, profileID, mediaItemI
 	return AddFavoriteAt(s.db, profileID, mediaItemID, addedAt)
 }
 
+func (s *SQLiteUserStore) AddSyncedFavorite(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.AddFavoriteAt(ctx, profileID, mediaItemID, addedAt)
+}
+
+func (s *SQLiteUserStore) ListFavoritesByMediaItemsForSync(ctx context.Context, profileID, _ string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.ListFavoritesByMediaItems(ctx, profileID, mediaItemIDs)
+}
+
 func (s *SQLiteUserStore) RemoveFavorite(_ context.Context, profileID, mediaItemID string) (bool, error) {
 	return RemoveFavorite(s.db, profileID, mediaItemID)
 }
@@ -496,6 +504,14 @@ func (s *SQLiteUserStore) AddToWatchlist(_ context.Context, profileID, mediaItem
 
 func (s *SQLiteUserStore) AddToWatchlistAt(_ context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
 	return AddToWatchlistAt(s.db, profileID, mediaItemID, addedAt)
+}
+
+func (s *SQLiteUserStore) AddSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.AddToWatchlistAt(ctx, profileID, mediaItemID, addedAt)
+}
+
+func (s *SQLiteUserStore) ListWatchlistByMediaItemsForSync(ctx context.Context, profileID, _ string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.ListWatchlistByMediaItems(ctx, profileID, mediaItemIDs)
 }
 
 func (s *SQLiteUserStore) AddPromotedWatchlistEntry(_ context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {

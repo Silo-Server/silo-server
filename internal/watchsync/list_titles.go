@@ -641,6 +641,7 @@ func (s *Service) handOverListTitle(ctx context.Context, b listBinding, state Li
 	}
 	item.RemotePresent = item.RemotePresent || existing.RemotePresent
 	item.ProviderItemKey = cmp.Or(item.ProviderItemKey, existing.ProviderItemKey)
+	item.LastRemovedLocalAt = existing.LastRemovedLocalAt
 	return item, nil
 }
 

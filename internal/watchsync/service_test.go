@@ -540,6 +540,10 @@ func (r *serviceFakeRepo) MarkHistoryExportSatisfiedByScrobble(_ context.Context
 }
 
 func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListItemState) error {
+	return r.upsertListItemStates(states, false)
+}
+
+func (r *serviceFakeRepo) upsertListItemStates(states []ListItemState, handoff bool) error {
 	if r.upsertListItemErr != nil {
 		return r.upsertListItemErr
 	}
@@ -566,11 +570,12 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				state.Title = cmp.Or(state.Title, old.Title)
 				state.Year = cmp.Or(state.Year, old.Year)
 				state.TitleIDs = mergeTitleIDsForTest(old.TitleIDs, state.TitleIDs)
-				state.RemotePresent = state.RemotePresent || old.RemotePresent
 				sameVersion := state.RowVersion != "" && old.RowVersion == state.RowVersion
-				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameVersion)
+				confirmedListing := state.RemotePresent && state.LastSeenRemoteAt != nil
+				state.RemotePresent = state.RemotePresent || old.RemotePresent
+				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameVersion || (confirmedListing && old.LastRemovedLocalAt == nil))
 				switch {
-				case state.LocalPresent:
+				case state.LocalPresent && confirmedListing && !handoff:
 					state.LastRemovedLocalAt = nil
 				case state.KeepRemoval || state.LastRemovedLocalAt == nil:
 					state.LastRemovedLocalAt = old.LastRemovedLocalAt
@@ -595,7 +600,7 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 	return nil
 }
 
-func (r *serviceFakeRepo) TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error) {
+func (r *serviceFakeRepo) TryHandOverListTitle(_ context.Context, state ListItemState) (bool, error) {
 	for _, current := range r.listItemStates {
 		if current.ConnectionID == state.ConnectionID && current.ListKind == state.ListKind && current.MediaItemID == state.MediaItemID &&
 			!current.LocalPresent && (state.RowVersion == "" || current.RowVersion != state.RowVersion) {
@@ -603,7 +608,7 @@ func (r *serviceFakeRepo) TryHandOverListTitle(ctx context.Context, state ListIt
 		}
 	}
 	state.KeepRemoval = true
-	err := r.UpsertListItemStates(ctx, []ListItemState{state})
+	err := r.upsertListItemStates([]ListItemState{state}, true)
 	return err == nil, err
 }
 
@@ -638,9 +643,14 @@ func mergeTitleIDsForTest(a, b []string) []string {
 
 func (r *serviceFakeRepo) ListListItemStates(_ context.Context, connectionID string, kind ListKind) ([]ListItemState, error) {
 	var states []ListItemState
-	for _, state := range r.listItemStates {
+	for i := range r.listItemStates {
+		state := &r.listItemStates[i]
 		if state.ConnectionID == connectionID && state.ListKind == kind {
-			states = append(states, state)
+			if state.RowVersion == "" {
+				r.listItemVersion++
+				state.RowVersion = strconv.Itoa(r.listItemVersion)
+			}
+			states = append(states, *state)
 		}
 	}
 	return states, nil
@@ -737,6 +747,23 @@ func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, conn Conn
 		s.LastError = ""
 	})
 	return nil
+}
+
+func (r *serviceFakeRepo) MarkListItemImportedRemoval(_ context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error) {
+	var matched bool
+	r.markListItem(conn.ID, state.ListKind, state.MediaItemID, func(s *ListItemState) {
+		matched = s.RowVersion == state.RowVersion
+		if removedLocally {
+			s.LocalPresent = false
+		}
+		s.RemotePresent = false
+		s.LastRemovedRemoteAt = &removedAt
+		s.LastError = ""
+	})
+	if matched {
+		return strconv.Itoa(r.listItemVersion), nil
+	}
+	return "", nil
 }
 
 func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {

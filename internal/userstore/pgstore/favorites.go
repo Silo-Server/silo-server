@@ -18,6 +18,14 @@ func (s *PostgresUserStore) AddFavorite(ctx context.Context, profileID, mediaIte
 }
 
 func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.addFavorite(ctx, profileID, mediaItemID, addedAt, false)
+}
+
+func (s *PostgresUserStore) AddSyncedFavorite(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.addFavorite(ctx, profileID, mediaItemID, addedAt, true)
+}
+
+func (s *PostgresUserStore) addFavorite(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, imported bool) (bool, error) {
 	at := addedAt.UTC()
 	var added bool
 	err := s.pool.QueryRow(ctx, `
@@ -34,14 +42,15 @@ func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaI
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, inserted i
-			WHERE w.connection_id = c.id
+			WHERE NOT $5::boolean
+			  AND w.connection_id = c.id
 			  AND c.user_id = $1
 			  AND c.profile_id = $2
 			  AND w.list_kind = 'favorites'
 			  AND w.media_item_id = i.media_item_id
 		)
 		SELECT EXISTS(SELECT 1 FROM inserted)`,
-		s.userID, profileID, mediaItemID, at,
+		s.userID, profileID, mediaItemID, at, imported,
 	).Scan(&added)
 	if err != nil {
 		return false, err
@@ -255,6 +264,14 @@ func (s *PostgresUserStore) AddToWatchlistAt(ctx context.Context, profileID, med
 }
 
 func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+	return s.addWatchlistEntry(ctx, profileID, mediaItemID, addedAt, source, false)
+}
+
+func (s *PostgresUserStore) AddSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.addWatchlistEntry(ctx, profileID, mediaItemID, addedAt, "", true)
+}
+
+func (s *PostgresUserStore) addWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string, imported bool) (bool, error) {
 	at := addedAt.UTC()
 	var added bool
 	err := s.db.QueryRow(ctx, `
@@ -271,19 +288,64 @@ func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profi
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, inserted i
-			WHERE w.connection_id = c.id
+			WHERE NOT $6::boolean
+			  AND w.connection_id = c.id
 			  AND c.user_id = $1
 			  AND c.profile_id = $2
 			  AND w.list_kind = 'watchlist'
 			  AND w.media_item_id = i.media_item_id
 		)
 		SELECT EXISTS(SELECT 1 FROM inserted)`,
-		s.userID, profileID, mediaItemID, at, source,
+		s.userID, profileID, mediaItemID, at, source, imported,
 	).Scan(&added)
 	if err != nil {
 		return false, err
 	}
 	return added, nil
+}
+
+func (s *PostgresUserStore) ListFavoritesByMediaItemsForSync(ctx context.Context, profileID, connectionID string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.listItemsPresentForSync(ctx, `SELECT l.media_item_id FROM user_favorites l `+syncListPresenceFilter,
+		"favorites", profileID, connectionID, mediaItemIDs)
+}
+
+func (s *PostgresUserStore) ListWatchlistByMediaItemsForSync(ctx context.Context, profileID, connectionID string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.listItemsPresentForSync(ctx, `SELECT l.media_item_id FROM user_watchlist l `+syncListPresenceFilter,
+		"watchlist", profileID, connectionID, mediaItemIDs)
+}
+
+// Read membership and removal intent in one snapshot. A user re-add puts the
+// item back on this connection's shadow too, while another provider's import
+// can restore profile membership without canceling this connection's removal.
+const syncListPresenceFilter = `
+	WHERE l.user_id = $1 AND l.profile_id = $2 AND l.media_item_id = ANY($3)
+	  AND NOT EXISTS (
+		SELECT 1
+		FROM watch_provider_list_items w
+		JOIN watch_provider_connections c ON c.id = w.connection_id
+		WHERE c.id = $4::uuid AND c.user_id = l.user_id AND c.profile_id = l.profile_id
+		  AND w.list_kind = $5 AND w.media_item_id = l.media_item_id
+		  AND NOT w.local_present AND w.last_removed_local_at IS NOT NULL
+	  )`
+
+func (s *PostgresUserStore) listItemsPresentForSync(ctx context.Context, query, kind, profileID, connectionID string, mediaItemIDs []string) (map[string]bool, error) {
+	present := make(map[string]bool)
+	if len(mediaItemIDs) == 0 {
+		return present, nil
+	}
+	rows, err := s.pool.Query(ctx, query, s.userID, profileID, mediaItemIDs, connectionID, kind)
+	if err != nil {
+		return nil, fmt.Errorf("read personal list membership for watch sync: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		present[id] = true
+	}
+	return present, rows.Err()
 }
 
 func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {

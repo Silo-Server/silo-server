@@ -338,11 +338,11 @@ func (s *faultyListStore) ListFavorites(ctx context.Context, profileID string, l
 	return favorites, err
 }
 
-func (s *faultyListStore) ListFavoritesByMediaItems(ctx context.Context, profileID string, ids []string) (map[string]bool, error) {
+func (s *faultyListStore) ListFavoritesByMediaItemsForSync(ctx context.Context, profileID, connectionID string, ids []string) (map[string]bool, error) {
 	if s.presenceErr != nil {
 		return nil, s.presenceErr
 	}
-	return s.UserStore.ListFavoritesByMediaItems(ctx, profileID, ids)
+	return s.UserStore.ListFavoritesByMediaItemsForSync(ctx, profileID, connectionID, ids)
 }
 
 // A presence check that fails says nothing about the item: a late added event

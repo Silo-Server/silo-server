@@ -685,6 +685,7 @@
 ./internal/watchsync TestListSignInWaitsForCurrentReconciliationDB
 ./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
 ./internal/watchsync TestListReviewRegressionsDB
+./internal/watchsync TestImportedListProvenanceDB
 ./internal/watchsync TestScheduledListRemovalPagingDB
 
 # A list export the run can't send leaves the pending set, so a sync ends

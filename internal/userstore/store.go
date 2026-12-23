@@ -212,6 +212,14 @@ type UserStore interface {
 	// a row: false for an item already on the list or already absent.
 	AddFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	AddFavoriteAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	// Synced adds change profile membership without acknowledging a listing
+	// for any connection. The importing connection records its own result.
+	AddSyncedFavorite(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	AddSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	// Reads for outbound sync exclude items with an uncanceled local removal
+	// on this connection when the store records removals and re-adds atomically.
+	ListFavoritesByMediaItemsForSync(ctx context.Context, profileID, connectionID string, mediaItemIDs []string) (map[string]bool, error)
+	ListWatchlistByMediaItemsForSync(ctx context.Context, profileID, connectionID string, mediaItemIDs []string) (map[string]bool, error)
 	RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	ListFavorites(ctx context.Context, profileID string, limit, offset int) ([]Favorite, error)
 	// ListFavoritesPage is the keyset form of ListFavorites: ordered by

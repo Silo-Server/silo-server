@@ -194,7 +194,7 @@ func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b lis
 	if err != nil {
 		return nil, fmt.Errorf("open user store: %w", err)
 	}
-	present, err := b.localPresent(ctx, store, conn.ProfileID, ids)
+	present, err := b.localPresent(ctx, store, conn, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (s *Service) listRemovalKeysStillAbsent(ctx context.Context, conn Connectio
 	}
 	present := make(map[string]bool)
 	for batch := range slices.Chunk(slices.Collect(maps.Keys(ids)), 100) {
-		listed, err := b.localPresent(ctx, store, conn.ProfileID, batch)
+		listed, err := b.localPresent(ctx, store, conn, batch)
 		if err != nil {
 			return nil, err
 		}
@@ -285,13 +285,39 @@ func (s *Service) removedListItems(ctx context.Context, conn Connection, b listB
 	if err != nil {
 		return nil, err
 	}
+	return removedListItemVersions(states), nil
+}
+
+func removedListItemVersions(states []ListItemState) map[string]string {
 	removed := make(map[string]string)
 	for _, state := range states {
 		if !state.LocalPresent {
 			removed[state.MediaItemID] = state.RowVersion
 		}
 	}
-	return removed, nil
+	return removed
+}
+
+// A provider import can restore profile membership while this connection
+// still owes a removal. A local-list snapshot must not acknowledge that
+// imported membership as a re-add for the connection.
+func (s *Service) excludePendingRemovals(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, states []ListItemState, removed map[string]string) ([]LocalFavorite, []ListItemState, error) {
+	var candidates []LocalFavorite
+	for _, item := range items {
+		if _, pending := removed[item.MediaItemID]; pending {
+			candidates = append(candidates, item)
+		}
+	}
+	left, err := s.stillAbsentLocally(ctx, conn, b, candidates)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(left) == 0 {
+		return items, states, nil
+	}
+	leftIDs := listItemIDs(left)
+	states = slices.DeleteFunc(states, func(state ListItemState) bool { return leftIDs[state.MediaItemID] })
+	return withoutListItems(items, left), states, nil
 }
 
 // recordListedItems marks items a read of the local list found as listed. Such
