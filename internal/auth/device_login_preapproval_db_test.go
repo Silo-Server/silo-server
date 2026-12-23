@@ -15,6 +15,24 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// countingAttempts is an in-memory AttemptCounter allowing max attempts per
+// key until Reset (ratelimit.AttemptLimiter, which imports this package, has
+// the real windowed policy).
+type countingAttempts struct {
+	max    int
+	counts map[string]int
+}
+
+func (c *countingAttempts) Reserve(_ context.Context, key string) (time.Duration, bool) {
+	if c.counts[key] >= c.max {
+		return 15 * time.Minute, false
+	}
+	c.counts[key]++
+	return 0, true
+}
+
+func (c *countingAttempts) Reset(_ context.Context, key string) { delete(c.counts, key) }
+
 // preapprovalSecret is a device's binding secret and the fingerprint it
 // hands the approver.
 func preapprovalSecret(t *testing.T) (secret, binding string) {
@@ -288,5 +306,134 @@ func TestDevicePreapprovalWithdrawnWithSessionDB(t *testing.T) {
 	}
 	if got := preapprovalStatus(t, pool, keptID); got != DeviceLoginStatusApproved {
 		t.Fatalf("ending other sessions left the kept pre-approval %s", got)
+	}
+}
+
+// TestDevicePreapprovalProviderIdentityDB: a sign-in approved from a
+// provider session opens a session carrying that identity, vouched for from
+// redemption rather than from the day it was approved. Once the identity is
+// refused, or unlinked, the sign-in is refused as denied and withdrawn.
+func TestDevicePreapprovalProviderIdentityDB(t *testing.T) {
+	svc, pool, userID, name := deviceLoginTestService(t)
+	var installationID int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ($1, '0', '/nonexistent/preapproval-test', true, 'manual', 'plugin') RETURNING id`, name("plugin")).Scan(&installationID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(t.Context()), `DELETE FROM plugin_installations WHERE id = $1`, installationID)
+	})
+	var identityID int64
+	if err := pool.QueryRow(t.Context(), `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id)
+		VALUES ($1, $2, $3) RETURNING id`, installationID, name("subject"), userID).Scan(&identityID); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-48 * time.Hour)
+	ctx := preapprovalApprover(t, svc, userID, &identityID, &since)
+	preapprove := func(label string) (string, string, string) {
+		secret, binding := preapprovalSecret(t)
+		created, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name(label), Binding: binding}, userID)
+		if err != nil {
+			t.Fatalf("%s: preapprove: %v", label, err)
+		}
+		return created.ID, created.DeviceCode, secret
+	}
+
+	_, code, secret := preapprove("tv")
+	poll, err := svc.Poll(t.Context(), code, secret)
+	if err != nil || poll.TokenPair == nil {
+		t.Fatalf("redeem = %+v, %v", poll, err)
+	}
+	session, err := svc.sessions.GetByID(t.Context(), poll.TokenPair.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The provider vouched when the approving session signed in, not when
+	// the device redeemed: a later time would extend the chain's limit.
+	if session.IdentityID == nil || *session.IdentityID != identityID || session.ProviderSince == nil ||
+		session.ProviderSince.Sub(since).Abs() > time.Millisecond {
+		t.Fatalf("device session identity %v since %v, want identity %d since %v", session.IdentityID, session.ProviderSince, identityID, since)
+	}
+
+	refusedID, refusedCode, refusedSecret := preapprove("refused")
+	goneID, goneCode, goneSecret := preapprove("gone")
+	if _, err := pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_check_status = 'not_permitted' WHERE id = $1`, identityID); err != nil {
+		t.Fatal(err)
+	}
+	if poll, err := svc.Poll(t.Context(), refusedCode, refusedSecret); err != nil || poll.Status != DeviceLoginStatusDenied || poll.TokenPair != nil {
+		t.Fatalf("refused identity: poll = %+v, %v", poll, err)
+	}
+	if got := preapprovalStatus(t, pool, refusedID); got != DeviceLoginStatusDenied {
+		t.Fatalf("refused identity: status %s", got)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM plugin_auth_identities WHERE id = $1`, identityID); err != nil {
+		t.Fatal(err)
+	}
+	if poll, err := svc.Poll(t.Context(), goneCode, goneSecret); err != nil || poll.Status != DeviceLoginStatusDenied || poll.TokenPair != nil {
+		t.Fatalf("unlinked identity: poll = %+v, %v", poll, err)
+	}
+	if got := preapprovalStatus(t, pool, goneID); got != DeviceLoginStatusDenied {
+		t.Fatalf("unlinked identity: status %s", got)
+	}
+}
+
+// TestDevicePreapprovalCapDB: an account holds at most
+// MaxDevicePreapprovals waiting sign-ins; revoking one makes room.
+func TestDevicePreapprovalCapDB(t *testing.T) {
+	svc, _, userID, name := deviceLoginTestService(t)
+	ctx := preapprovalApprover(t, svc, userID, nil, nil)
+	var first string
+	for i := range MaxDevicePreapprovals {
+		_, binding := preapprovalSecret(t)
+		created, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name("tv"), Binding: binding}, userID)
+		if err != nil {
+			t.Fatalf("preapproval %d: %v", i+1, err)
+		}
+		if i == 0 {
+			first = created.ID
+		}
+	}
+	_, binding := preapprovalSecret(t)
+	if _, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name("tv"), Binding: binding}, userID); !errors.Is(err, ErrDevicePreapprovalLimit) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if err := svc.RevokePreapproval(ctx, userID, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name("tv"), Binding: binding}, userID); err != nil {
+		t.Fatalf("after a revoke: %v", err)
+	}
+}
+
+// TestDevicePreapprovalWrongSecretBudgetDB: wrong secrets for one
+// pre-approved request are counted against its device code and locked out
+// past the budget, but the lock never refuses the right secret, so someone
+// who learned the code cannot keep the device out.
+func TestDevicePreapprovalWrongSecretBudgetDB(t *testing.T) {
+	svc, pool, userID, name := deviceLoginTestService(t)
+	budget := &countingAttempts{max: 10, counts: map[string]int{}}
+	svc.WithPreapprovalAttempts(budget)
+	ctx := preapprovalApprover(t, svc, userID, nil, nil)
+	secret, binding := preapprovalSecret(t)
+	created, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name("tv"), Binding: binding}, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong, _ := preapprovalSecret(t)
+	for i := range budget.max {
+		if _, err := svc.Poll(t.Context(), created.DeviceCode, wrong); !errors.Is(err, ErrDeviceLoginBindingMismatch) {
+			t.Fatalf("wrong secret %d: %v", i+1, err)
+		}
+	}
+	var attempts *DevicePreapprovalAttemptsError
+	if _, err := svc.Poll(t.Context(), created.DeviceCode, wrong); !errors.As(err, &attempts) || attempts.RetryAfter <= 0 {
+		t.Fatalf("wrong secret past the budget: %v", err)
+	}
+	if got := preapprovalStatus(t, pool, created.ID); got != DeviceLoginStatusApproved {
+		t.Fatalf("status %s after the budget ran out", got)
+	}
+	result, err := svc.Poll(t.Context(), created.DeviceCode, secret)
+	if err != nil || result.TokenPair == nil {
+		t.Fatalf("right secret past the budget: %+v, %v", result, err)
 	}
 }

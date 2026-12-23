@@ -11,6 +11,8 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -920,5 +922,110 @@ func TestProviderRecheckIgnoresAnswerForUnlinkedIdentityDB(t *testing.T) {
 	}
 	if len(env.revoked) != 0 {
 		t.Fatalf("revocation hook = %v", env.revoked)
+	}
+}
+
+// checkOutcomeUnknown reads the identity's check_outcome_unknown.
+func (e *recheckEnv) checkOutcomeUnknown(t *testing.T) bool {
+	t.Helper()
+	var unknown bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT check_outcome_unknown FROM plugin_auth_identities WHERE id = $1`, e.identityID).Scan(&unknown); err != nil {
+		t.Fatal(err)
+	}
+	return unknown
+}
+
+// ageUnavailable moves the identity's last (unavailable) answer past the
+// retry wait.
+func (e *recheckEnv) ageUnavailable(t *testing.T) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_checked_at = NOW() - $2::interval WHERE id = $1`,
+		e.identityID, (providerRecheckRetryWait + time.Second).String()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestProviderRecheckLostAnswerDB: when a CheckAccount answer is lost after
+// the plugin may have rotated the refresh token at the provider (the call
+// failed in transport, or the node died before the answer committed), the
+// next refusal is the provider refusing the spent token, not a revocation:
+// it counts as unsupported and revokes nothing. Only a refusal that follows
+// a committed answer revokes.
+func TestProviderRecheckLostAnswerDB(t *testing.T) {
+	for _, lose := range []string{"rpc_error", "node_died"} {
+		t.Run(lose, func(t *testing.T) {
+			env := newRecheckEnv(t, "lost"+lose, "rt-1")
+			sessionID, refresh := env.session(t, true)
+			key, err := NewAPIKeyRepository(env.pool).Create(t.Context(), env.user.ID, "lost", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.makeDue(t)
+
+			markedBeforeCall := false
+			switch lose {
+			case "rpc_error":
+				// The plugin refreshed at the provider, then died before
+				// answering.
+				env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+					markedBeforeCall = env.checkOutcomeUnknown(t)
+					return nil, status.Error(codes.Unavailable, "plugin process exited")
+				}
+				if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
+					t.Fatalf("fail-open refresh = %v", err)
+				}
+				if !markedBeforeCall {
+					t.Fatal("check_outcome_unknown was not committed before the call")
+				}
+				env.ageUnavailable(t)
+			case "node_died":
+				// The answer, a rotated token, never committed: what is left
+				// is the marker committed before the call.
+				if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET check_outcome_unknown = TRUE WHERE id = $1`, env.identityID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !env.checkOutcomeUnknown(t) {
+				t.Fatal("a lost answer cleared check_outcome_unknown")
+			}
+			if got := env.storedToken(t); got != "rt-1" {
+				t.Fatalf("stored token = %q", got)
+			}
+
+			// The provider refuses the token the lost call spent; the plugin
+			// drops it from its state.
+			env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+				state, _ := structpb.NewStruct(map[string]any{"id_token": "kept"})
+				return &pluginv1.CheckAccountResponse{
+					Status:  pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED,
+					Account: &pluginv1.AuthenticateResponse{RefreshState: state},
+				}, nil
+			}
+			pair, err := env.svc.Refresh(t.Context(), refresh)
+			if err != nil {
+				t.Fatalf("refresh after a lost answer = %v, want no revocation", err)
+			}
+			if got := env.identityState(t).LastCheckStatus; got != CheckStatusUnsupported {
+				t.Fatalf("status = %q, want unsupported", got)
+			}
+			if env.checkOutcomeUnknown(t) {
+				t.Fatal("a committed answer left check_outcome_unknown set")
+			}
+			if got := env.storedToken(t); got != "" {
+				t.Fatalf("the refused token was kept: %q", got)
+			}
+			if env.sessionRow(t, sessionID).RevokedAt != nil || len(env.revoked) != 0 {
+				t.Fatal("a refusal after a lost answer revoked the sessions")
+			}
+			if _, err := NewAPIKeyRepository(env.pool).GetByKey(t.Context(), key.Key); err != nil {
+				t.Fatalf("a refusal after a lost answer deleted the API key: %v", err)
+			}
+
+			// A refusal after a committed answer is a revocation again.
+			env.makeDue(t)
+			if _, err := env.svc.Refresh(t.Context(), pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
+				t.Fatalf("refusal after a committed answer = %v, want ErrSessionRevoked", err)
+			}
+		})
 	}
 }

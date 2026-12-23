@@ -324,3 +324,27 @@ func TestLookupHidesLifecycleDetail(t *testing.T) {
 func (f *fakeRepo) ListPage(context.Context, *PageKey, int) ([]*models.Invitation, bool, error) {
 	return nil, false, nil
 }
+
+// An invited account's password is held to the server's policy, and a refused
+// one leaves the invitation unspent.
+func TestAcceptAppliesThePasswordPolicy(t *testing.T) {
+	repo := newFakeRepo()
+	accounts := &fakeAccounts{}
+	sessions := &fakeSessions{}
+	settings := fakeSettings{"auth.password_require_uppercase": "true"}
+	svc := newTestService(repo, adminInviter(), accounts, sessions, &fakeMail{configured: true}, settings)
+	sent, err := svc.Send(context.Background(), SendInput{Email: testInvitee, InvitedBy: 1})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	token := strings.TrimPrefix(sent.ClaimURL, "https://silo.example.com/invite#")
+	if _, _, err := svc.Accept(context.Background(), token, "", "hunter2hunter2", "d", ""); !errors.Is(err, auth.ErrPasswordNeedsUppercase) {
+		t.Fatalf("accept = %v, want ErrPasswordNeedsUppercase", err)
+	}
+	if len(accounts.created) != 0 {
+		t.Fatalf("created %d accounts before the password passed", len(accounts.created))
+	}
+	if _, _, err := svc.Accept(context.Background(), token, "", "Hunter2hunter2", "d", ""); err != nil {
+		t.Fatalf("accept with a policy-compliant password: %v", err)
+	}
+}

@@ -175,4 +175,44 @@ func TestOwnershipTransferAuditDB(t *testing.T) {
 	if *row.UserID != owner || row.StatusCode != http.StatusNoContent || audittest.Value(change.Before) != strconv.Itoa(owner) || audittest.Value(change.After) != nextID {
 		t.Fatalf("transfer row: %s", row.Raw)
 	}
+
+	// Nobody views the server as its Owner, and only the Owner views it as
+	// another admin, which the former Owner is now.
+	other := d.account(t, "admin", false)
+	for name, viewed := range map[string]int{"the Owner": next, "another admin": owner} {
+		if _, _, _, err := d.svc.StartImpersonation(t.Context(), other, viewed, "audit", ""); !errors.Is(err, ErrImpersonationNotAllowed) {
+			t.Errorf("an admin viewing as %s = %v, want ErrImpersonationNotAllowed", name, err)
+		}
+	}
+}
+
+// Creating and deleting an API key each leave one audit row naming the key,
+// its owner and its scopes, and never the key itself.
+func TestAPIKeyAuditDB(t *testing.T) {
+	d := newAuditActionsDB(t)
+	admin, owner := d.account(t, "admin", false), d.account(t, "admin", false)
+	key, err := d.keys.Create(d.ctx(t, http.MethodPost, "/api/v2/admin/api-keys", "/api/v2/admin/api-keys", admin, false), owner, "Backup job", []string{"library:read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyID := strconv.FormatInt(key.ID, 10)
+	created := audittest.One(t, d.pool, auditmutation.ActionAPIKeyCreated, auditmutation.TargetAPIKey, keyID)
+	created.AssertNoSecrets(t, key.Key, key.Key[:11], key.Key[3:])
+	for field, want := range map[string]string{"label": `"Backup job"`, "user_id": strconv.Itoa(owner), "scopes": `["library:read"]`} {
+		if got := audittest.Value(created.Change(t, field).After); got != want {
+			t.Fatalf("created %s = %s, want %s", field, got, want)
+		}
+	}
+	if created.StatusCode != http.StatusCreated || *created.UserID != admin {
+		t.Fatalf("created actor/status: %s", created.Raw)
+	}
+
+	if err := d.keys.DeleteByAdminConditional(d.ctx(t, http.MethodDelete, "/api/v2/admin/api-keys/{id}", "/api/v2/admin/api-keys/"+keyID, admin, false), key.ID, APIKeyPrecondition{Any: true}); err != nil {
+		t.Fatal(err)
+	}
+	deleted := audittest.One(t, d.pool, auditmutation.ActionAPIKeyDeleted, auditmutation.TargetAPIKey, keyID)
+	deleted.AssertNoSecrets(t, key.Key, key.Key[:11])
+	if audittest.Value(deleted.Change(t, "label").Before) != `"Backup job"` || *deleted.UserID != admin {
+		t.Fatalf("admin delete: %s", deleted.Raw)
+	}
 }

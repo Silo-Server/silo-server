@@ -800,3 +800,43 @@ func TestUnlinkRevokesItsKeysDB(t *testing.T) {
 		t.Fatal("unlinking revoked a key not bound to that identity")
 	}
 }
+
+// Linking a provider to an account brings the keys it enrolled from a
+// password session under the provider: the next key session carries the
+// identity and its last vouched time, and is refused once the provider can't
+// re-check and vouched too long ago. Without it such a key would open
+// sessions no provider ever checks.
+func TestLinkingBindsAppKeysDB(t *testing.T) {
+	env := newKeyEnv(t, "keylink")
+	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
+	ctx := t.Context()
+	if _, err := env.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey); err != nil {
+		t.Fatal(err)
+	}
+	user := env.localAccount(t, "keylink-user", models.RoleUser)
+	_, device, _ := env.enroll(t, user)
+	_, identityID, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, Identity: env.identity("keylink-identity"), LinkingUserID: user.ID})
+	if err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	var vouched time.Time
+	if err := env.pool.QueryRow(ctx, `SELECT COALESCE(last_authenticated_at, linked_at) FROM plugin_auth_identities WHERE id = $1`, identityID).Scan(&vouched); err != nil {
+		t.Fatal(err)
+	}
+	result, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device}))
+	if err != nil {
+		t.Fatalf("key sign-in after linking = %v", err)
+	}
+	session := env.sessionRow(t, result.Pair.SessionID)
+	if session.IdentityID == nil || *session.IdentityID != identityID || session.ProviderSince == nil || !session.ProviderSince.Equal(vouched) {
+		t.Fatalf("key session after linking = identity %v since %v, want %d since %v", session.IdentityID, session.ProviderSince, identityID, vouched)
+	}
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
+	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NOW() - INTERVAL '13 hours',
+		last_authenticated_at = NOW() - $2::interval WHERE id = $1`, identityID, (recheckRefreshExpiry + time.Hour).String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrProviderSignInRequired) {
+		t.Fatalf("key sign-in past the provider's age after linking = %v", err)
+	}
+}

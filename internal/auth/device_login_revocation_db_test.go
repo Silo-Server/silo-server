@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -86,4 +87,58 @@ func approveRevocationDevice(ctx context.Context, devices *DeviceLoginService, s
 		return devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, userID)
 	}
 	return devices.ApproveForProfile(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, userID, profileID)
+}
+
+// A provider that refuses the person withdraws the device sign-in they had
+// approved through it, so the device collects nothing. A break-glass
+// administrator keeps local sign-ins, and with them an approval made from a
+// local session.
+func TestDeviceLoginRevocationWithdrawsCommittedApprovalDB(t *testing.T) {
+	const purpose = DeviceLoginPurposeLogin
+	for _, breakGlass := range []bool{false, true} {
+		t.Run(fmt.Sprintf("break_glass_%v", breakGlass), func(t *testing.T) {
+			env := newRecheckEnv(t, "approved_revoked", "")
+			ctx := t.Context()
+			if breakGlass {
+				if _, err := env.pool.Exec(ctx, `UPDATE users SET role = 'admin', break_glass = true, local_password_login_enabled = true WHERE id = $1`, env.user.ID); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					_, _ = env.pool.Exec(context.WithoutCancel(ctx), `UPDATE users SET break_glass = false WHERE id = $1`, env.user.ID)
+				})
+			}
+			approver, refresh := env.session(t, true)
+			devices, start, profileID := revocationDevice(t, env, purpose)
+			claims := &Claims{UserID: env.user.ID, SessionID: approver, TokenType: TokenTypeAccess}
+			if err := approveRevocationDevice(WithClaims(ctx, claims), devices, start, env.user.ID, profileID); err != nil {
+				t.Fatal(err)
+			}
+			var localDevices *DeviceLoginService
+			var localStart *DeviceLoginStartResult
+			if breakGlass {
+				localSession, _ := env.session(t, false)
+				var localProfileID string
+				localDevices, localStart, localProfileID = revocationDevice(t, env, purpose)
+				localClaims := &Claims{UserID: env.user.ID, SessionID: localSession, TokenType: TokenTypeAccess}
+				if err := approveRevocationDevice(WithClaims(ctx, localClaims), localDevices, localStart, env.user.ID, localProfileID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			env.makeDue(t)
+			env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_DISABLED, "")
+			if _, err := env.svc.Refresh(ctx, refresh); !errors.Is(err, ErrSessionRevoked) {
+				t.Fatalf("provider refusal = %v", err)
+			}
+			poll, err := devices.Poll(ctx, start.DeviceCode, "")
+			if err != nil || poll.Status != DeviceLoginStatusDenied || poll.TokenPair != nil {
+				t.Fatalf("revocation did not withdraw approval: %+v, %v", poll, err)
+			}
+			if breakGlass {
+				localPoll, err := localDevices.Poll(ctx, localStart.DeviceCode, "")
+				if err != nil || localPoll.Status != DeviceLoginStatusApproved || localPoll.TokenPair == nil {
+					t.Fatalf("provider refusal withdrew a local approval: %+v, %v", localPoll, err)
+				}
+			}
+		})
+	}
 }

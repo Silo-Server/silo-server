@@ -382,3 +382,49 @@ func (f *editsFixture) applyWhileLocked(t *testing.T, set json.RawMessage, chang
 	}
 	return <-applied
 }
+
+// A limit the server's owner set belongs to the local profile. It holds while
+// the profile is outside the person's shared set, and when the profile is
+// matched into a set again the set's looser value doesn't replace it.
+func TestProfileSetDetachedOverridesDB(t *testing.T) {
+	f := newEditsFixture(t)
+	main, kid := newSetItem("Parent"), newSetItem("Kid").with("max_content_rating", "PG")
+	f.mustApply(t, setDoc(t, 1, main, kid))
+	kidID := f.profileBySyncID(t, kid.syncID()).ID
+	f.update(t, f.admin(), kidID, ProfileUpdateRequest{MaxContentRating: new("G"), RequestsBlocked: new(true)}, true)
+
+	f.mustApply(t, setDoc(t, 2, main))
+	if p, err := f.store.GetProfile(t.Context(), kidID); err != nil || p == nil || p.MaxContentRating != "G" || !p.RequestsBlocked {
+		t.Fatalf("profile outside the set = %+v, %v; want the owner's limits kept", p, err)
+	}
+
+	pairs, _ := json.Marshal([]map[string]string{{"sync_id": kid.syncID(), "local_id": kidID}})
+	if _, err := f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{UserID: f.userID, PersonKeyID: f.keyID,
+		Set: selectedSet(t, "update", 2, 3, []setItem{main, kid}), Pairs: pairs}); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.profileBySyncID(t, kid.syncID()); p.ID != kidID || p.MaxContentRating != "G" || !p.RequestsBlocked {
+		t.Fatalf("rematch lost the owner's rating or request controls: %s, %t", p.MaxContentRating, p.RequestsBlocked)
+	}
+}
+
+// A profile set can't create more profiles than the account's limit, read
+// under the account lock: a limit lowered after the set was planned holds.
+func TestProfileSetLockedLimitRecheckDB(t *testing.T) {
+	f := newEditsFixture(t)
+	main := newSetItem("Parent")
+	f.mustApply(t, setDoc(t, 1, main))
+	err := f.applyWhileLocked(t, setDoc(t, 2, main, newSetItem("Extra")), func(ctx context.Context, editing pgx.Tx) {
+		if _, err := editing.Exec(ctx, `UPDATE users SET max_profiles=1 WHERE id=$1`, f.userID); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var field *ProfileSetFieldError
+	if !errors.As(err, &field) || field.Code != "profile_limit" {
+		t.Fatalf("changed limit: %v", err)
+	}
+	held := f.held(t)
+	if held.MaxProfiles != 1 || held.Version != 1 || len(held.Items) != 1 {
+		t.Fatal("selection used an outdated limit")
+	}
+}
