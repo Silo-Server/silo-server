@@ -594,11 +594,10 @@ placed.
 ## macOS node build
 
 Docker on a Mac runs Linux in a VM with no VideoToolbox, so a Mac transcodes
-with a native node beside a server in Docker. The base image (and the omnibus
-image built on it) carries that node at
-`/usr/share/silo/nodes/silo-darwin-arm64`. Published images get a binary built
-on macOS (`scripts/sign-darwin-node.sh` in the `docker.yml` `darwin-node` job,
-running in the protected `apple-signing` environment), signed with Silo's
+with a native node beside a server in Docker. The image carries that node at
+`/usr/share/silo/nodes/silo-darwin-arm64`. For published images, Linux compiles
+the binary and a Mac signs it (`scripts/sign-darwin-node.sh` in the `docker.yml`
+`darwin-node` job, running in the protected `apple-signing` environment) with Silo's
 Developer ID (`org.siloserver.node.agent`, hardened runtime, secure timestamp),
 and notarized with Apple before being injected through the `node_darwin_dist`
 Docker build context, so both Linux image architectures carry the exact same

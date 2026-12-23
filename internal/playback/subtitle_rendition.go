@@ -822,7 +822,7 @@ func (s *TranscodeSession) buildSubtitleRenditionPlaylist(ctx context.Context, s
 // playlist's segments for a copy remux.
 func (s *TranscodeSession) buildSubtitlePlaylist(ctx context.Context, segPrefix, query, namePrefix string) ([]byte, error) {
 	if !strings.EqualFold(s.Opts().TargetCodecVideo, "copy") {
-		return s.generateSyntheticPlaylist(segPrefix, query, namePrefix, subtitleSegmentExt, false), nil
+		return s.generateSyntheticPlaylist(segPrefix, query, namePrefix, subtitleSegmentExt, false)
 	}
 	video, err := s.buildVideoPlaylist(ctx, segPrefix, query)
 	if err != nil {
