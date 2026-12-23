@@ -3,22 +3,23 @@ package catalog
 import (
 	"context"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// watchlistVisibilityItemLookup resolves watchlist entry IDs to catalog items
-// so series entries can be told apart from movies. Satisfied by *ItemRepository.
+// watchlistVisibilityItemLookup picks the series out of a watchlist's entry
+// IDs. Podcasts have episodes too, so an entry's episodes don't tell. It reads
+// only IDs because it covers a whole watchlist, of which a Home row shows a
+// few entries. Satisfied by *ItemRepository.
 type watchlistVisibilityItemLookup interface {
-	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
+	ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error)
 }
 
-// watchlistVisibilityEpisodeLookup lists the available episodes of the given
-// series. Satisfied by *EpisodeRepository (whose ListBySeriesIDs already
-// excludes unaired/unavailable episodes, which is exactly the "is there
-// anything left to watch" semantics needed here).
+// watchlistVisibilityEpisodeLookup lists the available episode IDs of the
+// given series. Satisfied by *EpisodeRepository (whose ListIDsBySeriesIDs
+// already excludes unaired/unavailable episodes, which is exactly the "is
+// there anything left to watch" semantics needed here).
 type watchlistVisibilityEpisodeLookup interface {
-	ListBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]*models.Episode, error)
+	ListIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error)
 }
 
 // watchlistVisibilityStore is the slice of the user store the filter needs.
@@ -73,31 +74,21 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 		return hidden, nil
 	}
 
-	items, err := v.items.GetByIDs(ctx, entryIDs)
+	seriesIDs, err := v.items.ListSeriesIDs(ctx, entryIDs)
 	if err != nil {
 		return nil, err
-	}
-	seriesIDs := make([]string, 0, len(items))
-	for _, item := range items {
-		if item != nil && item.Type == "series" {
-			seriesIDs = append(seriesIDs, item.ContentID)
-		}
 	}
 	if len(seriesIDs) == 0 {
 		return hidden, nil
 	}
 
-	episodesBySeries, err := v.episodes.ListBySeriesIDs(ctx, seriesIDs)
+	episodesBySeries, err := v.episodes.ListIDsBySeriesIDs(ctx, seriesIDs)
 	if err != nil {
 		return nil, err
 	}
 	episodeIDs := make([]string, 0, 64)
 	for _, eps := range episodesBySeries {
-		for _, ep := range eps {
-			if ep != nil && ep.ContentID != "" {
-				episodeIDs = append(episodeIDs, ep.ContentID)
-			}
-		}
+		episodeIDs = append(episodeIDs, eps...)
 	}
 	if len(episodeIDs) == 0 {
 		return hidden, nil
@@ -115,11 +106,8 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 			continue
 		}
 		fully := true
-		for _, ep := range eps {
-			if ep == nil || ep.ContentID == "" {
-				continue
-			}
-			if p, ok := progress[ep.ContentID]; !ok || !p.Completed {
+		for _, episodeID := range eps {
+			if p, ok := progress[episodeID]; !ok || !p.Completed {
 				fully = false
 				break
 			}

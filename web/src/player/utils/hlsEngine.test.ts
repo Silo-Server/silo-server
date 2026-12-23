@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { isSafariBrowserV3, resolveHLSEngineV3, selectHLSEngineV3 } from "./hlsEngine";
+import { isSafariBrowserV3, resolveHLSEngineV3 } from "./hlsEngine";
 
 describe("isSafariBrowserV3", () => {
   it.each(["CriOS/151.0 Mobile/15E148 Safari/604.1", "FxiOS/151.0 Mobile/15E148 Safari/605.1.15"])(
@@ -12,14 +12,6 @@ describe("isSafariBrowserV3", () => {
 });
 
 describe("selectHLSEngineV3", () => {
-  it("falls back to native when hls.js is unavailable", () => {
-    expect(selectHLSEngineV3("sdr", true, false)).toBe("native");
-  });
-
-  it("rejects an unavailable transport", () => {
-    expect(selectHLSEngineV3("dolby_vision", false, false)).toBe("unsupported");
-  });
-
   it("selects native Safari HLS without loading hls.js", async () => {
     const loadHLSJS = vi.fn(async () => ({ isSupported: () => true }));
 

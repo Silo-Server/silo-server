@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -149,24 +148,4 @@ func TestRequireAuthAnswers503WhenAnAPIKeyCannotBeChecked(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestApplePushDisplayAuthAnswers503WhenTheSessionCannotBeChecked(t *testing.T) {
-	jwt := auth.NewJWTService("test-secret", 15*time.Minute, 7*24*time.Hour)
-	display, _, err := jwt.GenerateApplePushDisplayToken(42, models.RoleUser, "sess-live", "profile-1", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	am := NewAuthMiddleware(jwt, &fakeSessionValidator{err: errStoreDown}, nil, nil)
-	reached := false
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		reached = true
-		w.WriteHeader(http.StatusNoContent)
-	})
-	h := am.RequireApplePushDisplayAuth(am.RequireAuth, nil, nil)(next)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/notifications/apple-push/display", nil)
-	req.Header.Set("Authorization", "Bearer "+display)
-	rec := newReasonWriter()
-	h.ServeHTTP(rec, req)
-	requireCredentialCheckUnavailable(t, rec, reached)
 }

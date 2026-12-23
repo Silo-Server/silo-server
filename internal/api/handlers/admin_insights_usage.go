@@ -17,7 +17,7 @@ import (
 // insightsClientVersionsLimit caps the client-version table. Names and
 // versions are what clients report, so the cap bounds the response however
 // many history holds.
-const insightsClientVersionsLimit = 50
+const insightsClientVersionsLimit = 100
 
 func queryInsightsClientVersions(ctx context.Context, tx pgx.Tx, libraryID int, whereSQL string, whereArgs []any, out *AdminInsightsDevices) error {
 	args := append(append([]any{}, whereArgs...), jellyfinClientTokens, insightsClientVersionsLimit)
@@ -25,7 +25,7 @@ func queryInsightsClientVersions(ctx context.Context, tx pgx.Tx, libraryID int, 
 	// The Jellyfin client check runs once per group, on its lower-cased,
 	// trimmed name: trimming never changes whether a name contains a token.
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-		SELECT client_name, device_platform, client_version,
+		SELECT client_name, device_platform, client_version, client_build,
 			compat OR EXISTS (SELECT 1 FROM unnest($%[1]d::text[]) AS tok WHERE strpos(client_key, tok) > 0),
 			sessions, last_seen_at
 		FROM (
@@ -34,14 +34,16 @@ func queryInsightsClientVersions(ctx context.Context, tx pgx.Tx, libraryID int, 
 				COALESCE(MIN(NULLIF(BTRIM(h.client_name), '')), '') AS client_name,
 				COALESCE(MIN(NULLIF(BTRIM(h.device_platform), '')), '') AS device_platform,
 				BTRIM(h.client_version) AS client_version,
+				BTRIM(COALESCE(h.client_build, '')) AS client_build,
 				BOOL_OR(COALESCE(h.compat_origin, FALSE)) AS compat,
 				COUNT(*)::bigint AS sessions,
 				MAX(h.ended_at) AS last_seen_at
 			FROM admin_playback_history h %[2]s
 			WHERE %[3]s AND NULLIF(BTRIM(COALESCE(h.client_version, '')), '') IS NOT NULL
-			GROUP BY 1, LOWER(COALESCE(NULLIF(BTRIM(h.device_platform), ''), '')), BTRIM(h.client_version)
+			GROUP BY 1, LOWER(COALESCE(NULLIF(BTRIM(h.device_platform), ''), '')), BTRIM(h.client_version),
+				BTRIM(COALESCE(h.client_build, ''))
 		) v
-		ORDER BY 5 DESC, 6 DESC, 1, 2, 3
+		ORDER BY 6 DESC, 7 DESC, 1, 2, 3, 4
 		LIMIT $%[4]d
 	`, tokensParam, insightsLibraryJoinSQL(libraryID), whereSQL, limitParam), args...)
 	if err != nil {
@@ -50,7 +52,7 @@ func queryInsightsClientVersions(ctx context.Context, tx pgx.Tx, libraryID int, 
 	defer rows.Close()
 	for rows.Next() {
 		var row AdminInsightsClientVersionRow
-		if err := rows.Scan(&row.ClientName, &row.DevicePlatform, &row.ClientVersion, &row.IsJellyfinClient, &row.Sessions, &row.LastSeenAt); err != nil {
+		if err := rows.Scan(&row.ClientName, &row.DevicePlatform, &row.ClientVersion, &row.ClientBuild, &row.IsJellyfinClient, &row.Sessions, &row.LastSeenAt); err != nil {
 			return fmt.Errorf("scanning insights client version: %w", err)
 		}
 		row.LastSeenAt = normalizeTimePtrUTC(row.LastSeenAt)

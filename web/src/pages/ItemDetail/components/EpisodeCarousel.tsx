@@ -76,6 +76,11 @@ export default function EpisodeCarousel({
     setPanel("unopened");
     setBrowse(undefined);
   }
+  const [previousSelection, setPreviousSelection] = useState(selectedId);
+  if (previousSelection !== selectedId) {
+    setPreviousSelection(selectedId);
+    setBrowse(undefined);
+  }
   // One translation job covers the season overview and all its episodes.
   const detail = useCatalogItemDetail(
     panel === "unopened" || previousSeason !== season.content_id ? undefined : season.content_id,
@@ -169,7 +174,11 @@ export default function EpisodeCarousel({
     }
     navigate(buildItemHref({ contentId: id, libraryId: episodeLinkLibraryId(row, libraryId) }), {
       replace: true,
-      state: { preserveScroll: !!selectedId },
+      state: {
+        preserveScroll: !!selectedId,
+        episodeSeriesId: seriesId,
+        episodeSeasonNumber: row.season_number,
+      },
     });
   }
   function goTarget() {
@@ -282,6 +291,7 @@ export default function EpisodeCarousel({
         <div
           ref={emblaRef}
           key={`${season.content_id}:${page}`}
+          data-nav-group
           className="embla__viewport -mx-1 overflow-hidden px-1 py-1"
         >
           <ul className="embla__container flex cursor-grab list-none gap-4" role="list">
@@ -297,6 +307,7 @@ export default function EpisodeCarousel({
                   slide.node
                 ) : (
                   <EpisodeCard
+                    seriesId={seriesId}
                     episode={slide}
                     playbackEpisode={playback?.get(slide.content_id) ?? slide}
                     current={slide === selected}

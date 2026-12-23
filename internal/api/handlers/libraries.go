@@ -147,7 +147,6 @@ type libraryMovieMatchQueue interface {
 	EnqueueMovieFile(ctx context.Context, fileID int) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.MovieMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)
@@ -158,7 +157,6 @@ type librarySeriesMatchQueue interface {
 	WakeRoot(ctx context.Context, folderID int, observedRootPath string) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)
@@ -892,6 +890,9 @@ func scanBoolMetric(result *libraryingest.Result, pick func(*scanner.ScanResult)
 	return pick(result.ScanResult)
 }
 
+// mountCheckTimeout bounds one Check Mount across all of a library's roots.
+const mountCheckTimeout = 60 * time.Second
+
 func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.MediaFolder) libraryMountCheckResponse {
 	resp := libraryMountCheckResponse{
 		Status:      "ok",
@@ -910,7 +911,12 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 
 	unreachable := 0
 	emptyPaths := make([]string, 0, len(folder.Paths))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, folder.Paths, rootcheck.DefaultProbeTimeout)
+	// Leave the catalog query and warning update well inside the API
+	// listener's 120 s write timeout even when many roots list slowly: a root
+	// still listing when this runs out reports a probe timeout.
+	probeCtx, cancel := context.WithTimeout(ctx, mountCheckTimeout)
+	defer cancel()
+	probes := rootcheck.ProbeRoots(probeCtx, folder.Paths)
 	for i, path := range folder.Paths {
 		probe := probes[i]
 		root := libraryMountCheckRootResponse{
