@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -77,56 +76,6 @@ type PluginProvider struct {
 	clientFactory         pluginMetadataClientFactory
 }
 
-func NewPluginProvider(settings map[string]string, resolver pluginMetadataResolver) (*PluginProvider, error) {
-	if resolver == nil {
-		return nil, fmt.Errorf("plugin metadata resolver is required")
-	}
-
-	return newPluginProvider(settings, resolver.MetadataProviderClient)
-}
-
-func newPluginProvider(
-	settings map[string]string,
-	clientFactory pluginMetadataClientFactory,
-) (*PluginProvider, error) {
-	if clientFactory == nil {
-		return nil, fmt.Errorf("plugin metadata client factory is required")
-	}
-
-	installationIDText := settings["plugin_installation_id"]
-	if installationIDText == "" {
-		return nil, fmt.Errorf("plugin_installation_id is required")
-	}
-	installationID, err := strconv.Atoi(installationIDText)
-	if err != nil {
-		return nil, fmt.Errorf("parse plugin_installation_id %q: %w", installationIDText, err)
-	}
-
-	capabilityID := settings["capability_id"]
-	if capabilityID == "" {
-		return nil, fmt.Errorf("capability_id is required")
-	}
-
-	displayName := settings["display_name"]
-	if displayName == "" {
-		displayName = capabilityID
-	}
-
-	return &PluginProvider{
-		installationID: installationID,
-		capabilityID:   capabilityID,
-		displayName:    displayName,
-		clientFactory:  clientFactory,
-	}, nil
-}
-
-func NewPluginProviderWithClientFactory(
-	settings map[string]string,
-	clientFactory pluginMetadataClientFactory,
-) (*PluginProvider, error) {
-	return newPluginProvider(settings, clientFactory)
-}
-
 // NewPluginProviderFromCapability constructs a PluginProvider directly from
 // plugin capability data, without going through a settings map or registry.
 // lookupProviderIDs is the capability's declared lookup_provider_ids, or nil;
@@ -164,39 +113,12 @@ func NewPluginProviderFromCapability(
 	}, nil
 }
 
-func NewPluginProviderWithTypedResolver(
-	settings map[string]string,
-	resolver interface {
-		MetadataProviderClient(
-			ctx context.Context,
-			installationID int,
-			capabilityID string,
-		) (*pluginhost.MetadataProviderClient, error)
-	},
-) (*PluginProvider, error) {
-	if resolver == nil {
-		return nil, fmt.Errorf("plugin metadata resolver is required")
-	}
-
-	return newPluginProvider(settings, func(
-		ctx context.Context,
-		installationID int,
-		capabilityID string,
-	) (pluginMetadataClient, error) {
-		return resolver.MetadataProviderClient(ctx, installationID, capabilityID)
-	})
-}
-
 func (p *PluginProvider) Slug() string {
 	return p.capabilityID
 }
 
 func (p *PluginProvider) Name() string {
 	return p.displayName
-}
-
-func (p *PluginProvider) ForTypes() []string {
-	return []string{"movie", "series"}
 }
 
 func (p *PluginProvider) Search(ctx context.Context, query SearchQuery) ([]SearchResult, error) {

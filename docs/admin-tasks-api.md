@@ -135,11 +135,14 @@ its last renewal. A graceful shutdown cancels runs in progress, records them
 the same way, and waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
-A task that has never run counts from when its schedule was saved (for a
-default schedule, the first start that saw the task), so restarts don't
-postpone its first run. A plugin task without a saved schedule (one running
-its binding's trigger or its manifest default) still counts its first
-interval from each start.
+Plugin tasks and `sync_watch_providers` run each firing on at most one server,
+so an overdue rerun of theirs can wait a full interval after the restart (see
+[one run per firing](architecture/plugin-scheduled-tasks.md#one-run-per-firing)).
+At startup, a task that has never run counts its first interval from when
+its schedule was saved. For an unsaved plugin interval, the current binding
+or manifest interval counts from first registration. Restarting the server
+does not postpone that first run. Daily, weekly and startup triggers follow
+their own schedules.
 
 `GET /api/v2/admin/tasks/refresh_metadata/metrics` returns typed queue counters
 and at most ten entries per sample list. Other tasks return 404. A sample's
@@ -186,7 +189,10 @@ restore report described in [backups-api.md](backups-api.md#restore): each
 chosen item restored, unchanged, left out with a reason, or failed with its
 error, kept when the job is canceled or interrupted. A restore is never
 requeued: a worker that stops heartbeating leaves the job failed with
-`interrupted: true` in its report.
+`interrupted: true` in its report. Library refreshes and deletions, item
+refreshes, catalog imports and exports, and template bundles are requeued, but
+fail once five workers have stopped during the same job, so a job that crashes
+its server does not run forever. Server restarts count too.
 
 The existing `POST /api/v2/library-jobs/{job_id}/cancel` contract remains intact.
 `POST /api/v2/admin/jobs/{id}/cancel` (`cancelAdminJob`) requests cancellation

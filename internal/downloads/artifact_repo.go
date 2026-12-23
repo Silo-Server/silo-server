@@ -764,6 +764,22 @@ func (r *ArtifactRepository) EnqueueRemoteOrphan(ctx context.Context, downloadAr
 	return nil
 }
 
+// HasQueuedWork reports whether any artifact is waiting for or running a
+// preparation, any download waits on one, or any remote copy is due for
+// deletion.
+func (r *ArtifactRepository) HasQueuedWork(ctx context.Context) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM download_artifacts
+				WHERE status NOT IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready', 'expired') AND status <> 'failed')
+			OR EXISTS (SELECT 1 FROM downloads WHERE status = 'preparing' AND artifact_id IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM download_artifact_orphans WHERE next_retry_at IS NULL OR next_retry_at <= now())`).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for queued download preparations: %w", err)
+	}
+	return found, nil
+}
+
 // ListRemoteOrphansDue interleaves due candidates across origins so a large
 // unreachable-node backlog cannot starve cleanup for healthy origins while a
 // single healthy origin can still use the full batch.

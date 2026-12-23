@@ -520,6 +520,10 @@ type MediaDetail struct {
 }
 
 type CreateRequestInput struct {
+	// CatalogSeason binds a card offer to the catalog rows checked at insert.
+	// Only the catalog adapter sets it. Discovery requests have no local subject.
+	CatalogSeason *SeasonRequestTitle `json:"-"`
+
 	MediaType    MediaType `json:"media_type"`
 	TMDBID       int       `json:"tmdb_id"`
 	TVDBID       *int      `json:"tvdb_id,omitempty"`

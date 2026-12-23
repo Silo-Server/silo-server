@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 // Run lease timing: a lease that misses five renewals is stale.
@@ -35,6 +37,7 @@ type TaskManager struct {
 	triggerRepo    TriggerRepository
 	historyRepo    ExecutionRepository
 	triggerFactory TriggerFactory
+	quietMode      bool
 	logger         *slog.Logger
 	observers      []Observer
 	libraryTypes   LibraryTypesFunc
@@ -193,6 +196,20 @@ func (m *TaskManager) removeRetiredWorker(w *taskWorker) {
 	}
 }
 
+// SetQuietMode defers scheduled maintenance in disposable sandboxes.
+// Set it before registering tasks. Saved schedules and manual runs remain available.
+func (m *TaskManager) SetQuietMode(enabled bool) {
+	m.quietMode = enabled
+}
+
+func (m *TaskManager) schedules(task Task) bool {
+	if !m.quietMode {
+		return true
+	}
+	essential, ok := task.(interface{ KeepScheduledInQuietMode() bool })
+	return ok && essential.KeepScheduledInQuietMode()
+}
+
 // Start loads triggers from the repository and begins all scheduling loops.
 func (m *TaskManager) Start(ctx context.Context) {
 	m.mu.Lock()
@@ -239,13 +256,18 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 	base := m.scheduleBase(ctx, key, latest)
 
 	w.scheduleMu.Lock()
-	configs, err := m.savedSchedule(ctx, w)
-	// Unread history may hold a recent run, so only a task known never to
-	// have run counts from its saved schedule.
-	if base == nil && historyErr == nil && err == nil {
-		base = m.scheduleSavedBase(ctx, key)
+	configs, unsaved, err := m.savedSchedule(ctx, w)
+	// Unread history may hold a recent run. The plugin registry retries
+	// unsaved defaults on the next sync.
+	if unsaved && historyErr != nil && hasInterval(configs) {
+		err = historyErr
 	}
-	w.setTriggers(configs, m.triggerFactory, base, false)
+	if base == nil && err == nil && (unsaved || historyErr == nil) {
+		base, err = m.firstRunBase(ctx, w, unsaved, configs)
+	}
+	if err == nil {
+		w.setTriggers(configs, m.triggerFactory, base, unsaved, false)
+	}
 	w.scheduleMu.Unlock()
 	return err
 }
@@ -276,37 +298,17 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 	return &ExecutionResult{TaskKey: key, CompletedAt: recent[len(recent)-1].StartedAt}
 }
 
-// scheduleSavedBase is what a task that has never run counts its interval
-// from at startup: when its schedule was saved, which for a default schedule
-// is the first start that saw the task. Counting from the start instead would
-// let every restart within an interval postpone the first run again. A task
-// without a saved schedule, such as a DefaultFollowingTask, has none (nil),
-// and its interval counts from now.
-func (m *TaskManager) scheduleSavedBase(ctx context.Context, key string) *ExecutionResult {
-	repo, ok := m.triggerRepo.(GuardedTriggerRepository)
-	if !ok {
-		return nil
-	}
-	schedule, err := repo.GetSchedule(ctx, key)
-	if err != nil {
-		m.logger.WarnContext(ctx, "failed to read when a task's schedule was saved", "task", key, "error", err)
-		return nil
-	}
-	if schedule.SavedAt.IsZero() {
-		return nil
-	}
-	return &ExecutionResult{TaskKey: key, CompletedAt: schedule.SavedAt}
-}
-
 // savedSchedule reads a task's saved schedule. With none, it is the task's
 // DefaultTriggers, saved first unless the task is a DefaultFollowingTask.
-// Callers hold w.scheduleMu.
-func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]TriggerConfig, error) {
+// The bool reports whether the defaults are unsaved. Callers hold w.scheduleMu.
+func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]TriggerConfig, bool, error) {
 	key := w.task.Key()
 	configs, err := m.triggerRepo.GetTriggers(ctx, key)
+	unsaved := false
 	if err == nil && configs == nil {
 		if followsDefaultTriggers(w.task) {
 			configs = w.task.DefaultTriggers()
+			unsaved = true
 		} else {
 			// Default providers may read settings. Resolve them only for new
 			// schedules, outside the repository transaction. Initialization
@@ -315,22 +317,20 @@ func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]Trigg
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if isManualOnly(w.task) {
 		// A schedule saved before the task became manual-only must not run it.
-		return nil, nil
+		return nil, false, nil
 	}
-	return configs, nil
+	return configs, unsaved, nil
 }
 
-// ReloadSchedule installs a task's schedule (savedSchedule) when it differs
-// from the one the task runs, so a schedule another process saved, or a
-// DefaultFollowingTask's changed defaults, apply without a restart. Like an
-// edit, a changed schedule's interval starts from now. It never writes a
-// saved schedule, except to seed DefaultTriggers for a task that has none and
-// does not follow them. Before Start it does nothing: Start loads every
-// schedule.
+// ReloadSchedule applies schedule edits and plugin default changes after Start.
+// A first default interval counts from registration. A saved interval replacing
+// a default interval counts from the save time, even if the length is unchanged.
+// A failed reload keeps the old schedule until the registry retries.
+// Only tasks that do not follow defaults can seed a saved schedule.
 func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentationChanged bool) error {
 	w, err := m.getWorker(key)
 	if err != nil {
@@ -347,23 +347,40 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 		w.scheduleMu.Unlock()
 		return ErrTaskNotFound
 	}
-	configs, err := m.savedSchedule(ctx, w)
-	if err != nil {
-		w.scheduleMu.Unlock()
-		if presentationChanged {
-			w.notify()
-		}
-		return err
+	schedule, unsaved, err := m.scheduleForReload(ctx, w)
+	configs := schedule.Triggers
+	// Saving the same interval on another replica changes both its
+	// deadline and its admission rule, even when the fields match.
+	w.mu.RLock()
+	newlySaved := err == nil && !unsaved && w.unsavedInterval && hasInterval(configs)
+	w.mu.RUnlock()
+	scheduleChanged := err == nil && (newlySaved || !w.runsSchedule(configs))
+	var base *ExecutionResult
+	if newlySaved && !schedule.SavedAt.IsZero() {
+		base = &ExecutionResult{TaskKey: key, CompletedAt: schedule.SavedAt}
 	}
-	scheduleChanged := !w.runsSchedule(configs)
-	if scheduleChanged {
-		w.setTriggers(configs, m.triggerFactory, nil, true)
+	if unsaved && (scheduleChanged || !w.pendingRegistration.IsZero()) {
+		if historyErr := m.reloadLastResult(ctx, w); hasInterval(configs) {
+			err = historyErr
+		}
+		w.mu.RLock()
+		neverRun := w.lastResult == nil
+		w.mu.RUnlock()
+		if !neverRun {
+			w.pendingRegistration = time.Time{}
+		} else if err == nil {
+			base, err = m.firstRunBase(ctx, w, true, configs)
+		}
+	}
+	installed := scheduleChanged && err == nil
+	if installed {
+		w.setTriggers(configs, m.triggerFactory, base, unsaved, true)
 	}
 	w.scheduleMu.Unlock()
-	if scheduleChanged || presentationChanged {
+	if installed || presentationChanged {
 		w.notify()
 	}
-	return nil
+	return err
 }
 
 // triggerLoop listens on all trigger channels for a worker and runs the task
@@ -740,7 +757,7 @@ func (m *TaskManager) recordRun(ctx context.Context, leaseID int64, result Execu
 }
 
 func (m *TaskManager) reconcileLoop(ctx context.Context) {
-	ticker := time.NewTicker(m.reconcileInterval)
+	ticker := pace.NewTicker(m.reconcileInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -904,7 +921,7 @@ func (m *TaskManager) UpdateTriggers(key string, triggerConfigs []TriggerConfig)
 		return err
 	}
 
-	w.setTriggers(triggerConfigs, m.triggerFactory, nil, true)
+	w.setTriggers(triggerConfigs, m.triggerFactory, nil, false, true)
 	w.notify()
 	return nil
 }
@@ -952,7 +969,7 @@ func (m *TaskManager) UpdateSchedule(ctx context.Context, key string, expected i
 	if err != nil {
 		return Schedule{}, err
 	}
-	w.setTriggers(saved.Triggers, m.triggerFactory, nil, true)
+	w.setTriggers(saved.Triggers, m.triggerFactory, nil, false, true)
 	w.notify()
 	return saved, nil
 }

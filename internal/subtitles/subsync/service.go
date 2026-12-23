@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -94,6 +95,7 @@ type Update struct {
 // Deps wires a Service.
 type Deps struct {
 	AppContext context.Context
+	WorkQueues *workpoll.Poller
 	Jobs       *Store
 	Subtitles  *subtitles.Manager
 	Rows       subtitleRows
@@ -151,7 +153,7 @@ func NewService(d Deps) *Service {
 	}
 	s.sampler.grants = d.SourceGrants
 	s.runner = jobrunner.New(d.AppContext, jobrunner.NewSemaphore(concurrentJobs), d.Jobs, "subtitle sync", nil)
-	s.runner.Recover()
+	s.runner.Recover(d.WorkQueues, "subtitle_sync_jobs")
 	return s
 }
 

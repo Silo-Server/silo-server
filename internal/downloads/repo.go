@@ -25,11 +25,13 @@ type Repository struct {
 	// refresh.
 	prepMu       sync.Mutex
 	preparations *preparationSnapshot
+
+	quota *quotaLocks
 }
 
 // NewRepository creates a new Repository backed by the given pool.
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, quota: newQuotaLocks(pool)}
 }
 
 // managedQueryer lets subscription registration use its monitor transaction.
@@ -44,50 +46,6 @@ type managedRegistrationRepository interface {
 	MonitorEntriesToRegister(context.Context, *Subscription, []ManagedEntryKey) (map[ManagedEntryKey]bool, error)
 	CreateManagedEntriesBatch(context.Context, []*Download) ([]*Download, error)
 	SumManagedFileSize(context.Context, int, string, string) (int64, error)
-}
-
-// downloadQuotaLockClassID is the advisory-lock classid for per-user download
-// quota serialization (arbitrary but stable; the second key is the user ID).
-const downloadQuotaLockClassID = 0x646c6f61 // "dloa"
-
-// WithUserQuotaLock runs fn while holding a cross-node advisory lock for the
-// user, serializing download quota check + row creation. Without it the
-// check-then-insert pair races: concurrent creates can all observe free quota
-// before any of them inserts a row. The lock lives on a dedicated transaction
-// used only as its holder — fn's own statements run through the pool and
-// commit before the lock releases, so the next holder sees them.
-func (r *Repository) WithUserQuotaLock(ctx context.Context, userID int, fn func(ctx context.Context) error) error {
-	// Do not wait on pg_advisory_xact_lock while holding a pool connection.
-	// Concurrent callers would each occupy a connection while waiting, leaving
-	// the callback unable to acquire one from a small pool and deadlocking the
-	// quota path. Polling with pg_try_advisory_xact_lock releases the connection
-	// between attempts while preserving the transaction-scoped lock once won.
-	for {
-		tx, err := r.pool.Begin(ctx)
-		if err != nil {
-			return fmt.Errorf("begin download quota lock: %w", err)
-		}
-
-		var acquired bool
-		err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1, $2)`, downloadQuotaLockClassID, userID).Scan(&acquired)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("acquiring download quota lock for user %d: %w", userID, err)
-		}
-		if acquired {
-			defer func() { _ = tx.Rollback(ctx) }() //nolint:gocritic,revive // returns next; the lock transaction must outlive fn
-			return fn(ctx)
-		}
-		_ = tx.Rollback(ctx)
-
-		timer := time.NewTimer(10 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
-	}
 }
 
 // scanInto scans a single download row's columns (in downloadColumns order)

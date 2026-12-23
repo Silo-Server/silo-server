@@ -125,6 +125,35 @@ var appKeyTables = []struct{ name, describe string }{
 	{tableAuthDeviceKeys, `format('app device key %s %L (account %s)', k.id, k.name, k.user_id)`},
 }
 
+// The carry runs before startup migrations. A v1 backup accepts only
+// 65-byte keys. When the live account has v2 keys, retire the old rows
+// and install the v2 checks in the same transaction as the carry. Keep
+// the constraint names so the normal migration can still run afterwards.
+func prepareSigningCommitments(ctx context.Context, tx pgx.Tx) error {
+	var needed bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM live_app_keys WHERE octet_length(public_key) = 32
+	) AND EXISTS (
+		-- The old check references public_key alone. The v2 check
+		-- references revoked_at too, even on an empty database.
+		SELECT 1 FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid
+		WHERE c.conrelid = 'auth_person_keys'::regclass AND c.conname = 'auth_person_keys_public_key_check'
+		AND a.attname = 'public_key' AND c.conkey = ARRAY[a.attnum]
+	)`).Scan(&needed); err != nil || !needed {
+		return err
+	}
+	for _, t := range appKeyTables {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			UPDATE %[1]s SET revoked_at = now() WHERE octet_length(public_key) = 65 AND revoked_at IS NULL;
+			ALTER TABLE %[1]s DROP CONSTRAINT %[1]s_public_key_check,
+				ADD CONSTRAINT %[1]s_public_key_check CHECK (octet_length(public_key) = 32
+					OR (octet_length(public_key) = 65 AND revoked_at IS NOT NULL))`, t.name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // before runs ahead of the person keys' carry. It records the live rows the
 // carry will write (live_app_keys), deletes each restored row whose public
 // key or key id a live row with another id holds, so the live row wins it,
@@ -143,6 +172,9 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		UNION ALL
 		SELECT r.id, r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE `+keyOwnerRestored,
 		s.person, s.device); err != nil {
+		return err
+	}
+	if err := prepareSigningCommitments(ctx, tx); err != nil {
 		return err
 	}
 	for _, t := range appKeyTables {
@@ -168,6 +200,9 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		SELECT id FROM auth_person_keys UNION ALL SELECT id FROM auth_device_keys`); err != nil {
 		return err
 	}
+	if err := dropRestoredPasskeys(ctx, tx); err != nil {
+		return err
+	}
 	staged, err := collectStrings(ctx, tx, `WITH staged AS (
 		UPDATE auth_person_keys k SET revoked_at = now()
 		WHERE k.revoked_at IS NULL AND EXISTS (
@@ -183,6 +218,22 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		result.AppKeys.Revoked = append(result.AppKeys.Revoked, key+": its account has another person key here")
 	}
 	return nil
+}
+
+// dropRestoredPasskeys removes the active passkey approvals of each restored
+// person key this server has no live row for. One may have been retired after
+// the backup, and no list shows it, so a lost passkey could approve an
+// administrator's device again. The administrator authorizes the passkey
+// again. Tags the backup holds as retired stay retired.
+func dropRestoredPasskeys(ctx context.Context, tx pgx.Tx) error {
+	columns, err := tableColumns(ctx, tx, tableAuthPersonKeys)
+	if err != nil || !slices.Contains(columns, "passkey_approvals") {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE auth_person_keys SET passkey_approvals = (
+			SELECT coalesce(jsonb_object_agg(tag, key), '{}') FROM jsonb_each_text(passkey_approvals) b(tag, key) WHERE key = '')
+		WHERE passkey_approvals <> '{}' AND id NOT IN (SELECT id FROM live_app_keys)`)
+	return err
 }
 
 // movedAppKeys is the SQL condition, over the restored key row k, that a
