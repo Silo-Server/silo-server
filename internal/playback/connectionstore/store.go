@@ -284,6 +284,28 @@ func Reading(probe *Probe, sample *Sample) int {
 	return kbps
 }
 
+// PlanningReading is the reading an Auto request without an estimate plans
+// under on the connection key: the Reading, except that on a direct connection
+// a playback sample counts only beside a probe. A sample is a lower bound, at
+// least the rate one title's player read at, so it can raise a probe but cannot
+// say the link is short. Clients never run the automatic test over a direct
+// connection, only a test the viewer starts, so a sample there is usually
+// alone, and treating it as the link's speed would cap Auto at 80% of what
+// the last title happened to read. Callers pass only readings within their
+// lifetime.
+func PlanningReading(key string, probe *Probe, sample *Sample) int {
+	if probe == nil && isDirectKey(key) {
+		return 0
+	}
+	return Reading(probe, sample)
+}
+
+// isDirectKey reports whether key is a direct connection's: the key Key
+// returns for ClassDirect.
+func isDirectKey(key string) bool {
+	return strings.HasPrefix(key, labelDirect+":")
+}
+
 // Budget uses the same margin as Auto (playback.StreamBudgetKbpsV3): 80% of
 // the lower of the Reading and the learned limit, capped by capKbps. A missing
 // measurement is not a zero-speed link.
@@ -300,15 +322,6 @@ func Budget(probe *Probe, sample *Sample, limit *Limit, capKbps int) *int {
 		kbps = min(kbps, capKbps)
 	}
 	return &kbps
-}
-
-// RecoveryThresholdKbps returns the minimum rate required for automatic
-// recovery (probe or playback headroom) to lift a constraint at kbps: ceil(1.25 * kbps).
-func RecoveryThresholdKbps(kbps int) int {
-	if kbps <= 0 {
-		return 0
-	}
-	return (kbps*5 + 3) / 4
 }
 
 // RetestAfter returns when an automatic quick probe may next try to clear a
@@ -585,7 +598,7 @@ func (s *Store) list(ctx context.Context, user int, device, key string) ([]Admin
 		if strings.HasPrefix(r.ID, labelRemote+":") {
 			r.Connection = labelRemote
 		}
-		if strings.HasPrefix(r.ID, labelDirect+":") {
+		if isDirectKey(r.ID) {
 			r.Connection = labelDirect
 		}
 		if probeKbps != nil && measured != nil && transport != nil {

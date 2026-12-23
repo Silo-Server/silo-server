@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -56,6 +57,7 @@ type lifecycleCandidate struct {
 	attemptFound bool
 	attemptLive  bool
 	finalized    bool
+	noSample     bool
 	stopID       string
 	// reported is an Audiobookshelf play a client only reports; the rest is
 	// its row, which the end records.
@@ -68,24 +70,40 @@ type lifecycleCandidate struct {
 }
 
 // StartLifecycleSweep runs the sweep on every API server until ctx ends.
-func (h *PlaybackHandler) StartLifecycleSweep(ctx context.Context, pool *pgxpool.Pool) {
+// Without a live session it runs only to drop old tombstones.
+func (h *PlaybackHandler) StartLifecycleSweep(ctx context.Context, pool *pgxpool.Pool, queues *workpoll.Poller) {
 	if h == nil || pool == nil || ctx == nil {
 		return
 	}
+	h.startStopMarkerSweep(ctx, pool)
+	live := queues.Watch(workpoll.Queue{
+		Name:    "live_playback_sessions",
+		HasWork: `EXISTS (SELECT 1 FROM playback_session_lifecycle WHERE state <> 'stopped')`,
+		Every:   lifecycleSweepInterval,
+	})
 	go func() {
 		// Servers start together after a deploy; spread their sweeps.
 		jitter := time.Duration(time.Now().UnixNano() % int64(lifecycleSweepInterval))
 		timer := time.NewTimer(lifecycleSweepInterval + jitter)
 		defer timer.Stop()
+		var unasked time.Time // when to sweep without a reason
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-live.C:
 			case <-timer.C:
+				// Another server may end a session this one still holds, and
+				// then no live row is left to signal it.
+				if time.Now().Before(unasked) && len(h.heldNativeSessionIDs()) == 0 {
+					timer.Reset(lifecycleSweepInterval)
+					continue
+				}
 			}
 			sweepCtx, cancel := context.WithTimeout(ctx, lifecycleSweepInterval)
 			h.sweepLifecycle(sweepCtx, pool, time.Now())
 			cancel()
+			unasked = time.Now().Add(live.Interval)
 			timer.Reset(lifecycleSweepInterval)
 		}
 	}()
@@ -160,7 +178,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 				COALESCE(`+playback.SharedProgressSQL+` < NOW() - $8::interval, FALSE)
 					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE)
 					AND (lc.frontend <> 'native' OR (lc.state = 'playing' AND lc.updated_at <= NOW() - $10::interval)) AS stalled,
-				COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
+				a.last_sample IS NULL AS no_sample, COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
 				COALESCE(r.started_at, lc.started_at) AS reported_started_at, COALESCE(r.last_sync_at, lc.updated_at) AS reported_last_sync
@@ -173,7 +191,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 		)
 		-- Only rows the sweep can act on now: an attempt someone stopped, a
 		-- native or Jellyfin play without playback progress, or a session idle past its grace.
-		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, finalized, stop_id,
+		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, no_sample, finalized, stop_id,
 			reported, reported_open, reported_position, reported_listening, reported_started_at, reported_last_sync
 		FROM live
 		WHERE ((attempt_found AND NOT attempt_live)
@@ -193,7 +211,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (lifecycleCandidate, error) {
 		var c lifecycleCandidate
 		err := row.Scan(&c.sessionID, &c.frontend, &c.userID, &c.profileID, &c.paused, &c.activity, &c.stalled,
-			&c.attemptFound, &c.attemptLive, &c.finalized, &c.stopID,
+			&c.attemptFound, &c.attemptLive, &c.noSample, &c.finalized, &c.stopID,
 			&c.reported, &c.reportedOpen, &c.reportedPosition, &c.reportedListening, &c.reportedStartedAt, &c.reportedLastSync)
 		return c, err
 	})
@@ -213,6 +231,10 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 	case c.attemptFound:
 		// The attempt's end was finalized without stopping the lifecycle
 		// (its writer failed, or ended before the upgrade): record it now.
+		// The start offset alone cannot establish completion on a retry.
+		if c.noSample {
+			ctx = h.withNativeStop(ctx, nil, c.sessionID, playback.StopReceiptV3{StopID: c.stopID})
+		}
 		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endReasonForStop(c.sessionID, c.stopID), now)
 	case c.frontend == LifecycleFrontendJellyfin:
 		h.expireIdleJellyfinSession(ctx, pool, c, delivered, idleBefore, now)

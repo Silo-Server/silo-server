@@ -43,7 +43,7 @@ func notifyScopeSettingChanged(ctx context.Context, notifier SignalsChangedNotif
 // update's writer lock, where an overlapping update can change it, and a
 // rebuild of one profile is cheap.
 func profileScopeSet(req ProfileUpdateRequest) bool {
-	return req.MaxContentRating != nil || req.MaxAdvisoryAge != nil || req.RequireAdvisoryAge != nil ||
+	return req.MaxContentRating != nil || req.MaxAdvisoryAge != nil || req.RequireAdvisoryAge != nil || req.ExcludedTags != nil ||
 		req.LibraryRestrictionsEnabled != nil || req.AllowedLibraryIDs != nil
 }
 

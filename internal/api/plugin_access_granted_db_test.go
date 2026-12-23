@@ -41,7 +41,7 @@ func TestPluginAccessTreatsAnotherAppAsNoSessionDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM users WHERE id = $1`, userID) })
-	publicKey := make([]byte, 65)
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}

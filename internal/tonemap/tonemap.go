@@ -16,6 +16,7 @@ const (
 	HardwareFilterSiloOpenCL       = "silo_tonemap_opencl"
 	HardwareFilterOpenCL           = "tonemap_opencl"
 	HardwareFilterVAAPI            = "tonemap_vaapi"
+	HardwareFilterLibplacebo       = "libplacebo"
 	HardwareFilterSiloCUDA         = "silo_tonemap_cuda"
 	HardwareFilterCUDA             = "tonemap_cuda"
 	HardwareFilterSiloVideoToolbox = "silo_tonemap_vt"
@@ -602,6 +603,11 @@ func IsOpenCLFilter(filter string) bool {
 	return filter == HardwareFilterSiloOpenCL || filter == HardwareFilterOpenCL
 }
 
+// IsVulkanFilter reports whether filter is a Vulkan GPU tone-map filter.
+func IsVulkanFilter(filter string) bool {
+	return filter == HardwareFilterLibplacebo
+}
+
 // IsCUDAFilter reports whether filter is a CUDA GPU tone-map filter.
 func IsCUDAFilter(filter string) bool {
 	return filter == HardwareFilterSiloCUDA || filter == HardwareFilterCUDA
@@ -629,14 +635,14 @@ func CUDASupportsSDR(filter string) bool {
 // FilterAppliesDolbyVision reports whether a probed tone-map filter can apply
 // a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Silo
 // FFmpeg's silo_tonemap* filters and Jellyfin FFmpeg's tonemapx,
-// tonemap_opencl, and tonemap_cuda take apply_dovi; tonemap_vaapi, scale_vt,
-// and the Hable fallback do not.
+// tonemap_opencl, and tonemap_cuda take apply_dovi, and libplacebo takes
+// apply_dolbyvision; tonemap_vaapi, scale_vt, and the Hable fallback do not.
 func FilterAppliesDolbyVision(filter string) bool {
 	switch filter {
 	case SoftwareFilterSilo, SoftwareFilterBT2390,
 		HardwareFilterSiloOpenCL, HardwareFilterOpenCL,
 		HardwareFilterSiloCUDA, HardwareFilterCUDA,
-		HardwareFilterSiloVideoToolbox:
+		HardwareFilterSiloVideoToolbox, HardwareFilterLibplacebo:
 		return true
 	}
 	return false
@@ -700,6 +706,64 @@ type Capability struct {
 
 // Capabilities is the validated executor inventory for one server or node.
 type Capabilities []Capability
+
+// ProbeResult keeps live retry information separate from the routes that
+// passed. A worker can have pending checks even if no route passed.
+type ProbeResult struct {
+	Capabilities
+	VulkanTimeouts
+}
+
+// VulkanTimeouts tracks only the source kinds a Vulkan deadline left
+// unverified. It travels in the live worker header, never in stored reports.
+type VulkanTimeouts struct {
+	kinds []SourceKind
+}
+
+// Clone isolates the result from changes to a pooled inventory.
+func (p *ProbeResult) Clone() ProbeResult {
+	result := *p
+	result.Capabilities = slices.Clone(p.Capabilities)
+	result.kinds = slices.Clone(p.kinds)
+	return result
+}
+
+// Merge includes a worker's validated routes and outstanding checks.
+func (p *ProbeResult) Merge(other ProbeResult) {
+	p.Capabilities = append(p.Capabilities, other.Capabilities...)
+	for _, kind := range other.kinds {
+		p.MarkVulkanTimeout(kind)
+	}
+}
+
+// MarkVulkanTimeout records a kind left unverified by a Vulkan deadline.
+func (v *VulkanTimeouts) MarkVulkanTimeout(kind SourceKind) {
+	if ValidSourceKind(kind) && !IsSDRSource(kind) && kind != SourcePQFullRange && !slices.Contains(v.kinds, kind) {
+		v.kinds = append(v.kinds, kind)
+	}
+}
+
+// VulkanTimedOut reports whether the probe needs an early retry.
+func (v *VulkanTimeouts) VulkanTimedOut() bool {
+	return len(v.kinds) != 0
+}
+
+// VulkanTimedOutFor includes checks skipped after an opening PQ timeout.
+func (v *VulkanTimeouts) VulkanTimedOutFor(kind SourceKind) bool {
+	return slices.Contains(v.kinds, kind)
+}
+
+// ProbePending reports whether a missing route could become available on
+// retry. A validated route allowed by policy can be used immediately.
+func (p *ProbeResult) ProbePending(policy Policy, kind SourceKind) bool {
+	return policy.Allows(ModeHardware) && p.VulkanTimedOutFor(kind) && !p.SupportsPolicy(policy, kind)
+}
+
+// ExecutorPending checks the exact mode frozen into an existing recipe.
+// A software route cannot satisfy a request for a pending hardware route.
+func (p *ProbeResult) ExecutorPending(mode Mode, kind SourceKind) bool {
+	return mode == ModeHardware && p.ProbePending(PolicyHardwareOnly, kind)
+}
 
 // lookup finds an executor of the requested mode that supports the source kind.
 func (c Capabilities) lookup(mode Mode, kind SourceKind) (Capability, bool) {

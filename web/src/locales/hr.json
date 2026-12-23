@@ -2105,10 +2105,22 @@
       "value": "Preskoči sažetak"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Čini se da je ova videodatoteka oštećena. Pokušajte s drugom verzijom ili prijavite problem administratoru poslužitelja."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Natrag"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Preskočen je oštećeni odjeljak videozapisa."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2638,6 +2650,68 @@
       "value": "Ažuriranje obavijesti nije uspjelo"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Zatraživanje 4K verzije naslova."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Zatraži u 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Odobravanje i odbijanje tuđih zahtjeva."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Odobravanje zahtjeva"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Vrstu medija ovdje postavite samo ako se razlikuje od općih postavki zahtjeva. Vrsta s vlastitim ograničenjem broji se zasebno."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Zatraživanje naslova"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Odredište "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Mapa medijateke"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -2763,7 +2837,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Zamućuje sličicu epizode dok je ne počnete gledati kako slika ne bi otkrila radnju."
+      "value": "Zamućuje sličicu epizode dok je ne počnete gledati."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2787,7 +2861,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Zamjenski jezik koji Silo preferira za naslove, opise i slike."
+      "value": "Željeni jezik za naslove, opise i slike kada je dostupan."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2817,7 +2891,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "U pojedinostima stavke prikazuje preporučenu minimalnu dob gledatelja prema savjetodavnoj službi kao što je Common Sense Media."
+      "value": "Na stranicama naslova prikazuje preporučenu dob gledatelja. Ne ograničava reprodukciju."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2937,7 +3011,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Prikazuje odjeljak Audioknjige u navigaciji."
+      "value": "Prikazuje medijateke s audioknjigama u navigaciji."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3930,6 +4004,18 @@
       "value": "Broj epizoda na nezapočetim serijama"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Postavke po profilu za prilagođene oznake na posterima koje definira poslužitelj."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Prilagođene oznake na posterima"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4327,7 +4413,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Pokreni sljedeću epizodu"
+      "value": "Reproduciraj sljedeće"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -20646,6 +20732,20 @@
       "value": "Odaberi ponovno"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Promijenila se adresa usluge, a sigurnosnoj kopiji nedostaju vjerodajnice koje ovaj poslužitelj može koristiti za nju. Vraćanje je očistilo ili isključilo sljedeće: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Ponovno postavite uslugu da biste je mogli koristiti."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20880,6 +20980,20 @@
     {
       "type": 0,
       "value": "Primjenjuje se nakon ponovnog pokretanja: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Vraćeno: "
     },
     {
       "type": 1,
@@ -22088,6 +22202,24 @@
     {
       "type": 0,
       "value": "Čuvajte sigurnosne kopije u S3 bucketu"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Sigurnosna kopija prije nadogradnji"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Sprema bazu podataka prije nego što je nova verzija promijeni. Bez ove kopije neuspjela nadogradnja može se vratiti samo na posljednju noćnu ili ručnu sigurnosnu kopiju."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Noćne sigurnosne kopije isključene su pa Silo ne izrađuje sigurnosnu kopiju ni prije nadogradnji."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -40226,10 +40358,58 @@
       "value": " d"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Račun"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Uređaj"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Uređaji"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Zadnja aktivnost"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Nadjačavanja"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Korisnik"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Pronađite bilo koji uređaj koji je koristio ovaj poslužitelj i promijenite njegove postavke reprodukcije za svaki profil."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomalija"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Uređaji"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -40242,6 +40422,16 @@
     {
       "type": 0,
       "value": "Odaberite uređaj"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Zadnja aktivnost: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -40286,6 +40476,12 @@
       "value": "Otvori korisnika"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Postavke uređaja"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -40326,6 +40522,82 @@
       "value": "Nijedan uređaj ne odgovara vašim filtrima"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Bilo kada"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Posljednja 24 sata"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Posljednji "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dan"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Posljednja "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dana"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Posljednjih "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dana"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Sve vrste"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -40356,6 +40628,70 @@
       "value": "Mnogo nadjačavanja"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prije više od "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dana"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prije više od "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dana"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prije više od "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dana"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Vrsta uređaja"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -40372,6 +40708,22 @@
     {
       "type": 0,
       "value": "nijedno"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Bilo koliko"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ili više"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -40528,6 +40880,52 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " račun"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " računa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " računa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -40660,6 +41058,76 @@
             {
               "type": 0,
               "value": " uređaja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati uređaje"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati još uređaja"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati još korisnika"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati uređaje ovog korisnika"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnika"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnika"
             }
           ]
         }
@@ -40842,6 +41310,66 @@
     {
       "type": 0,
       "value": "Anomalija: obrazac nadjačavanja odstupa od uređaja iste platforme ili je uređaj neaktivan"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + još "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadjačavanje"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadjačavanja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadjačavanja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -41110,6 +41638,24 @@
     {
       "type": 0,
       "value": "Neimenovani uređaj"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Svi uređaji"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Prikaz"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Po korisniku"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -67145,6 +67691,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Dodaj u "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -67161,6 +67723,50 @@
     {
       "type": 0,
       "value": "Zadrži spremljenu tajnu"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Novo"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Ništa nije dodano"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nije postavljeno"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Ukloni"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Dodatak prestaje koristiti ove postavke dok ih ponovno ne unesete."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Ukloniti "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -70686,6 +71292,12 @@
       "value": "Odbij"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Ponovi neuspjele kopije"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -71236,6 +71848,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Zatvori kopiju"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo će prestati pratiti samo ovu kopiju naslova „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Može se ponovno zatražiti. Ostale kopije i narudžba na poslužitelju ostat će nepromijenjene."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Zatvoriti ovu kopiju?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo će prestati pratiti sve neriješene kopije naslova „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“. Moći će se ponovno zatražiti. Dostupne kopije i narudžbe na poslužitelju ostat će nepromijenjene."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Zatvoriti ovaj zahtjev?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -72640,6 +73306,12 @@
       "value": "Otkazano"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopija je zatvorena"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -72686,6 +73358,12 @@
     {
       "type": 0,
       "value": "Poslano poslužitelju"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Zahtjev je zatvoren"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -72984,6 +73662,136 @@
       "value": "Učitavanje povijesti…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Oboje"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Zadano · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Odaberite tko može promijeniti svaku postavku zahtjeva. Zaključane postavke slijede pravila poslužitelja i usmjeravanja."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zaključano"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Zadano na poslužitelju"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva su ažurirane"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Pružatelj je prihvatio ovu narudžbu. Silo čeka odgovarajuću datoteku u medijateci."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Provjeri narudžbu"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Narudžba je provjerena"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Pružatelj je provjeren i potvrđeno je da nije prihvatio ovu narudžbu."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Time se narudžba označava kao neuspjela. Nova narudžba se ne šalje."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Provjerite pružatelja i medijateku bez slanja nove narudžbe."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Označi kao odbijenu"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Odbijanje je potvrđeno"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Narudžba je povučena"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Ponovno je upotrijebljen postojeći unos"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Narudžba se još šalje. Provjerite ponovno za trenutak."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Prije nego što ovu narudžbu označite kao odbijenu, provjerite izravno na poslužitelju."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nije moguće potvrditi zahtjev"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo nije mogao potvrditi je li poslužitelj prihvatio ovaj zahtjev. Prije ponovnog pokušaja provjerite narudžbu."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -73008,6 +73816,18 @@
       "value": "Odobravajte, odbijajte i pratite zahtjeve za medije."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Zahtjevi podneseni prije prelaska na dodatak. Oni koji su još otvoreni dovršavaju se ovdje."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Zahtjevi ugrađenog sustava Sila"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -73026,10 +73846,132 @@
       "value": "Upravljanje zahtjevima nije dostupno"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Svi kompatibilni profili"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Dostupni"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Za odabir dostupnih profila upotrijebite zadano odredište poslužitelja."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite zadani profil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Ukloni ograničenje"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Zadano"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Zadano · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Odaberite koje profile korisnici mogu upotrebljavati i koji se primjenjuje prema zadanim postavkama. Novi profili ostaju skriveni kada ograničite popis."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Naslijedi od poslužitelja"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profili nisu dostupni za "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planiranje je pauzirano. Nastavite ga da biste uredili ove profile."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Odabrani profili"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Poslužitelj ili njegovi profili su se promijenili. Poništite ovaj popis i ponovno odaberite profile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Dostupni profili kvalitete"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profili za ovo pravilo nisu dostupni. Provjerite postavke poslužitelja."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administratorski prikazi"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Sve je riješeno"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Dostupno: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -73046,6 +73988,22 @@
     {
       "type": 0,
       "value": "Prikaži zahtjeve sa svih računa"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Sažmi "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Sažmi sve"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -73080,6 +74038,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Proširi "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Proširi sve"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -73166,6 +74140,12 @@
       "value": "Nije poslano poslužitelju"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Neobavezno"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -73180,6 +74160,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Zatražena verzija"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Pravilo usmjeravanja"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -73789,6 +74781,12 @@
       "value": "Zalijepite javni popis s themoviedb.org. Silo ga ponovno čita otprilike svakih 12 sati."
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Zatvoreno"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -74139,6 +75137,12 @@
     {
       "type": 0,
       "value": "Pravilo je izbrisano"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Spremanje pravila nije uspjelo"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -76562,6 +77566,163 @@
       "value": "Boje"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Izbriši"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Time se prilagođeni sloj i njegove dodijeljene oznake uklanjaju sa svih kartica. Prenesene slike ostaju u medijateci slika."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Izbrisati „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Izbriši "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Upravljajte prilagođenim oznakama na posterima koje su definirane putem API-ja v2 s API ključem "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", temelje se na izričitim popisima naslova ili kolekcijama i često ih sinkroniziraju vanjski alati poput Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Još nema prilagođenih slojeva. Definirajte ih putem API-ja v2 ili povežite alat treće strane za slojeve s API ključem admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Brisanje prilagođenog sloja nije uspjelo."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Ažuriranje prilagođenog sloja nije uspjelo."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Prilagođeni slojevi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Učitavanje prilagođenih slojeva…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Izričite stavke"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcija"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Pripadajuća kolekcija je izbrisana."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -76849,7 +78010,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Za aplikacije poput aplikacije Findroid koje otvaraju poveznice za izravnu reprodukciju i preuzimanje bez prijave. Dopušta pristup 2 sata nakon što prijavljena aplikacija s iste IP adrese zatraži reprodukciju te datoteke. Datoteku može reproducirati i svatko tko dijeli tu IP adresu (ista kućna mreža, mobilni operater ili VPN) – uključite ovo samo ako koristite neku od tih aplikacija."
+      "value": "Za aplikacije poput aplikacije Findroid koje otvaraju poveznice za izravnu reprodukciju i preuzimanje bez prijave te za starije verzije aplikacije Rivulet koje na taj način učitavaju titlove. Dopušta pristup 2 sata nakon što prijavljena aplikacija s iste IP adrese zatraži reprodukciju te datoteke. Datoteku može reproducirati i svatko tko dijeli tu IP adresu (ista kućna mreža, mobilni operater ili VPN) – uključite ovo samo ako koristite neku od tih aplikacija."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -84592,6 +85753,52 @@
       "value": "Napredak ispod ove vrijednosti zanemaruje se."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jedinica"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute reprodukcije"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute reprodukcije"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuta reprodukcije"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% trajanja"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -86049,6 +87256,12 @@
       "value": "Dodaj pravilo"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Odredište"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -86189,6 +87402,16 @@
       "value": "Pravilo"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Uredi "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -86279,6 +87502,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Podudaranje"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -86437,6 +87666,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filmovi bez podudaranja"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Serije bez podudaranja"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87031,6 +88272,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kada naslov "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -87577,6 +88828,186 @@
     {
       "type": 0,
       "value": "Postavke zahtjeva nisu dostupne na ovom poslužitelju."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Koristi prijedloge"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti prijedloge. Pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Predložena dopuštenja spremljena su"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodatak je dodao "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " postavku dopuštenja. Isključena je dok je ne uključite."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodatak je dodao "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " postavke dopuštenja. Isključene su dok ih ne uključite."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dodatak je dodao "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " postavki dopuštenja. Isključene su dok ih ne uključite."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administratori: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Administratori uvijek mogu odobravati zahtjeve."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Koristi opće postavke"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Zadane vrijednosti za sve. Grupe pristupa i računi mogu imati vlastite."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Dopuštenja"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati dopuštenja za zahtjeve."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Učitavanje dopuštenja za zahtjeve…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti dopuštenja za zahtjeve. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Dok ih ne postavite, ta su dopuštenja isključena za sve osim administratora."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Započeti s prijedlozima dodatka?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -88183,6 +89614,12 @@
       "value": "Filmovi"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Svaku verziju obrađuje prvo pravilo koje se podudara. Promjene se spremaju automatski."
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -88439,6 +89876,170 @@
     {
       "type": 0,
       "value": "Kamo idu"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Što postavlja"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Zahtjevi koje obuhvaća slijedit će vaša ostala pravila i gornje postavke."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Pravila se izvode odozgo prema dolje. Opciju određuje prvo odgovarajuće pravilo koje je postavlja, a sve što nijedno pravilo ne postavlja slijedi gornje postavke. Promjene se spremaju automatski."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Odaberite koje zahtjeve ovo pravilo obuhvaća i što postavlja."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaki film slijedi gornje postavke. Dodajte pravilo ako nekim filmovima trebaju drukčije postavke, npr. za anime ili naslove za djecu."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaka serija slijedi gornje postavke. Dodajte pravilo ako nekim serijama trebaju drukčije postavke, npr. za anime ili naslove za djecu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaki zahtjev slijedi gornje postavke. Dodajte pravilo ako nekima trebaju drukčije postavke."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Ovo pravilo koristi opciju koju ova verzija Sila još ne podržava pa ga ovdje nije moguće spremiti."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio pa nije moguće prikazati što ovo pravilo postavlja."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Pravila"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati pravila."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " trenutačno ne obrađuje zahtjeve ove vrste. Ova se pravila neće koristiti dok ih dodatak ne počne obrađivati."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Pravila za "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio pa nije moguće prikazati rezultat za ovaj naslov."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — odgovara"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Provjerite koja spremljena pravila odgovaraju naslovu i kako bi se obradio zahtjev za njega."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio. Prikazano je samo što ova pravila obuhvaćaju."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -88946,7 +90547,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Najprije instalirajte dodatak na stranici "
+      "value": "Da biste povezali poslužitelj za zahtjeve, instalirajte dodatak za zahtjeve na stranici "
     },
     {
       "type": 8,
@@ -88960,7 +90561,7 @@
     },
     {
       "type": 0,
-      "value": " da biste povezali Sonarr, Radarr ili drugi poslužitelj za zahtjeve."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -89121,6 +90722,174 @@
     {
       "type": 0,
       "value": "Spremanje…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (ugrađeno)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Zahtjeve obrađuje"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Dodatak određuje što se može zatražiti i kamo zahtjevi idu. Ograničenja i odobravanje ostaju u Silu."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Prebaci"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Nove zahtjeve obrađivat će "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Postojeći zahtjevi ostaju u ugrađenom sustavu Sila. Oni koji su još otvoreni dovršit će se ondje."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Zahtjevi podneseni putem dodatka "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ostaju u njemu. Skriveni su i na čekanju dok se ne vratite na njega."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Prebaciti obradu zahtjeva na "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Netko je drugi ovo promijenio. Provjerite postavke i pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Sustav zahtjeva"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (nije instaliran ili je isključen)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " još ne može primati zahtjeve. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " još ne može primati zahtjeve."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Postavke dodatka"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće promijeniti sustav zahtjeva. Pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Sustav zahtjeva je promijenjen"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Dijeli adrese e-pošte podnositelja zahtjeva"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Šalji adresu e-pošte računa svakog podnositelja zahtjeva dodatku "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " radi povezivanja osoba s računima na drugoj usluzi."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće promijeniti dijeljenje e-pošte. Pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Dijeljenje e-pošte je ažurirano"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -90652,7 +92421,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Prikaži u retku Nastavi gledati nakon (%)"
+      "value": "Prikaži u „Nastavi gledati“ nakon"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -90864,7 +92633,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Odobravanje, ograničenja zahtjeva, poslužitelji Sonarr i Radarr te usmjeravanje zahtjeva."
+      "value": "Odobravanje, ograničenja zahtjeva, poslužitelji i usmjeravanje."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -100981,6 +102750,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Dopuštenja za zahtjeve"
+    }
+  ],
   "web.admin.users.detail.access.requests.reload": [
     {
       "type": 0,
@@ -110265,6 +112040,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresa je kopirana"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće kopirati adresu. Odaberite je i kopirajte ručno."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na iPhoneu, iPadu ili Macu odaberite „Prijava kodom“ u aplikaciji Silo. Ako ste na istom uređaju, zalijepite adresu poslužitelja i kod."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -110275,6 +112068,12 @@
     {
       "type": 0,
       "value": "Kôd je kopiran"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiraj adresu"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -110311,6 +112110,18 @@
     {
       "type": 0,
       "value": "Unesite kod ručno"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Unesite adresu poslužitelja i kod u aplikaciji Silo da biste izradili račun. Svatko s ovim kodom može se pridružiti umjesto vas. Ne dijelite ga."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Unesite adresu poslužitelja i kod u aplikaciji Silo da biste se prijavili. Svatko s ovim kodom može se prijaviti na ovaj račun. Ne dijelite ga."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -129673,6 +131484,12 @@
       "value": "Prijavi problem"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Zatraži"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -144328,6 +146145,12 @@
       "value": "Dodaj državu…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Dodaj oznaku…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -144374,6 +146197,18 @@
     {
       "type": 0,
       "value": "Države"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Prilagođene oznake"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Vaše vlastite oznake. Osvježavanje metapodataka nikad ih ne mijenja, a profil može sakriti naslove s tim oznakama."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -153342,6 +155177,12 @@
       "value": "Dopuštanje naslova iz kolekcije nije uspjelo"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Skriveno oznakom"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -154160,6 +156001,24 @@
       "value": "Konfigurirajte privatnu S3 pohranu avatara kako biste omogućili prenesene avatare profila."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Ovaj profil ne može vidjeti ni reproducirati naslove koji imaju bilo koju od ovih prilagođenih oznaka."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Odaberite barem jednu oznaku."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Sakrij naslove s oznakama"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -154194,6 +156053,64 @@
     {
       "type": 0,
       "value": "Bilo koja kvaliteta"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skriva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " oznaku"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skriva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " oznake"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skriva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " oznaka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -156657,6 +158574,160 @@
       "value": "Zahtjevi ovog profila, grupirani prema tome što slijedi."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Odobravatelj"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Dostupne postavke su se promijenile. Prije nastavka ponovno odaberite."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite opciju"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Uredi opcije"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Uredi opcije za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Uredi opcije za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati opcije zahtjeva. Pokušajte ponovno."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Ove postavke primjenjuju se samo na ovaj zahtjev."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Za ovaj zahtjev nema postavki koje možete promijeniti."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil kvalitete"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Ove postavke više nisu dostupne. Zatvorite ovaj dijalog i ponovno pregledajte zahtjev."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Zatraži "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Podnositelj zahtjeva"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Pregled: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Ovaj se zahtjev promijenio. Prije odobravanja pregledajte najnovije postavke."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Neke spremljene postavke više nisu dostupne. Prije odobravanja pregledajte trenutačne opcije. Zaključane postavke upotrijebit će konfigurirane zadane vrijednosti."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Prije odobravanja pregledajte zatražene postavke."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće ažurirati ovaj zahtjev."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva su spremljene."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Odabir podnositelja zahtjeva"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Zadano na poslužitelju"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Određuje vaš administrator"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Podnositelj zahtjeva mora odabrati nove postavke u Mojim zahtjevima prije nego što ga možete odobriti."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -156665,6 +158736,180 @@
     {
       "type": 0,
       "value": " – Zahtjevi"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Pristup"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "zahtjeva u"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "dana"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Broj dana u razdoblju ograničenja"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Unesite cijeli broj zahtjeva, 0 ili više."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Unesite od 1 do "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " dana."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Netko je drugi promijenio ova dopuštenja. Ponovno ih učitajte da biste vidjeli najnovija, a zatim pokušajte ponovno."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Dopuštenja za zahtjeve"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Isto kao vaš račun"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Za ovaj profil možete ih postaviti strože. Profil nikad ne dobiva više nego što dopušta vaš račun."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati dopuštenja za zahtjeve."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Učitavanje dopuštenja za zahtjeve…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Ponovno učitaj"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti dopuštenja za zahtjeve. Pokušajte ponovno."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Dopušteno"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Potrebno odobrenje"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Isključeno"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Ograničenje"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Prilagođeno ograničenje"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Bez ograničenja"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Dopušteni broj zahtjeva"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Novo"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -156895,6 +159140,30 @@
     {
       "type": 0,
       "value": "Nadolazeće sezone"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Zatraži drugu verziju"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatski"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Prikaži zahtjeve"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Vaš zahtjev"
     }
   ],
   "web.requests.status.active": [
@@ -157173,6 +159442,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Odobri"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Odbij"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "To nije uspjelo. Pokušajte ponovno."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Još nema zahtjeva."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Svi zahtjevi na ovom poslužitelju, najnoviji prvi."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Podnesi novi zahtjev"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Ovaj zahtjev traži opciju koju ova verzija Sila još ne podržava pa ga ovdje nije moguće poslati."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Odaberite opciju."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Raniji zahtjevi"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće provjeriti ranije zahtjeve."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Podneseni prije nego što je ovaj poslužitelj promijenio način obrade zahtjeva. Oni koji su još otvoreni završit će kao i prije."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Ispunite ovo polje."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Ovaj je obrazac ažuriran. Provjerite odabir i pokušajte ponovno."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati još zahtjeva."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Učitavanje zahtjeva…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Za vas nema dostupnih opcija."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Zahtjevi trenutačno nisu dostupni"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " trenutačno nije dostupan. Zahtjeve možete pregledavati, ali ih ne možete podnositi ni mijenjati."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Sustav zahtjeva trenutačno nije dostupan. Zahtjeve možete pregledavati, ali ih ne možete podnositi ni mijenjati."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Čeka odobrenje"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Potrebna je intervencija"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Dostupno"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Završeno"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Uklonjeno"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Na čekanju"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "U tijeku"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Red čekanja"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Ništa ne čeka odobrenje."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati zahtjeve."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Zahtjevi koji čekaju vaše odobrenje, najnoviji prvi."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Ovaj se zahtjev promijenio. Pregledajte ga i pokušajte ponovno."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Zahtjev od: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Obavezno"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Prikaz zahtjeva"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nije moguće potvrditi je li uspjelo. Pokušajte ponovno. Neće biti poslano dvaput."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Zahtjev je ažuriran"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Ažuriranje obrasca…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Svi zahtjevi"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Čeka odobrenje"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zahtjev čeka odobrenje"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zahtjeva čekaju odobrenje"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zahtjeva čeka odobrenje"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Zahtjevi s vašeg računa, najnoviji prvi."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Zahtjevi s ovog profila, najnoviji prvi."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -157323,6 +159928,202 @@
     {
       "type": 0,
       "value": "Prijedlozi za zahtjev"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Dopusti zahtjeve"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Dopusti"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ovaj zahtjev treba odobrenje administratora."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Odobrenje"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Obje kopije čekat će odobrenje administratora."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatski"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Obično se odobrava automatski."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokiraj"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standardna + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Dostupne verzije ili postavke su se promijenile. Ponovno odaberite da biste nastavili."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite verziju"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Odaberi sezone"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dvije zasebne kopije"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Vaš poslužitelj uključuje i · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Naslijedi"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "„Naslijedi“ koristi postavku grupe ili poslužitelja. Ručno odobrenje ovdje i dalje vrijedi, osim ako za verziju izričito ne odaberete „Automatski“. Reprodukcija se ne mijenja."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obavezno"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Zadano isključeno"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Samo kada je odabrano"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Postavite pristup i odobravanje za svaku verziju, uključujući kopije koje nedostaju za naslove koji su već u vašoj medijateci. Usmjeravanje određuje koje se verzije prikazuju. Ograničenja reprodukcije ostaju ista."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Koristi standardni profil poslužitelja"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Odabir verzije više nije dostupan. Zatvorite ovaj dijalog i ponovno pregledajte zahtjev."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Zatraži obje verzije"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Zatraži standardnu"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Zatraži 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Zatražena verzija"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standardna"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Verzije za zahtjeve"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Jedna Ultra HD kopija"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Uobičajeni zahtjev nije dostupan. Odaberite verziju da biste nastavili."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Uobičajena pravila"
     }
   ],
   "web.search.boxSets": [
@@ -165568,6 +168369,12 @@
     {
       "type": 0,
       "value": "Godina"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Prilagođene"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

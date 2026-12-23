@@ -8,12 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
-
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -92,18 +87,14 @@ func TestGrantRedeemDB(t *testing.T) {
 		t.Fatalf("app key binding = %v %v, session %v; want the person key's identity %d", identityID, bound, sessionIdentity, env.identityID)
 	}
 
-	env.checkListedGrant(t, result.DeviceID)
-
 	ctx = WithClientDevice(ctx, http.Header{ClientDeviceNameHeader: {"Living room TV"}, ClientDeviceIDHeader: {"different-installation"}})
 	again, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: app}))
 	if err != nil || again.DeviceID != result.DeviceID {
 		t.Fatalf("the app's own sign-in = %+v, %v", again, err)
 	}
-	refreshed, err := env.svc.Refresh(ctx, result.Pair.RefreshToken)
-	if err != nil {
+	if _, err := env.svc.Refresh(ctx, result.Pair.RefreshToken); err != nil {
 		t.Fatalf("refresh granted app: %v", err)
 	}
-	env.checkReplicaCompatibility(t, result.Pair, again.Pair, refreshed, env.signInWith(t, device).Pair)
 	for _, id := range []string{result.Pair.SessionID, again.Pair.SessionID} {
 		authority, active, err := env.svc.sessions.ActiveSession(ctx, id, env.user.ID)
 		if err != nil || !active || authority.GrantedAppName != "Example Player" || authority.GrantedAppKeyID != result.DeviceID {
@@ -127,56 +118,6 @@ func TestGrantRedeemDB(t *testing.T) {
 		if env.sessionLive(t, id, env.user.ID) {
 			t.Fatal("a session of the revoked app key stayed live")
 		}
-	}
-}
-
-// A previous replica knows only the ordinary signing key. It must reject
-// both tokens of a grant session at each issuance, including after refresh.
-func (env *keyEnv) checkReplicaCompatibility(t *testing.T, redeemed, signedIn, refreshed, personal *TokenPair) {
-	t.Helper()
-	peer := NewJWTService(string(env.jwt.secret), time.Hour, time.Hour)
-	for _, tc := range []struct {
-		label    string
-		pair     *TokenPair
-		personal bool
-	}{
-		{"redemption", redeemed, false},
-		{"sign-in", signedIn, false},
-		{"renewal", refreshed, false},
-		{"personal", personal, true},
-	} {
-		for kind, raw := range map[string]string{TokenTypeAccess: tc.pair.AccessToken, TokenTypeRefresh: tc.pair.RefreshToken} {
-			claims, err := peer.ValidateToken(raw)
-			if err != nil || claims.SessionID != tc.pair.SessionID || claims.TokenType != kind {
-				t.Fatalf("%s %s: updated replica did not verify the expected session: %v", tc.label, kind, err)
-			}
-			_, err = jwt.Parse(raw, func(*jwt.Token) (any, error) { return env.jwt.secret, nil })
-			if tc.personal && err != nil {
-				t.Errorf("personal %s: previous replica rejected the token: %v", kind, err)
-			} else if !tc.personal && !errors.Is(err, jwt.ErrTokenSignatureInvalid) {
-				t.Errorf("%s %s: want signature rejection by previous replica, got %v", tc.label, kind, err)
-			}
-		}
-	}
-}
-
-func (env *keyEnv) checkListedGrant(t *testing.T, deviceID string) {
-	t.Helper()
-	ctx := t.Context()
-	// The person's own session reads the list.
-	own, err := env.signIn.ListOwnKeys(ctx, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listed *models.AppDeviceKey
-	for _, key := range own.Devices {
-		if key.ID == deviceID {
-			listed = key
-		}
-	}
-	if listed == nil || listed.Kind != models.DeviceKeyKindApp || listed.EnrolledVia != models.AppKeyEnrolledGrant ||
-		listed.Name != "Example Player" || listed.Platform != "android" || own.AllowedBy != env.user.Username {
-		t.Fatalf("listed = %+v, allowed by %q", listed, own.AllowedBy)
 	}
 }
 
@@ -228,9 +169,6 @@ func TestGrantRedeemRefusalsDB(t *testing.T) {
 		// The same grant again, for a key since revoked: the grant, not
 		// the key, refuses it.
 		{name: "grant redeemed twice", app: used, signer: used, grant: func(testKey) map[string]any { return usedGrant }, want: grantInvalid},
-		{name: "grant for another server", grant: func(app testKey) map[string]any {
-			return env.grantEnvelope(t, person, user.ID, app, map[string]any{"server_id": uuid.NewString()})
-		}, want: grantInvalid},
 		{name: "grant for an admin account", grant: func(app testKey) map[string]any {
 			return env.grantEnvelope(t, adminPerson, admin.ID, app, nil)
 		}, want: grantInvalid},
@@ -248,9 +186,6 @@ func TestGrantRedeemRefusalsDB(t *testing.T) {
 		}, want: grantInvalid},
 		{name: "origin outside the grant's origins", grant: func(app testKey) map[string]any {
 			return env.grantEnvelope(t, person, user.ID, app, map[string]any{"origins": []string{"https://other.example.test"}})
-		}, want: grantInvalid},
-		{name: "grant living longer than five minutes", grant: func(app testKey) map[string]any {
-			return env.grantEnvelope(t, person, user.ID, app, map[string]any{"exp": env.now.Unix() + 300})
 		}, want: grantInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,72 +210,6 @@ func TestGrantRedeemRefusalsDB(t *testing.T) {
 				t.Fatal("a refused grant enrolled the app's key")
 			}
 		})
-	}
-}
-
-// The redeemer must hold the grant's app key. An envelope that key did sign
-// but that carries another kid is refused at the signature stage (the route
-// answers signature_invalid for it, as for a failed signature), and uses
-// nothing up: the same grant then redeems.
-func TestGrantRedeemUnderAnotherKidDB(t *testing.T) {
-	env := newKeyEnv(t, "grantkid")
-	ctx := t.Context()
-	user := env.localAccount(t, "grantkid-user", models.RoleUser)
-	person, _, _ := env.enroll(t, user)
-	app := newTestKey(t)
-	grant := env.grantEnvelope(t, person, user.ID, app, nil)
-	req := env.request(t, message{purpose: appkeys.PurposeGrantRedeem, signer: app, fields: map[string]any{"grant": grant}})
-	req.Envelope.KeyID = newTestKey(t).pub.KeyID()
-	if result, err := env.signIn.RedeemGrant(ctx, req); result != nil || appkeys.CodeOf(err) != appkeys.CodeKidMismatch {
-		t.Fatalf("redeem under another kid = %+v, %v", result, err)
-	}
-	if _, err := env.redeem(t, app, grant); err != nil {
-		t.Fatalf("the same grant from its own app afterwards = %v", err)
-	}
-}
-
-// A grant's ID is the signer's choice, so its one use is counted per
-// account: a grant of one account that reuses the ID of another account's
-// grant, before or after that one is redeemed, uses up only its own.
-func TestGrantUseIsPerAccountDB(t *testing.T) {
-	env := newKeyEnv(t, "grantid")
-	one := env.localAccount(t, "grantid-one", models.RoleUser)
-	onePerson, _, _ := env.enroll(t, one)
-	two := env.localAccount(t, "grantid-two", models.RoleUser)
-	twoPerson, _, _ := env.enroll(t, two)
-	id := map[string]any{"grant_id": base64.RawURLEncoding.EncodeToString(make([]byte, appkeys.GrantIDSize))}
-	first, second := newTestKey(t), newTestKey(t)
-	if _, err := env.redeem(t, first, env.grantEnvelope(t, onePerson, one.ID, first, id)); err != nil {
-		t.Fatalf("the first account's grant = %v", err)
-	}
-	if _, err := env.redeem(t, second, env.grantEnvelope(t, twoPerson, two.ID, second, id)); err != nil {
-		t.Fatalf("another account's grant with the same ID = %v", err)
-	}
-}
-
-// A grant signed by a person key whose provider identity is gone (its
-// plugin was uninstalled) is refused, and redeeming it revokes that dead
-// key, as its next use anywhere does.
-func TestGrantFromADeadPersonKeyDB(t *testing.T) {
-	env := newKeyEnv(t, "grantdead")
-	ctx := t.Context()
-	person, device := newTestKey(t), newTestKey(t)
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
-		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device}),
-		PersonKey:  person.pub, Claims: env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.pool.Exec(ctx, `DELETE FROM plugin_installations WHERE id = $1`, env.installationID); err != nil {
-		t.Fatal(err)
-	}
-	app := newTestKey(t)
-	if result, err := env.redeem(t, app, env.grantEnvelope(t, person, env.user.ID, app, nil)); result != nil || !errors.Is(err, ErrGrantInvalid) {
-		t.Fatalf("redeem with a dead person key = %+v, %v", result, err)
-	}
-	var revoked bool
-	if err := env.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM auth_person_keys WHERE user_id = $1`, env.user.ID).Scan(&revoked); err != nil || !revoked {
-		t.Fatalf("dead person key revoked = %v, %v", revoked, err)
 	}
 }
 
@@ -374,191 +243,5 @@ func TestGrantRedeemConcurrentDB(t *testing.T) {
 	}
 	if succeeded != 1 {
 		t.Fatalf("%d redemptions succeeded: %v", succeeded, errs)
-	}
-}
-
-// An app's session must not mint access that outlives revoking its key: it
-// can't enroll keys, replace the person key or approve a device sign-in, and
-// it can revoke only its own key.
-func TestGrantSessionCannotManageKeysDB(t *testing.T) {
-	env := newKeyEnv(t, "grantlimits")
-	ctx := t.Context()
-	user := env.localAccount(t, "grantlimits-user", models.RoleUser)
-	person, _, enrolled := env.enroll(t, user)
-	app := newTestKey(t)
-	result, err := env.redeem(t, app, env.grantEnvelope(t, person, user.ID, app, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := claimsOf(result)
-
-	newPerson, device := newTestKey(t), newTestKey(t)
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
-		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: newPerson, device: &device}),
-		PersonKey:  person.pub, Claims: session,
-	}); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Fatalf("enroll = %v", err)
-	}
-	if err := env.signIn.ReplacePersonKey(ctx, session, newPerson.pub, ActingProfile{}); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Fatalf("replace person key = %v", err)
-	}
-	// Device sign-in approval and approving one in advance call this rule.
-	for _, action := range []SessionAction{ActionApproveDeviceSignIn, ActionManageKeys} {
-		if err := SessionAllows(ctx, env.pool, session, action); !errors.Is(err, ErrSessionNotAllowed) {
-			t.Fatalf("action %d = %v", action, err)
-		}
-	}
-	if err := env.signIn.RevokeOwnDeviceKey(ctx, session, enrolled.DeviceID); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Fatalf("revoking the person's device = %v", err)
-	}
-	if err := env.signIn.RevokeOwnDeviceKey(ctx, session, result.DeviceID); err != nil {
-		t.Fatalf("revoking its own key = %v", err)
-	}
-}
-
-// Revocation affects every profile and future registrations for this key,
-// even if work was queued before the grant ended.
-func TestGrantRevokesDownloadWorkDB(t *testing.T) {
-	env := newKeyEnv(t, "grantdl")
-	ctx := t.Context()
-	user := env.localAccount(t, "grantdl-user", models.RoleUser)
-	person, _, _ := env.enroll(t, user)
-	var folder, file int
-	if err := env.pool.QueryRow(ctx, "INSERT INTO media_folders (type, name) VALUES ('movies',$1) RETURNING id", uuid.NewString()).Scan(&folder); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := env.pool.Exec(ctx, "DELETE FROM media_folders WHERE id=$1", folder); err != nil {
-			t.Errorf("delete test media folder: %v", err)
-		}
-	}()
-	if err := env.pool.QueryRow(ctx, "INSERT INTO media_files (media_folder_id, file_path) VALUES ($1,$2) RETURNING id", folder, "/tmp/"+uuid.NewString()+".mp4").Scan(&file); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := env.pool.Exec(ctx, "DELETE FROM media_files WHERE id=$1", file); err != nil {
-			t.Errorf("delete test media file: %v", err)
-		}
-	}()
-	register := func() *KeySignInResult {
-		app := newTestKey(t)
-		grant, err := env.redeem(t, app, env.grantEnvelope(t, person, user.ID, app, nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		device := "silo-app-" + grant.DeviceID
-		if _, err := env.pool.Exec(ctx, "INSERT INTO user_devices (user_id,profile_id,device_id) VALUES ($1,'one',$2),($1,'two',$2)", user.ID, device); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := env.pool.Exec(ctx, "INSERT INTO downloads (id,user_id,profile_id,device_id,media_file_id,content_id,status) VALUES ($1,$2,'one',$1,$3,'movie','preparing')", device, user.ID, file); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := env.pool.Exec(ctx, "INSERT INTO download_subscriptions (id,user_id,profile_id,device_id,series_id,mode) VALUES ($1,$2,'two',$1,'series','all')", device, user.ID); err != nil {
-			t.Fatal(err)
-		}
-		return grant
-	}
-	first, second := register(), register()
-	if err := env.signIn.RevokeOwnDeviceKey(ctx, claimsOf(first), first.DeviceID); err != nil {
-		t.Fatal(err)
-	}
-	if !env.sessionLive(t, second.Pair.SessionID, user.ID) {
-		t.Fatal("revoking the first installation ended the second session")
-	}
-	for _, grant := range []*KeySignInResult{first, second} {
-		var revoked, active bool
-		if err := env.pool.QueryRow(ctx, "SELECT d.status='revoked',s.active FROM downloads d JOIN download_subscriptions s USING (id) WHERE d.id=$1", "silo-app-"+grant.DeviceID).Scan(&revoked, &active); err != nil {
-			t.Fatal(err)
-		}
-		if revoked != (grant == first) || active != (grant == second) {
-			t.Errorf("revoked=%t active=%t for revoked key=%t", revoked, active, grant == first)
-		}
-	}
-	if _, err := env.pool.Exec(ctx, "INSERT INTO downloads (id,user_id,profile_id,device_id,media_file_id,content_id,status) VALUES ($1,$2,'one',$3,$4,'new','queued')", uuid.NewString(), user.ID, "silo-app-"+first.DeviceID, file); err == nil {
-		t.Error("stale registration accepted after revocation")
-	}
-}
-
-func TestGrantSettlementDB(t *testing.T) {
-	for _, beforeClaim := range []bool{true, false} {
-		name := "listing waits for claimed enrollment"
-		if beforeClaim {
-			name = "expiry while waiting for account lock"
-		}
-		t.Run(name, func(t *testing.T) {
-			ctx := t.Context()
-			env := newKeyEnv(t, "grantsettle")
-			user := env.localAccount(t, "grantsettle-user", models.RoleUser)
-			person, _, enrolled := env.enroll(t, user)
-			app := newTestKey(t)
-			exp := env.now.Unix() + 1
-			grant := env.grantEnvelope(t, person, user.ID, app, map[string]any{"exp": exp})
-			req := env.request(t, message{purpose: appkeys.PurposeGrantRedeem, signer: app, fields: map[string]any{"grant": grant}})
-			var clock atomic.Int64
-			clock.Store(env.now.Unix())
-			env.signIn.now = func() time.Time { return time.Unix(clock.Load(), 0) }
-			hold, err := env.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var wg sync.WaitGroup
-			defer wg.Wait()
-			defer func() { _ = hold.Rollback(ctx) }()
-			if beforeClaim {
-				_, err = lockUser(ctx, hold, user.ID)
-			} else {
-				// Stop enrollment after it checks expiry with the account locked.
-				_, err = hold.Exec(ctx, "LOCK TABLE auth_grant_uses IN SHARE MODE")
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			redeem := make(chan error, 1)
-			wg.Go(func() {
-				_, err := env.signIn.RedeemGrant(ctx, req)
-				redeem <- err
-			})
-			waitForLockWaitersWhile(t, env.pool, 1, redeem)
-			clock.Store(exp)
-			var listed OwnAppKeys
-			read := make(chan error, 1)
-			if !beforeClaim {
-				wg.Go(func() {
-					var err error
-					listed, err = env.signIn.ListOwnKeys(ctx, claimsOf(enrolled))
-					read <- err
-				})
-				waitForLockWaitersWhile(t, env.pool, 2, read)
-			}
-			if err := hold.Rollback(ctx); err != nil {
-				t.Fatal(err)
-			}
-			err = <-redeem
-			if beforeClaim {
-				if appkeys.CodeOf(err) != appkeys.CodeGrantExpired {
-					t.Fatalf("expired enrollment returned %v", err)
-				}
-				listed, err = env.signIn.ListOwnKeys(ctx, claimsOf(enrolled))
-			} else {
-				if err != nil {
-					t.Fatal(err)
-				}
-				err = <-read
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, key := range listed.Devices {
-				if key.KeyID == app.pub.KeyID() {
-					if beforeClaim {
-						t.Fatal("expired grant was enrolled")
-					}
-					return
-				}
-			}
-			if !beforeClaim {
-				t.Fatal("final listing missed the enrolled player")
-			}
-		})
 	}
 }

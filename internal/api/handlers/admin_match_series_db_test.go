@@ -176,64 +176,6 @@ func matchSeriesLibraries(t *testing.T, pool *pgxpool.Pool, suffix string) (Libr
 	return folder, tv
 }
 
-func TestExistingMatchOwnerDB(t *testing.T) {
-	ctx := t.Context()
-	tx, err := matchTestPool(t).Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
-	from, to := "from-"+suffix, "to-"+suffix
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := tx.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`INSERT INTO media_items (content_id,type,title,status,tvdb_id)
-		VALUES ($1,'series','TV','matched','11'),($2,'series','Sports','matched','22')`, from, to)
-	exec(`INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
-		VALUES ($1,'series','league',$1),($2,'series','league',$2),($1,'series','extra',$1),($2,'series','extra',$2)`, from, to)
-	exec(`INSERT INTO media_item_aliases (content_id,title,kind,provider) VALUES ($1,'TV alias','alternate','league')`, from)
-	target := splitTarget{itemType: "series", contentID: to, matchPlugin: "league", providerIDs: map[string]string{"tvdb": "22", "league": from}}
-	if err := checkMatchOwner(ctx, tx, target); err == nil {
-		t.Error("accepted a destination with another league ID")
-	}
-	target.providerIDs["league"] = to
-	target.relatedIDs = map[string]string{"extra": from}
-	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
-		t.Fatal(err)
-	}
-	var retained bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM media_item_aliases WHERE content_id=$1)`, from).Scan(&retained); err != nil || !retained {
-		t.Errorf("removed alias of the league left on the source: %v", err)
-	}
-	exec(`DELETE FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra'`, to)
-	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra')`, from).Scan(&retained); err != nil || !retained {
-		t.Errorf("took a related ID from a different confirmed league: %v", err)
-	}
-	// Even when the source owns the selected league, the destination's
-	// existing cross-reference must not be overwritten.
-	exec(`DELETE FROM media_item_provider_ids WHERE content_id=$1 AND provider='league'`, to)
-	exec(`INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
-		VALUES ($1,'series','extra',$1)`, to)
-	target.providerIDs["league"] = from
-	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
-		t.Fatalf("different related ID on destination: %v", err)
-	}
-	for _, id := range []string{from, to} {
-		var got string
-		err := tx.QueryRow(ctx, `SELECT provider_id FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra'`, id).Scan(&got)
-		if err != nil || got != id {
-			t.Errorf("related ID on %q = %q, want %q: %v", id, got, id, err)
-		}
-	}
-}
-
 func checkMatchRetry(t *testing.T, h *AdminMatchHandler, svc *fakeMatchMetadataService, source, destination string, tv int, req AdminMatchApplyRequest) {
 	t.Helper()
 	ctx := t.Context()

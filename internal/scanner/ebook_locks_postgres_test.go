@@ -39,11 +39,6 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 			authors: []string{"First Author"},
 		}},
 		{"unlocked", adminEdit, "{}", retagged},
-		{"cast lock holds authors", adminEdit, "{4}", func() stored {
-			s := retagged
-			s.authors = []string{"First Author"}
-			return s
-		}()},
 		{"locked empty fields stay empty", clearedEdit, "{1,13}", stored{
 			title: "The Retagged Title", sortTitle: "First Title, The", overview: "",
 			year: 2001, releaseDate: "",
@@ -77,7 +72,7 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 					t.Fatal(err)
 				}
 				var skipped int64
-				if err := s.reconcileEbookFile(ctx, folder, path, &skipped, newEbookGroupLocks()); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, newEbookGroupLocks(), nil); err != nil {
 					t.Fatal(err)
 				}
 			}

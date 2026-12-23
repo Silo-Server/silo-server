@@ -212,8 +212,8 @@ func clearChildEditsSQL(table string, columns []childLockedColumn, edited []stri
 // its locks, for Reset to Provider. The refresh that follows writes the
 // provider's values over the empty ones, so a field the provider has no value
 // for stays empty. With keepText the title, overview and text title details
-// stay: a reset in another language than the series' own keeps the row's own
-// text, as an item's reset does.
+// stay: a reset in a language that is neither the series' own nor the one the
+// row's text is in keeps that text, as an item's reset does.
 func (r *SeasonRepository) ResetEdits(ctx context.Context, contentID string, keepText bool) error {
 	if _, err := r.pool.Exec(ctx, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText))+` WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("resetting season %s: %w", contentID, err)

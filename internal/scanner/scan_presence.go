@@ -2,15 +2,19 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -201,25 +205,35 @@ func withScopedScan(ctx context.Context, fullScan bool) context.Context {
 	return context.WithValue(ctx, scopedScanKey{}, true)
 }
 
-// confirmUnchangedFiles is called before a scan skips the unchanged files of
-// a book at paths. A full scan may be running beside a scoped scan, and its
-// walk can have missed a book that was removed and then put back with its old
-// size and modification time. Skipping writes nothing, so that scan would
-// still mark the book missing. A scoped scan therefore records that it saw
-// the rows present (ConfirmPresent), which leaves them to it
-// (ListScanPresenceWrittenBefore, MarkMissingWrittenBefore). A full scan
-// writes nothing: only one runs per library on a server, and touching every
-// unchanged row would add a write per book to each library scan. A scoped
-// scan pays one small write per unchanged book it skips.
-//
-// It reports false when the book must not be skipped: a row was marked
-// missing or moved since the caller read it, so the book is indexed again. A
-// failed write is logged and also reports false.
+// A scoped scan records unchanged files so a full scan that missed them
+// before they were restored cannot mark them missing. Full scans skip this
+// write. A row moved or marked missing since the scan read it needs reindexing.
 func (s *Scanner) confirmUnchangedFiles(ctx context.Context, folderID int, paths []string) bool {
+	return s.confirmUnchangedFilesAt(ctx, folderID, paths, nil)
+}
+
+// Video scans pass observedAt. They write a sighting only while a full video
+// scan holds the folder's inventory lock (holdFullScanInventory); otherwise
+// they only check the rows, since no walk in progress can miss the file.
+// Book scans have no such lock and always write.
+func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, paths []string, observedAt *time.Time) bool {
 	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || s.fileRepo == nil {
 		return true
 	}
-	ok, err := s.fileRepo.ConfirmPresent(ctx, folderID, paths)
+	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
+}
+
+// confirmSightings writes the scoped sighting when record is set and
+// otherwise only checks that every path still has a present row.
+func (s *Scanner) confirmSightings(ctx context.Context, folderID int, paths []string, observedAt *time.Time, record bool) bool {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || s.fileRepo == nil {
+		return true
+	}
+	confirm := s.fileRepo.presentRows
+	if record {
+		confirm = s.fileRepo.ConfirmPresent
+	}
+	ok, err := confirm(ctx, folderID, paths, observedAt)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: confirming unchanged files failed, indexing them again", "component", "scanner",
 			"folder_id", folderID, "files", len(paths), "error", err)
@@ -228,15 +242,90 @@ func (s *Scanner) confirmUnchangedFiles(ctx context.Context, folderID int, paths
 	return ok
 }
 
-// ConfirmPresent records that a scan saw the files at paths on disk by
-// updating their rows' updated_at, and reports whether every path still had
-// a present row in the folder. A row marked missing is left as it is.
-func (r *FileRepository) ConfirmPresent(ctx context.Context, folderID int, paths []string) (bool, error) {
+// fullScanInventoryKey names the advisory lock a full video scan holds in
+// shared mode from before it reads its inventory time until its last cleanup.
+func fullScanInventoryKey(folderID int) int64 {
+	digest := sha256.Sum256([]byte("silo-scan-full-inventory:" + strconv.Itoa(folderID)))
+	return int64(binary.BigEndian.Uint64(digest[:8])) //nolint:gosec // G115: the key keeps all 64 bits; wrapping is intended
+}
+
+// holdFullScanInventory takes the folder's inventory lock on a session of its
+// own (pglock.AcquireSharedSession), so even a one-connection pool keeps its
+// connection for the scan's queries. Each library runs one full scan at a
+// time, which bounds these sessions. A nil repository holds nothing.
+func (r *FileRepository) holdFullScanInventory(ctx context.Context, folderID int) (*pglock.SessionLock, error) {
+	if r == nil {
+		return nil, nil
+	}
+	lock, err := pglock.AcquireSharedSession(ctx, r.pool, fullScanInventoryKey(folderID))
+	if err != nil {
+		return nil, fmt.Errorf("taking full scan inventory lock: %w", err)
+	}
+	return lock, nil
+}
+
+// checkFullScanInventory reports a canceled scan as canceled, and a full
+// scan whose inventory lock the database no longer holds as lost.
+func (s *Scanner) checkFullScanInventory(ctx context.Context, inventory *pglock.SessionLock) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if inventory != nil && !inventory.Held(ctx) {
+		return errFullScanInventoryLost
+	}
+	return nil
+}
+
+// fullScanInProgress reports whether a full video scan of the folder may be
+// walking. It assumes one when the check fails, so sightings are kept.
+func (s *Scanner) fullScanInProgress(ctx context.Context, folderID int) bool {
+	if s.fileRepo == nil {
+		return false
+	}
+	running, err := s.fileRepo.fullScanRunning(ctx, folderID)
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: checking for a full scan failed, recording sightings", "component", "scanner",
+			"folder_id", folderID, "error", err)
+		return true
+	}
+	return running
+}
+
+// fullScanRunning reports whether any full video scan of the folder holds
+// its inventory lock. The exclusive try lock ends with the statement.
+func (r *FileRepository) fullScanRunning(ctx context.Context, folderID int) (bool, error) {
+	var idle bool
+	if err := r.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, fullScanInventoryKey(folderID)).Scan(&idle); err != nil {
+		return false, fmt.Errorf("checking for a full scan: %w", err)
+	}
+	return !idle, nil
+}
+
+// presentRows is ConfirmPresent without the write: it reports whether every
+// path still has a present row in the folder.
+func (r *FileRepository) presentRows(ctx context.Context, folderID int, paths []string, _ *time.Time) (bool, error) {
 	if len(paths) == 0 {
 		return true, nil
 	}
-	tag, err := r.pool.Exec(ctx, `UPDATE media_files SET updated_at = NOW()
-		WHERE media_folder_id = $1 AND file_path = ANY($2) AND missing_since IS NULL`, folderID, paths)
+	var present int
+	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM media_files
+		WHERE media_folder_id = $1 AND file_path = ANY($2) AND missing_since IS NULL`, folderID, paths).Scan(&present); err != nil {
+		return false, fmt.Errorf("checking present files: %w", err)
+	}
+	return present == len(paths), nil
+}
+
+// ConfirmPresent records that a scan saw the files at paths on disk by
+// updating their rows' updated_at, and reports whether every path still had
+// a present row in the folder. A row marked missing is left as it is.
+// Video scans supply a timestamp taken before checking the file. Book scans
+// use database time at the write. Neither can roll back a newer write.
+func (r *FileRepository) ConfirmPresent(ctx context.Context, folderID int, paths []string, observedAt *time.Time) (bool, error) {
+	if len(paths) == 0 {
+		return true, nil
+	}
+	tag, err := r.pool.Exec(ctx, `UPDATE media_files SET updated_at = GREATEST(updated_at, COALESCE($3, NOW()))
+		WHERE media_folder_id = $1 AND file_path = ANY($2) AND missing_since IS NULL`, folderID, paths, observedAt)
 	if err != nil {
 		return false, fmt.Errorf("confirming present files: %w", err)
 	}

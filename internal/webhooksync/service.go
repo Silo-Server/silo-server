@@ -241,10 +241,6 @@ const MaxWebhookDeliveryBytes int64 = 10 << 20
 var ErrWebhookTooLarge = errors.New("webhook body exceeds limit")
 var ErrWebhookBody = errors.New("invalid webhook body")
 
-func (s *Service) ProcessWebhook(ctx context.Context, secret string, r *http.Request) (*ProcessWebhookResult, error) {
-	return s.ProcessWebhookBounded(ctx, secret, r, 0)
-}
-
 // ProcessWebhookBounded authenticates the receiver secret before reading the body.
 // The limit bounds the entire delivery before provider parsing or side effects;
 // a zero, negative or larger-than-default limit falls back to
@@ -340,12 +336,15 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	// A new playback lets the next completion count as another watch. Its item
 	// state is keyed by the external IDs, so it needs no metadata or match.
+	// A start that arrived before the saved completion is part of the playback
+	// that completed and changes nothing.
 	if event.Action == ActionPlaybackStarted {
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
-		if state != nil && state.LastCompleted {
+		defer unlock()
+		if state != nil && state.LastCompleted && event.OccurredAt.After(state.LastEventAt) {
 			state.LastCompleted = false
 			if err := s.repo.UpsertItemState(ctx, *state); err != nil {
 				return s.failWebhook(ctx, conn.ID, result, err, "Failed to persist playback start")
@@ -371,10 +370,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	switch event.Action {
 	case ActionMarkUnplayed:
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
+		defer unlock()
 		if state != nil && !event.OccurredAt.After(state.LastEventAt) {
 			result.Outcome = OutcomeSkipped
 			result.Summary = "Skipped stale mark-unplayed event"
@@ -436,10 +436,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return result, nil
 	}
 
-	state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 	if err != nil {
-		return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+		return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 	}
+	defer unlock()
 	applied := ItemState{
 		ConnectionID:       conn.ID,
 		ExternalUserID:     event.UserID,

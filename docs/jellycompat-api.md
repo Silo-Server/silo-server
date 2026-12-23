@@ -31,7 +31,12 @@ serves as External. The key matches case-insensitively; any other key returns
 built from configuration alone, so routes that need further dependencies, such
 as `GET /Persons/{name}` and `POST /Library/Media/Updated`, are not in it.
 `internal/jellycompat/router.go`
-owns registration; the native `/api/v2` contract is separate.
+owns registration; the native `/api/v2` contract is separate. Unmatched
+`/api/v2/*` requests arriving on the Jellyfin compatibility listener answer
+`404` with an `application/problem+json` body whose `type` is
+`https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint` so
+first-party Silo apps can direct users to the main Silo server address rather
+than treating the response as a v1-only server.
 
 ## Users and avatars
 
@@ -258,6 +263,29 @@ stalls until after a later Stopped report has finished the play and its record
 is removed has nothing to read back, so the older choice can remain. Closing it
 would need ordering on the stored preference itself.
 
+### Multipart movies and split episodes
+
+Each part of a multipart movie (CD1/CD2) or split episode is a media source of one item.
+Positions count inside a part. `PlayedPercentage` counts on the whole item, and only the
+last part can mark it played.
+
+- **Reading.** `PlaybackPositionTicks` is the position inside the part to resume. Item
+  details list that part first. When a part has ended, the next one resumes, one second in at
+  the earliest, because apps take 0 as no resume point.
+- **`PlaybackInfo` without a `MediaSourceId`.** For a partly watched item, `StartTimeTicks`
+  above 0 offers only copies of the part to resume, and 0 lists the first part first. An item
+  with no saved position keeps the order of its versions, widest first.
+- **Playback reports.** The position counts inside the reported media source.
+- **One file instead of the parts.** A position saved in a part is returned as the place in the
+  whole file.
+- **User-data updates.** `PlaybackPositionTicks` counts inside the part to resume, or inside
+  the first part when nothing is saved. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
+  the saved position and applies the other fields.
+- **Downloads.** One that names no media source gets the item's widest version, whichever part
+  is partly watched.
+
+How positions are stored: [multipart progress](architecture/multipart-progress.md).
+
 ## Browse and response fields
 
 Item queries compose genre, year, search, selected-ID, collection, favorite,
@@ -383,8 +411,10 @@ media-source IDs or person IDs from titles. When `Fields` requests
 `MediaSourceCount`, library, Latest, and NextUp lists report the number of
 present, accessible versions of each movie or episode. When it requests
 `Width`, `Height`, or `IsHD`, the same lists report the first video track of
-the version the item's detail response lists first (the widest), so a client
-can show quality across a library without fetching each item. `IsHD` means
+the item's widest version, so a client can show quality across a library
+without fetching each item. The detail response lists that version first and
+reports its size, except while a
+[multipart item](#multipart-movies-and-split-episodes) is partly watched. `IsHD` means
 720 lines and up, on lists and detail alike, as in Jellyfin; series and seasons
 carry none of the three. Similar and Suggestions ignore `Fields`.
 
@@ -665,7 +695,7 @@ the item id and then opens a stream or manifest route under an offered
 `PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
 resolution accept that offered media-source id in the item position as long as
 any `MediaSourceId` parameter matches it. The credential-less address-only
-static-stream grant still requires the negotiated route item id.
+stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
@@ -806,7 +836,7 @@ one can send those 32 digits as `PlaySessionId` and reach every source and
 media route that play covers, so a URL carrying a tag needs the same care as
 one carrying a `PlaySessionId`.
 
-The address-only static-stream grant runs only while the administrator turns
+The address-only stream grant runs only while the administrator turns
 on `jellyfin_compat.address_stream_grant_enabled`; its default is the
 `config.DefaultJellyfinCompatAddressStreamGrantEnabled` constant. Findroid
 sends only `Static=true&MediaSourceId=...` and has no way to carry a
@@ -817,11 +847,19 @@ same client address and connection path, has not stopped or expired, and was
 active in the last two hours, while that caller's login or API key is still
 valid. Anyone sharing that address (household or carrier NAT, a VPN exit, a
 proxy that collapses clients to one address) who knows the item and source IDs
-can then stream the file. Each request that reaches this grant reads the
-setting from the database, so a change applies on every API server without a
-restart, and requests that carry a credential never read it. An unreadable
-setting refuses the grant. Each grant is logged as `jellycompat static stream
-granted without credentials` with the negotiating client's name and version.
+can then stream the file or read its subtitles. Each request that reaches this
+grant reads the setting from the database, so a change applies on every API
+server without a restart. Requests that carry a token, or that a
+`PlaySessionId` or `tag` grants, never read it. An unreadable setting refuses the grant. Each grant is logged as
+`jellycompat stream granted without credentials` with the negotiating client's
+name and version.
+
+The same setting and rules cover a credential-less GET of a subtitle stream
+(`/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` and its
+start-position form), with the item and source taken from the path. Jellyfin
+serves these routes without authentication, and Rivulet before 1.4.0 fetches
+sidecar subtitles with no credential. The subtitle is served as the play that
+granted it.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall
@@ -833,7 +871,8 @@ Media URLs that Silo builds (`DirectStreamUrl`, `TranscodingUrl`, subtitle
 `PlaySessionId`, never the login token, so a URL recorded by a proxy or player
 log grants that media only until the play session ends. A client that fetches
 one after the play session expired or stopped, or after a newer negotiation
-from the same device replaced an unstarted one, must send its own token.
+from the same device replaced an unstarted one, must send its own token, unless
+the address-only grant covers the request.
 A `PlaySessionId` or `tag` grant whose play session cannot be read because the
 database is unavailable answers a retryable `503`, not `401`, unless the API server that
 answers still holds the play session. HLS master playlist, playlist and
@@ -1123,8 +1162,11 @@ Direct players such as webOS may send an empty `PlaySessionId` on
 Silo saves their reported position when the authenticated item/source identifiers
 match exactly one started, active playback. Pending negotiations and terminal
 sessions do not qualify; ambiguous matches are ignored. A final stop sample is
-saved even when the viewer did not pause first. Samples remain last-write-wins,
-including backward seeks to a positive position. Zero or omitted positions leave
+saved even when the viewer did not pause first. Reports while playing remain
+last-write-wins, including backward seeks to a positive position. A stop or a
+paused report gives way to another session that saved since the play started,
+unless this play has saved since
+([order between sessions](architecture/multipart-progress.md#order-between-sessions)). Zero or omitted positions leave
 the bookmark unchanged so startup reports cannot erase a saved resume point.
 Without a per-play identifier a delayed sample cannot be distinguished from a new one. Unidentified stops do not change audio selection
 or tear down resources. Native idle cleanup reaps the upstream session, but the
@@ -1213,7 +1255,7 @@ connection's shared budget, as described in
   tier budget does not apply here. Compat sessions, admin API keys, explicit
   `PlaySessionId` grants and per-play `tag` grants charge the owning login
   account, shared with its native sessions and keys. The address-only
-  static-stream grant, which runs only while
+  stream grant, which runs only while
   `jellyfin_compat.address_stream_grant_enabled` is on, carries no caller
   credential and spends only source/global budgets, without charging an
   inferred owner's account. See [Authenticated account allowance](auth-api.md#authenticated-account-allowance)
