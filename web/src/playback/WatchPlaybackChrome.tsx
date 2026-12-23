@@ -89,6 +89,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
+import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -860,10 +861,17 @@ function WatchPlaybackHostContent() {
         return;
       }
 
+      // The item keeps one position for all of its parts.
+      const variants = activeItem?.playback_variants;
+      const isPart = mayPlayAPart(variants, exitState.lastFileId);
+      const itemPosition = isPart
+        ? multipartItemPosition(variants, exitState.lastFileId, exitState.positionSeconds)
+        : { position: exitState.positionSeconds, duration: exitState.durationSeconds };
+      if (!itemPosition) return;
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: exitState.positionSeconds,
-        durationSeconds: exitState.durationSeconds,
+        positionSeconds: itemPosition.position,
+        durationSeconds: itemPosition.duration,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
@@ -1097,6 +1105,8 @@ function WatchPlaybackHostContent() {
           {
             contentId: activeRequest.contentId,
             fileId: nextPartFileId,
+            // Force zero for this handoff without making reload restart the part.
+            startNextPart: true,
             // The next part of a version the viewer picked, before Play or
             // in the player, is still the viewer's pick.
             versionPicked: activeRequest.versionPicked || exitState?.versionPinned,

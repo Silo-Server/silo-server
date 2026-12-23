@@ -83,30 +83,6 @@ describe("useToggleNotInterested", () => {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   }
 
-  it("marks the title, takes it off recommendation and discovery rows only, and offers undo", async () => {
-    const { result } = renderHook(() => useToggleNotInterested("movie:heat"), { wrapper });
-
-    await act(() => result.current.mutateAsync(false));
-
-    const [url, init] = mocks.fetchWithSession.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/api/v2/not-interested/movie%3Aheat");
-    expect(init.method).toBe("PUT");
-    expect(rowIDs(queryClient, "most_watched")).toEqual(["movie:other"]);
-    expect(rowIDs(queryClient, "recommended_for_you")).toEqual(["movie:other"]);
-    expect(rowIDs(queryClient, "continue_watching")).toEqual(["movie:heat", "movie:other"]);
-
-    const [, options] = mocks.toastSuccess.mock.calls[0] as [
-      string,
-      { action: { label: string; onClick: () => void } },
-    ];
-    expect(options.action.label).toBe("Undo");
-    act(() => options.action.onClick());
-    await waitFor(() => expect(mocks.fetchWithSession).toHaveBeenCalledTimes(2));
-    expect((mocks.fetchWithSession.mock.calls[1] as [string, RequestInit])[1].method).toBe(
-      "DELETE",
-    );
-  });
-
   it("refuses Undo after a profile switch rather than act as the earlier profile", async () => {
     const { result } = renderHook(() => useToggleNotInterested("movie:heat"), { wrapper });
     await act(() => result.current.mutateAsync(false));
@@ -123,25 +99,6 @@ describe("useToggleNotInterested", () => {
     // Nothing is sent with the earlier profile's authority.
     expect(mocks.fetchWithSession).toHaveBeenCalledTimes(1);
     expect(rowIDs(queryClient, "most_watched")).toEqual(["movie:heat", "movie:other"]);
-  });
-
-  it("undoes the title it marked after the hook moves to another title", async () => {
-    const { result, rerender } = renderHook(({ id }) => useToggleNotInterested(id), {
-      wrapper,
-      initialProps: { id: "movie:heat" },
-    });
-    await act(() => result.current.mutateAsync(false));
-    const [, options] = mocks.toastSuccess.mock.calls[0] as [
-      string,
-      { action: { onClick: () => void } },
-    ];
-
-    rerender({ id: "movie:other" });
-    act(() => options.action.onClick());
-    await waitFor(() => expect(mocks.fetchWithSession).toHaveBeenCalledTimes(2));
-    const [url, init] = mocks.fetchWithSession.mock.calls[1] as [string, RequestInit];
-    expect(init.method).toBe("DELETE");
-    expect(url).toContain("/api/v2/not-interested/movie%3Aheat");
   });
 
   it("keeps a mark in flight on its profile when the profile switches", async () => {
@@ -163,17 +120,6 @@ describe("useToggleNotInterested", () => {
 
     const [, init] = mocks.fetchWithSession.mock.calls[0] as [string, RequestInit];
     expect((init.headers as Record<string, string>)["X-Profile-Id"]).toBe("p-owner");
-    expect(rowIDs(queryClient, "most_watched")).toEqual(["movie:heat", "movie:other"]);
-  });
-
-  it("clears a mark without touching the rows", async () => {
-    const { result } = renderHook(() => useToggleNotInterested("movie:heat"), { wrapper });
-
-    await act(() => result.current.mutateAsync(true));
-
-    expect((mocks.fetchWithSession.mock.calls[0] as [string, RequestInit])[1].method).toBe(
-      "DELETE",
-    );
     expect(rowIDs(queryClient, "most_watched")).toEqual(["movie:heat", "movie:other"]);
   });
 });

@@ -298,7 +298,7 @@ const CHATGPT_TYPE = "chatgpt";
  * otherwise. It stays open while Add is pending, so a caller staging the new
  * provider from `onCreated` (the setup wizard) gets it before moving on.
  */
-export function AddAIProviderDialog({
+function AddAIProviderDialog({
   open,
   onOpenChange,
   types,

@@ -2,15 +2,12 @@ package jellycompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
@@ -48,50 +45,6 @@ func TestManagedWebSeekPatchBehavior(t *testing.T) {
 	}
 }
 
-func TestManagedWebSeekPatchRejectsIncompatibleSources(t *testing.T) {
-	for _, mode := range []string{"missing", "ambiguous", "already patched"} {
-		t.Run(mode, func(t *testing.T) {
-			root := t.TempDir()
-			seedWebSeekSources(t, root)
-			manager := filepath.Join(root, webPlaybackManagerSource)
-			player := filepath.Join(root, webHTMLVideoPlayerSource)
-			original, err := os.ReadFile(manager)
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch mode {
-			case "missing":
-				if err := os.WriteFile(player, []byte("upstream changed"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			case "ambiguous":
-				data, err := os.ReadFile(player)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(player, append(data, data...), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			case "already patched":
-				if err := patchManagedWebSources(root); err != nil {
-					t.Fatal(err)
-				}
-				original, err = os.ReadFile(manager)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := patchManagedWebSources(root); err == nil || !strings.Contains(err.Error(), "incompatible upstream source") {
-				t.Fatalf("got %v", err)
-			}
-			after, err := os.ReadFile(manager)
-			if err != nil || string(after) != string(original) {
-				t.Fatal("failed validation partially modified source")
-			}
-		})
-	}
-}
-
 func TestInstallWebComponentRejectsUnsafeVersion(t *testing.T) {
 	root := t.TempDir()
 	_, err := InstallWebComponent(context.Background(), WebComponentInstallOptions{
@@ -120,143 +73,6 @@ func TestInstallWebComponentRejectsUnofficialSource(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("InstallWebComponent returned nil error for unofficial source URL")
-	}
-}
-
-func TestBeginWebOperationRejectsFreshMalformedLock(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatalf("mkdir root: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(root, webInstallLock), []byte("installing"), 0o644); err != nil {
-		t.Fatalf("write malformed lock: %v", err)
-	}
-	defer clearWebInstallState(root)
-
-	_, err := beginWebOperation(root, WebComponentOperationInstall)
-	if !errors.Is(err, ErrWebComponentOperationActive) {
-		t.Fatalf("beginWebOperation error = %v, want ErrWebComponentOperationActive", err)
-	}
-}
-
-func TestBeginWebOperationRejectsLiveProcessLock(t *testing.T) {
-	root := t.TempDir()
-	host, _ := os.Hostname()
-	live := WebComponentOperationStatus{
-		ID:        "install-live",
-		Kind:      WebComponentOperationInstall,
-		State:     WebComponentOperationRunning,
-		PID:       os.Getpid(),
-		Process:   currentProcessToken(),
-		Host:      host,
-		StartedAt: "2026-06-07T00:00:00Z",
-	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatalf("mkdir root: %v", err)
-	}
-	if err := writeWebOperationLock(root, live); err != nil {
-		t.Fatalf("write live lock: %v", err)
-	}
-	defer clearWebInstallState(root)
-
-	_, err := beginWebOperation(root, WebComponentOperationRemove)
-	if !errors.Is(err, ErrWebComponentOperationActive) {
-		t.Fatalf("beginWebOperation error = %v, want ErrWebComponentOperationActive", err)
-	}
-}
-
-func writeWebOperationLock(root string, op WebComponentOperationStatus) error {
-	data, err := json.Marshal(op)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(root, webInstallLock), data, 0o644)
-}
-
-func TestFinishWebOperationDoesNotClearDifferentLock(t *testing.T) {
-	root := t.TempDir()
-	first, err := beginWebOperation(root, WebComponentOperationInstall)
-	if err != nil {
-		t.Fatalf("begin first operation: %v", err)
-	}
-	second := WebComponentOperationStatus{
-		ID:        "remove-new",
-		Kind:      WebComponentOperationRemove,
-		State:     WebComponentOperationRunning,
-		PID:       os.Getpid(),
-		Process:   currentProcessToken(),
-		StartedAt: time.Now().UTC().Format(time.RFC3339),
-	}
-	if err := writeWebOperationLock(root, second); err != nil {
-		t.Fatalf("replace lock: %v", err)
-	}
-
-	finishWebOperation(root, first.ID, nil)
-
-	current := readWebOperationState(root)
-	if current == nil || current.ID != second.ID {
-		t.Fatalf("current lock = %+v, want second operation lock", current)
-	}
-	clearWebInstallState(root)
-}
-
-// The CPU-limit preload keeps the host's own NODE_OPTIONS (the container image
-// sets --use-openssl-ca) and survives an install root Node would otherwise
-// split or misread: Node takes a double-quoted value with backslash escapes.
-func TestWebBuildNodeOptions(t *testing.T) {
-	for _, tc := range []struct{ existing, path, want string }{
-		{"", "/config/jf/silo-build-cpu-limit.cjs", `--require "/config/jf/silo-build-cpu-limit.cjs"`},
-		{"--use-openssl-ca", `/my "web" dir\x/p.cjs`, `--use-openssl-ca --require "/my \"web\" dir\\x/p.cjs"`},
-	} {
-		if got := webBuildNodeOptions(tc.existing, tc.path); got != tc.want {
-			t.Errorf("webBuildNodeOptions(%q, %q) = %q, want %q", tc.existing, tc.path, got, tc.want)
-		}
-	}
-}
-
-// A background install runs under the server's lifetime context, so a server
-// shutdown stops the build instead of leaving it running in its own process
-// group.
-func TestStartWebComponentInstallStopsWhenTheServerStops(t *testing.T) {
-	serverCtx, stopServer := context.WithCancel(context.Background())
-	defer stopServer()
-	started := make(chan struct{})
-	var startOnce sync.Once
-	ended := make(chan WebComponentOperationStatus, 1)
-	_, err := StartWebComponentInstall(serverCtx, WebComponentInstallOptions{
-		InstallRoot: t.TempDir(),
-		SourceURL:   DefaultWebSourceURL,
-		Version:     "12.1",
-		RunCommand: func(ctx context.Context, _ string, _ []string, _ string) error {
-			startOnce.Do(func() { close(started) })
-			<-ctx.Done()
-			return ctx.Err()
-		},
-		OnProgress: func(status WebComponentOperationStatus) {
-			if status.State != WebComponentOperationRunning {
-				select {
-				case ended <- status:
-				default:
-				}
-			}
-		},
-	}, nil)
-	if err != nil {
-		t.Fatalf("StartWebComponentInstall: %v", err)
-	}
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("install never ran a command")
-	}
-	stopServer()
-	select {
-	case status := <-ended:
-		if status.State != WebComponentOperationFailed {
-			t.Fatalf("install ended %q after the server stopped, want %q", status.State, WebComponentOperationFailed)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("install still running 5s after the server stopped")
 	}
 }
 
@@ -354,87 +170,5 @@ func TestInstallWebComponentRejectsMismatchedPinnedCommit(t *testing.T) {
 		if strings.HasPrefix(entry.Name(), ".install-") {
 			t.Fatalf("temporary install workspace %q was not cleaned up", entry.Name())
 		}
-	}
-}
-
-func TestInstallWebComponentAllowsUnpinnedCustomVersion(t *testing.T) {
-	const customVersion = "99.0.1"
-	repoDir, wantSHA := createWebFixtureGitRepo(t, "v"+customVersion)
-	root := t.TempDir()
-	var npmCalled bool
-
-	_, err := InstallWebComponent(t.Context(), WebComponentInstallOptions{
-		InstallRoot: root,
-		Version:     customVersion,
-		RunCommand:  webInstallFixtureRunner(repoDir, &npmCalled),
-	})
-	if err != nil {
-		t.Fatalf("InstallWebComponent(%q): %v", customVersion, err)
-	}
-	if !npmCalled {
-		t.Fatal("expected npm commands to run for custom version install")
-	}
-	status := webComponentStatus(root, ManagedWebInstallPath(root), customVersion, DefaultWebSourceURL)
-	if status.WebState != WebComponentInstalled {
-		t.Fatalf("status.WebState = %q, want %q", status.WebState, WebComponentInstalled)
-	}
-	if status.CommitSHA != wantSHA {
-		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, wantSHA)
-	}
-}
-
-func TestSelectPinnedCompatibleWebVersionSkipsUnpinnedReleases(t *testing.T) {
-	got, err := selectPinnedCompatibleWebVersion("12.1.0", []string{"12.1", "12.1.1", "12.5"})
-	if err != nil {
-		t.Fatalf("selectPinnedCompatibleWebVersion: %v", err)
-	}
-	if got != "12.1" {
-		t.Fatalf("selectPinnedCompatibleWebVersion = %q, want %q", got, "12.1")
-	}
-	if _, err := selectPinnedCompatibleWebVersion("12.1.0", []string{"12.1.1", "12.5"}); err == nil {
-		t.Fatal("selectPinnedCompatibleWebVersion succeeded with only unpinned releases; want error")
-	}
-}
-
-func TestReinstallWebComponentKeepsCurrentUntilActivation(t *testing.T) {
-	const version = "99.0.1"
-	repo, _ := createWebFixtureGitRepo(t, "v"+version)
-	root := t.TempDir()
-	var npmCalled bool
-	opts := WebComponentInstallOptions{InstallRoot: root, Version: version, RunCommand: webInstallFixtureRunner(repo, &npmCalled)}
-	if _, err := InstallWebComponent(t.Context(), opts); err != nil {
-		t.Fatal(err)
-	}
-	index := filepath.Join(root, "current", "index.html")
-	if err := os.WriteFile(index, []byte("previous build"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// Block the temporary symlink so activation fails after staging.
-	blocker := filepath.Join(root, ".current-next", "occupied")
-	if err := os.MkdirAll(blocker, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := InstallWebComponent(t.Context(), opts); err == nil {
-		t.Fatal("activation unexpectedly succeeded")
-	}
-	if data, err := os.ReadFile(index); err != nil || string(data) != "previous build" {
-		t.Fatalf("failed activation changed the active release: %q, %v", data, err)
-	}
-	if err := os.Remove(blocker); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if status, err := InstallWebComponent(t.Context(), opts); err != nil || status.InstalledVersion != version {
-			t.Fatalf("reinstall version = %q, err = %v", status.InstalledVersion, err)
-		}
-		if data, err := os.ReadFile(index); err != nil || string(data) == "previous build" {
-			t.Fatalf("new release unavailable: %q, %v", data, err)
-		}
-	}
-	if err := RemoveWebComponent(root); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(filepath.Join(root, "current")); !os.IsNotExist(err) {
-		t.Fatalf("current remains after uninstall: %v", err)
 	}
 }

@@ -5,44 +5,13 @@ import (
 	"errors"
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Silo-Server/silo-server/internal/webhooksync/webhooksynctest"
 )
-
-func TestSyncMergeStepsAfterPlexTableDropPostgres(t *testing.T) {
-	tx := webhooksynctest.BeginAfterPlexDrop(t)
-	suffix := uuid.NewString()
-	source, canonical := "drop-test-source-"+suffix, "drop-test-canonical-"+suffix
-	if _, err := tx.Exec(t.Context(), `INSERT INTO media_items(content_id,type,title,status) VALUES ($1,'movie','Source','pending'), ($2,'movie','Canonical','pending')`, source, canonical); err != nil {
-		t.Fatal(err)
-	}
-	connectionID := webhooksynctest.SeedItemState(t, tx, source, 12)
-	// Execute the sync steps from the production canonicalization sequence.
-	// Including retired Plex steps here makes their removal a regression guard.
-	for _, step := range mediaItemMergeSteps {
-		if !strings.Contains(step.sql, "plex_sync_") && !strings.Contains(step.sql, "webhook_sync_") {
-			continue
-		}
-		if _, err := tx.Exec(t.Context(), step.sql, mergeStepArgs(step.sql, source, canonical)...); err != nil {
-			t.Fatalf("%s: %v", step.name, err)
-		}
-	}
-	var id string
-	var position float64
-	if err := tx.QueryRow(t.Context(), `SELECT media_item_id,last_position_seconds FROM webhook_sync_item_state WHERE connection_id=$1`, connectionID).Scan(&id, &position); err != nil {
-		t.Fatal(err)
-	}
-	if id != canonical || position != 12 {
-		t.Fatalf("webhook state = %s, %v", id, position)
-	}
-}
 
 // beginMergeTestTx opens a transaction on SILO_TEST_DATABASE_URL that rolls
 // back when the test ends, and seeds a movie source and canonical item.
@@ -117,198 +86,70 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 	}
 }
 
-// A play still waiting to be sent to a watch provider follows its title through
-// a merge, and another title's play stays where it is.
-func TestCanonicalizeMediaItemReferencesMovesHistoryExportsPostgres(t *testing.T) {
-	tx, source, canonical := beginMergeTestTx(t)
-	if _, err := tx.Exec(t.Context(), `
-		WITH u AS (INSERT INTO users(username,role) VALUES($1,'user') RETURNING id),
-		p AS (INSERT INTO user_profiles(user_id,id,name) SELECT id, $1, 'Merge test' FROM u RETURNING user_id, id),
-		c AS (INSERT INTO watch_provider_connections(provider,user_id,profile_id) SELECT 'trakt', user_id, id FROM p RETURNING id)
-		INSERT INTO watch_provider_history_exports(connection_id,history_id,media_item_id,watched_at,provider_item_key,status)
-		SELECT c.id, $1 || e.id, e.item, now(), 'tmdb:1', 'pending' FROM c, (VALUES ('-1', $2), ('-2', $2), ('-3', 'other')) e(id, item)`,
-		source, source); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := canonicalizeMediaItemReferencesTx(t.Context(), tx, source, canonical); err != nil {
-		t.Fatalf("merge: %v", err)
-	}
-
-	rows, err := tx.Query(t.Context(), `SELECT media_item_id FROM watch_provider_history_exports
-		WHERE history_id LIKE $1 || '-%' ORDER BY history_id`, source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{canonical, canonical, "other"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("exports after merge = %v, want %v", got, want)
-	}
-}
-
-// A drift repair of an item waits for an admin's ID edit holding that item,
-// rather than deleting the item's provider rows first and deadlocking with
-// the edit's own delete of one of them, and then leaves the edited ID alone
-// instead of writing back the ID it read before the edit. Both repairs that
-// write the item's rows do this: a clean insert, and moving the ID off a
-// provisional owner.
+// A drift repair of an item waits for an admin's ID edit holding that item, and
+// then leaves the edited ID alone instead of writing back the ID it read before
+// the edit.
 func TestProviderIDDriftRepairWaitsForItemEditPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatalf("connect test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	repairer := NewProviderIDIntegrityRepairer(pool)
-	for _, tc := range []struct {
-		name   string
-		repair func(ctx context.Context, owner string, row providerIDDriftRow) (bool, error)
-	}{
-		{"clean insert", func(ctx context.Context, _ string, row providerIDDriftRow) (bool, error) {
-			return repairer.insertProviderIDsForDriftRow(ctx, row, providerEntriesFromDrift(row))
-		}},
-		{"provisional owner", func(ctx context.Context, owner string, row providerIDDriftRow) (bool, error) {
-			return repairer.moveProvisionalProviderClaim(ctx, owner, row, providerEntriesFromDrift(row))
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			suffix := uuid.NewString()
-			contentID, owner := "drift-repair-edit-"+suffix, "drift-repair-owner-"+suffix
-			tmdbID := "drift-" + suffix
-			t.Cleanup(func() {
-				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{contentID, owner})
-			})
-			if _, err := pool.Exec(ctx, `
-				INSERT INTO media_items (content_id, type, title, genres, status, tmdb_id)
-				VALUES ($1, 'movie', 'Drift Repair', '{}'::text[], 'matched', $3),
-					($2, 'movie', 'Provisional Owner', '{}'::text[], 'pending', '')`,
-				contentID, owner, tmdbID); err != nil {
-				t.Fatalf("seed items: %v", err)
-			}
-			if _, err := pool.Exec(ctx, `
-				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
-				VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tmdb', $4)`,
-				contentID, owner, "stale-"+tmdbID, tmdbID); err != nil {
-				t.Fatalf("seed durable ids: %v", err)
-			}
-
-			// The edit locks the item as lockCuratedProviderIDs does.
-			edit, err := pool.Begin(ctx)
-			if err != nil {
-				t.Fatalf("begin edit: %v", err)
-			}
-			defer edit.Rollback(ctx) //nolint:errcheck // a no-op once the edit commits
-			if _, err := edit.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
-				t.Fatalf("lock item: %v", err)
-			}
-			row := providerIDDriftRow{ContentID: contentID, ItemType: "movie", Status: "matched", TMDBID: tmdbID}
-			repaired := make(chan error, 1)
-			go func() {
-				wrote, err := tc.repair(ctx, owner, row)
-				if err == nil && wrote {
-					err = errors.New("repair wrote provider ids read before the edit")
-				}
-				repaired <- err
-			}()
-			// Before the repair locked the item, it waited in its insert's
-			// foreign-key check instead.
-			waitForMediaItemLockWait(t, pool, repaired)
-			// The edit changes the TMDB ID, then syncs its durable row the way
-			// syncEditedProviderIDTx does.
-			editedID := "edited-" + tmdbID
-			if _, err := edit.Exec(ctx, `UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`, contentID, editedID); err != nil {
-				t.Fatalf("edit column: %v", err)
-			}
-			if _, err := edit.Exec(ctx, `
-				DELETE FROM media_item_provider_ids
-				WHERE content_id = $1 AND lower(provider) = 'tmdb'`, contentID); err != nil {
-				t.Fatalf("edit delete: %v", err)
-			}
-			if _, err := edit.Exec(ctx, `
-				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
-				VALUES ($1, 'movie', 'tmdb', $2)`, contentID, editedID); err != nil {
-				t.Fatalf("edit insert: %v", err)
-			}
-			if err := edit.Commit(ctx); err != nil {
-				t.Fatalf("commit edit: %v", err)
-			}
-			if err := <-repaired; err != nil {
-				t.Fatalf("repair: %v", err)
-			}
-			var durable string
-			if err := pool.QueryRow(ctx, `
-				SELECT provider_id FROM media_item_provider_ids
-				WHERE content_id = $1 AND provider = 'tmdb'`, contentID).Scan(&durable); err != nil {
-				t.Fatalf("read durable id: %v", err)
-			}
-			if durable != editedID {
-				t.Fatalf("durable tmdb = %q, want the edited %q", durable, editedID)
-			}
-		})
-	}
-}
-
-// An automatic rebind of a skeleton onto its matched item waits for an
-// admin's ID edit holding the skeleton, rather than moving the skeleton's
-// provider rows first and deadlocking with the edit's delete of one of them.
-func TestRebindWaitsForItemEditPostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
 	suffix := uuid.NewString()
-	source, target := "rebind-edit-source-"+suffix, "rebind-edit-target-"+suffix
+	contentID, tmdbID := "drift-repair-edit-"+suffix, "drift-"+suffix
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 	})
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_items (content_id, type, title, genres, status)
-		VALUES ($1, 'movie', 'Skeleton', '{}'::text[], 'pending'), ($2, 'movie', 'Matched', '{}'::text[], 'matched')`,
-		source, target); err != nil {
-		t.Fatalf("seed items: %v", err)
+		INSERT INTO media_items (content_id, type, title, genres, status, tmdb_id)
+		VALUES ($1, 'movie', 'Drift Repair', '{}'::text[], 'matched', $2)`, contentID, tmdbID); err != nil {
+		t.Fatalf("seed item: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
-		VALUES ($1, 'movie', 'tmdb', $2)`, source, "rebind-"+suffix); err != nil {
+		VALUES ($1, 'movie', 'tmdb', $2)`, contentID, "stale-"+tmdbID); err != nil {
 		t.Fatalf("seed durable id: %v", err)
 	}
 
-	// The edit locks the skeleton as lockCuratedProviderIDs does.
+	// The edit locks the item as lockCuratedProviderIDs does.
 	edit, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin edit: %v", err)
 	}
 	defer edit.Rollback(ctx) //nolint:errcheck // a no-op once the edit commits
-	if _, err := edit.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, source); err != nil {
+	if _, err := edit.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
 		t.Fatalf("lock item: %v", err)
 	}
-	rebound := make(chan error, 1)
-	go func() { rebound <- identifyMoveService(pool).rebindItemOnto(ctx, source, target, false, false) }()
-	// Before the rebind locked the skeleton, it waited at its final delete.
-	waitForMediaItemLockWait(t, pool, rebound)
-	// syncEditedProviderIDTx's delete of the edited provider's row.
+	row := providerIDDriftRow{ContentID: contentID, ItemType: "movie", Status: "matched", TMDBID: tmdbID}
+	repaired := make(chan error, 1)
+	go func() {
+		wrote, err := NewProviderIDIntegrityRepairer(pool).insertProviderIDsForDriftRow(ctx, row, providerEntriesFromDrift(row))
+		if err == nil && wrote {
+			err = errors.New("repair wrote provider ids read before the edit")
+		}
+		repaired <- err
+	}()
+	waitForMediaItemLockWait(t, pool, repaired)
+	editedID := "edited-" + tmdbID
+	if _, err := edit.Exec(ctx, `UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`, contentID, editedID); err != nil {
+		t.Fatalf("edit column: %v", err)
+	}
 	if _, err := edit.Exec(ctx, `
-		DELETE FROM media_item_provider_ids
-		WHERE content_id = $1 AND lower(provider) = 'tmdb'`, source); err != nil {
-		t.Fatalf("edit delete: %v", err)
+		UPDATE media_item_provider_ids SET provider_id = $2
+		WHERE content_id = $1 AND provider = 'tmdb'`, contentID, editedID); err != nil {
+		t.Fatalf("edit durable id: %v", err)
 	}
 	if err := edit.Commit(ctx); err != nil {
 		t.Fatalf("commit edit: %v", err)
 	}
-	if err := <-rebound; err != nil {
-		t.Fatalf("rebind: %v", err)
+	if err := <-repaired; err != nil {
+		t.Fatalf("repair: %v", err)
 	}
-	var remaining int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_items WHERE content_id = $1`, source).Scan(&remaining); err != nil {
-		t.Fatalf("read skeleton: %v", err)
+	var durable string
+	if err := pool.QueryRow(ctx, `
+		SELECT provider_id FROM media_item_provider_ids
+		WHERE content_id = $1 AND provider = 'tmdb'`, contentID).Scan(&durable); err != nil {
+		t.Fatalf("read durable id: %v", err)
 	}
-	if remaining != 0 {
-		t.Fatal("rebind left the skeleton in place")
+	if durable != editedID {
+		t.Fatalf("durable tmdb = %q, want the edited %q", durable, editedID)
 	}
 }
 

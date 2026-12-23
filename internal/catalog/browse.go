@@ -988,7 +988,7 @@ func (r *BrowseRepository) ListContentRatings(ctx context.Context, filters Brows
 }
 
 func (r *BrowseRepository) ListOriginalLanguages(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return r.listDistinctScalarColumn(ctx, "original_language", filters)
+	return listOriginalLanguages(ctx, r.pool, filters)
 }
 
 func (r *BrowseRepository) ListResolutions(ctx context.Context, filters BrowseFilters) ([]string, error) {

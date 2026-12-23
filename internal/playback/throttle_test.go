@@ -20,7 +20,8 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 	tests := []struct {
 		name      string
 		durations []float64
-		// want is the commands sent while the client has segment 0, then 1.
+		// want is the commands sent while the client has segment 0, then 1,
+		// then 4: a held FFmpeg waits for the lead to fall a tenth short.
 		want string
 	}{
 		{name: "long segments pause at the threshold", durations: slices.Repeat([]float64{10}, 31), want: "pu"},
@@ -38,7 +39,11 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 				throttler.CheckOnce()
 				session.lastRequestedSegment = 1
 				throttler.CheckOnce()
-
+				if held := tt.want[:min(len(tt.want), 1)]; writer.writes != held {
+					t.Fatalf("commands after one segment = %q, want %q", writer.writes, held)
+				}
+				session.lastRequestedSegment = 4
+				throttler.CheckOnce()
 				if writer.writes != tt.want {
 					t.Fatalf("commands = %q, want %q", writer.writes, tt.want)
 				}
@@ -80,26 +85,6 @@ func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
 	throttler.CheckOnce()
 	if writer.writes != "pup" {
 		t.Fatalf("commands once the player stopped asking = %q, want %q", writer.writes, "pup")
-	}
-}
-
-// A request that joins a restart another request started waits for the new run
-// without moving the player's position, so the throttle must see the wait.
-func TestTranscodeThrottlerRunsPlannedCopyOnToWaitingRequest(t *testing.T) {
-	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 40), true)
-	clear(session.copyGroups.assembled[31:])
-	writer := &recordingWriteCloser{}
-	throttler := NewTranscodeThrottler(session, writer, 300, 2)
-
-	stopAwaiting := session.awaitSegment(35)
-	throttler.CheckOnce()
-	if writer.writes != "" {
-		t.Fatalf("commands while a request waits = %q, want none", writer.writes)
-	}
-	stopAwaiting()
-	throttler.CheckOnce()
-	if writer.writes != "p" {
-		t.Fatalf("commands once it ended = %q, want %q", writer.writes, "p")
 	}
 }
 

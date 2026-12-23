@@ -27,7 +27,7 @@ const ArtworkStorageSweepCheckpointKey = config.ArtworkStorageSweepCheckpointKey
 //
 // The sweep never walks the bucket root: it also holds namespaces this task
 // does not model (diagnostics, backups, subtitles, collection uploads), and
-// parseArtworkObjectKey only accepts keys shaped like cached artwork.
+// the sweep only deletes keys shaped like cached artwork.
 //
 // A node running an older release reads a checkpoint for a prefix it does not
 // know as the start of a cycle and restarts at local/. Keeping these three

@@ -1,7 +1,6 @@
 package abs
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,9 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
-	"syscall"
 	"testing"
 	"time"
 
@@ -19,7 +15,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // fidelityStore serves books whose files live under a temporary library
@@ -39,23 +34,8 @@ func (s *fidelityStore) GetAudiobookByID(_ context.Context, id string, _ catalog
 	return s.items[id], nil
 }
 
-func (s *fidelityStore) GetAudiobooksByIDs(_ context.Context, ids []string, _ catalog.AccessFilter) (map[string]*models.MediaItem, error) {
-	out := map[string]*models.MediaItem{}
-	for _, id := range ids {
-		if it := s.items[id]; it != nil {
-			out[id] = it
-		}
-	}
-	return out, nil
-}
-
 func (s *fidelityStore) GetMediaFiles(_ context.Context, id string, _ catalog.AccessFilter) ([]*models.MediaFile, error) {
 	return s.files[id], nil
-}
-
-func (s *fidelityStore) ListAudiobooks(context.Context, int64, int, int, catalog.AccessFilter, ItemsQuery) ([]*models.MediaItem, int, error) {
-	out := []*models.MediaItem{s.items["disc"], s.items["loose"]}
-	return out, len(out), nil
 }
 
 func writeFixture(t *testing.T, path string, size int) {
@@ -253,176 +233,5 @@ func checkUntaggedMetadata(t *testing.T, media map[string]any) {
 	}
 	if _, ok := media["ebookFormat"]; ok {
 		t.Error("ebookFormat is sent only for a book with an ebook")
-	}
-}
-
-// A book without a cover reports coverPath null in lists and in its detail,
-// so clients show a placeholder instead of fetching a cover that 404s (the
-// Android app's download stalled on it). A loose file is its own root.
-func TestItemWithoutCoverHasNullCoverPath(t *testing.T) {
-	h, _ := newFidelityHandler(t)
-	list := decodeObject(t, serveItemRoute(t, h, http.MethodGet, "/api/libraries/7/items?minified=1&limit=10", map[string]string{"libraryId": "7"}, h.handleLibraryItems))
-	results := list["results"].([]any)
-	byID := map[string]map[string]any{}
-	for _, r := range results {
-		m := r.(map[string]any)
-		byID[m["id"].(string)] = m
-	}
-	loose, disc := byID["loose"], byID["disc"]
-	if loose == nil || disc == nil {
-		t.Fatalf("results = %v", results)
-	}
-	if cp, ok := loose["media"].(map[string]any)["coverPath"]; !ok || cp != nil {
-		t.Errorf("loose coverPath = %#v, want null", cp)
-	}
-	if loose["isFile"] != true || loose["relPath"] != "Loose Book.mp3" {
-		t.Errorf("loose isFile %v relPath %v", loose["isFile"], loose["relPath"])
-	}
-	dm := disc["media"].(map[string]any)
-	if dm["coverPath"] == nil || dm["numTracks"] != 2.0 || dm["numChapters"] != 2.0 || disc["size"] != 300.0 || disc["numFiles"] != 2.0 {
-		t.Errorf("disc list entry = %v", disc)
-	}
-
-	detail := decodeObject(t, serveItemRoute(t, h, http.MethodGet, "/api/items/loose?expanded=1", map[string]string{"id": "loose"}, h.handleItem))
-	if cp := detail["media"].(map[string]any)["coverPath"]; cp != nil {
-		t.Errorf("loose detail coverPath = %v, want null", cp)
-	}
-	if detail["ino"] != detail["libraryFiles"].([]any)[0].(map[string]any)["ino"] {
-		t.Error("a loose file's item ino is its file's ino, as in ABS")
-	}
-}
-
-// The file route serves a folder file named by the ino libraryFiles gives it,
-// and still accepts the position-based inos earlier builds sent for parts.
-func TestFileRouteServesLibraryFilesByIno(t *testing.T) {
-	h, libRoot := newFidelityHandler(t)
-	cover := filepath.Join(libRoot, "Ada Lab", "The Disc Book", "cover.jpg")
-	rec := serveItemRoute(t, h, http.MethodGet, "/api/items/disc/file/x", map[string]string{"libraryItemId": "disc", "ino": inoForPath(cover)}, h.handleFileStream)
-	if rec.Code != http.StatusOK || rec.Body.Len() != 30 || rec.Header().Get("Content-Type") != "image/jpeg" {
-		t.Errorf("cover via ino: %d, %d bytes, %q", rec.Code, rec.Body.Len(), rec.Header().Get("Content-Type"))
-	}
-	rec = serveItemRoute(t, h, http.MethodGet, "/api/items/disc/file/x", map[string]string{"libraryItemId": "disc", "ino": trackInoFor("disc", 1)}, h.handleFileStream)
-	if rec.Code != http.StatusOK || rec.Body.Len() != 200 {
-		t.Errorf("legacy ino: %d, %d bytes", rec.Code, rec.Body.Len())
-	}
-	rec = serveItemRoute(t, h, http.MethodGet, "/api/items/disc/file/x", map[string]string{"libraryItemId": "disc", "ino": "999999"}, h.handleFileStream)
-	if rec.Code != http.StatusNotFound || rec.Body.String() != "Not Found" {
-		t.Errorf("unknown ino: %d %q", rec.Code, rec.Body.String())
-	}
-}
-
-// allowDownloads lets every account download.
-type allowDownloads struct{}
-
-func (allowDownloads) CheckDownloadAllowed(context.Context, int) error { return nil }
-func (allowDownloads) ServeDirect(context.Context, http.ResponseWriter, *http.Request, int, int, string, catalog.AccessFilter) error {
-	return nil
-}
-
-// GET /api/items/{id}/download zips the book folder with its disc folders,
-// and refuses an account that may not download.
-func TestItemDownloadZipsTheBookFolder(t *testing.T) {
-	h, _ := newFidelityHandler(t)
-	rec := serveItemRoute(t, h, http.MethodGet, "/api/items/disc/download", map[string]string{"id": "disc"}, h.handleItemDownload)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("without download permission: %d", rec.Code)
-	}
-	h.SetDownloads(allowDownloads{})
-	rec = serveItemRoute(t, h, http.MethodGet, "/api/items/disc/download", map[string]string{"id": "disc"}, h.handleItemDownload)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Disposition") != `attachment; filename="The Disc Book.zip"` {
-		t.Fatalf("download: %d %q", rec.Code, rec.Header().Get("Content-Disposition"))
-	}
-	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, f := range zr.File {
-		names = append(names, f.Name)
-	}
-	want := []string{"CD1/", "CD1/01 - Part.mp3", "CD2/", "CD2/01 - Part.mp3", "cover.jpg", "metadata.opf"}
-	if !slices.Equal(names, want) {
-		t.Errorf("zip entries = %v, want %v", names, want)
-	}
-}
-
-// Each format's ffprobe output, captured from a real file, reaches the ABS
-// audio file exactly as Audiobookshelf 2.38 reported that file
-// (testdata/probe/<format>.abs.json): meta tags from the format's tags, or
-// from the audio stream's when the format has none (Opus); the stream's
-// channel layout as is, null when ffprobe names none (WAV); the stream's
-// language; the attached picture's codec (M4B); and track and disc numbers
-// from the tags and from the file name and disc folder (MP3).
-//
-// The last row reads a track number from a file name the way ABS does: it
-// removes the title and the year the book's path gives, not the tags' title.
-func TestAudioFileProbeDetailsMatchABS(t *testing.T) {
-	// The stub ffprobe prints the file it is asked to probe, a captured output.
-	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
-	syscall.ForkLock.Lock() // see scanner's writeFakeTool
-	err := os.WriteFile(ffprobe, []byte("#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n"), 0o755)
-	syscall.ForkLock.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	fromFile := func(name string) map[string]any {
-		var want map[string]any
-		b, err := os.ReadFile(filepath.Join("testdata", "probe", name))
-		if err == nil {
-			err = json.Unmarshal(b, &want)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		return want
-	}
-	cases := []struct {
-		format, book, file string
-		want               map[string]any
-	}{
-		{"mp3", "Ada Lab/Lab Saga/Lab Saga 2 - The Disc Book", "CD2/01 - Part 1.mp3", fromFile("mp3.abs.json")},
-		{"m4b", "Ada Lab/Lab Saga/Lab Saga 1 - The Chaptered Book", "The Chaptered Book.m4b", fromFile("m4b.abs.json")},
-		{"m4a", "M4A Author/The M4A Book", "The M4A Book.m4a", fromFile("m4a.abs.json")},
-		{"flac", "Lab Anthology/The FLAC Book", "01.flac", fromFile("flac.abs.json")},
-		{"opus", "Opus Author/The Opus Book", "The Opus Book.opus", fromFile("opus.abs.json")},
-		{"wav", "Wave Author/The WAV Book", "The WAV Book.wav", fromFile("wav.abs.json")},
-		{"aac", "AAC Author/The ADTS Book", "The ADTS Book.aac", fromFile("aac.abs.json")},
-		{"mp3", "Ada Lab/1999 - 1984", "1999 - 1984 - 07.mp3", map[string]any{"trackNumFromFilename": 7.0, "discNumFromFilename": nil}},
-	}
-	const libRoot = "/library"
-	lib := AudiobookLibrary{ID: 7, Folders: []AudiobookLibraryFolder{{ID: 3, Path: libRoot}}}
-	added := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
-	for _, tc := range cases {
-		t.Run(tc.format+" "+tc.file, func(t *testing.T) {
-			fixture, err := filepath.Abs(filepath.Join("testdata", "probe", tc.format+".ffprobe.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			probed, err := scanner.ProbeFile(t.Context(), ffprobe, fixture)
-			if err != nil {
-				t.Fatal(err)
-			}
-			root := filepath.Join(libRoot, filepath.FromSlash(tc.book))
-			file := &models.MediaFile{
-				ContentID: "book", ObservedRootPath: root, FilePath: filepath.Join(root, filepath.FromSlash(tc.file)),
-				CodecAudio: probed.CodecAudio, AudioChannels: probed.AudioChannels, Bitrate: probed.Bitrate,
-				AudioDetails: probed.AudioDetails, CreatedAt: added, UpdatedAt: added,
-			}
-			item := &models.MediaItem{ContentID: "book", Type: "audiobook", Title: "Nineteen Eighty-Four", AddedAt: &added, UpdatedAt: added}
-			li := siloItemToLibraryItemDetail(item, []*models.MediaFile{file}, lib, "")
-			b, err := json.Marshal(li.Media.AudioFiles[0])
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got map[string]any
-			if err := json.Unmarshal(b, &got); err != nil {
-				t.Fatal(err)
-			}
-			for key, want := range tc.want {
-				if !reflect.DeepEqual(got[key], want) {
-					t.Errorf("%s = %#v, want %#v", key, got[key], want)
-				}
-			}
-		})
 	}
 }

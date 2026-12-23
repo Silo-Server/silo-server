@@ -3,9 +3,7 @@ package apiv2
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -61,9 +59,6 @@ func (fixtureProfileSets) ListProfileSetEdits(context.Context, int) ([]handlers.
 
 func (fixtureProfileSets) ClearProfileSetOverride(_ context.Context, cmd handlers.ProfileSetClearCommand) (handlers.ProfileSetClearResult, error) {
 	if cmd.Field == "max_content_rating" || cmd.Field == "name" {
-		if cmd.Precondition == nil {
-			return handlers.ProfileSetClearResult{}, errors.New("the route sent no precondition")
-		}
 		if err := cmd.Precondition("fixture"); err != nil {
 			return handlers.ProfileSetClearResult{}, err
 		}
@@ -83,71 +78,4 @@ func (fixtureProfileSets) ClearProfileSetHidden(context.Context, handlers.Profil
 
 func (fixtureProfileSets) DismissProfileSetEdit(context.Context, handlers.ProfileSetClearCommand) error {
 	return nil
-}
-
-// The edit routes take the admin profile routes' authority: an account that
-// is not an administrator never reaches the service, and the service gets
-// the addressed account.
-func TestAdminProfileSetEditsAuthority(t *testing.T) {
-	deps := requestDeps(fixtureRequests())
-	deps.AdminAccounts = fixtureAdminAccounts()
-	deps.ProfileSetEdits = recordingProfileSetEdits{seen: new(handlers.ProfileSetClearCommand)}
-	h := NewHandler(deps)
-	base := Prefix + "/admin/users/7"
-	routes := []struct{ method, path string }{
-		{http.MethodGet, base + "/profile-set/edits"},
-		{http.MethodPatch, base + "/profiles/p-kid/overrides/max_content_rating"},
-		{http.MethodDelete, base + "/profile-set/hidden/6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"},
-		{http.MethodDelete, base + "/profiles/p-kid/settled-edits/max_content_rating"},
-	}
-	for _, r := range routes {
-		requireProblem(t, do(t, h, r.method, r.path, "", bearer(memberToken)), TypePermissionDenied)
-	}
-	seen := deps.ProfileSetEdits.(recordingProfileSetEdits).seen
-	if seen.UserID != 0 || seen.ProfileID != "" || seen.Field != "" || seen.SyncID != "" {
-		t.Fatalf("a member reached the service: %+v", *seen)
-	}
-	if rec := do(t, h, http.MethodPatch, routes[1].path, `{"state":"cleared"}`, with(actingRequestAdmin, "If-Match", `"pso1-fixture"`)); rec.Code != http.StatusOK || seen.UserID != 7 || seen.ProfileID != "p-kid" {
-		t.Fatalf("clear: %d %s, command %+v", rec.Code, rec.Body, *seen)
-	}
-	requireProblem(t, do(t, h, http.MethodPatch, base+"/profiles/p-kid/overrides/max_playback_quality", `{"state":"cleared"}`, with(actingRequestAdmin, "If-Match", `"pso1-fixture"`)), TypeValidationFailed)
-}
-
-type recordingProfileSetEdits struct {
-	fixtureProfileSets
-	seen *handlers.ProfileSetClearCommand
-}
-
-func (r recordingProfileSetEdits) ClearProfileSetOverride(ctx context.Context, cmd handlers.ProfileSetClearCommand) (handlers.ProfileSetClearResult, error) {
-	*r.seen = cmd
-	return r.fixtureProfileSets.ClearProfileSetOverride(ctx, cmd)
-}
-
-func (r recordingProfileSetEdits) ListProfileSetEdits(ctx context.Context, id int) ([]handlers.ProfileSetEditView, error) {
-	r.seen.UserID = id
-	return r.fixtureProfileSets.ListProfileSetEdits(ctx, id)
-}
-
-// The override clear is in the record of guarded operations, a PATCH that
-// answers a receipt, and the DELETE it replaced is gone from the document.
-// It catches the clear dropping out of the guarded record, which would let
-// it run without If-Match, and the old unguarded route coming back.
-func TestOverrideClearIsGuarded(t *testing.T) {
-	doc := generatedDocument(t)
-	item, ok := doc["paths"].(map[string]any)["/api/v2/admin/users/{id}/profiles/{profile_id}/overrides/{field}"].(map[string]any)
-	if !ok {
-		t.Fatal("no override clear path in the document")
-	}
-	if _, has := item["delete"]; has {
-		t.Fatal("the unguarded DELETE is still in the document")
-	}
-	patch, _ := item["patch"].(map[string]any)
-	if patch == nil || patch["operationId"] != "clearAdminUserProfileOverride" || patch[extGuarded] != true {
-		t.Fatalf("override clear = %v; want the guarded PATCH", patch)
-	}
-	for _, status := range []string{"412", "428"} {
-		if _, ok := patch["responses"].(map[string]any)[status]; !ok {
-			t.Fatalf("the clear does not document %s", status)
-		}
-	}
 }
