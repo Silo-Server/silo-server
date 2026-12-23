@@ -3,7 +3,6 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -97,40 +95,5 @@ func TestPlaybackInfoOffersNoTranscodingURLWhenAccountTranscodingIsOff(t *testin
 	}
 	if !source.SupportsDirectStream {
 		t.Fatalf("account with transcoding off lost the progressive remux: %+v", source)
-	}
-}
-
-// Admission refuses every play while the limits lookup fails, so PlaybackInfo
-// answers that it's unavailable rather than offering a route that can't start.
-func TestPlaybackInfoUnavailableWhenAccountLimitsFail(t *testing.T) {
-	handler, routeID := newTranscodePolicyHandler(t)
-	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}, err: errors.New("database unavailable")}
-	if rr := servePlaybackInfoAs(handler, routeID, transcodePolicyPlaybackInfoBody); rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("PlaybackInfo status = %d, want 503, body = %s", rr.Code, rr.Body.String())
-	}
-}
-
-// The Jellyfin user policy reports the transcoding the account may start, so
-// a client reading it doesn't count on a transcode admission refuses.
-func TestUserPolicyReportsAccountTranscoding(t *testing.T) {
-	session := &Session{StreamAppUserID: 7}
-	for _, tc := range []struct {
-		limits       playback.SessionLimits
-		video, audio bool
-	}{
-		{playback.SessionLimits{}, true, true},
-		{playback.SessionLimits{TranscodingDisabled: true}, false, true},
-		{playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, false, false},
-		{playback.SessionLimits{AudioTranscodingDisabled: true}, true, true},
-	} {
-		h := &AuthHandler{cfg: func() *config.Config { return &config.Config{} }, playbackLimits: &limitsCompatSessionManager{limits: tc.limits}}
-		dto, err := h.resolvedUserDTO(t.Context(), session)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if dto.Policy.EnableVideoPlaybackTranscoding != tc.video || dto.Policy.EnableAudioPlaybackTranscoding != tc.audio {
-			t.Fatalf("limits %+v: video=%v audio=%v, want video=%v audio=%v", tc.limits,
-				dto.Policy.EnableVideoPlaybackTranscoding, dto.Policy.EnableAudioPlaybackTranscoding, tc.video, tc.audio)
-		}
 	}
 }

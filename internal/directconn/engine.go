@@ -31,6 +31,8 @@ const (
 )
 
 type engineHandle interface {
+	PublicKey() protocol.NodeKey
+	DiscoKey() protocol.DiscoKey
 	LocalPort() uint16
 	RegistrationChanged() <-chan struct{}
 	PacketConn() net.PacketConn

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,8 +21,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// ReadAdminDevices retains the existing bounded fanout across account stores.
-// It enumerates all device metadata; it does not send device or playback commands.
+// ReadAdminDevices lists every account's devices, in no particular order.
+//
+// When the user store keeps every account in this handler's database (the
+// Postgres provider), the read is a fixed number of statements however many
+// accounts there are: one over users and one batch of four over the inventory
+// tables. The device list reads it once per page. Otherwise, which is the
+// SQLite provider (one database per account), it reads each account's store,
+// eight at a time.
 func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSummaryView, error) {
 	if h.userRepo == nil || h.storeProv == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
@@ -34,7 +39,52 @@ func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSumma
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
 	}
 
-	perUser := make([][]adminDeviceSummaryResponse, len(users))
+	read := h.readDevicesPerAccount
+	if h.accountsShareDatabase() {
+		read = h.readSharedDevices
+	}
+	devices, err := read(ctx, users)
+	if err != nil {
+		slog.ErrorContext(ctx, "admin list devices failed", "component", "api", "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
+	}
+
+	return devices, nil
+}
+
+// accountsShareDatabase reports whether every account's device rows live in
+// this handler's own database, so one statement can read them all.
+func (h *AdminHandler) accountsShareDatabase() bool {
+	if h.pool == nil {
+		return false
+	}
+	shared, ok := h.storeProv.(interface{ StoresAccountsIn(*pgxpool.Pool) bool })
+	return ok && shared.StoresAccountsIn(h.pool)
+}
+
+// readSharedDevices is ReadAdminDevices over the shared tables.
+func (h *AdminHandler) readSharedDevices(ctx context.Context, users []*models.User) ([]AdminDeviceSummaryView, error) {
+	ids := make([]int, len(users))
+	for i, user := range users {
+		ids[i] = user.ID
+	}
+	inventories, err := pgstore.NewAccountDevices(h.pool).ReadInventories(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	devices := make([]AdminDeviceSummaryView, 0, len(users))
+	for _, user := range users {
+		if inventory := inventories[user.ID]; inventory != nil {
+			devices = append(devices, buildAdminDeviceSummaries(user.ID, user.Username, user.Email, inventory.Settings, inventory.Values, inventory.Devices, inventory.ProfileNames)...)
+		}
+	}
+	return devices, nil
+}
+
+// readDevicesPerAccount is ReadAdminDevices with a bounded fanout across the
+// account stores.
+func (h *AdminHandler) readDevicesPerAccount(ctx context.Context, users []*models.User) ([]AdminDeviceSummaryView, error) {
+	perUser := make([][]AdminDeviceSummaryView, len(users))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(8)
 	for i, user := range users {
@@ -76,20 +126,9 @@ func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSumma
 		})
 	}
 	if err := g.Wait(); err != nil {
-		slog.ErrorContext(ctx, "admin list devices failed", "component", "api", "error", err)
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
+		return nil, err
 	}
-
-	devices := make([]adminDeviceSummaryResponse, 0)
-	for _, batch := range perUser {
-		devices = append(devices, batch...)
-	}
-
-	slices.SortFunc(devices, func(a, b AdminDeviceSummaryView) int {
-		return cmp.Or(cmp.Compare(b.LastUpdated, a.LastUpdated), cmp.Compare(a.Username, b.Username), cmp.Compare(a.DeviceName, b.DeviceName), cmp.Compare(a.DeviceID, b.DeviceID))
-	})
-
-	return devices, nil
+	return slices.Concat(perUser...), nil
 }
 
 // ReadAdminDevice includes the legacy settings array for bridge compatibility.
@@ -176,6 +215,8 @@ func (h *AdminHandler) ReadAdminDevice(ctx context.Context, userIDRawInput, devi
 		DeviceID:       summary.DeviceID,
 		DeviceName:     summary.DeviceName,
 		DevicePlatform: summary.DevicePlatform,
+		ClientVersion:  summary.ClientVersion,
+		ClientBuild:    summary.ClientBuild,
 		OverrideCount:  summary.OverrideCount,
 		ProfileCount:   summary.ProfileCount,
 		Profiles:       summary.Profiles,
@@ -306,10 +347,8 @@ func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (m
 	if h.userRepo == nil || h.storeProv == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
 	}
-	if h.pool != nil {
-		if shared, ok := h.storeProv.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(h.pool) {
-			return h.readSharedPeerNames(ctx, userIDs)
-		}
+	if h.accountsShareDatabase() {
+		return h.readSharedPeerNames(ctx, userIDs)
 	}
 	names := make(map[int]AdminAccountPeerNames, len(userIDs))
 	incomplete := false

@@ -292,9 +292,9 @@ func (s *TitleAllowances) changeAllowances(ctx context.Context, m userstore.Allo
 // advances the account's access_policy_revision and records its audit row in
 // the same transaction, the way every other change to what a profile may see
 // does. The audit row is written only on a request that records domain
-// actions (an Audited v2 operation). It first locks the account, then the
-// acting manager's profile, and refuses when that PIN changed since
-// authorization.
+// actions (an Audited v2 operation). It takes the preference-settings lock,
+// then locks the account and the acting manager's profile in that order.
+// It refuses the change if the manager's PIN changed since authorization.
 func (s *TitleAllowances) changeAllowancesCount(ctx context.Context, m userstore.AllowanceManager, audit allowanceAudit, query string, args ...any) (int64, error) {
 	return s.changeAllowancesCountWithHooks(ctx, m, audit, nil, nil, query, args...)
 }
@@ -305,8 +305,12 @@ func (s *TitleAllowances) changeAllowancesCountWithHooks(ctx context.Context, m 
 		return 0, fmt.Errorf("beginning allowance change: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Account rows before the profile row, as account deletion and audited
-	// profile writes take them; the reverse order could deadlock with them.
+	// A profile edit can hold the manager's profile while it advances the
+	// account's policy revision. Serialize with it before locking the account
+	// here, or each write can wait for the row the other holds.
+	if err := lockPreferenceSettings(ctx, tx, m.UserID); err != nil {
+		return 0, err
+	}
 	if err := auditmutation.LockAccountWithActors(ctx, tx, m.UserID, auditmutation.AccountNoKeyUpdate); err != nil {
 		return 0, err
 	}

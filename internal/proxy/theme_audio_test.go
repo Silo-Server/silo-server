@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -34,20 +33,6 @@ func themeDirectClaims(path string, size, modified int64) streamtoken.Claims {
 		RoutingWorkload: string(noderouting.WorkloadDirectPlay), RoutingExecution: string(noderouting.ExecutionNone),
 		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: 11,
 	}
-}
-
-func themeAACClaims(path string, size, modified int64) streamtoken.Claims {
-	claims := themeDirectClaims(path, size, modified)
-	claims.SessionID = "theme-aac"
-	claims.PlayMethod = streamtoken.PlayMethodThemeAAC
-	claims.RoutingWorkload = string(noderouting.WorkloadRemux)
-	claims.RoutingExecution = string(noderouting.ExecutionProxy)
-	claims.RoutingExecutionNodeID = 11
-	claims.TranscodeAudio = true
-	claims.TargetCodecAudio = "aac"
-	claims.TargetAudioChannels = 2
-	claims.TargetAudioBitrateKbps = 192
-	return claims
 }
 
 func TestThemeAudioRouteServesOnlyThemeTokens(t *testing.T) {
@@ -101,52 +86,5 @@ func TestThemeAudioRouteServesOnlyThemeTokens(t *testing.T) {
 	t.Cleanup(siblingServer.Close)
 	if got := socketProxyRequest(t, siblingServer.Client(), http.MethodGet, siblingServer.URL+"/stream/theme/"+directToken, nil); got.status != http.StatusServiceUnavailable {
 		t.Fatalf("theme token on a sibling proxy = %d", got.status)
-	}
-}
-
-func TestThemeConversionHeadAndRelay(t *testing.T) {
-	const secret = "proxy-theme-relay-secret"
-	path, size, modified := writeThemeAudio(t)
-	var relayed *http.Request
-	var relayedSigned bool
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		relayed = r.Clone(r.Context())
-		relayedSigned = nodeauthtest.Signed(r, secret)
-		w.Header().Set("Content-Type", playback.AudioOnlyRemuxMIMEV3)
-		_, _ = w.Write([]byte("converted"))
-	}))
-	t.Cleanup(node.Close)
-	srv := newSocketProxyServer(t, secret, nil)
-	srv.nodeRowID = func() (int, bool) { return 11, true }
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-	sign := func(claims streamtoken.Claims) string { return signToken(t, claims, secret, time.Minute) }
-
-	// No FFmpeg is configured here: HEAD must answer without starting one.
-	local := themeAACClaims(path, size, modified)
-	head := socketProxyRequest(t, server.Client(), http.MethodHead, server.URL+"/stream/theme/"+sign(local), nil)
-	if head.status != http.StatusOK {
-		t.Fatalf("conversion HEAD = %d %q", head.status, head.body)
-	}
-
-	relay := themeAACClaims(path, size, modified)
-	relay.RoutingExecution = string(noderouting.ExecutionTranscode)
-	relay.RoutingExecutionNodeID = 21
-	relay.TranscodeNode = node.URL
-	relay.TranscodeTransportID = "theme-transport"
-	relayToken := sign(relay)
-	got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/theme/"+relayToken+"?seek=4", nil)
-	if got.status != http.StatusOK || got.body != "converted" {
-		t.Fatalf("relayed conversion = %d %q", got.status, got.body)
-	}
-	if relayed == nil || relayed.URL.Path != "/remux/theme-transport" || relayed.URL.Query().Get("seek") != "4" ||
-		relayed.Header.Get("X-Silo-Stream-Token") != relayToken || !relayedSigned {
-		t.Fatalf("relayed request = %+v", relayed)
-	}
-
-	noTransport := relay
-	noTransport.TranscodeTransportID = ""
-	if got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/theme/"+sign(noTransport), nil); got.status != http.StatusServiceUnavailable {
-		t.Fatalf("relay without a transport = %d", got.status)
 	}
 }

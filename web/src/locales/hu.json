@@ -197,6 +197,12 @@
       "value": "Újra"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az epizódokat."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -542,7 +548,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ez a párosítás lejárt, megszakították, vagy már felhasználták. Kezdje újra a „Mac hozzáadása” lépést az adminisztrációs felületen."
+      "value": "Ez a párosítás lejárt, megszakították, vagy már felhasználták. Párosítsa újra a Mac gépet az adminisztrációs felületen."
     }
   ],
   "error.not_acceptable": [
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Túl sok kérés. Várjon egy kicsit, és próbálja újra."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Jelentkezzen be újra, majd azonnal próbálja meg ismét."
     }
   ],
   "error.request_timeout": [
@@ -2093,10 +2105,22 @@
       "value": "Összefoglaló átugrása"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Úgy tűnik, hogy ez a videófájl sérült. Próbáljon ki egy másik verziót, vagy jelezze a problémát a szerver rendszergazdájának."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Vissza"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "A videó egy sérült szakasza átugorva."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2141,6 +2165,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina narancssárga hidzsábban"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Állatok"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Alma"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun kék baseballsapkában"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Pajta"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea piros hajpánttal"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Épületek"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Sárgarépa"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Tanyasi macska"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukorica"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Tehén"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Permetező repülőgép"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev lila turbánban"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Szamár"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Bizonytalan gazda"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Kacsa"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Izgatott kiskutya"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Tanyasi quad"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Gazdák"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Tanyaház"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Kecske"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Üvegház"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Vigyorgó gazda"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Mogorva láma"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana sárga napellenzőben"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Vidám béka"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Termés"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombájn"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Tyúk"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Skót felföldi borjú"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gágogó liba"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Ló"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June szalmakalapban"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit kékeszöld kötött sapkában"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Nevető tehén"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Nevető gazda"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Nevető ló"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompakt rakodó"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou zöld szemüvegben"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis cowboykalapban"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Gépek"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik raszta hajjal"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max vörös göndör hajjal"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei ezüstös hajjal"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Tejszállító tartálykocsi"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Ideges mosómedve"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis fehér bajusszal"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pickup"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Disznó"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Zöldség- és gyümölcsárusító stand"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Büszke pulyka"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Tök"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Nyúl"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Piros traktor"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa piros szemüvegben"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir ősz szakállal"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Birka"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Juhászkutya"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Gabonasiló"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Kétkedő gazda"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Kétkedő bagoly"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Alvó birka"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Álmos kiskacsa"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Mosolygó gazda"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Kajánul mosolygó róka"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Riadt tyúk"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Riadt nyúl"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Meglepett gazda"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala hajfonattal"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Víztorony"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vízimalom"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fütyörésző gazda"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Szélmalom"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Kacsintó gazda"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Kacsintó disznó"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2151,6 +2637,68 @@
     {
       "type": 0,
       "value": "Nem sikerült frissíteni az értesítést"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Egy cím 4K-s verziójának igénylése."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Igénylés 4K-ban"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Mások kéréseinek jóváhagyása és elutasítása."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Kérések jóváhagyása"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Médiatípust csak akkor állítson be itt, ha eltér az általános kérési beállításoktól. A saját korláttal rendelkező típus külön számít."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Címek igénylése"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". célhely"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". mappa"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Könyvtármappa"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2256,7 +2804,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni, így a kép nem árulja el a történetet."
+      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2280,7 +2828,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "A tartaléknyelv, amelyet a Silo a címekhez, leírásokhoz és borítóképekhez előnyben részesít."
+      "value": "Előnyben részesített nyelv a címekhez, leírásokhoz és borítóképekhez, ha elérhető."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2310,7 +2858,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Egy tanácsadó szolgáltatás (például a Common Sense Media) által ajánlott minimális nézői életkor megjelenítése az elem részleteinél."
+      "value": "Az ajánlott nézői életkor megjelenítése a címek oldalán. Nem korlátozza a lejátszást."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2430,7 +2978,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "A Hangoskönyvek szakasz megjelenítése a navigációban."
+      "value": "A hangoskönyvtárak megjelenítése a navigációban."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2442,7 +2990,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Válassza ki, melyik beszélt nyelvet részesítse előnyben elsőként a Silo."
+      "value": "Válassza ki, melyik beszélt nyelvet játssza le elsőként a Silo. Az Eredeti nyelv lehetőség minden címnél azt a nyelvet választja, amelyen készült."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2454,7 +3002,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nincs preferencia"
+      "value": "Eredeti nyelv"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2665,6 +3213,18 @@
     {
       "type": 0,
       "value": "Maximális bitsebesség"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "A Következő epizódok kártya megjelenítése az epizód vége felé."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Következő epizódok megjelenítése"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3399,6 +3959,30 @@
       "value": "Kártyagyorsműveletek engedélyezve"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Egy sorozat vagy évad epizódjainak számát jeleníti meg a borítóján, amíg el nem kezdi nézni."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizódszám a még el nem kezdett sorozatokon"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilonkénti felülbírálások a szerveren meghatározott egyéni poszterjelvényekhez."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Egyéni poszterjelvények"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3796,7 +4380,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Következő epizód"
+      "value": "Következő lejátszása"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -3821,6 +4405,80 @@
       "value": "Keverés leállítása"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " csatlakozott a Watch Partyhoz"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " kilépett a Watch Partyból"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szüneteltette a lejátszást"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " folytatta a lejátszást"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ide ugrott: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " átugrotta a bevezetőt"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " átugrotta az összefoglalót"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3843,6 +4501,168 @@
     {
       "type": 0,
       "value": "Watch Party befejezése"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Egy epizód után"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Következő epizód automatikus lejátszása"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Mégse"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Lejátszásvezérlők"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Lejátszás "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " mp múlva"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Mindenki"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Elrejtve a Watch Party-választásai közül"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Elrejtés csak nálam"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Csak a házigazda"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "A vendégek elindíthatják és szüneteltethetik a lejátszást"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Csak a házigazda tekerhet"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Megtekintés folytatása"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Lejátszás most"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "A következő epizód előkészítése…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " kész"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Lejátszás az elejéről"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Folytatás innen: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Mindenki elindíthatja, szüneteltetheti és tekerheti a lejátszást, és átugorhatja a bevezetőket"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Indítás…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Következik mindenki számára"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Folytatás együtt"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Visszavonás"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Várakozás a házigazdára"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9576,7 +10396,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "A könyvtár kizárási fájljai kizárják ezt a fájlt, ezért a rendszer nem vizsgálta át."
+      "value": "A vizsgálatok kihagyják ezt az útvonalat, mert a fájl vagy egy mappa rejtett, vagy a könyvtár egyik kizárási szabálya kizárja."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -18317,6 +19137,20 @@
       "value": "Újbóli kiválasztás"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Egy szolgáltatás címe megváltozott, és a biztonsági mentésből hiányoznak azok a hitelesítő adatok, amelyeket ez a szerver ehhez a szolgáltatáshoz használhatna. A visszaállítás során törölve vagy kikapcsolva: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". A szolgáltatás használatához állítsa be újra."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -18523,6 +19357,20 @@
     {
       "type": 0,
       "value": "Újraindítás után lép érvénybe: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Visszaállítva: "
     },
     {
       "type": 1,
@@ -19605,6 +20453,24 @@
     {
       "type": 0,
       "value": "Biztonsági mentések tárolása S3-bucketben"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentés frissítések előtt"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Elmenti az adatbázist, mielőtt egy új verzió módosítaná. E másolat nélkül egy sikertelen frissítés után csak a legutóbbi éjszakai vagy kézi biztonsági mentésre lehet visszatérni."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Az „Éjszakai biztonsági mentések” beállítás ki van kapcsolva, ezért a Silo frissítések előtt sem készít biztonsági mentést."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -23202,7 +24068,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem lehet vészhelyzeti fiók. Állítson be hozzá jelszót."
+      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem működhet vészhelyzeti fiókként."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23645,6 +24511,12 @@
     {
       "type": 0,
       "value": " bejelentkezhet Silo-jelszóval."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Kérje meg a szerver tulajdonosát, hogy állítson be Silo-jelszót a fiókjához."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26470,6 +27342,12 @@
     {
       "type": 0,
       "value": "Újrapróbálás most"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "A film játékideje túlságosan eltér a videofájl hosszától."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -35722,10 +36600,58 @@
       "value": " nap"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Fiók"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Eszköz"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Eszközök"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Utoljára aktív"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Felülbírálások"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Felhasználó"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Keressen meg bármely eszközt, amely használta ezt a szervert, és módosítsa a lejátszási beállításait profilonként."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomália"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Eszközök"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -35738,6 +36664,16 @@
     {
       "type": 0,
       "value": "Válasszon eszközt"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Utoljára aktív: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -35782,6 +36718,12 @@
       "value": "Felhasználó megnyitása"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Eszközbeállítások"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -35822,6 +36764,66 @@
       "value": "Egy eszköz sem felel meg a szűrőknek"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Bármikor"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Elmúlt 24 óra"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Elmúlt "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " nap"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Elmúlt "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " nap"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Összes típus"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -35852,6 +36854,54 @@
       "value": "Erősen testreszabott"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Több mint "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " napja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Több mint "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " napja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Eszköztípus"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -35868,6 +36918,22 @@
     {
       "type": 0,
       "value": "nincs"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Bármennyi"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " vagy több"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -36024,6 +37090,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fiók"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fiók"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -36118,6 +37218,64 @@
             {
               "type": 0,
               "value": " eszköz"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az eszközöket"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült további eszközöket betölteni"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült további felhasználókat betölteni"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a felhasználó eszközeit"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " felhasználó"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " felhasználó"
             }
           ]
         }
@@ -36284,6 +37442,58 @@
     {
       "type": 0,
       "value": "Anomália: a felülbírálási minta eltér a platform többi eszközétől, vagy az eszköz inaktív"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " további"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " felülbírálás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " felülbírálás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -36512,6 +37722,24 @@
     {
       "type": 0,
       "value": "Névtelen eszköz"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Összes eszköz"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Nézet"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Felhasználónként"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -50041,6 +51269,924 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Sikertelen indítások"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "Munkamenetekben: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Nem számít problémának"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Problémák"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "A szerver elutasította: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " elutasított indítás"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " elutasított indítás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " elutasított indítás"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " nem ellenőrzött webes munkamenet"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " nem ellenőrzött webes munkamenet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " nem ellenőrzött webes munkamenet"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Eszköz: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Kliens / eszköz"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Bizonyíték"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Típus"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Utolsó"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Probléma"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Ok"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Alkalom"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Cím"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Időpont"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "Képpel"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kép jelentve: "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " esetében."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kép jelentve: "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " esetében."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kép jelentve: "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet közül "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " esetében."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet nem küldött jelentést."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet nem küldött jelentést."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " munkamenet nem küldött jelentést."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Jelentések kezdete: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nem volt probléma."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Ezekhez a munkamenetekhez nem érhetők el lejátszási jelentések. A jelentések ezzel a frissítéssel indulnak, és egyes alkalmazások, például a Jellyfin-lejátszók, soha nem küldenek ilyet."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nem volt munkamenet."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "Kép nélkül leállt az indítás után "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " elteltével"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Lejátszóhiba: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "A szerver befejezte a munkamenetet"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " elakadás "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " lejátszási időből ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Összes ok"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Nincs átalakítás"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Ismeretlen"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " nem ellenőrzött)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Átalakítás oka"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Kliens"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Eszköz"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Szűréshez kattintson egy sorra"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Csoportosítás"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Lejátszási mód"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Véget ért a kép előtt"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Sikertelen indítás"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Hiba"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Jelentős pufferelés"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Nem támogatott"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Szabályzat"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Szabályzat miatt elutasítva: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Nem számítanak problémának."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Minden útvonal kipróbálva"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Nincs a kliens által lejátszható útvonal"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "A hang nem alakítható át"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Hangátkódolás kikapcsolva"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Nincs a bitrátakorláton belüli útvonal"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Nincs szabad kapacitás"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "A kliens nem támogatja a HLS-t"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Hiányzik az átalakítóprogram"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "A Dolby Vision nem alakítható át"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "A HDR nem kódolható át"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Szerverhiba"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Átkódolás ezen a szerveren kikapcsolva"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Nincs más lejátszható verzió"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "A szerver szabályzata megtagadta"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Nincs kapacitás az útvonalon"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Nincs az útválasztási szabályzat által engedélyezett útvonal"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "A fájl még nincs elemezve"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "A fájl nem érhető el"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "A fájl nem olvasható"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Streamkorlát elérve"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "A felirat a forrásából nem égethető be"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "A feliratformátum nem támogatott"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "A felirat nem égethető be"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Érvénytelen feliratsáv"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "A feliratsáv nem érhető el"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "A felirat nem szerepel ebben a verzióban"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Átkódolási korlát elérve"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Nincs elérhető átkódolási csomópont"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült elindítani az átkódolást"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Átkódolás kikapcsolva"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "A videó nem alakítható át"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Legutóbbi problémák"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "A szerver az elutasított indításokat 90 napig őrzi meg."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Elutasított indítások"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legtöbb munkamenetet tartalmazó "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " csoport látható."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legtöbb munkamenetet tartalmazó "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " csoport látható."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legtöbb munkamenetet tartalmazó "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " csoport látható."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " További elemek megtekintéséhez szűkítse az időszakot vagy a szűrőket."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legújabb "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " sor látható."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legújabb "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " sor látható."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A legújabb "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " sor látható."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " További elemek megtekintéséhez szűkítse az időszakot vagy a szűrőket."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "A frissítés előtt betöltött Silo Web-lejátszók a letiltott automatikus lejátszást pufferelésnek számíthatják. Pufferelési adataik az oldal újratöltéséig kimaradnak."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -50157,6 +52303,12 @@
     {
       "type": 0,
       "value": "Személyek"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Problémák"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -55449,12 +57601,6 @@
       "value": "Silo Node alkalmazás"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac hozzáadása"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55525,12 +57671,6 @@
     {
       "type": 0,
       "value": "Párosítás létrehozása"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Apple chipes Mac használata átkódolási csomópontként. A videót a saját hardverével alakítja át."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55657,16 +57797,40 @@
       "value": "Terminál"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac hozzáadása"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Ez a kapcsolat nem titkosított. Csak megbízható hálózaton használja."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konténer"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Egy másik gép átkódoló csomópontként futtatja a Silo Docker-lemezképet. Ennek a címét kell megadnia."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "A csomópont futtatásának módja"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac Apple chippel"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "A Silo Node alkalmazás párosítja a Macet ezzel a szerverrel, és a Mac a saját hardverével alakítja át a videót."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -58719,6 +60883,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Hozzáadás"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Hozzáadás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -58735,6 +60915,50 @@
     {
       "type": 0,
       "value": "Mentett titok megtartása"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Új"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nincs hozzáadva"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nincs beállítva"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Eltávolítás"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "A bővítmény addig nem használja ezeket a beállításokat, amíg újra meg nem adja őket."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Eltávolítja a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nevű kapcsolatot?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -62006,6 +64230,12 @@
       "value": "Elutasítás"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Sikertelen példányok újrapróbálása"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -62412,6 +64642,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Példány lezárása"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "A Silo a továbbiakban csak ezt a példányt nem követi: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Ez újra igényelhető. A többi példány és a szerveren lévő rendelés változatlan marad."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Lezárja ezt a példányt?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "A Silo a továbbiakban nem követi a következő cím összes függőben lévő példányát: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Ezek újra igényelhetők. Az elérhető példányok és a szerveren lévő rendelések változatlanok maradnak."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Lezárja ezt a kérést?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -63610,6 +65894,12 @@
       "value": "Visszavonva"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Példány lezárva"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -63656,6 +65946,12 @@
     {
       "type": 0,
       "value": "Elküldve a szervernek"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Kérés lezárva"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -63954,6 +66250,136 @@
       "value": "Előzmények betöltése…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Mindkettő"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Válassza ki, ki módosíthatja a kérés egyes beállításait. A zárolt beállítások a szerver és az irányítási szabályok szerint működnek."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zárolva"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Szerver alapértelmezése"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai frissítve"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "A szolgáltató elfogadta ezt a rendelést. A Silo egy megfelelő könyvtárbeli fájlra vár."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Rendelés ellenőrzése"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Rendelés ellenőrizve"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Ellenőriztem a szolgáltatót, és megerősítem, hogy nem fogadta el ezt a rendelést."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Ez sikertelennek jelöli a rendelést. Nem küld újabb rendelést."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "A szolgáltató és a könyvtár ellenőrzése újabb rendelés küldése nélkül."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Megjelölés elutasítottként"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Elutasítás megerősítve"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Rendelés kivezetve"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Meglévő bejegyzés újrahasználva"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "A rendelés küldése még folyamatban van. Ellenőrizze újra egy kis idő múlva."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Mielőtt elutasítottnak jelöli ezt a rendelést, ellenőrizze közvetlenül a szervert."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megerősíteni a kérést"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "A Silónak nem sikerült megerősítenie, hogy a szerver elfogadta-e ezt a kérést. Újrapróbálkozás előtt ellenőrizze a rendelést."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -63978,6 +66404,18 @@
       "value": "Médiakérések jóváhagyása, elutasítása és követése."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "A bővítményre váltás előtt készültek. A még nyitott kérések itt fejeződnek be."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "A Silo beépített kérései"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -63996,10 +66434,132 @@
       "value": "A kérések kezelése nem érhető el"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Minden kompatibilis profil"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Elérhető"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Az elérhető profilok kiválasztásához használja a szerver alapértelmezett célhelyét."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon alapértelmezett profilt."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Korlátozás eltávolítása"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely profilokat használhatják a felhasználók, és melyik legyen az alapértelmezett. Ha korlátozza a listát, az új profilok rejtve maradnak."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Öröklés a szervertől"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "A profilok nem érhetők el: "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "A tervezés szüneteltetve van. A profilok szerkesztéséhez folytassa."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Kiválasztott profilok"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "A szerver vagy a profiljai megváltoztak. Állítsa vissza ezt a listát, és válassza ki újra a profilokat."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Elérhető minőségi profilok"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "A szabály profiljai nem érhetők el. Ellenőrizze a szerverbeállításokat."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Adminisztrátori nézetek"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Nincs teendő"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Elérhető: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -64016,6 +66576,22 @@
     {
       "type": 0,
       "value": "Kérések megjelenítése minden fiókból"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Összecsukás: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Összes összecsukása"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -64050,6 +66626,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Kibontás: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Összes kibontása"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -64136,6 +66728,12 @@
       "value": "Nincs szerverre küldve"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Nem kötelező"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -64150,6 +66748,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Kért verzió"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Irányítási szabály"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -64692,6 +67302,12 @@
       "value": "Illesszen be egy nyilvános listát a themoviedb.org webhelyről. A Silo körülbelül 12 óránként újraolvassa."
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Lezárva"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -64978,6 +67594,12 @@
     {
       "type": 0,
       "value": "Szabály törölve"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a szabályt"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -67302,6 +69924,152 @@
       "value": "Színek"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Törlés"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Ez eltávolítja az egyéni fedőréteget és a hozzá tartozó jelvény-hozzárendeléseket az összes kártyáról. A feltöltött képek a képtárban maradnak."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” törlése?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " törlése"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "A v2 API-n keresztül, "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API-kulccsal meghatározott egyéni poszterjelvények kezelése. Ezek mögött konkrét címlisták vagy gyűjtemények állnak, és gyakran külső eszközök, például a Kometa tartják őket szinkronban."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Még nincsenek egyéni fedőrétegek. Hozza létre őket a v2 API-n keresztül, vagy csatlakoztasson egy külső fedőréteg-eszközt admin:overlays API-kulccsal."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült törölni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek betöltése…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Konkrét elemek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Gyűjtemény"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "A mögöttes gyűjteményt törölték."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -67589,7 +70357,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "A Findroidhoz hasonló alkalmazásokhoz, amelyek bejelentkezés nélkül nyitják meg a közvetlen lejátszási és letöltési hivatkozásokat. Miután ugyanarról az IP-címről egy bejelentkezett alkalmazás kérte az adott fájl lejátszását, 2 órára hozzáférést engedélyez. Bárki, aki ugyanezt az IP-címet használja (azonos otthoni hálózat, mobilszolgáltató vagy VPN), szintén lejátszhatja – csak akkor kapcsolja be, ha ilyen alkalmazást használ."
+      "value": "A Findroidhoz hasonló alkalmazásokhoz, amelyek bejelentkezés nélkül nyitják meg a közvetlen lejátszási és letöltési hivatkozásokat, valamint a régebbi Rivulet-verziókhoz, amelyek szintén bejelentkezés nélkül töltik be a feliratokat. Miután ugyanarról az IP-címről egy bejelentkezett alkalmazás kérte az adott fájl lejátszását, 2 órára hozzáférést engedélyez. Bárki, aki ugyanezt az IP-címet használja (azonos otthoni hálózat, mobilszolgáltató vagy VPN), szintén lejátszhatja – csak akkor kapcsolja be, ha ezek közül valamelyik alkalmazást használja."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -70106,6 +72874,18 @@
       "value": "Általános"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "A címoldalak azokat az epizódokat és évadokat is megjelenítik, amelyek már adásba kerültek, de nincsenek a könyvtárban, valamint azokat, amelyek még nem kerültek adásba."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Hiányzó és közelgő epizódok megjelenítése"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -70622,6 +73402,12 @@
     {
       "type": 0,
       "value": "Beállítás"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Csak megosztás"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -74560,6 +77346,18 @@
       "value": "Mentés a könyvtárba"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Adja meg, hogyan nézzenek ki a feliratok, és mikor jelenjenek meg. A meglévő profilok megtartják a beállításaikat."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Feliratok az új profilokhoz"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -75125,13 +77923,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennél:"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Az ennél kisebb haladást a rendszer figyelmen kívül hagyja."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Mértékegység"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% a játékidőből"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76588,6 +79424,12 @@
       "value": "Szabály hozzáadása"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Célhely"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -76716,6 +79558,16 @@
       "value": "A szabály"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Szerkesztés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -76802,6 +79654,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Egyezés"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -76960,6 +79818,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Nem egyező filmek"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Nem egyező sorozatok"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -77558,6 +80428,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Ha egy cím "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -78112,6 +80992,170 @@
     {
       "type": 0,
       "value": "A kérésbeállítások nem érhetők el ezen a szerveren."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Javaslatok használata"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a javaslatokat. Próbálja újra."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Javasolt engedélyek mentve"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A bővítmény "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " engedélybeállítást adott hozzá. Ki van kapcsolva, amíg be nem kapcsolja."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A bővítmény "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " engedélybeállítást adott hozzá. Ki vannak kapcsolva, amíg be nem kapcsolja őket."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Adminisztrátorok: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Az adminisztrátorok mindig jóváhagyhatják a kéréseket."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Általános beállítások használata"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Alapértelmezések mindenki számára. A hozzáférési csoportok és a fiókok saját beállítást adhatnak meg."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Engedélyek"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az igénylési engedélyeket."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Igénylési engedélyek betöltése…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni az igénylési engedélyeket. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Amíg nem állítja be őket, ezek az engedélyek az adminisztrátorok kivételével mindenkinél ki vannak kapcsolva."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Kezdi a bővítmény javaslataival?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -78714,6 +81758,12 @@
       "value": "Filmek"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Minden verziót az első egyező szabály kezel. A módosítások automatikusan mentődnek."
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -78960,6 +82010,170 @@
       "value": "Hová kerülnek"
     }
   ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mit állít be"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "A szabálynak megfelelő kérésekre a többi szabály és a fenti beállítások vonatkoznak majd."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "A szabályok fentről lefelé futnak. Egy lehetőségről az első olyan egyező szabály dönt, amely beállítja, és amit egyik szabály sem állít be, arra a fenti beállítások vonatkoznak. A módosítások automatikusan mentődnek."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely kérésekre vonatkozzon ez a szabály, és mit állítson be."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden film a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes filmekhez más beállítások kellenek, például animékhez vagy gyerekeknek szóló címekhez."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden sorozat a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes sorozatokhoz más beállítások kellenek, például animékhez vagy gyerekeknek szóló címekhez."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden kérés a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes kérésekhez más beállítások kellenek."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Ez a szabály olyan lehetőséget használ, amelyet a Silo jelen verziója még nem támogat, ezért itt nem menthető."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "), ezért nem jeleníthető meg, mit állít be ez a szabály."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Szabályok"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szabályokat."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " bővítmény jelenleg nem kezel ilyen típusú kéréseket. Ezeket a szabályokat a rendszer addig nem használja, amíg a bővítmény nem kezeli az ilyen kéréseket."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Szabályok: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "), ezért nem jeleníthető meg az eredmény ennél a címnél."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – egyezik"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Tesztelje, mely mentett szabályoknak felel meg egy cím, és hogyan kezelné a rendszer az arra vonatkozó kérést."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "). Csak az jelenik meg, hogy ezek a szabályok mire vonatkoznak."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.addTitle": [
     {
       "type": 0,
@@ -79050,6 +82264,18 @@
     {
       "type": 0,
       "value": "Nem sikerült a törlés."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren még folyamatban vannak kérések. Várja meg, amíg befejeződnek, vagy előbb tiltsa le a szervert: egy letiltott szerver törlésekor a kérések sikertelenként lesznek megjelölve, így újrapróbálhatók."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Útválasztási szabályok még mindig erre a szerverre küldenek kéréseket. Törlés előtt irányítsa őket máshová. Standard útválasztás esetén ezek a szabályok szüneteltetve vannak: a módosításukhoz váltson Speciális útválasztásra."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -79429,7 +82655,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "A Sonarr, a Radarr vagy más kérésszerver csatlakoztatásához előbb telepítsen egy bővítményt a "
+      "value": "Kérésszerver csatlakoztatásához telepítsen egy kérésbővítményt a "
     },
     {
       "type": 8,
@@ -79604,6 +82830,182 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (beépített)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Kérések kezelője"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "A bővítmény dönti el, hogy mit igényelhetnek a felhasználók, és hová kerülnek a kérések. A korlátok és a jóváhagyás a Silóban maradnak."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Váltás"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Az új kérések ide kerülnek: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "A meglévő kérések a Silo beépített rendszerében maradnak. A még nyitott kérések ott fejeződnek be."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " bővítménnyel létrehozott kérések a bővítménynél maradnak. Rejtettek és szünetelnek, amíg vissza nem vált."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Legyen a kérések kezelője: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Valaki más módosította ezt. Ellenőrizze a beállításokat, és próbálja újra."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Kéréskezelő rendszer"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (nincs telepítve, vagy ki van kapcsolva)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Még nem tud kéréseket fogadni: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Még nem tud kéréseket fogadni: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Bővítmény beállításai"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült módosítani a kéréskezelő rendszert. Próbálja újra."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Kéréskezelő rendszer módosítva"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Igénylők e-mail-címének megosztása"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Minden igénylő fiókjának e-mail-címét elküldi a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " bővítménynek, hogy a felhasználókat egy másik szolgáltatás fiókjaihoz rendelhesse."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült módosítani az e-mail-megosztást. Próbálja újra."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "E-mail-megosztás frissítve"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -81139,7 +84541,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után (%)"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -81351,7 +84753,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Jóváhagyás, kéréskorlátok, Sonarr és Radarr szerverek, valamint a kérések útválasztása."
+      "value": "Jóváhagyás, kéréskorlátok, szerverek és útválasztás."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -82384,6 +85786,18 @@
       "value": "Poszterkérések"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Bejelentkezés Silo alkalmazással: kihívás"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Bejelentkezés Silo alkalmazással: bejelentkezés és eszközök hozzáadása"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -82400,6 +85814,12 @@
     {
       "type": 0,
       "value": "Jelszómódosítás"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo alkalmazás: profilmódosítások"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -82592,6 +86012,378 @@
     {
       "type": 0,
       "value": "Biztonság"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Bejelentkezési hivatkozás létrehozása: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "A felhasználók jelszó nélkül jelentkezhetnek be a Silo alkalmazással az általuk hozzáadott eszközökön, és az itteni módosítás a megerősítés után azonnal érvénybe lép."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo alkalmazás"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Bejelentkezés a Silo alkalmazással"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Bejelentkezési hivatkozás létrehozása előtt állítson be nyilvános szerver-URL-t."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Bejelentkezési hivatkozás érvényes eddig: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Ehhez a fiókhoz nem hozhat létre bejelentkezési hivatkozást. Tekintse át a fiók bejelentkezési beállításait."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "A jelszavas bejelentkezés ki van kapcsolva, ezért ez a fiók nem használhat bejelentkezési hivatkozást. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Kapcsoljon hozzá egy bejelentkezési szolgáltatói fiókot"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", vagy kapcsolja vissza a jelszavas bejelentkezést, és adjon jelszót a fióknak."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni, kinek van még szüksége bejelentkezési módra."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Annak ellenőrzése, kinek van még szüksége bejelentkezési módra…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Új hivatkozás létrehozása"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Új bejelentkezési hivatkozás létrehozása: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Nincs érvényes bejelentkezési hivatkozás"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Nincs jelszó vagy bejelentkezési szolgáltatói fiók"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Egy hivatkozás egyszer, 24 óráig használható. Aki nem állít be jelszót a lejárta előtt, annak újabb hivatkozásra van szüksége Öntől."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Időközben megváltozott valakinek a bejelentkezése: egy hivatkozást felhasználtak, vagy lejárt, vagy egy új felhasználó már csak a Silo alkalmazással jelentkezik be. A lista ismét naprakész: hozzon létre hivatkozást, ahol hiányzik."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Kikapcsolás"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Ennek kikapcsolásával a Silo alkalmazással bejelentkezett összes eszköz kijelentkezik."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "A Kikapcsolás akkor válik elérhetővé, ha a fenti összes fióknak van bejelentkezési hivatkozása."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "A Kikapcsolás akkor válik elérhetővé, ha a fenti összes fióknak van bejelentkezési hivatkozása vagy bejelentkezési szolgáltatói fiókja."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni, mely fiókok jelentkeznek be csak a Silo alkalmazással, ezért ez még nem kapcsolható ki."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Annak ellenőrzése, mely fiókok jelentkeznek be csak a Silo alkalmazással…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Minden fióknak van más bejelentkezési módja."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Azok az eszközök, amelyeket ezek a felhasználók egy Silo alkalmazást futtató eszközről hagytak jóvá, megtartják saját munkameneteiket: egy TV, egy Quick Connecttel párosított Jellyfin-alkalmazás vagy egy távoli lejátszási átadás. Kijelentkeztetésükhöz "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "fejezze be a fiók munkameneteit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " a Felhasználók oldalon."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Itt a Silo alkalmazással jelentkezett be, így a kikapcsolással erről az oldalról is kijelentkezik. Az újbóli bejelentkezéshez jelszóra vagy a bejelentkezési szolgáltatóra lesz szüksége."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "A szerver tulajdonosa jelenleg a Silo alkalmazással van bejelentkezve. A kikapcsolás kijelentkeztetné, ezért amíg így van, csak a tulajdonos kapcsolhatja ki."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók csak a Silo alkalmazással jelentkezik be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók csak a Silo alkalmazással jelentkezik be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Hozzon létre mindegyikhez bejelentkezési hivatkozást, hogy jelszót állíthassanak be."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók csak a Silo alkalmazással jelentkezik be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók csak a Silo alkalmazással jelentkezik be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " A jelszavas bejelentkezés ki van kapcsolva, ezért bejelentkezési hivatkozást csak vészhelyzeti rendszergazda használhat. Mindenki másnak bejelentkezési szolgáltatói fiókra van szüksége."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Kikapcsolja a Silo alkalmazással való bejelentkezést?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Kikapcsolás…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Bekapcsolás"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "A Silo-alkalmazáskulccsal rendelkező eszközök maguktól újra bejelentkeznek. Senkinek nem kell semmit tennie."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Bekapcsolja a Silo alkalmazással való bejelentkezést?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Bekapcsolás…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült módosítani ezt a beállítást. Próbálja újra."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "A beállítások az oldal betöltése óta máshol megváltoztak. Az oldal most már a legfrissebb beállításokat mutatja. Ha az oldalon nem mentett módosításai vannak, előbb vesse el őket, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Ezek a fiókok csak a Silo alkalmazással jelentkeztek be. Mindegyiknek jelszóra van szüksége, amelyet a felhasználó egy bejelentkezési hivatkozással állíthat be, vagy bejelentkezési szolgáltatói fiókra."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Ezek a fiókok csak a Silo alkalmazással jelentkeztek be. A jelszavas bejelentkezés ki van kapcsolva, ezért mindegyiknek bejelentkezési szolgáltatói fiókra van szüksége; jelszó beállításához bejelentkezési hivatkozást csak vészhelyzeti rendszergazda használhat."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " felhasználó még nem jelentkezett be újra"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " felhasználó még nem jelentkezett be újra"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "A Silo alkalmazással való bejelentkezés ki van kapcsolva. Az ezt használó eszközök kijelentkeztek."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "A Silo alkalmazással való bejelentkezés be van kapcsolva."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -83728,6 +87520,52 @@
       "value": "API-kulcsok létrehozásának engedélyezése a felhasználóknak"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "A jelszavas bejelentkezés nem kapcsolható ki, amíg ezek a fiókok szerepelnek a listán. Kapcsolja mindegyiket egy "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltatói fiókhoz a Felhasználók között található oldaláról, vagy adjon jelszót egy vészhelyzeti rendszergazdának."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fióknak csak Silo-alkalmazáskulcsai maradnának, vagy semmilyen bejelentkezési módja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fióknak csak Silo-alkalmazáskulcsai maradnának, vagy semmilyen bejelentkezési módja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -83746,6 +87584,20 @@
     {
       "type": 0,
       "value": " szolgáltatóval jelentkezik be."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Amíg a jelszavas bejelentkezés ki van kapcsolva, csak a vészhelyzeti rendszergazdák jelentkezhetnek be jelszóval. Más fiókoknak továbbra is beállíthat jelszót, de csak azután használhatják, hogy visszakapcsolta a jelszavas bejelentkezést. A folytatás előtt kapcsoljon minden fiókot egy fiókhoz a következő szolgáltatónál: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Az alkalmazáskulcsai visszavonása után a fiók semmilyen módon nem tudna bejelentkezni."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -83806,6 +87658,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Szolgáltatói fiók csatolása"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Szolgáltatói fiók csatolása: "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -83918,6 +87786,32 @@
       "value": "Ezután is minden fiók be tud jelentkezni."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ha ez a felhasználó nem vészhelyzeti rendszergazda, nem tud majd jelszóval bejelentkezni, amíg a jelszavas bejelentkezés ki van kapcsolva."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Amíg a jelszavas bejelentkezés ki van kapcsolva, csak a vészhelyzeti rendszergazdák tudnak majd jelszóval bejelentkezni."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -83930,10 +87824,22 @@
       "value": "Az e-mail-egyeztetés ki van kapcsolva"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Csak alkalmazáskulcsokkal tudna bejelentkezni"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Nincs e-mail-cím"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Egyáltalán nem tudna bejelentkezni"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -86684,6 +90590,150 @@
     {
       "type": 0,
       "value": "Felhasználóazonosító"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Átírás és fordítás"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Feliratművelet megszakítása: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megszakítani a feliratműveletet."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Kész"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Elmúlt 24 óra"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nincs kész vagy sikertelen művelet."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Sikertelen"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fájl: "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a feliratműveletek előzményeit."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Leggyakoribb nyelvek a kész műveletek alapján"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a feliratműveleteket."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Elmúlt 30 nap"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "További műveletek megjelenítése"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Időszak"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Legutóbbi műveletek"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Igényelte: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "MI-alapú feliratműveletek"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Átírás"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Fordítás"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Ismeretlen igénylő"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Elmúlt 7 nap"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -90194,6 +94244,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Igénylési engedélyek"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -95428,7 +99484,7 @@
     },
     {
       "type": 0,
-      "value": " telefonját."
+      "value": " eszközét."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -95456,7 +99512,7 @@
     },
     {
       "type": 0,
-      "value": " telefonját."
+      "value": " eszközét."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -98780,6 +102836,42 @@
       "value": "Bejelentkezés jóváhagyása"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " a(z) "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " szerveren"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Cím másolva"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült másolni a címet. Jelölje ki, és másolja kézzel."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone-on, iPaden vagy Macen válassza a Silóban a Bejelentkezés kóddal lehetőséget. Ha ugyanazon az eszközön van, illessze be a szerver címét és a kódot."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -98790,6 +102882,12 @@
     {
       "type": 0,
       "value": "Kód másolva"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Cím másolása"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -98822,6 +102920,24 @@
       "value": "Nyomja meg a Silo megnyitása gombot, hogy ezen az eszközön a Silo alkalmazásban folytassa. Ha az alkalmazás nincs telepítve, telepítse, térjen vissza erre a lapra, és nyomja meg újra a Silo megnyitása gombot."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "A kód kézi megadása"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "A fiók létrehozásához adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki csatlakozhat Ön helyett. Tartsa titokban."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "A bejelentkezéshez adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki bejelentkezhet ebbe a fiókba. Tartsa titokban."
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -98832,6 +102948,12 @@
     {
       "type": 0,
       "value": "Silo megnyitása"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Inkább kód beolvasása vagy megadása"
     }
   ],
   "web.auth.appCode.renew": [
@@ -98856,6 +102978,18 @@
     {
       "type": 0,
       "value": "Olvassa be ezt a Silo alkalmazás kódolvasójával, vagy írja be, illetve másolja ki az alábbi szervercímet és kódot."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Olvassa be a Silo alkalmazással a fiókja létrehozásához. Ezzel a kóddal bárki csatlakozhat Ön helyett. Tartsa titokban."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Olvassa be a Silo alkalmazással a bejelentkezéshez. Ezzel a kóddal bárki bejelentkezhet ebbe a fiókba. Tartsa titokban."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -116103,6 +120237,12 @@
       "value": "Probléma bejelentése"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Igénylés"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -117945,6 +122085,276 @@
       "value": "Igen"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", hiányzik, adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Összecsukás"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Már igényelték: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Kérjen értesítést, ha a kérés teljesül"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Értesítés kérése"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Értesítés bekapcsolva"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Igénylés"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Igénylés a hiányzó epizódok miatt: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Igényelve"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Igénylés…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Összes megjelenítése"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Már igényelték: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Kapcsolja ki a teljes kérés értesítéseit"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Hiányzik"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -118439,6 +122849,214 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", hiányzik. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad hiányzik"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Összecsukás"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad hiányzik, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Hiányzik"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -118493,6 +123111,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", hamarosan. Premier: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Hamarosan"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -118913,6 +123555,80 @@
     {
       "type": 0,
       "value": "Fordítás…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Adásba kerül – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Ma kerül adásba"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", adásba kerül: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap múlva"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap múlva"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Hamarosan"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "holnap"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -129237,6 +133953,12 @@
       "value": "Ország hozzáadása…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Címke hozzáadása…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -129283,6 +134005,18 @@
     {
       "type": 0,
       "value": "Országok"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Egyéni címkék"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Saját címkék. A metaadatok frissítése soha nem módosítja őket, és egy profil elrejtheti azokat a címeket, amelyek viselik őket."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -134551,6 +139285,36 @@
       "value": "Nem sikerült betölteni a személy adatait"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Nincs megjeleníthető cím a könyvtáron kívül."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a könyvtáron kívüli címeket."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni, hogy a kérések be vannak-e kapcsolva, ezért ezeket a címeket most nem lehet igényelni."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren a kérések ki vannak kapcsolva, ezért ezeket a címeket nem lehet igényelni."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Ez a személy nincs a TMDB-hez kapcsolva, ezért a könyvtáron kívüli címek nem listázhatók."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -134609,6 +139373,18 @@
     {
       "type": 0,
       "value": "Ez a személy nem érhető el"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "A könyvtárban"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nincs a könyvtárban"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -136603,6 +141379,18 @@
       "value": "Távoli"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "A média az eszköz és e szerver közötti közvetlen kapcsolaton keresztül halad."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -136863,6 +141651,12 @@
     {
       "type": 0,
       "value": "Egy rendszergazda befejezte ezt a lejátszási munkamenetet."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "A lejátszás leállt, mert túl sokáig akadozott."
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -137657,6 +142451,12 @@
       "value": "Nem sikerült engedélyezni a gyűjtemény címeit"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Címke miatt elrejtve"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -138256,7 +143056,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Válasszon egy DiceBear-stílust, keverjen vicces változatokat, vagy hagyja üresen a kezdőbetűk megtartásához. A saját feltöltés felülírja az előre beállított avatarokat."
+      "value": "Válasszon avatart, vagy hagyja üresen a kezdőbetűk megjelenítéséhez."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -138369,6 +143169,12 @@
       "value": "Mentés…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Állítsa be az avatart, a nevet és a hozzáférési szabályokat. Szinkronizált PIN-kódot csak a fiók tulajdonosa módosíthat."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -138391,6 +143197,24 @@
     {
       "type": 0,
       "value": "A feltöltött profilavatarok engedélyezéséhez állítson be privát S3-tárhelyet az avatarokhoz."
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Ez a profil nem látja és nem játszhatja le azokat a címeket, amelyek ezen egyéni címkék bármelyikét viselik."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Válasszon legalább egy címkét."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Címek elrejtése címkék alapján"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -138431,6 +143255,40 @@
     {
       "type": 0,
       "value": "Bármilyen minőség"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " rejtett címke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " rejtett címke"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -140787,6 +145645,160 @@
       "value": "A profil által leadott kérések, a következő lépés szerint csoportosítva."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Jóváhagyó"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Az elérhető beállítások megváltoztak. A folytatás előtt válasszon újra."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon egy lehetőséget"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a kérés beállításait. Próbálja újra."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Ezek a beállítások csak erre a kérésre vonatkoznak."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Ennél a kérésnél nincs módosítható beállítás."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Minőségi profil"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Ezek a beállítások már nem érhetők el. Zárja be ezt az ablakot, és tekintse át újra a kérést."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Kérés: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Kérelmező"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Áttekintés: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "A kérés megváltozott. Jóváhagyás előtt tekintse át a legújabb beállításokat."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Néhány mentett beállítás már nem érhető el. Jóváhagyás előtt tekintse át a jelenlegi lehetőségeket. A zárolt beállítások a konfigurált alapértelmezéseket használják."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás előtt tekintse át a kért beállításokat."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni ezt a kérést."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai mentve."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "A kérelmező választotta"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Szerver alapértelmezése"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Az adminisztrátor állította be"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "A jóváhagyás előtt a kérelmezőnek új beállításokat kell választania a Kéréseim oldalon."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -140795,6 +145807,180 @@
     {
       "type": 0,
       "value": " - Kérések"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Hozzáférés"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "kérés /"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "nap"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Korlátozási időszak napokban"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Adja meg a kérések számát egész számként (0 vagy több)."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Adjon meg 1 és "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " nap közötti értéket."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Valaki más módosította ezeket az engedélyeket. A legfrissebb állapothoz töltse be újra, majd próbálja újra."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Igénylési engedélyek"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "A fiókkal megegyező"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Ehhez a profilhoz szigorúbbá teheti ezeket. A profil soha nem kaphat többet, mint amennyit a fiókja engedélyez."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az igénylési engedélyeket."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Igénylési engedélyek betöltése…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Újratöltés"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni az igénylési engedélyeket. Próbálja újra."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Engedélyezve"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás szükséges"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Korlát"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Egyéni korlát"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Nincs korlát"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Engedélyezett kérések"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Új"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -141021,6 +146207,30 @@
     {
       "type": 0,
       "value": "Közelgő évadok"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Másik verzió kérése"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Kérések megtekintése"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Az Ön kérése"
     }
   ],
   "web.requests.status.active": [
@@ -141255,6 +146465,326 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Elutasítás"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Ez nem sikerült. Próbálja újra."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Még nincsenek kérések."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Az összes kérés ezen a szerveren, a legújabbal kezdve."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Újabb kérés küldése"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Ehhez a kéréshez olyan lehetőség szükséges, amelyet a Silo ezen verziója még nem támogat, ezért itt nem küldhető be."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Válasszon egy lehetőséget."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Korábbi kérések"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni a korábbi kéréseket."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Azelőtt készültek, hogy ez a szerver megváltoztatta a kérések kezelésének módját. A még nyitottak a korábbiak szerint fejeződnek be."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Töltse ki ezt a mezőt."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Az űrlap frissült. Ellenőrizze a választásait, és próbálja újra."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült további kéréseket betölteni."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Kérések betöltése…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Nincs elérhető lehetőség az Ön számára."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "A kérések jelenleg nem érhetők el"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "A bővítmény jelenleg nem érhető el: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". A kéréseket megtekintheti, de nem hozhat létre és nem módosíthat kéréseket."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "A kérésrendszer jelenleg nem érhető el. A kéréseket megtekintheti, de nem hozhat létre és nem módosíthat kéréseket."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Jóváhagyásra vár"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Beavatkozást igényel"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Elérhető"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Lezárva"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Eltávolítva"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Várakozik"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Folyamatban"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Várólista"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Nincs jóváhagyásra váró kérés."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a kéréseket."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Az Ön jóváhagyására váró kérések, a legújabbal kezdve."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Ez a kérés megváltozott. Tekintse át, és próbálja újra."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Kérte: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Kötelező"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Megjelenítendő kérések"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megerősíteni, hogy a küldés végbement. Próbálja újra. Nem lesz kétszer elküldve."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Kérés frissítve"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Űrlap frissítése…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Összes kérés"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Jóváhagyásra váró"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jóváhagyásra vár"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jóváhagyásra vár"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Az Ön fiókjából küldött kérések, a legújabbal kezdve."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Ebből a profilból küldött kérések, a legújabbal kezdve."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -141409,6 +146939,202 @@
     {
       "type": 0,
       "value": "Igénylési javaslatok"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Kérések engedélyezése"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ehhez a kéréshez rendszergazdai jóváhagyás szükséges."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Mindkét példány rendszergazdai jóváhagyásra vár majd."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Általában automatikusan jóváhagyják."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Normál + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Az elérhető verziók vagy beállítások megváltoztak. A folytatáshoz válasszon újra."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon verziót"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Évadok kiválasztása"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Két külön példány"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "A szerver ezeket is hozzáadja · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Öröklés"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Az Öröklés a csoport vagy a szerver beállítását használja. Az itt megadott kézi jóváhagyás továbbra is érvényes, hacsak egy verzióhoz kifejezetten nem az Automatikus lehetőséget választja. A lejátszás nem változik."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Kötelező"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Alapértelmezés szerint ki"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Csak kiválasztás esetén"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Állítsa be az egyes verziók hozzáférését és jóváhagyását, beleértve a könyvtárban már meglévő elemek hiányzó példányait is. Az útválasztás határozza meg, mely verziók jelennek meg. A lejátszási korlátok nem változnak."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "A szerver normál profilját használja"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "A verzióválasztás már nem érhető el. Zárja be ezt az ablakot, és tekintse át újra a kérést."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Mindkét verzió kérése"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Normál kérése"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K kérése"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Kért verzió"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Normál"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Kérhető verziók"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Egy Ultra HD példány"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "A szokásos kérés nem érhető el. A folytatáshoz válasszon verziót."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Szokásos szabályok"
     }
   ],
   "web.search.boxSets": [
@@ -142007,6 +147733,30 @@
       "value": "Kisegítő lehetőségek"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Jelszó beállítása"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Ehhez a fiókhoz még nincs jelszó. Állítson be egyet, hogy bejelentkezhessen a szerver webhelyén és a jelszót kérő alkalmazásokban."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Jelszó beállítva. Mostantól bejelentkezhet vele."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Beállítás…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -142047,6 +147797,18 @@
     {
       "type": 0,
       "value": "A fiók közös jelszavát csak az elsődleges profil módosíthatja. Ehhez meg kell adnia a jelenlegi jelszót."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült beállítani a jelszót."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Ennek a fióknak már van jelszava. Ezen az oldalon módosíthatja."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -143171,6 +148933,20 @@
       "value": "Eszköz eltávolítása"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " nevű alkalmazás eltávolítása kijelentkezteti azt, és leállítja a további letöltéseket. A már mentett fájlok az eszközön maradhatnak. Az alkalmazás ismételt használatához engedélyezze azt a Silo Syncben."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -143418,7 +149194,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Más alkalmazás"
+      "value": "Harmadik féltől származó"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -143669,6 +149445,12 @@
       "value": "Nem sikerült visszaállítani a gyorsgombokat"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni ezt a beállítást"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143759,6 +149541,12 @@
     {
       "type": 0,
       "value": " összevont jelvény be van kapcsolva."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni ezt a beállítást. Az újrapróbálkozáshoz frissítse az oldalt."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -148633,6 +154421,12 @@
       "value": "A Silo alkalmazáshoz tartozó kód kéréséhez adja meg a fő profil PIN-kódját."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Jelentkezzen be a szolgáltatóján keresztül ezen a webhelyen, majd próbálja újra a Megnyitás a Silóban lehetőséget."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -149107,6 +154901,12 @@
     {
       "type": 0,
       "value": "Év"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Egyéni"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -151678,7 +157478,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Az eszközei kezeléséhez jelentkezzen be újra"
+      "value": "Ha itt szeretné folytatni a megtekintést, kezelje az eszközeit a Silo alkalmazásban, vagy jelentkezzen be erre a szerverre egy privát böngészőablakban."
     }
   ],
   "web.settings.signInAgain.useApp": [

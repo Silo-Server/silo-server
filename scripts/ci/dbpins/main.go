@@ -9,12 +9,16 @@
 //
 // Each package runs against its own copy of the database (see clone.go), so
 // the database must have no other sessions; -shared runs every package
-// against it directly instead.
+// against it directly instead. -unit also runs every package's tests without a
+// database (see unit.go).
 //
 // Usage (the repository root is the cwd; SILO_TEST_DATABASE_URL names a
 // migrated, disposable database):
 //
-//	go run ./scripts/ci/dbpins -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt
+//	go run ./scripts/ci/dbpins -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt -list scripts/ci/db-contracts
+//
+// A -list that names a directory reads one list per package from it: the tests
+// of ./internal/catalog are in internal/catalog.txt under that directory.
 package main
 
 import (
@@ -26,30 +30,60 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
-// packagePriority starts the longest-running packages first on isolated
-// databases so shorter packages pack beside them instead of launching ahead
-// of them by raw pin count.
-var packagePriority = map[string]int{
-	"./internal/backup":          100,
-	"./internal/catalog":         90,
-	"./internal/scanner":         80,
-	"./cmd/silo":                 75,
-	"./internal/metadata":        70,
-	"./internal/notifications":   60,
-	"./internal/recommendations": 55,
-	"./internal/downloads":       50,
-	"./internal/trickplay":       45,
-	"./internal/api/handlers":    40,
+const (
+	backupPackage = "./internal/backup"
+	apiv2Package  = "./internal/apiv2"
+)
+
+// packageWeights records approximate total CPU-seconds per package, counting
+// the compile of its tests where that is large, so sharding balances runners
+// without splitting moderate packages across every shard, and heavy packages
+// start first on isolated databases.
+var packageWeights = map[string]int{
+	backupPackage:                   105,
+	"./internal/api/handlers":       55,
+	"./internal/metadata":           30,
+	"./internal/catalog":            27,
+	"./internal/auth":               23,
+	"./internal/scanner":            23,
+	"./cmd/silo":                    20,
+	"./internal/jellycompat":        15,
+	"./internal/notifications":      11,
+	"./internal/playback/planstore": 11,
+	apiv2Package:                    9,
+	"./internal/historyimport":      6,
+}
+
+// isAPIV2Group reports whether the package is internal/apiv2 or imports it.
+func isAPIV2Group(dir string) bool {
+	switch dir {
+	case apiv2Package, "./cmd/silo", "./internal/api", "./cmd/apiv2-contract-diff", "./cmd/apiv2-openapi",
+		"./internal/contractspec", "./internal/plugins/eventcontract":
+		return true
+	default:
+		return false
+	}
+}
+
+func packageWeight(dir string, pinCount int) int {
+	if w, ok := packageWeights[dir]; ok {
+		return w
+	}
+	return max(1, (pinCount+3)/4)
 }
 
 // listFlag collects every -list.
@@ -71,16 +105,15 @@ type pin struct {
 var testName = regexp.MustCompile(`^Test[A-Za-z0-9_]*$`)
 
 func main() {
-	if template := os.Getenv(cloneTemplateEnv); template != "" {
-		os.Exit(runCloned(template, os.Args[1:]))
-	}
 	os.Exit(runMain())
 }
 
 func runMain() int {
 	var lists listFlag
-	flag.Var(&lists, "list", "file naming the pinned tests; repeat to run several lists in one pass")
+	flag.Var(&lists, "list", "file naming the pinned tests, or a directory with one such file per package; repeat to run several lists in one pass")
 	shared := flag.Bool("shared", false, "run every package against SILO_TEST_DATABASE_URL instead of a copy of it")
+	shard := flag.String("shard", "all", "package shard to run: all or index/total (one-based)")
+	unit := flag.Bool("unit", false, "also run the shard's share of every package's tests, without a database")
 	flag.Parse()
 	if len(lists) == 0 {
 		lists = listFlag{"scripts/ci/db-pins.txt"}
@@ -89,6 +122,12 @@ func runMain() int {
 	pins, err := readLists(lists)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", err)
+		return 1
+	}
+	allPins := pins
+	pins, err = selectShard(allPins, *shard)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dbpins:", err)
 		return 1
 	}
 	// GOWORK=off: in a workspace, go list -m prints every module.
@@ -100,8 +139,7 @@ func runMain() int {
 		return 1
 	}
 
-	args := goTestArgs(pins, *shared)
-	env := os.Environ()
+	moduleName := strings.TrimSpace(string(module))
 	template := os.Getenv("SILO_TEST_DATABASE_URL")
 	// Keep SIGINT/SIGTERM trapped across every mode (including -shared and
 	// unset-URL, because runGoTest isolates go test in its own process group)
@@ -110,11 +148,33 @@ func runMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	var units unitTests
+	compile := compileBinaries
+	if *unit {
+		if template == "" || *shared {
+			fmt.Fprintln(os.Stderr, "dbpins: -unit needs SILO_TEST_DATABASE_URL and cannot run with -shared")
+			return 1
+		}
+		if err := units.runUnlisted(ctx, moduleName, allPins, *shard); err != nil {
+			fmt.Fprintf(os.Stderr, "dbpins: %v\n", err)
+			return 1
+		}
+		compile = units.compile
+	}
+
+	var (
+		res     *results
+		waitErr error
+		readErr error
+	)
 	switch {
 	case template == "":
 		fmt.Println("dbpins: SILO_TEST_DATABASE_URL is not set, so every pin will skip")
-	case !*shared:
-		execPath, run, setupErr := setUpClones(ctx, template)
+		res, waitErr, readErr = runGoTest(ctx, goTestArgs(pins, *shared), os.Environ())
+	case *shared:
+		res, waitErr, readErr = runGoTest(ctx, goTestArgs(pins, true), os.Environ())
+	default:
+		run, setupErr := setUpClones(ctx, template)
 		if run != "" {
 			defer func() {
 				if dropErr := dropRunClones(template, run); dropErr != nil {
@@ -126,18 +186,18 @@ func runMain() int {
 			fmt.Fprintf(os.Stderr, "dbpins: %v\n", setupErr)
 			return 1
 		}
-		args = slices.Insert(args, 1, "-exec", execPath)
-		env = append(env, cloneTemplateEnv+"="+template, cloneRunEnv+"="+run)
+		res, waitErr, readErr = runParallelPins(ctx, pins, moduleName, template, run, max(1, runtime.NumCPU()), compile)
 	}
-
-	res, waitErr, readErr := runGoTest(ctx, args, env)
 	if readErr != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", readErr)
 		return 1
 	}
 
-	report, problems := summarizeRun(res, pins, strings.TrimSpace(string(module)), waitErr)
+	report, problems := summarizeRun(res, pins, moduleName, waitErr)
 	fmt.Print(report)
+	if units.failed {
+		fmt.Println("\n::error::a test failed without a database; its output is above the database tests")
+	}
 	if len(problems) > 0 {
 		fmt.Printf("\n::error::%d problem(s) running the pins in %s; a missing or skipped test fails like a failing one\n", len(problems), strings.Join(lists, " and "))
 		for _, problem := range problems {
@@ -146,6 +206,9 @@ func runMain() int {
 		return 1
 	}
 	fmt.Printf("\ndbpins: all %d pins passed\n", len(pins))
+	if units.failed {
+		return 1
+	}
 	return 0
 }
 
@@ -214,12 +277,58 @@ func summarizeRun(res *results, pins []pin, module string, waitErr error) (strin
 	return report, problems
 }
 
+// listFile is one list to read. dir is the only package it may name, or empty
+// for a list that names any package.
+type listFile struct {
+	path, dir string
+}
+
+// listFiles replaces each directory among paths with the package lists in it.
+func listFiles(paths []string) ([]listFile, error) {
+	var files []listFile
+	for _, root := range paths {
+		info, err := os.Stat(root)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			files = append(files, listFile{path: root})
+			continue
+		}
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil || rel == "README.md" {
+				return err
+			}
+			// Skipping a misnamed list would leave its tests out of CI unnoticed.
+			if filepath.Ext(path) != ".txt" {
+				return fmt.Errorf("%s: name a package's list <package>.txt", path)
+			}
+			dir := "./" + filepath.ToSlash(strings.TrimSuffix(rel, ".txt"))
+			files = append(files, listFile{path: path, dir: dir})
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
 // readLists parses each list and merges them; a test may be listed once
 // across all of them.
 func readLists(paths []string) ([]pin, error) {
 	var pins []pin
 	listedIn := map[pin]string{}
-	for _, path := range paths {
+	files, err := listFiles(paths)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		path := file.path
 		data, err := os.ReadFile(path) //nolint:gosec // paths come from the -list flags of the make target or the developer
 		if err != nil {
 			return nil, err
@@ -227,6 +336,11 @@ func readLists(paths []string) ([]pin, error) {
 		listed, err := parseList(string(data))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		for _, p := range listed {
+			if file.dir != "" && p.dir != file.dir {
+				return nil, fmt.Errorf("%s lists %s %s, but holds only the tests of %s", path, p.dir, p.test, file.dir)
+			}
 		}
 		for _, p := range listed {
 			if other, ok := listedIn[p]; ok {
@@ -264,15 +378,177 @@ func parseList(data string) ([]pin, error) {
 	return pins, nil
 }
 
-// goTestArgs runs exactly the pinned tests, uncached: the test cache cannot
-// see the database the results depend on.
-func goTestArgs(pins []pin, shared bool) []string {
-	var names, dirs []string
+// slowPinWeights spreads the longest-running tests across distinct shards and
+// worker batches using greedy load balancing so no single worker stacks several
+// slow tests serially on one core.
+var slowPinWeights = map[string]int{
+	"TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB":     24,
+	"TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB": 22,
+	"TestUserRestoreDB":                                   20,
+	"TestFullRestoreOntoAnotherServerDB":                  16,
+	"TestRestorePluginProvisioningDB":                     15,
+	"TestNodeWritesReachEveryCredentialRegistryDB":        15,
+	"TestBeforeUpgradeRetriesDB":                          11,
+	"TestEncryptedS3RoundTripDB":                          7,
+	"TestPreparedPartyActivationDB":                       7,
+	"TestFullRestoreOntoTheSameServerDB":                  6,
+	"TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB": 6,
+	"TestSelectiveRestoreDB":                              6,
+	"TestOverlaySummariesReadWinnersFromRankIndexDB":      6,
+	"TestRecentTVListNewestReadsRecentArrivalsOnly":       6,
+	"TestBackupCommandsReadS3DB":                          5,
+	"TestBeforeMigrateBackupOnAnOldSchemaDB":              4,
+}
+
+type pkgChunk struct {
+	dir    string
+	pins   []pin
+	weight int
+}
+
+// Spread packages across runners after validating both complete lists. When 3+
+// shards run and apiv2-importing packages are present alongside others, shard 1
+// runs those packages alone, so shards 2..N never compile internal/apiv2.
+// Remaining packages only split when a single package exceeds the per-shard
+// target weight, avoiding redundant compilation of moderate packages across
+// every runner.
+func selectShard(pins []pin, shard string) ([]pin, error) {
+	if shard == "all" {
+		return pins, nil
+	}
+	number, count, err := parseShard(shard)
+	if err != nil {
+		return nil, err
+	}
+	var apiv2Pins, otherPins []pin
+	for _, p := range pins {
+		if isAPIV2Group(p.dir) {
+			apiv2Pins = append(apiv2Pins, p)
+		} else {
+			otherPins = append(otherPins, p)
+		}
+	}
+	dedicatedAPIV2 := count >= 3 && len(apiv2Pins) > 0 && len(otherPins) > 0
+	if dedicatedAPIV2 && number == 1 {
+		return apiv2Pins, nil
+	}
+	workerPins := pins
+	workerCount := count
+	targetWorker := number - 1
+	if dedicatedAPIV2 {
+		workerPins = otherPins
+		workerCount = count - 1
+		targetWorker = number - 2
+	}
+	buckets := packShards(workerPins, workerCount)
+	group := buckets[targetWorker]
+	if len(group) == 0 {
+		return nil, fmt.Errorf("shard %s has no tests", shard)
+	}
+	return group, nil
+}
+
+func parseShard(shard string) (number, count int, err error) {
+	if shard == "all" {
+		return 1, 1, nil
+	}
+	part, total, _ := strings.Cut(shard, "/")
+	number, errNumber := strconv.Atoi(part)
+	count, errCount := strconv.Atoi(total)
+	if errNumber != nil || errCount != nil || number < 1 || number > count {
+		return 0, 0, fmt.Errorf("invalid shard %q: want all or index/total", shard)
+	}
+	return number, count, nil
+}
+
+func packShards(pins []pin, workerCount int) [][]pin {
+	if workerCount <= 1 {
+		return [][]pin{slices.Clone(pins)}
+	}
+	byDir := make(map[string][]pin)
+	for _, p := range pins {
+		byDir[p.dir] = append(byDir[p.dir], p)
+	}
+	dirs := packageDirs(pins, false)
+	totalWeight := 0
+	for _, dir := range dirs {
+		totalWeight += packageWeight(dir, len(byDir[dir]))
+	}
+	avg := (totalWeight + workerCount - 1) / workerCount
+	chunkTarget := max(avg, 78)
+
+	var chunks []pkgChunk
+	for _, dir := range dirs {
+		pkgPins := byDir[dir]
+		w := packageWeight(dir, len(pkgPins))
+		n := 1
+		if w > chunkTarget && len(pkgPins) >= 2 {
+			n = min(workerCount, len(pkgPins), (w+chunkTarget-1)/chunkTarget)
+		}
+		parts := splitPinsBalanced(pkgPins, n)
+		chunkW := max(1, (w+len(parts)-1)/len(parts))
+		for _, part := range parts {
+			chunks = append(chunks, pkgChunk{dir: dir, pins: part, weight: chunkW})
+		}
+	}
+	slices.SortStableFunc(chunks, func(a, b pkgChunk) int {
+		return cmp.Compare(b.weight, a.weight)
+	})
+
+	const pkgCompileWeight = 4
+	loads := make([]int, workerCount)
+	buckets := make([][]pin, workerCount)
+	for _, ch := range chunks {
+		best := 0
+		for i := 1; i < workerCount; i++ {
+			if loads[i] < loads[best] {
+				best = i
+			}
+		}
+		buckets[best] = append(buckets[best], ch.pins...)
+		loads[best] += ch.weight + pkgCompileWeight
+	}
+	return buckets
+}
+
+func splitPinsBalanced(pins []pin, n int) [][]pin {
+	if n <= 1 || len(pins) <= 1 {
+		return [][]pin{slices.Clone(pins)}
+	}
+	if n > len(pins) {
+		n = len(pins)
+	}
+	ordered := slices.Clone(pins)
+	slices.SortStableFunc(ordered, func(a, b pin) int {
+		return cmp.Compare(slowPinWeights[b.test], slowPinWeights[a.test])
+	})
+	loads := make([]int, n)
+	parts := make([][]pin, n)
+	for _, p := range ordered {
+		w := slowPinWeights[p.test]
+		if w == 0 {
+			if p.dir == backupPackage {
+				w = 2
+			} else {
+				w = 1
+			}
+		}
+		best := 0
+		for i := 1; i < n; i++ {
+			if loads[i] < loads[best] {
+				best = i
+			}
+		}
+		parts[best] = append(parts[best], p)
+		loads[best] += w
+	}
+	return parts
+}
+
+func packageDirs(pins []pin, shared bool) []string {
+	var dirs []string
 	pinCounts := make(map[string]int)
 	for _, p := range pins {
-		if !slices.Contains(names, p.test) {
-			names = append(names, p.test)
-		}
 		if pinCounts[p.dir] == 0 {
 			dirs = append(dirs, p.dir)
 		}
@@ -282,12 +558,25 @@ func goTestArgs(pins []pin, shared bool) []string {
 	// isolated databases. A caller using a shared database keeps manifest order.
 	if !shared {
 		slices.SortStableFunc(dirs, func(a, b string) int {
-			if c := cmp.Compare(packagePriority[b], packagePriority[a]); c != 0 {
+			if c := cmp.Compare(packageWeight(b, pinCounts[b]), packageWeight(a, pinCounts[a])); c != 0 {
 				return c
 			}
 			return cmp.Compare(pinCounts[b], pinCounts[a])
 		})
 	}
+	return dirs
+}
+
+// goTestArgs runs exactly the pinned tests, uncached: the test cache cannot
+// see the database the results depend on.
+func goTestArgs(pins []pin, shared bool) []string {
+	var names []string
+	for _, p := range pins {
+		if !slices.Contains(names, p.test) {
+			names = append(names, p.test)
+		}
+	}
+	dirs := packageDirs(pins, shared)
 	return append([]string{"test", "-count=1", "-json", "-run", "^(" + strings.Join(names, "|") + ")$"}, dirs...)
 }
 

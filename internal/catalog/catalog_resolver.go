@@ -690,14 +690,15 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		snapshot = req.SnapshotAt.UTC()
 	}
 	targets, total, hasMore, err := NewRecentTVRepository(r.itemRepo.pool).List(ctx, RecentTVQuery{
-		LibraryIDs:   effectiveLibraryIDs,
-		Access:       access,
-		NamePrefix:   req.NamePrefix,
-		SnapshotAt:   &snapshot,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		SkipTotal:    req.SkipTotal,
-		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
+		UniqueTargets: true,
+		LibraryIDs:    effectiveLibraryIDs,
+		Access:        access,
+		NamePrefix:    req.NamePrefix,
+		SnapshotAt:    &snapshot,
+		Limit:         req.Limit,
+		Offset:        req.Offset,
+		SkipTotal:     req.SkipTotal,
+		CursorPaging:  req.CursorPaging, After: req.After, Seek: req.Seek,
 	})
 	if err != nil {
 		return nil, true, err
@@ -863,6 +864,47 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 		contentIDs = append(contentIDs, item.MediaItemID)
 	}
 	return r.resolveExactOrderedItems(ctx, contentIDs, req, access)
+}
+
+// libraryCollectionViewerItems lists every member of a server collection the
+// viewer in access opens, less those display (libraryCollectionDisplay) hides
+// from that viewer, in the collection's own order.
+func (r *CatalogResolver) libraryCollectionViewerItems(ctx context.Context, req CatalogRequest, access AccessFilter, collection *models.LibraryCollection, membership LibraryCollectionMembership, collectionRepo *LibraryCollectionRepository, display string) ([]*models.MediaItem, error) {
+	if membership.OutOfScope {
+		return []*models.MediaItem{}, nil
+	}
+	if membership.Live && display == "" {
+		return r.resolveCollectionQueryBaseItems(ctx, membership.Query, stripCatalogUserScope(access))
+	}
+	if membership.Live {
+		// One query in the collection's own scope, as the cursor page and the
+		// Home row read it: a filter run over the loaded items afterwards would
+		// look for episode members in media_items and drop every one.
+		items, _, err := previewLiveLibraryCollection(ctx, r.itemRepo.pool, membership, access, display, liveCollectionMemberLimit(membership.Query), false)
+		return items, err
+	}
+	collectionItems, err := collectionRepo.ListItems(ctx, collection.ID)
+	if err != nil {
+		return nil, err
+	}
+	contentIDs := make([]string, 0, len(collectionItems))
+	for _, item := range collectionItems {
+		contentIDs = append(contentIDs, item.MediaItemID)
+	}
+	items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, catalogBaseCollectionRequest(req), access)
+	if err != nil {
+		return nil, err
+	}
+	return FilterCollectionItemsByDisplayQuery(ctx, r.itemRepo.pool, items, display, access)
+}
+
+// liveCollectionMemberLimit is how many of def's matches a read of every
+// member loads: its own limit, or DefaultSmartCollectionItemLimit.
+func liveCollectionMemberLimit(def QueryDefinition) int {
+	if def.Limit != nil && *def.Limit > 0 {
+		return *def.Limit
+	}
+	return DefaultSmartCollectionItemLimit
 }
 
 func (r *CatalogResolver) resolveLiveLibraryCollectionSource(ctx context.Context, req CatalogRequest, access AccessFilter, membership LibraryCollectionMembership) (*CatalogResult, error) {
@@ -1145,12 +1187,8 @@ func normalizeExactCollectionOverlayRequest(req CatalogRequest, items []*models.
 }
 
 func (r *CatalogResolver) resolveCollectionQueryBaseItems(ctx context.Context, def QueryDefinition, access AccessFilter) ([]*models.MediaItem, error) {
-	limit := DefaultSmartCollectionItemLimit
-	if def.Limit != nil && *def.Limit > 0 {
-		limit = *def.Limit
-	}
 	executor := r.queryExecutorForScope(def.MediaScope, nil)
-	items, _, err := executor.Preview(ctx, def, access, limit)
+	items, _, err := executor.Preview(ctx, def, access, liveCollectionMemberLimit(def))
 	if err != nil {
 		return nil, err
 	}
@@ -2432,24 +2470,11 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 		if err != nil {
 			return "", nil, err
 		}
-		if membership.OutOfScope {
-			return collection.Title, []*models.MediaItem{}, nil
-		}
-		if membership.Live {
-			items, err := r.resolveCollectionQueryBaseItems(ctx, membership.Query, stripCatalogUserScope(access))
-			return collection.Title, items, err
-		}
-
-		collectionItems, err := collectionRepo.ListItems(ctx, collection.ID)
+		items, err := r.libraryCollectionViewerItems(ctx, req, access, collection, membership, collectionRepo, r.libraryCollectionDisplay(ctx, collection, access))
 		if err != nil {
 			return "", nil, err
 		}
-		contentIDs := make([]string, 0, len(collectionItems))
-		for _, item := range collectionItems {
-			contentIDs = append(contentIDs, item.MediaItemID)
-		}
-		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, catalogBaseCollectionRequest(req), access)
-		return collection.Title, items, err
+		return collection.Title, items, nil
 	case CatalogSourceUserCollection:
 		store, err := r.catalogStoreForAccess(ctx, access)
 		if err != nil {
@@ -2861,11 +2886,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2878,7 +2908,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}

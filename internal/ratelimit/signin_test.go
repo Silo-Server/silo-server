@@ -25,7 +25,7 @@ func TestSignInLimiterKnownAddressesGetTheirOwnBudget(t *testing.T) {
 
 	reserve := func(source string) (auth.SignInLane, bool) {
 		t.Helper()
-		lane, retryAfter, ok := l.Reserve(ctx, name, source)
+		lane, retryAfter, ok := l.Reserve(ctx, name, source, "")
 		if !ok && retryAfter <= 0 {
 			t.Fatalf("refusal from %q has no time left", source)
 		}

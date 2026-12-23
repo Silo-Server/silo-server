@@ -934,9 +934,24 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
 - **Chain order.** A level's local provider always runs ahead of its remote
   ones (see Precedence), so wherever a level has one, its NFO text, artwork
-  and identity are tracked and re-applied. A level without one records no
-  fingerprint; adding the local provider there starts the next check that
-  looks the item up from first sight.
+  and identity are tracked and re-applied. A series match records which
+  child levels were off in the same transaction that marks the series
+  matched. The `no-season:` and `no-episode:` prefixes in `folder_digest`
+  survive a missing child batch, a partial scan or a failed check. When a
+  level gains a local provider, the next full scan checks the series even
+  if its files have not changed. The first check of an unrecorded child
+  at that level records the files without applying them. Subsequent edits
+  apply as usual. If a level becomes active during a match, a scan can
+  see the series before its child rows exist. After writing the rows, the
+  match checks the saved chain for levels that were off. If one became
+  active, it reads the stored child IDs after fallback synthesis and records
+  their files, including those of episodes the scanner supplied. The match
+  keeps any record a scan already stored. If a lookup or write fails, the
+  match clears the folder hash for a retry while retaining the disabled
+  levels, provided the item fingerprint still matches. An older scanner
+  ignores these markers and can apply untouched files on activation. See the
+  [cluster cutover policy](api-contract.md#cluster-cutover-policy) for the
+  supported recovery procedure.
 - **Symbolic links.** The folder digest records whether each sidecar name is a
   link, and the size and time of what it names: an edit to a linked NFO is
   seen, and so is replacing a linked image (which discovery skips) with a copy.
@@ -951,21 +966,46 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   applied, and the conflict is logged. The same holds when the NFO's IDs did
   not change but contradict the item's. A series whose NFO names another
   title by these rules applies none of its season or episode files either.
-- **First sight records.** An item with no stored row, or with one made while
-  its level had no local provider, is recorded without re-applying, so
-  enabling local metadata or upgrading never rewrites a library; edits made
-  after that are detected. The first record covers all of the item's seasons
-  and episodes, even when a scan of one season folder makes it. A season or
-  episode that appears in an item already recorded is new, so its sidecars
-  apply. An item whose media file cannot be read (an offline mount) is
-  skipped, so its sidecars never read as removed, and an item whose files
-  cannot be loaded from the database records nothing. Nor does one whose NFO
+- **First sight records.** A match that moves an item to matched records the
+  sidecar files it read, in the transaction that marks the item matched, and
+  records the seasons and episodes it created once their write succeeded. If
+  the initial file check or the lookup of declared IDs fails, the match
+  stores no record, even if only one episode was unreadable. The next scan
+  establishes a baseline and can miss an edit made before that scan.
+  After a successful first check, the match checks again after its last
+  provider read. For an item with a local provider, a failed second check,
+  different stamps or an unreadable item file leaves the item `unsettled`
+  for retry. With no local item provider the fingerprint stays empty,
+  even when a child check fails. A season or episode whose stamps differ
+  gets no record. The same applies when its level could not be read or
+  the child write failed. A later scan treats an unrecorded child as new if
+  its level was already enabled. A narrow scan, offline mount or busy lock can
+  delay that check. The scheduled refresh also checks the item itself.
+  A scan of an item without a record, including one matched before upgrade,
+  records the files without applying them. It covers all seasons and
+  episodes even when the scan targets one season folder. An item whose
+  media file cannot be read (an offline mount) is skipped, so its sidecars
+  never read as removed. An item whose files cannot be loaded from the
+  database records nothing. Nor does one whose NFO
   lookup fails (no NFO applies and one cannot be read, or its share is not
   there), as `GetMetadata` would fail; or a series seen for the first
   time whose seasons and episodes could not be checked: it stays in
   first-sight mode until they are. A re-applied series stores its folder
   digest only after its seasons and episodes were checked, so a scan stopped
-  in between leaves them to the next one. A first-sight record never replaces
+  in between leaves them to the next one. A scan also stores it only while
+  every season and episode the series' files name has a row: a match marks a
+  series matched before it writes its children, and a scan that lists it in
+  between stores a marker instead, so the next scan looks the series up again.
+  A second scan with the same count stores the digest. A file that never
+  gets a row costs just one extra lookup. When a newly active
+  level still needs a baseline, the digest keeps those flags after a `|`.
+  Scans compare the part before `|` to skip unchanged folders. A later
+  check still recognizes first sight if the match stopped before recording
+  the child files. One window remains: two full scans inside
+  one match's gap between the item commit and the child writes, with no child
+  written between them, count the same number, so the second stores the digest.
+  An episode edit made in that gap then waits for the next change to the
+  folders or a refresh. A first-sight record never replaces
   one another check stored meanwhile. A fingerprint advances only after its
   re-apply succeeds, including its credits and queueing its artwork, and only
   when every lookup it needs (provider chain, observed roots, library

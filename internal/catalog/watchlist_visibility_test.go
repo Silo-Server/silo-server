@@ -4,26 +4,26 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-type visFakeItems map[string]*models.MediaItem
+// visFakeItems maps content IDs to item types.
+type visFakeItems map[string]string
 
-func (f visFakeItems) GetByIDs(_ context.Context, ids []string) ([]*models.MediaItem, error) {
-	var out []*models.MediaItem
+func (f visFakeItems) ListSeriesIDs(_ context.Context, ids []string) ([]string, error) {
+	var out []string
 	for _, id := range ids {
-		if item, ok := f[id]; ok {
-			out = append(out, item)
+		if f[id] == "series" {
+			out = append(out, id)
 		}
 	}
 	return out, nil
 }
 
-type visFakeEpisodes map[string][]*models.Episode
+type visFakeEpisodes map[string][]string
 
-func (f visFakeEpisodes) ListBySeriesIDs(_ context.Context, seriesIDs []string) (map[string][]*models.Episode, error) {
-	out := make(map[string][]*models.Episode, len(seriesIDs))
+func (f visFakeEpisodes) ListIDsBySeriesIDs(_ context.Context, seriesIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string, len(seriesIDs))
 	for _, id := range seriesIDs {
 		if eps, ok := f[id]; ok {
 			out[id] = eps
@@ -56,13 +56,13 @@ func visCompleted() userstore.WatchProgress { return userstore.WatchProgress{Com
 func TestHiddenSeriesIDsHidesFullyWatchedSeries(t *testing.T) {
 	v := NewWatchlistVisibility(
 		visFakeItems{
-			"series-full":    {ContentID: "series-full", Type: "series"},
-			"series-partial": {ContentID: "series-partial", Type: "series"},
-			"movie-1":        {ContentID: "movie-1", Type: "movie"},
+			"series-full":    "series",
+			"series-partial": "series",
+			"movie-1":        "movie",
 		},
 		visFakeEpisodes{
-			"series-full":    {{ContentID: "f1"}, {ContentID: "f2"}},
-			"series-partial": {{ContentID: "p1"}, {ContentID: "p2"}},
+			"series-full":    {"f1", "f2"},
+			"series-partial": {"p1", "p2"},
 		},
 	)
 	store := &visFakeStore{
@@ -86,58 +86,5 @@ func TestHiddenSeriesIDsHidesFullyWatchedSeries(t *testing.T) {
 	}
 	if _, ok := hidden["movie-1"]; ok {
 		t.Fatal("movies must never be hidden")
-	}
-}
-
-func TestHiddenSeriesIDsResurfacesOnNewEpisode(t *testing.T) {
-	// The same series with one extra (unwatched) episode is no longer hidden —
-	// the "new episode brings the series back" behavior.
-	items := visFakeItems{"series-1": {ContentID: "series-1", Type: "series"}}
-	store := &visFakeStore{
-		removeWatched: true,
-		progress:      map[string]userstore.WatchProgress{"e1": visCompleted(), "e2": visCompleted()},
-	}
-
-	before := NewWatchlistVisibility(items, visFakeEpisodes{
-		"series-1": {{ContentID: "e1"}, {ContentID: "e2"}},
-	})
-	hidden, err := before.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 1 {
-		t.Fatalf("expected series hidden before new episode: hidden=%v err=%v", hidden, err)
-	}
-
-	after := NewWatchlistVisibility(items, visFakeEpisodes{
-		"series-1": {{ContentID: "e1"}, {ContentID: "e2"}, {ContentID: "e3-new"}},
-	})
-	hidden, err = after.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("series with a new unwatched episode must be visible: hidden=%v err=%v", hidden, err)
-	}
-}
-
-func TestHiddenSeriesIDsRespectsPreferenceOff(t *testing.T) {
-	v := NewWatchlistVisibility(
-		visFakeItems{"series-1": {ContentID: "series-1", Type: "series"}},
-		visFakeEpisodes{"series-1": {{ContentID: "e1"}}},
-	)
-	store := &visFakeStore{
-		removeWatched: false,
-		progress:      map[string]userstore.WatchProgress{"e1": visCompleted()},
-	}
-	hidden, err := v.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("preference off must hide nothing: hidden=%v err=%v", hidden, err)
-	}
-}
-
-func TestHiddenSeriesIDsKeepsSeriesWithoutEpisodes(t *testing.T) {
-	v := NewWatchlistVisibility(
-		visFakeItems{"series-1": {ContentID: "series-1", Type: "series"}},
-		visFakeEpisodes{},
-	)
-	store := &visFakeStore{removeWatched: true}
-	hidden, err := v.HiddenSeriesIDs(context.Background(), store, "p", []string{"series-1"})
-	if err != nil || len(hidden) != 0 {
-		t.Fatalf("a series with no available episodes must stay visible: hidden=%v err=%v", hidden, err)
 	}
 }

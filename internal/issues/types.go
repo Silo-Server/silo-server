@@ -252,6 +252,7 @@ type PlaybackContext struct {
 	PlayMethod        string                    `json:"play_method,omitempty"`
 	ClientName        string                    `json:"client_name,omitempty"`
 	ClientVersion     string                    `json:"client_version,omitempty"`
+	ClientBuild       string                    `json:"client_build,omitempty"`
 	DevicePlatform    string                    `json:"device_platform,omitempty"`
 	AdaptationReasons []string                  `json:"adaptation_reasons,omitempty"`
 	AudioTrackIndex   *int                      `json:"audio_track_index,omitempty"`
