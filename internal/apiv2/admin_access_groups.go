@@ -140,14 +140,17 @@ func groupProblem(ctx context.Context, err error) *Problem {
 	}
 }
 
-// signupCodeNames lists the codes blocking a group delete, as " (a, b and 3
-// more)", or nothing when they are not known.
+// signupCodeNames lists the codes blocking a group delete by label, as " (a, b
+// and 3 more)" or " (3 without a label)", or nothing when they are not known.
 func signupCodeNames(used *access.GroupUsedBySignupCodesError) string {
-	if len(used.Codes) == 0 {
+	if used.Total == 0 {
 		return ""
 	}
-	names := strings.Join(used.Codes, ", ")
-	if more := used.Total - len(used.Codes); more > 0 {
+	if len(used.Labels) == 0 {
+		return " (" + strconv.Itoa(used.Total) + " without a label)"
+	}
+	names := strings.Join(used.Labels, ", ")
+	if more := used.Total - len(used.Labels); more > 0 {
 		names += " and " + strconv.Itoa(more) + " more"
 	}
 	return " (" + names + ")"

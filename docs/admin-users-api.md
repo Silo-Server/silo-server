@@ -326,8 +326,8 @@ Revoke them first. Deleting a group also revokes its expired invitations, so
 resending one cannot create an account in the default group.
 
 A group that a signup code names is not deleted either, even when the code is
-disabled or used up: 409 `conflict` lists up to five codes by label, or by code when
-unlabelled. Choose another group for those codes, or delete them, first
+disabled or used up: 409 `conflict` lists up to five codes by label and counts the
+rest, but never shows a code itself. Choose another group for those codes, or delete them, first
 ([Signup invite codes](invitations-api.md#signup-invite-codes)).
 
 Changing an account's `access_group_id` pins it: a linked sign-in provider's

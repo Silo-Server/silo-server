@@ -49,7 +49,7 @@ func TestDeleteGroupUsedBySignupCodesDB(t *testing.T) {
 		"conditional": store.DeleteConditional, "moving members": store.DeleteMovingMembers,
 	} {
 		used, ok := errors.AsType[*GroupUsedBySignupCodesError](remove(ctx, group, GroupPrecondition{Any: true}))
-		if !ok || used.Total != 2 || !slices.Equal(used.Codes, []string{name + "-b", "Guests"}) {
+		if !ok || used.Total != 2 || !slices.Equal(used.Labels, []string{"Guests"}) {
 			t.Fatalf("%s delete = %+v, want refused for both codes", label, used)
 		}
 	}

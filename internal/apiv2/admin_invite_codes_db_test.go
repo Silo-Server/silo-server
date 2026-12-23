@@ -82,8 +82,16 @@ func TestAdminInviteCodeAccessGroupDB(t *testing.T) {
 	stored(group)
 
 	remove := with(admin, "If-Match", "*")
-	problem := requireProblem(t, do(t, h, http.MethodDelete, Prefix+"/admin/access-groups/"+group, "", remove), TypeConflict)
-	if !strings.Contains(problem.Detail, "(Friends)") {
-		t.Fatalf("delete refusal = %q, want the code named", problem.Detail)
+	// The refusal names codes by label. A code is a credential, so one without
+	// a label is only counted.
+	for _, step := range []struct{ label, want string }{{"Friends", "(Friends)"}, {" ", "(1 without a label)"}} {
+		if _, err := pool.Exec(ctx, `UPDATE invite_codes SET label = $1`, step.label); err != nil {
+			t.Fatal(err)
+		}
+		rec := do(t, h, http.MethodDelete, Prefix+"/admin/access-groups/"+group, "", remove)
+		problem := requireProblem(t, rec, TypeConflict)
+		if !strings.Contains(problem.Detail, step.want) || strings.Contains(rec.Body.String(), "GUESTS") {
+			t.Fatalf("delete refusal = %s, want %s and never the code", rec.Body, step.want)
+		}
 	}
 }

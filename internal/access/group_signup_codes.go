@@ -12,11 +12,11 @@ import (
 // GroupUsedBySignupCodesError reports a delete of an access group that signup
 // codes assign.
 type GroupUsedBySignupCodesError struct {
-	// Codes names the newest codes by label, or by code when unlabelled, at
-	// most maxNamedSignupCodes. It is empty when only the foreign key saw
-	// them.
-	Codes []string
-	// Total counts every code that uses the group.
+	// Labels names the newest labelled codes, at most maxNamedSignupCodes.
+	// Never the codes themselves: whoever has one can sign up.
+	Labels []string
+	// Total counts every code that uses the group, labelled or not. It is zero
+	// when only the foreign key saw them.
 	Total int
 }
 
@@ -31,27 +31,16 @@ func (e *GroupUsedBySignupCodesError) Error() string {
 // up again. It takes no lock on the codes; the foreign key refuses a code
 // saved meanwhile (signupCodeGroupError).
 func refuseSignupCodeGroup(ctx context.Context, tx pgx.Tx, id int64) error {
-	rows, err := tx.Query(ctx, `SELECT COALESCE(NULLIF(btrim(label), ''), code), count(*) OVER ()::int
-		FROM invite_codes WHERE access_group_id = $1 ORDER BY id DESC LIMIT $2`, id, maxNamedSignupCodes)
-	if err != nil {
+	var used GroupUsedBySignupCodesError
+	if err := tx.QueryRow(ctx, `SELECT count(*)::int,
+			COALESCE((array_agg(btrim(label) ORDER BY id DESC) FILTER (WHERE btrim(label) <> ''))[1:$2::int], '{}')
+		FROM invite_codes WHERE access_group_id = $1`, id, maxNamedSignupCodes).Scan(&used.Total, &used.Labels); err != nil {
 		return fmt.Errorf("checking signup codes: %w", err)
 	}
-	type namedCode struct {
-		Name  string
-		Total int
-	}
-	codes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[namedCode])
-	if err != nil {
-		return fmt.Errorf("checking signup codes: %w", err)
-	}
-	if len(codes) == 0 {
+	if used.Total == 0 {
 		return nil
 	}
-	used := &GroupUsedBySignupCodesError{Total: codes[0].Total}
-	for _, c := range codes {
-		used.Codes = append(used.Codes, c.Name)
-	}
-	return used
+	return &used
 }
 
 // signupCodeGroupError maps the invite_codes foreign key refusing a group
