@@ -14,6 +14,7 @@
  */
 
 import {
+  CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3,
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
   FEATURE_H264_8BIT_ONLY_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
@@ -134,8 +135,6 @@ export interface WebCapabilityProbe {
   mseHLS?: boolean;
 }
 
-const MANAGED_RANGE_CLAIM_PREFIX = "client_managed_dynamic_range_";
-
 function union(...lists: readonly (readonly string[])[]): string[] {
   return Array.from(new Set(lists.flat()));
 }
@@ -236,7 +235,9 @@ function engineOriginalOverrides(
         ? ["native_only_hevc_v1"]
         : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
-        ? engine.hdrVideoCodecs.map((codec) => `${MANAGED_RANGE_CLAIM_PREFIX}${codec}_v1`)
+        ? engine.hdrVideoCodecs.map(
+            (codec) => `${CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3}${codec}_v1`,
+          )
         : []),
     ],
   };
@@ -252,7 +253,9 @@ export function differsOnlyInHDR(before: string, after: string): boolean {
       JSON.parse(report, (key, value) => {
         if (key === "hdr" || key === "hdr_details") return undefined;
         if (key !== "validated_claims") return value;
-        return (value as string[]).filter((claim) => !claim.startsWith(MANAGED_RANGE_CLAIM_PREFIX));
+        return (value as string[]).filter(
+          (claim) => !claim.startsWith(CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3),
+        );
       }),
     );
   return withoutHDR(before) === withoutHDR(after);

@@ -160,6 +160,8 @@ export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track
  * originals and resolves presentation for the live output itself.
  */
 export const CLAIM_CLIENT_MANAGED_DYNAMIC_RANGE_V3 = "client_managed_dynamic_range_v1";
+/** The same claim for one codec, completed as `<prefix><codec>_v1`. */
+export const CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3 = "client_managed_dynamic_range_";
 
 /**
  * The legacy source-preserving quality label. Servers before the v2 menu
