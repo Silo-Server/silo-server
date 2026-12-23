@@ -22,9 +22,6 @@ const (
 // EndCauses lists every cause in its published order.
 var EndCauses = []string{EndCauseAdminStop, EndCauseAdminCommandUnconfirmed, EndCausePausedTimeout, EndCauseNoProgress}
 
-// maxStopNoteRunes is the longest reason the API accepts.
-const maxStopNoteRunes = 1024
-
 // StopMetadata is what an end records beyond its reason: its cause and the
 // administrator's note. The zero value records neither. Both belong to the
 // end that won, so they are always stored and replaced together.
@@ -38,8 +35,5 @@ type StopMetadata struct {
 // strange reason must never make a stop fail.
 func AdminStopMetadata(cause, reason string) StopMetadata {
 	note := strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(reason, ""), "\x00", ""))
-	if runes := []rune(note); len(runes) > maxStopNoteRunes {
-		note = strings.TrimSpace(string(runes[:maxStopNoteRunes]))
-	}
 	return StopMetadata{Cause: cause, Note: note}
 }

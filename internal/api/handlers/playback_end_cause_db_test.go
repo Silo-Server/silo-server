@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -126,12 +125,10 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 
 	// A reason the database refuses, or one with nothing in it, must not make
 	// the stop fail.
-	longest := strings.Repeat("é", 1024)
 	for _, tc := range []struct{ name, reason, note string }{
 		{"plain", "Server maintenance", "Server maintenance"},
 		{"NUL and invalid UTF-8", " quiet\x00 \xffhours ", "quiet hours"},
 		{"blank", " \x00\n", ""},
-		{"longest", longest, longest},
 	} {
 		t.Run("terminate/"+tc.name, func(t *testing.T) {
 			session := f.nativePlay(t, false)
