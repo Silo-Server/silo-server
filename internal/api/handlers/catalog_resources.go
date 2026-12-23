@@ -125,6 +125,25 @@ func parseSyntheticSeasonID(contentID string) (string, int, bool) {
 	return catalog.ParseSyntheticSeasonID(contentID)
 }
 
+// seasonDetailUserData is a stored season's watch state for the viewer, nil
+// when it has none or its episodes cannot be read.
+func (h *CatalogResourceHandler) seasonDetailUserData(ctx context.Context, v ItemViewer, seasonID string) *catalog.SeasonUserData {
+	if h.items.episodeRepo == nil {
+		return nil
+	}
+	if userData, ok := h.items.parentRollupUserData(ctx, v, itemTypeSeason, seasonID); ok {
+		return userData
+	}
+	episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, seasonID)
+	if err != nil {
+		return nil
+	}
+	if episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access); err != nil {
+		return nil
+	}
+	return h.items.getAggregateUserData(ctx, v, episodes)
+}
+
 // enrichItemDetail adds the viewer's state to detail. curates is
 // CanViewFilePaths for the request; file paths and names are stripped
 // without it.
@@ -149,14 +168,8 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	case "season":
 		// A synthetic season arrives with its watch state. Its ID links no
 		// episodes, so reading them again by it would drop that state.
-		if h.items.episodeRepo != nil && detail.SeasonUserData == nil {
-			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
-				detail.SeasonUserData = userData
-			} else if episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, detail.ContentID); err == nil {
-				if episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access); err == nil {
-					detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)
-				}
-			}
+		if detail.SeasonUserData == nil {
+			detail.SeasonUserData = h.seasonDetailUserData(ctx, v, detail.ContentID)
 		}
 	case "series":
 		if h.items.episodeRepo != nil {
