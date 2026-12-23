@@ -1272,10 +1272,15 @@ func TestPrepareRemoteTransportV3RefusesUnattestedMPEGTSCopy(t *testing.T) {
 				&playback.Session{ID: "session-remote-mpegts-copy", UserID: 7, ProfileID: "profile-1"},
 				v3HandlerFixtureFile(t),
 				playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux, TargetVideoCodec: "copy", TargetAudioCodec: "copy"},
-				mediaAuthModeV3{}, policy,
+				mediaAuthModeV3{hlsVariableSubstitution: true}, policy,
 			)
 			if !startRequest.CopyVideoMPEGTS {
 				t.Fatalf("remote start did not request MPEG-TS: %#v", startRequest)
+			}
+			// The node builds this copy's playlist, so it needs the client's
+			// EXT-X-DEFINE opt-in too.
+			if !startRequest.HLSVariableSubstitution {
+				t.Fatalf("remote start dropped hls_variable_substitution_v1: %#v", startRequest)
 			}
 			// With playback.copy_keyframe_playlist off, as here, an MPEG-TS
 			// copy still asks for a keyframe plan.

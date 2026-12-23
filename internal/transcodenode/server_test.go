@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1876,6 +1877,97 @@ func TestPlannedCopyReconstructionStatus(t *testing.T) {
 		if rec.Code != status {
 			t.Errorf("manifest after node restart: got %d %s, want %d", rec.Code, rec.Body, status)
 		}
+	}
+}
+
+// A client that negotiated hls_variable_substitution_v1 gets EXT-X-DEFINE in
+// the playlists the node builds itself from its first fetch, and the same bytes
+// after a restart rebuilds the session from its recipe.
+func TestNodePlaylistsKeepTheSubstitutionOptInAcrossARestart(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		request TranscodeStartRequest
+	}{
+		{name: "encoded transcode, synthetic VOD", request: TranscodeStartRequest{
+			InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+		}},
+		{name: "copy remux, keyframe playlist", request: TranscodeStartRequest{
+			// A relayed source has no local revision, so the plan record
+			// below is accepted without an indexed media file.
+			InputPath:        "http://127.0.0.1:1/src/" + strings.Repeat("0", 32),
+			SourceVideoCodec: "h264", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+			CopyFMP4RecipeVersion: playback.CopyFMP4RecipeVersion, KeyframePlaylist: true,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const sid = "substituting-session"
+			const segments = 300
+			server := newLoopingFFmpegServer(t)
+			request := tc.request
+			request.SessionID, request.SegmentDuration, request.TotalDuration = sid, 2, 2*segments
+			request.HLSVariableSubstitution = true
+			if request.KeyframePlaylist {
+				record := map[string]any{"planned": true, "input_start": 0,
+					"durations": slices.Repeat([]float64{2}, segments)}
+				keys, first := make([]float64, segments), make([]int, segments)
+				for i := range segments {
+					keys[i], first[i] = float64(2*i), i
+				}
+				record["keyframes"], record["first_key"] = keys, first
+				data, err := json.Marshal(record)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dir := server.sessionOutputDir(sid)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "keyframe-plan.json"), data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			manifest := func() string {
+				t.Helper()
+				req := requestWithToken(sid, "")
+				req.URL.RawQuery = "token=" + strings.Repeat("a", 1000)
+				rec := httptest.NewRecorder()
+				server.handleManifest(rec, withNodeRouteParams(req, map[string]string{"session_id": sid}))
+				if rec.Code != http.StatusOK {
+					t.Fatalf("manifest = %d %s", rec.Code, rec.Body)
+				}
+				return rec.Body.String()
+			}
+
+			_, session := startRegisteredSession(t, server, request)
+			if session.Opts().KeyframePlanned != request.KeyframePlaylist {
+				t.Fatalf("keyframe planned = %v, want %v", session.Opts().KeyframePlanned, request.KeyframePlaylist)
+			}
+			fresh := manifest()
+
+			// The API records the negotiated opt-in in the recipe itself.
+			card := playback.NewRecipeCard(7, "profile-1", 42, "", session.Opts())
+			card.HLSVariableSubstitution = true
+			server.mu.Lock()
+			server.forgetSessionLocked(sid)
+			server.mu.Unlock()
+			_ = session.CloseProcess()
+			coreOf(server).resolve(sid, resolutionOf(card))
+			rebuilt := manifest()
+			server.mu.RLock()
+			restarted := server.sessions[sid]
+			server.mu.RUnlock()
+			if restarted == nil || restarted == session {
+				t.Fatal("the manifest request did not rebuild the session")
+			}
+			t.Cleanup(func() { _ = restarted.CloseProcess() })
+
+			if !strings.Contains(fresh, "#EXT-X-DEFINE:") || strings.Count(fresh, "?{$silo_query}\n") != segments {
+				t.Fatalf("fresh start repeats the query on its URIs despite the opt-in:\n%.300s", fresh)
+			}
+			if fresh != rebuilt {
+				t.Fatalf("playlist changed across the restart:\nfresh: %.300s\nrebuilt: %.300s", fresh, rebuilt)
+			}
+		})
 	}
 }
 
