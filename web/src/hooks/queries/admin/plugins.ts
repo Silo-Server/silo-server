@@ -916,6 +916,16 @@ function mutationFailureMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The server asks the plugin that runs requests what it takes now within five seconds of a change. */
+const REQUEST_SYSTEM_FOLLOWS_MS = 7_000;
+
+// What can be requested, with which permissions, and what rules can do follow
+// the settings of the plugin that runs requests.
+function refreshRequests(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
+  void queryClient.invalidateQueries({ queryKey: requestKeys.all });
+}
+
 /** Changes one of a plugin's settings for the profile that asked, and reads the plugins again. */
 function usePluginConfigChange<T extends object>(
   change: (intent: PluginInstallationIntent<T>) => Promise<unknown>,
@@ -933,11 +943,8 @@ function usePluginConfigChange<T extends object>(
     onSuccess: async (_result, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
       toast.success(t("web.admin.plugins.hooks.plugins.config.saved"));
-      // What can be requested, with which permissions, and what rules can do
-      // follow the settings of the plugin that runs requests.
-      void queryClient.invalidateQueries({ queryKey: adminKeys.requestSystem() });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
-      void queryClient.invalidateQueries({ queryKey: requestKeys.all });
+      refreshRequests(queryClient);
+      setTimeout(() => refreshRequests(queryClient), REQUEST_SYSTEM_FOLLOWS_MS);
       await invalidatePluginQueries(queryClient);
     },
     onError: (error, intent) => {

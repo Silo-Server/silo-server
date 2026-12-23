@@ -11,6 +11,7 @@ import {
   RequestTestApp,
   requestServer,
 } from "@/components/requests/requestSystem.test-support";
+import { useAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
 import { RequestPluginSettingsGroup } from "./RequestPluginSettingsGroup";
 
 const entry = (key: string, title: string) => ({
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -120,6 +122,36 @@ describe("The settings of a request plugin", () => {
     expect(screen.getByLabelText("Address")).toHaveValue("");
     expect(screen.queryByText("Folder")).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("shows what the plugin takes once the server has asked it about new settings", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let ready = false;
+    requestServer({
+      [`POST ${CONFIG}/test`]: () => json(found),
+      [`PUT ${CONFIG}`]: () => new Response(null, { status: 204 }),
+      "GET /admin/request-system": () =>
+        json({ active: null, available: [], ready }, 200, { ETag: '"1"' }),
+    });
+    function Ready() {
+      return <p>{useAdminRequestSystem().data?.ready ? "Takes requests" : "Not yet"}</p>;
+    }
+    render(
+      <RequestTestApp>
+        <RequestPluginSettingsGroup installation={installation} />
+        <Ready />
+      </RequestTestApp>,
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("button", { name: /One/ }));
+    await screen.findByText("Folder A");
+    await user.click(screen.getByRole("button", { name: "Save config" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText("Not yet")).toBeInTheDocument();
+    ready = true;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(await screen.findByText("Takes requests")).toBeInTheDocument();
   });
 
   it("adds, renames and removes the servers there can be several of, each on its own", async () => {
