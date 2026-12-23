@@ -234,4 +234,11 @@ func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
 	// Another French library, which has no NFO.
 	refresh(ModeScheduledRefresh, "fr", "La Série")
 	check("second French library's scheduled refresh", map[string]string{"fr": "Titre NFO"})
+	// Every library reads French now, so the item's own title is the French one.
+	h.libraryRepo.setMetadataLanguages("series-shared", []string{"fr"}, nil)
+	if err := h.service.persistLocalizedTitles(t.Context(), &models.MediaItem{ContentID: "series-shared", DefaultMetadataLanguage: "fr"},
+		[]TitleAlias{{Title: "La Série", Language: "fr-FR"}}, "fr", true); err != nil {
+		t.Fatal(err)
+	}
+	check("item now in French", map[string]string{"fr": ""})
 }

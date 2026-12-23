@@ -2515,12 +2515,13 @@ func main() {
 		// Scans and the scheduled refresh re-apply local NFO and artwork
 		// metadata whose sidecar files changed.
 		metadataService.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(deps.DB))
-		metadataService.SetFallbackLanguage(cfg.Metadata.FallbackLanguage)
-		metadataService.SetLocalizedTitles(cfg.Metadata.LocalizedTitles)
-		configWatcher.OnChange(func(_, updated *config.Config) {
-			metadataService.SetFallbackLanguage(updated.Metadata.FallbackLanguage)
-			metadataService.SetLocalizedTitles(updated.Metadata.LocalizedTitles)
-		})
+		applyMetadataLanguages := func(_, current *config.Config) {
+			metadataService.SetFallbackLanguage(current.Metadata.FallbackLanguage)
+			metadataService.SetLocalizedTitles(current.Metadata.LocalizedTitles)
+		}
+		configWatcher.OnChange(applyMetadataLanguages)
+		// After registering, so a change saved during startup isn't missed.
+		applyMetadataLanguages(nil, configWatcher.Config())
 
 		// Wire the image cacher whenever object storage is available so explicit
 		// admin image applies can succeed even if automatic metadata caching is off.

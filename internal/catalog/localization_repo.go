@@ -193,7 +193,7 @@ func (r *MediaItemLocalizationRepository) UpsertTitlesForIdentity(ctx context.Co
 }
 
 // ClearMatchText empties an item's localized text and artwork in every
-// language, after a correction of its match: both describe the previous title.
+// language, and drops its search aliases, after a correction of its match: both describe the previous title.
 // Upsert can't, since an empty value never blanks stored text, and a write
 // rebuilds only the languages it fetched. keepText holds the overview and
 // tagline an admin locked, and manual translations stay, as Upsert keeps them.
@@ -212,6 +212,9 @@ func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, kee
 
 func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepText bool) error {
 	_, err := db.Exec(ctx, `
+		-- The search aliases name the previous title too, in every language it
+		-- was fetched with. The write that corrects the match stores the new ones.
+		WITH aliases AS (DELETE FROM media_item_aliases WHERE content_id = $1)
 		UPDATE media_item_localizations SET
 			title = '', sort_title = '',
 			overview = CASE WHEN $2 OR overview_source = 'manual' THEN overview ELSE '' END,

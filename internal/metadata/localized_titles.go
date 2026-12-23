@@ -116,7 +116,8 @@ func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *mode
 			own = append(own, languages...)
 		}
 		for i := range titles {
-			titles[i].Replace = !slices.Contains(own, titles[i].Language)
+			// An empty title is one the item's own covers now.
+			titles[i].Replace = titles[i].Title == "" || !slices.Contains(own, titles[i].Language)
 		}
 	}
 	return s.itemLocalizationRepo.UpsertTitlesForIdentity(ctx, item.ContentID, titles,

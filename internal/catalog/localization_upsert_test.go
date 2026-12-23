@@ -38,6 +38,9 @@ func TestClearMatchTextDB(t *testing.T) {
 	pool := localizationTestPool(t)
 	if _, err := pool.Exec(t.Context(), `
 		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		CREATE TEMP TABLE media_item_aliases (LIKE public.media_item_aliases INCLUDING ALL);
+		INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
+		VALUES ('fixed', 'Mauvais', 'fr', 'localized', 'tmdb', 'en'), ('other', 'Autre', 'fr', 'localized', 'tmdb', 'en');
 		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, poster_path, poster_thumbhash,
 			backdrop_path, backdrop_thumbhash, logo_path, overview_source, tagline_source)
 		VALUES ('fixed', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
@@ -53,6 +56,14 @@ func TestClearMatchTextDB(t *testing.T) {
 	}
 	if err := repo.ClearMatchText(t.Context(), "textlock", true); err != nil {
 		t.Fatal(err)
+	}
+
+	aliases, err := NewItemAliasRepository(pool).ListByContentIDs(t.Context(), []string{"fixed", "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(aliases["fixed"]) != 0 || len(aliases["other"]) != 1 {
+		t.Errorf("search aliases = %+v, want only the other item's", aliases)
 	}
 
 	for _, tc := range []struct {
