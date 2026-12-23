@@ -1772,18 +1772,29 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 // qsvNativeDecodeActive reports whether a QSV transcode should run the native
 // zero-copy QSV decode + vpp_qsv pipeline instead of VAAPI->QSV hwmap.
 // Interlaced/unprobed streams, HDR tone-mapping, subtitle burn-in, software
-// decode, and codecs outside H.264/HEVC stay on the VAAPI->QSV pipeline.
+// decode, and codecs other than H.264 stay on the VAAPI->QSV pipeline. HEVC is
+// one of them because hevc_qsv hangs Intel GPUs on some files that the same
+// driver decodes through VAAPI (#6771, intel/vpl-gpu-rt#394).
 const (
 	transcodeCodecH265  = "h265"
 	encoderPresetMedium = "medium"
 )
 
-func isAVCOrHEVCSource(sourceCodec string) bool {
+func isAVCSource(sourceCodec string) bool {
 	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecH264, "avc", "avc1", transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+	case transcodeCodecH264, "avc", "avc1":
 		return true
 	default:
 		return false
+	}
+}
+
+func isAVCOrHEVCSource(sourceCodec string) bool {
+	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
+	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+		return true
+	default:
+		return isAVCSource(sourceCodec)
 	}
 }
 
@@ -1794,19 +1805,10 @@ func qsvNativeDecodeActive(opts TranscodeOpts) bool {
 	if opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
 		return false
 	}
-	if !opts.SourceVideoProgressive || !isAVCOrHEVCSource(opts.SourceVideoCodec) {
+	if !opts.SourceVideoProgressive || !isAVCSource(opts.SourceVideoCodec) {
 		return false
 	}
 	return qsvNativeDecoderActive(opts) && qsvVPPActive(opts)
-}
-
-func qsvNativeInputDecoder(sourceCodec string) string {
-	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
-		return "hevc_qsv"
-	default:
-		return "h264_qsv"
-	}
 }
 
 // FFmpeg's force_key_frames expression clock starts at the first encoded
@@ -1913,7 +1915,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args,
 				"-init_hw_device", "qsv=qs:hw_any,child_device="+hwDevice,
 				"-filter_hw_device", "qs",
-				"-c:v:0", qsvNativeInputDecoder(opts.SourceVideoCodec),
+				"-c:v:0", encoderH264QSV,
 				"-threads:v:0", "1",
 			)
 			if opts.sdrCaps.qsvDecodeAhead == sdrCapYes {
@@ -1940,7 +1942,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
 			fewCaptionThreads := limitCaptionThreads(opts)
-			if oneThreadToneMapDecode(opts) || fewCaptionThreads ||
+			if oneThreadToneMapDecode(opts) || oneThreadHEVCDecode(opts) || fewCaptionThreads ||
 				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
@@ -2050,6 +2052,16 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 // more frames. NVENC keeps them too, since NVDEC decodes slower with one.
 func oneThreadToneMapDecode(opts TranscodeOpts) bool {
 	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
+}
+
+// oneThreadHEVCDecode reports whether a plain HEVC transcode on QSV should
+// decode with one host thread. The GPU does the decoding, so more threads only
+// hold more surfaces: on a UHD 770 and an Arc A310, a 4K stream used about
+// twice the GPU memory and started no sooner.
+func oneThreadHEVCDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == "" && opts.SourceVideoProgressive &&
+		(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
+		isAVCOrHEVCSource(opts.SourceVideoCodec) && !isAVCSource(opts.SourceVideoCodec)
 }
 
 // captionFilterThreads is the filter thread count limitCaptionThreads selects.

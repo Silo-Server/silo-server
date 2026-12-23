@@ -155,10 +155,6 @@ type metadataRootClaimRepo interface {
 	ClaimRoot(ctx context.Context, folderID int, rootPath, contentID string) error
 }
 
-type metadataScannedRootRepo interface {
-	Get(ctx context.Context, folderID int, rootPath string) (*models.ScannedMediaRoot, error)
-}
-
 type metadataGroupClaimRepo interface {
 	Get(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) (*models.MediaItemGroup, error)
 	ClaimGroup(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string) error
@@ -628,7 +624,6 @@ type MetadataService struct {
 	staleIDRepo             metadataStaleIDRepo
 	refreshDebtRepo         metadataRefreshDebtRepo
 	rootClaimRepo           metadataRootClaimRepo
-	scannedRootRepo         metadataScannedRootRepo
 	groupClaimRepo          metadataGroupClaimRepo
 	scannedGroupRepo        metadataScannedGroupRepo
 	groupOverrideRepo       metadataGroupOverrideRepo
@@ -724,7 +719,6 @@ func NewMetadataService(
 	var itemAliasRepo *catalog.ItemAliasRepository
 	var seasonLocalizationRepo metadataSeasonLocalizationRepo
 	var episodeLocalizationRepo metadataEpisodeLocalizationRepo
-	var scannedRootRepo metadataScannedRootRepo
 	var scannedGroupRepo metadataScannedGroupRepo
 	var groupClaimRepo metadataGroupClaimRepo
 	var groupOverrideRepo metadataGroupOverrideRepo
@@ -748,7 +742,6 @@ func NewMetadataService(
 		itemAliasRepo = catalog.NewItemAliasRepository(pool)
 		seasonLocalizationRepo = catalog.NewSeasonLocalizationRepository(pool)
 		episodeLocalizationRepo = catalog.NewEpisodeLocalizationRepository(pool)
-		scannedRootRepo = scanner.NewScannedRootRepository(pool)
 		scannedGroupRepo = scanner.NewScannedGroupRepository(pool)
 		groupClaimRepo = catalog.NewGroupClaimRepository(pool)
 		groupOverrideRepo = scanner.NewMediaGroupOverrideRepository(pool)
@@ -776,7 +769,6 @@ func NewMetadataService(
 		staleIDRepo:             staleIDRepo,
 		refreshDebtRepo:         NewRefreshDebtRepository(dbPool),
 		rootClaimRepo:           rootClaimRepo,
-		scannedRootRepo:         scannedRootRepo,
 		groupClaimRepo:          groupClaimRepo,
 		scannedGroupRepo:        scannedGroupRepo,
 		groupOverrideRepo:       groupOverrideRepo,
@@ -9818,7 +9810,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	// creating an item per episode just pollutes the catalog. Record the root
 	// for admin visibility and skip skeleton creation; the movie match queue
 	// excludes files beneath such roots so they are not re-enqueued on every
-	// sync (see movieQueueFileEligibleCond). "mixed" libraries are left
+	// sync (see movieQueueFileBaseEligibleCond). "mixed" libraries are left
 	// untouched because they legitimately host series.
 	//
 	// This fires on the structural signal alone (season dir + SxxExx), even when

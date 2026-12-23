@@ -259,11 +259,11 @@ func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, cod
 	}
 	if opts.SoftwareVideoDecode || !opts.SourceVideoProgressive ||
 		(opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0) ||
-		!isAVCOrHEVCSource(opts.SourceVideoCodec) {
+		!isAVCSource(opts.SourceVideoCodec) {
 		return opts, ctx.Err()
 	}
 	if opts.sdrCaps.qsvNativeDec == sdrCapUnset {
-		opts.sdrCaps.qsvNativeDec = sdrCapFlag(qsvNativeDecoderSupported(ctx, bin, qsvNativeInputDecoder(opts.SourceVideoCodec)))
+		opts.sdrCaps.qsvNativeDec = sdrCapFlag(qsvNativeDecoderSupported(ctx, bin, encoderH264QSV))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -284,7 +284,7 @@ func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, cod
 // streams' first segments. The allocator already counts this start.
 func qsvDecodeAhead(opts TranscodeOpts, codec string) bool {
 	if opts.preparedFileEncode || NormalizeTranscodePreset(opts.TranscodePreset) != TranscodePresetBalanced ||
-		!sourceIsKnown8Bit(opts) || qsvNativeInputDecoder(opts.SourceVideoCodec) != encoderH264QSV ||
+		!sourceIsKnown8Bit(opts) || !isAVCSource(opts.SourceVideoCodec) ||
 		opts.sdrCaps.qsvVPPVE != sdrCapYes || opts.HWDevice == "" {
 		return false
 	}
@@ -415,7 +415,7 @@ func qsvNativeDecoderActive(opts TranscodeOpts) bool {
 	case sdrCapNo:
 		return false
 	default:
-		return qsvNativeDecoderSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), qsvNativeInputDecoder(opts.SourceVideoCodec))
+		return qsvNativeDecoderSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), encoderH264QSV)
 	}
 }
 

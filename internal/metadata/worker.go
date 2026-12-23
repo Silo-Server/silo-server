@@ -853,7 +853,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		// Deliberately skipped during skeleton creation (e.g. a misplaced TV
 		// episode inside a movie library): no item is created on purpose.
 		// Dequeue immediately; the recorded skipped root keeps the file out of
-		// future enqueues (see movieQueueFileEligibleCond), so this drains rows
+		// future enqueues (see movieQueueFileBaseEligibleCond), so this drains rows
 		// claimed before the skipped root was recorded.
 		if err := w.movieClaimer.Discard(ctx, file.ID, job.LeaseToken); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to delete skipped movie queue row", "component", "metadata",

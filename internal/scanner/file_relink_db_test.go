@@ -1437,18 +1437,14 @@ func checkRelinkDeletedOriginal(t *testing.T, pool *pgxpool.Pool, s *Scanner, fo
 func processRelinkFile(t *testing.T, s *Scanner, folder *models.MediaFolder, filePath string, existing *scanStateFile) {
 	t.Helper()
 	ctx := t.Context()
-	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, []string{filepath.Dir(filePath)})
-	if err != nil {
-		t.Fatal(err)
-	}
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	roots := inferRootAssignments([]string{filePath}, folder.Type, folder.ID, rootOverrides, folder.Paths...)
-	groups := inferGroupAssignments([]string{filePath}, folder.Type, folder.ID, roots.Assignments, identityOverrides)
+	roots := newScanRootInference(folder.Type, folder.Paths...).add([]string{filePath})
+	groups := inferGroupAssignments([]string{filePath}, folder.Type, folder.ID, roots, identityOverrides)
 	if _, _, err := s.processFile(ctx, filePath, folder, map[string]*scanStateFile{filePath: existing}, nil,
-		roots.Assignments[filePath], groups.Assignments[filePath], newExternalSubtitleDirCache(folder.Type), ""); err != nil {
+		roots[filePath], groups.Assignments[filePath], newExternalSubtitleDirCache(folder.Type), ""); err != nil {
 		t.Fatalf("processing %s: %v", filePath, err)
 	}
 }
