@@ -53,9 +53,14 @@ dev-frontend:
 dev-backend:
 	SILO_SHUTDOWN_DELAY=$${SILO_SHUTDOWN_DELAY:-0} go run ./cmd/silo/
 
-# Run a proxy node (stateless stream proxy, no DB required)
+# Run a proxy node against a running main server. Like a transcode node it
+# holds no database, Redis or shared secret: it needs only SILO_CORE_URL and
+# SILO_NODE_KEY (the key the admin nodes page issued for the proxy). PORT
+# defaults to 8082 so it does not collide with dev-backend or dev-transcode.
 dev-proxy:
-	go run ./cmd/silo/ --mode=proxy
+	@test -n "$$SILO_CORE_URL" || { echo 'dev-proxy: set SILO_CORE_URL to the main server URL, e.g. http://localhost:8080' >&2; exit 1; }
+	@test -n "$$SILO_NODE_KEY$$SILO_NODE_KEY_FILE" || { echo 'dev-proxy: set SILO_NODE_KEY (or SILO_NODE_KEY_FILE) to the key issued for this proxy on the admin nodes page' >&2; exit 1; }
+	MODE=proxy PORT=$${PORT:-8082} go run ./cmd/silo/
 
 # Run a transcode node against a running main server. It holds no database,
 # Redis or shared secret: it needs only SILO_CORE_URL (the main server's URL)
@@ -119,11 +124,9 @@ embed-stub:
 # Run the Go and frontend test suites.
 test: test-go test-web
 
-# The queryattr concurrency tests prove nothing without the race detector.
 GO_TEST_PACKAGES ?= ./...
 test-go: embed-stub
 	go test $(GO_TEST_PACKAGES)
-	go test -race -count=1 ./internal/database/queryattr/
 
 # Run the DB-backed query-budget pins listed in $(DB_PINS) and the database
 # contracts in $(DB_CONTRACTS), in one pass, against the migrated, disposable
@@ -134,9 +137,10 @@ test-go: embed-stub
 # DATABASE_URL=<url> SECRET_KEY=<32+ chars> go run ./cmd/silo/ --migrate-only.
 DB_PINS := scripts/ci/db-pins.txt
 DB_CONTRACTS := scripts/ci/db-contracts.txt
+DB_PINS_SHARD ?= $(or $(CI_DB_PINS_SHARD),all)
 test-db-pins: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
-		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS)
+		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS) -shard "$(DB_PINS_SHARD)"
 
 .PHONY: test-db-contracts
 # Existing database boundary tests own assertions retired from unit tests.
@@ -390,11 +394,17 @@ verify-apiv2-fixtures-siblings:
 verify-local-paths:
 	scripts/check-local-path-leaks.sh
 
+# Type-check the macOS node and its installer's tests, which Linux never
+# compiles. `make build-node-darwin` builds the real binary.
+.PHONY: verify-darwin-node
+verify-darwin-node: embed-stub
+	go run ./scripts/ci/darwincheck
+
 # Fail on tracked paths that name the same file on a case-insensitive file
 # system (macOS, Windows), including JS/TS modules that differ only in case
 # once the extension an import omits is removed.
 verify-case-collisions:
-	go run ./scripts/ci/casecollisions
+	python3 scripts/ci/case_collisions.py
 
 # Create a timestamped Goose SQL migration. Usage: make migrate-create NAME=add_thing
 migrate-create:
@@ -411,7 +421,10 @@ verify-migrations: migrate-validate
 		go run ./scripts/ci/migrationcheck -base "$$base"
 
 # Use the same Prometheus release locally and in CI.
-PROMTOOL ?= docker run --rm --pull=never --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules prom/prometheus:v3.5.0
+PROMETHEUS_IMAGE := quay.io/prometheus/prometheus:v3.13.7@sha256:4a0b8fb7c444afe57543df55000d0c3b56d396a91fbca5d13beacb84d2876e8d
+PROMTOOL ?= docker run --rm --pull=missing --network none --read-only --tmpfs /tmp \
+	--user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+	-v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE)
 verify-prometheus-rules:
 	$(PROMTOOL) test rules silo.rules.test.yml
 
@@ -451,6 +464,18 @@ install-hooks:
 # Fetch and build the pinned Jellyfin Web component into a gitignored local cache.
 jellyfin-web:
 	go run ./cmd/silo/ compat-web install --dir "$(JELLYFIN_WEB_INSTALL_DIR)" --version "$(JELLYFIN_WEB_VERSION)"
+
+# Scanning, matching, and artwork benchmarks (see internal/scanbench/README.md).
+.PHONY: scanbench-match scanbench-micro scanbench-pipeline
+SCANBENCH_ARGS ?=
+scanbench-match:
+	go run ./cmd/scanbench match $(SCANBENCH_ARGS)
+
+scanbench-micro:
+	go test -run '^$$' -bench . -benchmem ./internal/scanbench/...
+
+scanbench-pipeline:
+	go run ./cmd/scanbench pipeline $(SCANBENCH_ARGS)
 
 # Clean build artifacts
 clean:

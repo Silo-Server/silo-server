@@ -23,7 +23,8 @@ func registerWatchTogetherCreate(reg *Registry) {
 	op.DefaultStatus = http.StatusCreated
 	op.MaxBodyBytes = 4096
 	op.Errors = []int{409}
-	Register(reg, op, func(ctx context.Context, in *WatchTogetherCreateInput) (*WatchTogetherRoomReadOutput, error) {
+	op.Description = watchTogetherHostOtherAppRule
+	Register(reg, withOrigins(op, grantedRefusedRoomHost), func(ctx context.Context, in *WatchTogetherCreateInput) (*WatchTogetherRoomReadOutput, error) {
 		if reg.deps.WatchTogetherCreate == nil {
 			return nil, unavailable("watch together")
 		}

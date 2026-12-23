@@ -6,6 +6,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
+import { bufferedAheadMs } from "./useAutoQualityDownshift";
 import { toMediaTime, toPlayerTime } from "../utils/mediaTimeline";
 import { isNativePositionInRanges } from "../utils/roomSyncCatchup";
 import type { WatchTogetherRoomConnectionResult } from "./useWatchTogetherRoomConnection";
@@ -44,6 +45,7 @@ interface UseWatchTogetherPlaybackSyncResult {
     action: "play" | "pause" | "seek",
     positionSeconds: number,
     isPaused: boolean,
+    intent?: "skip_intro" | "skip_recap",
   ) => TransportRequestResult;
   reportReady: () => TransportRequestResult;
   reportBuffering: (positionSeconds?: number, isPaused?: boolean) => TransportRequestResult;
@@ -152,6 +154,7 @@ export function useWatchTogetherPlaybackSync({
   const serverTimeOffsetMs = roomConnection.serverTimeOffsetMs;
   const attachedSessionId = room?.attached_session_id ?? null;
   const roomConnected = room !== null;
+  const preparingUntil = room?.up_next?.starts_at;
   const roomPlaybackState = room?.playback_state ?? null;
   const roomPhase = room?.phase ?? null;
   const roomSelectionRevision = room?.selection_revision;
@@ -450,6 +453,23 @@ export function useWatchTogetherPlaybackSync({
     if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
       return { ok: false, reason: `element readyState ${video.readyState} < HAVE_FUTURE_DATA` };
     }
+    if (preparingUntil) {
+      // Prefer a contiguous cushion, but some paused players fetch only one
+      // segment. Leave a scheduling lead for those once the player is usable.
+      if (!video.paused || video.ended)
+        return { ok: false, reason: "next episode is not paused at its start" };
+      const remaining = Date.parse(preparingUntil) - (Date.now() + serverTimeOffsetMs);
+      // In Chromium a paused HLS transcode at zero can have its first
+      // playable sample one AAC frame later (21 ms). Only allow this at
+      // startup, after HAVE_FUTURE_DATA. Never bridge holes during playback.
+      const first = video.currentTime === 0 && video.buffered.length ? video.buffered.start(0) : 0;
+      const from = video.currentTime === 0 && first <= 0.05 ? first : video.currentTime;
+      const targetMs = Number.isFinite(video.duration)
+        ? Math.min(3000, (video.duration - from) * 1000)
+        : 3000;
+      if (remaining > 2000 && bufferedAheadMs(video, from) < targetMs)
+        return { ok: false, reason: "preparing the next episode" };
+    }
     const positionSeconds = Math.max(0, toMediaTime(video.currentTime, streamOriginRef.current));
     // A canplay event can still belong to the stream a room seek replaces.
     if (roomPlaybackState === "waiting" && command.action === "seek") {
@@ -474,6 +494,8 @@ export function useWatchTogetherPlaybackSync({
     catchingUp,
     connectionState,
     isHost,
+    preparingUntil,
+    serverTimeOffsetMs,
     roomConnected,
     roomPlaybackState,
     roomSelectionRevision,
@@ -536,6 +558,7 @@ export function useWatchTogetherPlaybackSync({
             return;
           }
           noteReadyReject(check.reason);
+          if (preparingUntil) return;
           advanceThroughPreroll(video);
         }
 
@@ -578,6 +601,7 @@ export function useWatchTogetherPlaybackSync({
     checkReady,
     connectionState,
     noteReadyReject,
+    preparingUntil,
     readinessPending,
     reportCommandId,
     sendRoomMessage,
@@ -589,7 +613,13 @@ export function useWatchTogetherPlaybackSync({
   ]);
 
   const requestTransport = useCallback(
-    (action: "play" | "pause" | "seek", positionSeconds: number, isPaused: boolean) => {
+    (
+      action: "play" | "pause" | "seek",
+      positionSeconds: number,
+      isPaused: boolean,
+      intent?: "skip_intro" | "skip_recap",
+    ) => {
+      if (preparingUntil) return { ok: false };
       if (
         connectionState !== "connected" ||
         !roomConnected ||
@@ -600,12 +630,21 @@ export function useWatchTogetherPlaybackSync({
       }
       return sendRoomMessage({
         type: "transport_request",
+        ...(intent && roomConnection.partyUpgrades ? { intent } : {}),
         action,
         position_seconds: positionSeconds,
         is_paused: isPaused,
       });
     },
-    [attachedSessionId, connectionState, roomConnected, sendRoomMessage, sessionId],
+    [
+      attachedSessionId,
+      connectionState,
+      preparingUntil,
+      roomConnected,
+      roomConnection.partyUpgrades,
+      sendRoomMessage,
+      sessionId,
+    ],
   );
 
   const reportReady = useCallback(() => {

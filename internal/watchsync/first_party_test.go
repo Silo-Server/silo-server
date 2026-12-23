@@ -1,7 +1,6 @@
 package watchsync
 
 import (
-	"context"
 	"testing"
 )
 
@@ -24,37 +23,4 @@ func TestPluginProviderKey(t *testing.T) {
 			}
 		})
 	}
-}
-
-type fakeFirstPartyStore struct {
-	settings    map[string]string
-	connections map[string]bool
-	err         error
-}
-
-func (f *fakeFirstPartyStore) GetServerSetting(_ context.Context, key string) (string, error) {
-	return f.settings[key], f.err
-}
-
-func (f *fakeFirstPartyStore) SetServerSetting(_ context.Context, key, value string) error {
-	if f.settings == nil {
-		f.settings = map[string]string{}
-	}
-	f.settings[key] = value
-	return f.err
-}
-
-func (f *fakeFirstPartyStore) HasConnections(_ context.Context, providerKey string) (bool, error) {
-	return f.connections[providerKey], f.err
-}
-
-type fakeConfigSeeder struct {
-	installationID int
-	key            string
-	value          map[string]any
-}
-
-func (f *fakeConfigSeeder) SeedGlobalConfig(_ context.Context, installationID int, key string, value map[string]any) (bool, error) {
-	f.installationID, f.key, f.value = installationID, key, value
-	return true, nil
 }

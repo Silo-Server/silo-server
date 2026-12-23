@@ -40,7 +40,7 @@ type DiagnosticsUploadForm struct {
 }
 
 type DiagnosticsUploadInput struct {
-	ProfileID string `header:"X-Profile-Id" doc:"Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer."`
+	ProfileID string `header:"X-Profile-Id" doc:"Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored."`
 	requestCapture
 }
 
@@ -82,7 +82,7 @@ func diagnosticsIngressProblem(err error) error {
 func registerDiagnosticsIngress(reg *Registry) {
 	read := Operation{Operation: humaOp(http.MethodGet, Prefix+"/diagnostics/capabilities", "getDiagnosticsCapabilities", "diagnostics", "Read diagnostics upload availability and limits for this account."), Class: ClassAuthenticated, ServiceBacked: true}
 	read.Errors = []int{http.StatusForbidden}
-	Register(reg, read, func(ctx context.Context, _ *CapabilityInput) (*DiagnosticsCapabilitiesOutput, error) {
+	Register(reg, withOrigins(read, grantedCapability), func(ctx context.Context, _ *CapabilityInput) (*DiagnosticsCapabilitiesOutput, error) {
 		userID, err := diagnosticsAccount(ctx)
 		if err != nil {
 			return nil, err
@@ -125,7 +125,7 @@ func registerDiagnosticsIngress(reg *Registry) {
 			"Retry-After": {Schema: &huma.Schema{Type: "string"}, Description: "Minimum delay in seconds after an explicit quota or busy rejection; not permission to replay an uncertain upload."},
 		}
 	}
-	Register(reg, upload, func(ctx context.Context, in *DiagnosticsUploadInput) (*DiagnosticsUploadOutput, error) {
+	Register(reg, withOrigins(upload, grantedRefusedDiagnosticsQuota), func(ctx context.Context, in *DiagnosticsUploadInput) (*DiagnosticsUploadOutput, error) {
 		userID, err := diagnosticsAccount(ctx)
 		if err != nil {
 			return nil, err

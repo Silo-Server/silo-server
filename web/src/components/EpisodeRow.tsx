@@ -7,6 +7,8 @@ import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { overlayDataFromEpisodeListItem } from "@/lib/overlays";
 import { useT } from "@/i18n";
 import WatchProgressBar from "@/components/WatchProgressBar";
+import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
+import { episodeRangeCount, formatEpisodeNumberRange } from "@/lib/episodeRange";
 
 interface EpisodeRowProps {
   episode: EpisodeListItem;
@@ -21,6 +23,8 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
     episode: episode.episode_number,
   });
   const { prefs: overlayPrefs } = useOverlayPrefs();
+  const isRange = episodeRangeCount(episode) > 1;
+  const title = episode.title || fallbackTitle;
   const watchedState = watched ?? episode.user_data?.played ?? false;
   const derivedProgress =
     progress ??
@@ -40,13 +44,18 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
   return (
     <ViewTransitionLink
       to={`/item/${episode.content_id}`}
+      itemType="episode"
       className={`group hover:bg-accent/60 flex items-center gap-4 rounded-lg px-3.5 py-3 transition-colors duration-150 ${
         hasProgress ? "bg-accent/5" : ""
       }`}
     >
       {/* Episode number */}
-      <div className="text-muted-foreground/50 w-7 shrink-0 text-center text-sm font-semibold">
-        {episode.episode_number}
+      <div
+        className={`min-w-7 shrink-0 text-center text-sm font-semibold whitespace-nowrap ${
+          isRange ? "text-foreground" : "text-muted-foreground/50"
+        }`}
+      >
+        {formatEpisodeNumberRange(episode)}
       </div>
 
       {/* Thumbnail */}
@@ -54,7 +63,7 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
         {episode.still_url ? (
           <img
             src={episode.still_url}
-            alt={episode.title || fallbackTitle}
+            alt={title}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             loading="lazy"
             decoding="async"
@@ -64,38 +73,23 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
             <Play className="size-6" />
           </div>
         )}
-        {overlayPrefs && (
-          <CardOverlays
-            data={overlayDataFromEpisodeListItem(episode)}
-            prefs={overlayPrefs}
-            variant="wide"
-            hasProgressBar={hasProgress}
-          />
-        )}
+        <CardOverlays
+          data={overlayPrefs ? overlayDataFromEpisodeListItem(episode) : null}
+          prefs={overlayPrefs}
+          userState={watchedState ? { played: true } : undefined}
+          variant="wide"
+          hasProgressBar={hasProgress}
+        />
         {hasProgress && <WatchProgressBar percent={derivedProgress} />}
       </div>
 
       {/* Info */}
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center gap-2">
-          <span className="text-foreground truncate text-sm font-semibold">
-            {episode.title || fallbackTitle}
-          </span>
-          {watchedState && (
-            <svg
-              className="text-success size-3.5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          )}
+          <span className="text-foreground truncate text-sm font-semibold">{title}</span>
         </div>
-        <div className="text-muted-foreground text-xs">
+        <div className="text-muted-foreground flex flex-wrap items-center text-xs">
+          <EpisodeRangeBadge episode={episode} className="me-2" />
           {episode.air_date && <span>{episode.air_date}</span>}
           {episode.air_date && episode.runtime > 0 && (
             <span className="mx-1.5">{t("web.detail.separator.dot")}</span>

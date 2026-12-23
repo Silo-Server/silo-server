@@ -1,19 +1,13 @@
 package abs
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
-// MinifiedLibraryItem mirrors real-ABS's `minified=1` response shape. The
-// big-ticket changes from the full LibraryItem: media.metadata.authors and
-// media.metadata.series arrays are omitted; the metadata block grows flat
-// authorName / authorNameLF / seriesName / seriesSequence fields built from
-// the same source data; chapters and audioFiles are dropped.
-//
-// Real ABS clients sniff for these fields by name. Emitting the full shape
-// for a minified request works (clients ignore extra fields) but is wasteful
-// on the wire when a client is paging through hundreds of items. Emitting
-// the minified shape for a full request silently breaks detail pages.
-// Keys mirror real ABS LibraryItem.toOldJSONMinified. numFiles/size are
-// minified-only; libraryFiles/lastScan/scanVersion (full-only) are absent.
+// MinifiedLibraryItem is ABS LibraryItem.toOldJSONMinified, the shape every
+// list and shelf endpoint sends. LibraryItem (the expanded shape) is a strict
+// superset with the same values for every key here.
 type MinifiedLibraryItem struct {
 	ID               string             `json:"id"`
 	Ino              string             `json:"ino"`
@@ -35,71 +29,64 @@ type MinifiedLibraryItem struct {
 	NumFiles         int                `json:"numFiles"`
 	Size             int64              `json:"size"`
 	CollapsedSeries  *CollapsedSeriesV1 `json:"collapsedSeries,omitempty"`
+	// RSSFeed is the book's open feed for include=rssfeed, left out when it
+	// has none; MediaItemShare its share (or null) for an administrator's
+	// include=share (annotateListedItems).
+	RSSFeed        *rssFeedMinifiedJSON `json:"rssFeed,omitempty"`
+	MediaItemShare json.RawMessage      `json:"mediaItemShare,omitempty"`
 }
 
-// Keys mirror real ABS Book.toOldJSONMinified: numeric summaries instead of
-// audioFiles/chapters/tracks. numTracks/numAudioFiles drive whether strict
-// clients (Plappa) show the item at all — an item reporting 0 audio files is
-// dropped, so they are always >= 1 in the browse projection.
+// minifiedMedia is ABS Book.toOldJSONMinified.
 type minifiedMedia struct {
 	ID            string           `json:"id"`
 	Metadata      minifiedMetadata `json:"metadata"`
-	CoverPath     string           `json:"coverPath"`
+	CoverPath     *string          `json:"coverPath"`
 	Tags          []string         `json:"tags"`
 	NumTracks     int              `json:"numTracks"`
 	NumAudioFiles int              `json:"numAudioFiles"`
 	NumChapters   int              `json:"numChapters"`
 	Duration      float64          `json:"duration"`
 	Size          int64            `json:"size"`
-	EbookFormat   *string          `json:"ebookFormat"`
+	EbookFormat   *string          `json:"ebookFormat,omitempty"`
 }
 
-// Keys mirror real ABS Book.oldMetadataToJSONMinified — flat author/series
-// strings, no authors[]/series[] arrays. Nullable-in-ABS string fields are
-// emitted as "" (safe: the clients decode them as String?), never dropped.
+// minifiedMetadata is ABS Book.oldMetadataToJSONMinified: flat author and
+// series strings instead of authors[]/series[].
 type minifiedMetadata struct {
 	Title             string   `json:"title"`
 	TitleIgnorePrefix string   `json:"titleIgnorePrefix"`
-	Subtitle          string   `json:"subtitle"`
+	Subtitle          *string  `json:"subtitle"`
 	AuthorName        string   `json:"authorName"`
 	AuthorNameLF      string   `json:"authorNameLF"`
 	NarratorName      string   `json:"narratorName"`
 	SeriesName        string   `json:"seriesName"`
 	Genres            []string `json:"genres"`
-	PublishedYear     string   `json:"publishedYear"`
-	PublishedDate     string   `json:"publishedDate"`
-	Publisher         string   `json:"publisher"`
-	Description       string   `json:"description"`
-	ISBN              string   `json:"isbn"`
-	ASIN              string   `json:"asin"`
-	Language          string   `json:"language"`
+	PublishedYear     *string  `json:"publishedYear"`
+	PublishedDate     *string  `json:"publishedDate"`
+	Publisher         *string  `json:"publisher"`
+	Description       *string  `json:"description"`
+	ISBN              *string  `json:"isbn"`
+	ASIN              *string  `json:"asin"`
+	Language          *string  `json:"language"`
 	Explicit          bool     `json:"explicit"`
 	Abridged          bool     `json:"abridged"`
+	// Series is set only where ABS replaces the metadata's series with the
+	// one a list is about: a series filter and the Continue Series shelf.
+	Series *SeriesSequence `json:"series,omitempty"`
+}
+
+// SeriesSequence is a book's place in one series, {id, name, sequence} with
+// a null sequence when it has none.
+type SeriesSequence struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Sequence *string `json:"sequence"`
 }
 
 // Minify projects a LibraryItem onto the minified shape. The original item
-// is not mutated. authorName joins authors with ", "; authorNameLF inverts
-// the standard "First Last" → "Last, First" form when there's a space, and
-// joins multiple authors with " & " (matching the convention real ABS uses
-// for shelf sort labels).
+// is not mutated.
 func Minify(item LibraryItem) MinifiedLibraryItem {
 	m := item.Media.Metadata
-	names := make([]string, 0, len(m.Authors))
-	lfNames := make([]string, 0, len(m.Authors))
-	for _, a := range m.Authors {
-		if a.Name == "" {
-			continue
-		}
-		names = append(names, a.Name)
-		lfNames = append(lfNames, lastFirst(a.Name))
-	}
-	seriesName := ""
-	if len(m.Series) > 0 {
-		seriesName = m.Series[0].Name
-		if seq := m.Series[0].Sequence; seq != "" {
-			seriesName += " #" + seq
-		}
-	}
 	genres := m.Genres
 	if genres == nil {
 		genres = []string{}
@@ -108,55 +95,55 @@ func Minify(item LibraryItem) MinifiedLibraryItem {
 	if tags == nil {
 		tags = []string{}
 	}
-	// Every audiobook has at least one audio file; report >= 1 so strict
-	// clients (Plappa) don't drop the item. Exact counts come from item-detail.
-	numTracks := item.Media.NumTracks
-	if numTracks < 1 {
-		numTracks = 1
-	}
 	return MinifiedLibraryItem{
-		ID:          item.ID,
-		Ino:         item.Ino,
-		LibraryID:   item.LibraryID,
-		FolderID:    item.FolderID,
-		Path:        item.Path,
-		RelPath:     item.RelPath,
-		IsFile:      item.IsFile,
-		MtimeMs:     item.MtimeMs,
-		CtimeMs:     item.CtimeMs,
-		BirthtimeMs: item.BirthtimeMs,
-		AddedAt:     item.AddedAt,
-		UpdatedAt:   item.UpdatedAt,
-		IsMissing:   item.IsMissing,
-		IsInvalid:   item.IsInvalid,
-		MediaType:   item.MediaType,
+		ID:               item.ID,
+		Ino:              item.Ino,
+		OldLibraryItemID: item.OldLibraryItemID,
+		LibraryID:        item.LibraryID,
+		FolderID:         item.FolderID,
+		Path:             item.Path,
+		RelPath:          item.RelPath,
+		IsFile:           item.IsFile,
+		MtimeMs:          item.MtimeMs,
+		CtimeMs:          item.CtimeMs,
+		BirthtimeMs:      item.BirthtimeMs,
+		AddedAt:          item.AddedAt,
+		UpdatedAt:        item.UpdatedAt,
+		IsMissing:        item.IsMissing,
+		IsInvalid:        item.IsInvalid,
+		MediaType:        item.MediaType,
 		Media: minifiedMedia{
 			ID: item.Media.ID,
 			Metadata: minifiedMetadata{
 				Title:             m.Title,
-				TitleIgnorePrefix: titleIgnorePrefix(m.Title),
-				AuthorName:        strings.Join(names, ", "),
-				AuthorNameLF:      strings.Join(lfNames, ", "),
-				NarratorName:      strings.Join(m.Narrators, ", "),
-				SeriesName:        seriesName,
+				TitleIgnorePrefix: m.TitleIgnorePrefix,
+				Subtitle:          m.Subtitle,
+				AuthorName:        m.AuthorName,
+				AuthorNameLF:      m.AuthorNameLF,
+				NarratorName:      m.NarratorName,
+				SeriesName:        m.SeriesName,
 				Genres:            genres,
 				PublishedYear:     m.PublishedYear,
+				PublishedDate:     m.PublishedDate,
 				Publisher:         m.Publisher,
 				Description:       m.Description,
 				ISBN:              m.ISBN,
-				Language:          "en",
+				ASIN:              m.ASIN,
+				Language:          m.Language,
 				Explicit:          m.Explicit,
+				Abridged:          m.Abridged,
 			},
 			CoverPath:     item.Media.CoverPath,
 			Tags:          tags,
-			NumTracks:     numTracks,
-			NumAudioFiles: numTracks,
-			NumChapters:   len(item.Media.Chapters),
+			NumTracks:     item.Media.NumTracks,
+			NumAudioFiles: item.Media.NumAudioFiles,
+			NumChapters:   item.Media.NumChapters,
 			Duration:      item.Media.Duration,
-			Size:          0,
+			Size:          item.Media.Size,
+			EbookFormat:   item.Media.EbookFormat,
 		},
-		NumFiles:        numTracks,
-		Size:            0,
+		NumFiles:        item.NumFiles,
+		Size:            item.Size,
 		CollapsedSeries: item.CollapsedSeries,
 	}
 }

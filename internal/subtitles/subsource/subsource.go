@@ -27,7 +27,7 @@ var languageMap = map[string]string{
 	"sl": "slovenian", "sr": "serbian", "tr": "turkish", "el": "greek",
 	"he": "hebrew", "ar": "arabic", "zh": "chinese", "ja": "japanese",
 	"ko": "korean", "vi": "vietnamese", "th": "thai", "id": "indonesian",
-	"ms": "malay",
+	"ms": "malay", "bs": "bosnian", "mk": "macedonian",
 }
 
 // Config holds the configuration for the SubSource provider.

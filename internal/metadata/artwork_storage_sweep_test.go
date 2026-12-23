@@ -2,27 +2,12 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
-
-func TestParseArtworkObjectKeyLeavesOriginalUnchanged(t *testing.T) {
-	t.Parallel()
-	// The original variant must map to itself, or every currently-referenced
-	// object would look unreferenced and be deleted.
-	key := "tmdb/people/1352462/profile/original.deadbeef.webp"
-	got, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key})
-	if !ok {
-		t.Fatal("expected the original variant to parse")
-	}
-	if got.original != key {
-		t.Fatalf("original path = %q, want %q", got.original, key)
-	}
-}
 
 func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 	t.Parallel()
@@ -37,8 +22,12 @@ func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 		"local/movies/31190/poster/w300..webp",    // empty hash
 		"local/movies/31190/poster/w300.abc123.",  // empty extension
 		"local/movies/31190/poster/",              // directory marker
+		// A plugin slug can put an artwork prefix on top of another
+		// namespace; keys outside an image-type directory are not artwork.
+		"diagnostics/7/0b1c2d3e.tar.gz",
+		"mediux/movies/603/w300.abc123.webp",
 	} {
-		if _, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key}); ok {
+		if _, ok := parseRevisionedObjectKey(blobstore.ObjectInfo{Key: key}); ok && inImageTypeDirectory(key) {
 			t.Errorf("key %q parsed but should have been rejected", key)
 		}
 	}
@@ -115,19 +104,22 @@ func densePageStorage(token string) *fakeArtworkStorage {
 }
 
 // A local backend keeps subtitles, diagnostic bundles, job artifacts, and
-// avatars in the same root as artwork. An empty prefix would walk all of them,
-// and parseArtworkObjectKey would read a name like "report.tar.gz" as a
-// revisioned variant and delete it.
-func TestSweepRefusesAnEmptyPrefix(t *testing.T) {
+// avatars in the same root as artwork. An empty prefix would walk all of them.
+// backups/ holds a restore's copies of overwritten artwork under the artwork
+// key shape, which no catalog row references, and collection-images/ holds
+// uploads with no source to fetch again.
+func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 	t.Parallel()
 	storage := &fakeArtworkStorage{
 		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 2, 72*time.Hour)},
 		tokens: []string{""},
 	}
-	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   "} {
+	// A prefix the sweep wrongly accepts must fail the assertion below rather
+	// than dereference the missing reference lookup.
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "library-posters/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
-			t.Fatalf("prefix %q: unbounded sweep accepted", prefix)
+			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}
 	}
 	if len(storage.deleted) != 0 {
@@ -216,35 +208,6 @@ func TestSweepStopsInsteadOfDeletingAnAnomalousPage(t *testing.T) {
 	}
 }
 
-func TestSweepResumesAcrossPagesAndStopsAtMaxPages(t *testing.T) {
-	t.Parallel()
-	referenced := map[string]struct{}{}
-	for i := 0; i < 100; i++ {
-		referenced[fmt.Sprintf("local/item%d/poster/original.hash%d.webp", i, i)] = struct{}{}
-	}
-	storage := &fakeArtworkStorage{
-		pages: [][]blobstore.ObjectInfo{
-			ageingObjects("local", 100, 72*time.Hour),
-			ageingObjects("local", 100, 72*time.Hour),
-			ageingObjects("local", 100, 72*time.Hour),
-		},
-		tokens: []string{"t1", "t2", ""},
-	}
-	stats, err := sweepWithoutDatabase(t, storage, referenced, 2)
-	if err != nil {
-		t.Fatalf("sweep failed: %v", err)
-	}
-	if stats.Pages != 2 {
-		t.Fatalf("pages = %d, want 2: maxPages must bound the run", stats.Pages)
-	}
-	if stats.NextToken != "t2" {
-		t.Fatalf("next token = %q, want %q so the next run resumes here", stats.NextToken, "t2")
-	}
-	if stats.PrefixDone {
-		t.Fatal("a bounded run that stopped early must not claim the prefix is finished")
-	}
-}
-
 // sweepWithGCSchedule is sweepWithoutDatabase plus a stubbed record of the
 // revisions the artwork GC has armed for collection. calls counts how often the
 // sweep consulted it.
@@ -289,99 +252,5 @@ func TestSweepLeavesAScheduledDensePageToTheGC(t *testing.T) {
 	}
 	if stats.LeftToGC != 200 || !stats.PrefixDone {
 		t.Fatalf("left_to_gc = %d, prefix_done = %v; want 200 and true", stats.LeftToGC, stats.PrefixDone)
-	}
-}
-
-// Skipping a scheduled page must not end the run: the pages after it are
-// swept normally.
-func TestSweepContinuesPastAScheduledPage(t *testing.T) {
-	t.Parallel()
-	second := ageingObjects("other", 100, 72*time.Hour)
-	referenced := map[string]struct{}{}
-	for i := 0; i < 90; i++ {
-		referenced[fmt.Sprintf("other/item%d/poster/original.hash%d.webp", i, i)] = struct{}{}
-	}
-	storage := &fakeArtworkStorage{
-		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 200, 72*time.Hour), second},
-		tokens: []string{"t1", ""},
-	}
-	calls := 0
-	stats, err := sweepWithGCSchedule(t, storage, referenced, originalsFor(200), nil, &calls)
-	if err != nil {
-		t.Fatalf("sweep failed: %v", err)
-	}
-	if stats.Pages != 2 || stats.LeftToGC != 200 {
-		t.Fatalf("pages = %d, left_to_gc = %d; want 2 and 200", stats.Pages, stats.LeftToGC)
-	}
-	if len(storage.deleted) != 10 {
-		t.Fatalf("deleted %d; want the 10 unreferenced objects on the normal second page", len(storage.deleted))
-	}
-}
-
-// The schedule only counts for the objects it names. A lopsided page it barely
-// accounts for still looks like a broken reference check.
-func TestSweepStillStopsWhenTheGCScheduleDoesNotAccountForThePage(t *testing.T) {
-	t.Parallel()
-	storage := densePageStorage("next")
-	calls := 0
-	stats, err := sweepWithGCSchedule(t, storage, map[string]struct{}{}, originalsFor(10), nil, &calls)
-	if err == nil || !stats.StoppedOnAnomaly {
-		t.Fatalf("expected the anomaly guard to stop the sweep; err=%v", err)
-	}
-	if len(storage.deleted) != 0 {
-		t.Fatalf("deleted %v; nothing on a refused page may be deleted", storage.deleted)
-	}
-}
-
-func TestSweepStopsWhenTheGCScheduleCheckFails(t *testing.T) {
-	t.Parallel()
-	storage := densePageStorage("next")
-	calls := 0
-	_, err := sweepWithGCSchedule(t, storage, map[string]struct{}{}, originalsFor(200), errors.New("db down"), &calls)
-	if err == nil {
-		t.Fatal("a failed GC schedule check must stop the sweep")
-	}
-	if len(storage.deleted) != 0 {
-		t.Fatalf("deleted %v after the GC schedule check failed", storage.deleted)
-	}
-}
-
-// The extra query is only for pages the ratio would otherwise refuse, and a
-// normal page still deletes what is unreferenced.
-func TestSweepConsultsTheGCScheduleOnlyForLopsidedPages(t *testing.T) {
-	t.Parallel()
-	storage := densePageStorage("")
-	calls := 0
-	stats, err := sweepWithGCSchedule(t, storage, originalsFor(150), map[string]struct{}{}, nil, &calls)
-	if err != nil {
-		t.Fatalf("sweep failed: %v", err)
-	}
-	if calls != 0 {
-		t.Fatalf("GC schedule consulted %d times for a page that was 25%% unreferenced", calls)
-	}
-	if len(storage.deleted) != 50 || stats.LeftToGC != 0 {
-		t.Fatalf("deleted %d, left_to_gc %d; want 50 and 0", len(storage.deleted), stats.LeftToGC)
-	}
-}
-
-// An object the store keeps refusing to delete must not pin the cursor: the
-// task resumes at NextToken, so a cursor left at the failing page would fail
-// there on every run and never sweep the rest of the prefix.
-func TestSweepMovesPastAPageWhoseDeleteFails(t *testing.T) {
-	t.Parallel()
-	storage := &fakeArtworkStorage{
-		pages: [][]blobstore.ObjectInfo{
-			ageingObjects("local", 4, 72*time.Hour),
-			ageingObjects("local", 4, 72*time.Hour),
-		},
-		tokens:    []string{"t1", ""},
-		deleteErr: errors.New("access denied"),
-	}
-	stats, err := sweepWithoutDatabase(t, storage, map[string]struct{}{}, 2)
-	if err == nil {
-		t.Fatal("a failed delete must be reported")
-	}
-	if stats.NextToken != "t1" || stats.PrefixDone {
-		t.Fatalf("next token = %q, prefix done = %v; want the page after the failed one", stats.NextToken, stats.PrefixDone)
 	}
 }

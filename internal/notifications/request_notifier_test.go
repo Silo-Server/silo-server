@@ -1,35 +1,11 @@
 package notifications
 
 import (
-	"context"
 	"log/slog"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/requests"
 )
-
-type fakeFulfillmentBackend struct {
-	disabled    map[string]bool
-	deliveries  []Delivery
-	channelPost int
-}
-
-func (f *fakeFulfillmentBackend) PostServerChannelRequestEvent(context.Context, string, RequestEventInfo) {
-	f.channelPost++
-}
-
-func (f *fakeFulfillmentBackend) notificationsEnabled(_ context.Context, _ int, profileID string) (bool, error) {
-	return !f.disabled[profileID], nil
-}
-
-func (f *fakeFulfillmentBackend) fulfilledDelivered(context.Context, requests.Follower, string) (bool, error) {
-	return false, nil
-}
-
-func (f *fakeFulfillmentBackend) dispatchFulfilled(_ context.Context, delivery Delivery) error {
-	f.deliveries = append(f.deliveries, delivery)
-	return nil
-}
 
 func fulfilledRequest(followers ...requests.Follower) requests.Request {
 	return requests.Request{

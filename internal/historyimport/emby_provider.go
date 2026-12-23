@@ -226,7 +226,7 @@ func (p *EmbyProvider) streamFavorites(ctx context.Context, from *StreamPosition
 		for _, item := range page {
 			record := normalizeEmbyItem(item, meta[item.SeriesID])
 			record.Favorite = true
-			record.FavoriteOnly = true
+			record.NoWatchState = true
 			record.PreferTMDB = true
 			// Watch records own the runtime; a favorite's full file runtime must
 			// not replace a multi-episode file's per-episode share.
@@ -282,7 +282,7 @@ func episodeRangeRecords(record Record, itemID string, first, last int) []Record
 		next.IMDbID, next.TMDBID, next.TVDBID = "", "", ""
 		// The file's favorite is the first episode's, as the favorites stream
 		// reports it; the others are not favorites of their own.
-		next.Favorite, next.FavoriteOnly = false, false
+		next.Favorite, next.NoWatchState = false, false
 		records = append(records, next)
 	}
 	return records
@@ -431,7 +431,7 @@ func mergeRecords(a, b Record) Record {
 	if b.HiddenFromResume {
 		result.HiddenFromResume = true
 	}
-	result.FavoriteOnly = result.FavoriteOnly && b.FavoriteOnly
+	result.NoWatchState = result.NoWatchState && b.NoWatchState
 	if b.PlayCount > result.PlayCount {
 		result.PlayCount = b.PlayCount
 	}

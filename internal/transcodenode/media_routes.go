@@ -26,9 +26,10 @@ func declareTranscodeNodeMediaRoutes() { streamtelemetry.DeclareRoutes(transcode
 
 func nodeCapture(pattern string) func(*http.Request) streamtelemetry.CaptureSet {
 	return func(r *http.Request) streamtelemetry.CaptureSet {
-		// The peer is an API or proxy process authenticated by requireBearer.
-		// Recording its address would falsely put a server address in ViewerIPs;
-		// a transcode node cannot know viewer identity.
+		// The peer is an API or proxy process authenticated by the node's key
+		// or a relay permit (requireBearerOrRelayPermit). Recording its
+		// address would falsely put a server address in ViewerIPs; a
+		// transcode node cannot know viewer identity.
 		return streamtelemetry.CaptureSet{Method: r.Method, Pattern: pattern, ReceivedAt: time.Now()}
 	}
 }

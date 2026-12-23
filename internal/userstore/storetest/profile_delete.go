@@ -140,7 +140,7 @@ func seedProfileState(t *testing.T, ctx context.Context, store userstore.UserSto
 	if err := registry.RegisterDevice(ctx, userstore.DeviceEntry{ProfileID: profileID, DeviceID: deleteDevice, DeviceName: "Phone", DevicePlatform: "iOS", LastSeenAt: at}); err != nil {
 		t.Fatalf("RegisterDevice %s: %v", profileID, err)
 	}
-	if err := store.SaveSectionOverrides(ctx, profileID, deleteScope, "", []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}}); err != nil {
+	if err := store.SaveSectionOverrides(ctx, profileID, deleteScope, "", nil, []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}}); err != nil {
 		t.Fatalf("SaveSectionOverrides %s: %v", profileID, err)
 	}
 	if err := store.SetJellycompatDisplayPrefs(ctx, userstore.ProfileDisplayPrefsID(profileID, deletePrefsID), deleteClient, `{"SortBy":"SortName"}`); err != nil {

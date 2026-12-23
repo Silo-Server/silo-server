@@ -60,6 +60,24 @@ export function useChangeAccountPassword() {
   });
 }
 
+/** Gives an account with no password its first one (addAccountPassword). */
+export function useAddAccountPassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: V2Body<"POST /api/v2/account/password/add">) => {
+      // Bound to the profile active at submit, as a change is: the server
+      // checks that it is the main profile.
+      const profileContext = captureProfileRequestContext();
+      return profileContext
+        ? v2("POST /api/v2/account/password/add", { body, profileContext })
+        : v2("POST /api/v2/account/password/add", { body });
+    },
+    // The account now has a password: the page offers the change form, and
+    // unlinking and Connect Apps' password sign-in change with it.
+    onSettled: () => invalidateSignInState(queryClient),
+  });
+}
+
 /** An external sign-in identity linked to the caller's account. */
 export type AccountIdentity = V2Result<"GET /api/v2/account/identities">["items"][number];
 

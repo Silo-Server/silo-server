@@ -33,6 +33,20 @@ func (s *fencedStore) Put(ctx context.Context, key string, data []byte) error {
 	return s.Store.Put(ctx, key, data)
 }
 
+// PutChecked waits for the fence, runs check once, then writes through the
+// wrapped store's Put. The check runs after the wait, so a fence held across a
+// lock's death cannot let a stale write through.
+func (s *fencedStore) PutChecked(ctx context.Context, key string, data []byte, check func(context.Context) error) error {
+	if err := s.mutations.Acquire(ctx, 1); err != nil {
+		return err
+	}
+	defer s.mutations.Release(1)
+	if err := check(ctx); err != nil {
+		return err
+	}
+	return s.Store.Put(ctx, key, data)
+}
+
 func (s *fencedStore) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
 	if err := s.mutations.Acquire(ctx, 1); err != nil {
 		return err
@@ -43,15 +57,15 @@ func (s *fencedStore) PutStream(ctx context.Context, key string, r io.Reader, co
 
 // PutStreamParts is PutStream at partSize for a store that takes a part
 // size (S3), and PutStream for one that does not, under the same fence.
-func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error {
+func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error {
 	if err := s.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
 	defer s.mutations.Release(1)
 	if sized, ok := s.Store.(interface {
-		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error
+		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error
 	}); ok {
-		return sized.PutStreamParts(ctx, key, r, contentType, partSize)
+		return sized.PutStreamParts(ctx, key, r, contentType, partSize, concurrency)
 	}
 	return s.Store.PutStream(ctx, key, r, contentType)
 }
@@ -61,6 +75,21 @@ func (s *fencedStore) Delete(ctx context.Context, keys []string) (int, error) {
 		return 0, err
 	}
 	defer s.mutations.Release(1)
+	return s.Store.Delete(ctx, keys)
+}
+
+// DeleteChecked waits for the fence, runs check once, then deletes keys
+// through the wrapped store's Delete (the local chain, which has no wait of
+// its own). The check runs after the wait, so a fence held across a lock's
+// death cannot let a stale delete through.
+func (s *fencedStore) DeleteChecked(ctx context.Context, keys []string, check func(context.Context) error) (int, error) {
+	if err := s.mutations.Acquire(ctx, 1); err != nil {
+		return 0, err
+	}
+	defer s.mutations.Release(1)
+	if err := check(ctx); err != nil {
+		return 0, err
+	}
 	return s.Store.Delete(ctx, keys)
 }
 

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
@@ -69,7 +68,6 @@ func TestBrowseItemsWithoutLimitReturnsEveryItem(t *testing.T) {
 				codec:            codec,
 				mapper:           newMapper(codec, &config.Config{}),
 				userData:         &mockUserDataService{},
-				images:           NewImageCache(time.Hour, time.Now),
 			}
 
 			result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie,Series&Recursive=true&SortBy=SortName"+tc.params)
@@ -138,7 +136,6 @@ func TestBrowseItemsWithoutLimitBoundsLookupsAndShufflesOnce(t *testing.T) {
 		codec:            codec,
 		mapper:           newMapper(codec, &config.Config{}),
 		userData:         userData,
-		images:           NewImageCache(time.Hour, time.Now),
 	}
 
 	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=Random")
@@ -186,7 +183,6 @@ func TestBrowseItemsWithoutLimitShufflesBeforeStartIndex(t *testing.T) {
 		codec:            codec,
 		mapper:           newMapper(codec, &config.Config{}),
 		userData:         &mockUserDataService{},
-		images:           NewImageCache(time.Hour, time.Now),
 	}
 
 	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=Random&StartIndex=1000")
@@ -234,7 +230,6 @@ func TestBrowseItemsWithoutLimitBoundsDetailBatches(t *testing.T) {
 		codec:            codec,
 		mapper:           newMapper(codec, &config.Config{}),
 		userData:         &mockUserDataService{},
-		images:           NewImageCache(time.Hour, time.Now),
 	}
 
 	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&Recursive=true&Fields=MediaSources")

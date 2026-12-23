@@ -3,7 +3,6 @@ package proxy
 import (
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/routeinventory"
 )
@@ -25,8 +24,8 @@ func TestRouteInventoryMatchesRuntimeRouter(t *testing.T) {
 			"equality with one wiring no longer holds — switch to Reconcile and say why here", count)
 	}
 	router := NewServer(
-		nodeconfig.NewWatcher(nil, nil, nil, nodeconfig.BootstrapOverrides{}),
-		nodesessions.NewTracker(nil, "", "", ""),
+		testRuntime(),
+		nodesessions.NewReportingTracker("", "", ""),
 	).router()
 
 	observed, err := routeinventory.Observed(router)

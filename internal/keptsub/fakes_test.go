@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -273,4 +274,33 @@ func demux(t *testing.T, ffmpeg, path string, ordinal int, seek, duration float6
 		t.Fatal(err)
 	}
 	return out.String()
+}
+
+// waitFor polls cond until it holds or a few seconds pass.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls the observable state cond reads
+	}
+}
+
+// stallStartedRead makes a read wait, once it holds a read slot, until
+// release closes or its context ends.
+func stallStartedRead(s *Store, release <-chan struct{}) *atomic.Int32 {
+	var calls atomic.Int32
+	probe := s.probeStart
+	s.probeStart = func(ctx context.Context, path string) (time.Duration, error) {
+		calls.Add(1)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+		return probe(ctx, path)
+	}
+	return &calls
 }

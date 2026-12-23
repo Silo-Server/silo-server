@@ -40,7 +40,8 @@ func NewCore(t testing.TB, path string) *Core {
 	c.etag = nodesource.Revision{Kind: nodesource.KindFile, ID: 1, Size: c.size, ModTimeUnixNano: c.mtimeNS}.ETag()
 	c.server = httptest.NewServer(http.HandlerFunc(c.serve))
 	c.opener = nodesource.NewOpener(c.open, slog.New(slog.DiscardHandler))
-	c.opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: c.fetch, Mode: func() string { return nodesource.ModeCore }})
+	c.opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: c.fetch})
+	c.opener.SetAccess(func() nodesource.Access { return nodesource.Access{Mode: nodesource.ModeCore} })
 	t.Cleanup(func() {
 		_ = c.opener.Close()
 		c.server.Close()

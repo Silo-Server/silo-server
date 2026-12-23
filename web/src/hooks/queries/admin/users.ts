@@ -1,7 +1,5 @@
 import {
   listAdminSettingValues,
-  setAdminSettingValue,
-  deleteAdminSettingValue,
   captureAdminSettingAuthority,
 } from "@/api/v2/adminAccountSettings";
 import { requireAdminAuthority } from "@/api/v2/adminAuthority";
@@ -40,7 +38,15 @@ import {
   adminUsersKey,
   invalidateAdminDeviceOverrideCounts,
 } from "./userKeys";
-import { settingWriteOptions, toastSettingWriteError } from "../settingWriteOffline";
+import { useAdminUserDevices } from "./userActivity";
+import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
+import {
+  adminDeviceSettingDeleteKey,
+  adminSettingWriteOptions,
+  deleteAdminSettingValue,
+  setAdminSettingValue,
+  type AdminDeviceSettingTarget,
+} from "./adminSettingWrites";
 import { useAdminUserProfiles } from "./history";
 import {
   MIRRORED_SETTING_KEYS,
@@ -257,7 +263,7 @@ async function dropAdminSettingRows(
 function dropAdminDeviceOverrideRows(
   queryClient: ReturnType<typeof useQueryClient>,
   authority: ReturnType<typeof captureAdminSettingAuthority>,
-  target: { userId: number; profileId: string; deviceId: string; keys: readonly string[] },
+  target: AdminDeviceSettingTarget & { keys: readonly string[] },
 ) {
   return dropAdminSettingRows(
     queryClient,
@@ -368,7 +374,7 @@ export function useDeleteUser() {
 /**
  * How many settings the account stores, split into account/profile scopes and
  * per-device overrides. Reads only this account's values, unlike
- * useAdminUserDeviceSettings, which also loads every device to name them.
+ * useAdminUserDeviceSettings, which also loads the account's devices to name them.
  */
 export function useAdminUserSettingCounts(userId: number) {
   const values = useAdminUserSettingValues(userId);
@@ -390,6 +396,7 @@ export function useAdminUserSettingCounts(userId: number) {
  */
 export function useAdminUserSettings(userId: number) {
   const values = useAdminUserSettingValues(userId);
+  const { isLoading, isPending, isError, isFetching, refetch } = values;
   const data = useMemo<AdminUserSettingEntry[]>(
     () =>
       (values.data ?? []).map((row) => ({
@@ -405,15 +412,14 @@ export function useAdminUserSettings(userId: number) {
       })),
     [values.data],
   );
-  return { data, isLoading: values.isLoading, isError: values.isError };
+  return { data, isLoading, isPending, isError, isFetching, refetch };
 }
 
 export function useUpdateAdminUserSetting() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
-    ...settingWriteOptions,
-    retry: false,
+    ...adminSettingWriteOptions,
     mutationFn: async ({
       userId,
       key,
@@ -440,8 +446,7 @@ export function useDeleteAdminUserSetting() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
-    ...settingWriteOptions,
-    retry: false,
+    ...adminSettingWriteOptions,
     mutationFn: async ({
       userId,
       key,
@@ -479,23 +484,21 @@ export function useDeleteAdminUserSetting() {
 /**
  * The target user's device overrides, enriched with device and profile names
  * the way the removed /device-settings endpoint reported them: the canonical
- * rows carry only ids, so names come from the devices list and the profile
+ * rows carry only ids, so names come from the account's devices and the profile
  * list and degrade to the raw id when a registration is gone.
  */
 export function useAdminUserDeviceSettings(userId: number) {
   const values = useAdminUserSettingValues(userId);
-  const devices = useAdminDevices();
+  const devices = useAdminUserDevices(userId);
   const profiles = useAdminUserProfiles(userId);
 
   const data = useMemo<AdminDeviceSetting[]>(() => {
     const deviceMeta = new Map<string, { name: string; platform: string }>();
     for (const device of devices.data ?? []) {
-      if (device.user_id === userId) {
-        deviceMeta.set(device.device_id, {
-          name: device.device_name,
-          platform: device.device_platform,
-        });
-      }
+      deviceMeta.set(device.device_id, {
+        name: device.device_name,
+        platform: device.device_platform,
+      });
     }
     const profileNames = new Map(
       (profiles.data ?? []).map((profile) => [profile.id, profile.name]),
@@ -544,8 +547,7 @@ export function useUpdateAdminUserDeviceSetting() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
-    ...settingWriteOptions,
-    retry: false,
+    ...adminSettingWriteOptions,
     mutationFn: async ({
       userId,
       profileId,
@@ -592,17 +594,14 @@ export function useDeleteAdminUserDeviceSetting() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
-    ...settingWriteOptions,
-    retry: false,
+    ...adminSettingWriteOptions,
+    mutationKey: adminDeviceSettingDeleteKey,
     mutationFn: async ({
       userId,
       profileId,
       deviceId,
       key,
-    }: {
-      userId: number;
-      profileId: string;
-      deviceId: string;
+    }: AdminDeviceSettingTarget & {
       key: string;
     }) =>
       deleteAdminSettingValueIfPresent(
@@ -638,17 +637,14 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
   const queryClient = useQueryClient();
   const authority = captureAdminSettingAuthority();
   return useMutation({
-    ...settingWriteOptions,
-    retry: false,
+    ...adminSettingWriteOptions,
+    mutationKey: adminDeviceSettingDeleteKey,
     mutationFn: async ({
       userId,
       profileId,
       deviceId,
       keys,
-    }: {
-      userId: number;
-      profileId: string;
-      deviceId: string;
+    }: AdminDeviceSettingTarget & {
       keys: readonly string[];
     }) => {
       // One delete clears both halves of a mirrored pair, so send it once: a
@@ -670,6 +666,8 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
             authority,
           );
         } catch (err) {
+          // Refused offline before the first delete went out: nothing changed.
+          if (completed === 0 && refusedOffline(err)) throw err;
           if (!(err instanceof V2ProblemError && err.status === 404)) {
             // A failure without a readable reason (no connection) gets none: the
             // count already says how far the reset got.
@@ -710,15 +708,17 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
   });
 }
 
-export function useAdminDevices() {
+/** Every device of every account: many requests on a large server. */
+export function useAdminDevices(enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({
     queryKey: [...adminKeys.devices(), adminUserScope(context)],
     queryFn: () => listAdminDevices(context ?? captureAdminUserAuthority()),
-    enabled: context !== null,
+    enabled: enabled && context !== null,
     staleTime: ADMIN_STALE_TIME,
   });
 }
+
 export function useAdminDeviceDetail(userId: number, deviceId: string, enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({

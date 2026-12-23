@@ -18,6 +18,7 @@ import { usePageActivity } from "@/hooks/usePageActivity";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { HeroOverviewText } from "./HeroOverviewText";
 import { LocalErrorBoundary } from "./LocalErrorBoundary";
+import { joinList } from "@/lib/appLocale";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import type { SectionItem } from "@/api/types";
@@ -27,6 +28,7 @@ import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { markPlaybackIntent } from "@/player/first-frame";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { useTitleLogo } from "@/hooks/useTitleArt";
 import { isEpisodeStill, isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
@@ -164,6 +166,10 @@ function heroPlayLabel(
   return t("web.home.hero.listen");
 }
 
+function seriesHeading(slide: SectionItem | undefined) {
+  return slide?.type === "episode" ? slide.series_title?.trim() : undefined;
+}
+
 export default function HeroBanner({
   items,
   maxSlides = 10,
@@ -177,6 +183,8 @@ export default function HeroBanner({
   // The details line comes from a plain helper; follow language changes.
   useAppLanguage();
   const spoilerPrefs = useEpisodeSpoilerPrefs();
+  // Logos that failed to load; their slides fall back to the text title.
+  const [failedLogos, setFailedLogos] = useState<ReadonlySet<string>>(() => new Set());
   const slides = useMemo(() => items.slice(0, maxSlides), [items, maxSlides]);
   const pendingSlideIds = useMemo(
     () =>
@@ -309,6 +317,24 @@ export default function HeroBanner({
 
   const current = slides[activeIndex] ?? slides[0];
   useAmbientColor(current?.backdrop_thumbhash);
+  // An episode's logo names the series. Use it only when the same name
+  // is available as text for screen readers and failed artwork.
+  const usableLogo = (slide: SectionItem | undefined) =>
+    slide?.logo_url &&
+    (slide.type !== "episode" || seriesHeading(slide)) &&
+    !failedLogos.has(slide.logo_url)
+      ? slide.logo_url
+      : undefined;
+  // The slide is named by its logo, as on the item page.
+  const { titleLogoUrl, holdTitle } = useTitleLogo(usableLogo(current));
+  // Fetch the next slide's logo along with its backdrop, so its title is
+  // ready when the slide changes.
+  const nextIndex = (activeIndex + 1) % Math.max(slides.length, 1);
+  const nextSlide = shown && slides.length > 1 ? slides[nextIndex] : undefined;
+  const nextLogoUrl = useTitleLogo(usableLogo(nextSlide)).titleLogoUrl;
+  useEffect(() => {
+    if (nextLogoUrl) new Image().src = nextLogoUrl;
+  }, [nextLogoUrl]);
   if (slides.length === 0) return null;
   if (!current) return null;
   const overviewShown =
@@ -330,6 +356,9 @@ export default function HeroBanner({
     </div>
   ) : null;
 
+  const series = seriesHeading(current);
+  const heading = series || current.title;
+  const episodeTitle = series && series !== current.title.trim() ? current.title : undefined;
   const metadata = formatHeroMetadata(current);
 
   const slideCount = slides.length;
@@ -426,7 +455,7 @@ export default function HeroBanner({
             })
           }
           isActive={i === activeIndex}
-          shouldLoad={i === activeIndex || (shown && i === (activeIndex + 1) % slideCount)}
+          shouldLoad={i === activeIndex || (shown && i === nextIndex)}
         />
       ))}
 
@@ -451,14 +480,48 @@ export default function HeroBanner({
       >
         <div className="w-full max-w-[1380px]">
           <div className="max-w-3xl">
-            <h1
-              key={current.content_id}
-              className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
-              data-cursive={hasArabicScript(current.title) || undefined}
-              style={{ textShadow: "var(--hero-text-shadow, none)" }}
-            >
-              {current.title}
-            </h1>
+            {titleLogoUrl || holdTitle ? (
+              // A fixed box, so the details below do not move while the logo loads.
+              <div
+                key={current.content_id}
+                className={cn(
+                  "h-20 w-full max-w-[420px] sm:h-24 lg:h-28 lg:max-w-[480px]",
+                  episodeTitle ? "mb-2" : "mb-5",
+                )}
+              >
+                <h1 className="sr-only">{heading}</h1>
+                {titleLogoUrl && (
+                  <img
+                    src={titleLogoUrl}
+                    alt=""
+                    decoding="async"
+                    className="h-full w-full object-contain object-left rtl:object-right"
+                    onError={() => setFailedLogos((failed) => new Set(failed).add(titleLogoUrl))}
+                  />
+                )}
+              </div>
+            ) : (
+              <h1
+                key={current.content_id}
+                className={cn(
+                  "bidi-text font-display max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance wrap-anywhere sm:text-5xl lg:text-6xl xl:text-7xl",
+                  episodeTitle ? "mb-2" : "mb-4",
+                )}
+                data-cursive={hasArabicScript(heading) || undefined}
+                style={{ textShadow: "var(--hero-text-shadow, none)" }}
+              >
+                {heading}
+              </h1>
+            )}
+            {episodeTitle && (
+              <p
+                className="bidi-text mb-4 text-lg font-semibold text-balance wrap-anywhere text-white/90 sm:text-xl lg:text-2xl"
+                data-cursive={hasArabicScript(episodeTitle) || undefined}
+                style={{ textShadow: "var(--hero-text-shadow, none)" }}
+              >
+                {episodeTitle}
+              </p>
+            )}
             {metadata.length > 0 && (
               <div className="hero-meta-track mb-5 text-white/85">
                 {metadata.map((entry) =>
@@ -498,6 +561,7 @@ export default function HeroBanner({
               </Link>
               <ViewTransitionLink
                 to={buildItemHref({ contentId: current.content_id, libraryId })}
+                itemType={current.type}
                 className="pill pill-glass transition-colors duration-(--duration-fast)"
               >
                 <Info className="h-4 w-4" />
@@ -509,8 +573,8 @@ export default function HeroBanner({
       </div>
 
       {/* Live region for screen readers */}
-      <div aria-live="polite" className="sr-only">
-        {slides[activeIndex]?.title}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {episodeTitle ? joinList([heading, episodeTitle]) : heading}
       </div>
 
       {/* Slide controls. They sit in a band the content's padding keeps

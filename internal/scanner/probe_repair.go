@@ -77,6 +77,9 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 		if videoTracksHaveLegacyDVProvenance(file.VideoTracks) {
 			return true
 		}
+		if primaryVideoTrackMissingDecPicBuffering(file.VideoTracks) {
+			return true
+		}
 	}
 	if file.Chapters == nil {
 		return true
@@ -136,6 +139,19 @@ func carryCheckedHDR10Plus(previous, next []models.VideoTrack) {
 	}
 }
 
+func sameProbeFileRevision(a, b *models.MediaFile) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	if a.FilePath != b.FilePath || a.FileSize != b.FileSize || a.FileHash != b.FileHash {
+		return false
+	}
+	if a.FileModifiedAt == nil || b.FileModifiedAt == nil {
+		return a.FileModifiedAt == b.FileModifiedAt
+	}
+	return normalizeFileModifiedAt(*a.FileModifiedAt).Equal(normalizeFileModifiedAt(*b.FileModifiedAt))
+}
+
 // videoTracksHaveLegacyDVProvenance reports whether a Dolby Vision track was
 // written by a probe generation that predates the DV provenance columns. Those
 // rows decode to explicit false, which is indistinguishable from a genuine
@@ -150,6 +166,16 @@ func videoTracksHaveLegacyDVProvenance(tracks []models.VideoTrack) bool {
 		}
 	}
 	return false
+}
+
+// primaryVideoTrackMissingDecPicBuffering reports whether the primary video
+// track is an HEVC stream whose declared picture buffer playback may need to
+// admit it on a lower-level decoder, and the buffer was never read: the file
+// was probed before the scanner read it, or storage failed the read. Parameter
+// sets that were read but can't be used record 0, which settles the repair.
+func primaryVideoTrackMissingDecPicBuffering(tracks []models.VideoTrack) bool {
+	return len(tracks) > 0 && tracks[0].MaxDecPicBuffering == nil &&
+		models.HEVCLevelNeedsDecPicBuffering(tracks[0].Codec, tracks[0].Level)
 }
 
 func videoTracksMissingColorRange(tracks []models.VideoTrack) bool {
@@ -177,7 +203,7 @@ type copySafetyWriter interface {
 // The indirection keeps the coalescing tests off a live database.
 type playbackProbeFileRepository interface {
 	GetByID(ctx context.Context, id int) (*models.MediaFile, error)
-	Upsert(ctx context.Context, file models.MediaFile) (*models.MediaFile, error)
+	SaveProbeRepair(ctx context.Context, fileID int, build func(latest *models.MediaFile) (*models.MediaFile, bool)) (*models.MediaFile, error)
 	MarkProbeFailed(ctx context.Context, fileID int, probedSize int64, probedMtime *time.Time) error
 }
 
@@ -193,7 +219,9 @@ type PlaybackProbeEnsurer struct {
 	ffmpegPath  string
 	livePaths   atomic.Pointer[probeBinaries]
 	timeout     time.Duration
-	// probeFile is the ffprobe entry point; nil means probeFileStreamsOnly.
+	// probeFile is the ffprobe entry point; nil means ProbeAudioFile for an
+	// audio file and probeFileStreamsOnly otherwise, or their marked variants
+	// for a row marked damaged (markedProbeLimits).
 	// Tests substitute it to drive the coalescing behavior deterministically.
 	probeFile func(context.Context, string, string) (*ProbeData, error)
 	// probeRepair collapses concurrent repairs of the same source revision so a
@@ -482,7 +510,17 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeFile := e.probeFile
 		if probeFile == nil {
-			probeFile = probeFileStreamsOnly
+			marked := current.ProbeFailedAt != nil
+			switch audio := models.IsAudioBaseType(current.BaseType); {
+			case audio && marked:
+				probeFile = probeMarkedAudioFile
+			case audio:
+				probeFile = ProbeAudioFile
+			case marked:
+				probeFile = probeMarkedFileStreamsOnly
+			default:
+				probeFile = probeFileStreamsOnly
+			}
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
@@ -491,11 +529,22 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil || probe == nil {
 			return nil, err
 		}
-		updated := *current
-		applyProbeData(&updated, probe, "local")
-		carryCheckedHDR10Plus(current.VideoTracks, updated.VideoTracks)
-		carryUnprobedChapters(current.Chapters, &updated)
-		return e.fileRepo.Upsert(probeCtx, updated)
+		// The probe may have used all of probeCtx, its end read included;
+		// the write it earned gets its own deadline. Reconcile against the
+		// locked latest row so concurrent backfill writes survive and a
+		// replaced file revision is never overwritten with a stale probe.
+		writeCtx, cancelWrite := context.WithTimeout(sharedCtx, lookupTimeout)
+		defer cancelWrite()
+		return e.fileRepo.SaveProbeRepair(writeCtx, current.ID, func(latest *models.MediaFile) (*models.MediaFile, bool) {
+			if latest == nil || !sameProbeFileRevision(current, latest) || !NeedsCriticalProbeRepair(latest) {
+				return nil, false
+			}
+			updated := *latest
+			applyProbeData(&updated, probe, "local")
+			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
+			carryUnprobedChapters(latest.Chapters, &updated)
+			return &updated, true
+		})
 	})
 	select {
 	case <-ctx.Done():

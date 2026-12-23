@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/workerprotocol"
@@ -27,11 +28,37 @@ type statusResponse struct {
 // proxy status shape. Both workers report the shared hardware capability DTO.
 func ProtocolReads(schemas huma.Registry) []workerprotocol.Operation {
 	return []workerprotocol.Operation{
-		workerprotocol.JSONRead[playback.HWAccelInfo](schemas, "transcode_node", "/hw-capabilities", "(*internal/transcodenode.Server).handleHWCapabilities", 401, 503),
+		hwCapabilitiesOperation(schemas),
 		workerprotocol.JSONRead[statusResponse](schemas, "transcode_node", "/status", "(*internal/transcodenode.Server).handleStatus", 401, 503),
 		artifactListOperation(schemas),
 		outputBoundOperation(schemas),
+		identifyOperation(schemas),
 	}
+}
+
+func hwCapabilitiesOperation(schemas huma.Registry) workerprotocol.Operation {
+	op := workerprotocol.JSONRead[playback.HWAccelInfo](schemas, "transcode_node", "/hw-capabilities", "(*internal/transcodenode.Server).handleHWCapabilities", 401, 503)
+	op.Parameters = []*huma.Param{{
+		Name: acceptToneMapTimeoutsHeader, In: "header", Schema: &huma.Schema{Type: huma.TypeString},
+		Description: "Send 1 to accept verified routes while Vulkan checks are pending. Otherwise a missing hardware route awaiting a retry returns 503.",
+	}}
+	op.Responses["200"].Headers = map[string]*huma.Param{
+		toneMapProbeTimeoutHeader: {
+			Schema:      &huma.Schema{Type: huma.TypeString},
+			Description: "Source kinds awaiting a Vulkan retry. The header may repeat or list several kinds separated by commas.",
+		},
+	}
+	return op
+}
+
+// paramInQuery places an operation parameter in the query string.
+const paramInQuery = "query"
+
+func identifyOperation(schemas huma.Registry) workerprotocol.Operation {
+	op := workerprotocol.JSONRead[IdentifyResponse](schemas, "transcode_node", nodeauth.IdentifyPath, "(*internal/transcodenode.Server).handleIdentify", 400, 401, 503)
+	op.Description = "Prove this node answers at the address the core reached it on. The core sends a fresh challenge c (16 to 128 characters), signed with this node's key like any request to it; the node answers with its id and proof = hex HMAC-SHA256 under HKDF(node key, \"silo node identify v1\") over the length-prefixed challenge and node id, which only the key's holder can make. Used when a paired Mac reports its address (nodepairing)."
+	op.Parameters = []*huma.Param{{Name: "c", In: paramInQuery, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "The core's challenge."}}
+	return op
 }
 
 func outputBoundOperation(schemas huma.Registry) workerprotocol.Operation {

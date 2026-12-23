@@ -13,7 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -32,12 +31,7 @@ func TestLoginPINAttemptsShareProfileLimitDB(t *testing.T) {
 	svc := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("jellycompat-login-test-secret-0123456789", time.Minute, time.Hour),
 		sessions, users, nil, nil, nil)
 
-	user, err := users.Create(ctx, models.CreateUserInput{Username: fmt.Sprintf("jfpin-%d", suffix), Email: fmt.Sprintf("jfpin-%d@example.test", suffix),
-		Password: "correct horse battery", Role: models.RoleUser})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user.ID) })
+	user := loginTestAccount(t, pool, fmt.Sprintf("jfpin-%d", suffix), fmt.Sprintf("jfpin-%d@example.test", suffix), true)
 	stores := pgstore.NewPostgresProvider(pool)
 	store, err := stores.ForUser(ctx, user.ID)
 	if err != nil {
@@ -55,7 +49,7 @@ func TestLoginPINAttemptsShareProfileLimitDB(t *testing.T) {
 	limiter := ratelimit.NewMemoryAttemptLimiter(ratelimit.ProfilePINPolicy)
 	resolver := NewLoginResolver(svc, stores, NewSessionStore(time.Hour, nil), nil, nil).WithPINAttempts(limiter)
 	login := func(pin string) error {
-		_, err := resolver.Resolve(ctx, user.Username+"#Kid", "correct horse battery#"+pin, "test", "")
+		_, err := resolver.Resolve(ctx, user.Username+"#Kid", loginTestPassword+"#"+pin, "test", "")
 		return err
 	}
 	wrong := func(n int) {

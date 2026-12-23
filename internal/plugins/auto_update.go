@@ -130,6 +130,7 @@ type autoUpdateInstaller interface {
 type AutoUpdateOptions struct {
 	SeedDefaultRepository bool
 	AutoInstallDefaults   bool
+	RequiredOnly          bool // Provision missing required plugins without checking installed versions.
 }
 
 type AutoUpdateSummary struct {
@@ -215,6 +216,19 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 		}
 	}
 
+	var toInstall []string
+	if opts.RequiredOnly {
+		// Quiet sandboxes generally have no provider connections. Skip the
+		// catalog fetch entirely unless a provider still needs provisioning.
+		if s.requiredPlugins == nil {
+			return summary, nil
+		}
+		required, err := s.requiredPlugins(ctx)
+		if err != nil || len(required) == 0 {
+			return summary, err
+		}
+		toInstall = required
+	}
 	if opts.SeedDefaultRepository {
 		seeded, err := s.ensureManagedRepositoryRows(ctx)
 		if err != nil {
@@ -253,6 +267,9 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 	}
 	latestByRepositoryPlugin := latestCatalogEntriesByRepository(entries)
 	clearedNotice := false
+	if opts.RequiredOnly {
+		installed = nil
+	}
 	for _, existing := range installed {
 		if existing == nil {
 			continue
@@ -316,35 +333,11 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 		}
 	}
 
-	if toInstall := s.pluginsToAutoInstall(ctx, opts, &summary); len(toInstall) > 0 {
-		declared := map[string]struct{}{}
-		if store, ok := s.installations.(*InstallationStore); ok {
-			var err error
-			declared, err = store.declaredPluginIDs(ctx)
-			if err != nil {
-				summary.recordFailuref("read declared plugins before auto-installing defaults: %v", err)
-				toInstall = nil
-			}
-		}
-		latestOfficial := latestCatalogEntriesForSource(entries, RepositorySourceSilo)
-		for _, pluginID := range toInstall {
-			if _, installed := installedPluginIDs[pluginID]; installed {
-				continue
-			}
-			if _, managed := declared[pluginID]; managed {
-				continue
-			}
-			entry, ok := latestOfficial[pluginID]
-			if !ok {
-				continue
-			}
-			installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry)
-			if err != nil {
-				summary.recordFailuref("auto-install default plugin %s: %v", pluginID, err)
-			} else if installedDefault {
-				summary.DefaultPluginsInstalled++
-			}
-		}
+	if !opts.RequiredOnly {
+		toInstall = s.pluginsToAutoInstall(ctx, opts, &summary)
+	}
+	if len(toInstall) > 0 {
+		s.installMissing(ctx, entries, installedPluginIDs, toInstall, opts.RequiredOnly, &summary)
 	}
 
 	// Any of these outcomes wrote to a plugin_installations row: installing a
@@ -365,6 +358,38 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 	return summary, nil
 }
 
+// installMissing skips installed and declaratively managed plugins.
+func (s *AutoUpdateService) installMissing(ctx context.Context, entries []CatalogEntry, installedPluginIDs map[string]struct{}, toInstall []string, requiredOnly bool, summary *AutoUpdateSummary) {
+	declared := map[string]struct{}{}
+	if store, ok := s.installations.(*InstallationStore); ok {
+		var err error
+		declared, err = store.declaredPluginIDs(ctx)
+		if err != nil {
+			summary.recordFailuref("read declared plugins before auto-installing defaults: %v", err)
+			return
+		}
+	}
+	latestOfficial := latestCatalogEntriesForSource(entries, RepositorySourceSilo)
+	for _, pluginID := range toInstall {
+		if _, installed := installedPluginIDs[pluginID]; installed {
+			continue
+		}
+		if _, managed := declared[pluginID]; managed {
+			continue
+		}
+		entry, ok := latestOfficial[pluginID]
+		if !ok {
+			continue
+		}
+		installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry, requiredOnly)
+		if err != nil {
+			summary.recordFailuref("auto-install default plugin %s: %v", pluginID, err)
+		} else if installedDefault {
+			summary.DefaultPluginsInstalled++
+		}
+	}
+}
+
 // notifyChanged fires the optional onChange hook. It is nil-safe and
 // best-effort: OnLifecycleChange already recovers hook panics internally, so a
 // direct call cannot fail the update pass.
@@ -373,6 +398,23 @@ func (s *AutoUpdateService) notifyChanged(ctx context.Context) {
 		return
 	}
 	s.onChange(ctx)
+}
+
+// RunRequired retries missing providers locally. Claiming the shared plugin
+// update task here would prevent a normal peer from checking installed versions.
+func (s *AutoUpdateService) RunRequired(ctx context.Context) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if _, err := s.Check(ctx, AutoUpdateOptions{RequiredOnly: true, SeedDefaultRepository: true}); err != nil {
+			s.logger.WarnContext(ctx, "required plugin provisioning failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // Run reconciles managed repositories, fetches the catalog, auto-installs
@@ -457,20 +499,27 @@ func (s *AutoUpdateService) pluginsToAutoInstall(ctx context.Context, opts AutoU
 }
 
 // handleNewPlugin installs a default or required plugin from its catalog entry.
-func (s *AutoUpdateService) handleNewPlugin(ctx context.Context, pluginID string, entry CatalogEntry) (bool, error) {
+func (s *AutoUpdateService) handleNewPlugin(ctx context.Context, pluginID string, entry CatalogEntry, requiredOnly bool) (bool, error) {
 	version := entry.Manifest.GetVersion()
-	s.logger.InfoContext(ctx, "auto-installing plugin",
-		"plugin_id", pluginID,
-		"version", version,
-	)
-
 	repoID := entry.RepositoryID
 	target, err := s.catalog.ResolveInstall(ctx, InstallCatalogRequest{
 		RepositoryID: repoID,
 		PluginID:     pluginID,
 		Version:      version,
 	})
+	if err == nil && requiredOnly {
+		// A peer may have completed migration and the admin removed the
+		// provider while we fetched the catalog or resolved the package.
+		required, checkErr := s.requiredPlugins(ctx)
+		if checkErr != nil || !slices.Contains(required, pluginID) {
+			return false, checkErr
+		}
+	}
 	if err == nil {
+		s.logger.InfoContext(ctx, "auto-installing plugin",
+			"plugin_id", pluginID,
+			"version", version,
+		)
 		_, err = s.installResolvedCatalogTarget(ctx, target)
 	}
 	if errors.Is(err, errProvisionRestoreHeld) {
@@ -566,6 +615,7 @@ func (s *AutoUpdateService) autoUpdatePlugin(ctx context.Context, existing *Inst
 	if err != nil {
 		return fmt.Errorf("install updated plugin %s from %s to %s: %w", pluginID, oldVersion, newVersion, err)
 	}
+	defer prepared.Close()
 
 	if err := checkUnchanged(ctx, s.installations.GetByID, existing); err != nil {
 		return fmt.Errorf("install updated plugin %s from %s to %s: %w", pluginID, oldVersion, newVersion, err)

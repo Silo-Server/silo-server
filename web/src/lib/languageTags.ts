@@ -44,3 +44,14 @@ export function normalizeLanguageCode(value: string | null | undefined): string 
   if (!canonical) return "";
   return new Intl.Locale(canonical).language;
 }
+
+/**
+ * Whether a stored playback.audio_language is one of the spellings of "each
+ * item's original language": the contract's private-use x-silo-original (also
+ * what Roku and the Jellyfin mapping write) or the legacy "original". From
+ * manifest revision 35 the unset value means the same.
+ */
+export function isOriginalLanguagePreference(value: string | null | undefined): boolean {
+  const normalized = (value ?? "").trim().toLowerCase();
+  return normalized === "x-silo-original" || normalized === "original";
+}

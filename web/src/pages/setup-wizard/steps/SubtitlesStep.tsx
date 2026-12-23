@@ -227,6 +227,7 @@ function ProviderRow({
                 value={draft.username}
                 onChange={(v) => onChange({ ...draft, username: v, dirty: true })}
                 disabled={rowDisabled}
+                autoComplete="off"
               />
               <SecretField
                 label={t("web.auth.password")}

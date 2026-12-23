@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -314,29 +313,5 @@ func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
 			t.Errorf("%s: batched path issued %d statements (budget %d), per-item %d", rq.name, batchedStatements, rq.budget, perItemStatements)
 		}
 		f.batched.batch, f.batched.perItem = 0, 0
-	}
-}
-
-// BenchmarkCompatDetailBatchesDB times the pinned requests both ways against
-// a local database: go test -run '^$' -bench CompatDetailBatches ./internal/jellycompat/
-func BenchmarkCompatDetailBatchesDB(b *testing.B) {
-	f := newDetailBatchFixture(b)
-	// Every request logs a line; keep that I/O out of the timings.
-	logger := slog.Default()
-	slog.SetDefault(slog.New(slog.DiscardHandler))
-	b.Cleanup(func() { slog.SetDefault(logger) })
-	for _, rq := range f.requests {
-		for _, path := range []struct {
-			name string
-			h    http.Handler
-		}{{"batched", f.batchedH}, {"per item", f.perItemH}} {
-			b.Run(rq.name+"/"+path.name, func(b *testing.B) {
-				before := f.tracer.count()
-				for b.Loop() {
-					f.serve(b, path.h, rq.path)
-				}
-				b.ReportMetric(float64(f.tracer.count()-before)/float64(b.N), "statements/op")
-			})
-		}
 	}
 }

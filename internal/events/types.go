@@ -30,6 +30,11 @@ const (
 	// managed device downloads: identifiers and state, never paths, so an
 	// admin:monitor:read key may subscribe.
 	ChannelDownloads EventChannel = "downloads"
+	// ChannelAudiobookshelf carries the Audiobookshelf-compatible Socket.IO
+	// events between API servers (internal/audiobooks/abssocket). Like
+	// ChannelPlugins it is granted to no websocket client, so it is in
+	// neither AllChannels nor ClientChannels.
+	ChannelAudiobookshelf EventChannel = "audiobookshelf"
 )
 
 var AllChannels = []EventChannel{
@@ -93,10 +98,19 @@ type Envelope struct {
 	// V2Only keeps the event away from plugins: only events socket
 	// connections receive it.
 	V2Only bool `json:"v2_only,omitempty"`
+	// Origin names the compatibility API whose request made the change, or
+	// is empty for Silo's own API. A compatibility socket server skips the
+	// events its own API published: that API already told its clients.
+	// Websocket clients never see it.
+	Origin string `json:"origin,omitempty"`
 	// TargetPluginID, when non-empty, restricts dispatch to a single installed
 	// plugin (and only if it is already a subscriber). Used by
 	// RuntimeHostServer.PublishEventTo.
 	TargetPluginID string `json:"target_plugin_id,omitempty"`
+	// TargetInstallationID, when non-zero, restricts dispatch to that plugin
+	// installation (and only if it is already a subscriber). Used by
+	// RuntimeHostServer.PublishEventToInstallation.
+	TargetInstallationID int64 `json:"target_installation_id,omitempty"`
 	// EpisodeFileItem supplies the local plugin dispatcher with the file's
 	// catalog item. The socket and the cross-node relay use Data.
 	EpisodeFileItem *PlaybackFileItem `json:"-"`
@@ -110,7 +124,13 @@ type PublishOptions struct {
 	AdminOnly       bool
 	AllViewers      bool
 	V2Only          bool
+	// Origin is Envelope.Origin.
+	Origin string
 }
+
+// OriginAudiobookshelf marks an event a request on the
+// Audiobookshelf-compatible API published (Envelope.Origin).
+const OriginAudiobookshelf = "audiobookshelf"
 
 type EventsHelloMessage struct {
 	Type              string         `json:"type"`
