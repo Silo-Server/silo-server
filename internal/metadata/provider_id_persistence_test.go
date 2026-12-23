@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 
@@ -239,10 +240,6 @@ func (p *searchThen404MetadataProvider) Slug() string { return p.slug }
 
 func (p *searchThen404MetadataProvider) Name() string { return p.slug }
 
-func (p *searchThen404MetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
-
 func (p *searchThen404MetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
 	return append([]SearchResult(nil), p.searchResults...), nil
 }
@@ -254,10 +251,6 @@ func (p *searchThen404MetadataProvider) GetMetadata(_ context.Context, _ Metadat
 func (p *capturingEpisodeBootstrapProvider) Slug() string { return contentid.ProviderTVDB }
 
 func (p *capturingEpisodeBootstrapProvider) Name() string { return "TVDB episodes" }
-
-func (p *capturingEpisodeBootstrapProvider) ForTypes() []string {
-	return []string{anchoredItemTypeSeries}
-}
 
 func (p *capturingEpisodeBootstrapProvider) GetSeasons(_ context.Context, req SeasonsRequest) ([]SeasonResult, error) {
 	p.providerIDs = copyMap(req.ProviderIDs)
@@ -271,10 +264,6 @@ func (p *capturingEpisodeBootstrapProvider) GetEpisodes(context.Context, Episode
 func (p *searchMetadataProvider) Slug() string { return p.slug }
 
 func (p *searchMetadataProvider) Name() string { return p.slug }
-
-func (p *searchMetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
 
 func (p *searchMetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
 	results := make([]SearchResult, len(p.searchResults))
@@ -299,8 +288,6 @@ func (p *capturingMetadataProvider) Slug() string { return "capture" }
 
 func (p *capturingMetadataProvider) Name() string { return "capture" }
 
-func (p *capturingMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
-
 func (p *capturingMetadataProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -317,6 +304,44 @@ func (p *capturingMetadataProvider) lastRequest() MetadataRequest {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.lastReq
+}
+
+func TestSeriesMatchKeepsDurableIdentity(t *testing.T) {
+	t.Parallel()
+	const id, title = "series-tvdb-810001", "The Signal"
+	const kept, rival = "810001", "810002"
+	for name, mode := range map[string]RefreshMode{"initial": ModeInitialMatch, "scheduled": ModeScheduledRefresh, "manual": ModeManualRefresh} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHarness()
+			repo, _ := seedProviderIdentity(t, h, &models.MediaItem{
+				ContentID: id, Type: matchContentTypeSeries, Status: "matched", Title: title, Year: 2024, TvdbID: rival,
+			}, []string{testTVDBProvider, kept}, nil)
+			req := ProcessRequest{ContentID: id, Mode: mode, Language: "en"}
+			if mode == ModeInitialMatch {
+				req.Hints = &MatchHints{Type: matchContentTypeSeries, Title: title, Year: 2024, TvdbID: rival}
+			}
+			remote := &remoteStubProvider{
+				slug: testTVDBProvider,
+				searchResults: []SearchResult{
+					{Name: title, Year: 2024, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: rival}},
+					{Name: title, Year: 2024, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: kept}},
+				},
+				metadata: &MetadataResult{HasMetadata: true, Title: title, Year: 2024},
+			}
+			result, err := h.service.ProcessWithProviders(t.Context(), req, []Provider{remote})
+			if err != nil || result == nil || !result.Updated || result.ContentID != id {
+				t.Fatalf("matching existing series: %+v, %v", result, err)
+			}
+			if remote.lastSearchIDs[testTVDBProvider] != kept || remote.lastMetadataIDs()[testTVDBProvider] != kept {
+				t.Fatalf("search IDs %v, metadata IDs %v, want TVDB %s", remote.lastSearchIDs, remote.lastMetadataIDs(), kept)
+			}
+			item, err := h.itemRepo.GetByID(t.Context(), id)
+			if err != nil || item.TvdbID != kept || repo.lastReplace[id][testTVDBProvider] != kept {
+				t.Fatalf("expected stored series, got item %+v, IDs %v, err %v", item, repo.lastReplace[id], err)
+			}
+		})
+	}
 }
 
 func TestProcess_ScheduledRefreshReplacesRecordedStaleCurrentID(t *testing.T) {
@@ -734,5 +759,24 @@ func TestMergeAndPersist_DoesNotRebindSkeletonToPendingProviderMatch(t *testing.
 	}
 	if result == nil || result.ContentID != "pending-source" {
 		t.Fatalf("result = %#v, want content_id pending-source", result)
+	}
+}
+
+func TestImageProviderIDsUseCurrentTitle(t *testing.T) {
+	item := &models.MediaItem{Type: "series", TmdbID: "95396", ImdbID: "tt1234567"}
+	var durable []*models.MediaItemProviderID
+	for provider, id := range map[string]string{
+		"tmdb": "123", "tvdb": "456", "imdb": "tt7654321",
+		"archive": "show-42", "manga_series": "anchor", "_filepath": "private",
+	} {
+		durable = append(durable, &models.MediaItemProviderID{ItemType: item.Type, Provider: provider, ProviderID: id})
+	}
+	stale := make(providerIDValueSet)
+	stale.add("imdb", "TT1234567")
+	stale.add("archive", "old")
+	got := imageProviderIDs(item, durable, stale)
+	want := map[string]string{"tmdb": "95396", "tvdb": "456", "imdb": "tt7654321", "archive": "show-42"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("image provider IDs = %v, want %v", got, want)
 	}
 }

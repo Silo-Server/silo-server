@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +16,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 const (
 	artworkRevisionGCBatchSize = 10000
-	artworkRevisionGCLease     = 15 * time.Minute
+	artworkRevisionGCLease     = catalog.ArtworkRevisionLease
 	// artworkRevisionDormantRecheck is how often the sweep starts another pass
 	// over the parked (referenced) revisions. Displacement triggers are the fast
 	// path; the sweep guarantees a reference that disappears through an
@@ -154,9 +156,12 @@ type artworkRevisionGCCandidate struct {
 	id           int64
 	originalPath string
 	imageType    string
-	objectKeys   []string
-	attemptCount int
-	deletedAt    *time.Time
+	// objectKeys is an exact list of the revision's objects, or empty, when
+	// they are publishedKeys and whatever an upload since may have left.
+	objectKeys    []string
+	publishedKeys []string
+	attemptCount  int
+	deletedAt     *time.Time
 }
 
 type artworkRevisionGCPendingHeal struct {
@@ -202,7 +207,7 @@ func (g *ArtworkRevisionGarbageCollector) claim(ctx context.Context, workerID st
 		SET locked_at = NOW(), locked_by = $2, updated_at = NOW()
 		FROM due
 		WHERE candidate.id = due.id
-		RETURNING candidate.id, candidate.original_path, candidate.image_type, candidate.object_keys, candidate.attempt_count, candidate.deleted_at`,
+		RETURNING candidate.id, candidate.original_path, candidate.image_type, candidate.object_keys, COALESCE(candidate.published_keys, '{}'), candidate.attempt_count, candidate.deleted_at`,
 		limit, workerID, int64(artworkRevisionGCLease/time.Second))
 	if err != nil {
 		return nil, fmt.Errorf("artwork revision GC: claim: %w", err)
@@ -212,7 +217,7 @@ func (g *ArtworkRevisionGarbageCollector) claim(ctx context.Context, workerID st
 	var candidates []artworkRevisionGCCandidate
 	for rows.Next() {
 		var candidate artworkRevisionGCCandidate
-		if err := rows.Scan(&candidate.id, &candidate.originalPath, &candidate.imageType, &candidate.objectKeys, &candidate.attemptCount, &candidate.deletedAt); err != nil {
+		if err := rows.Scan(&candidate.id, &candidate.originalPath, &candidate.imageType, &candidate.objectKeys, &candidate.publishedKeys, &candidate.attemptCount, &candidate.deletedAt); err != nil {
 			return nil, fmt.Errorf("artwork revision GC: scan claim: %w", err)
 		}
 		candidates = append(candidates, candidate)
@@ -264,7 +269,7 @@ func (g *ArtworkRevisionGarbageCollector) processCandidatesToHeal(
 		ids = append(ids, candidate.id)
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id, original_path, image_type, object_keys, attempt_count, deleted_at
+		SELECT id, original_path, image_type, object_keys, COALESCE(published_keys, '{}'), attempt_count, deleted_at
 		FROM artwork_revision_gc_candidates
 		WHERE id = ANY($1) AND locked_by = $2
 		ORDER BY id
@@ -275,7 +280,7 @@ func (g *ArtworkRevisionGarbageCollector) processCandidatesToHeal(
 	locked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (artworkRevisionGCCandidate, error) {
 		var candidate artworkRevisionGCCandidate
 		err := row.Scan(&candidate.id, &candidate.originalPath, &candidate.imageType,
-			&candidate.objectKeys, &candidate.attemptCount, &candidate.deletedAt)
+			&candidate.objectKeys, &candidate.publishedKeys, &candidate.attemptCount, &candidate.deletedAt)
 		return candidate, err
 	})
 	if err != nil {
@@ -297,6 +302,11 @@ func (g *ArtworkRevisionGarbageCollector) processCandidatesToHeal(
 		objectKeys := candidate.objectKeys
 		if len(objectKeys) == 0 {
 			objectKeys = artworkkey.ObjectKeys(candidate.originalPath, candidate.imageType)
+			for _, key := range candidate.publishedKeys {
+				if !slices.Contains(objectKeys, key) {
+					objectKeys = append(objectKeys, key)
+				}
+			}
 		}
 		candidate.objectKeys = objectKeys
 		keys = append(keys, objectKeys...)
@@ -506,6 +516,7 @@ func (g *ArtworkRevisionGarbageCollector) sweepDormant(ctx context.Context, limi
 
 	ids := make(map[string][]int64)
 	var paths []string
+	var checkedIDs []int64
 	lastID := afterID
 	for rows.Next() {
 		var id int64
@@ -517,6 +528,7 @@ func (g *ArtworkRevisionGarbageCollector) sweepDormant(ctx context.Context, limi
 			paths = append(paths, path)
 		}
 		ids[path] = append(ids[path], id)
+		checkedIDs = append(checkedIDs, id)
 		lastID = id
 		checked++
 	}
@@ -563,7 +575,48 @@ func (g *ArtworkRevisionGarbageCollector) sweepDormant(ctx context.Context, limi
 		WHERE c.after_id = $1`, afterID, nextID); err != nil {
 		return checked, requeued, fmt.Errorf("artwork revision GC: advance dormant cursor: %w", err)
 	}
-	return checked, requeued, nil
+	// Last, so that a failure here never holds back the sweep.
+	return checked, requeued, g.dropDuplicateKeyLists(ctx, checkedIDs)
+}
+
+// duplicateKeyListBatchSize is how many rows dropDuplicateKeyLists locks at
+// once. A publication of one of them waits for the batch.
+const duplicateKeyListBatchSize = 500
+
+// dropDuplicateKeyLists clears object_keys on the parked revisions among ids
+// whose published_keys is the same list, as rows tracked before the list was
+// stored once are. The dormant sweep passes the rows it checked, and it covers
+// every parked row in time, so this needs no cursor of its own. updated_at
+// stays: the sweep reads it as the time of the revision's last change.
+//
+// Builds from before then read object_keys alone to tell whether artwork needs
+// the current image sizes. That only matters while the size backfill runs, so
+// rows wait until it is complete.
+//
+// A row in use is skipped until the next cycle: waiting for it while holding
+// others can deadlock with a transaction that publishes several revisions.
+func (g *ArtworkRevisionGarbageCollector) dropDuplicateKeyLists(ctx context.Context, ids []int64) error {
+	for batch := range slices.Chunk(ids, duplicateKeyListBatchSize) {
+		if _, err := g.pool.Exec(ctx, `
+			WITH duplicates AS (
+				SELECT id
+				FROM artwork_revision_gc_candidates
+				WHERE id = ANY($1)
+				  AND next_attempt_at IS NULL AND deleted_at IS NULL
+				  AND image_type <> '' AND cardinality(object_keys) > 0 AND object_keys = published_keys
+				  AND EXISTS (SELECT 1 FROM image_ladder_backfill_state WHERE backfilled_version >= $2)
+				ORDER BY id
+				FOR UPDATE SKIP LOCKED
+			)
+			UPDATE artwork_revision_gc_candidates AS candidate
+			SET object_keys = '{}'
+			FROM duplicates
+			WHERE candidate.id = duplicates.id`,
+			batch, artworkkey.LadderVersion); err != nil {
+			return fmt.Errorf("artwork revision GC: drop duplicate key lists: %w", err)
+		}
+	}
+	return nil
 }
 
 type artworkRevisionGCTransactionBeginner interface {

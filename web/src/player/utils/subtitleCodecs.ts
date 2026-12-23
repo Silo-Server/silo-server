@@ -37,6 +37,29 @@ export function isBitmapCodec(codec: string | undefined): boolean {
   return BITMAP_CODECS.has(codec.toLowerCase());
 }
 
+/** Text subtitle codecs deliverable by the server (mirrors SubtitleFormatDeliverableV3). */
+const TEXT_SUBTITLE_CODECS = new Set([
+  "srt",
+  "subrip",
+  "vtt",
+  "webvtt",
+  "ass",
+  "ssa",
+  "mov_text",
+  "tx3g",
+  "eia_608",
+  "eia608",
+  "cea_608",
+  "cea608",
+]);
+
+/** Returns true when the server can deliver this subtitle codec (text or bitmap). */
+export function isDeliverableSubtitleCodec(codec: string | undefined): boolean {
+  if (!codec || !codec.trim()) return true;
+  const normalized = codec.trim().toLowerCase();
+  return TEXT_SUBTITLE_CODECS.has(normalized) || BITMAP_CODECS.has(normalized);
+}
+
 /**
  * Whether selecting the track on the web makes the server burn it into the
  * video. The web player declares `embedded_bitmap` (client-context-v3.ts), so

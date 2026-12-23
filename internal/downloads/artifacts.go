@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -136,7 +135,7 @@ type ArtifactManager struct {
 // toneMapCapabilityProvider exposes the pooled executor inventory and local
 // fallback policy needed before an artifact recipe can be frozen.
 type toneMapCapabilityProvider interface {
-	ToneMapCapabilities(context.Context) (tonemap.Capabilities, error)
+	ToneMapCapabilities(context.Context) (tonemap.ProbeResult, error)
 	LocalFallbackAllowed(context.Context) bool
 }
 
@@ -325,7 +324,7 @@ func (m *ArtifactManager) Ensure(ctx context.Context, file *models.MediaFile, fo
 
 // ensureResolved persists a target whose executor policy and capability recipe
 // were already frozen. Keeping discovery separate lets quota-serialized callers
-// avoid holding a database lock transaction across remote probes.
+// avoid holding a database lock across remote probes.
 func (m *ArtifactManager) ensureResolved(ctx context.Context, file *models.MediaFile, format string, target playback.PrepareTarget) (*Artifact, error) {
 	a, err := m.newArtifact(file, format, target)
 	if err != nil {
@@ -489,9 +488,9 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 	probeCtx, cancelProbe := context.WithTimeout(ctx, toneMapPlanningTimeout(provider, localFallbackAllowed))
 	defer cancelProbe()
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
-		local        bool
+		probe tonemap.ProbeResult
+		err   error
+		local bool
 	}
 	results := make(chan capabilityResult, 2)
 	resultCount := 0
@@ -499,24 +498,26 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 		resultCount++
 		go func() {
 			local, probeErr := m.localToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: local, err: probeErr, local: true}
+			results <- capabilityResult{probe: local, err: probeErr, local: true}
 		}()
 	}
 	if pooled {
 		resultCount++
 		go func() {
 			remote, probeErr := provider.ToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: remote, err: probeErr}
+			results <- capabilityResult{probe: remote, err: probeErr}
 		}()
 	}
+	var capabilities tonemap.ProbeResult
 	var localCapabilities, remoteCapabilities tonemap.Capabilities
 	var capabilityErr error
 	for range resultCount {
 		result := <-results
+		capabilities.Merge(result.probe)
 		if result.local {
-			localCapabilities = append(localCapabilities, result.capabilities...)
+			localCapabilities = result.probe.Capabilities
 		} else {
-			remoteCapabilities = append(remoteCapabilities, result.capabilities...)
+			remoteCapabilities = result.probe.Capabilities
 		}
 		capabilityErr = errors.Join(capabilityErr, result.err)
 	}
@@ -536,10 +537,12 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 			}
 		}
 	} else {
-		capabilities := slices.Concat(localCapabilities, remoteCapabilities)
 		mode = capabilities.PreferredMode(policy, kind)
 	}
 	if mode == "" {
+		if capabilities.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if capabilityErr != nil {
 			return target, fmt.Errorf("tone-map capability probe unavailable: %w", errors.Join(ErrCapabilityUnavailable, capabilityErr))
 		}
@@ -571,19 +574,19 @@ func preparedTargetRequiresToneMap(file *models.MediaFile, target playback.Prepa
 
 // localToneMapCapabilities probes the live FFmpeg and hardware configuration
 // used by the API host's artifact worker.
-func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.Capabilities, error) {
+func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.ProbeResult, error) {
 	if m == nil || m.liveCfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	cfg := m.liveCfg()
 	if cfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	backend := playback.ResolveHWAccelWithFFmpegContext(ctx, cfg.Playback.HWAccel, cfg.Playback.FFmpegPath, cfg.Playback.HWDevice)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return tonemap.ProbeResult{}, err
 	}
-	return tonemap.Probe(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, cfg.Playback.HWDevice)
+	return tonemap.ProbeAvailable(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, playback.ToneMapProbeDevice(cfg.Playback.HWDevice, backend))
 }
 
 // is4KDownloadSource applies the download transcode gate to either probed track
@@ -610,6 +613,19 @@ func (m *ArtifactManager) triggerDrain() {
 		// on the entire queue drain, ffmpeg encodes included.
 		go kick()
 	}
+}
+
+// HasWork reports whether RunOnce or Cleanup has anything to do: a preparation
+// or a waiting download to move along, a remote copy to delete, or periodic
+// storage maintenance, the most frequent of the timed sweeps.
+func (m *ArtifactManager) HasWork(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	due := m.lastStorageSweep.IsZero() || time.Since(m.lastStorageSweep) >= storageMaintenanceInterval
+	m.mu.Unlock()
+	if due {
+		return true, nil
+	}
+	return m.repo.HasQueuedWork(ctx)
 }
 
 // RunOnce repairs queue state and drains pending work before probing ready
@@ -1300,6 +1316,7 @@ func (m *ArtifactManager) buildOpts(file *models.MediaFile, a *Artifact) playbac
 		}
 	}
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
+	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 	toneMapPolicy := a.ToneMapPolicy
 	if a.ToneMapMode == "" {
 		toneMapPolicy = ""
@@ -1327,6 +1344,9 @@ func (m *ArtifactManager) buildOpts(file *models.MediaFile, a *Artifact) playbac
 		SourceVideoCodec:           sourceVideoCodec,
 		SourceVideoProfile:         sourceVideoProfile,
 		SourceVideoBitDepth:        sourceVideoBitDepth,
+		SourceVideoProgressive:     playback.SourceVideoProgressive(file),
+		SourceVideoWidth:           sourceVideoWidth,
+		SourceVideoHeight:          sourceVideoHeight,
 		SoftwareVideoDecode:        playback.RequiresSoftwareVideoDecode(sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth),
 		TargetCodecVideo:           a.CodecVideo,
 		TargetCodecAudio:           a.CodecAudio,

@@ -69,7 +69,7 @@ func TestScheduledRefreshBatchFlushSkipsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
-	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e03"); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e03", 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget: %v", err)
 	}
 	cancel()
@@ -104,7 +104,7 @@ func TestScheduledRefreshBatchSyncsSeriesWhenALaterLanguageFails(t *testing.T) {
 	h.service.staleIDRepo = &failingStaleIDRepo{fakeStaleIDRepo: newFakeStaleIDRepo()}
 
 	batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
-	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e04"); err == nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e04", 0, ""); err == nil {
 		t.Fatal("RefreshScheduledTarget succeeded, want the second language's lookup error")
 	}
 	updated, err := h.service.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 5, 4)
@@ -149,10 +149,10 @@ func TestScheduledRefreshBatchKeepsFailureDebtOfAFailedSibling(t *testing.T) {
 	ctx := context.Background()
 
 	batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
-	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e03"); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e03", 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget S05E03: %v", err)
 	}
-	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e04"); err == nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e04", 0, ""); err == nil {
 		t.Fatal("RefreshScheduledTarget S05E04 succeeded, want no provider metadata")
 	}
 	assertEpisodeFailureDebtKept(t, debts.fakeRefreshDebtRepo, "episode-s05e04")
@@ -202,7 +202,7 @@ func TestScheduledRefreshBatchSyncsTargetDebtAfterTheFlush(t *testing.T) {
 			defer cancel()
 
 			batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
-			if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e03"); err != nil {
+			if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e03", 0, ""); err != nil {
 				t.Fatalf("RefreshScheduledTarget: %v", err)
 			}
 			// The target's own debt row must stay claimed until its series has
@@ -303,7 +303,7 @@ func TestTargetRefreshSyncsSeriesOnALiveContextAfterItsOwnCancellation(t *testin
 		return nil
 	}
 
-	if err := h.service.RefreshScheduledTarget(ctx, RefreshTargetEpisode, "episode-s05e04"); err == nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetEpisode, "episode-s05e04", 0, ""); err == nil {
 		t.Fatal("RefreshScheduledTarget succeeded, want the canceled second language")
 	}
 
@@ -325,7 +325,7 @@ func TestScheduledRefreshBatchLeavesTargetDebtClaimedWhenItsSeriesSyncFails(t *t
 	ctx := context.Background()
 
 	batchCtx, flush := h.service.BeginScheduledRefreshBatch(ctx)
-	if err := h.service.RefreshScheduledTarget(batchCtx, RefreshTargetEpisode, "episode-s05e03"); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetEpisode, "episode-s05e03", 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget: %v", err)
 	}
 	flush(ctx)

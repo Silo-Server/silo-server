@@ -35,6 +35,9 @@ func (t *Task) Description() string {
 func (t *Task) Category() taskmanager.TaskCategory { return taskmanager.TaskCategorySystem }
 func (t *Task) IsHidden() bool                     { return false }
 
+// KeepScheduledInQuietMode leaves the nightly decision to backup.enabled.
+func (*Task) KeepScheduledInQuietMode() bool { return true }
+
 // DefaultTriggers runs daily at backup.time. SyncSchedule keeps a stored
 // schedule on the setting afterwards.
 func (t *Task) DefaultTriggers() []taskmanager.TriggerConfig {
@@ -72,8 +75,9 @@ func (t *Task) Execute(ctx context.Context, progress taskmanager.ProgressReporte
 	return nil
 }
 
-// backupTime is readBackupTime for the trigger schedule, which cannot fail:
-// a setting it cannot read is the default.
+// backupTime is readBackupTime for the task's default trigger, which cannot
+// fail: a setting it cannot read is the default. SyncSchedule replaces it
+// once the setting can be read.
 func (s *Service) backupTime(ctx context.Context) string {
 	at, err := s.readBackupTime(ctx)
 	if err != nil {
@@ -172,9 +176,15 @@ type ScheduleManager interface {
 
 // SyncSchedule points the backup task's trigger at backup.time. The setting
 // is the one place the time is edited; main calls this at startup and on
-// every settings change, on each server.
+// every settings change, on each server. A backup.time it cannot read leaves
+// the trigger as it is: moving it to the default would run every nightly
+// backup at that time until the next sync.
 func (s *Service) SyncSchedule(ctx context.Context, mgr ScheduleManager) error {
-	want := scheduleFor(s.backupTime(ctx))
+	at, err := s.readBackupTime(ctx)
+	if err != nil {
+		return fmt.Errorf("backup schedule left unchanged: %w", err)
+	}
+	want := scheduleFor(at)
 	if slices.Equal(mgr.GetTaskInfo(TaskKey).Triggers, want) {
 		return nil
 	}

@@ -382,9 +382,9 @@ linters:
         linters:
           - forbidigo
       # Only native playback reads a device's direct state. noderouting itself,
-      # the Jellyfin-compatible surface and theme delivery never see it
-      # (docs/architecture/direct-connections.md, Direct Only Rule).
-      - path: (_test\.go$|^internal/noderouting/|^internal/jellycompat/|^internal/themedelivery/|^internal/api/handlers/playback_route_v3\.go$)
+      # the Jellyfin- and Audiobookshelf-compatible surfaces and theme delivery
+      # never see it (docs/architecture/direct-connections.md, Direct Only Rule).
+      - path: (_test\.go$|^internal/noderouting/|^internal/jellycompat/|^internal/audiobooks/abs/|^internal/themedelivery/|^internal/api/handlers/playback_route_v3\.go$)
         text: applies the device's direct_only rule
         linters:
           - forbidigo

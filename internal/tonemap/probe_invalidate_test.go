@@ -54,7 +54,7 @@ func TestInvalidateProbeCacheSupersedesAnInFlightProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("post-invalidation probe error = %v", err)
 	}
-	if len(capabilities) != 1 {
+	if len(capabilities.Capabilities) != 1 {
 		t.Fatalf("post-invalidation capabilities = %#v, want one software entry", capabilities)
 	}
 	wg.Wait()

@@ -240,7 +240,7 @@ func runLimitsImport(t *testing.T, repo *Repository, input CreateRunInput, disco
 		default:
 		}
 	}))
-	service.StartBackgroundWork()
+	service.StartBackgroundWork(nil)
 	input.ProfileID = "p"
 	run, err := service.CreateRun(t.Context(), 1, input)
 	if err != nil {

@@ -22,20 +22,24 @@ type hwAccelTestEnv struct {
 }
 
 type fakeFFmpegProbe struct {
-	cuda         bool
-	qsvHWAccel   bool
-	vaapiHWAccel bool
-	h264NVENC    bool
-	hevcNVENC    bool
-	h264QSV      bool
-	hevcQSV      bool
-	h264VAAPI    bool
-	scaleCUDA    bool
-	uploadCUDA   bool
-	videotoolbox bool
-	h264VT       bool
-	hevcVT       bool
-	smokeOK      bool
+	cuda                bool
+	qsvHWAccel          bool
+	vaapiHWAccel        bool
+	h264NVENC           bool
+	hevcNVENC           bool
+	h264QSV             bool
+	hevcQSV             bool
+	h264VAAPI           bool
+	scaleCUDA           bool
+	high10NVDEC         bool
+	high10Unsupported   bool
+	high10MissingOption string
+	uploadCUDA          bool
+	overlayCUDA         bool
+	videotoolbox        bool
+	h264VT              bool
+	hevcVT              bool
+	smokeOK             bool
 	// smokeFailures names encoders whose smoke encode fails even when smokeOK
 	// is set, modeling a listed encoder with no working driver behind it.
 	smokeFailures []string
@@ -206,6 +210,7 @@ func TestResolveFFmpegPathFallsBackOnlyForMissingLegacyDefault(t *testing.T) {
 
 func TestHWProbeCacheSeparatesBackendsAndDevices(t *testing.T) {
 	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() { isAMDDRMDevice = func(string) bool { return false } })
 	ffmpeg := writeFakeFFmpeg(t, fullyCapableProbe())
 
 	keys := map[string]string{
@@ -242,6 +247,64 @@ func TestHWProbeCacheSeparatesBackendsAndDevices(t *testing.T) {
 	logData := fakeFFmpegLog(t, ffmpeg)
 	if got := strings.Count(string(logData), "\n"); got != 8 {
 		t.Fatalf("probe command count = %d, want 8 across three distinct cache keys; log:\n%s", got, logData)
+	}
+}
+
+func TestAMDVAAPIDetectionReusesCappedEncode(t *testing.T) {
+	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+	})
+	ffmpeg := writeFakeFFmpeg(t, fullyCapableProbe())
+	opts := TranscodeOpts{
+		FFmpegPath: ffmpeg.path, HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD129",
+		TargetCodecVideo: transcodeCodecH264, TargetBitrateKbps: 5000,
+	}
+	if ok, reason := ffmpegSupportsBackendContext(t.Context(), opts.HWAccel, ffmpeg.path, opts.HWDevice); !ok {
+		t.Fatalf("AMD detection failed: %s", reason)
+	}
+	resolved, err := resolveVAAPIRateControl(t.Context(), opts)
+	if err != nil || resolved.vaapiRateControl != vaapiRateControlVBR {
+		t.Fatalf("rate control %q, error %v", resolved.vaapiRateControl, err)
+	}
+	log := fakeFFmpegLog(t, ffmpeg)
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "-c:v h264_vaapi -rc_mode VBR") {
+		t.Fatalf("want one shared capped smoke encode, got %q", log)
+	}
+	// Another render node still needs its own VBR probe.
+	opts.HWDevice = "/dev/dri/renderD130"
+	if _, err = resolveVAAPIRateControl(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(fakeFFmpegLog(t, ffmpeg), "-rc_mode VBR"); got != 2 {
+		t.Fatalf("got %d VBR tests for two devices", got)
+	}
+}
+
+func TestAMDVAAPIDetectionKeepsDefaultFallback(t *testing.T) {
+	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() { isAMDDRMDevice = func(string) bool { return true } })
+	path := filepath.Join(t.TempDir(), "ffmpeg")
+	script := `#!/bin/sh
+case " $* " in
+  *" -rc_mode VBR "*) exit 1 ;;
+  *" -c:v h264_vaapi "*) exit 0 ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := ffmpegSupportsBackendContext(t.Context(), transcodeHWVAAPI, path, "amd-device"); !ok {
+		t.Fatalf("VBR failure discarded a usable device: %s", reason)
+	}
+	opts := TranscodeOpts{
+		FFmpegPath: path, HWAccel: transcodeHWVAAPI, HWDevice: "amd-device",
+		TargetCodecVideo: transcodeCodecH264, TargetBitrateKbps: 5000,
+	}
+	resolved, err := resolveVAAPIRateControl(t.Context(), opts)
+	if err != nil || resolved.vaapiRateControl != vaapiRateControlCBR {
+		t.Fatalf("rate control %q, error %v", resolved.vaapiRateControl, err)
 	}
 }
 
@@ -429,13 +492,6 @@ func (e *hwAccelTestEnv) addRenderDevice(t *testing.T, name string, vendor strin
 	}
 }
 
-func (e *hwAccelTestEnv) addNVIDIADevice(t *testing.T, name string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(e.devDir, name), []byte{}, 0o600); err != nil {
-		t.Fatalf("create nvidia device: %v", err)
-	}
-}
-
 func writeFakeFFmpeg(t *testing.T, probe fakeFFmpegProbe) fakeFFmpegBinary {
 	t.Helper()
 	dir := t.TempDir()
@@ -495,14 +551,28 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 		script += "    echo ' V..... hevc_videotoolbox VideoToolbox hevc encoder'\n"
 	}
 	script += "    exit 0 ;;\n"
+	switch probe.high10MissingOption {
+	case "-silo_autorotate_cuda":
+		script += "  *'-silo_autorotate_cuda'*) echo \"Unrecognized option 'silo_autorotate_cuda'\" >&2; exit 8 ;;\n"
+	case "-abort_on partial_hls":
+		script += "  *'-abort_on partial_hls'*) echo \"Failed to set value 'partial_hls' for option 'abort_on': Invalid argument\" >&2; exit 1 ;;\n"
+	}
 	script += "  *-filters*)\n"
+	if probe.high10NVDEC {
+		script += "    echo ' ... transpose_cuda V->V transpose'\n    echo ' ... silo_scale_cuda V->V scale'\n"
+	}
 	if probe.scaleCUDA {
 		script += "    echo ' ... scale_cuda V->V GPU video scaling'\n"
 	}
 	if probe.uploadCUDA {
-		script += "    echo ' ... hwupload_cuda V->V upload CUDA frames'\n"
+		script += "    echo ' ... hwupload V->V upload hardware frames'\n"
 	}
 	script += "    exit 0 ;;\n"
+	if probe.high10Unsupported {
+		script += "  *'data:video/h264'*) echo 'Hardware is lacking required capabilities' >&2; exit 1 ;;\n"
+	} else if probe.high10NVDEC {
+		script += "  *'-silo_autorotate_cuda'*'data:video/h264'*) echo '#dimensions 0: 72x128'; echo '0, 0, 0, 1, 13824, 0x7aa2e446'; echo 'frame=1'; echo 'progress=end'; exit 0 ;;\n"
+	}
 	for _, encoder := range []string{"h264_nvenc", "h264_qsv", "h264_vaapi", "h264_videotoolbox", "hevc_videotoolbox"} {
 		script += fmt.Sprintf("  *%s*)\n", encoder)
 		if probe.smokeOK && !slices.Contains(probe.smokeFailures, encoder) {
@@ -524,6 +594,13 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 			script += fmt.Sprintf("    echo 'no capable devices found for %s' >&2\n", encoder)
 			script += "    exit 1 ;;\n"
 		}
+	}
+	script += "  *overlay_cuda*)\n"
+	if probe.overlayCUDA {
+		script += "    exit 0 ;;\n"
+	} else {
+		script += "    echo \"No such filter: 'overlay_cuda'\" >&2\n"
+		script += "    exit 1 ;;\n"
 	}
 	script += "  *)\n"
 	script += "    echo 'unexpected probe command' >&2\n"
@@ -722,5 +799,89 @@ func TestMaxCapabilityRequestTimeoutDoesNotDependOnTheLocalHost(t *testing.T) {
 	}
 	if advertised := CapabilityRequestTimeout(hwAccelAuto, strings.Join(devices, ",")); advertised > bare {
 		t.Fatalf("a full Intel set advertises %v, above the %v ceiling that clamps it", advertised, bare)
+	}
+}
+
+// TestSupportsOverlayCUDAProbe verifies the overlay_cuda smoke probe caches
+// positive results until invalidation, expires failures after the negative TTL,
+// binds the configured CUDA device identity, and rejects DRM render paths
+// without spawning FFmpeg.
+func TestSupportsOverlayCUDAProbe(t *testing.T) {
+	setupHWAccelTest(t)
+	now := time.Unix(1_000, 0)
+	hwProbeNow = func() time.Time { return now }
+
+	// Positive verdict is cached permanently until InvalidateHWProbeCache.
+	good := writeFakeFFmpeg(t, fakeFFmpegProbe{overlayCUDA: true})
+	if !supportsOverlayCUDA(context.Background(), good.path, "1,2") {
+		t.Fatal("supportsOverlayCUDA() = false, want true")
+	}
+	if !supportsOverlayCUDA(context.Background(), good.path, "1") {
+		t.Fatal("cached supportsOverlayCUDA() = false, want true")
+	}
+	logLines := strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")
+	if len(logLines) != 1 {
+		t.Fatalf("positive overlay_cuda probe ran %d times, want 1; log:\n%s", len(logLines), strings.Join(logLines, "\n"))
+	}
+	for _, want := range []string{"-init_hw_device cuda=cu:1", "-filter_hw_device cu", "scale_cuda=format=yuv420p", "format=yuva420p,hwupload", "overlay_cuda=eof_action=pass", "scale_cuda=format=nv12"} {
+		if !strings.Contains(logLines[0], want) {
+			t.Fatalf("overlay_cuda smoke args missing %q: %s", want, logLines[0])
+		}
+	}
+
+	InvalidateHWProbeCache()
+	if !supportsOverlayCUDA(context.Background(), good.path, "1") {
+		t.Fatal("supportsOverlayCUDA() after invalidation = false, want true")
+	}
+	logLines = strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")
+	if len(logLines) != 2 {
+		t.Fatalf("overlay_cuda probe ran %d times after invalidation, want 2", len(logLines))
+	}
+
+	// Empty device omits the :device suffix; GPU UUIDs pass through verbatim.
+	if !supportsOverlayCUDA(context.Background(), good.path, "") || !supportsOverlayCUDA(context.Background(), good.path, "GPU-abc-123") {
+		t.Fatal("supportsOverlayCUDA() rejected empty or UUID device")
+	}
+	allLogs := fakeFFmpegLog(t, good)
+	if !strings.Contains(allLogs, "-init_hw_device cuda=cu -filter_hw_device cu") ||
+		!strings.Contains(allLogs, "-init_hw_device cuda=cu:GPU-abc-123 -filter_hw_device cu") {
+		t.Fatalf("unexpected CUDA init args in log:\n%s", allLogs)
+	}
+
+	// Render node paths are not CUDA identities and must not spawn FFmpeg.
+	beforeLines := len(strings.Split(strings.TrimSpace(allLogs), "\n"))
+	if supportsOverlayCUDA(context.Background(), good.path, "/dev/dri/renderD128") {
+		t.Fatal("supportsOverlayCUDA() accepted DRM render path")
+	}
+	if afterLines := len(strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")); afterLines != beforeLines {
+		t.Fatalf("render path spawned ffmpeg (%d -> %d calls)", beforeLines, afterLines)
+	}
+
+	// A failed verdict is cached until hwProbeNegativeTTL elapses, then probed
+	// again. The binary never changes, since its identity is part of the cache
+	// key; a marker file next to it decides whether the probe passes.
+	dir := t.TempDir()
+	recovering := fakeFFmpegBinary{path: filepath.Join(dir, "ffmpeg"), logPath: filepath.Join(dir, "probe.log")}
+	marker := filepath.Join(dir, "overlay-ok")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> %q\n[ -f %q ] && exit 0\necho \"No such filter: 'overlay_cuda'\" >&2\nexit 1\n",
+		recovering.logPath, marker)
+	if err := os.WriteFile(recovering.path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
+		t.Fatal("failing overlay_cuda probe reported true")
+	}
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
+		t.Fatal("a failed overlay_cuda verdict was probed again before hwProbeNegativeTTL")
+	}
+	if calls := len(strings.Split(strings.TrimSpace(fakeFFmpegLog(t, recovering)), "\n")); calls != 1 {
+		t.Fatalf("negative overlay_cuda cache ran %d times, want 1", calls)
+	}
+	now = now.Add(hwProbeNegativeTTL + time.Second)
+	if !supportsOverlayCUDA(context.Background(), recovering.path, "0") {
+		t.Fatal("expired negative overlay_cuda probe did not recover")
 	}
 }

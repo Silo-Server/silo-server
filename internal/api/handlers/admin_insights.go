@@ -55,6 +55,8 @@ type AdminInsightsWindowQuery struct {
 	// across accounts (every account can have a "default" profile), so it is
 	// rejected without UserID.
 	ProfileID string
+
+	profilesOutsidePostgres bool
 }
 
 // AdminInsightsPeopleQuery extends the shared window query with People table controls.
@@ -346,12 +348,13 @@ type AdminInsightsDevices struct {
 	Audio           AdminInsightsAudioUsage
 }
 
-// AdminInsightsClientVersionRow is one reported client version: the sessions
+// AdminInsightsClientVersionRow is one reported client version and build: the sessions
 // it played in the window and when it was last seen.
 type AdminInsightsClientVersionRow struct {
 	ClientName       string
 	DevicePlatform   string
 	ClientVersion    string
+	ClientBuild      string // empty when the client reported none
 	IsJellyfinClient bool
 	Sessions         int64
 	LastSeenAt       *time.Time
@@ -628,6 +631,7 @@ type AdminInsightsSource interface {
 	Bandwidth(ctx context.Context, q AdminInsightsBandwidthQuery) (*AdminInsightsBandwidth, error)
 	Titles(ctx context.Context, q AdminInsightsTitlesQuery) (*AdminInsightsTitles, error)
 	Library(ctx context.Context, q AdminInsightsWindowQuery) (*AdminInsightsLibrary, error)
+	Problems(ctx context.Context, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error)
 	Invalidate()
 	// Refresh handles a user's refresh=true read: it marks every cached read
 	// stale and returns the context the caller reads with to wait for fresh
@@ -651,6 +655,7 @@ func (h *AdminHandler) ReadAdminInsightsActivity(ctx context.Context, q AdminIns
 }
 
 func (h *AdminHandler) ReadAdminInsightsPeople(ctx context.Context, q AdminInsightsPeopleQuery, refresh bool) (*AdminInsightsPeople, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.InsightsSource != nil {
 		if refresh {
 			ctx = h.InsightsSource.Refresh(ctx)
@@ -715,9 +720,24 @@ func (h *AdminHandler) ReadAdminInsightsLibrary(ctx context.Context, q AdminInsi
 	return queryAdminInsightsLibrary(ctx, h.pool, q)
 }
 
+func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminInsightsProblemsQuery, refresh bool) (*AdminInsightsProblems, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
+	if h.InsightsSource != nil {
+		if refresh {
+			ctx = h.InsightsSource.Refresh(ctx)
+		}
+		return h.InsightsSource.Problems(ctx, q)
+	}
+	if h.pool == nil {
+		return nil, ErrAdminDashboardUnavailable
+	}
+	return queryAdminInsightsProblems(ctx, h.pool, q)
+}
+
 // ReadAdminInsightsTitle reads one title's detail. It is small and keyed by an
 // arbitrary content id, so it skips the cache.
 func (h *AdminHandler) ReadAdminInsightsTitle(ctx context.Context, q AdminInsightsTitleQuery) (*AdminInsightsTitle, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.pool == nil {
 		return nil, ErrAdminDashboardUnavailable
 	}

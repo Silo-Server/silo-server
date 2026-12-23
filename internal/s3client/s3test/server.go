@@ -37,8 +37,22 @@ type Server struct {
 	// maxPart is the largest multipart part received.
 	maxPart int64
 	parts   int
+	// partsInFlight and maxPartsInFlight count part uploads being served at
+	// once (see MaxPartsInFlight).
+	partsInFlight    int
+	maxPartsInFlight int
+	// holdFor, when set, holds each part upload until holdFor of them are
+	// in flight at once (closing peersArrived) or holdTimeout passes.
+	holdFor      int
+	holdTimeout  time.Duration
+	peersArrived chan struct{}
 	// listRequests counts ListObjectsV2 requests.
 	listRequests atomic.Int64
+	// getRequests and headRequests count object reads; bodyBytesSent counts
+	// object payload bytes (see BodyBytesSent).
+	getRequests   atomic.Int64
+	headRequests  atomic.Int64
+	bodyBytesSent atomic.Int64
 }
 
 type object struct {
@@ -102,11 +116,47 @@ func (s *Server) Put(bucket, key string, data []byte) {
 // ListRequests is the number of listing requests served so far.
 func (s *Server) ListRequests() int64 { return s.listRequests.Load() }
 
+// GetRequests is the number of object GET requests served so far.
+func (s *Server) GetRequests() int64 { return s.getRequests.Load() }
+
+// HeadRequests is the number of object HEAD requests served so far.
+func (s *Server) HeadRequests() int64 { return s.headRequests.Load() }
+
+// BodyBytesSent is the object payload bytes written in 200 and 206 answers to
+// object GETs. It leaves out error bodies, such as a 416's, which a client
+// still reads.
+func (s *Server) BodyBytesSent() int64 { return s.bodyBytesSent.Load() }
+
+// ResetCounters zeroes the request and body-byte counters for test phases.
+func (s *Server) ResetCounters() {
+	s.getRequests.Store(0)
+	s.headRequests.Store(0)
+	s.bodyBytesSent.Store(0)
+}
+
 // Parts reports how many multipart parts arrived and the largest one.
 func (s *Server) Parts() (count int, largest int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.parts, s.maxPart
+}
+
+// HoldParts holds every multipart part upload until n part uploads are in
+// flight at once, or for at most timeout. An uploader that sends parts in
+// parallel reaches n however slowly its requests arrive; one that sends them
+// one at a time waits out the timeout on every part.
+func (s *Server) HoldParts(n int, timeout time.Duration) {
+	s.mu.Lock()
+	s.holdFor, s.holdTimeout = n, timeout
+	s.peersArrived = make(chan struct{})
+	s.mu.Unlock()
+}
+
+// MaxPartsInFlight is the most part uploads served at the same time.
+func (s *Server) MaxPartsInFlight() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxPartsInFlight
 }
 
 type s3Error struct {
@@ -185,6 +235,25 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 		}
 		n, _ := strconv.Atoi(q.Get("partNumber"))
 		s.mu.Lock()
+		s.partsInFlight++
+		s.maxPartsInFlight = max(s.maxPartsInFlight, s.partsInFlight)
+		hold, holdTimeout, peers := s.holdFor, s.holdTimeout, s.peersArrived
+		if hold > 0 && s.partsInFlight >= hold {
+			select {
+			case <-peers:
+			default:
+				close(peers)
+			}
+		}
+		s.mu.Unlock()
+		if hold > 0 {
+			select {
+			case <-peers:
+			case <-time.After(holdTimeout):
+			}
+		}
+		s.mu.Lock()
+		s.partsInFlight--
 		u := s.uploads[id]
 		if u != nil {
 			u.parts[n] = data
@@ -249,6 +318,11 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, bucketName, key 
 		s.mu.Unlock()
 		w.Header().Set("ETag", etag(data))
 	case http.MethodGet, http.MethodHead:
+		if r.Method == http.MethodHead {
+			s.headRequests.Add(1)
+		} else {
+			s.getRequests.Add(1)
+		}
 		s.mu.Lock()
 		o, found := s.buckets[bucketName][key]
 		s.mu.Unlock()
@@ -256,12 +330,18 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, bucketName, key 
 			writeError(w, r, http.StatusNotFound, "NoSuchKey")
 			return
 		}
-		w.Header().Set("Content-Length", strconv.Itoa(len(o.data)))
+		tag := etag(o.data)
+		w.Header().Set("ETag", tag)
 		w.Header().Set("Last-Modified", o.modified.UTC().Format(http.TimeFormat))
-		w.Header().Set("ETag", etag(o.data))
-		if r.Method == http.MethodGet {
-			_, _ = w.Write(o.data)
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(len(o.data)))
+			w.WriteHeader(http.StatusOK)
+			return
 		}
+		// Evaluate S3-compatible If-None-Match / If-Modified-Since and Range via
+		// http.ServeContent while counting exact body bytes written.
+		cw := &countingResponseWriter{ResponseWriter: w, bytes: &s.bodyBytesSent}
+		http.ServeContent(cw, r, key, o.modified, bytes.NewReader(o.data))
 	case http.MethodDelete:
 		s.mu.Lock()
 		refuse := s.refuseDeletes
@@ -406,4 +486,33 @@ func decodeAWSChunked(data []byte) ([]byte, error) {
 			return nil, errors.New("aws-chunked: chunk not followed by CRLF")
 		}
 	}
+}
+
+// countingResponseWriter adds the payload bytes of a 200 or 206 to bytes.
+type countingResponseWriter struct {
+	http.ResponseWriter
+	bytes  *atomic.Int64
+	status int
+}
+
+func (w *countingResponseWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *countingResponseWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	// Record before flushing to the socket so a client reading EOF immediately
+	// observes every transmitted byte without racing the server goroutine.
+	count := w.status == http.StatusOK || w.status == http.StatusPartialContent
+	if count {
+		w.bytes.Add(int64(len(p)))
+	}
+	n, err := w.ResponseWriter.Write(p)
+	if count && n != len(p) {
+		w.bytes.Add(int64(n - len(p)))
+	}
+	return n, err
 }

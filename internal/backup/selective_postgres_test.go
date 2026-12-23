@@ -242,6 +242,8 @@ func newSelectiveFixtureOn(t *testing.T, pool *pgxpool.Pool, dsn string) *select
 	f.svc.SetRestoreTargets(RestoreTargets{
 		CheckFolder:  func(_ context.Context, path string) error { _, err := os.Stat(path); return err },
 		TrackArtwork: catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision,
+		// The collector reservation an admin collection's restored images take.
+		ReserveArtwork: catalog.ReserveArtworkInTx,
 		ApplySettings: func(ctx context.Context, tx pgx.Tx, values map[string]string, check func(map[string]string) error) ([]string, func(context.Context), error) {
 			if f.beforeSettings != nil {
 				f.beforeSettings()
@@ -383,7 +385,7 @@ func (f *selectiveFixture) checkRestored(t *testing.T, seed selectiveSeed, repor
 	}
 	// The restored artwork's objects are registered with the revision
 	// collector under their exact manifest.
-	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(object_keys)`, seed.artwork); n != 1 {
+	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(published_keys)`, seed.artwork); n != 1 {
 		t.Fatalf("restored artwork has %d revision registrations with its manifest, want 1", n)
 	}
 	// Each library membership is back in its own group, through its mapped
@@ -613,8 +615,9 @@ func TestRestoreNeverSendsLiveSecretsToARestoredAddressDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item := reportItem(t, report, SectionSettings, pageEmail); item.Outcome != OutcomeRestored {
-		t.Fatalf("email page = %+v", item)
+	outcomes := []ReportSetting{{enabled, SettingCleared}, {host, SettingRestored}, {password, SettingCleared}}
+	if item := reportItem(t, report, SectionSettings, pageEmail); item.Outcome != OutcomeRestored || !slices.Equal(item.Settings, outcomes) {
+		t.Fatalf("email page = %+v, want restored with settings %+v", item, outcomes)
 	}
 	for key, want := range map[string]string{host: "smtp.backup.example", password: "", enabled: "false"} {
 		if got, _ := f.settings.Get(ctx, key); got != want {
@@ -699,8 +702,10 @@ func TestRestoreLeavesOutSettingsTheEnvironmentSetsDB(t *testing.T) {
 	if report, err = f.restore(t, source.ID, preview.Digest, selection, &testFence{pool: f.pool}); err != nil {
 		t.Fatal(err)
 	}
-	if item := reportItem(t, report, SectionSettings, "general"); item.Outcome != OutcomeLeftOut || item.Reason != ReasonManagedByEnvironment {
-		t.Fatalf("general page = %+v, want left out, managed_by_environment", item)
+	outcomes := []ReportSetting{{name, SettingManagedByEnvironment}}
+	if item := reportItem(t, report, SectionSettings, "general"); item.Outcome != OutcomeLeftOut || item.Reason != ReasonManagedByEnvironment ||
+		!slices.Equal(item.Settings, outcomes) {
+		t.Fatalf("general page = %+v, want left out, managed_by_environment, with settings %+v", item, outcomes)
 	}
 }
 
@@ -837,6 +842,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	f := newSelectiveFixture(t)
 	ctx := t.Context()
 	seed := seedSelective(t, f.pool, f.settings, f.store)
+	posters := seedVersionedPosters(t, f.pool, f.store)
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -916,6 +922,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	if len(f.calls) != calls {
 		t.Fatalf("restoring again ran follow-ups %v", f.calls[calls:])
 	}
+	f.checkVersionedPostersRestored(t, source.ID, preview.Digest, posters)
 }
 
 // pagesSeed is the template collections and page sections
@@ -1845,7 +1852,7 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 	dbExec(t, live, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, answer_seq)
 		VALUES ($1, 'subject', $2, nextval('plugin_auth_identity_answer_seq'))`, installation, account)
 
-	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL); err != nil {
+	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	var carried, next int64
@@ -1855,5 +1862,48 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 	}
 	if next <= carried {
 		t.Fatalf("next answer sequence value %d is not past the carried link's %d", next, carried)
+	}
+}
+
+// A restore brings the backup's access-group mappings and groups back while
+// the sign-in providers and links are the live server's, so every mapping is
+// turned off for review, and the carried links forget the memberships (and
+// their answer fences) they recorded.
+func TestCarryPausesGroupMappingsDB(t *testing.T) {
+	live, liveURL := backuptest.Database(t)
+	restored, restoredURL := backuptest.Database(t)
+	ctx := t.Context()
+	var account, installation int
+	if err := live.QueryRow(ctx, `INSERT INTO users (role, username, created_at) VALUES ('user', 'tiered', '2026-01-02 03:04:05.678901+00') RETURNING id`).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	if err := live.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ('group-map-test', '0', '/nonexistent/group-map-test', true, 'manual', 'plugin') RETURNING id`).Scan(&installation); err != nil {
+		t.Fatal(err)
+	}
+	dbExec(t, restored, `INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', 'tiered', '2026-01-02 03:04:05.678901+00')`, account)
+	dbExec(t, restored, `INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled, update_policy, kind)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'group-map-test', '0', '/nonexistent/group-map-test', true, 'manual', 'plugin')`, installation)
+	dbExec(t, restored, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id)
+		VALUES ($1, 'on', (SELECT id FROM access_groups WHERE is_default))`, installation)
+	dbExec(t, live, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id,
+			group_membership, group_membership_source, group_membership_seen_at, group_membership_seq)
+		VALUES ($1, 'subject', $2, '[{"id":"gold"}]', 'src', NOW(), 5000)`, installation, account)
+
+	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := restored.QueryRow(ctx, `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, installation).Scan(&state); err != nil || state != "off" {
+		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+	if !slices.ContainsFunc(carried.Limited, func(s string) bool { return strings.Contains(s, "access groups from sign-in provider") }) {
+		t.Fatalf("restore report %v does not name the paused mapping", carried.Limited)
+	}
+	var cleared bool
+	if err := restored.QueryRow(ctx, `SELECT group_membership IS NULL AND group_membership_seq = 0
+		FROM plugin_auth_identities WHERE external_subject = 'subject'`).Scan(&cleared); err != nil || !cleared {
+		t.Fatalf("carried membership cleared = %v, %v", cleared, err)
 	}
 }

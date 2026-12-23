@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,106 @@ func TestQueryExecutorTerminalPageTotals(t *testing.T) {
 			}
 			if tracer.counts != tc.counts {
 				t.Fatalf("COUNT queries = %d, want %d", tracer.counts, tc.counts)
+			}
+		})
+	}
+}
+
+// TestCatalogVideoAddedCursorPagesDB pages movies and series newest and
+// oldest first, which the pager merges from one page per type: ties on
+// created_at across the types keep the title order, the first page's total is
+// what the pages list, and a title added after the first page stays out of the
+// later ones, which carry the cutoff that page reported.
+func TestCatalogVideoAddedCursorPagesDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	prefix := fmt.Sprintf("video-added-%d", time.Now().UnixNano())
+	var library int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	base := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	type row struct {
+		kind, title string
+		age         time.Duration
+	}
+	// Listed newest first, ties in title order.
+	rows := []row{
+		{"series", "alpha", 0}, {"movie", "bravo", 0}, {"series", "charlie", 0}, {"movie", "delta", 0},
+		{"movie", "echo", time.Minute},
+		{"series", "foxtrot", 2 * time.Minute},
+		{"movie", "golf", 3 * time.Minute}, {"series", "hotel", 3 * time.Minute},
+	}
+	var ids []string
+	for i, r := range rows {
+		id := fmt.Sprintf("%s-%d", prefix, i)
+		ids = append(ids, id)
+		if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, genres, created_at) VALUES ($1, $2, $3, 'matched', '{}', $4)`, id, r.kind, r.title, base.Add(-r.age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newcomers := []string{prefix + "-new-desc", prefix + "-new-asc"}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT id, $2 FROM unnest($1::text[]) id`, ids, library); err != nil {
+		t.Fatal(err)
+	}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	for i, order := range []string{"desc", "asc"} {
+		t.Run(order, func(t *testing.T) {
+			access := AccessFilter{AllowedContentIDs: append(slices.Clone(ids), newcomers[i])}
+			want := make([]string, len(rows))
+			for j, r := range rows {
+				want[j] = r.title
+			}
+			if order == "asc" {
+				// Oldest first; ties still in title order.
+				want = []string{"golf", "hotel", "foxtrot", "echo", "alpha", "bravo", "charlie", "delta"}
+			}
+			req := CatalogRequest{
+				Source:       CatalogSourceQuery,
+				Query:        QueryDefinition{MediaScope: MediaScopeVideo, Sort: QuerySort{Field: defaultSortField, Order: order}},
+				CursorPaging: true,
+				Limit:        3,
+			}
+			var got []string
+			for page := 0; ; page++ {
+				result, err := resolver.Resolve(t.Context(), req, access)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Total != len(rows) || !result.TotalExact {
+					t.Fatalf("page %d total = %d (exact %v), want %d", page, result.Total, result.TotalExact, len(rows))
+				}
+				for _, item := range result.Items {
+					got = append(got, item.Title)
+				}
+				if page == 0 {
+					// Added after the snapshot the first page reported.
+					if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, genres, created_at) VALUES ($1, 'movie', 'zulu', 'matched', '{}', $2)`, newcomers[i], result.SnapshotAt.Add(time.Minute)); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, newcomers[i], library); err != nil {
+						t.Fatal(err)
+					}
+					req.SnapshotAt = new(result.SnapshotAt)
+				}
+				if !result.HasMore || page > len(rows) {
+					break
+				}
+				req.After = result.Next
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("pages listed %v, want %v", got, want)
 			}
 		})
 	}

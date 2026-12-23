@@ -89,19 +89,20 @@ func kmeansRun(items []clusterItem, k int, seed int64) ([]int, float64) {
 	centroids = append(centroids, float32ToFloat64(items[firstIdx].embedding))
 
 	// Select remaining centroids with probability proportional to D(x)^2.
-	distSq := make([]float64, n)
+	// distSq keeps each item's distance to its nearest centroid so far, so a
+	// round measures only the newest one.
+	distSq, dists := make([]float64, n), make([]float64, n)
+	for i := range distSq {
+		distSq[i] = math.MaxFloat64
+	}
 	for c := 1; c < k; c++ {
 		totalDist := 0.0
-		for i := range items {
-			minD := math.MaxFloat64
-			for _, cent := range centroids {
-				d := l2DistSq(items[i].embedding, cent)
-				if d < minD {
-					minD = d
-				}
+		l2DistsSq(dists, items, centroids[c-1])
+		for i, d := range dists {
+			if d < distSq[i] {
+				distSq[i] = d
 			}
-			distSq[i] = minD
-			totalDist += minD
+			totalDist += distSq[i]
 		}
 
 		// Weighted random selection.
@@ -119,27 +120,33 @@ func kmeansRun(items []clusterItem, k int, seed int64) ([]int, float64) {
 	}
 
 	assignments := make([]int, n)
-
-	// --- Main k-means loop ---
-	for iter := 0; iter < kmeansMaxIterations; iter++ {
-		// Assignment step: assign each item to the nearest centroid.
+	// assignNearest puts each item in its nearest centroid's cluster, the
+	// first of equals, and leaves that distance in distSq.
+	assignNearest := func() {
 		for i := range items {
-			bestCluster := 0
-			bestDist := math.MaxFloat64
-			for c := range centroids {
-				d := l2DistSq(items[i].embedding, centroids[c])
-				if d < bestDist {
-					bestDist = d
-					bestCluster = c
+			assignments[i], distSq[i] = 0, math.MaxFloat64
+		}
+		for c, cent := range centroids {
+			l2DistsSq(dists, items, cent)
+			for i, d := range dists {
+				if d < distSq[i] {
+					assignments[i], distSq[i] = c, d
 				}
 			}
-			assignments[i] = bestCluster
 		}
+	}
+
+	// --- Main k-means loop ---
+	newCentroids := make([][]float64, k)
+	for c := range newCentroids {
+		newCentroids[c] = make([]float64, dims)
+	}
+	for iter := 0; iter < kmeansMaxIterations; iter++ {
+		assignNearest()
 
 		// Update step: recompute centroids as weighted averages, then L2-normalize.
-		newCentroids := make([][]float64, k)
-		for c := 0; c < k; c++ {
-			newCentroids[c] = make([]float64, dims)
+		for _, cent := range newCentroids {
+			clear(cent)
 		}
 
 		for i, ci := range assignments {
@@ -171,7 +178,7 @@ func kmeansRun(items []clusterItem, k int, seed int64) ([]int, float64) {
 			}
 		}
 
-		centroids = newCentroids
+		centroids, newCentroids = newCentroids, centroids
 
 		if maxMovement < kmeansConvergenceThreshold {
 			break
@@ -179,19 +186,10 @@ func kmeansRun(items []clusterItem, k int, seed int64) ([]int, float64) {
 	}
 
 	// Final assignment pass to ensure consistency with final centroids.
+	assignNearest()
 	inertia := 0.0
-	for i := range items {
-		bestCluster := 0
-		bestDist := math.MaxFloat64
-		for c := range centroids {
-			d := l2DistSq(items[i].embedding, centroids[c])
-			if d < bestDist {
-				bestDist = d
-				bestCluster = c
-			}
-		}
-		assignments[i] = bestCluster
-		inertia += bestDist
+	for _, d := range distSq {
+		inertia += d
 	}
 
 	return assignments, inertia
@@ -708,6 +706,32 @@ func float32ToFloat64(v []float32) []float64 {
 		out[i] = float64(val)
 	}
 	return out
+}
+
+// l2DistsSq sets out[i] to the l2DistSq of items[i]'s embedding and cent. Four
+// items are measured side by side, each summed in l2DistSq's order, so every
+// value is the one it returns, bit for bit.
+func l2DistsSq(out []float64, items []clusterItem, cent []float64) {
+	i := 0
+	for ; i+4 <= len(items); i += 4 {
+		a, b, c, d := items[i].embedding, items[i+1].embedding, items[i+2].embedding, items[i+3].embedding
+		if n := len(cent); n == 0 || len(a) != n || len(b) != n || len(c) != n || len(d) != n {
+			break
+		}
+		a, b, c, d = a[:len(cent)], b[:len(cent)], c[:len(cent)], d[:len(cent)]
+		var sumA, sumB, sumC, sumD float64
+		for j, x := range cent {
+			diffA, diffB, diffC, diffD := float64(a[j])-x, float64(b[j])-x, float64(c[j])-x, float64(d[j])-x
+			sumA += diffA * diffA
+			sumB += diffB * diffB
+			sumC += diffC * diffC
+			sumD += diffD * diffD
+		}
+		out[i], out[i+1], out[i+2], out[i+3] = sumA, sumB, sumC, sumD
+	}
+	for ; i < len(items); i++ {
+		out[i] = l2DistSq(items[i].embedding, cent)
+	}
 }
 
 // l2DistSq computes the squared L2 distance between a float32 vector and a

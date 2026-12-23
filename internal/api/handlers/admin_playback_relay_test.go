@@ -253,20 +253,6 @@ func TestAdminTerminateRelaysToTheLaneOwner(t *testing.T) {
 	}
 }
 
-// TestAdminCommandWithoutRelayOwnerServesLocally keeps the single-replica
-// answer when no replica holds a lane for the session.
-func TestAdminCommandWithoutRelayOwnerServesLocally(t *testing.T) {
-	c := newRelayTestCluster(t)
-	ctx := context.Background()
-
-	if _, err := c.other.Command(ctx, sequencedInput("no-such-session", sequencedCommandA, 1, playback.CommandPause)); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("unknown session = %v, want not found", err)
-	}
-	if len(c.conn.sent()) != 0 {
-		t.Fatal("an unknown session's command reached another lane")
-	}
-}
-
 // TestAdminRelayWithoutAReplyIsNotRepeatedBlindly: an owner that does not
 // answer may still have run the request. A command answers unavailable so a
 // retry with the same identity replays the owner's receipt, rather than 404

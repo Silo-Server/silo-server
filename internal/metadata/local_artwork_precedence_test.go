@@ -254,10 +254,8 @@ type imageArtProvider struct {
 	images   []RemoteImage
 }
 
-func (p *imageArtProvider) Slug() string       { return p.slug }
-func (p *imageArtProvider) Name() string       { return p.slug }
-func (p *imageArtProvider) ForTypes() []string { return []string{"movie"} }
-
+func (p *imageArtProvider) Slug() string { return p.slug }
+func (p *imageArtProvider) Name() string { return p.slug }
 func (p *imageArtProvider) GetMetadata(context.Context, MetadataRequest) (*MetadataResult, error) {
 	if p.metadata == nil {
 		return &MetadataResult{}, nil

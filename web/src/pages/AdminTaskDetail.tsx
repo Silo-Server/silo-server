@@ -31,7 +31,7 @@ import { clampTaskProgress, formatTaskProgress } from "@/lib/taskProgress";
 import { useServerText, useT, type MessageKey, type Translate } from "@/i18n";
 import { TASK_CATEGORY_LABELS, taskText } from "@/lib/taskText";
 import { TriggerFormRow } from "./AdminTaskTriggerForm";
-import { seasonDisplayName } from "./ItemDetail/itemDetailLayout";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
 
 const EM_DASH = "—";
@@ -80,9 +80,7 @@ function formatOptionalDateTime(dateStr?: string | null): string {
 type RefreshDebtSample = MetadataRefreshMetrics["due_samples"][number];
 
 /**
- * A due or failed target's title in the interface language. Seasons and
- * episodes are named from their parts with the item pages' helpers: a season
- * keeps its own name and a stored English default becomes the translated one.
+ * A due or failed target in the interface language.
  * A target that no longer exists shows its content ID.
  */
 function refreshSampleTitle(t: Translate, entry: RefreshDebtSample): string {
@@ -98,8 +96,7 @@ function refreshSampleTitle(t: Translate, entry: RefreshDebtSample): string {
       ? t("web.admin.tasks.detail.sampleSeriesEpisode", { series, code, title: entry.title })
       : t("web.admin.tasks.detail.sampleEpisode", { code, title: entry.title });
   }
-  const name =
-    episode == null ? seasonDisplayName(season, entry.title) : formatEpisodeCode(season, episode);
+  const name = episode == null ? seasonDisplayName(season) : formatEpisodeCode(season, episode);
   return series ? t("web.admin.tasks.detail.sampleTitle", { series, name }) : name;
 }
 
@@ -666,7 +663,7 @@ export default function AdminTaskDetail() {
             link: (chunks) => (
               <Link
                 to="/admin/libraries"
-                className="text-foreground hover:text-primary font-medium hover:underline"
+                className="text-foreground hover:text-primary font-medium underline underline-offset-2"
               >
                 {chunks}
               </Link>

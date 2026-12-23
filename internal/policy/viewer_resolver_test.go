@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -40,7 +41,20 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 		wantMaxAdvisoryAge int
 		// wantRequireAdvisory pins the strict flag the same way.
 		wantRequireAdvisory bool
+		// wantExcludedTags pins the excluded tags, normalized and sorted, the same way.
+		wantExcludedTags []string
 	}{
+		{
+			name: "profile excludes custom tags",
+			user: &models.User{ID: 1, AccessPolicyRevision: 5},
+			profile: &userstore.Profile{
+				ID:           "prof-1",
+				ExcludedTags: []string{"Late night", "Gore"},
+			},
+			input:            access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
+			wantNilAllowed:   true,
+			wantExcludedTags: []string{"gore", "late night"},
+		},
 		{
 			// Hidden libraries are profile-scoped, so a request without a
 			// profile hides nothing; the frozen legacy account value the
@@ -379,6 +393,9 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			if policyScope.RequireAdvisoryAge != tt.wantRequireAdvisory {
 				t.Fatalf("RequireAdvisoryAge = %v, want %v", policyScope.RequireAdvisoryAge, tt.wantRequireAdvisory)
 			}
+			if !slices.Equal(policyScope.ExcludedTags, tt.wantExcludedTags) {
+				t.Fatalf("ExcludedTags = %v, want %v", policyScope.ExcludedTags, tt.wantExcludedTags)
+			}
 			if policyScope.PreferredMetadataLanguage != tt.wantMetadataLang {
 				t.Fatalf("PreferredMetadataLanguage = %q, want %q", policyScope.PreferredMetadataLanguage, tt.wantMetadataLang)
 			}
@@ -524,15 +541,6 @@ type viewerResolverUserRepo struct {
 	err  error
 }
 
-type viewerResolverGroupProvider struct {
-	group *access.GroupPolicy
-	err   error
-}
-
-func (p viewerResolverGroupProvider) GetPolicyForUser(context.Context, int) (*access.GroupPolicy, error) {
-	return p.group, p.err
-}
-
 func (r viewerResolverUserRepo) GetByID(_ context.Context, id int) (*models.User, error) {
 	if r.err != nil {
 		return nil, r.err
@@ -575,18 +583,6 @@ type viewerResolverTestStore struct {
 	// through ListSettingValuesForResolution. Scope matching is the
 	// resolver's job, so the store returns them unfiltered.
 	settingValues []userstore.SettingValue
-}
-
-type countingViewerResolverStore struct {
-	viewerResolverTestStore
-	resolutionReads int
-}
-
-func (s *countingViewerResolverStore) ListSettingValuesForResolution(
-	ctx context.Context, query userstore.SettingResolutionQuery,
-) ([]userstore.SettingValue, error) {
-	s.resolutionReads++
-	return s.viewerResolverTestStore.ListSettingValuesForResolution(ctx, query)
 }
 
 func (s viewerResolverTestStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {

@@ -123,23 +123,6 @@ func (r *testFolderRepo) GetByID(context.Context, int) (*models.MediaFolder, err
 	return &cp, nil
 }
 
-type testProbeEnsurer struct {
-	file *models.MediaFile
-	err  error
-}
-
-func (e testProbeEnsurer) EnsureProbeOnly(context.Context, *models.MediaFile) (*models.MediaFile, error) {
-	if e.err != nil {
-		return nil, e.err
-	}
-	if e.file == nil {
-		return nil, nil
-	}
-	cp := *e.file
-	cp.Chapters = append([]models.MediaChapter(nil), e.file.Chapters...)
-	return &cp, nil
-}
-
 type testThumbnailNotifier struct {
 	events []struct {
 		fileID       int
@@ -308,7 +291,7 @@ func TestReserveRemoteNodeAccountsForReservations(t *testing.T) {
 		{URL: "http://node-2", Enabled: true, Healthy: true, ActiveJobs: 0},
 	})
 
-	node, release, reason := service.reserveRemoteNode(context.Background())
+	node, release, reason := service.reserveRemoteNode(context.Background(), "/media/movie.mkv", true)
 	defer release()
 
 	if reason != "" {

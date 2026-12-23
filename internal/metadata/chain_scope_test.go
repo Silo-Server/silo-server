@@ -23,10 +23,8 @@ type numberingProvider struct {
 	calls int
 }
 
-func (p *numberingProvider) Slug() string       { return p.slug }
-func (p *numberingProvider) Name() string       { return p.slug }
-func (p *numberingProvider) ForTypes() []string { return []string{"series"} }
-
+func (p *numberingProvider) Slug() string { return p.slug }
+func (p *numberingProvider) Name() string { return p.slug }
 func (p *numberingProvider) called() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -166,7 +164,7 @@ func TestScheduledRefreshUsesTheItemLibraryChain(t *testing.T) {
 		t.Run(target.targetType, func(t *testing.T) {
 			h, plugin, other := seedChainScopeHarness(t, 7)
 
-			if err := h.service.RefreshScheduledTarget(context.Background(), target.targetType, target.contentID); err != nil {
+			if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), target.targetType, target.contentID, 0, ""); err != nil {
 				t.Fatalf("RefreshScheduledTarget: %v", err)
 			}
 
@@ -188,7 +186,7 @@ func TestScheduledRefreshUsesTheItemLibraryChain(t *testing.T) {
 func TestScheduledRefreshOfAnItemInNoLibraryKeepsTheFallback(t *testing.T) {
 	h, _, other := seedChainScopeHarness(t)
 
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetItem, chainScopeSeriesID); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetItem, chainScopeSeriesID, 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget: %v", err)
 	}
 	if other.called() == 0 {

@@ -36,20 +36,6 @@ func (w *interruptedResponseWriter) Write([]byte) (int, error) {
 	return 0, io.ErrClosedPipe
 }
 
-type truncatedResponseWriter struct {
-	*httptest.ResponseRecorder
-	path string
-	t    *testing.T
-}
-
-func (w *truncatedResponseWriter) WriteHeader(status int) {
-	if status == http.StatusOK {
-		if err := os.Truncate(w.path, 16); err != nil {
-			w.t.Fatal(err)
-		}
-	}
-	w.ResponseRecorder.WriteHeader(status)
-}
 func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
 	for _, terminal := range []string{"", StatusCompleted, StatusCancelled} {
 		t.Run("newer-status-"+terminal, func(t *testing.T) {
@@ -96,6 +82,54 @@ func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
 			}
 			if stored.Status != expected {
 				t.Fatalf("stored status %s, want %s", stored.Status, expected)
+			}
+		})
+	}
+}
+
+// An entity tag that cannot be computed costs the response its ETag, not the
+// download: the file is served whole under the usual attachment headers. A
+// request that resumes with If-Range gets the full 200, since no tag can match.
+func TestServeLocalFileEntityTagErrorServesWithoutETag(t *testing.T) {
+	const content = "synthetic media"
+	path := filepath.Join(t.TempDir(), "fixture.mp4")
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithServeEntityTag(context.Background(), func(*os.File, os.FileInfo) (string, error) {
+		return "", errors.New("sample read failed")
+	})
+	svc := &Service{}
+
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+	}{
+		{name: "plain get"},
+		{name: "range with if-range", headers: map[string]string{"Range": "bytes=0-3", "If-Range": `"dsr2-0123"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/file", nil)
+			for name, value := range tc.headers {
+				req.Header.Set(name, value)
+			}
+			w := httptest.NewRecorder()
+
+			if err := svc.serveLocalFile(ctx, w, req, path, "movie.mkv", 2); err != nil {
+				t.Fatalf("serveLocalFile error = %v, want nil", err)
+			}
+
+			if w.Code != http.StatusOK {
+				t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+			}
+			if got := w.Body.String(); got != content {
+				t.Errorf("body = %q, want %q", got, content)
+			}
+			if got := w.Header().Get("ETag"); got != "" {
+				t.Errorf("ETag = %q, want none", got)
+			}
+			if got, want := w.Header().Get("Content-Disposition"), attachmentDisposition("movie.mkv"); got != want {
+				t.Errorf("Content-Disposition = %q, want %q", got, want)
 			}
 		})
 	}

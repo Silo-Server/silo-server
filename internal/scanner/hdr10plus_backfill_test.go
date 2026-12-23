@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,6 +102,9 @@ func TestHDR10PlusBackfillRecordsFrameStatusDB(t *testing.T) {
 	if err := os.WriteFile(dir+"/changed-on-disk.mkv", make([]byte, 2000), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(dir + "/gone-from-disk.mkv"); err != nil {
+		t.Fatal(err)
+	}
 
 	var mu sync.Mutex
 	reads := map[string]int{}
@@ -147,7 +151,7 @@ func TestHDR10PlusBackfillRecordsFrameStatusDB(t *testing.T) {
 	}
 	for name, count := range reads {
 		want := 0
-		if name == "undecodable" || name == "storage-error" || name == "timed-out" || name == "changed-on-disk" {
+		if name == "undecodable" || name == "storage-error" || name == "timed-out" {
 			want = 1
 		}
 		if count != want {
@@ -182,6 +186,7 @@ func hdr10PlusBackfillTestRows(t *testing.T) []hdr10PlusBackfillRow {
 		// Checked for HDR10+ before Silo recorded the frame's range.
 		{name: "checked-before-frame-range", tracks: `[{"codec":"hevc","color_transfer":"smpte2084","color_range":"tv","hdr10_plus":false}]`, sideData: hdr10PlusFrame, frameRange: "pc"},
 		{name: "changed-on-disk", tracks: "[" + hdr10Track + "]", sideData: hdr10PlusFrame},
+		{name: "gone-from-disk", tracks: "[" + hdr10Track + "]", sideData: hdr10PlusFrame},
 	}
 }
 
@@ -218,7 +223,7 @@ func checkHDR10PlusBackfillFirstPass(t *testing.T, track func(string) map[string
 	} else if _, ok := got["video_range_type"]; ok {
 		t.Fatalf("plain HDR10 file = %v, want no video_range_type added", got)
 	}
-	for _, name := range []string{"undecodable", "storage-error", "timed-out", "changed-on-disk"} {
+	for _, name := range []string{"undecodable", "storage-error", "timed-out", "changed-on-disk", "gone-from-disk"} {
 		if _, ok := track(name)["hdr10_plus"]; ok {
 			t.Fatalf("%s file = %v, want it left unchecked for the next pass", name, track(name))
 		}
@@ -226,7 +231,9 @@ func checkHDR10PlusBackfillFirstPass(t *testing.T, track func(string) map[string
 	if got := track("already-checked"); got["hdr10_plus"] != false {
 		t.Fatalf("already checked file = %v, want it unchanged", got)
 	}
-	for _, name := range []string{"sdr", "already-checked"} {
+	// A file that is gone or changed starts no read: each would be an ffprobe
+	// on every pass until a scan settles it.
+	for _, name := range []string{"sdr", "already-checked", "changed-on-disk", "gone-from-disk"} {
 		if reads[name] != 0 {
 			t.Fatalf("%s file was read %d times, want it skipped", name, reads[name])
 		}
@@ -344,15 +351,19 @@ func TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB(t *testing.T) {
 
 	// The wait belongs to the file revision that was read: another revision
 	// is read on the next pass.
-	resize := func(by int) {
+	replaceFile := func(size int64) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `UPDATE media_files SET file_size = file_size + $2 WHERE id = $1`, fileID, by); err != nil {
+		var modifiedAt time.Time
+		if err := pool.QueryRow(ctx, `UPDATE media_files SET file_size = $2 WHERE id = $1 RETURNING file_modified_at`, fileID, size).Scan(&modifiedAt); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(os.Truncate(path, size), os.Chtimes(path, modifiedAt, modifiedAt)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	resize(1)
+	replaceFile(1001)
 	pass(1)
-	resize(-1)
+	replaceFile(1000)
 	decodes = true
 	pass(1)
 	track := readHDR10PlusBackfillTrack(t, ctx, pool, fileID)
@@ -386,5 +397,65 @@ func TestHDR10PlusBackfillStopsWhenStorageStallsDB(t *testing.T) {
 	_, err := backfiller.Run(ctx, nil)
 	if !errors.Is(err, errHDR10PlusStorageStalled) {
 		t.Fatalf("Run error = %v, want the stalled-storage stop", err)
+	}
+}
+
+// A check on a hung share never returns, and one on a disk that is still
+// waking takes longer than a check may. Neither may cost the files beside it:
+// with every fourth file on a hung share, a pass settles all the others.
+func TestHDR10PlusBackfillSettlesFilesBesideAHungShareDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	folderID := seedDeadRootTestFolder(t, pool, "movies", fmt.Sprintf("hdr10plus-hung-%d", time.Now().UnixNano()))
+	dir := t.TempDir()
+	hung := map[string]bool{}
+	waking := dir + "/waking.mkv"
+	healthy := map[string]int{}
+	add := func(path string) int {
+		id, _ := insertHDR10PlusBackfillRow(t, ctx, pool, folderID, path, `[{"codec":"hevc","color_transfer":"smpte2084"}]`)
+		return id
+	}
+	healthy[waking] = add(waking)
+	for i := range 4 * (hdr10PlusStatSlots + 2) {
+		path := fmt.Sprintf("%s/%d.mkv", dir, i)
+		if i%4 == 0 {
+			hung[path] = true
+			add(path)
+			continue
+		}
+		healthy[path] = add(path)
+	}
+
+	backfiller := NewHDR10PlusBackfiller(NewFileRepository(pool), "ffprobe")
+	backfiller.workers = 1
+	backfiller.statTimeout = 50 * time.Millisecond
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var awake atomic.Bool
+	backfiller.statFile = func(path string) (os.FileInfo, error) {
+		if hung[path] || (path == waking && !awake.Load()) {
+			<-release
+		}
+		return os.Stat(path)
+	}
+	backfiller.readFrame = func(_ context.Context, _, filePath, _ string) (firstVideoFrame, error) {
+		if hung[filePath] {
+			return firstVideoFrame{}, fmt.Errorf("%w after 30s", errFrameSideDataTimeout)
+		}
+		if _, ok := healthy[filePath]; !ok {
+			return firstVideoFrame{}, errors.New("not this test's file")
+		}
+		if filePath == waking {
+			awake.Store(true)
+		}
+		return firstVideoFrame{ColorRange: "tv"}, nil
+	}
+	if _, err := backfiller.Run(ctx, nil); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for path, id := range healthy {
+		if _, ok := readHDR10PlusBackfillTrack(t, ctx, pool, id)["hdr10_plus"]; !ok {
+			t.Fatalf("%s was not settled", path)
+		}
 	}
 }

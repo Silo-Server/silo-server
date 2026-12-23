@@ -65,7 +65,7 @@ func TestRedisPutDeviceReplayReportsTheKeyItReplaced(t *testing.T) {
 		t.Helper()
 		hook.armed.Store(replay)
 		d := server.Device{Ref: ref, NodeKey: key, Policy: marshalPolicy(devicePolicy{ProfileID: "p", SessionID: "s", Revision: revision}), LeaseExpires: labNow.Add(time.Minute)}
-		replaced, err := store.PutDeviceReplacing(ctx, d, 32, labNow)
+		replaced, err := store.PutDeviceReplacing(ctx, d, nil, 32, labNow)
 		if err != nil {
 			t.Fatalf("PutDeviceReplacing(key %v, revision %q): %v", key[0], revision, err)
 		}
@@ -620,4 +620,22 @@ func TestRedisRevokeBySession(t *testing.T) {
 	if _, _, err := c.Authorize(ctx, phone.Ticket); !errors.Is(err, ErrInvalidTicket) {
 		t.Fatalf("phone entry after a password change kept session-b on the tv: %v, want invalid", err)
 	}
+}
+
+// A write that displaces another node key stores the replacing policy, on both
+// stores.
+func TestPutDeviceReplacingStoresTheReplacingPolicy(t *testing.T) {
+	t.Run("memory", func(t *testing.T) {
+		runReplacingPolicyConformance(t, func(*testing.T) CoordinationStore { return newMemoryStore() })
+	})
+	t.Run("miniredis", func(t *testing.T) {
+		runReplacingPolicyConformance(t, func(t *testing.T) CoordinationStore {
+			mr := miniredis.RunT(t)
+			// The cases run at labNow, so Redis time follows it.
+			mr.SetTime(labNow)
+			client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+			t.Cleanup(func() { _ = client.Close() })
+			return newRedisStore(client, labLabels, labFence)
+		})
+	})
 }

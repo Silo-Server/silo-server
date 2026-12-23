@@ -13,6 +13,8 @@ import { breakGlassRequiredText } from "@/lib/externalSignInAdmin";
 import SignInSettings from "./SignInSettings";
 
 const state = vi.hoisted(() => ({
+  loadError: false,
+  retryLoad: vi.fn(),
   keys: [] as string[],
   values: {} as Record<string, string>,
   dirty: new Set<string>(),
@@ -31,6 +33,9 @@ vi.mock("@/hooks/useSettingsForm", () => ({
     state.keys = options.keys;
     return {
       isLoading: false,
+      loadError: state.loadError,
+      loaded: !state.loadError,
+      retryLoad: state.retryLoad,
       getValue: (key: string) => state.values[key] ?? "",
       getPersistedValue: (key: string) => state.values[key] ?? "",
       setValue: state.setValue,
@@ -192,7 +197,9 @@ type LocalOffQuery = { group: string; email_auto_match: string; limit: number; c
 
 // Totals a group's response reports instead of the current ones, to stand
 // for a response answered at another moment than the other group's.
-let staleTotals: Record<string, { email_match: number; admin_link: number }>;
+let staleTotals: Record<string, { email_match: number; admin_link: number; blocking?: number }>;
+// Groups whose read fails while the others answer.
+let failingGroups: string[];
 
 /** One page of the fake read: the cursor is the index of the next row. */
 function localOffPage(query: LocalOffQuery) {
@@ -207,6 +214,9 @@ function localOffPage(query: LocalOffQuery) {
     totals: staleTotals[query.group] ?? {
       email_match: localOff.email_match!.total,
       admin_link: localOff.admin_link!.total,
+      // Only a test that sets the group answers it: a server whose accounts
+      // hold no app keys answers 0, as main's own cases stand for.
+      ...(localOff.blocking ? { blocking: localOff.blocking.total } : {}),
     },
   };
 }
@@ -237,6 +247,7 @@ function problem(type: string, status: number, detail = `raw ${type}`) {
 }
 
 beforeEach(() => {
+  state.loadError = false;
   setAccessToken("account");
   setProfileId("owner");
   setProfileToken(null);
@@ -284,6 +295,7 @@ beforeEach(() => {
   };
   localOff = { email_match: { items: [], total: 0 }, admin_link: { items: [], total: 0 } };
   staleTotals = {};
+  failingGroups = [];
   calls.length = 0;
   vi.mocked(v2).mockImplementation(((
     op: string,
@@ -298,6 +310,9 @@ beforeEach(() => {
       case "GET /api/v2/admin/settings/restart-keys":
         return Promise.resolve(restartKeys);
       case "GET /api/v2/admin/sign-in/local-password-off/accounts":
+        if (failingGroups.includes(options!.query!.group)) {
+          return Promise.reject(problem("internal_error", 500));
+        }
         return Promise.resolve(localOffPage(options!.query!));
       case "GET /api/v2/auth/providers":
         return Promise.resolve({
@@ -1089,6 +1104,54 @@ describe("SignInSettings password sign-in", () => {
     expect(state.setValue).not.toHaveBeenCalled();
   });
 
+  it("lists the accounts that block turning password sign-in off and won't confirm", async () => {
+    const user = userEvent.setup();
+    localOff = {
+      email_match: { items: [], total: 0 },
+      admin_link: { items: [], total: 0 },
+      blocking: { items: [account(5, "keys_only"), account(6, "no_way_in")], total: 2 },
+    };
+    mount();
+    await user.click(screen.getByRole("switch", { name: "Allow password sign-in" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText(
+        "2 accounts would be left with only Silo app keys, or no way in",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Only app keys would sign it in")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/You can still set a password for other accounts/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Couldn't sign in at all")).toBeInTheDocument();
+    // One way out for each: that person's page in Users, to link a provider
+    // account. No password or sign-in link here: neither keeps them in.
+    for (const id of [5, 6]) {
+      expect(
+        within(dialog).getByRole("link", { name: `Link a provider account for person${id}` }),
+      ).toHaveAttribute("href", `/admin/users/${id}?tab=sign-in`);
+    }
+    expect(
+      within(dialog).getByText(
+        "Only break-glass administrators will be able to sign in with a password while password sign-in is off.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: /sign-in link|set a password/i }),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByText("Every account can still sign in after this."),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Turn off password sign-in" }),
+    ).toBeDisabled();
+    expect(
+      opCalls("GET /api/v2/admin/sign-in/local-password-off/accounts").map(
+        (call) => (call.options as { query: LocalOffQuery }).query.group,
+      ),
+    ).toContain("blocking");
+  });
+
   it("turns password sign-in back on without asking", async () => {
     const user = userEvent.setup();
     state.values["auth.local_password_login"] = "false";
@@ -1213,6 +1276,43 @@ describe("SignInSettings password sign-in", () => {
     expect(within(dialog).queryByText("Every account can still sign in after this.")).toBeNull();
   });
 
+  it("reads the blocking list when only one group's response counts a blocking account", async () => {
+    const user = userEvent.setup();
+    // The admin-link response saw no blocking account; the email-match one,
+    // answered at another moment, sees one.
+    localOff.blocking = { items: [account(7, "keys_only")], total: 1 };
+    staleTotals = { admin_link: { email_match: 0, admin_link: 0, blocking: 0 } };
+    mount();
+    await user.click(passwordSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("Only app keys would sign it in")).toBeInTheDocument();
+    expect(
+      opCalls("GET /api/v2/admin/sign-in/local-password-off/accounts").map(
+        (call) => (call.options as { query: LocalOffQuery }).query.group,
+      ),
+    ).toContain("blocking");
+    expect(
+      within(dialog).getByRole("button", { name: "Turn off password sign-in" }),
+    ).toBeDisabled();
+  });
+
+  it("lets the owner confirm when the blocking list fails after one group counted a blocking account", async () => {
+    const user = userEvent.setup();
+    // The email-match response counted an account that blocked; it was
+    // unblocked before the admin-link response, and the blocking read fails.
+    localOff.blocking = { items: [], total: 0 };
+    staleTotals = { email_match: { email_match: 0, admin_link: 0, blocking: 1 } };
+    failingGroups = ["blocking"];
+    mount();
+    await user.click(passwordSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Couldn't check which accounts this affects",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn off password sign-in" }));
+    expect(state.setValue).toHaveBeenCalledWith("auth.local_password_login", "false");
+  });
+
   it("does not confirm against the previous answer when reopened", async () => {
     const user = userEvent.setup();
     mount();
@@ -1243,13 +1343,21 @@ describe("SignInSettings password sign-in", () => {
   });
 
   it.each([
-    ["nobody affected", () => {}, "Every account can still sign in after this."],
     [
       "a list",
       () => {
         localOff.admin_link = { items: [account(50, "administrator")], total: 1 };
       },
       "person50",
+    ],
+    [
+      // The first opening's cached count would keep confirm disabled behind
+      // the load failure, with nothing shown blocking it.
+      "a blocking account",
+      () => {
+        localOff.blocking = { items: [account(51, "keys_only")], total: 1 };
+      },
+      "Only app keys would sign it in",
     ],
   ])(
     "shows a failed reload as a load failure, not the cached answer (%s)",
@@ -1425,4 +1533,12 @@ describe("SignInSettings password rules", () => {
     await user.click(screen.getByRole("switch", { name: "Require a capital letter" }));
     expect(state.setValue).toHaveBeenLastCalledWith("auth.password_require_uppercase", "true");
   });
+});
+
+it("offers a retry instead of assuming app sign-in is on after a settings failure", async () => {
+  state.loadError = true;
+  mount();
+  expect(screen.queryByRole("switch", { name: "Sign in with the Silo app" })).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+  expect(state.retryLoad).toHaveBeenCalledOnce();
 });

@@ -11,6 +11,7 @@ import type {
 import {
   getAdminRequestIntegrationV2,
   isRequestEditorConflict,
+  requestServerDeleteRefusal,
   requestValidationErrors,
   type RequestRoute,
   type RequestRouting,
@@ -1093,9 +1094,10 @@ export function RequestServerEditor({
                       if (isRequestEditorConflict(error)) setConflict(true);
                       else
                         setDeleteError(
-                          error instanceof Error
-                            ? error.message
-                            : t("web.admin.settings.requests.serverEditor.deleteFailed"),
+                          requestServerDeleteRefusal(error) ??
+                            (error instanceof Error
+                              ? error.message
+                              : t("web.admin.settings.requests.serverEditor.deleteFailed")),
                         );
                     },
                   },

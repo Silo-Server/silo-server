@@ -44,7 +44,7 @@ func newWakeScopeFixture(t *testing.T, roots ...string) wakeScopeFixture {
 func (f wakeScopeFixture) backOff(t *testing.T, leased ...string) {
 	t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `UPDATE series_root_match_queue SET available_at = NOW() + interval '24 hours',
-		failure_kind = 'no_candidates', last_error = 'no candidates', deterministic_attempt_count = 3, lease_token = ''
+		failure_kind = 'no_candidates', last_error = 'no candidates', attempt_count = 3, deterministic_attempt_count = 3, lease_token = ''
 		WHERE media_folder_id = $1`, f.folderID); err != nil {
 		t.Fatalf("back off rows: %v", err)
 	}
@@ -123,6 +123,30 @@ func TestSeriesRootQueueWakeInScopeDB(t *testing.T) {
 			t.Fatalf("claim after the wake = %+v, %v; want the root %s", jobs, err, show)
 		}
 	})
+}
+
+// The refresh's scan queues the woken root again, which starts a quiet window,
+// then ends the window and matches at once. The woken root must be matched then,
+// although earlier attempts at it failed.
+func TestSeriesRootQueueWakeInScopeSurvivesTheScanDB(t *testing.T) {
+	show := fmt.Sprintf("/test/wake-scope-scan-%d/Example Show", time.Now().UnixNano())
+	f := newWakeScopeFixture(t, show)
+	ctx := context.Background()
+	f.backOff(t)
+
+	if err := f.series.WakeInScope(ctx, f.folderID, show); err != nil {
+		t.Fatalf("WakeInScope: %v", err)
+	}
+	if err := f.series.EnqueueSeriesRoot(ctx, f.folderID, show); err != nil {
+		t.Fatalf("EnqueueSeriesRoot: %v", err)
+	}
+	if _, err := f.series.FlushQuietWindow(ctx, f.folderID, show); err != nil {
+		t.Fatalf("FlushQuietWindow: %v", err)
+	}
+	jobs, err := f.series.ClaimByFolderAndPathPrefix(ctx, f.folderID, show, 10, time.Time{})
+	if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != show {
+		t.Fatalf("claim after the scan = %+v, %v; want the root %s", jobs, err, show)
+	}
 }
 
 // A row a worker holds while the refresh wakes its scope keeps its

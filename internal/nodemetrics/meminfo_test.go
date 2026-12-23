@@ -107,3 +107,25 @@ func TestCgroupOOMKillsReadsTheProcessCgroup(t *testing.T) {
 		t.Fatalf("cgroupOOMKills = %v, want the namespaced root's 4", got)
 	}
 }
+
+// In Docker inside an LXC container /proc/meminfo describes the physical
+// machine. The LXC's own limit is only in the file mounted under /host/proc.
+func TestProcessMemoryLimitReadsTheMountedHostMeminfo(t *testing.T) {
+	const lxcBytes = 64 << 20 // below any limit this test may itself run under
+	dir := t.TempDir()
+	mounted, own := filepath.Join(dir, "mounted"), filepath.Join(dir, "own")
+	for path, content := range map[string]string{mounted: "MemTotal: 65536 kB\n", own: "MemTotal: 268435456 kB\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	previous := meminfoPaths
+	t.Cleanup(func() { meminfoPaths = previous })
+	if previous[0] != "/host/proc/meminfo" {
+		t.Fatalf("the mounted file is not read: %v", previous)
+	}
+	meminfoPaths = []string{mounted, own}
+	if got := ProcessMemoryLimitBytes(); got != lxcBytes {
+		t.Fatalf("ProcessMemoryLimitBytes = %d, want the container's %d", got, int64(lxcBytes))
+	}
+}

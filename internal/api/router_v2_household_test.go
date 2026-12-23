@@ -23,10 +23,10 @@ func (unusedUserStores) Close() error { return nil }
 // operations fail closed.
 func TestV2DependenciesWiresHouseholdProfileGate(t *testing.T) {
 	viewer := apimw.NewViewerAccessMiddleware(nil)
-	if got := v2Dependencies(Dependencies{UserStoreProvider: unusedUserStores{}}, nil, viewer, nil, nil, nil, nil); got.HouseholdProfile == nil {
+	if got := v2Dependencies(Dependencies{UserStoreProvider: unusedUserStores{}}, nil, viewer, nil, nil, nil, nil, nil); got.HouseholdProfile == nil {
 		t.Fatal("household profile gate not wired next to viewer access")
 	}
-	if got := v2Dependencies(Dependencies{}, nil, nil, nil, nil, nil, nil); got.HouseholdProfile != nil {
+	if got := v2Dependencies(Dependencies{}, nil, nil, nil, nil, nil, nil, nil); got.HouseholdProfile != nil {
 		t.Fatal("household profile gate wired without a user store")
 	}
 }

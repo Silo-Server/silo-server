@@ -60,7 +60,7 @@ func TestExtractChapterFrameRetriesAtTheChapterStart(t *testing.T) {
 			var seeks []float64
 			s := &Service{extractFrameFunc: noPacketsAfter(lastPacket, &seeks, tc.failure, tc.reasons)}
 
-			frame, reason, err := s.extractChapterFrame(t.Context(), &models.MediaFile{ID: 1}, tc.chapter, "")
+			frame, reason, err := s.extractChapterFrame(t.Context(), &models.MediaFile{ID: 1}, tc.chapter, "", 0)
 
 			if !slices.Equal(seeks, tc.wantSeeks) {
 				t.Fatalf("seeks = %v, want %v", seeks, tc.wantSeeks)

@@ -19,17 +19,6 @@ type populationSettings map[string]string
 
 func (s populationSettings) Get(_ context.Context, key string) (string, error) { return s[key], nil }
 
-// contextSettings reads settings the way the database does: not at all once
-// the request context is done.
-type contextSettings struct{ populationSettings }
-
-func (s contextSettings) Get(ctx context.Context, key string) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return s.populationSettings.Get(ctx, key)
-}
-
 type populationResolver struct{ ids ExternalIDs }
 
 func (r populationResolver) ResolveForFile(context.Context, *models.MediaFile) (ExternalIDs, error) {
@@ -62,6 +51,7 @@ type populationRecorder struct {
 	cached      map[string]Result
 	released    []string
 	claimed     int
+	settled     bool
 }
 
 func (s *populationRecorder) Eligible(context.Context, int) (bool, error) { return true, nil }
@@ -89,6 +79,9 @@ func (s *populationRecorder) Cooldown(_ context.Context, provider, _ string, unt
 }
 func (s *populationRecorder) Cached(context.Context, int, string) (map[string]Result, error) {
 	return s.cached, nil
+}
+func (s *populationRecorder) Settled(context.Context, int, string, map[string]string) (map[string]Result, bool, error) {
+	return s.cached, s.settled, nil
 }
 func (s *populationRecorder) CooldownEnd(context.Context, map[string]string) (time.Time, error) {
 	return time.Time{}, nil
@@ -590,5 +583,32 @@ func TestPopulationSaveDeadline(t *testing.T) {
 				t.Fatalf("save deadline in %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestPopulationSettledReadTakesNoLease: a viewer's read of a file whose
+// answers are fresh and already stored changes nothing, so it asks for no
+// lease. It runs the full pass when the stored markers differ from the
+// answers, and a sync always does, to record that it checked the file.
+func TestPopulationSettledReadTakesNoLease(t *testing.T) {
+	provider := &populationProvider{id: "provider", fetch: func() (Result, error) { return Result{}, nil }}
+	service, store := populationFixture(t, OnlineStorageStored, provider)
+	store.settled, store.cached = true, map[string]Result{"provider": {Markers: []Marker{{Kind: MarkerKindIntro, Start: 0, End: 30 * time.Second}}}}
+	file := &models.MediaFile{ID: 1, Duration: 1000}
+	service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { return file, nil }
+	service.opts.Write = func(context.Context, *models.MediaFile, Result) (bool, error) { return false, nil }
+	current := true
+	service.opts.Current = func(_ *models.MediaFile, result Result) bool { return current && len(result.Markers) == 1 }
+
+	if got, changed, err := service.Populate(t.Context(), file); err != nil || changed || got != file || store.claimed != 0 {
+		t.Fatalf("settled read: file=%p changed=%v err=%v claims=%d, want the loaded file and no claim", got, changed, err, store.claimed)
+	}
+	current = false
+	if _, _, err := service.Populate(t.Context(), file); err != nil || store.claimed == 0 {
+		t.Fatalf("read with markers to store: err=%v claims=%d, want a full pass", err, store.claimed)
+	}
+	current, store.claimed = true, 0
+	if _, err := service.syncFile(t.Context(), file.ID); err != nil || store.claimed == 0 {
+		t.Fatalf("sync: err=%v claims=%d, want a full pass", err, store.claimed)
 	}
 }

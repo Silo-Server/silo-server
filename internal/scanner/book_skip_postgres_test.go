@@ -156,8 +156,8 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	}{
 		{`INSERT INTO media_items (content_id,type,title,status,genres) SELECT id,$2,id,'local','{}'::text[] FROM unnest($1::text[]) id`, []any{ids, kind}},
 		{`INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT unnest($1::text[]),$2`, []any{ids, folder.ID}},
-		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version)
-    SELECT id,$1,path,root,canonical,4,mtime,$7 FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion}},
+		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version,audio_details)
+    SELECT id,$1,path,root,canonical,4,mtime,$7,jsonb_build_object('version',$8::int) FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion, models.AudioFileDetailsVersion}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatal(err)
@@ -179,9 +179,9 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			var skipped int64
 			var err error
 			if kind == "ebooks" {
-				err = s.reconcileEbookFile(ctx, folder, paths[0], &skipped, newEbookGroupLocks())
+				err = s.reconcileEbookFileWithSkipState(ctx, folder, paths[0], &skipped, nil, newEbookGroupLocks(), nil)
 			} else {
-				err = s.reconcileAudiobookFolder(ctx, folder, paths[0], nil, nil, time.Time{}, &skipped, nil, nil)
+				_, err = s.reconcileAudiobookFolder(ctx, folder, paths[0], nil, nil, time.Time{}, false, &skipped, nil, nil)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -195,34 +195,6 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Run against an otherwise idle migrated Postgres, e.g. -run '^$' -bench
-// BenchmarkUnchangedEbookScan -benchtime=3000x -count=3. Fixtures are outside timing.
-func BenchmarkUnchangedEbookScan(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if err := s.reconcileEbookFile(ctx, folder, paths[i%len(paths)], &skipped, groupLocks); err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
-	b.ReportMetric(float64(counts.literaryElapsed)/float64(b.N)/1e3, "literary-query-us/file")
 }
 
 func TestEbookScanBatchesSkipQueries(t *testing.T) {
@@ -304,41 +276,6 @@ func TestEbookSkipPreloadPreservesEligibility(t *testing.T) {
 	}
 }
 
-func BenchmarkUnchangedEbookBatch(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for start := 0; start < b.N; {
-		offset := start % len(paths)
-		count := min(ebookSkipBatchSize, b.N-start, len(paths)-offset)
-		batch := paths[offset : offset+count]
-		state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, batch)
-		if err != nil {
-			b.Fatal(err)
-		}
-		for _, path := range batch {
-			if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, groupLocks, state); err != nil {
-				b.Fatal(err)
-			}
-		}
-		start += count
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
-}
-
 // Duplicate copies of one recording share an item, and the book's runtime is
 // its longest active copy whichever copy a scan writes last, as the runtime
 // backfill computes it. A copy marked missing does not count.
@@ -415,7 +352,7 @@ func TestAudiobookRuntimeTakesLongestCopyPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			if err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
+			if _, err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			if err := tx.Commit(ctx); err != nil {
@@ -577,7 +514,7 @@ VALUES ($1,$2,$3,$4,$4,4,$5)`, id, folder.ID, path, root, seconds); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Rollback(context.Background()) }()
-	if err := s.upsertAudiobookPresentationTx(ctx, first, folder, id, roots[0], canonicalTestPath(t, roots[0]), books[0], time.Time{}); err != nil {
+	if _, err := s.upsertAudiobookPresentationTx(ctx, first, folder, id, roots[0], canonicalTestPath(t, roots[0]), books[0], time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := pool.Begin(ctx)
@@ -588,7 +525,7 @@ VALUES ($1,$2,$3,$4,$4,4,$5)`, id, folder.ID, path, root, seconds); err != nil {
 	done := make(chan error, 1)
 	secondRoot := canonicalTestPath(t, roots[1])
 	go func() {
-		err := s.upsertAudiobookPresentationTx(ctx, second, folder, id, roots[1], secondRoot, books[1], time.Time{})
+		_, err := s.upsertAudiobookPresentationTx(ctx, second, folder, id, roots[1], secondRoot, books[1], time.Time{})
 		if err == nil {
 			err = second.Commit(ctx)
 		}

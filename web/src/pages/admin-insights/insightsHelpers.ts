@@ -10,11 +10,13 @@ import type { MessageKey } from "@/locales/keys";
 export const INSIGHTS_TABS = [
   "activity",
   "playback",
+  "problems",
   "titles",
   "library",
   "people",
   "devices",
   "bandwidth",
+  "ai",
 ] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];
 /** The live streams tab, which the page opens on when the URL names no tab. */
@@ -260,7 +262,7 @@ export function buildDailyUtcGrid(firstDate: string, lastDate: string): string[]
   return days;
 }
 
-function isoCalendarDateInTz(iso: string, tz: string): string | null {
+export function isoCalendarDateInTz(iso: string, tz: string): string | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   try {

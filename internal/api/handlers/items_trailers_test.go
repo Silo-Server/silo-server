@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -79,16 +78,3 @@ func newTrailerRefreshHandler(
 		trailerEpisodeLookup:    fakeTrailerEpisodeLookup{},
 	}
 }
-
-// recordingLimiter captures the keys an action limiter is called with.
-type recordingLimiter struct {
-	keys    []string
-	allowed bool
-}
-
-func (l *recordingLimiter) Allow(_ context.Context, key string, _ ratelimit.Rate) ratelimit.AllowResult {
-	l.keys = append(l.keys, key)
-	return ratelimit.AllowResult{Allowed: l.allowed, RetryAfter: time.Second}
-}
-
-func (l *recordingLimiter) Close() {}

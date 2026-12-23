@@ -227,6 +227,24 @@ func directoriesQuery(folderID int, scope string) (string, []any) {
 	return query + ` AND ` + clauses[0], append([]any{folderID}, args...)
 }
 
+// pruneOrphansQuery deletes the theme rows in scope that no video file of the
+// folder covers. $1 is the folder ID. With exact, the scope is the owner $2
+// alone; otherwise it is $2, its descendants and its ancestors, or the whole
+// folder when $2 is empty.
+func pruneOrphansQuery(exact bool) string {
+	scopeSQL := `($2='' OR owner_path=$2 OR starts_with(owner_path,$2||'/') OR starts_with($2,owner_path||'/'))`
+	if exact {
+		scopeSQL = `owner_path=$2`
+	}
+	// PostgreSQL pulls an unfenced NOT EXISTS up into an anti join, and a
+	// generic plan can then read every video of the folder. OFFSET 0 keeps it a
+	// per-theme probe on the path index.
+	return `DELETE FROM item_theme_songs t WHERE media_folder_id=$1
+ AND ` + scopeSQL + `
+ AND NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.media_folder_id=t.media_folder_id
+ AND mf.extra_id IS NULL AND mf.file_path ~>=~ (t.owner_path||'/') AND mf.file_path ~<~ (t.owner_path||'0') OFFSET 0)`
+}
+
 // Directories includes unmatched video files: ownership is resolved at read time
 // so metadata matching and rematching cannot strand a theme on an old item.
 // A subtree scope also yields its ancestors up to a canonical root that still
@@ -358,14 +376,7 @@ func (r *Repository) ScanFiles(ctx context.Context, folderID int, scope string, 
 // records until normal scanner cleanup removes the video rows; an offline mount
 // therefore cannot retire cached themes.
 func (r *Repository) PruneOrphans(ctx context.Context, folderID int, scope string, exact bool) error {
-	scopeSQL := `($2='' OR owner_path=$2 OR starts_with(owner_path,$2||'/') OR starts_with($2,owner_path||'/'))`
-	if exact {
-		scopeSQL = `owner_path=$2`
-	}
-	_, err := r.pool.Exec(ctx, `DELETE FROM item_theme_songs t WHERE media_folder_id=$1
- AND `+scopeSQL+`
- AND NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.media_folder_id=t.media_folder_id
- AND mf.extra_id IS NULL AND mf.file_path ~>=~ (t.owner_path||'/') AND mf.file_path ~<~ (t.owner_path||'0'))`, folderID, scope)
+	_, err := r.pool.Exec(ctx, pruneOrphansQuery(exact), folderID, scope)
 	return err
 }
 

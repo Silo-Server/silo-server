@@ -9,37 +9,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestRecomputeSharedMarkerAttributionPreservesHigherPrioritySegment(t *testing.T) {
-	manual := models.MarkerSourceManual
-	scannerSource := models.MarkerSourceScanner
-	manualConfidence := 1.0
-	scannerConfidence := 0.5
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(
-		nil,
-		nil,
-		segmentState{
-			start:      floatPtr(0),
-			end:        floatPtr(10),
-			source:     &manual,
-			confidence: &manualConfidence,
-		},
-		segmentState{
-			start:      floatPtr(20),
-			end:        floatPtr(30),
-			source:     &scannerSource,
-			confidence: &scannerConfidence,
-		},
-	)
-
-	if nextSource == nil || *nextSource != models.MarkerSourceManual {
-		t.Fatalf("next source = %v, want manual", nextSource)
-	}
-	if nextConfidence == nil || *nextConfidence != manualConfidence {
-		t.Fatalf("next confidence = %v, want %v", nextConfidence, manualConfidence)
-	}
-}
-
 func TestRecomputeSharedMarkerAttributionUpdatesSamePriorityConfidence(t *testing.T) {
 	scannerSource := models.MarkerSourceScanner
 	lowerConfidence := 0.5

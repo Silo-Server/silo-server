@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -95,6 +98,7 @@ func writePlaybackArgsRecordingFFmpegV3(t *testing.T, argsPath string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-ffmpeg.sh")
 	script := "#!/bin/sh\n" +
+		"case \" $* \" in *\" -filters \"*) exit 0 ;; esac\n" +
 		"printf '%s\\n' \"$@\" > \"" + argsPath + "\"\n" +
 		"last=\"\"\n" +
 		"for arg in \"$@\"; do last=\"$arg\"; done\n" +
@@ -121,14 +125,14 @@ func TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls atomic.Int32
-	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.ProbeResult, error) {
 		if calls.Add(1) == 1 {
 			close(started)
 			<-release
-			return nil, nil
+			return tonemap.ProbeResult{}, nil
 		}
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return tonemap.ProbeResult{}, ctx.Err()
 	}
 
 	firstDone := make(chan struct{})
@@ -321,11 +325,11 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 	}}
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		return tonemap.Capabilities{{
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709},
-		}}, nil
+		}}}, nil
 	}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
@@ -402,6 +406,106 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	}
 }
 
+func TestSeekReanchorPreservesFrozenTranscodePresetV3(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(manager)
+
+	filePath := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(filePath, []byte("video"), 0o644); err != nil {
+		t.Fatalf("write movie: %v", err)
+	}
+	file := &models.MediaFile{
+		ID: 42, FilePath: filePath, Container: "mkv", Duration: 7200,
+		VideoTracks: []models.VideoTrack{{Codec: "h264", Profile: "high", BitDepth: 8, Width: 1920, Height: 1080, Interlaced: false, FrameRate: "24000/1001"}},
+		AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2}},
+	}
+	plan := &playback.PlanV3{PlanID: "plan:preset-freeze", Delivery: playback.DeliveryTranscodeHLSV3}
+	session, err := manager.StartSession(7, "profile-1", file.ID, playback.PlayTranscode, true)
+	if err != nil {
+		t.Fatalf("start playback session: %v", err)
+	}
+	transcodeDir := t.TempDir()
+	argsPath := filepath.Join(t.TempDir(), "thawed-args.txt")
+	ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
+
+	// Freeze while server config is "quality", then switch server config to "speed".
+	currentPreset := playback.TranscodePresetQuality
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{
+			FFmpegPath:       ffmpegPath,
+			TranscodeDir:     transcodeDir,
+			TranscodeEnabled: true,
+			HWAccel:          playback.HWAccelNone,
+			TranscodePreset:  currentPreset,
+		}
+	}
+	initial := playback.PlannerResultV3{
+		Plan: plan, PlayMethod: playback.PlayTranscode, TranscodeAudio: true,
+		TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
+		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
+	}
+	recipe, err := handler.freezeExecutableRecipeV3(context.Background(), file, initial)
+	if err != nil {
+		t.Fatalf("freeze recipe: %v", err)
+	}
+	if recipe.TranscodePreset != playback.TranscodePresetQuality {
+		t.Fatalf("frozen recipe TranscodePreset = %q, want %q", recipe.TranscodePreset, playback.TranscodePresetQuality)
+	}
+
+	currentPreset = playback.TranscodePresetSpeed
+	thawed := recipe.PlannerResult(plan)
+	if thawed.TranscodePreset != playback.TranscodePresetQuality {
+		t.Fatalf("thawed PlannerResult TranscodePreset = %q, want %q", thawed.TranscodePreset, playback.TranscodePresetQuality)
+	}
+
+	// Local seek reanchor must use frozen quality preset (-preset medium), not live speed (-preset superfast).
+	transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), session, file, thawed, mediaAuthModeV3{})
+	if transportErr != nil {
+		t.Fatalf("prepare thawed local transport: %v", transportErr)
+	}
+	argsBytes, readErr := os.ReadFile(argsPath)
+	transport.rollback()
+	if readErr != nil {
+		t.Fatalf("read thawed FFmpeg args: %v", readErr)
+	}
+	args := string(argsBytes)
+	if !strings.Contains(args, "\n-preset\nmedium\n") || strings.Contains(args, "\n-preset\nsuperfast\n") {
+		t.Fatalf("local seek reanchor discarded frozen quality preset (got args):\n%s", args)
+	}
+
+	// Remote seek reanchor must also forward the frozen quality preset instead of live config.
+	var gotRemotePreset string
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/transcode/start" {
+			var startReq transcodenode.TranscodeStartRequest
+			if err := json.NewDecoder(r.Body).Decode(&startReq); err == nil {
+				gotRemotePreset = startReq.TranscodePreset
+			}
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{SessionID: startReq.SessionID, Status: "ready"})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(remote.Close)
+
+	remoteTransport, remoteErr := handler.prepareRemoteTransportV3(
+		httptest.NewRequest(http.MethodPost, "/", nil),
+		session,
+		file,
+		thawed,
+		nodepool.Plan{TranscodeNode: &nodepool.Node{ID: 1, URL: remote.URL}},
+		preparedTimelineV3{},
+		mediaAuthModeV3{},
+	)
+	if remoteErr != nil {
+		t.Fatalf("prepare thawed remote transport: %v", remoteErr)
+	}
+	remoteTransport.rollback()
+	if gotRemotePreset != playback.TranscodePresetQuality {
+		t.Fatalf("remote seek reanchor TranscodePreset = %q, want %q", gotRemotePreset, playback.TranscodePresetQuality)
+	}
+}
+
 func TestProgressivePlanningCapabilitiesV3RequireRelayAndAuthorityForTranscodeExecutor(t *testing.T) {
 	transcode := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, playback.HWAccelInfo{
@@ -444,5 +548,135 @@ func TestProgressivePlanningCapabilitiesV3RequireRelayAndAuthorityForTranscodeEx
 	registry = handler.progressiveRemuxPlanningRegistryWithInputsV3(t.Context(), local, true)
 	if !registry.Available(playback.TransformationAudioToAACV3) {
 		t.Fatal("eligible transcode capability with relay and authority store was omitted")
+	}
+}
+
+func TestPlanPlaybackWithCapabilitiesV3SkipsToneMapProbeForSDR(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(manager)
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
+		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
+	}}
+	toneMapProbeCalls := 0
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		toneMapProbeCalls++
+		return tonemap.ProbeResult{}, nil
+	}
+	localReg := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		{Name: playback.TransformationVideoToHEVCV3, RecipeVersion: playback.TransformationVideoToHEVCRecipeVersionV3, Available: true},
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+	})
+	presetLocalRegistryV3(handler, localReg)
+
+	multiplePPS := true
+	sdrFile := v3HandlerFixtureFile(t)
+	sdrFile.ID = 379784
+	sdrFile.Container = "mkv"
+	sdrFile.CodecVideo = "h264"
+	sdrFile.CodecAudio = "dts"
+	sdrFile.Bitrate = 25_000
+	sdrFile.VideoTracks = []models.VideoTrack{{
+		Codec: "h264", Profile: "high", Level: 41, Width: 1920, Height: 1080,
+		FrameRate: "24000/1001", Bitrate: 25_000, BitDepth: 8, VideoRange: "SDR", VideoRangeType: "SDR",
+		ColorPrimaries: "bt709", ColorTransfer: "bt709", ColorSpace: "bt709", MultiplePPS: &multiplePPS,
+	}}
+	sdrFile.AudioTracks = []models.AudioTrack{{Codec: "dts", Channels: 6, Layout: "5.1", Default: true}}
+
+	req := playback.StartRequestV3{
+		ProtocolVersion: playback.ProtocolV3,
+		FileID:          379784,
+		Capabilities: playback.ClientCodecCapabilitiesV3{
+			VideoEvidence: playback.EvidenceDeclaredV3, AudioEvidence: playback.EvidenceDeclaredV3,
+			CodecsVideo: []string{"h264", "hevc"}, CodecsAudio: []string{"aac"}, Containers: []string{"mp4", "mkv"},
+			MaxResolution: "2160p",
+		},
+		ClientPlaybackContext: playback.ClientPlaybackContextV3{
+			ProtocolVersion: playback.ProtocolV3,
+			Device: playback.DeviceContextV3{
+				Platform: "web",
+				PlatformDetails: map[string]string{
+					"user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+				},
+			},
+			Deliveries: map[string]playback.DeliveryCapabilityV3{
+				playback.DeliveryClassHLSV3: {
+					Enabled: true, SupportedOnDevice: true,
+					VideoCodecs: []string{"h264", "hevc"}, AudioDecodeCodecs: []string{"aac"},
+				},
+			},
+		},
+	}
+
+	result, err := handler.planPlaybackWithCapabilitiesV3(t.Context(), playback.PlannerInputV3{
+		Request: req, RequestedFile: sdrFile, EffectiveFile: sdrFile, AudioTrackIndex: 0,
+		Settings: playback.PlannerSettingsV3{
+			TranscodeEnabled: true, Allow4KTranscode: true,
+			HardwareToneMapEnabled: true, SoftwareToneMapEnabled: true,
+		},
+		Registry: localReg,
+	})
+	if err != nil {
+		t.Fatalf("plan SDR transcode error = %v", err)
+	}
+	if result.Plan == nil || result.PlayMethod != playback.PlayTranscode {
+		t.Fatalf("SDR plan = %#v, terminal = %#v; want PlayTranscode", result.Plan, result.Terminal)
+	}
+	if toneMapProbeCalls != 0 {
+		t.Fatalf("SDR transcode invoked v3ToneMapProbe %d times, want 0", toneMapProbeCalls)
+	}
+}
+
+// A failed subtitle transfer should not downgrade HDR conversion to software.
+func TestPrepareLocalTransportV3KeepsQSVAfterSubtitleFailure(t *testing.T) {
+	file := stableToneMapTransportFileV3(t)
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	writePlaybackToneMapFFprobe(t, ffmpeg, file.VideoTracks[0])
+	const script = `#!/bin/sh
+case " $* " in
+  *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
+  *" -f lavfi "*) printf 'lavfi.signalstats.YAVG=18\nlavfi.signalstats.YMAX=235\n'; exit 0;;
+  *"silo_subtitles_opencl="*)
+    touch "$(dirname "$0")/rejected"
+    echo '[hwmap@silo_subtitle_output @ 0x1] could not map surface' >&2
+    exit 1;;
+  *"silo_tonemap_opencl="*"hwdownload,format=nv12,subtitles="*)
+    echo init > init.mp4
+    echo segment > seg_00000.m4s
+    printf '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\nseg_00000.m4s\n' > stream.m3u8
+    exec sleep 30;;
+  *" -f hls "*) exit 1;;
+esac
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{FFmpegPath: ffmpeg, TranscodeDir: dir, HWAccel: "qsv", HWDevice: filepath.Join(dir, "gpu"), TranscodeEnabled: true}
+	}
+	h.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{
+			{Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV, Filter: tonemap.HardwareFilterSiloOpenCL, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+			{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+		}}, nil
+	}
+	result := playback.PlannerResultV3{
+		Plan:       &playback.PlanV3{PlanID: "plan:test", Delivery: playback.DeliveryTranscodeHLSV3},
+		PlayMethod: playback.PlayTranscode, TargetVideoCodec: "hevc", TargetAudioCodec: "aac", TargetResolution: "2160p", TargetBitrateKbps: 20_000,
+		SubtitleBurnIn: true, SubtitleCodec: "ass", ToneMapPolicy: tonemap.PolicyHardwareThenSoftware,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
+		ToneMapRecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, ToneMapSourceRevision: tonemap.RevisionForFile(file),
+	}
+	session := &playback.Session{ID: "test", UserID: 7, ProfileID: "profile-1"}
+	transport, err := h.prepareLocalTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), session, file, result, preparedTimelineV3{}, mediaAuthModeV3{headerAuth: true})
+	if err != nil {
+		t.Fatal(err.cause)
+	}
+	defer transport.rollback()
+	if _, err := os.Stat(filepath.Join(dir, "rejected")); err != nil || transport.hwAccel != tonemap.BackendQSV || transport.toneMapMode != tonemap.ModeHardware {
+		t.Fatalf("expected QSV retry after subtitle failure, got %s with %s (first attempt: %v)", transport.hwAccel, transport.toneMapMode, err)
 	}
 }

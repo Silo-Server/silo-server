@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -281,46 +280,6 @@ func TestClaimCompatTrackChangeRejectsATerminalStoredRow(t *testing.T) {
 	if prefs.attempts != 0 {
 		t.Fatalf("write attempts = %d for a play the stored row has finished, want 0", prefs.attempts)
 	}
-}
-
-type failingUserStoreProvider struct{}
-
-func (failingUserStoreProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
-	return nil, errors.New("user store unavailable")
-}
-
-func (failingUserStoreProvider) Close() error { return nil }
-
-// staleGetStore serves Get from a copy taken earlier, as a replica's cache
-// can, while Update reaches the stored play.
-type staleGetStore struct {
-	CompatPlaybackStore
-	stale PlaybackSession
-}
-
-func (s *staleGetStore) Get(string) (*PlaybackSession, bool) {
-	snapshot := s.stale
-	snapshot.MediaSources = slices.Clone(s.stale.MediaSources)
-	return &snapshot, true
-}
-
-// replayingStore runs each Update callback the way the durable store does, on
-// a cached copy and then on the stored row, and keeps it so a test can replay
-// it as a pending update once the row already holds its change.
-type replayingStore struct {
-	CompatPlaybackStore
-	callbacks []func(*PlaybackSession) error
-}
-
-func (s *replayingStore) Update(id string, fn func(*PlaybackSession) error) error {
-	s.callbacks = append(s.callbacks, fn)
-	if cached, ok := s.Get(id); ok {
-		cached.MediaSources = slices.Clone(cached.MediaSources)
-		if err := fn(cached); err != nil {
-			return err
-		}
-	}
-	return s.CompatPlaybackStore.Update(id, fn)
 }
 
 // TestRememberCompatTracksRepairsAfterAStopFinishesThePlay covers an older

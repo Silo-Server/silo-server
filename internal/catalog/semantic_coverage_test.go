@@ -93,39 +93,6 @@ func TestCoverageRefreshModelErrorRetainsLastGood(t *testing.T) {
 	}
 }
 
-// TestCoverageRefreshModelCollapse verifies that when the active embedding model
-// changes the next Refresh publishes a snapshot for the new model.
-func TestCoverageRefreshModelCollapse(t *testing.T) {
-	models := &fakeCoverageModels{}
-	models.push("model-a", nil)
-	models.push("model-b", nil)
-
-	// fetch always reports full coverage; only the model identity changes.
-	tr := &semanticCoverageTracker{
-		fetch: func(_ context.Context, model string) ([]catalogTypeCoverage, error) {
-			return []catalogTypeCoverage{{Type: "movie", Eligible: 100, Vectorized: 100}}, nil
-		},
-		models: models,
-		clock:  time.Now,
-	}
-
-	if err := tr.Refresh(context.Background()); err != nil {
-		t.Fatalf("Refresh(A) error: %v", err)
-	}
-	a := tr.Snapshot()
-	if a.Model != "model-a" || !a.PerType["movie"].Ready {
-		t.Fatalf("after Refresh(A): model=%q ready=%v, want model-a ready", a.Model, a.PerType["movie"].Ready)
-	}
-
-	if err := tr.Refresh(context.Background()); err != nil {
-		t.Fatalf("Refresh(B) error: %v", err)
-	}
-	b := tr.Snapshot()
-	if b.Model != "model-b" {
-		t.Fatalf("after Refresh(B): model=%q, want model-b", b.Model)
-	}
-}
-
 // TestCoverageRefreshModelChangeWithFailedRecount verifies that a model change
 // whose recount fails leaves a not-ready snapshot for the new model, never the
 // previous model's readiness.

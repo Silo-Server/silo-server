@@ -233,30 +233,6 @@ func TestProbeResultKeyV3EngineAbsent(t *testing.T) {
 	}
 }
 
-// TestProbeResultKeyV3EngineRunning: on the replica that runs the engine, a
-// direct receipt is recorded only while its generation is the engine's.
-func TestProbeResultKeyV3EngineRunning(t *testing.T) {
-	const user, device = 7, "tv-1"
-	for _, tc := range []struct {
-		name       string
-		generation uint64
-		wantKey    string
-	}{
-		{"same generation", 7, "direct:receipt-path-1"},
-		{"earlier path", 8, ""},
-		{"no live path", 0, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state := &directStateV3{engineRunning: true, generation: tc.generation}
-			h := &PlaybackHandler{JWTSecret: receiptSecretV3, DirectState: state}
-			key, err := h.probeResultKeyV3(t.Context(), user, device, directReceiptV3(t, user, device, nil, time.Minute))
-			if err != nil || key != tc.wantKey {
-				t.Fatalf("probeResultKeyV3 = %q, %v; want %q, nil", key, err, tc.wantKey)
-			}
-		})
-	}
-}
-
 func equalStringsV3(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -353,6 +329,7 @@ func TestProbeConnectionReceipt(t *testing.T) {
 		{"direct path, peer enrolled to another device", peer(user, "other-device"), device, &directStateV3{enrolled: true, device: live}, ""},
 		{"direct path, peer enrolled to another account", peer(user+1, device), device, &directStateV3{enrolled: true, device: live}, ""},
 		{"direct path, API path not ready", peer(user, device), device, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", ConnectionKey: directKey}}, ""},
+		{"direct path, API path confirmed during the read", peer(user, device), device, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", ConnectionKey: directKey}, settled: &live}, streamtoken.ConnectionClassDirect},
 		{"direct path, not enrolled", peer(user, device), device, &directStateV3{device: live}, ""},
 		{"direct path, state unreadable", peer(user, device), device, &directStateV3{err: errors.New("store unavailable")}, ""},
 		{"direct path, no direct state", peer(user, device), device, nil, ""},

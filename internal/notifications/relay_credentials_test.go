@@ -119,13 +119,13 @@ func TestRegisterRelayCredentialDoesNotPartiallyPersist(t *testing.T) {
 
 func TestPushSenderProactivelyRenewsOnceConcurrently(t *testing.T) {
 	now := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
-	store := &lockedRelaySettings{values: map[string]string{
+	store := &atomicRelaySettings{lockedRelaySettings: lockedRelaySettings{values: map[string]string{
 		SettingPushRelayURL:          DefaultPushRelayURL,
 		SettingPushRelayDeploymentID: "deployment-renew",
 		SettingPushRelayAPIKey:       "old.capability",
 		SettingPushRelayExpiresAt:    now.Add(6 * 24 * time.Hour).Format(time.RFC3339),
 		SettingPushRelayKeyPrefix:    "cap_v1_old",
-	}}
+	}}}
 	renewals := 0
 	var mu sync.Mutex
 	sender := newPushSender(nil, nil, nil, NewSettings(store))
@@ -154,6 +154,53 @@ func TestPushSenderProactivelyRenewsOnceConcurrently(t *testing.T) {
 	wg.Wait()
 	if renewals != 1 {
 		t.Fatalf("renewal requests = %d, want 1", renewals)
+	}
+}
+
+func TestRenewalYieldsToNewerRelaySettings(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+	old := PushRelayCredential{RelayURL: DefaultPushRelayURL, DeploymentID: "A", APIKey: "initial", ExpiresAt: now.Add(time.Hour)}
+	for _, tc := range []struct {
+		name     string
+		winner   PushRelayCredential
+		reactive bool
+	}{
+		{"replacement", PushRelayCredential{RelayURL: DefaultPushRelayURL, DeploymentID: "B", APIKey: "replacement"}, false},
+		{"rotation", PushRelayCredential{RelayURL: DefaultPushRelayURL, DeploymentID: "A", APIKey: "rotated"}, true},
+		{"clear", PushRelayCredential{RelayURL: DefaultPushRelayURL, ReregistrationRequired: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &atomicRelaySettings{lockedRelaySettings: lockedRelaySettings{values: relayCredentialValues(old)}}
+			sender := newPushSender(nil, nil, nil, NewSettings(store))
+			sender.client = &http.Client{Transport: relayRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != relayRenewPath {
+					t.Fatalf("unexpected relay request %s", req.URL.Path)
+				}
+				// A different settings writer commits before the old response arrives.
+				if err := NewSettings(store).UpdatePushRelayCredential(ctx, tc.winner); err != nil {
+					t.Fatal(err)
+				}
+				return relayResponse(200, credentialJSON("A", "late", now.Add(30*24*time.Hour))), nil
+			})}
+			var got PushRelayCredential
+			var err error
+			if tc.reactive {
+				got, err = sender.recoverRelayCredential(ctx, old, relayCodeTokenExpired)
+			} else {
+				got, err = sender.prepareRelayCredential(ctx)
+			}
+			if credentialFromValues(store.values) != tc.winner {
+				t.Fatal("late renewal overwrote the newer relay settings")
+			}
+			if tc.winner.Parked() {
+				if !errors.Is(err, ErrRelayReregistrationRequired) {
+					t.Fatalf("cleared relay still usable: %v", err)
+				}
+			} else if err != nil || got != tc.winner {
+				t.Fatalf("sender did not adopt the current credential: %v", err)
+			}
+		})
 	}
 }
 
@@ -330,6 +377,10 @@ func TestConditionalRelayWritesRequireAtomicSettings(t *testing.T) {
 		return relayResponse(http.StatusOK, credentialJSON("deployment-fresh", "fresh.capability", time.Now().Add(24*time.Hour))), nil
 	})}
 
+	current := PushRelayCredential{RelayURL: DefaultPushRelayURL, DeploymentID: "deployment-fresh", APIKey: "rejected.capability"}
+	if _, err := RenewRelayCredential(context.Background(), settings, client, current); !errors.Is(err, errRelaySettingsNotAtomic) {
+		t.Fatalf("renew err = %v", err)
+	}
 	if _, _, err := replaceRejectedRelayCredential(context.Background(), settings, client, DefaultPushRelayURL, "rejected.capability"); !errors.Is(err, errRelaySettingsNotAtomic) {
 		t.Fatalf("replace err = %v", err)
 	}

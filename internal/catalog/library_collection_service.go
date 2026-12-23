@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 // TMDBCollectionEntry is a lightweight TMDB preset result used by the collection sync.
@@ -132,6 +133,11 @@ type LibraryCollectionService struct {
 
 	// CollageGen is nil when S3/image processing is not configured.
 	CollageGen CollageGenerator
+
+	// RatingSources tells which optional ratings clients are shown, so a smart
+	// collection's collage skips a default or own sort by a hidden one. Nil
+	// shows only IMDb and TMDB.
+	RatingSources *ratingsources.Policy
 
 	collageBuildsOnce sync.Once
 	collageBuilds     *collageBuildQueue
@@ -412,7 +418,8 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		}
 	}
 
-	if err := s.collections.ReplaceItems(ctx, collection.ID, matchedItems); err != nil {
+	added, removed, err := s.collections.replaceItemsWithCounts(ctx, collection.ID, matchedItems)
+	if err != nil {
 		return nil, err
 	}
 
@@ -439,8 +446,8 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		CollectionID:   collection.ID,
 		Status:         status,
 		Message:        message,
-		ItemsAdded:     len(matchedItems),
-		ItemsRemoved:   0,
+		ItemsAdded:     added,
+		ItemsRemoved:   removed,
 		ItemsMatched:   len(matchedItems),
 		ItemsUnmatched: scannedEntries - len(matchedItems),
 		Warnings:       warningsJSON,
@@ -753,7 +760,8 @@ type tmdbEntrySyncTally struct {
 // recordTMDBEntrySync stores a TMDB sync's members and its run record out of
 // total fetched entries.
 func (s *LibraryCollectionService) recordTMDBEntrySync(ctx context.Context, collectionID string, tally tmdbEntrySyncTally, total int, startedAt time.Time, opts SyncCollectionOptions) (*models.LibraryCollectionSyncRun, error) {
-	if err := s.collections.ReplaceItems(ctx, collectionID, tally.matched); err != nil {
+	added, removed, err := s.collections.replaceItemsWithCounts(ctx, collectionID, tally.matched)
+	if err != nil {
 		return nil, err
 	}
 
@@ -775,8 +783,8 @@ func (s *LibraryCollectionService) recordTMDBEntrySync(ctx context.Context, coll
 		CollectionID:   collectionID,
 		Status:         status,
 		Message:        message,
-		ItemsAdded:     len(tally.matched),
-		ItemsRemoved:   0,
+		ItemsAdded:     added,
+		ItemsRemoved:   removed,
 		ItemsMatched:   len(tally.matched),
 		ItemsUnmatched: tally.unmatched,
 		Warnings:       warningsJSON,

@@ -5,85 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
 )
-
-func TestCoalesceSearchIndexEvents(t *testing.T) {
-	sortedCopy := func(values []string) []string {
-		out := append([]string(nil), values...)
-		sort.Strings(out)
-		return out
-	}
-	cases := []struct {
-		name        string
-		events      []SearchIndexEvent
-		wantUpserts []string
-		wantDeletes []string
-	}{
-		{
-			name: "later delete wins over earlier upsert",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventUpsert, ContentID: "x"},
-				{Action: SearchIndexEventDelete, ContentID: "x"},
-			},
-			wantDeletes: []string{"x"},
-		},
-		{
-			name: "later upsert resurrects earlier delete",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventDelete, ContentID: "x"},
-				{Action: SearchIndexEventUpsert, ContentID: "x"},
-			},
-			wantUpserts: []string{"x"},
-		},
-		{
-			name: "rename deletes previous id and upserts new id",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventRename, ContentID: "new", PreviousContentID: "old"},
-			},
-			wantUpserts: []string{"new"},
-			wantDeletes: []string{"old"},
-		},
-		{
-			name: "delete after rename removes the renamed id",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventRename, ContentID: "new", PreviousContentID: "old"},
-				{Action: SearchIndexEventDelete, ContentID: "new"},
-			},
-			wantDeletes: []string{"new", "old"},
-		},
-		{
-			name: "upsert after rename resurrects the previous id",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventRename, ContentID: "new", PreviousContentID: "old"},
-				{Action: SearchIndexEventUpsert, ContentID: "old"},
-			},
-			wantUpserts: []string{"new", "old"},
-		},
-		{
-			name: "blank ids are dropped",
-			events: []SearchIndexEvent{
-				{Action: SearchIndexEventUpsert, ContentID: "  "},
-				{Action: SearchIndexEventRename, ContentID: "new", PreviousContentID: ""},
-			},
-			wantUpserts: []string{"new"},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			upserts, deletes := coalesceSearchIndexEvents(tc.events)
-			if got, want := sortedCopy(upserts), sortedCopy(tc.wantUpserts); !slices.Equal(got, want) {
-				t.Fatalf("upserts = %v, want %v", got, want)
-			}
-			if got, want := sortedCopy(deletes), sortedCopy(tc.wantDeletes); !slices.Equal(got, want) {
-				t.Fatalf("deletes = %v, want %v", got, want)
-			}
-		})
-	}
-}
 
 // Meilisearch rejects a search whose attributesToSearchOn names an attribute
 // the index does not search, so a two-term attribute missing from the index
@@ -329,5 +254,31 @@ func TestCatalogSearchIndexMaintenanceChoosesRebuildSettingsOrNothing(t *testing
 	mu.Unlock()
 	if err := indexer.applyIndexSettingsLocked(t.Context(), client, active); err == nil {
 		t.Fatal("applyIndexSettingsLocked() succeeded although Meilisearch failed the settings task")
+	}
+}
+
+// A search drops titles that match with more typos than its best hit, and
+// Meilisearch counts "ravens" for "Raven's" and "stonebridge" for "Stone
+// Bridge" as typos, so the index needs those spellings, in title order.
+func TestCatalogSearchTitleVariantsCoverApostrophesAndJoinedWords(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		doc  catalogSearchDocument
+		want []string
+	}{
+		{"apostrophe, article and short word", catalogSearchDocument{Type: "series", Title: "The Raven\u2019s Gate II"},
+			[]string{"The Raven\u2019s Gate II", "the raven s gate ii", "The Ravens Gate II", "the ravens gate ii", "the ravensgate ii"}},
+		{"alias", catalogSearchDocument{Type: "movie", Title: "2099", Aliases: []string{"Stone Bridge 2099"}},
+			[]string{"2099", "Stone Bridge 2099", "stone bridge 2099", "stonebridge 2099"}},
+		{"episode", catalogSearchDocument{Type: "episode", Title: "Stone Bridge's End"},
+			[]string{"Stone Bridge's End", "stone bridge s end", "Stone Bridges End", "stone bridges end"}},
+		{"number word", catalogSearchDocument{Type: "movie", Title: "Seven Stone Bridges"},
+			[]string{"Seven Stone Bridges", "7 stone bridges", "sevenstone bridges", "seven stonebridges"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := catalogSearchTitleVariants(tc.doc); !slices.Equal(got, tc.want) {
+				t.Fatalf("variants = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

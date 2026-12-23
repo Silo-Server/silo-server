@@ -46,15 +46,24 @@ const (
 	// First/LastAirDate so a refresh (or an NFO at priority 1) cannot
 	// overwrite manual corrections.
 	FieldReleaseDates
-)
-
-// RefreshPriority controls queue ordering.
-type RefreshPriority int
-
-const (
-	PriorityHigh   RefreshPriority = 0 // Manual refresh, identify
-	PriorityNormal RefreshPriority = 1 // Newly matched items
-	PriorityLow    RefreshPriority = 2 // Scheduled background refresh
+	// FieldPoster, FieldBackdrop, FieldLogo and FieldStill each lock one
+	// image on the row that holds the lock: a movie or series (poster,
+	// backdrop, logo), a season (poster, backdrop) or an episode (still).
+	// An admin image pick sets the one it fills. FieldImages still locks
+	// every image of a movie or series, and of a series' seasons and
+	// episodes. Their values (14-17) are part of the API contract.
+	FieldPoster
+	FieldBackdrop
+	FieldLogo
+	FieldStill
+	// FieldSeries locks an audiobook's series and its position in it, which
+	// a scan otherwise reads from the tags. Its value (18) is part of the API
+	// contract.
+	FieldSeries
+	// FieldLanguage locks an item's original_language so a scan does not
+	// overwrite a manual edit (including clearing it). Its value (19) is part
+	// of the API contract.
+	FieldLanguage
 )
 
 // ProcessRequest is the unified input to MetadataService.Process().
@@ -103,6 +112,13 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// sidecarMatch holds the local sidecar files an initial match is reading,
+	// stamped before and after its reads; nil records nothing. See
+	// local_sidecar_match.go.
+	sidecarMatch *matchSidecars
+	// movieFileID is the primary file a movie worker matched. A later scan
+	// can convert it to an extra while the providers are answering.
+	movieFileID int
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -149,6 +165,8 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
+	// Local evidence from the search that produced this movie decision.
+	localMovieDigest string
 }
 
 type MatchDecisionCandidate struct {
@@ -193,6 +211,8 @@ const (
 	MatchRejectionBelowFloor MatchRejection = "below_floor"
 	// The best candidate's year is more than two years from the parsed year.
 	MatchRejectionYearMismatch MatchRejection = "year_mismatch"
+	// A movie candidate's runtime contradicts the file's duration.
+	MatchRejectionRuntimeMismatch MatchRejection = "runtime_mismatch"
 	// A single candidate that nothing corroborates scored below the
 	// lone-candidate bar.
 	MatchRejectionLoneCandidate MatchRejection = "lone_candidate"
@@ -215,9 +235,8 @@ type MatchHints struct {
 	Title                     string
 	Year                      int
 	Type                      string // "movie" or "series"
-	SeasonNum                 int
-	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
+	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
 	RepresentativeFilePath    string
 	ObservedRootPath          string
@@ -610,6 +629,14 @@ type SeasonResult struct {
 	// customPoster is an admin's uploaded poster for an arranged season
 	// (applyCustomLayout); it replaces the provider's poster on the row.
 	customPoster *CustomSeasonPoster
+	// artworkOnly marks a result that carries the poster the libraries offer and
+	// nothing else (a reconcile's, or a child the files no longer answer for):
+	// persisting writes the poster of the stored season it names, when two
+	// libraries share the season, and no other column but updated_at.
+	artworkOnly bool
+	// originalLanguage is set when the only text is in the show's original
+	// language, which takes no other language's place (markOriginalText).
+	originalLanguage string
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -653,4 +680,8 @@ type EpisodeResult struct {
 	// titleLocal marks a title from the library's own files, which stands
 	// even when it looks like a numbered stand-in.
 	titleLocal bool
+	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
+	artworkOnly bool
+	// originalLanguage is SeasonResult.originalLanguage.
+	originalLanguage string
 }

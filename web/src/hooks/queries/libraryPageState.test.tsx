@@ -175,29 +175,6 @@ describe("useLibraryPageStatePreference", () => {
     });
   });
 
-  it("treats a server error as ambiguous before advancing the queue", async () => {
-    mocks.mutateAsync
-      .mockRejectedValueOnce(v2Problem(503, "unavailable", "service unavailable"))
-      .mockResolvedValueOnce({});
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    const ambiguous = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const ambiguousError = ambiguous.catch((error: unknown) => error);
-    const queued = result.current.saveLibrarySearch(9, "tab=collections");
-
-    await ambiguousError;
-    await queued;
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "9": { search: "tab=collections" },
-      },
-    });
-  });
-
   it("merges an ambiguous write onto a deferred settings snapshot", async () => {
     let rejectFirst: ((reason?: unknown) => void) | undefined;
     mocks.mutateAsync

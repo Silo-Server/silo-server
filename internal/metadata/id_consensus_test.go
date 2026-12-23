@@ -10,10 +10,8 @@ import (
 
 type idConsensusPipelineProvider struct{}
 
-func (p *idConsensusPipelineProvider) Slug() string       { return "tmdb" }
-func (p *idConsensusPipelineProvider) Name() string       { return "TMDB" }
-func (p *idConsensusPipelineProvider) ForTypes() []string { return []string{"series"} }
-
+func (p *idConsensusPipelineProvider) Slug() string { return "tmdb" }
+func (p *idConsensusPipelineProvider) Name() string { return "TMDB" }
 func (p *idConsensusPipelineProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return []SearchResult{
 		{
