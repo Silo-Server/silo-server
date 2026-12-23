@@ -13,10 +13,19 @@ import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
-LINT = HERE.parents[2] / "scripts" / "lint-changed.sh"
-spec = importlib.util.spec_from_file_location("select_jobs", HERE / "select-jobs.py")
-jobs = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(jobs)
+SCRIPTS = HERE.parents[2] / "scripts"
+LINT = SCRIPTS / "lint-changed.sh"
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+jobs = load(HERE / "select-jobs.py")
+case_collisions = load(SCRIPTS / "ci" / "case_collisions.py")
 
 
 class Repo:
@@ -107,6 +116,21 @@ class ResultTests(unittest.TestCase):
         workflow = (HERE.parents[1] / "workflows" / "trusted-linux-ci.yml").read_text()
         required = workflow.split("name: CI result")[1].split("needs: [")[1].split("]")[0].split(", ")
         self.assertEqual(set(required), {"select", *jobs.ALWAYS_JOBS, *jobs.GO_JOBS, *jobs.WEB_JOBS})
+
+
+class CaseCollisionTests(unittest.TestCase):
+    def test_paths_that_name_one_file_on_macos_collide(self):
+        for paths, collide in (
+            (["src/Foo.ts", "src/foo.ts"], True),
+            (["Src/a.ts", "src/b.ts"], True),
+            (["src/Tabs.tsx", "src/tabs.ts"], True),
+            (["src/Tabs/index.ts", "src/tabs.ts"], True),
+            (["src/Foo/index.ts", "src/Foo/Index.js"], True),
+            (["src/App.tsx", "src/app.css"], False),
+            (["src/foo.ts", "src/foo.tsx", "src/foo/index.ts"], False),
+        ):
+            with self.subTest(paths):
+                self.assertEqual(bool(case_collisions.collisions(paths)), collide)
 
 
 class LintTests(unittest.TestCase):

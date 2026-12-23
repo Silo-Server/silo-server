@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-MODULE = re.compile(r"(?:/index)?(?:\.d\.ts|\.[cm]?js|\.jsx|\.tsx?)$")
+MODULE_EXTENSION = re.compile(r"(?:\.d\.ts|\.[cm]?js|\.jsx|\.tsx?)$")
 
 
 def collisions(files):
@@ -22,9 +22,11 @@ def collisions(files):
             names[name.casefold()].add(name)
     imports = collections.defaultdict(dict)
     for file in files:
-        name = MODULE.sub("", file)
-        if name != file:
-            imports[name.casefold()][file] = name
+        module = MODULE_EXTENSION.sub("", file)
+        if module != file:
+            # An index module also answers to its directory's name.
+            for name in {module, module.removesuffix("/index")}:
+                imports[name.casefold()][file] = name
     found = {tuple(sorted(group)) for group in names.values() if len(group) > 1}
     found |= {tuple(sorted(group)) for group in imports.values() if len(set(group.values())) > 1}
     return sorted(found)
