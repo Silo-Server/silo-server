@@ -254,7 +254,7 @@ func TestHeaderAuthenticatedTranscodeRecoversAfterAnAPIRestart(t *testing.T) {
 			// never cleared Redis must not let the card rebuild the session.
 			name: "stopped attempt", caller: owner, want: http.StatusNotFound,
 			mutate: func(t *testing.T, f headerAuthRestartFixtureV3) {
-				if _, _, err := f.attempts.StopAttempt(context.Background(), f.started.SessionID, "6f9619ff-8b86-4d01-b42d-00cf4fc964ff", nil, playback.StopMetadata{}); err != nil {
+				if _, _, err := f.attempts.StopAttempt(context.Background(), f.started.SessionID, "6f9619ff-8b86-4d01-b42d-00cf4fc964ff", nil); err != nil {
 					t.Fatal(err)
 				}
 			},

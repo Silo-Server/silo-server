@@ -195,12 +195,12 @@ func (s *transientStopStore) GetAttempt(ctx context.Context, id string) (*playba
 	return s.progressPlanStore.GetAttempt(ctx, id)
 }
 
-func (s *transientStopStore) StopAttempt(ctx context.Context, id, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
+func (s *transientStopStore) StopAttemptWithMetadata(ctx context.Context, id, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
 	s.stops++
 	if s.stops == 1 {
 		return playback.StopReceiptV3{}, false, errors.New("transient stop failure")
 	}
-	return s.progressPlanStore.StopAttempt(ctx, id, stopID, final, meta)
+	return s.progressPlanStore.StopAttemptWithMetadata(ctx, id, stopID, final, meta)
 }
 
 // The queued realtime finalizer is the stop's only finalizer; a transient

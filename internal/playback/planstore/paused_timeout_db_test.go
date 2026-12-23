@@ -69,7 +69,7 @@ func TestExpirePausedAttemptDB(t *testing.T) {
 		if !f.expire(t, stopID) {
 			t.Fatal("a session paused past the timeout was not ended")
 		}
-		receipt, first, err := f.store.StopAttempt(t.Context(), f.session, uuid.NewString(), nil, playback.StopMetadata{})
+		receipt, first, err := f.store.StopAttempt(t.Context(), f.session, uuid.NewString(), nil)
 		if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || !receipt.Accepted.IsPaused || receipt.Accepted.Position != 600 {
 			t.Fatalf("stop after the claim = %+v first=%v err=%v; want the claim's receipt at the paused sample", receipt, first, err)
 		}

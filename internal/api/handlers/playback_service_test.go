@@ -234,7 +234,7 @@ func TestNativePlaybackStopFinalizesAfterSenderDisconnects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, first, err := attempts.StopAttempt(t.Context(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 900}, playback.StopMetadata{})
+	receipt, first, err := attempts.StopAttempt(t.Context(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 900})
 	if err != nil || !first {
 		t.Fatalf("accept stop: %+v, %v", receipt, err)
 	}
@@ -397,7 +397,7 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 	stopID := uuid.NewString()
-	if _, first, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil, playback.StopMetadata{}); err != nil || !first {
+	if _, first, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil || !first {
 		t.Fatalf("seed stop: first=%v err=%v", first, err)
 	}
 	if _, err := f.manager.GetSession(f.session.ID); err != nil {
@@ -410,7 +410,7 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("replay left the live session serving: %v", err)
 	}
-	receipt, first, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
+	receipt, first, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
 	if err != nil || first || !receipt.Finalized {
 		t.Fatalf("receipt after replay = %+v first=%v err=%v", receipt, first, err)
 	}
@@ -425,12 +425,12 @@ func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
 			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 			remoteStop := uuid.NewString()
-			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, remoteStop, &playback.ProgressSampleV3{Sequence: 9, Position: 900}, playback.StopMetadata{}); err != nil {
+			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, remoteStop, &playback.ProgressSampleV3{Sequence: 9, Position: 900}); err != nil {
 				t.Fatal(err)
 			}
 			f.handler.handleExpiredSession(f.session)
 			synctest.Wait()
-			receipt, _, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
+			receipt, _, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -524,7 +524,7 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 	stopID := uuid.NewString()
-	if _, _, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil, playback.StopMetadata{}); err != nil {
+	if _, _, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Hold the claim as a dead replica would, then replay under a bounded
@@ -542,12 +542,12 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); err != nil {
 		t.Fatalf("a replay that lost the claim must not tear the session down: %v", err)
 	}
-	if replay, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{}); replay.Finalized {
+	if replay, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil); replay.Finalized {
 		t.Fatalf("a replay that lost the claim finalized the receipt: %+v", replay)
 	}
 	// Once the lease lapses the next replay finishes the job exactly once.
 	// Rewrite the stored receipt with an already-expired lease, as time would.
-	receipt, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
+	receipt, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
 	receipt.FinalizingUntil = time.Now().Add(-time.Second)
 	if err := store.RecordStopReceipt(context.Background(), f.session.ID, receipt); err != nil {
 		t.Fatal(err)
@@ -559,7 +559,7 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("finalization did not run after the lease lapsed: %v", err)
 	}
-	finalized, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
+	finalized, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
 	if !finalized.Finalized {
 		t.Fatalf("receipt not finalized: %+v", finalized)
 	}
@@ -1185,7 +1185,7 @@ func (s brokenAttemptStoreV3) GetAttempt(ctx context.Context, sessionID string) 
 	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
 }
 
-func (brokenAttemptStoreV3) StopAttempt(context.Context, string, string, *playback.ProgressSampleV3, playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
+func (brokenAttemptStoreV3) StopAttemptWithMetadata(context.Context, string, string, *playback.ProgressSampleV3, playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
 	return playback.StopReceiptV3{}, false, errors.New("reply lost")
 }
 

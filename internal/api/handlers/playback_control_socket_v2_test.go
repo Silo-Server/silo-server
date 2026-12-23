@@ -463,7 +463,7 @@ func TestControlSocketMintReadsTheDurableAttemptOnAMemoryMiss(t *testing.T) {
 			t.Fatal(err)
 		}
 		if stopID != "" {
-			if _, _, err := store.StopAttempt(ctx, sessionID, stopID, nil, playback.StopMetadata{}); err != nil {
+			if _, _, err := store.StopAttempt(ctx, sessionID, stopID, nil); err != nil {
 				t.Fatal(err)
 			}
 		}

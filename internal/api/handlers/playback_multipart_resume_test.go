@@ -283,7 +283,7 @@ func TestMultipartStopSeesAReleasedHold(t *testing.T) {
 	}
 	s.report(session, 1, 40)
 	attempts := s.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	receipt, _, err := attempts.StopAttempt(t.Context(), session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 20}, playback.StopMetadata{})
+	receipt, _, err := attempts.StopAttempt(t.Context(), session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 20})
 	if err != nil {
 		t.Fatal(err)
 	}

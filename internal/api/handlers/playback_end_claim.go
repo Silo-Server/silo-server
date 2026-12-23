@@ -86,7 +86,7 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 		}
 		return claim
 	}
-	receipt, stopped, err := store.StopAttempt(ctx, sessionID, stopID, nil, meta)
+	receipt, stopped, err := store.StopAttemptWithMetadata(ctx, sessionID, stopID, nil, meta)
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to stop playback attempt server-side", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
@@ -141,7 +141,7 @@ func claimStopFinalization(ctx context.Context, store playback.ProgressStoreV3, 
 		if claimed, err = store.ClaimStopFinalization(ctx, sessionID, lease); err == nil {
 			return claimed
 		}
-		if receipt, _, readErr := store.StopAttempt(ctx, sessionID, stopID, nil, playback.StopMetadata{}); readErr == nil {
+		if receipt, _, readErr := store.StopAttempt(ctx, sessionID, stopID, nil); readErr == nil {
 			return !receipt.Finalized && receipt.FinalizingUntil.Equal(lease)
 		}
 	}

@@ -157,7 +157,7 @@ func TestStopSealedByAnOlderServerKeepsTheNewerPoint(t *testing.T) {
 	tv.report(300, false)
 	phone.report(600, false)
 	attempts := tv.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	receipt, _, err := attempts.StopAttempt(t.Context(), tv.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 310}, playback.StopMetadata{})
+	receipt, _, err := attempts.StopAttempt(t.Context(), tv.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 310})
 	if err != nil {
 		t.Fatal(err)
 	}

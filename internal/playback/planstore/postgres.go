@@ -692,7 +692,11 @@ func (s *Postgres) ReleaseMultipartHold(ctx context.Context, sessionID string) e
 	return err
 }
 
-func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
+func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
+	return s.StopAttemptWithMetadata(ctx, sessionID, stopID, final, playback.StopMetadata{})
+}
+
+func (s *Postgres) StopAttemptWithMetadata(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return playback.StopReceiptV3{}, false, playback.ErrInvalidStopIDV3
 	}

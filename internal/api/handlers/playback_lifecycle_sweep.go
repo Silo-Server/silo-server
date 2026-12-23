@@ -363,7 +363,7 @@ func (h *PlaybackHandler) finishInterruptedNativeEnd(ctx context.Context, sessio
 	if !claimStopFinalization(ctx, store, sessionID, record.StopID) {
 		return
 	}
-	receipt, _, err := store.StopAttempt(ctx, sessionID, record.StopID, nil, playback.StopMetadata{})
+	receipt, _, err := store.StopAttempt(ctx, sessionID, record.StopID, nil)
 	if err != nil {
 		return
 	}

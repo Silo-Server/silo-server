@@ -589,7 +589,7 @@ func (h *PlaybackHandler) StopPlaybackV2(ctx context.Context, caller PlaybackCal
 	if command.Position != nil {
 		final = &playback.ProgressSampleV3{Sequence: command.Sequence, Position: *command.Position, IsPaused: command.IsPaused}
 	}
-	receipt, first, err := store.StopAttempt(ctx, sessionID, command.StopID, final, playback.StopMetadata{})
+	receipt, first, err := store.StopAttempt(ctx, sessionID, command.StopID, final)
 	switch {
 	case errors.Is(err, playback.ErrInvalidStopIDV3):
 		return PlaybackMutationView{}, playbackOperationError(http.StatusBadRequest, "bad_request", "A canonical stop_id is required")
@@ -638,7 +638,7 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 		// receipt is re-read each round so the lease judged is the one the
 		// store holds now, not the one read before the winner claimed.
 		for {
-			if replay, _, err := store.StopAttempt(ctx, sessionID, receipt.StopID, nil, playback.StopMetadata{}); err == nil {
+			if replay, _, err := store.StopAttempt(ctx, sessionID, receipt.StopID, nil); err == nil {
 				if replay.Finalized {
 					return replay
 				}

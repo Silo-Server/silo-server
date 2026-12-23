@@ -194,7 +194,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	for range 3 {
 		// The CAS is idempotent for one stop id, so a retry after an
 		// ambiguous failure replays the stored receipt.
-		receipt, _, err = store.StopAttempt(ctx, session.ID, adminStopID(session.ID), final, meta)
+		receipt, _, err = store.StopAttemptWithMetadata(ctx, session.ID, adminStopID(session.ID), final, meta)
 		if err == nil || errors.Is(err, playback.ErrSessionNotFound) || ctx.Err() != nil {
 			break
 		}

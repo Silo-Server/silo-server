@@ -126,9 +126,11 @@ type ProgressStoreV3 interface {
 	// StopAttempt is a compare-and-set on stopped_at. The first stop wins: it
 	// records stopID, applies the optional final sample when newer, and
 	// returns first=true with the accepted sample. Every later call, with any
-	// stop id, returns the stored receipt with first=false. meta is stored
-	// only by the stop that wins; only an administrator's end passes any.
-	StopAttempt(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error)
+	// stop id, returns the stored receipt with first=false.
+	StopAttempt(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error)
+	// StopAttemptWithMetadata is StopAttempt storing meta in the receipt of
+	// the stop that wins.
+	StopAttemptWithMetadata(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error)
 	// RecordStopReceipt stores the completed receipt (history id, accepted
 	// sample) on a stopped row after the stop writer has run, so replayed
 	// stops return what the first one produced.
@@ -862,7 +864,11 @@ func (s *MemoryPlanStoreV3) ReleaseMultipartHold(_ context.Context, sessionID st
 	return nil
 }
 
-func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error) {
+func (s *MemoryPlanStoreV3) StopAttempt(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
+	return s.StopAttemptWithMetadata(ctx, sessionID, stopID, final, StopMetadata{})
+}
+
+func (s *MemoryPlanStoreV3) StopAttemptWithMetadata(_ context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return StopReceiptV3{}, false, ErrInvalidStopIDV3
 	}

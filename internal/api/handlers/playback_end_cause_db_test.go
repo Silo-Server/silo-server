@@ -109,7 +109,7 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 	f := newEndCauseFixture(t)
 	stop := func(t *testing.T, session, stopID string, meta playback.StopMetadata) playback.StopReceiptV3 {
 		t.Helper()
-		receipt, first, err := f.plans.StopAttempt(t.Context(), session, stopID, nil, meta)
+		receipt, first, err := f.plans.StopAttemptWithMetadata(t.Context(), session, stopID, nil, meta)
 		if err != nil || !first {
 			t.Fatalf("stop = first %v, %v", first, err)
 		}
