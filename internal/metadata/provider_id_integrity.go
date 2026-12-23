@@ -1022,7 +1022,14 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 					THEN EXCLUDED.overview_source ELSE media_item_localizations.overview_source END,
 				tagline = COALESCE(NULLIF(media_item_localizations.tagline, ''), EXCLUDED.tagline),
 				tagline_source = CASE WHEN COALESCE(media_item_localizations.tagline, '') = ''
-					THEN EXCLUDED.tagline_source ELSE media_item_localizations.tagline_source END`},
+					THEN EXCLUDED.tagline_source ELSE media_item_localizations.tagline_source END,
+				poster_path = COALESCE(NULLIF(media_item_localizations.poster_path, ''), EXCLUDED.poster_path),
+				poster_thumbhash = CASE WHEN COALESCE(media_item_localizations.poster_path, '') = ''
+					THEN EXCLUDED.poster_thumbhash ELSE media_item_localizations.poster_thumbhash END,
+				backdrop_path = COALESCE(NULLIF(media_item_localizations.backdrop_path, ''), EXCLUDED.backdrop_path),
+				backdrop_thumbhash = CASE WHEN COALESCE(media_item_localizations.backdrop_path, '') = ''
+					THEN EXCLUDED.backdrop_thumbhash ELSE media_item_localizations.backdrop_thumbhash END,
+				logo_path = COALESCE(NULLIF(media_item_localizations.logo_path, ''), EXCLUDED.logo_path)`},
 	{"delete source localizations", `DELETE FROM media_item_localizations WHERE content_id = $1`},
 	{"dedupe people", `
 			DELETE FROM item_people src

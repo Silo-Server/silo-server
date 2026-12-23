@@ -68,9 +68,13 @@ func TestLocalArtworkConflictRebindUsesTheOwnersLocksDB(t *testing.T) {
 			}
 			f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(aPoster)})
 			// The owner's row holds a title alone, as a refresh leaves it in most
-			// languages, and must not cost the moved item's translation.
+			// languages, and must not cost the moved item's translation or artwork.
 			localizations := catalog.NewMediaItemLocalizationRepository(f.pool)
 			if err := localizations.Upsert(ctx, &models.MediaItemLocalization{ContentID: owner, Language: "fr", Title: "Le Film"}); err != nil {
+				t.Fatal(err)
+			}
+			frenchPoster := cachedPath(moved, "poster")
+			if err := localizations.Upsert(ctx, &models.MediaItemLocalization{ContentID: moved, Language: "fr", PosterPath: frenchPoster}); err != nil {
 				t.Fatal(err)
 			}
 			translated := "Résumé."
@@ -98,8 +102,8 @@ func TestLocalArtworkConflictRebindUsesTheOwnersLocksDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if french == nil || french.Title != "Le Film" || french.Overview != translated || french.OverviewSource != models.LocalizationSourceAI {
-				t.Errorf("French row after the merge = %+v, want the owner's title and the moved item's translation", french)
+			if french == nil || french.Title != "Le Film" || french.Overview != translated || french.OverviewSource != models.LocalizationSourceAI || french.PosterPath != frenchPoster {
+				t.Errorf("French row after the merge = %+v, want the owner's title and the moved item's translation and poster", french)
 			}
 		})
 	}
