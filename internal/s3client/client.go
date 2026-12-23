@@ -1016,8 +1016,12 @@ func ErrorCode(err error) string {
 func HTTPStatus(err error) int { return httpStatusCode(err) }
 
 // AccessDenied reports whether the backend refused the request behind err: bad
-// credentials, or ones without the permission it needs.
+// credentials, or ones without the permission it needs. Some providers answer
+// a rate limit with 403 too, which it does not count.
 func AccessDenied(err error) bool {
+	if errors.Is(err, ErrThrottled) {
+		return false
+	}
 	status := HTTPStatus(err)
 	return status == http.StatusUnauthorized || status == http.StatusForbidden || errors.Is(err, ErrAccessDenied)
 }

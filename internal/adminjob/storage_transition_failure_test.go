@@ -10,15 +10,15 @@ import (
 	"testing"
 )
 
-type refusedStorageTarget struct{ error }
+type refusedTargetError struct{ error }
 
-func (refusedStorageTarget) StorageTransitionFailureReason() string { return StorageTargetNotWritable }
+func (refusedTargetError) StorageTransitionFailureReason() string { return StorageTargetNotWritable }
 
 type refusingStorageTransition struct{}
 
 func (refusingStorageTransition) ExecuteStorageTransition(_ context.Context, _ StorageTransitionRequest, progress func(StorageTransitionProgress)) (any, error) {
 	progress(StorageTransitionProgress{Phase: "checking_target"})
-	return nil, refusedStorageTarget{errors.New("mkdir /mnt/artwork: permission denied")}
+	return nil, refusedTargetError{errors.New("mkdir /mnt/artwork: permission denied")}
 }
 
 // The admin sees only a fixed reason, so the server log has to hold the error.

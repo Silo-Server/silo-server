@@ -51,6 +51,11 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: blobstore.ErrStorageFull}
 		}},
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusForbidden) }},
+		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusUnauthorized) }},
+		// Wasabi rate limits with a 403, which says nothing about the keys.
+		{"", func(*testing.T) blobstore.Store {
+			return &failingTargetStore{memoryStore: &memoryStore{identity: "s3|target|bucket|", objects: map[string][]byte{}}, putErr: fmt.Errorf("%w: %w", s3client.ErrThrottled, s3client.ErrAccessDenied)}
+		}},
 		// A key that may write but not delete fails only when the probe cleans up.
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store {
 			server := s3test.New(t, "bucket")
