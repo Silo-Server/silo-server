@@ -13,7 +13,8 @@ import (
 // codes assign.
 type GroupUsedBySignupCodesError struct {
 	// Labels names the newest labelled codes, at most maxNamedSignupCodes.
-	// Never the codes themselves: whoever has one can sign up.
+	// Never the codes themselves, not even in a label that repeats one:
+	// whoever has a code can sign up.
 	Labels []string
 	// Total counts every code that uses the group, labelled or not. It is zero
 	// when only the foreign key saw them.
@@ -33,7 +34,8 @@ func (e *GroupUsedBySignupCodesError) Error() string {
 func refuseSignupCodeGroup(ctx context.Context, tx pgx.Tx, id int64) error {
 	var used GroupUsedBySignupCodesError
 	if err := tx.QueryRow(ctx, `SELECT count(*)::int,
-			COALESCE((array_agg(btrim(label) ORDER BY id DESC) FILTER (WHERE btrim(label) <> ''))[1:$2::int], '{}')
+			COALESCE((array_agg(btrim(label) ORDER BY id DESC)
+				FILTER (WHERE btrim(label) <> '' AND strpos(upper(label), upper(code)) = 0))[1:$2::int], '{}')
 		FROM invite_codes WHERE access_group_id = $1`, id, maxNamedSignupCodes).Scan(&used.Total, &used.Labels); err != nil {
 		return fmt.Errorf("checking signup codes: %w", err)
 	}
