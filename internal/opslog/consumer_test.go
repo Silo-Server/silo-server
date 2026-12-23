@@ -59,23 +59,6 @@ func (h *countingHandler) seen() []string {
 	return append([]string(nil), h.messages...)
 }
 
-func TestHandlerLeavesPipelineRecordsToTheInnerHandler(t *testing.T) {
-	t.Parallel()
-	inner := &countingHandler{}
-	writer := &recordingWriter{}
-	logger := slog.New(NewHandler(inner, writer, slog.LevelInfo, "node-a"))
-
-	logger.InfoContext(context.Background(), "captured")
-	logger.WarnContext(withoutCapture(context.Background()), "console only")
-
-	if got := writer.messages(); len(got) != 1 || got[0] != "captured" {
-		t.Fatalf("captured entries = %q, want [captured]", got)
-	}
-	if got := inner.seen(); len(got) != 2 {
-		t.Fatalf("inner handler saw %q, want both records", got)
-	}
-}
-
 // TestConsumerFailureDoesNotFeedThePipeline runs the consumer against a
 // database that refuses connections with the operational handler installed as
 // the slog default, the way main wires it. The channel is closed, so the

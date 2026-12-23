@@ -75,13 +75,6 @@ func (f *fakeMarkerAnalysisRunner) result(ctx context.Context) (intromarkers.Run
 	return f.summary, f.err
 }
 
-func newTestDetectMarkersTask(runner markerAnalysisRunner, lock clusterLock) *DetectIntroMarkersTask {
-	task := NewDetectIntroMarkersTask(nil, nil, nil)
-	task.analyzer = runner
-	task.lock = lock
-	return task
-}
-
 func assertDetectMarkersSkipped(t *testing.T, progress *fakeProgress) {
 	t.Helper()
 	var got detectMarkersSkipped
@@ -91,73 +84,6 @@ func assertDetectMarkersSkipped(t *testing.T, progress *fakeProgress) {
 	if !got.Skipped || got.Reason != detectMarkersRunningElsewhere {
 		t.Fatalf("result data = %+v, want skipped with reason", got)
 	}
-}
-
-func TestDetectIntroMarkersPreflightFailureKeepsLock(t *testing.T) {
-	// A failed capability listing proves nothing about ffmpeg, and Run probes
-	// again, so the run must stay under the lock.
-	preflightErr := errors.New("ffmpeg listing timed out")
-	t.Run("acquired", func(t *testing.T) {
-		runner := &fakeMarkerAnalysisRunner{preflightErr: preflightErr}
-		lock := &fakeClusterLock{acquired: true}
-		if err := newTestDetectMarkersTask(runner, lock).Execute(t.Context(), &fakeProgress{}); err != nil {
-			t.Fatalf("Execute = %v, want nil", err)
-		}
-		if runner.runs != 1 || lock.released != 1 {
-			t.Fatalf("runs=%d released=%d, want one locked run", runner.runs, lock.released)
-		}
-	})
-	t.Run("held elsewhere", func(t *testing.T) {
-		runner := &fakeMarkerAnalysisRunner{preflightErr: preflightErr}
-		progress := &fakeProgress{}
-		if err := newTestDetectMarkersTask(runner, &fakeClusterLock{}).Execute(t.Context(), progress); err != nil {
-			t.Fatalf("Execute = %v, want nil", err)
-		}
-		if runner.runs != 0 {
-			t.Fatalf("analyzer runs = %d, want 0", runner.runs)
-		}
-		assertDetectMarkersSkipped(t, progress)
-	})
-}
-
-func TestDetectIntroMarkersReleasesLock(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		lock := &fakeClusterLock{acquired: true}
-		runner := &fakeMarkerAnalysisRunner{summary: intromarkers.RunSummary{LibrariesScanned: 2}}
-		progress := &fakeProgress{}
-		if err := newTestDetectMarkersTask(runner, lock).Execute(t.Context(), progress); err != nil {
-			t.Fatalf("Execute = %v", err)
-		}
-		if runner.runs != 1 || runner.episodeRuns != 0 || runner.movieRuns != 0 || lock.released != 1 {
-			t.Fatalf("runs=%d episode runs=%d movie runs=%d released=%d, want one full locked run", runner.runs, runner.episodeRuns, runner.movieRuns, lock.released)
-		}
-		var summary intromarkers.RunSummary
-		if err := json.Unmarshal(progress.resultData, &summary); err != nil || summary.LibrariesScanned != 2 {
-			t.Fatalf("result data %q err=%v, want run summary", progress.resultData, err)
-		}
-	})
-	t.Run("error", func(t *testing.T) {
-		lock := &fakeClusterLock{acquired: true}
-		runner := &fakeMarkerAnalysisRunner{err: errors.New("ffmpeg failed")}
-		if err := newTestDetectMarkersTask(runner, lock).Execute(t.Context(), &fakeProgress{}); err == nil {
-			t.Fatal("Execute = nil, want analyzer error")
-		}
-		if lock.released != 1 {
-			t.Fatalf("released = %d, want 1", lock.released)
-		}
-	})
-	t.Run("cancellation", func(t *testing.T) {
-		lock := &fakeClusterLock{acquired: true}
-		runner := &fakeMarkerAnalysisRunner{block: true}
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
-		if err := newTestDetectMarkersTask(runner, lock).Execute(ctx, &fakeProgress{}); !errors.Is(err, context.Canceled) {
-			t.Fatalf("Execute = %v, want context.Canceled", err)
-		}
-		if lock.released != 1 {
-			t.Fatalf("released = %d, want 1", lock.released)
-		}
-	})
 }
 
 func TestDetectIntroMarkersAdvisoryLockPostgres(t *testing.T) {

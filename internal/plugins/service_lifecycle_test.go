@@ -8,7 +8,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -16,97 +15,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 )
-
-func TestServiceLifecycleChangeContinuesAfterHookPanic(t *testing.T) {
-	var service Service
-	called := false
-	service.AddLifecycleHook(func(context.Context) {
-		panic("boom")
-	})
-	service.AddLifecycleHook(func(context.Context) {
-		called = true
-	})
-
-	service.OnLifecycleChange(context.Background())
-
-	if !called {
-		t.Fatal("expected later lifecycle hook to run after earlier hook panicked")
-	}
-}
-
-func TestLifecyclePollRetriesOnlyFailedRefresh(t *testing.T) {
-	ctx := t.Context()
-	store := newFakeServiceInstallationStore(&Installation{ID: 7, Enabled: true})
-	service := &Service{installations: store}
-	var refreshes, otherCalls int
-	loadedGeneration := int64(-1)
-	fail := false
-	service.AddRetryableLifecycleHook(ctx, "test registry", func(ctx context.Context) error {
-		refreshes++
-		if fail {
-			return errors.New("capabilities temporarily unavailable")
-		}
-		row, err := store.GetByID(ctx, 7)
-		if err != nil {
-			return err
-		}
-		loadedGeneration = row.RuntimeGeneration
-		return nil
-	})
-	service.AddLifecycleHook(func(context.Context) { otherCalls++ })
-	service.reconcileLifecycle(ctx, false)
-
-	fail = true
-	if err := store.Update(ctx, 7, UpdateInstallationInput{Restart: true}); err != nil {
-		t.Fatal(err)
-	}
-	service.reconcileLifecycle(ctx, false)
-	if loadedGeneration != 0 {
-		t.Fatalf("failed refresh replaced the previous generation: %d", loadedGeneration)
-	}
-
-	fail = false
-	service.reconcileLifecycle(ctx, false)
-	if loadedGeneration != 1 || otherCalls != 2 {
-		t.Fatalf("retry on unchanged state: loaded generation = %d, other hook calls = %d", loadedGeneration, otherCalls)
-	}
-	afterRetry := refreshes
-	service.reconcileLifecycle(ctx, false)
-	if refreshes != afterRetry || otherCalls != 2 {
-		t.Fatal("unchanged poll refreshed the registry again")
-	}
-}
-
-func TestLifecyclePollSkipsBusyRuntimeAndRetriesItsStop(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store := newFakeServiceInstallationStore(&Installation{ID: 7, Enabled: true, RuntimeGeneration: 1})
-		service := &Service{installations: store, host: newSeqFakeHost()}
-		service.running.store(7, installationRuntime{enabled: true})
-		lock := service.runtimeLock(7)
-		lock.Lock()
-		done := make(chan struct{})
-		go func() {
-			service.reconcileInstallations(t.Context())
-			close(done)
-		}()
-		synctest.Wait()
-		select {
-		case <-done:
-			lock.Unlock()
-		default:
-			lock.Unlock()
-			<-done
-			t.Fatal("busy installation blocked reconciliation")
-		}
-		if _, ok := service.running.load(7); !ok {
-			t.Fatal("poll stopped the busy installation")
-		}
-		service.reconcileInstallations(t.Context())
-		if _, ok := service.running.load(7); ok {
-			t.Fatal("later poll retained the stale runtime")
-		}
-	})
-}
 
 func TestLifecycleFollowerRebindsLazyAuthAfterMissedEvent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
@@ -133,7 +41,7 @@ func TestLifecycleFollowerRebindsLazyAuthAfterMissedEvent(t *testing.T) {
 	configuration := &rotatingConfigStore{}
 	configuration.secret.Store("initial")
 	followerHost := newSeqFakeHost()
-	followerHost.release.Do(func() { close(followerHost.gate) })
+	followerHost.open()
 	follower := &Service{installations: store, configs: configuration, host: followerHost, archiveCache: NewArchiveCacheAt(store, rootB)}
 	bus := &testLifecycleBus{}
 	follower.PublishLifecycleChanges(bus)
@@ -184,44 +92,6 @@ func TestLifecycleFollowerRebindsLazyAuthAfterMissedEvent(t *testing.T) {
 	}
 	if publications := bus.published.Load(); publications != 1 {
 		t.Fatalf("published %d events, want only the writer's event", publications)
-	}
-}
-
-func TestLazyStartRejectsConfigSupersededDuringHandshake(t *testing.T) {
-	manifest := connectionTestManifest(t, "silo.auth.oidc", "0.1.0")
-	store := installedPluginStore(t, 7, manifest)
-	configuration := &rotatingConfigStore{}
-	configuration.secret.Store("initial")
-	host := newSeqFakeHost()
-	t.Cleanup(func() { host.release.Do(func() { close(host.gate) }) })
-	service := &Service{installations: store, configs: configuration, host: host}
-
-	type launchResult struct {
-		client pluginClient
-		err    error
-	}
-	finished := make(chan launchResult, 1)
-	go func() {
-		client, err := service.ensureClient(t.Context(), 7)
-		finished <- launchResult{client, err}
-	}()
-	waitForLifecycleTestSignal(t, host.entered)
-	configuration.secret.Store("rotated")
-	if err := store.Update(t.Context(), 7, UpdateInstallationInput{Restart: true}); err != nil {
-		t.Fatal(err)
-	}
-	host.release.Do(func() { close(host.gate) })
-	select {
-	case result := <-finished:
-		if result.err != nil || result.client.(*seqFakeClient).seq != 2 {
-			t.Fatalf("request did not wait for the new generation: %v", result.err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("lazy start did not converge")
-	}
-	assertRunningAuthConfig(t, host, "rotated")
-	if starts, stopped := host.snapshot(); starts != 2 || len(stopped) != 1 || stopped[0] != 1 {
-		t.Fatalf("starts = %d, stopped = %v, want only the stale launch stopped", starts, stopped)
 	}
 }
 

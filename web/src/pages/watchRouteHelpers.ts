@@ -11,8 +11,10 @@ import type {
   WatchPageProps,
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
+import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect, UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
+import { selectedStartVersion } from "./ItemDetail/components/versionRankingUtils";
 
 export interface WatchRouteRequest {
   contentId: string;
@@ -23,6 +25,8 @@ export interface WatchRouteRequest {
   /** The shuffle this playback belongs to; the post-roll plays its next pick. */
   shuffleId?: string;
   restart: boolean;
+  /** Applies only to this handoff. The URL and request key must survive reload. */
+  startNextPart?: boolean;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
@@ -40,6 +44,7 @@ export interface WatchPlaybackStartInput {
   roomToken?: string;
   shuffleId?: string;
   restart?: boolean;
+  startNextPart?: boolean;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
@@ -90,6 +95,7 @@ export function createWatchRouteRequest({
   roomToken,
   shuffleId,
   restart = false,
+  startNextPart,
   audioTrackIndex,
   prePlaySubtitleMode,
   prePlaySubtitleSelection,
@@ -104,6 +110,7 @@ export function createWatchRouteRequest({
     roomToken,
     shuffleId,
     restart,
+    startNextPart,
     audioTrackIndex,
     prePlaySubtitleMode,
     prePlaySubtitleSelection,
@@ -402,7 +409,25 @@ export function buildWatchPageProps({
   const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
   // Watched items store position 0, so any nonzero position is a live resume
   // point — including a rewatch in flight (played stays true).
-  const initialPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
+  const startAtZero = request.restart || request.startNextPart === true;
+  // A part of a multipart item has its own clock. The server opens the part the
+  // saved position is in when the start leaves the position out.
+  const serverPlacesResume = mayPlayAPart(
+    item.playback_variants,
+    request.fileId ?? item.user_data?.last_file_id,
+  );
+  const savedPosition = item.user_data?.position_seconds ?? 0;
+  const initialPosition = startAtZero || serverPlacesResume ? 0 : savedPosition;
+  // A start that names no file plays the last one. When that is a later part,
+  // playing from the beginning opens the first part of the same version.
+  const lastVersion = item.versions.find((v) => v.file_id === item.user_data?.last_file_id);
+  const firstPart =
+    lastVersion && (request.restart || savedPosition <= 0)
+      ? selectedStartVersion(lastVersion, item.playback_variants, qualityPreference)
+      : undefined;
+  const fileId =
+    request.fileId ??
+    (firstPart?.file_id === lastVersion?.file_id ? undefined : firstPart?.file_id);
 
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
@@ -436,14 +461,15 @@ export function buildWatchPageProps({
     title: item.title,
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
-    fileId: request.fileId,
+    fileId,
+    detailFileId: request.fileId,
     versionPicked: request.versionPicked,
     libraryId: request.libraryId,
     versions: item.versions,
     playbackVariants: item.playback_variants ?? [],
     subtitles,
     initialPosition,
-    forceInitialPosition: request.restart,
+    forceInitialPosition: startAtZero,
     qualityPreference,
     explicitAudioTrackIndex: request.audioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
