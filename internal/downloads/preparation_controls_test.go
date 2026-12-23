@@ -636,6 +636,13 @@ func TestExpiredPathIsNotClaimedUntilItsFileIsRemovedDB(t *testing.T) {
 	if err := repo.Requeue(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
+	// Pausing and resuming the job must not let it start sooner.
+	if _, err := repo.PausePreparations(ctx, []string{a.ID}, pauseClaimGrace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ResumePreparations(ctx, []string{a.ID}); err != nil {
+		t.Fatal(err)
+	}
 	if claimed := claimRunnable(t, repo, pool); claimed[a.ID] {
 		t.Fatal("claimed the job while its old file was still to be removed")
 	}

@@ -88,8 +88,9 @@ func (r *ArtifactRepository) ExpireReady(ctx context.Context, a *Artifact, grace
 	return true, nil
 }
 
-// expiredPathClaimGrace outlasts the time a removal of an expired server file
-// may take.
+// expiredPathClaimGrace outlasts storageDirTimeout, when the wait for an expired
+// server file's removal ends. On a hung mount the removal itself can still
+// finish later.
 const expiredPathClaimGrace = storageDirTimeout + 10*time.Second
 
 // ReleaseExpiredPath ends the hold ExpireReady put on a once its file is gone,

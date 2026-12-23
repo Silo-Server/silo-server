@@ -69,7 +69,7 @@ const runningArtifactStatuses = `('running', 'tone_map_running', 'audio_v2_runni
 // with its attempt refunded and its live state cleared. Its lease_expires_at
 // moves to now + grace without an owner: the stopped worker may still run
 // until then, so ClaimNext leaves the row alone that long even if it is
-// resumed sooner.
+// resumed sooner. A queued job keeps such a window it already has.
 func (r *ArtifactRepository) PausePreparations(ctx context.Context, ids []string, grace time.Duration) ([]stoppedArtifact, error) {
 	rows, err := r.pool.Query(ctx,
 		`WITH target AS (
@@ -99,7 +99,8 @@ func (r *ArtifactRepository) PausePreparations(ctx context.Context, ids []string
 		     progress_updated_at = CASE WHEN t.running THEN NULL ELSE a.progress_updated_at END,
 		     progress_unavailable = CASE WHEN t.running THEN false ELSE a.progress_unavailable END,
 		     lease_owner = NULL,
-		     lease_expires_at = CASE WHEN t.running THEN now() + make_interval(secs => $2) ELSE NULL END
+		     lease_expires_at = CASE WHEN t.running THEN now() + make_interval(secs => $2)
+		                             WHEN a.lease_expires_at > now() THEN a.lease_expires_at END
 		 FROM target t
 		 WHERE a.id = t.id
 		 RETURNING a.id, t.running`,

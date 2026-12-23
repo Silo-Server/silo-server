@@ -926,8 +926,8 @@ const busyMaintenanceInterval = 30 * time.Second
 
 // maintainWhileBusy does what RunOnce and Cleanup do around a drain, which can
 // last as long as the queue has work. Each sweep keeps its own interval. The
-// hourly hygiene sweep is left to Cleanup: it only deletes rows and files
-// nothing has used for a day, and it does not fence them against a new request.
+// hourly hygiene sweep is left to Cleanup: nothing waits for it, and it removes
+// a failed job without checking that a new request has not queued it again.
 func (m *ArtifactManager) maintainWhileBusy(ctx context.Context) {
 	m.recoverQueueState(ctx)
 	m.refreshStorageFull(ctx)

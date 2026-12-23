@@ -211,7 +211,7 @@ func (r *ArtifactRepository) Heartbeat(ctx context.Context, id, owner string, le
 	}
 	// A job no in-flight download has needed for abandonedPreparationGrace
 	// loses its lease here, so its worker stops without waiting for the
-	// preparation run, which on a busy replica waits for this very encode.
+	// preparation run to retire it.
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE download_artifacts a SET lease_expires_at = now() + make_interval(secs => $3)
 		 WHERE a.id = $1 AND a.lease_owner = $2 AND a.status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
@@ -375,7 +375,7 @@ type reclaimedArtifact struct {
 }
 
 // ReclaimExpiredLeases resets running rows whose lease has expired: back to
-// queued, or to failed when attempts are exhausted. This is the startup sweep
+// queued, or to failed when attempts are exhausted. This is the recovery sweep
 // that guarantees no crash can strand a job in `running` forever. running lists
 // the jobs the caller still encodes; none of them is reset, so a lease that
 // lapsed through a database outage does not discard their work.
