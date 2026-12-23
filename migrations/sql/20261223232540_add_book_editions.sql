@@ -1,0 +1,213 @@
+-- +goose Up
+-- A book is one catalog item (media_items.type 'book', the work) with its
+-- editions under it: the audiobook and ebook items, which keep their content
+-- IDs, files and progress. See docs/architecture/book-works.md.
+
+CREATE TABLE public.book_editions (
+    edition_content_id text COLLATE "C" PRIMARY KEY
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    work_content_id text COLLATE "C" NOT NULL
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    link_source text NOT NULL,
+    confidence double precision NOT NULL DEFAULT 1,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT book_editions_not_itself CHECK (edition_content_id <> work_content_id),
+    CONSTRAINT book_editions_link_source_check CHECK (link_source IN
+        ('manual', 'work_id', 'edition_id', 'folder', 'series', 'title_author', 'single')),
+    CONSTRAINT book_editions_confidence_check CHECK (confidence >= 0 AND confidence <= 1)
+);
+
+CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id);
+
+-- What a work holds besides its media_items row. chosen_edition_id is an
+-- admin's choice of the edition the work's text and cover come from, and
+-- source_edition_id the edition they come from now. source_edition_id is NULL
+-- while the work waits for a refresh: that edition was deleted or left every
+-- library.
+CREATE TABLE public.book_works (
+    work_content_id text COLLATE "C" PRIMARY KEY
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    chosen_edition_id text COLLATE "C"
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
+    source_edition_id text COLLATE "C"
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
+    series_name text,
+    series_index numeric,
+    -- When the work took its current content ID, or an admin's Identify last
+    -- confirmed it. A later Identify may re-anchor the work; a refresh may not.
+    anchored_at timestamp with time zone NOT NULL DEFAULT now(),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_book_works_chosen_edition ON public.book_works (chosen_edition_id)
+    WHERE chosen_edition_id IS NOT NULL;
+CREATE INDEX idx_book_works_source_edition ON public.book_works (source_edition_id)
+    WHERE source_edition_id IS NOT NULL;
+CREATE INDEX idx_book_works_needs_refresh ON public.book_works (work_content_id)
+    WHERE source_edition_id IS NULL;
+
+-- Gives each work the library memberships of its editions. The works are
+-- locked first, and each statement after that reads a new snapshot, so a
+-- membership another transaction just added to a second edition is seen.
+-- +goose StatementBegin
+CREATE FUNCTION public.sync_book_work_libraries(p_works text[]) RETURNS void
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM 1 FROM public.media_items
+    WHERE content_id = ANY(p_works)
+    ORDER BY content_id
+    FOR NO KEY UPDATE;
+
+    DELETE FROM public.media_item_libraries mil
+    WHERE mil.content_id = ANY(p_works)
+      AND EXISTS (SELECT 1 FROM public.media_items w WHERE w.content_id = mil.content_id AND w.type = 'book')
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.book_editions be
+          JOIN public.media_item_libraries el ON el.content_id = be.edition_content_id
+          WHERE be.work_content_id = mil.content_id
+            AND el.media_folder_id = mil.media_folder_id
+      );
+
+    INSERT INTO public.media_item_libraries (content_id, media_folder_id, first_seen_at)
+    SELECT be.work_content_id, el.media_folder_id, MIN(el.first_seen_at)
+    FROM public.book_editions be
+    JOIN public.media_item_libraries el ON el.content_id = be.edition_content_id
+    WHERE be.work_content_id = ANY(p_works)
+      AND NOT EXISTS (
+          SELECT 1 FROM public.media_item_libraries have
+          WHERE have.content_id = be.work_content_id
+            AND have.media_folder_id = el.media_folder_id
+      )
+    GROUP BY be.work_content_id, el.media_folder_id
+    ON CONFLICT (content_id, media_folder_id) DO NOTHING;
+
+    -- The edition a work shows left every library while another is still in
+    -- one, so the work needs that one's text and cover.
+    UPDATE public.book_works bw
+    SET source_edition_id = NULL, updated_at = now()
+    WHERE bw.work_content_id = ANY(p_works)
+      AND bw.source_edition_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM public.media_item_libraries el WHERE el.content_id = bw.source_edition_id)
+      AND EXISTS (SELECT 1 FROM public.media_item_libraries wl WHERE wl.content_id = bw.work_content_id);
+END;
+$$;
+-- +goose StatementEnd
+
+-- Every scan, relink, merge and library delete changes edition memberships, so
+-- the works follow them here rather than in each of those writers. Changes to
+-- a work's own rows find no edition and stop.
+-- +goose StatementBegin
+CREATE FUNCTION public.book_edition_libraries_changed() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    works text[];
+BEGIN
+    SELECT array_agg(DISTINCT be.work_content_id) INTO works
+    FROM changed_rows c
+    JOIN public.book_editions be ON be.edition_content_id = c.content_id;
+    IF works IS NOT NULL THEN
+        PERFORM public.sync_book_work_libraries(works);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER trg_book_edition_library_insert
+    AFTER INSERT ON public.media_item_libraries
+    REFERENCING NEW TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_edition_libraries_changed();
+CREATE TRIGGER trg_book_edition_library_delete
+    AFTER DELETE ON public.media_item_libraries
+    REFERENCING OLD TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_edition_libraries_changed();
+CREATE TRIGGER trg_book_edition_library_moved_from
+    AFTER UPDATE ON public.media_item_libraries
+    REFERENCING OLD TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_edition_libraries_changed();
+CREATE TRIGGER trg_book_edition_library_moved_to
+    AFTER UPDATE ON public.media_item_libraries
+    REFERENCING NEW TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.book_edition_libraries_changed();
+
+-- A work with no editions is deleted, whichever path deleted its last one. The
+-- lock waits for a transaction adding an edition; the DELETE then reads a new
+-- snapshot that has it.
+-- +goose StatementBegin
+CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    works text[];
+BEGIN
+    SELECT array_agg(DISTINCT work_content_id) INTO works FROM old_rows;
+    IF works IS NULL THEN
+        RETURN NULL;
+    END IF;
+    PERFORM 1 FROM public.media_items
+    WHERE content_id = ANY(works)
+    ORDER BY content_id
+    FOR UPDATE;
+    DELETE FROM public.media_items w
+    WHERE w.content_id = ANY(works)
+      AND w.type = 'book'
+      AND NOT EXISTS (SELECT 1 FROM public.book_editions be WHERE be.work_content_id = w.content_id);
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER trg_delete_empty_book_works
+    AFTER DELETE ON public.book_editions
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION public.delete_empty_book_works();
+
+-- A work shows its source edition's cover by the same stored path. Image
+-- caching, an upload and storage recovery all replace that path after the work
+-- was refreshed, so the work follows it here.
+-- +goose StatementBegin
+CREATE FUNCTION public.sync_book_work_cover() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE public.media_items w
+    SET poster_path = NEW.poster_path,
+        poster_thumbhash = NEW.poster_thumbhash,
+        updated_at = now()
+    FROM public.book_works bw
+    WHERE bw.source_edition_id = NEW.content_id
+      AND w.content_id = bw.work_content_id
+      -- 10 locks every image and 14 the poster (metadata.FieldImages,
+      -- metadata.FieldPoster).
+      AND NOT (w.locked_fields && ARRAY[10, 14])
+      AND (w.poster_path, w.poster_thumbhash) IS DISTINCT FROM (NEW.poster_path, NEW.poster_thumbhash);
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER trg_book_edition_cover
+    AFTER UPDATE OF poster_path, poster_thumbhash ON public.media_items
+    FOR EACH ROW
+    WHEN (NEW.type IN ('audiobook', 'ebook')
+          AND (OLD.poster_path, OLD.poster_thumbhash) IS DISTINCT FROM (NEW.poster_path, NEW.poster_thumbhash))
+    EXECUTE FUNCTION public.sync_book_work_cover();
+
+-- +goose Down
+DROP TRIGGER IF EXISTS trg_book_edition_cover ON public.media_items;
+DROP TRIGGER IF EXISTS trg_book_edition_library_moved_to ON public.media_item_libraries;
+DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_libraries;
+DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
+DROP TRIGGER IF EXISTS trg_book_edition_library_insert ON public.media_item_libraries;
+DELETE FROM public.media_items WHERE type = 'book';
+DROP TABLE IF EXISTS public.book_works;
+DROP TABLE IF EXISTS public.book_editions;
+DROP FUNCTION IF EXISTS public.sync_book_work_cover();
+DROP FUNCTION IF EXISTS public.delete_empty_book_works();
+DROP FUNCTION IF EXISTS public.book_edition_libraries_changed();
+DROP FUNCTION IF EXISTS public.sync_book_work_libraries(text[]);

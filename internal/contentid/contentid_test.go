@@ -1,6 +1,9 @@
 package contentid
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestForMovie(t *testing.T) {
 	tests := []struct {
@@ -48,6 +51,63 @@ func TestForSeries(t *testing.T) {
 				t.Fatalf("ForSeries(%+v) = (%q,%v), want (%q,%v)", tt.ids, got, ok, tt.want, tt.ok)
 			}
 		})
+	}
+}
+
+func TestForBook(t *testing.T) {
+	tests := []struct {
+		name, provider, id, want string
+	}{
+		{"openlibrary work", ProviderOpenLibrary, " OL45804W ", "book-ol-45804"},
+		{"openlibrary path", ProviderOpenLibrary, "/works/ol45804w", "book-ol-45804"},
+		{"openlibrary edition is not a work", ProviderOpenLibrary, "OL45804M", ""},
+		{"openlibrary bare number", ProviderOpenLibrary, "45804", ""},
+		{"hardcover", ProviderHardcover, "123", "book-hc-123"},
+		{"hardcover slug", ProviderHardcover, "the-hobbit", ""},
+		{"zero", ProviderHardcover, "0", ""},
+		{"too large to pack", ProviderHardcover, "99999999999999999999", ""},
+		{"video provider", ProviderTMDB, "5", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := ForBook(tt.provider, tt.id)
+			if got != tt.want || ok != (tt.want != "") {
+				t.Fatalf("ForBook(%q, %q) = (%q,%v), want %q", tt.provider, tt.id, got, ok, tt.want)
+			}
+		})
+	}
+}
+
+// The values are frozen: a changed anchor would give every local book on
+// every server a new ID.
+func TestLocalBookIDsAreFrozen(t *testing.T) {
+	got := LocalBookIDs(BookAnchors{ISBN: "9780306406157", ASIN: " b002v0qcym ", RootPath: "/books/Author/Title"})
+	want := []string{
+		"local-869dde6dc16f816cdab5bc9ba7ec",
+		"local-635136482eab3c0ffa4713e8748b",
+		"local-79752c8e228dde57fdf5a0d57a08",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("LocalBookIDs = %q, want %q", got, want)
+	}
+	if got := LocalBookIDs(BookAnchors{RootPath: "/books/Author/Title"}); len(got) != 1 || got[0] != want[2] {
+		t.Fatalf("LocalBookIDs(path only) = %q, want the path ID", got)
+	}
+}
+
+// Books and videos share the parser, so neither may take the other's
+// providers.
+func TestAnchoredKindsKeepTheirProviders(t *testing.T) {
+	for _, id := range []string{"movie-ol-5", "series-hc-5", "season-ol-5-1", "episode-hc-5-1-1", "book-tmdb-5", "book-imdb-tt5", "book-ol-05", "book-ol-5-1"} {
+		if IsProviderAnchored(id) {
+			t.Errorf("IsProviderAnchored(%q) = true", id)
+		}
+		if _, ok := Pack(id); ok {
+			t.Errorf("Pack(%q) succeeded", id)
+		}
+	}
+	if got, ok := ForSeason("series-ol-5", 1); ok {
+		t.Errorf("ForSeason(series-ol-5) = %q", got)
 	}
 }
 
@@ -112,6 +172,7 @@ func TestSeriesIDFromContentID(t *testing.T) {
 		{"episode-imdb-tt0944947-2-10", "series-imdb-tt0944947", true},
 		{"movie-tmdb-228064", "movie-tmdb-228064", true}, // unchanged
 		{"series-tvdb-296762", "series-tvdb-296762", true},
+		{"book-ol-45804", "book-ol-45804", true}, // its own display item, never a series
 		{"local-deadbeefdeadbeefdeadbeefdeadbeef", "", false},
 		{"1234567890123456", "", false}, // legacy sonyflake
 		{"episode-bogus-xx-1-1", "", false},
