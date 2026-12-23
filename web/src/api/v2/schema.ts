@@ -14064,6 +14064,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profile-avatars/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    get: operations["getPresetAvatar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    head: operations["headPresetAvatar"];
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profile/export": {
     parameters: {
       query?: never;
@@ -17503,7 +17521,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /** @description Whether the profile is locked with a PIN */
@@ -31740,13 +31758,20 @@ export interface components {
        */
       id: string;
       /**
+       * Format: uri-reference
+       * @description Server-relative signed link to the PNG. It expires; read the catalog again for a new one.
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
+       */
+      image_url?: string;
+      /**
        * @description Localized accessible name.
        * @example Cow
        */
       label: string;
       /**
        * Format: uri-reference
-       * @description Server-relative PNG path.
+       * @deprecated
+       * @description Deprecated: use image_url. Public static path, kept for released apps.
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
@@ -42068,7 +42093,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /**
@@ -171010,6 +171035,118 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+    };
+  };
+  getPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+        };
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  headPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
