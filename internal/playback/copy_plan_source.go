@@ -30,14 +30,14 @@ func copySourceIdentity(idx keyframes.Index) string {
 // while it is read, so a file still being written is refused.
 const maxCopySourceReads = 3
 
-// errCopySourceChanged reports a source whose revision changed during a read.
+// errCopySourceChanged reports a source whose revision isn't the expected one.
 var errCopySourceChanged = errors.New("the source file changed")
 
 // rereadCopySource repeats a read that ends with errCopySourceChanged. A
 // network mount can report a wrong change time for a moment, and chown or a
 // backup can touch it, so one change does not mean the file is being replaced.
-// A read that returns data must check the revision it used, so its result
-// never mixes two files.
+// A read that returns data must check the revision it used, if the source has
+// one, so its result never mixes two files.
 func rereadCopySource[T any](read func() (T, error)) (T, error) {
 	for reads := 1; ; reads++ {
 		result, err := read()
@@ -133,14 +133,15 @@ func (p *copySegmentPlan) checkFileOnce(ctx context.Context, path string) (keyfr
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	idx, err := recheckCopyIndex(ctx, path)
+	// The read found another file, which a wrong change time can't cause. Don't
+	// read again: the original may be back by then.
+	replaced := fmt.Errorf("%w: its source no longer matches the plan", ErrKeyframePlanChanged)
 	if errors.Is(err, keyframes.ErrNoIndex) {
-		return keyframes.Version{}, changed
+		return keyframes.Version{}, replaced
 	}
 	if err != nil {
 		return keyframes.Version{}, fmt.Errorf("%w: recheck copy index: %w", ErrKeyframePlanUnavailable, err)
 	}
-	// These comparisons ignore the change time, so another read can't help.
-	replaced := fmt.Errorf("%w: its source no longer matches the plan", ErrKeyframePlanChanged)
 	now := &copyObservation{revision: copyRevision(idx.File.Revision), file: idx.File}
 	if copySourceIdentity(idx) != p.sourceIdentity {
 		return keyframes.Version{}, replaced
