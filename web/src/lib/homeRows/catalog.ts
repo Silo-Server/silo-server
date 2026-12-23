@@ -88,6 +88,13 @@ const ROW_KINDS: Record<string, RowKind> = {
     sentence: "web.home.rows.kindSentences.favorites",
     personal: true,
   },
+  requested_by_you: {
+    group: "keep",
+    name: "Your requests",
+    label: "web.home.rows.kinds.requestedByYou",
+    sentence: "web.home.rows.kindSentences.requestedByYou",
+    personal: true,
+  },
   recently_added: {
     group: "new",
     name: "Recently added",
@@ -112,6 +119,12 @@ const ROW_KINDS: Record<string, RowKind> = {
     label: "web.home.rows.kinds.returningShows",
     sentence: "web.home.rows.kindSentences.returningShows",
     personal: true,
+  },
+  recently_requested: {
+    group: "new",
+    name: "Recently requested",
+    label: "web.home.rows.kinds.recentlyRequested",
+    sentence: "web.home.rows.kindSentences.recentlyRequested",
   },
   trending_on_server: {
     group: "popular",

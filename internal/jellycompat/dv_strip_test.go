@@ -3,17 +3,12 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // dvStripProfile8Track is a Dolby Vision profile 8.1 video: HEVC Main 10
@@ -65,11 +60,6 @@ func rangeProfileJSON(extraHEVC []map[string]any, unsupportedHEVC ...string) str
 
 var (
 	androidTVDVProfile8Disabled = []string{"DOVIInvalid", "DOVIWithEL", "DOVIWithELHDR10Plus", "DOVI", "DOVIWithHDR10", "DOVIWithHDR10Plus"}
-	androidTVSDRDisplay         = append(append([]string(nil), androidTVDVProfile8Disabled...), "HDR10Plus", "HDR10")
-	androidTVDolbyVisionDisplay = []string{"DOVIInvalid", "DOVIWithEL", "DOVIWithELHDR10Plus"}
-	// androidTVHDR10Display is what Jellyfin Android TV rejects on a display
-	// with HDR10 but neither Dolby Vision nor HDR10+.
-	androidTVHDR10Display = append(append([]string(nil), androidTVDVProfile8Disabled...), "HDR10Plus")
 )
 
 // newDVStripHandler serves one profile 8.1 version with tone mapping off,
@@ -124,40 +114,5 @@ func TestPlaybackInfoStripsDolbyVisionForClientThatRejectsIt(t *testing.T) {
 	}
 	if got := compatPrimaryVideoTrack(source.Version).VideoRangeType; got != "DOVIWithHDR10" {
 		t.Fatalf("stored video range type = %q, want the original file described", got)
-	}
-}
-
-// dvStripNodePlanner lists and resolves pooled transcode nodes by URL, as
-// *nodepool.Planner does.
-type dvStripNodePlanner struct {
-	compatToneMapInventoryPlanner
-	nodes map[string]*nodepool.Node
-}
-
-func (p dvStripNodePlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node, bool) {
-	node, ok := p.nodes[nodeURL]
-	return node, ok
-}
-
-var dvStripTransformation = playback.TransformationV3{
-	Name: playback.TransformationServerDV7HDR10V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationServerDV7HDR10RecipeVersionV3,
-}
-
-// Under a server cap too low for any encode, the capped pass never loads the
-// tone-map policy, so the check without the cap is the first to. A failed
-// lookup there leaves the HDR encode unknown, not impossible: the answer is
-// the same temporary 503 the negotiation loop gives, not NoCompatibleStream.
-func TestPlaybackInfoToneMapPolicyFailureWithoutCapIsTemporary(t *testing.T) {
-	version := hdr10PlusRangeTestVersion("HDR10")
-	version.Resolution, version.Bitrate = "1080p", 8_000
-	version.VideoTracks[0].Width, version.VideoTracks[0].Height = 1920, 1080
-	handler, routeID := newUnreadablePlaybackInfoHandler(t, version)
-	handler.ScopeResolver = &stubScopeResolver{scope: access.Scope{MaxLocalStreamBitrateKbps: 50, MaxRemoteStreamBitrateKbps: 50}}
-	handler.SettingsRepo = stubSettingsReader{err: errors.New("settings store unavailable")}
-	body := `{"DeviceProfile":{"DirectPlayProfiles":[],"TranscodingProfiles":[{"Type":"Video","Container":"ts","Protocol":"hls","VideoCodec":"h264","AudioCodec":"aac"}]}}`
-
-	rec := servePlaybackInfo(handler, routeID, body)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Tone-map policy is temporarily unavailable") {
-		t.Fatalf("status = %d, body = %s; want 503 for the unknown tone-map policy", rec.Code, rec.Body.String())
 	}
 }

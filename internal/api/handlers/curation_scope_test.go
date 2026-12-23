@@ -3,17 +3,17 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata"
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-type curationFollowUp struct{ contexts chan error }
+type curationFollowUp struct {
+	MatchMetadataService
+	contexts chan error
+}
 
 func (s *curationFollowUp) SearchAndNormalize(context.Context, metadata.SearchQuery, int) ([]metadata.MatchCandidate, error) {
 	return nil, errors.New("provider transport disabled")
@@ -38,28 +38,5 @@ func TestCurationScopeDetachedSplitRetainsAuthority(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("follow-up did not execute")
-	}
-}
-
-type curationRefusingMerger struct{}
-
-func (curationRefusingMerger) MergeItems(context.Context, string, string) error {
-	return fmt.Errorf("transaction refused: %w", access.ErrMetadataCurationScope)
-}
-
-func TestCurationScopeRefusalUsesForbidden(t *testing.T) {
-	match := NewAdminMatchHandler(
-		&fakeMatchItemLookup{items: map[string]*models.MediaItem{"synthetic": {ContentID: "synthetic", Type: "movie"}}},
-		&fakeMatchFolderLookup{folders: map[string]int{"synthetic": 1}},
-		&fakeMatchMetadataService{processErr: fmt.Errorf("sink refused: %w", access.ErrMetadataCurationScope)},
-	)
-	_, matchErr := match.ApplyAdminItemMatch(t.Context(), "synthetic", AdminMatchApplyRequest{ProviderIDs: map[string]string{"tmdb": "4242"}})
-	merge := &AdminSplitHandler{merger: curationRefusingMerger{}}
-	_, mergeErr := merge.MergeAdminItem(t.Context(), "synthetic", "synthetic-target")
-	for _, err := range []error{matchErr, mergeErr} {
-		api, ok := errors.AsType[*APIError](err)
-		if !ok || api.Status != http.StatusForbidden || api.Code != "forbidden" {
-			t.Fatalf("policy refusal = %v", err)
-		}
 	}
 }

@@ -2,6 +2,7 @@ package playback
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -48,21 +49,75 @@ func ObserveStoredRouteEvent(record RouteEventRecordV3) {
 	firstFrameSeconds.WithLabelValues(telemetry.ClientLabel(record.ClientName)).Observe(ms / 1000)
 }
 
+// The reasons route-event evidence is lost for the admin Problems view. Each
+// is a counted loss that today only logs (or, for a refusal, a lost row).
+const (
+	// EvidenceLostQueueFull: the per-replica route event queue was full and
+	// the event was dropped before it reached the store.
+	EvidenceLostQueueFull = "queue_full"
+	// EvidenceLostEventWriteFailed: the raw route event row could not be written.
+	EvidenceLostEventWriteFailed = "event_write_failed"
+	// EvidenceLostFoldFailed: the event was stored, but its plan row did not
+	// take it.
+	EvidenceLostFoldFailed = "fold_failed"
+	// EvidenceLostRefusalWriteFailed: a refused start's row could not be written.
+	EvidenceLostRefusalWriteFailed = "refusal_write_failed"
+)
+
+var evidenceLostReasons = []string{EvidenceLostQueueFull, EvidenceLostEventWriteFailed, EvidenceLostFoldFailed, EvidenceLostRefusalWriteFailed}
+
+var evidenceLost = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "silo_playback_evidence_lost_total",
+	Help: "Playback problem evidence this process failed to store, by reason. It counts losses, not completeness: events still queued when the process exits are not counted.",
+}, []string{"reason"})
+
+// RecordEvidenceLost counts one piece of lost evidence; reason is one of the
+// EvidenceLost constants.
+func RecordEvidenceLost(reason string) {
+	evidenceLost.WithLabelValues(reason).Inc()
+}
+
 var stallRatio = promauto.NewHistogramVec(prometheus.HistogramOpts{
 	Name: "silo_playback_stall_ratio", Help: "Client-reported stall time divided by played time for completed plans.", Buckets: []float64{0, .001, .005, .01, .02, .05, .1, .25, .5, 1, 2},
 }, []string{telemetry.ClientLabelName, "delivery"})
 var bufferingActions = promauto.NewCounterVec(prometheus.CounterOpts{Name: "silo_playback_buffering_actions_total", Help: "Last buffering action reported for a completed plan."}, []string{"mode", "action"})
 
+// The closed label values a plan summary can produce. observePlanSummary
+// drops or maps anything else, and InitRouteEventMetrics creates every series
+// from them.
+var (
+	bufferingModeLabels   = []string{"never", "ask", "always"}
+	bufferingActionLabels = []string{bufferingActionNone, "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower"}
+	summaryDeliveryLabels = []string{
+		string(DeliveryOriginalHTTPV3), string(DeliveryRemuxProgressiveV3), string(DeliveryRemuxHLSV3),
+		string(DeliveryTranscodeHLSV3), summaryDeliveryUnknown,
+	}
+)
+
+// InitRouteEventMetrics exports every route-event series at 0. A series
+// created by its first observation starts at 1, so rate() and increase()
+// would miss that observation after every restart. Only the API process
+// stores route events, so only it calls this; nodes never export the zeros.
+func InitRouteEventMetrics() {
+	for _, client := range telemetry.ClientLabels() {
+		firstFrameSeconds.WithLabelValues(client)
+		for _, delivery := range summaryDeliveryLabels {
+			stallRatio.WithLabelValues(client, delivery)
+		}
+	}
+	for _, mode := range bufferingModeLabels {
+		for _, action := range bufferingActionLabels {
+			bufferingActions.WithLabelValues(mode, action)
+		}
+	}
+	for _, reason := range evidenceLostReasons {
+		evidenceLost.WithLabelValues(reason)
+	}
+}
+
 func observePlanSummary(record RouteEventRecordV3) {
 	mode, action := record.Diagnostics["buffering_mode"], record.Diagnostics["buffering_action"]
-	switch mode {
-	case "never", "ask", "always":
-	default:
-		return
-	}
-	switch action {
-	case bufferingActionNone, "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower":
-	default:
+	if !slices.Contains(bufferingModeLabels, mode) || !slices.Contains(bufferingActionLabels, action) {
 		return
 	}
 	bufferingActions.WithLabelValues(mode, action).Inc()
@@ -72,9 +127,7 @@ func observePlanSummary(record RouteEventRecordV3) {
 		return
 	}
 	delivery := record.Delivery
-	switch DeliveryV3(delivery) {
-	case DeliveryOriginalHTTPV3, DeliveryRemuxProgressiveV3, DeliveryRemuxHLSV3, DeliveryTranscodeHLSV3:
-	default:
+	if !slices.Contains(summaryDeliveryLabels, delivery) {
 		delivery = summaryDeliveryUnknown
 	}
 	stallRatio.WithLabelValues(telemetry.ClientLabel(record.ClientName), delivery).Observe(stalled / played)

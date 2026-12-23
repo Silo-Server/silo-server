@@ -24,13 +24,15 @@ func TestNVENCOutputSizePin(t *testing.T) {
 		forbid []string
 	}{
 		{
-			name: "target height keeps the source aspect, as w=-2 does",
-			want: []string{",scale_cuda=w=-2:h=1080:format=nv12,scale_cuda=w=2592:h=1080 ", "-noautoscale"},
+			name:   "target height keeps the source aspect without a redundant second scale_cuda",
+			want:   []string{"-vf scale_cuda=w=2592:h=1080:interp_algo=lanczos:format=nv12 ", "-noautoscale"},
+			forbid: []string{"scale_cuda=w=-2:h=1080", ",scale_cuda=w=2592:h=1080"},
 		},
 		{
-			name: "no target keeps the source size",
-			edit: func(o *TranscodeOpts) { o.TargetResolution = "" },
-			want: []string{",scale_cuda=format=nv12,scale_cuda=w=3840:h=1600 ", "-noautoscale"},
+			name:   "no target keeps the source size without a redundant second scale_cuda",
+			edit:   func(o *TranscodeOpts) { o.TargetResolution = "" },
+			want:   []string{"-vf scale_cuda=w=3840:h=1600:interp_algo=lanczos:format=nv12 ", "-noautoscale"},
+			forbid: []string{"scale_cuda=format=nv12", ",scale_cuda=w=3840:h=1600"},
 		},
 		{
 			name:   "unknown source size keeps the automatic scale",

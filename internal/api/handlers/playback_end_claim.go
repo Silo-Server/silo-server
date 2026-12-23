@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 // nativeEndClaim is one caller's hold on ending a session: the attempt row
@@ -26,11 +27,39 @@ type nativeEndClaim struct {
 	// attempt row (an unsequenced bridge play, or a store that keeps none)
 	// cannot be arbitrated, so its caller owns its end as before.
 	owned bool
+	// uncertain: stopping the attempt failed, and the stop may still have
+	// committed. A failed read changes nothing, so its caller owns the end
+	// as it would without an attempt row.
+	uncertain bool
 	// earlierStopID is the stop id of an end that won the row before this
 	// caller and that another caller finished or is finishing; this caller
 	// holds nothing of it.
 	earlierStopID string
 }
+
+// sharedPlanStore is a plan store every API server shares, with the progress
+// each of them saves.
+type sharedPlanStore interface {
+	playback.PlanStoreV3
+	playback.SharedProgressStore
+}
+
+// UseSharedPlanStore makes store the handler's plan store, and the one that
+// decides whether a play this server sees as stalled ends on every server.
+func (h *PlaybackHandler) UseSharedPlanStore(store sharedPlanStore) {
+	h.PlanStoreV3 = store
+	if manager, ok := h.sessionMgr.(sharedProgressUser); ok {
+		manager.SetSharedProgress(store, stalledStopID)
+	}
+}
+
+type sharedProgressUser interface {
+	SetSharedProgress(store playback.SharedProgressStore, stopID func(sessionID string) string)
+}
+
+// The session manager is probed at run time; without this, a renamed method
+// would leave each server ending plays from its own copy without a sign.
+var _ sharedProgressUser = (*playback.SessionManager)(nil)
 
 // claimNativeEnd denies the session's tokens everywhere, stops its attempt
 // row under stopID, and claims the finalization of whichever stop won the
@@ -56,6 +85,7 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to stop playback attempt server-side", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
+			claim.uncertain = true
 		}
 		return claim
 	}
@@ -69,10 +99,10 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 }
 
 // providerNotice marks a finalization whose caller sends the stop's
-// watch-provider event itself, so the finalizer does not send it too. left
-// records that the finalizer recorded the end and left the event to the
-// caller; one that only replayed another caller's finished receipt did not.
-type providerNotice struct{ left bool }
+// watch-provider event itself. Only the winning finalizer leaves a result.
+type providerNotice struct {
+	result *watchstate.PlaybackStopResult
+}
 
 type providerNoticeKey struct{}
 
@@ -83,12 +113,12 @@ func withProviderNoticeDeferred(ctx context.Context) (context.Context, *provider
 
 // leaveProviderNotice reports whether ctx defers the provider event to the
 // finalizer's caller, and records that this finalizer left it.
-func leaveProviderNotice(ctx context.Context) bool {
+func leaveProviderNotice(ctx context.Context, result watchstate.PlaybackStopResult) bool {
 	notice, _ := ctx.Value(providerNoticeKey{}).(*providerNotice)
 	if notice == nil {
 		return false
 	}
-	notice.left = true
+	notice.result = &result
 	return true
 }
 
@@ -120,11 +150,10 @@ func (c nativeEndClaim) leased() bool {
 	return c.store != nil
 }
 
-// ownEnd reports whether the claim finalizes the end its caller made, as
-// opposed to an earlier stop that won the row and never finished, which the
-// caller must finish with that stop's own writers (FinishOtherEnd).
+// ownEnd sends an interrupted stop or unplayed preparation through
+// finishStop, so even an expiry or abort skips the unplayed session's writers.
 func (c nativeEndClaim) ownEnd(stopID string) bool {
-	return c.store == nil || c.receipt.StopID == stopID
+	return !c.receipt.Unplayed && (c.store == nil || c.receipt.StopID == stopID)
 }
 
 // FinishOtherEnd finalizes the earlier stop a claim took over, from the
@@ -142,6 +171,9 @@ func (h *PlaybackHandler) FinishOtherEnd(ctx context.Context, claim nativeEndCla
 // applyAccepted moves a session snapshot to the final sample its attempt
 // accepted, which can be newer than the snapshot.
 func (c nativeEndClaim) applyAccepted(session *playback.Session) {
+	if c.store != nil {
+		session.PreparingParty = c.receipt.Unplayed
+	}
 	if c.store != nil && c.receipt.Accepted != nil {
 		session.Position, session.IsPaused = c.receipt.Accepted.Position, c.receipt.Accepted.IsPaused
 	}

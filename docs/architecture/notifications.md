@@ -405,19 +405,35 @@ waiting profile:
   library).
 - An entry promotion already moved onto the library watchlist. A profile that
   reads its watchlist between the arrival and the fanout (the settle delay)
-  promotes its entry first. The library watchlist can live in the per-user
-  SQLite store, which fanout cannot query, so promotion records the move in
+  promotes its entry first. Promotion records the move in
   `watchlist_title_promotions` in its own transaction, keeping the entry's
-  `added_at` and every TMDB ID the title held, so a request made under a
-  former ID is still found. A record counts when that `added_at` predates the item's
-  `created_at`. Notification retention deletes records promoted before the
-  staleness horizon, which can no longer match; deleting a profile deletes
-  its records, and so does taking the item off the library watchlist, by
-  any path, through the notification system's user store wrapper
-  (`interest_hooks.go`).
+  `added_at` and every TMDB ID the title held so a request made under a
+  former ID is still found. A record counts when that `added_at` predates the
+  item's `created_at`.
 
-The lookups run on the fanout transaction, and each item's waiters are checked
-in one batch. Each is told unless:
+A PostgreSQL watchlist batch deletes the promotion records for removed entries
+in the same transaction. With SQLite, the server records the source of any
+older promotion before editing the profile. It takes the same item locks as
+promotion and stages deletion of the matching PostgreSQL records. It commits
+the SQLite edit first. If that fails, the PostgreSQL deletion rolls back.
+A successful response means the PostgreSQL cleanup also committed, so even a
+worker that reads only PostgreSQL no longer sees the removed entries.
+
+After an interruption between commits, fanout checks the promotion source
+against the current SQLite entry. A manual add or a replacement with the
+same date cannot inherit the old notice. For older records without a source,
+fanout checks the promotion marker and the original date at SQLite precision.
+Upgrade every worker before enabling SQLite batches. An older worker cannot
+check membership if the server stops between commits.
+
+When a SQLite profile is unavailable, fanout records a retry deadline on
+that promotion and commits deliveries to other recipients. Each pass claims
+up to 100 due retries, even without a new release. After one minute the worker
+can retry the affected profile, subject to the same eligibility checks and
+staleness horizon. Removing the promotion cancels its retry. A rollback
+restores the deadline. Retention and profile deletion remove the records.
+
+Fanout checks each item's waiting profiles together. Each is told unless:
 
 - its notifications are off (the master switch; there is no per-type switch),
 - it may not open the item (the access check episodes use, against any

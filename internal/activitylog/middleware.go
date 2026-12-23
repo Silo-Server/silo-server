@@ -136,6 +136,9 @@ func NewFilteredMiddleware(w Writer, nodeID string, skipRoute func(pattern strin
 			}
 			next.ServeHTTP(wrapped, r)
 
+			// Redacted first: a request no route matched records its path as
+			// its pattern too.
+			path = RedactSecretPathParams(r, path)
 			pathPattern := path
 			if routeCtx := chi.RouteContext(r.Context()); routeCtx != nil {
 				if route := routeCtx.RoutePattern(); route != "" {
@@ -149,7 +152,6 @@ func NewFilteredMiddleware(w Writer, nodeID string, skipRoute func(pattern strin
 			if answeredPreflight(r, wrapped.Header(), status) || (onStreamPath && skipsStreamRow(r, status)) {
 				return
 			}
-			path = RedactSecretPathParams(r, path)
 
 			// After handler chain completes, auth middleware has populated lc
 			entry := LogEntry{

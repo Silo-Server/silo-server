@@ -56,6 +56,7 @@ func sectionOrderExecutor(pool *pgxpool.Pool, query *QueryDefinition, snapshot t
 	query.Sort = QuerySort{Field: querySortTitle, Order: querySortAsc}
 	executor := newScopeQueryExecutor(pool, query.MediaScope, &snapshot)
 	executor.SourceWhere = cursorTruePredicate
+	executor.SourceOrderOnly = true
 	descending := !strings.EqualFold(order, querySortAsc)
 	switch sort {
 	case defaultSortField:

@@ -29,3 +29,24 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 		}
 	}
 }
+
+// Another provider's numbering of a same-day episode, stored unlisted, loses
+// to the listed row when nothing else tells them apart, but a file whose title
+// names it still links to it.
+func TestSelectAirDateEpisodeCandidatePrefersTheListedRow(t *testing.T) {
+	series := &models.MediaItem{ContentID: "series-anime"}
+	listed := &models.Episode{ContentID: "tvdb-s2e10", SeasonNumber: 2, EpisodeNumber: 10, Title: "Finale"}
+	unlisted := &models.Episode{ContentID: "tmdb-s1e35", SeasonNumber: 1, EpisodeNumber: 35, Title: "Blue Hour", Unlisted: true}
+	for _, tc := range []struct {
+		title, want string
+	}{
+		{"", "tvdb-s2e10"},
+		{"Blue Hour", "tmdb-s1e35"},
+	} {
+		hint := episodeLinkHint{airDate: "2099-12-07", title: tc.title, ok: true}
+		got, ok := selectAirDateEpisodeCandidate([]*models.Episode{listed, unlisted}, series, hint)
+		if !ok || got.ContentID != tc.want {
+			t.Errorf("title %q linked to %+v (%v), want %s", tc.title, got, ok, tc.want)
+		}
+	}
+}

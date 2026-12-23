@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -69,6 +71,19 @@ type HomeDismissalCommand struct {
 	ItemID            string
 	SeriesID          string
 	ProgressUpdatedAt string
+	// Access is the profile's catalog access filter, which a dropped series
+	// must pass. Nil reads the request's own viewer (AccessFilterFromContext);
+	// an administrator acting on another account's profile passes that
+	// profile's filter.
+	Access *catalog.AccessFilter
+}
+
+// viewerAccess is the filter a dropped series must pass.
+func (c HomeDismissalCommand) viewerAccess(ctx context.Context) catalog.AccessFilter {
+	if c.Access != nil {
+		return *c.Access
+	}
+	return AccessFilterFromContext(ctx, "")
 }
 
 // validate applies the per-surface requirements the v1 handler enforces.
@@ -107,7 +122,7 @@ func (h *HomeDismissalHandler) dismissHomeItem(ctx context.Context, dropSeries b
 	}
 	if drop {
 		if h.dropAccess != nil {
-			if err := h.dropAccess.EnsureAccessible(ctx, seriesID, AccessFilterFromContext(ctx, "")); err != nil {
+			if err := h.dropAccess.EnsureAccessible(ctx, seriesID, cmd.viewerAccess(ctx)); err != nil {
 				if errors.Is(err, catalog.ErrItemNotFound) {
 					return apiError(http.StatusNotFound, "not_found", "Item not found")
 				}
@@ -201,4 +216,127 @@ func (h *HomeDismissalHandler) dispatchDropped(ctx context.Context, userID int, 
 		ProfileID: profileID,
 		SeriesIDs: []string{seriesID},
 	})
+}
+
+// HomeDismissalView is one dismissal that currently hides something from a
+// profile's home: a card it hid from Continue Watching or Next Up, or a
+// series it dropped, which leaves both rows. Surface and ItemID are what
+// UndismissHomeItem takes to restore it.
+type HomeDismissalView struct {
+	Surface string
+	ItemID  string
+	// SeriesID is the series a Next Up card belongs to, or the dropped
+	// series itself; empty for a Continue Watching card of a movie.
+	SeriesID string
+	// ProgressUpdatedAt is the progress stamp a Continue Watching dismissal
+	// holds for; nil on the other kinds.
+	ProgressUpdatedAt *time.Time
+	DismissedAt       time.Time
+	// DroppedSeries marks a dropped series. Its row names the next_up
+	// surface; undismissing it with either surface undrops it.
+	DroppedSeries bool
+}
+
+// droppedSeriesLister lists a profile's drops, ended ones included (Active
+// false). catalog.DroppedSeriesRepo implements it.
+type droppedSeriesLister interface {
+	ListDropped(ctx context.Context, userID int, profileID string, seriesIDs []string) ([]catalog.DroppedSeries, error)
+}
+
+// ListHomeDismissals lists what hides cards from profileID's home on account
+// userID, newest first, by the rules the home rows apply: a Continue Watching
+// dismissal while the item's progress still carries the stamp it was
+// dismissed at (playing the item again ends it), every stored Next Up card
+// dismissal (each hides its card only while that episode is the show's next
+// one, which this list does not work out), and every series drop that is
+// still active (watching any episode after the drop ends it). The account and profile
+// are taken as given, never from the request. The list is complete: the
+// stores keep a profile's dismissals in a few rows each and offer no paging.
+func (h *HomeDismissalHandler) ListHomeDismissals(ctx context.Context, userID int, profileID string) ([]HomeDismissalView, error) {
+	store, err := h.storeProvider.ForUser(ctx, userID)
+	if err != nil || store == nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+	}
+	failed := apiError(http.StatusInternalServerError, "internal_error", "Failed to load dismissals")
+	var out []HomeDismissalView
+
+	continueWatching, err := store.ListHomeDismissals(ctx, profileID, userstore.HomeSurfaceContinueWatching)
+	if err != nil {
+		return nil, failed
+	}
+	if len(continueWatching) > 0 {
+		ids := make([]string, len(continueWatching))
+		for i, d := range continueWatching {
+			ids[i] = d.MediaItemID
+		}
+		progress, err := store.ListProgressByMediaItems(ctx, profileID, ids)
+		if err != nil {
+			return nil, failed
+		}
+		for _, d := range continueWatching {
+			// catalog.HomeDismissalIndex.FilterProgress: the dismissal
+			// hides the card only while the stamps match.
+			p, ok := progress[d.MediaItemID]
+			if !ok || d.ProgressUpdatedAt == nil || *d.ProgressUpdatedAt != p.UpdatedAt {
+				continue
+			}
+			view := homeDismissalViewOf(d)
+			if stamp, err := time.Parse(time.RFC3339Nano, *d.ProgressUpdatedAt); err == nil {
+				view.ProgressUpdatedAt = &stamp
+			}
+			out = append(out, view)
+		}
+	}
+
+	nextUp, err := store.ListHomeDismissals(ctx, profileID, userstore.HomeSurfaceNextUp)
+	if err != nil {
+		return nil, failed
+	}
+	for _, d := range nextUp {
+		out = append(out, homeDismissalViewOf(d))
+	}
+
+	if lister, ok := h.seriesDrops.(droppedSeriesLister); ok {
+		drops, err := lister.ListDropped(ctx, userID, profileID, nil)
+		if err != nil {
+			return nil, failed
+		}
+		for _, d := range drops {
+			if !d.Active {
+				continue
+			}
+			out = append(out, HomeDismissalView{
+				Surface: userstore.HomeSurfaceNextUp, ItemID: d.SeriesID, SeriesID: d.SeriesID,
+				DismissedAt: d.DroppedAt.UTC(), DroppedSeries: true,
+			})
+		}
+	}
+
+	slices.SortStableFunc(out, func(a, b HomeDismissalView) int {
+		if c := b.DismissedAt.Compare(a.DismissedAt); c != 0 {
+			return c
+		}
+		if a.DroppedSeries != b.DroppedSeries {
+			// A dropped series sorts after the card dismissals of the same
+			// moment, so the order never depends on the store's.
+			if a.DroppedSeries {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Or(cmp.Compare(a.Surface, b.Surface), cmp.Compare(a.ItemID, b.ItemID))
+	})
+	return out, nil
+}
+
+// homeDismissalViewOf is a stored per-card dismissal as a view.
+func homeDismissalViewOf(d userstore.HomeItemDismissal) HomeDismissalView {
+	view := HomeDismissalView{Surface: d.Surface, ItemID: d.MediaItemID}
+	if d.SeriesID != nil {
+		view.SeriesID = *d.SeriesID
+	}
+	if at, err := time.Parse(time.RFC3339Nano, d.DismissedAt); err == nil {
+		view.DismissedAt = at.UTC()
+	}
+	return view
 }

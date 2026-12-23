@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -47,6 +48,8 @@ type CreateLibraryCollectionInput struct {
 	ManagementSource    string
 	ManagementKey       string
 	SyncSchedule        *string
+	// HideWatched hides from each viewer the members its profile has watched.
+	HideWatched bool
 	// UniqueTitle refuses, with *LibraryCollectionTitleTakenError, a title
 	// another collection already has in one of this one's libraries. The
 	// admin editor sets it; imports, templates and restores do not.
@@ -65,6 +68,7 @@ type UpdateLibraryCollectionInput struct {
 	SortOrder           *int
 	SetGroupID          **string
 	Featured            *bool
+	HideWatched         *bool
 	PosterURL           *string
 	BackdropURL         *string
 	PosterThumbhash     *string
@@ -121,17 +125,29 @@ func NewLibraryCollectionRepository(pool *pgxpool.Pool) *LibraryCollectionReposi
 	return &LibraryCollectionRepository{pool: pool}
 }
 
-const libraryCollectionColumns = `lc.id, lc.library_id, lc.slug, lc.title, lc.description,
+// libraryCollectionColumns selects one collection per lc row (with its
+// scope_lcl). The member count and library IDs are per-collection subqueries,
+// not joins plus GROUP BY: joining items and libraries multiplied every
+// collection into items x libraries rows before aggregating them back.
+const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUNT(*) FROM library_collection_items lci
+	           WHERE lci.collection_id = lc.id
+	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount
+
+// A listing counts members for the whole list at once (see
+// listLibraryCollectionsSQL), so the columns come in two parts around the member count.
+const (
+	libraryCollectionColumnsToCount = `lc.id, lc.library_id, lc.slug, lc.title, lc.description,
 	lc.collection_type, lc.visibility, COALESCE(scope_lcl.sort_order, lc.sort_order), scope_lcl.group_id, lc.featured, lc.poster_url,
 	lc.backdrop_url, lc.poster_thumbhash, lc.backdrop_thumbhash, lc.poster_auto_generated, lc.poster_from_template,
 	lc.source_url, lc.query_definition, lc.sort_config, lc.source_config,
 	lc.management_mode, lc.management_source, lc.management_key, lc.last_sync_status,
 	lc.last_sync_message, lc.last_sync_at, lc.sync_schedule, lc.next_sync_at,
 	CASE WHEN lc.collection_type = 'smart' THEN lc.item_count_cached
-	     ELSE COALESCE(COUNT(DISTINCT lci.media_item_id) FILTER (WHERE EXISTS (
-	         SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)), 0) END,
-	lc.created_at, lc.updated_at,
-	COALESCE(ARRAY_AGG(DISTINCT lcl.library_id) FILTER (WHERE lcl.library_id IS NOT NULL), ARRAY[]::integer[])`
+	     ELSE `
+	libraryCollectionColumnsFromCount = ` END,
+	lc.created_at, lc.updated_at, lc.hide_watched,
+	ARRAY(SELECT lcl.library_id FROM library_collection_libraries lcl WHERE lcl.collection_id = lc.id ORDER BY lcl.library_id)`
+)
 
 const libraryCollectionScopeFallbackJoin = `LEFT JOIN LATERAL (
 	SELECT group_id, sort_order
@@ -176,6 +192,7 @@ func scanLibraryCollection(row pgx.Row) (*models.LibraryCollection, error) {
 		&collection.ItemCount,
 		&collection.CreatedAt,
 		&collection.UpdatedAt,
+		&collection.HideWatched,
 		&libraryIDs,
 	)
 	if err != nil {
@@ -255,14 +272,14 @@ func CreateLibraryCollectionInTx(ctx context.Context, tx pgx.Tx, input CreateLib
 			poster_thumbhash, backdrop_thumbhash, poster_auto_generated, poster_from_template,
 			source_url, query_definition, sort_config, source_config,
 			management_mode, management_source, management_key,
-			sync_schedule, next_sync_at
+			sync_schedule, next_sync_at, hide_watched
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7,
 			$8, '', $9, $10, $11,
 			$12, $13, $14, $15,
 			$16, $17, $18, $19,
 			$20, $21, $22,
-			$23, $24
+			$23, $24, $25
 		)`
 
 	id := input.ID
@@ -401,6 +418,7 @@ func insertLibraryCollectionRow(ctx context.Context, tx pgx.Tx, query, id string
 		input.ManagementKey,
 		input.SyncSchedule,
 		computeNextSyncAt(input.SyncSchedule),
+		input.HideWatched,
 	); err != nil {
 		return err
 	}
@@ -412,10 +430,7 @@ func (r *LibraryCollectionRepository) GetByID(ctx context.Context, id string) (*
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.id = $1
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
 
 	return scanLibraryCollection(r.pool.QueryRow(ctx, query, id))
@@ -442,12 +457,9 @@ func (r *LibraryCollectionRepository) GetByManagementKey(ctx context.Context, mo
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.management_mode = $1
 		  AND lc.management_source = $2
 		  AND lc.management_key = $3
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
 
 	return scanLibraryCollection(r.pool.QueryRow(ctx, query, mode, source, key))
@@ -457,38 +469,54 @@ func (r *LibraryCollectionRepository) ListByLibrary(ctx context.Context, library
 	return r.ListAll(ctx, &libraryID, opts)
 }
 
-func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
+func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOptions) (string, []any) {
 	var (
 		conditions []string
 		args       []any
-		scopeJoin  string
+		scopeJoin  = libraryCollectionScopeFallbackJoin
+		counted    = "lc.collection_type <> 'smart'"
 	)
 	if libraryID != nil {
 		scopeJoin = `JOIN library_collection_libraries scope_lcl
 			ON scope_lcl.collection_id = lc.id AND scope_lcl.library_id = $1`
+		counted += " AND lc.id IN (SELECT collection_id FROM library_collection_libraries WHERE library_id = $1)"
 		args = append(args, *libraryID)
-	} else {
-		scopeJoin = libraryCollectionScopeFallbackJoin
 	}
 	if !opts.IncludeHidden {
 		conditions = append(conditions, "lc.visibility = 'visible'")
+		counted += " AND lc.visibility = 'visible'"
 	}
 	if len(conditions) == 0 {
 		conditions = append(conditions, "1 = 1")
 	}
 
-	query := fmt.Sprintf(`
+	// One aggregate counts the members of every listed collection that shows
+	// its own count; a smart one shows its cached count. A subquery per
+	// collection looked each member up in media_item_libraries on its own, so
+	// the list cost an index search per member of every collection.
+	return fmt.Sprintf(`
+		WITH members AS MATERIALIZED (
+			SELECT lci.collection_id, COUNT(*) AS items
+			FROM library_collection_items lci
+			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
+			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
+			GROUP BY lci.collection_id
+		)
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
+		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
-		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC
-	`, libraryCollectionColumns, scopeJoin, strings.Join(conditions, " AND "))
+		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
+	`, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
+		scopeJoin, strings.Join(conditions, " AND ")), args
+}
 
-	rows, err := r.pool.Query(ctx, query, args...)
+func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
+	query, args := listLibraryCollectionsSQL(libraryID, opts)
+	// A cached statement's generic plan reads every library's members for a
+	// library with few of them.
+	rows, err := r.pool.Query(ctx, query, database.PlanPerRunArgs(r.pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing library collections: %w", err)
 	}
@@ -508,10 +536,7 @@ func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids 
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.visibility = 'visible' AND lc.id = ANY($1::text[])
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
 
 	rows, err := r.pool.Query(ctx, query, ids)
@@ -533,15 +558,12 @@ func (r *LibraryCollectionRepository) ListContainingItem(ctx context.Context, me
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.visibility = 'visible'
 		  AND lc.id IN (
 			SELECT member.collection_id
 			FROM library_collection_items member
 			WHERE member.media_item_id = $1
 		  )
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 		ORDER BY lower(lc.title) ASC, lc.title ASC, lc.id ASC
 	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
 
@@ -627,6 +649,11 @@ func libraryCollectionColumnSets(input UpdateLibraryCollectionInput) (sets []str
 	if input.Featured != nil {
 		sets = append(sets, fmt.Sprintf("featured = $%d", argIdx))
 		args = append(args, *input.Featured)
+		argIdx++
+	}
+	if input.HideWatched != nil {
+		sets = append(sets, fmt.Sprintf("hide_watched = $%d", argIdx))
+		args = append(args, *input.HideWatched)
 		argIdx++
 	}
 	if input.PosterURL != nil {
@@ -718,6 +745,13 @@ func libraryCollectionColumnSets(input UpdateLibraryCollectionInput) (sets []str
 		sets = append(sets, fmt.Sprintf("next_sync_at = $%d", argIdx))
 		args = append(args, *input.NextSyncAt)
 		argIdx++
+	}
+	if len(input.QueryDefinition) > 0 || input.CollectionType != nil {
+		// Advance smart_rule_generation in the same UPDATE so any
+		// materialized smart-collection allowance rows from the old rule
+		// stop matching reads immediately (even under SERIALIZABLE guarded
+		// edits, without acquiring the smart-members lock).
+		sets = append(sets, "smart_rule_generation = smart_rule_generation + 1")
 	}
 
 	return sets, args, argIdx
@@ -943,6 +977,13 @@ func (r *LibraryCollectionRepository) Delete(ctx context.Context, id string) err
 // collection, so the item triggers leave the collection revision alone. The
 // statement count does not grow with the list size.
 func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collectionID string, items []LibraryCollectionItemInput) error {
+	_, _, err := r.replaceItemsWithCounts(ctx, collectionID, items)
+	return err
+}
+
+// Only committed membership changes count. Moving a retained title changes
+// its position or rank without adding or removing it.
+func (r *LibraryCollectionRepository) replaceItemsWithCounts(ctx context.Context, collectionID string, items []LibraryCollectionItemInput) (added, removed int, err error) {
 	// Dedupe by media_item_id. Different source entries can resolve to the
 	// same library item (e.g. an IMDb and a TMDB entry pointing at the same
 	// local content_id, or one item present in several of the collection's
@@ -965,12 +1006,12 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("beginning collection item replacement: %w", err)
+		return 0, 0, fmt.Errorf("beginning collection item replacement: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
 	if err := lockLibraryCollectionParent(ctx, tx, collectionID); err != nil {
-		return err
+		return 0, 0, err
 	}
 	// Lock the current members before the first write. Each item statement's
 	// trigger then holds the revision row until commit, and a concurrent
@@ -983,7 +1024,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		ORDER BY media_item_id
 		FOR UPDATE
 	`, collectionID); err != nil {
-		return fmt.Errorf("locking collection items: %w", err)
+		return 0, 0, fmt.Errorf("locking collection items: %w", err)
 	}
 
 	deleted, err := tx.Exec(ctx, `
@@ -995,7 +1036,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		  )
 	`, collectionID, ids)
 	if err != nil {
-		return fmt.Errorf("deleting removed collection items: %w", err)
+		return 0, 0, fmt.Errorf("deleting removed collection items: %w", err)
 	}
 
 	updated, err := tx.Exec(ctx, `
@@ -1006,7 +1047,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		  AND (t.position, t.source_rank) IS DISTINCT FROM (desired.position, desired.source_rank)
 	`, collectionID, ids, positions, ranks)
 	if err != nil {
-		return fmt.Errorf("repositioning collection items: %w", err)
+		return 0, 0, fmt.Errorf("repositioning collection items: %w", err)
 	}
 
 	inserted, err := tx.Exec(ctx, `
@@ -1016,19 +1057,19 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		ON CONFLICT (collection_id, media_item_id) DO NOTHING
 	`, collectionID, ids, positions, ranks)
 	if err != nil {
-		return fmt.Errorf("inserting collection items: %w", err)
+		return 0, 0, fmt.Errorf("inserting collection items: %w", err)
 	}
 
 	if deleted.RowsAffected()+updated.RowsAffected()+inserted.RowsAffected() > 0 {
 		if _, err := tx.Exec(ctx, "UPDATE library_collections SET updated_at = NOW() WHERE id = $1", collectionID); err != nil {
-			return fmt.Errorf("touching library collection: %w", err)
+			return 0, 0, fmt.Errorf("touching library collection: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing collection item replacement: %w", err)
+		return 0, 0, fmt.Errorf("committing collection item replacement: %w", err)
 	}
-	return nil
+	return int(inserted.RowsAffected()), int(deleted.RowsAffected()), nil
 }
 
 func (r *LibraryCollectionRepository) ListItems(ctx context.Context, collectionID string) ([]*models.LibraryCollectionItem, error) {
@@ -1277,12 +1318,9 @@ func (r *LibraryCollectionRepository) ListByGroup(ctx context.Context, libraryID
 		FROM library_collections lc
 		JOIN library_collection_libraries scope_lcl
 		  ON scope_lcl.collection_id = lc.id AND scope_lcl.library_id = $1
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.visibility = 'visible'
 		  AND scope_lcl.group_id IS NOT DISTINCT FROM $2
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
-		ORDER BY scope_lcl.sort_order ASC, lc.title ASC
+		ORDER BY scope_lcl.sort_order ASC, lc.title ASC, lc.id ASC
 	`, libraryCollectionColumns), libraryID, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("listing collections by group: %w", err)
@@ -1605,13 +1643,10 @@ func (r *LibraryCollectionRepository) ListDueForSync(ctx context.Context) ([]*mo
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN library_collection_items lci ON lci.collection_id = lc.id
-		LEFT JOIN library_collection_libraries lcl ON lcl.collection_id = lc.id
 		WHERE lc.sync_schedule IS NOT NULL
 		  AND lc.next_sync_at IS NOT NULL
 		  AND lc.next_sync_at <= NOW()
 		  AND lc.collection_type IN ('mdblist', 'tmdb')
-		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 		ORDER BY lc.next_sync_at ASC
 	`, libraryCollectionColumns, libraryCollectionScopeFallbackJoin)
 

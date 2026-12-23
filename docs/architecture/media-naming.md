@@ -30,7 +30,6 @@ token"). As a result, episodes in a TMDB- or IMDb-tagged show folder with no sea
 classify as movies, and an air-date name alone never makes a file a series. Metadata providers
 run after this decision; an NFO never changes the type (see
 [local-nfo-metadata.md](local-nfo-metadata.md)).
-`TestEpisodePatternAgreesAcrossClassifiers` keeps the two classifiers' episode detection in step.
 
 ## Season folders
 
@@ -83,8 +82,7 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
 
 - `parseEpisodeNumber` (`internal/naming/episode.go`) returns 0 for a digit run longer than
   `maxEpisodeNumberDigits` (5). A longer run is not an episode number and is never truncated into
-  one; catalog episode columns are 32-bit. `TestEpisodeNamingRangeNumberBounds` and
-  `TestEpisodePatternAgreesAcrossClassifiers` cover it.
+  one; catalog episode columns are 32-bit.
 - A season folder that disagrees with a three-digit compact code wins, and the whole number
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
@@ -134,8 +132,6 @@ file that aired on or after the day of the debt's last attempt. The restart upda
 place, so its other reasons stay queued and restart their backoff with it, and it skips a row that
 is due or leased. A rejected reset still records the episode reason without changing the
 schedule, attempts or lease, so settling a core-metadata refresh keeps the episode retry.
-`TestEnsureSeriesEpisodeLinks_QueuesRefreshForFilesPastStoredEpisodes`,
-`TestRestartTerminalEpisodeDebtDB` and `TestByDateEpisodeDebtSurvivesCoreRefreshDB` cover these rules.
 
 ## A changed root waits for a rescan
 
@@ -146,21 +142,15 @@ sits beside a file-rooted show, the worker records a `candidate_rejected` failur
 identify different series within the queued root; rescan the library to update file grouping")
 and does not relink anything. The one exception is `seriesRootHasManualGroupIdentity`: every
 queued file shares one content group key and version, and that group carries an operator
-override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNotRelinkDifferentShows`,
-`TestStaleFlatSeriesQueueWithAnonymousSiblingRequiresRescan`, and
-`TestConsistentSeriesQueueDoesNotRequireRescan` (`internal/metadata/flat_series_queue_test.go`).
+override typed as a series (or untyped). Test: `TestStaleFlatSeriesQueueDoesNotRelinkDifferentShows`
+(`internal/metadata/flat_series_queue_test.go`).
 
-## Ambiguous roots and overrides
+## Ambiguous groups and overrides
 
-- `InferRootAssignments` (`internal/naming/root_inference.go`) marks a root `ambiguous` when its
-  type votes conflict with both episode and movie evidence, when it has no provider tag and
-  either low type confidence or an inferred series type with no title, or when a single-file
-  root contradicts its folder. `InferGroupIdentity` also marks a group ambiguous when folder and
-  file titles disagree and no provider ID settles them. `createOrFindSkeleton`
+- `InferGroupIdentity` marks a group `ambiguous` when folder and file titles disagree and no
+  provider ID settles them. `createOrFindSkeleton`
   (`internal/metadata/service.go`) gives an ambiguous group's item `ItemStatus` `ambiguous`; a
   movie can leave that state when `resolveMovieTitleAmbiguity` confirms its provider IDs.
-  Tests: `TestCollectScannedRoots_ContradictorySingleMovieFileBecomesAmbiguous`,
-  `TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous`.
 - A folder and a file name can carry different IDs from one provider. The folder's ID wins, and
   the file name fills only providers the folder leaves out. The scanner stores a group's IDs this
   way (`naming.GroupProviderIDs`), and the matcher reads path IDs in the same order
@@ -170,12 +160,8 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
   beats an IMDb tag in the file name but adds no trusted ID on its own. A forced IMDb ID from a
   group override beats it. A rerun of a matched item keeps the item's stored IDs. Tests:
   `TestQueuedMovieIdentityAcceptsScannerGroupWhenFolderAndFileTagsDiffer`,
-  `TestQueuedMovieRerunKeepsMatchedItemProviderIDs`,
   `TestCreateOrFindSkeletonForcedIDBeatsHeuristicFolderID`.
 - Manual overrides win over inference:
-  - A root override makes the deepest overridden ancestor the file's root
-    (`deepestOverrideAncestor`) and replaces the inferred type, title, year, and provider IDs.
-    The root becomes `resolved` with override source `manual`.
   - A group override, which the admin **Override** action on an ambiguous root writes
     (`LibraryHandler.SetRootOverride`), is keyed by the root's content group and does not record
     the root. The scanner applies it to the scanned group and location snapshots
@@ -207,18 +193,17 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
       unmatched. When another writer matched or removed the item first, the queue row records
       an error and the retry reads the item as it now is.
   - A file identity override beats a root override.
+  - A file an admin split off to another title still has its old title's tags in its path. The
+    group stores them only if they anchor the group the file moved to
+    (`naming.CorrectedProviderIDs`). Test: `TestScanIgnoresTagsAFileWasCorrectedAwayFromDB`.
   - A location that identity overrides split across groups is not flagged ambiguous
     (`aggregateLocationState`).
 - Saving an override does not start a scan; the scanner applies it on the next one, and later
   scans keep it. Both match-queue fingerprints include a group override's forced values
   (`matchQueueGroupOverrideHashSQL`, `internal/metadata/match_queue_policy.go`), so the queue sync at
   the end of that scan wakes a match that was parked or backed off without the override.
-  Tests: `TestApplyGroupOverrides_ForcesResolvedIdentity` and
-  `TestInferGroupAssignments_FileOverrideBeatsRootOverride` (`internal/scanner/group_inference_test.go`);
+  Tests: `TestApplyGroupOverrides_ForcesResolvedIdentity` (`internal/scanner/group_inference_test.go`);
   `TestQueuedIdentityAppliesGroupOverrideToLinkedProvisionalItem`
-  (`internal/metadata/queued_identity_parity_test.go`),
-  `TestSeriesQueuePassesGroupOverrideForLinkedProvisionalRoot`
-  (`internal/metadata/series_queue_override_test.go`),
+  (`internal/metadata/queued_identity_parity_test.go`), and
   `TestSeriesQueueGroupOverrideRelinksLinkedProvisionalRoot`
-  (`internal/metadata/group_override_rebind_db_test.go`), and
-  `TestMatchQueueGroupOverrideWakesBackedOffRows` (`internal/metadata/match_queue_state_db_test.go`).
+  (`internal/metadata/group_override_rebind_db_test.go`).

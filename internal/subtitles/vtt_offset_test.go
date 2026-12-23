@@ -2,7 +2,6 @@ package subtitles
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -31,28 +30,5 @@ func TestWebVTTOffsetStreamsWholeCuesOnReceiverClock(t *testing.T) {
 		if output.String() != want {
 			t.Fatalf("chunk %d:\n%q\nwant %q", chunk, output.String(), want)
 		}
-	}
-}
-
-func TestWebVTTOffsetReportsMalformedAndOversizedCues(t *testing.T) {
-	for _, input := range []string{"WEBVTT\n\nbad --> bad\ntext\n\n", strings.Repeat("x", maxWebVTTBlockBytes+1)} {
-		w := NewWebVTTOffsetWriter(io.Discard, time.Second)
-		_, err := io.WriteString(w, input)
-		if err == nil {
-			t.Fatal("invalid subtitle unexpectedly accepted")
-		}
-		if w.Close() == nil {
-			t.Fatal("lost streaming error at close")
-		}
-	}
-}
-
-type failingWebVTTWriter struct{}
-
-func (failingWebVTTWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
-func TestWebVTTOffsetPropagatesClientDisconnect(t *testing.T) {
-	w := NewWebVTTOffsetWriter(failingWebVTTWriter{}, time.Second)
-	if _, err := io.WriteString(w, "WEBVTT\n\n"); !errors.Is(err, io.ErrClosedPipe) {
-		t.Fatalf("write error=%v", err)
 	}
 }

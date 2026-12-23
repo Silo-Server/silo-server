@@ -16,9 +16,6 @@ type fakeAdminCatalogItems struct {
 func (f *fakeAdminCatalogItems) ListAdminCatalogItems(_ context.Context, filter catalogpkg.AdminCatalogItemFilter, after string, _ int) (catalogpkg.AdminCatalogItemPage, error) {
 	f.calls++
 	f.filter, f.after = filter, after
-	if after != "" {
-		return catalogpkg.AdminCatalogItemPage{Items: []catalogpkg.AdminCatalogItem{}}, nil
-	}
 	season, episode := 1, 2
 	version := catalogpkg.AdminCatalogVersion{FileID: 9007199254740993, LibraryID: 3, Resolution: "2160p", CodecVideo: "hevc", DynamicRange: "dolby_vision", CodecAudio: "truehd", AudioChannels: 8, Atmos: true, Container: "mkv", BitrateKbps: 60000, FileSize: 5_000_000_000, Edition: "Extended"}
 	if filter.FilePaths {

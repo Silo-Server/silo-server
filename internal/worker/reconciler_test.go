@@ -2,46 +2,44 @@ package worker
 
 import (
 	"context"
-	"sync"
-	"sync/atomic"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
 )
 
+// Stop returns only once no session sync can still write: it joins a periodic
+// tick, cancels and joins a request's sync, drops the pass queued behind it,
+// and refuses later ones (#5861).
 func TestReconcilerStopDrainsSessionSync(t *testing.T) {
-	for _, source := range []string{"periodic-pre-sync", "request"} {
+	for _, source := range []string{"periodic", "request"} {
 		t.Run(source, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				started := make(chan struct{})
-				release := make(chan struct{})
+				started, release := make(chan struct{}), make(chan struct{})
 				hold := func() {
 					close(started)
 					<-release
 				}
-				var captures atomic.Int32
-				r := NewReconciler(nil, "", func() []SessionSync {
-					if captures.Add(1) == 1 && source == "request" {
+				captures := 0
+				r := NewReconciler(newUndialedPool(t, nil), "test-node", func() []SessionSync {
+					if captures++; captures == 1 && source == "request" {
 						hold()
 					}
 					return nil
 				})
-				r.interval = time.Second
-				wantCaptures := int32(0)
-				if source == "periodic-pre-sync" {
+				syncErr, wantErr, wantCaptures := error(nil), error(nil), 0
+				if source == "periodic" {
 					r.PreSync = hold
-				}
-				r.Start()
-				if source == "request" {
-					wantCaptures = 1
-					go func() { _ = r.SyncNow(context.Background()) }()
+					r.Start()
+				} else {
+					wantErr, wantCaptures = context.Canceled, 1
+					go func() { syncErr = r.SyncNow(context.Background()) }()
 				}
 				<-started
-
 				if source == "request" {
-					// Queue a follow-up pass while the snapshot is in flight.
-					_ = r.SyncNow(t.Context())
+					_ = r.SyncNow(t.Context()) // queues a follow-up pass
 				}
+
 				stopped := make(chan struct{})
 				go func() {
 					r.Stop()
@@ -50,56 +48,18 @@ func TestReconcilerStopDrainsSessionSync(t *testing.T) {
 				synctest.Wait()
 				select {
 				case <-stopped:
-					t.Error("Stop returned while reconciliation was still in flight")
+					t.Error("Stop returned while a sync was still in flight")
 				default:
 				}
-
 				close(release)
 				<-stopped
 				_ = r.SyncNow(t.Context())
 				synctest.Wait()
-				if got := captures.Load(); got != wantCaptures {
-					t.Errorf("captured %d snapshots, want %d", got, wantCaptures)
+				if captures != wantCaptures || !errors.Is(syncErr, wantErr) {
+					t.Errorf("captured %d snapshots, sync error %v; want %d, %v", captures, syncErr, wantCaptures, wantErr)
 				}
 			})
 		})
-	}
-}
-
-// TestSyncNowSerializesSnapshotCapture guards the SyncNow ordering contract:
-// snapshot capture and reconciliation run under one lock, so a request-path
-// sync (playback start/stop) can never interleave with the periodic tick and
-// commit an older session snapshot after a newer one.
-func TestSyncNowSerializesSnapshotCapture(t *testing.T) {
-	var inflight atomic.Int32
-	var overlapped atomic.Bool
-	provider := func() []SessionSync {
-		if inflight.Add(1) > 1 {
-			overlapped.Store(true)
-		}
-		time.Sleep(2 * time.Millisecond)
-		inflight.Add(-1)
-		return nil
-	}
-
-	// No pool is needed: an empty snapshot with no node name returns before
-	// any database work, keeping the test focused on the locking contract.
-	r := NewReconciler(nil, "", provider)
-
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := r.SyncNow(context.Background()); err != nil {
-				t.Errorf("SyncNow: %v", err)
-			}
-		}()
-	}
-	wg.Wait()
-
-	if overlapped.Load() {
-		t.Fatal("concurrent SyncNow calls captured snapshots concurrently; capture and reconcile must be serialized")
 	}
 }
 

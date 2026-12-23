@@ -18,26 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
-// telemetryRegistry builds an enabled registry observing the ABS family. Every
-// test that starts one must Stop it: the package-level now seam in
-// streamtelemetry races leaked collector goroutines otherwise.
-func telemetryRegistry(t testing.TB, families ...streamtelemetry.Family) *streamtelemetry.Registry {
-	t.Helper()
-	cfg := streamtelemetry.DefaultConfig("abs-test")
-	cfg.Enabled = true
-	cfg.Retention = time.Minute
-	if len(families) == 0 {
-		families = []streamtelemetry.Family{streamtelemetry.FamilyABS}
-	}
-	cfg.Families = make(map[streamtelemetry.Family]bool, len(families))
-	for _, family := range families {
-		cfg.Families[family] = true
-	}
-	registry := streamtelemetry.NewRegistry(cfg, streamtelemetry.NewLocalStore(), nil)
-	t.Cleanup(func() { _ = registry.Stop(context.Background()) })
-	return registry
-}
-
 // absTelemetryServer mounts the real ABS router — access log, compression and
 // all — behind a real socket. Handler-level tests bypass the middleware under
 // test, which is how this project once shipped a feature that was a no-op for
@@ -78,20 +58,6 @@ func (s *absServer) trackInFlight(next http.Handler) http.Handler {
 	})
 }
 
-// settledSweep sweeps the registry once the server has finished every request
-// the test sent — the only point at which the totals are final.
-func (s *absServer) settledSweep(t testing.TB) streamtelemetry.Snapshot {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for s.inFlight.Load() != 0 {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d request(s) still in flight after 10s", s.inFlight.Load())
-		}
-		time.Sleep(time.Millisecond)
-	}
-	return s.registry.Sweep()
-}
-
 func absPublicTrackDeps(t testing.TB, sid, contentID, userID string, body []byte) Dependencies {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "track.mp3")
@@ -107,12 +73,4 @@ func absPublicTrackDeps(t testing.TB, sid, contentID, userID string, body []byte
 		MediaStore:           &filesMediaStore{contentID: contentID, files: []*models.MediaFile{{ID: 77, FilePath: path}}},
 		PlaybackSessionStore: store,
 	}
-}
-
-// absResponse carries just what the assertions need. Returning the live
-// *http.Response instead would leak an unclosed body past this helper.
-type absResponse struct {
-	status int
-	header http.Header
-	body   []byte
 }

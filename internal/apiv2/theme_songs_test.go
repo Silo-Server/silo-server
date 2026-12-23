@@ -25,9 +25,6 @@ func (s *fakeThemeSongs) Discover(_ context.Context, item themesongs.Item, _ boo
 // mp3-capable client gets the original, an mp4/aac-only client the conversion.
 func (s *fakeThemeSongs) Authorize(_ context.Context, identity themesongs.Identity, _, _ string, _ catalogpkg.AccessFilter, accepted []themesongs.Format, _ time.Time) (themesongs.Authorization, error) {
 	s.identity, s.accepted = identity, accepted
-	if s.fail != nil {
-		return themesongs.Authorization{}, s.fail
-	}
 	file := themesongs.File{Song: themesongs.Song{Container: "mp3"}, AudioCodec: "mp3"}
 	delivery, ok := themesongs.Negotiate(file, accepted)
 	if !ok {
@@ -38,28 +35,13 @@ func (s *fakeThemeSongs) Authorize(_ context.Context, identity themesongs.Identi
 }
 
 func (s *fakeThemeSongs) OpenGrant(context.Context, string, string, string) (themesongs.File, themesongs.Delivery, *os.File, error) {
-	return themesongs.File{}, "", nil, themesongs.ErrGrant
+	panic("unused")
 }
 
 func (s *fakeThemeSongs) ServeConverted(http.ResponseWriter, *http.Request, themesongs.File) {}
 
 func (s *fakeThemeSongs) ThemeCapabilities(context.Context) themesongs.Capabilities {
 	return themesongs.Capabilities{Transcode: true, ClusterRouting: true}
-}
-
-// originalThemeSongs grants every audio request the original file at path.
-type originalThemeSongs struct {
-	fakeThemeSongs
-	path string
-}
-
-func (s *originalThemeSongs) OpenGrant(context.Context, string, string, string) (themesongs.File, themesongs.Delivery, *os.File, error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		return themesongs.File{}, "", nil, err
-	}
-	file := themesongs.File{Song: themesongs.Song{ID: "7", Title: "Opening", Container: "mp3"}, Size: 64 << 10, Modified: time.Unix(1700000000, 0)}
-	return file, themesongs.DeliveryOriginal, f, nil
 }
 
 func themeSongsFixtureCases() []fixtureCase {

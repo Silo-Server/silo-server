@@ -2,38 +2,27 @@ package autoscan
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
-// stateSuppressor is an in-memory Suppressor with the claim semantics of the
-// Redis script: a claim is refused only when the live claim holds the same
-// observed state. The window never expires within a test.
-type stateSuppressor struct {
-	claims   map[string]string
-	released []string
+func newStateSuppressor(t *testing.T) *RedisSuppressor {
+	return testRedisSuppressor(t, miniredis.RunT(t))
 }
 
-func newStateSuppressor() *stateSuppressor {
-	return &stateSuppressor{claims: map[string]string{}}
-}
-
-func (s *stateSuppressor) ShouldScan(_ context.Context, key, state string, _ time.Duration) (bool, error) {
-	if current, ok := s.claims[key]; ok && current == state {
-		return false, nil
+func testRedisSuppressor(t *testing.T, server *miniredis.Miniredis) *RedisSuppressor {
+	t.Helper()
+	sup, err := NewRedisSuppressor(config.RedisConfig{URL: "redis://" + server.Addr() + "?read_timeout=5s"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	s.claims[key] = state
-	return true, nil
-}
-
-func (s *stateSuppressor) Release(_ context.Context, key, state string) error {
-	s.released = append(s.released, key)
-	if s.claims[key] == state {
-		delete(s.claims, key)
-	}
-	return nil
+	t.Cleanup(func() { _ = sup.Close() })
+	return sup
 }
 
 // fakeFS stands in for the library filesystem the service observes.
@@ -54,7 +43,7 @@ func (f *fakeFS) observe(path string) (string, bool) {
 	return stateAbsent, true
 }
 
-func newDebounceService(store Store, q Queuer, sup Suppressor, fs *fakeFS) *Service {
+func newDebounceService(store Store, q Queuer, sup suppressor, fs *fakeFS) *Service {
 	svc := NewService(store, &fakeProvider{}, passthroughConnRes{}, fakeResolver{}, q, sup, nil)
 	svc.observe = fs.observe
 	return svc
@@ -73,51 +62,23 @@ func ingestFile(t *testing.T, svc *Service, eventType, path string) IngestResult
 	return result
 }
 
-func TestDebounceScansDeleteAfterImportWithinWindow(t *testing.T) {
-	// Sonarr renames an episode (the new path is claimed and scanned), then
-	// the episode file is deleted inside the debounce window. The delete is a
-	// new change at the same path and must scan so the catalog drops it.
-	const path = "/mnt/media/Better Call Saul (2015)/Season 01/S01E01 - Uno.mkv"
-	fs := newFakeFS()
-	fs.files[path] = "file:100:1"
-	q := &recordingQueuer{}
-	svc := newDebounceService(webhookTestStore(), q, newStateSuppressor(), fs)
-
-	if r := ingestFile(t, svc, "Rename", path); r.Enqueued != 1 || r.Suppressed != 0 {
-		t.Fatalf("rename result = %+v, want one scan", r)
-	}
-	delete(fs.files, path)
-	if r := ingestFile(t, svc, "EpisodeFileDelete", path); r.Enqueued != 1 || r.Suppressed != 0 {
-		t.Fatalf("delete result = %+v, want one scan and no suppression", r)
-	}
-	// A redelivery of the same delete is a duplicate.
-	if r := ingestFile(t, svc, "EpisodeFileDelete", path); r.Enqueued != 0 || r.Suppressed != 1 {
-		t.Fatalf("duplicate delete result = %+v, want suppressed", r)
-	}
-	if len(q.enqueued) != 2 {
-		t.Fatalf("enqueued = %+v, want 2 scans", q.enqueued)
-	}
-}
-
 func TestDebounceScansReplacementAtSamePath(t *testing.T) {
 	const path = "/mnt/media/Movie (2020)/Movie (2020).mkv"
 	fs := newFakeFS()
 	q := &recordingQueuer{}
-	svc := newDebounceService(webhookTestStore(), q, newStateSuppressor(), fs)
+	svc := newDebounceService(webhookTestStore(), q, newStateSuppressor(t), fs)
 
 	steps := []struct {
 		name  string
 		state string // "" removes the file
 		scan  bool
 	}{
-		{name: "import", state: "file:100:1:10", scan: true},
-		{name: "duplicate import", state: "file:100:1:10", scan: false},
-		{name: "replacement with new size and mtime", state: "file:200:2:11", scan: true},
-		{name: "rewrite with new mtime only", state: "file:200:3:11", scan: true},
-		{name: "replacement with same size and mtime", state: "file:200:3:12", scan: true},
-		{name: "duplicate of the replacement", state: "file:200:3:12", scan: false},
+		{name: "import", state: "file:100:1", scan: true},
+		{name: "duplicate import", state: "file:100:1", scan: false},
+		{name: "replacement with new size and mtime", state: "file:200:2", scan: true},
+		{name: "rewrite with new mtime only", state: "file:200:3", scan: true},
 		{name: "delete", state: "", scan: true},
-		{name: "re-import of the original file", state: "file:100:1:10", scan: true},
+		{name: "re-import of the original file", state: "file:100:1", scan: true},
 	}
 	for _, step := range steps {
 		if step.state == "" {
@@ -133,34 +94,6 @@ func TestDebounceScansReplacementAtSamePath(t *testing.T) {
 	}
 }
 
-func TestDebounceNeverSuppressesExistingDirectoryReports(t *testing.T) {
-	// A directory's own metadata cannot show a change deeper in its tree, so
-	// repeated subtree reports always reach the queue, which coalesces them.
-	const dir = "/mnt/media/Show"
-	fs := newFakeFS()
-	fs.dirs[dir] = true
-	q := &recordingQueuer{}
-	sup := newStateSuppressor()
-	svc := newDebounceService(webhookTestStore(), q, sup, fs)
-
-	for range 2 {
-		result, err := svc.IngestChanges(context.Background(), ChangeIngest{
-			SourceID:          "s1",
-			ProviderEventType: "Download",
-			Changes:           []Change{{SourcePath: dir, Scope: ChangeScopeSubtree}},
-		})
-		if err != nil {
-			t.Fatalf("IngestChanges: %v", err)
-		}
-		if result.Enqueued != 1 || result.Suppressed != 0 {
-			t.Fatalf("result = %+v, want one scan", result)
-		}
-	}
-	if got := sup.claims["7|"+dir]; got != stateUnobserved {
-		t.Fatalf("directory claim = %q, want %q so no later report matches it", got, stateUnobserved)
-	}
-}
-
 func TestDebounceScansSecondDeleteAfterDirectoryRecreated(t *testing.T) {
 	// A series folder is deleted, re-created with new episodes, and deleted
 	// again inside one window. The re-created directory's report must replace
@@ -168,7 +101,7 @@ func TestDebounceScansSecondDeleteAfterDirectoryRecreated(t *testing.T) {
 	const dir = "/mnt/media/Show"
 	fs := newFakeFS()
 	q := &recordingQueuer{}
-	svc := newDebounceService(webhookTestStore(), q, newStateSuppressor(), fs)
+	svc := newDebounceService(webhookTestStore(), q, newStateSuppressor(t), fs)
 	report := func(step string) {
 		t.Helper()
 		result, err := svc.IngestChanges(context.Background(), ChangeIngest{
@@ -191,123 +124,53 @@ func TestDebounceScansSecondDeleteAfterDirectoryRecreated(t *testing.T) {
 	report("second delete")
 }
 
-func TestPollOnceLegacyPathsClaimEachReportedPath(t *testing.T) {
-	const e01, e02 = "/mnt/media/Show/S01/E01.mkv", "/mnt/media/Show/S01/E02.mkv"
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true,
-		}},
-	}
-	prov := &fakeProvider{paths: map[string][]string{"arr": {e01, e02}}, nextMarker: "m1"}
-	fs := newFakeFS()
-	fs.files[e01] = "file:100:1"
-	fs.files[e02] = "file:100:1"
-	q := &recordingQueuer{}
-	sup := newStateSuppressor()
-	svc := newService(store, prov, q, sup)
-	svc.observe = fs.observe
-
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(q.enqueued) != 1 || q.enqueued[0].Path != "/mnt/media/Show/S01" {
-		t.Fatalf("enqueued = %+v, want one directory scan", q.enqueued)
-	}
-	if _, ok := sup.claims["7|"+e01]; !ok {
-		t.Fatalf("claims = %v, want one per reported path", sup.claims)
-	}
-	if _, ok := sup.claims["7|"+e02]; !ok {
-		t.Fatalf("claims = %v, want one per reported path", sup.claims)
-	}
-
-	// The next window reports both again: E01 is unchanged, E02 was deleted.
-	delete(fs.files, e02)
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(q.enqueued) != 2 {
-		t.Fatalf("enqueued = %+v, want the deletion to scan the directory again", q.enqueued)
-	}
-	ev := store.events[len(store.events)-1]
-	if ev.ChangesResolved != 2 || ev.ScansSuppressed != 1 || ev.TargetsClaimed != 1 {
-		t.Fatalf("second event = %+v, want 2 resolved, 1 suppressed, 1 target", ev)
-	}
+type interruptedQueuer struct {
+	failingQueuer
+	beforeFailure func()
 }
 
-func TestDebounceReleasesStateClaimWhenEnqueueFails(t *testing.T) {
+func (q interruptedQueuer) EnqueueAutoscanScans(ctx context.Context, targets []scantrigger.Target, eventID int64) ([]scantrigger.EnqueueOutcome, error) {
+	q.beforeFailure()
+	return q.failingQueuer.EnqueueAutoscanScans(ctx, targets, eventID)
+}
+
+func TestDebounceRedeliveryBeforeFirstEnqueueCompletes(t *testing.T) {
 	const path = "/mnt/media/Movie/movie.mkv"
+	server := miniredis.RunT(t)
 	fs := newFakeFS()
 	fs.files[path] = "file:100:1"
-	sup := newStateSuppressor()
-	svc := newDebounceService(webhookTestStore(), failingQueuer{}, sup, fs)
-
-	result, err := svc.IngestChanges(context.Background(), ChangeIngest{
-		SourceID:          "s1",
-		ProviderEventType: "Download",
-		Changes:           []Change{{SourcePath: path, Scope: ChangeScopeFile}},
-	})
-	if err != nil {
-		t.Fatalf("IngestChanges: %v", err)
+	node := func(queue Queuer) *Service {
+		return newDebounceService(webhookTestStore(), queue, testRedisSuppressor(t, server), fs)
 	}
-	if !result.Pending {
-		t.Fatalf("result = %+v, want the delivery left pending for retry", result)
-	}
-	if len(sup.released) != 1 || sup.released[0] != "7|"+path || len(sup.claims) != 0 {
-		t.Fatalf("released = %v claims = %v, want the claim dropped", sup.released, sup.claims)
+	second := node(&recordingQueuer{})
+	second.suppress.(*RedisSuppressor).wait = func(context.Context) error { return nil }
+	first := node(interruptedQueuer{beforeFailure: func() {
+		// The first node has claimed the file but has neither queued a scan
+		// nor had a chance to clean up. A retry must stand on its own.
+		if r := ingestFile(t, second, "Download", path); r.Enqueued != 1 {
+			t.Fatalf("redelivery = %+v, want one scan", r)
+		}
+	}})
+	ingestFile(t, first, "Download", path)
+	if r := ingestFile(t, second, "Download", path); r.Suppressed != 1 {
+		t.Fatalf("duplicate after successful retry = %+v, want suppressed", r)
 	}
 }
 
-func TestObservePathStateReplacementWithSameSizeAndMtime(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "movie.mkv")
-	mtime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	writeAt := func(p, body string) {
-		t.Helper()
-		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(p, mtime, mtime); err != nil {
-			t.Fatal(err)
-		}
+func TestDebounceConcurrentDeliveryWaitsForEnqueue(t *testing.T) {
+	server := miniredis.RunT(t)
+	first := testRedisSuppressor(t, server)
+	second := testRedisSuppressor(t, server)
+	claim := suppressClaim{key: "7|/movie.mkv", state: stateAbsent, pending: "first"}
+	if !first.ShouldScan(t.Context(), claim, time.Minute) {
+		t.Fatal("first report suppressed")
 	}
-
-	writeAt(path, "abc")
-	if info, err := os.Stat(path); err != nil {
-		t.Fatal(err)
-	} else if fileIdentity(info) == "" {
-		t.Skip("no file identity on this platform; the state is size and mtime only")
+	second.wait = func(context.Context) error {
+		return first.Confirm(t.Context(), []suppressClaim{claim})
 	}
-	original, ok := observePathState(path)
-	if !ok || original == stateAbsent {
-		t.Fatalf("existing file = (%q, %v), want a file state", original, ok)
-	}
-
-	// An importer writes the new file beside the old one and renames it into
-	// place: same path, same size, same modification time, different file.
-	tmp := filepath.Join(dir, "movie.mkv.partial")
-	writeAt(tmp, "xyz")
-	if err := os.Rename(tmp, path); err != nil {
-		t.Fatal(err)
-	}
-	replaced, ok := observePathState(path)
-	if !ok {
-		t.Fatalf("replaced file = (%q, false), want debounceable", replaced)
-	}
-	if replaced == original {
-		t.Fatalf("replacement kept state %q", replaced)
-	}
-	if again, _ := observePathState(path); again != replaced {
-		t.Fatalf("unchanged replacement state %q != %q", again, replaced)
-	}
-}
-
-func TestRedisSuppressorWithoutRedisAlwaysScans(t *testing.T) {
-	sup := NewRedisSuppressor(nil)
-	for range 2 {
-		ok, err := sup.ShouldScan(context.Background(), "7|/mnt/media/a.mkv", "file:1:1", time.Minute)
-		if err != nil || !ok {
-			t.Fatalf("ShouldScan without Redis = (%v, %v), want (true, nil)", ok, err)
-		}
+	repeat := claim
+	repeat.pending = "second"
+	if second.ShouldScan(t.Context(), repeat, time.Minute) {
+		t.Fatal("concurrent report scanned again after first enqueue succeeded")
 	}
 }

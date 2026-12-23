@@ -6,11 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 )
 
@@ -32,15 +35,42 @@ const fieldDeviceID = "device_id"
 // authentication: a proxy may not keep it, a client revalidates by ETag.
 const cachePrivateNoCache = "private, no-cache"
 
+// settingsContract is the public manifest getSettingsContract serves and its
+// weak tag: PublicETag's opaque text, so contract_etag still matches it.
+var settingsContract = sync.OnceValues(func() (staticBody, error) {
+	raw, err := settingscontract.PublicBytes()
+	if err != nil {
+		return staticBody{}, err
+	}
+	field, err := settingscontract.PublicETag()
+	if err != nil {
+		return staticBody{}, err
+	}
+	tag, err := httpetag.Parse(field)
+	if err != nil {
+		return staticBody{}, err
+	}
+	tag.Weak = true
+	return staticBody{body: httpstream.NewImmutableBody(raw), tag: tag}, nil
+})
+
+// SettingsContractInput binds optional RFC 9110 read preconditions for
+// getSettingsContract.
+type SettingsContractInput struct {
+	IfMatch     string `header:"If-Match"`
+	IfNoneMatch string `header:"If-None-Match"`
+}
+
 // SettingsContractOutput is the getSettingsContract response: the public
 // settings manifest, byte for byte what contracts/settings/v1 embeds after
 // canonicalization, so a client's vendored copy compares equal. The body is
-// written by hand so nothing re-encodes it.
+// written by hand so nothing re-encodes the JSON.
 type SettingsContractOutput struct {
+	Status      int
 	ContentType string `header:"Content-Type"`
 	// The manifest is fixed per build but served behind authentication, so
-	// it is private; the ETag is the canonical public projection's tag, the
-	// same value v1 sends, and identifies the revision without a transfer.
+	// it is private; the weak ETag carries the canonical public projection's
+	// digest so responses compress while conditional requests answer 304.
 	CacheControl string `header:"Cache-Control"`
 	ETag         string `header:"ETag"`
 	Body         func(huma.Context)
@@ -52,7 +82,7 @@ type SettingsContractCapabilities struct {
 	Capability
 	APIVersion               int      `json:"api_version" doc:"Settings protocol version; changes only for a change no revision rule can express" example:"1"`
 	ManifestRevision         int      `json:"manifest_revision" doc:"Manifest revision clients filter definitions against" example:"12"`
-	ContractETag             string   `json:"contract_etag" doc:"Entity tag of the public manifest getSettingsContract serves" example:"\"a1b2c3\""`
+	ContractETag             string   `json:"contract_etag" doc:"Entity tag of the public manifest, strong spelling. getSettingsContract sends the same tag weak (W/\"a1b2c3\" for \"a1b2c3\"), and an If-None-Match naming either form matches, because that comparison is weak" example:"\"a1b2c3\""`
 	DefinitionCount          int      `json:"definition_count" doc:"Number of setting definitions in the manifest" example:"40"`
 	Scopes                   []string `json:"scopes" doc:"Setting scopes this server resolves" example:"[\"account\",\"profile\"]"`
 	ClientFamilies           []string `json:"client_families" doc:"Client families a profile_client scope may name" example:"[\"tv\",\"mobile\"]"`
@@ -61,6 +91,8 @@ type SettingsContractCapabilities struct {
 	SupportsAtomicShortcuts  bool     `json:"supports_atomic_shortcuts" doc:"Whether navigation shortcut list mutations are atomic" example:"true"`
 	SupportsDeviceRename     bool     `json:"supports_device_rename" doc:"Whether updateDevice can give a device a custom name, which listDevices returns as custom_name" example:"true"`
 	SupportsOverlayImages    bool     `json:"supports_overlay_images" doc:"Whether this server keeps a card overlay image library: getOverlayConfig lists it and card overlay documents may name its images" example:"true"`
+	SupportsCustomOverlays   bool     `json:"supports_custom_overlays" required:"false" doc:"Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false" example:"true"`
+	SupportsBatchedWrites    bool     `json:"supports_batched_writes,omitempty" required:"false" doc:"Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction" example:"true"`
 }
 
 // SettingsContractCapabilitiesOutput is the getSettingsContractCapabilities
@@ -76,12 +108,13 @@ type SettingsContractCapabilitiesOutput struct {
 // QuickActionsEnabled are defaults for profiles that have not chosen; an
 // explicit profile setting overrides them either way.
 type OverlayConfig struct {
-	Enabled               bool           `json:"enabled" doc:"Whether card overlays are enabled server-wide" example:"true"`
-	Defaults              string         `json:"defaults,omitempty" doc:"Administrator-chosen overlay defaults document; absent when none is set" example:"{\"badges\":true}"`
-	QuickActionsEnabled   bool           `json:"quick_actions_enabled" doc:"Default for profiles that have not chosen whether cards show quick actions" example:"false"`
-	QuickActionsDefault   string         `json:"quick_actions_default" doc:"Default quick-action mode; one of the ui.card_quick_actions values in the settings contract" example:"both"`
-	Images                []OverlayImage `json:"images" doc:"Images administrators uploaded for badges, in upload order; card overlay documents name them by ref"`
-	ImageUploadsAvailable bool           `json:"image_uploads_available" doc:"Whether this server has the asset storage uploadAdminOverlayImage needs" example:"true"`
+	Enabled               bool                      `json:"enabled" doc:"Whether card overlays are enabled server-wide" example:"true"`
+	Defaults              string                    `json:"defaults,omitempty" doc:"Administrator-chosen overlay defaults document; absent when none is set" example:"{\"badges\":true}"`
+	QuickActionsEnabled   bool                      `json:"quick_actions_enabled" doc:"Default for profiles that have not chosen whether cards show quick actions" example:"false"`
+	QuickActionsDefault   string                    `json:"quick_actions_default" doc:"Default quick-action mode; one of the ui.card_quick_actions values in the settings contract" example:"both"`
+	Images                []OverlayImage            `json:"images" doc:"Images administrators uploaded for badges, in upload order; card overlay documents name them by ref"`
+	ImageUploadsAvailable bool                      `json:"image_uploads_available" doc:"Whether this server has the asset storage uploadAdminOverlayImage needs" example:"true"`
+	CustomOverlays        []CustomOverlayDefinition `json:"custom_overlays" required:"false" doc:"Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty"`
 }
 
 // OverlayConfigOutput is the getOverlayConfig response.
@@ -246,6 +279,8 @@ func registerSettings(reg *Registry) {
 		// is judged, not required.
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
+		Conditional:     true,
+		WeakValidator:   true,
 	}
 	contract.Responses = map[string]*huma.Response{
 		"200": {
@@ -260,7 +295,7 @@ func registerSettings(reg *Registry) {
 			},
 		},
 	}
-	Register(reg, contract, getSettingsContract)
+	Register(reg, withOrigins(contract, grantedSettingsRead), getSettingsContract)
 
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/settings/contract/capabilities", "getSettingsContractCapabilities", "settings",
@@ -268,6 +303,7 @@ func registerSettings(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedCapability,
 	}, reg.getSettingsContractCapabilities)
 
 	Register(reg, Operation{
@@ -276,6 +312,7 @@ func registerSettings(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedSettingsRead,
 	}, reg.getOverlayConfig)
 
 	Register(reg, Operation{
@@ -283,6 +320,7 @@ func registerSettings(reg *Registry) {
 			"Get the subtitle appearance that applies to the acting profile on this device."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedSettingsRead,
 	}, reg.getEffectiveSubtitleAppearance)
 
 	Register(reg, Operation{
@@ -292,6 +330,7 @@ func registerSettings(reg *Registry) {
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedDeviceState,
 	}, reg.updateSubtitleAppearanceDeviceOverride)
 
 	Register(reg, Operation{
@@ -301,6 +340,7 @@ func registerSettings(reg *Registry) {
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedDeviceState,
 	}, reg.deleteSubtitleAppearanceDeviceOverride)
 
 	Register(reg, Operation{
@@ -309,6 +349,7 @@ func registerSettings(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedRefusedPluginSettings,
 	}, reg.listPluginSettings)
 
 	Register(reg, Operation{
@@ -317,6 +358,7 @@ func registerSettings(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedRefusedPluginSettings,
 	}, reg.getPluginSettings)
 
 	Register(reg, Operation{
@@ -327,6 +369,7 @@ func registerSettings(reg *Registry) {
 		ProfileOptional: true,
 		DemoRestricted:  true,
 		ServiceBacked:   true,
+		Origins:         grantedRefusedPluginSettings,
 	}, reg.updatePluginSettings)
 
 	Register(reg, Operation{
@@ -334,6 +377,7 @@ func registerSettings(reg *Registry) {
 			"Get the explicit values of several settings at one scope."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedSettingsRead,
 	}, reg.listSettingValues)
 
 	Register(reg, Operation{
@@ -341,6 +385,7 @@ func registerSettings(reg *Registry) {
 			"Resolve the effective values of settings for the acting profile."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedSettingsRead,
 	}, reg.listEffectiveSettings)
 
 	Register(reg, Operation{
@@ -349,6 +394,7 @@ func registerSettings(reg *Registry) {
 			"Resolve the effective values of settings under several content contexts at once."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedSettingsRead,
 	}, reg.resolveEffectiveSettings)
 
 	shortcut := humaOp(http.MethodPut, Prefix+"/settings/values/nav.shortcuts/item", "updateNavigationShortcut", "settings",
@@ -368,6 +414,7 @@ func registerSettings(reg *Registry) {
 		Class:          ClassProfileScoped,
 		DemoRestricted: isMutatingMethod(shortcut.Method),
 		ServiceBacked:  true,
+		Origins:        grantedRefusedSettingByKey,
 	}, reg.updateNavigationShortcut)
 
 	Register(reg, Operation{
@@ -375,7 +422,20 @@ func registerSettings(reg *Registry) {
 			"Get the explicit value of a setting at one scope."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedSettingsRead,
 	}, reg.getSettingValue)
+
+	batchWrite := humaOp(http.MethodPut, Prefix+"/settings/values/batch", "updateSettingValues", "settings",
+		"Atomically store and/or clear up to 200 setting values for the acting profile (or another profile the household parent may manage) in a single transaction. Every entry is authorized through the same self-service scope, profile, and device checks as updateSettingValue.")
+	batchWrite.Errors = []int{http.StatusNotImplemented}
+	Register(reg, Operation{
+		Operation:      batchWrite,
+		RetrySafety:    RetrySafetyNaturalIdempotent,
+		Class:          ClassProfileScoped,
+		DemoRestricted: true,
+		ServiceBacked:  true,
+		Origins:        grantedRefusedSettingByKey,
+	}, reg.updateSettingValues)
 
 	Register(reg, Operation{
 		RetrySafety: RetrySafetyNaturalIdempotent,
@@ -384,6 +444,7 @@ func registerSettings(reg *Registry) {
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedSettingByKey,
 	}, reg.updateSettingValue)
 
 	Register(reg, Operation{
@@ -393,30 +454,28 @@ func registerSettings(reg *Registry) {
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedSettingByKey,
 	}, reg.deleteSettingValue)
 }
 
-// getSettingsContract serves the canonical public manifest bytes with the
-// same ETag v1 GET /settings/contract and /settings/manifest send. A
-// conditional GET (If-None-Match, 304) lands with the foundation caching
-// rules, not here.
-func getSettingsContract(_ context.Context, _ *struct{}) (*SettingsContractOutput, error) {
-	body, err := settingscontract.PublicBytes()
+// getSettingsContract serves the canonical public manifest bytes under a weak
+// ETag, so the body compresses and an If-None-Match naming either that tag or
+// the strong spelling contract_etag reports answers 304.
+func getSettingsContract(ctx context.Context, in *SettingsContractInput) (*SettingsContractOutput, error) {
+	manifest, err := settingsContract()
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
-	etag, err := settingscontract.PublicETag()
+	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, manifest)
 	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+		return nil, err
 	}
 	return &SettingsContractOutput{
+		Status:       status,
 		ContentType:  mediaTypeJSON,
 		CacheControl: cachePrivateNoCache,
-		ETag:         etag,
-		Body: func(ctx huma.Context) {
-			ctx.SetStatus(http.StatusOK)
-			_, _ = ctx.BodyWriter().Write(body)
-		},
+		ETag:         manifest.tag.String(),
+		Body:         body,
 	}, nil
 }
 
@@ -440,6 +499,8 @@ func (reg *Registry) getSettingsContractCapabilities(ctx context.Context, _ *Cap
 		SupportsAtomicShortcuts:  view.SupportsAtomicShortcuts,
 		SupportsDeviceRename:     reg.deps.DeviceSettings != nil,
 		SupportsOverlayImages:    reg.deps.OverlayImages != nil,
+		SupportsCustomOverlays:   reg.deps.CustomOverlays != nil,
+		SupportsBatchedWrites:    reg.deps.SettingValues != nil,
 	}}, nil
 }
 
@@ -449,6 +510,7 @@ func (reg *Registry) getOverlayConfig(ctx context.Context, _ *struct{}) (*Overla
 	}
 	view := reg.deps.Settings.OverlayConfig(ctx)
 	images, uploadsAvailable := reg.overlayImagesFor(ctx)
+	customOverlays := reg.customOverlayDefinitionsFor(ctx, images)
 	return &OverlayConfigOutput{
 		CacheControl: cachePrivateNoCache,
 		Body: OverlayConfig{
@@ -458,6 +520,7 @@ func (reg *Registry) getOverlayConfig(ctx context.Context, _ *struct{}) (*Overla
 			QuickActionsDefault:   view.QuickActionsDefault,
 			Images:                images,
 			ImageUploadsAvailable: uploadsAvailable,
+			CustomOverlays:        customOverlays,
 		},
 	}, nil
 }
@@ -770,6 +833,30 @@ type SettingValueWriteInput struct {
 	Body SettingValueWrite
 }
 
+// UserSettingBatchEntry is one write or clear in updateSettingValues.
+type UserSettingBatchEntry struct {
+	Key          string    `json:"key" minLength:"1" maxLength:"128" doc:"The setting key from the settings contract" example:"ui.theme"`
+	Scope        string    `json:"scope" required:"true" enum:"account,profile,profile_client,profile_device,profile_library,profile_series" doc:"The scope to address" example:"profile"`
+	ProfileID    ID        `json:"profile_id,omitempty" doc:"Optional target profile; defaults to X-Profile-Id and requires household-parent authority for another profile"`
+	ClientFamily string    `json:"client_family,omitempty" enum:"tv,mobile,tablet,desktop,web" doc:"Client family for profile_client; defaults to X-Silo-Client-Family when omitted"`
+	DeviceID     string    `json:"device_id,omitempty" maxLength:"128" doc:"Target registered device for profile_device; defaults to X-Silo-Device-Id when omitted"`
+	LibraryID    ID        `json:"library_id,omitempty" doc:"Target library for profile_library"`
+	SeriesID     string    `json:"series_id,omitempty" maxLength:"128" doc:"Target series for profile_series"`
+	Value        JSONValue `json:"value,omitempty" doc:"Value to store; required unless delete is true"`
+	Delete       bool      `json:"delete,omitempty" doc:"Clear the stored value at this scope instead of writing value"`
+}
+
+// UserSettingBatchInput is the updateSettingValues request.
+type UserSettingBatchInput struct {
+	ClientFamily   string `header:"X-Silo-Client-Family" enum:"tv,mobile,tablet,desktop,web" doc:"Default client family for profile_client entries"`
+	DeviceHeader   string `header:"X-Silo-Device-Id" maxLength:"128" doc:"Default stable device identifier for profile_device entries"`
+	DeviceName     string `header:"X-Silo-Device-Name" maxLength:"120" doc:"Optional display name recorded on the device registry"`
+	DevicePlatform string `header:"X-Silo-Device-Platform" maxLength:"40" doc:"Optional platform recorded on the device registry"`
+	Body           struct {
+		Entries []UserSettingBatchEntry `json:"entries" minItems:"1" maxItems:"200" doc:"Setting writes and/or clears to apply atomically (1..200)"`
+	}
+}
+
 // SettingValuesInput is the listSettingValues request: several keys at one
 // scope.
 type SettingValuesInput struct {
@@ -1070,6 +1157,9 @@ func (reg *Registry) getSettingValue(ctx context.Context, in *SettingKeyInput) (
 	if p != nil {
 		return nil, p
 	}
+	if p := grantedAppNamedTargetProblem(ctx, in.ProfileID, in.DeviceID); p != nil {
+		return nil, p
+	}
 	view, err := reg.deps.SettingValues.GetSettingValue(ctx, userID, in.identity(ctx, in.Key))
 	if err != nil {
 		return nil, settingValueProblem(err, nil)
@@ -1113,21 +1203,20 @@ func (reg *Registry) listSettingValues(ctx context.Context, in *SettingValuesInp
 	if p != nil {
 		return nil, p
 	}
+	if p := grantedAppNamedTargetProblem(ctx, in.ProfileID, in.DeviceID); p != nil {
+		return nil, p
+	}
 	views, err := reg.deps.SettingValues.ListSettingValues(ctx, userID, in.Keys, in.identity(ctx, ""))
 	if err != nil {
 		return nil, settingValueProblem(err, map[string]string{fieldKey: locationQueryKeys})
 	}
 	items := make([]ExplicitSettingValue, 0, len(views))
 	for _, v := range views {
-		updatedAt, p := storedInstant(v.UpdatedAt)
+		item, p := explicitSettingValueOf(v)
 		if p != nil {
 			return nil, p
 		}
-		items = append(items, ExplicitSettingValue{
-			Key: v.Key, Scope: v.Scope, ProfileID: ID(v.ProfileID), ClientFamily: v.ClientFamily, DeviceID: v.DeviceID,
-			LibraryID: optionalIntID(v.LibraryID), SeriesID: v.SeriesID, IsSet: v.IsSet, Value: JSONValue(v.Value),
-			Revision: v.Revision, UpdatedAt: updatedAt,
-		})
+		items = append(items, item)
 	}
 	return &SettingValueCollectionOutput{Body: SettingValueCollection{
 		Collection: NewCollection(items), Revision: reg.deps.SettingValues.ContractRevision(),
@@ -1137,6 +1226,9 @@ func (reg *Registry) listSettingValues(ctx context.Context, in *SettingValuesInp
 func (reg *Registry) listEffectiveSettings(ctx context.Context, in *EffectiveSettingsInput) (*EffectiveSettingCollectionOutput, error) {
 	userID, p := reg.settingValuesReady(ctx)
 	if p != nil {
+		return nil, p
+	}
+	if p := grantedAppNamedTargetProblem(ctx, in.ProfileID, in.DeviceID); p != nil {
 		return nil, p
 	}
 	q, p := in.query(ctx, in.Keys)
@@ -1166,17 +1258,7 @@ func (reg *Registry) resolveEffectiveSettings(ctx context.Context, in *Effective
 		return nil, p
 	}
 	q := in.query(ctx, in.Body.Keys)
-	contexts := make([]handlers.EffectiveContextRequest, 0, len(in.Body.Contexts))
-	for _, c := range in.Body.Contexts {
-		req := handlers.EffectiveContextRequest{ContextID: c.ContextID, SeriesID: c.SeriesID}
-		if c.LibraryID != "" {
-			// The seam accepts a numeric string, which is what an ID is.
-			raw, _ := json.Marshal(string(c.LibraryID))
-			req.LibraryID = raw
-		}
-		contexts = append(contexts, req)
-	}
-	views, err := reg.deps.SettingValues.ResolveEffectiveSettingContexts(ctx, userID, q, contexts)
+	views, err := reg.deps.SettingValues.ResolveEffectiveSettingContexts(ctx, userID, q, effectiveContextRequests(in.Body.Contexts))
 	if err != nil {
 		return nil, settingValueProblem(err, map[string]string{fieldKeys: locationBodyKeys})
 	}
@@ -1212,6 +1294,66 @@ func (reg *Registry) updateNavigationShortcut(ctx context.Context, in *Navigatio
 		return nil, p
 	}
 	return &SettingValueOutput{Body: body}, nil
+}
+
+func (reg *Registry) updateSettingValues(ctx context.Context, in *UserSettingBatchInput) (*SettingValueCollectionOutput, error) {
+	userID, p := reg.settingValuesReady(ctx)
+	if p != nil {
+		return nil, p
+	}
+	activeProfile := profileFrom(ctx)
+	device := handlers.NewDeviceMetadata(in.DeviceHeader, in.DeviceName, in.DevicePlatform)
+	verify := verifyHouseholdProfile(ctx)
+	entries := make([]handlers.UserSettingBatchEntry, 0, len(in.Body.Entries))
+	for _, e := range in.Body.Entries {
+		clientFamily := e.ClientFamily
+		if clientFamily == "" {
+			clientFamily = in.ClientFamily
+		}
+		entries = append(entries, handlers.UserSettingBatchEntry{
+			Identity: handlers.SettingIdentityRequest{
+				Key:             e.Key,
+				Scope:           e.Scope,
+				ActiveProfileID: activeProfile,
+				ProfileID:       string(e.ProfileID),
+				DeviceID:        e.DeviceID,
+				Device:          device,
+				ClientFamily:    clientFamily,
+				LibraryID:       string(e.LibraryID),
+				SeriesID:        e.SeriesID,
+				VerifyProfile:   verify,
+			},
+			Value:  json.RawMessage(e.Value),
+			Delete: e.Delete,
+		})
+	}
+	views, err := reg.deps.SettingValues.BatchSettingValues(ctx, userID, entries)
+	if err != nil {
+		return nil, userSettingBatchProblem(err)
+	}
+	items := make([]ExplicitSettingValue, 0, len(views))
+	for _, v := range views {
+		item, p := explicitSettingValueOf(v)
+		if p != nil {
+			return nil, p
+		}
+		items = append(items, item)
+	}
+	return &SettingValueCollectionOutput{Body: SettingValueCollection{
+		Collection: NewCollection(items), Revision: reg.deps.SettingValues.ContractRevision(),
+	}}, nil
+}
+
+func userSettingBatchProblem(err error) *Problem {
+	// Keep self-service authorization and missing resource errors. Unknown
+	// setting keys are validation failures indexed like other batch fields.
+	var entry *handlers.SettingBatchEntryError
+	if errors.As(err, &entry) && entry.Err != nil {
+		if entry.Err.Status == http.StatusForbidden || (entry.Err.Status == http.StatusNotFound && entry.Err.Field != fieldKey) {
+			return serviceProblem(entry.Err)
+		}
+	}
+	return adminSettingBatchProblem(err)
 }
 
 func (reg *Registry) updatePluginSettings(ctx context.Context, in *PluginSettingsWriteInput) (*PluginSettingsOutput, error) {
