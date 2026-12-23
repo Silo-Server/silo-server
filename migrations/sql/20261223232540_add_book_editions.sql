@@ -32,8 +32,6 @@ CREATE TABLE public.book_works (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
     source_edition_id text COLLATE "C"
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
-    series_name text,
-    series_index numeric,
     -- When the work took its current content ID, or an admin's Identify last
     -- confirmed it. A later Identify may re-anchor the work; a refresh may not.
     anchored_at timestamp with time zone NOT NULL DEFAULT now(),
@@ -47,6 +45,20 @@ CREATE INDEX idx_book_works_source_edition ON public.book_works (source_edition_
     WHERE source_edition_id IS NOT NULL;
 CREATE INDEX idx_book_works_needs_refresh ON public.book_works (work_content_id)
     WHERE source_edition_id IS NULL;
+
+-- The series of a work, one row. A table of its own, shaped like
+-- audiobook_series and ebook_series: those two hold editions, and their
+-- readers (Audiobookshelf's series, author and series counts) would count a
+-- work's row as one more book.
+CREATE TABLE public.book_series (
+    content_id text COLLATE "C" PRIMARY KEY
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    series_name text NOT NULL,
+    series_index numeric,
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE INDEX book_series_name_lower ON public.book_series (lower(series_name), series_index);
 
 -- Gives each work the library memberships of its editions. The works are
 -- locked first, and each statement after that reads a new snapshot, so a
@@ -144,6 +156,7 @@ CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
 AS $$
 DECLARE
     works text[];
+    deleted text[];
 BEGIN
     SELECT array_agg(DISTINCT work_content_id) INTO works FROM old_rows;
     IF works IS NULL THEN
@@ -153,10 +166,18 @@ BEGIN
     WHERE content_id = ANY(works)
     ORDER BY content_id
     FOR UPDATE;
-    DELETE FROM public.media_items w
-    WHERE w.content_id = ANY(works)
-      AND w.type = 'book'
-      AND NOT EXISTS (SELECT 1 FROM public.book_editions be WHERE be.work_content_id = w.content_id);
+    WITH gone AS (
+        DELETE FROM public.media_items w
+        WHERE w.content_id = ANY(works)
+          AND w.type = 'book'
+          AND NOT EXISTS (SELECT 1 FROM public.book_editions be WHERE be.work_content_id = w.content_id)
+        RETURNING w.content_id
+    )
+    SELECT array_agg(content_id) INTO deleted FROM gone;
+    IF deleted IS NOT NULL AND public.catalog_search_capture_enabled() THEN
+        INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
+        SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id;
+    END IF;
     RETURN NULL;
 END;
 $$;
@@ -205,6 +226,7 @@ DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_
 DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_insert ON public.media_item_libraries;
 DELETE FROM public.media_items WHERE type = 'book';
+DROP TABLE IF EXISTS public.book_series;
 DROP TABLE IF EXISTS public.book_works;
 DROP TABLE IF EXISTS public.book_editions;
 DROP FUNCTION IF EXISTS public.sync_book_work_cover();
