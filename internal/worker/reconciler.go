@@ -125,14 +125,15 @@ type Reconciler struct {
 	EventBus        cache.EventBus
 	EventsHub       *evt.Hub
 	PreSync         PreSyncHook
-	// syncMu guards syncRunning/syncPending. Session syncs are coalesced onto a
-	// single owner so concurrent callers (the periodic tick plus request-path
-	// start/stop triggers) can never commit an older session snapshot after a
-	// newer one — which would resurrect stopped sessions or drop freshly
-	// started ones — and so request goroutines never queue behind a slow sync.
+	// syncMu guards admission, syncCancel and syncPending. Session syncs are
+	// coalesced onto a single owner so the periodic tick and request-path
+	// triggers commit snapshots in capture order and request goroutines never
+	// queue behind a slow sync.
 	syncMu      sync.Mutex
-	syncRunning bool
+	syncCancel  context.CancelFunc
 	syncPending bool
+	// syncs counts the owner's sync, for Stop to wait on.
+	syncs sync.WaitGroup
 	// clearedAt is when a sync of an empty snapshot last committed; zero once
 	// a snapshot with sessions has been tried since. Only the periodic tick
 	// reads it, to skip clearing rows that are already gone.
@@ -824,14 +825,22 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 	}
 
 	r.syncMu.Lock()
-	if r.syncRunning {
+	if r.stopping() {
+		r.syncMu.Unlock()
+		return nil
+	}
+	if r.syncCancel != nil {
 		// The in-flight sync may have captured a snapshot that predates this
 		// caller's state change; have the owner run one more pass.
 		r.syncPending = true
 		r.syncMu.Unlock()
 		return nil
 	}
-	r.syncRunning = true
+	ctx, cancel := context.WithCancel(ctx)
+	r.syncCancel = cancel
+	r.syncs.Add(1)
+	defer r.syncs.Done()
+	defer cancel()
 	// The fresh capture below supersedes any pass queued before ownership.
 	r.syncPending = false
 	r.syncMu.Unlock()
@@ -842,7 +851,7 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		// Leave a queued pass for the next caller (the periodic tick at the
 		// latest) rather than burning it on an already-expired context.
 		if !r.syncPending || ctx.Err() != nil {
-			r.syncRunning = false
+			r.syncCancel = nil
 			r.syncMu.Unlock()
 			return err
 		}
@@ -881,9 +890,28 @@ func (r *Reconciler) syncOnce(ctx context.Context) error {
 	return r.ReconcileSessions(ctx, sessions)
 }
 
-// Stop signals the reconciliation loop to stop.
+func (r *Reconciler) stopping() bool {
+	select {
+	case <-r.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop refuses new session syncs, cancels the one in flight and waits for it
+// to finish, so shutdown can then remove this node's rows. It does not wait
+// for a PreSync hook, which cannot be canceled: the sync after it is refused.
 func (r *Reconciler) Stop() {
-	close(r.stop)
+	r.syncMu.Lock()
+	if !r.stopping() {
+		close(r.stop)
+		if r.syncCancel != nil {
+			r.syncCancel()
+		}
+	}
+	r.syncMu.Unlock()
+	r.syncs.Wait()
 }
 
 func equalOptionalString(a, b *string) bool {

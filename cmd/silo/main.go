@@ -4400,11 +4400,9 @@ func main() {
 			fatalf("reconciler must be initialized before starting workers")
 		}
 		reconciler.Start()
-		defer reconciler.Stop()
 
 		if heartbeatWriter != nil {
 			heartbeatWriter.Start()
-			defer heartbeatWriter.Stop()
 		}
 
 		// RefreshWorker is kept as a RefreshCandidateFinder for the task manager's
@@ -4937,7 +4935,29 @@ func main() {
 
 	// 2b. Remove this node's heartbeat and sessions from shared state, after
 	// saving the sessions' watch time for whichever server rebuilds or stops
-	// them next.
+	// them next. Both writers stop first so neither puts a removed row back
+	// (#5861). A Redis publish after a sync can ignore cancellation, so this
+	// step has a deadline like the others.
+	cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+		run: func(ctx context.Context) error {
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				var writers sync.WaitGroup
+				if heartbeatWriter != nil {
+					writers.Go(heartbeatWriter.Stop)
+				}
+				if reconciler != nil {
+					writers.Go(reconciler.Stop)
+				}
+				writers.Wait()
+			}()
+			return waitForShutdownWork(ctx, []<-chan struct{}{stopped})
+		},
+		logErr: func(err error) {
+			slog.Error("heartbeat and session writers did not stop in time", "error", err)
+		},
+	})
 	if reconciler != nil {
 		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
 			run:    reconciler.SaveWatch,
@@ -4962,8 +4982,6 @@ func main() {
 	// 4. (match worker is now managed by the task manager — no separate cancel needed)
 
 	// Suppress unused variable warnings for workers used only in deferred calls.
-	_ = reconciler
-	_ = heartbeatWriter
 	_ = refreshWorker
 	_ = adminJobRunner
 
