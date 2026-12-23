@@ -3,10 +3,12 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -78,7 +80,7 @@ func registerWatchlist(reg *Registry) {
 		"Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")), grantedProfileState),
 		reg.addToWatchlist)
 	remove := humaOp(http.MethodDelete, Prefix+"/watchlist/{item_id}", "deleteWatchlistEntry", "watchlist",
-		"Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. A session another app's key opened removes the item and withdraws nothing. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item.")
+		"Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. A session another app's key opened, or an API key with scopes that leave out requests, removes the item and withdraws nothing. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item.")
 	remove.Errors = []int{http.StatusConflict}
 	Register(reg, withOrigins(viewerNoContentMutation(remove), grantedProfileState), reg.deleteWatchlistEntry)
 	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPatch, Prefix+"/watchlist", "patchWatchlist", "watchlist",
@@ -180,8 +182,10 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	itemID := string(in.ItemID)
 	requests := reg.deps.WatchlistRequests
 	// A session another app's key opened removes the entry and withdraws no
-	// request, as in deleteWatchlistTitle.
-	linked := reg.deps.WatchlistTitles != nil && requests != nil && !grantedAppSession(claimsFrom(ctx))
+	// request, as in deleteWatchlistTitle. Neither does an API key whose
+	// scopes leave out requests: watch:write alone reaches this operation.
+	claims := claimsFrom(ctx)
+	linked := reg.deps.WatchlistTitles != nil && requests != nil && !grantedAppSession(claims) && keyReachesRequests(claims)
 	listed := func() (bool, error) { return reg.libraryWatchlistHas(ctx, viewer, itemID) }
 	rv := mediarequests.Viewer{UserID: viewer.UserID, ProfileID: viewer.ProfileID}
 	var withdraw userstore.WatchlistWithdrawal
@@ -202,6 +206,12 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 		}
 	}
 	return nil, nil
+}
+
+// keyReachesRequests reports whether the caller may touch media requests: a
+// login session, an unscoped API key or a key holding the requests scope.
+func keyReachesRequests(claims *auth.Claims) bool {
+	return claims == nil || len(claims.APIKeyScopes) == 0 || slices.Contains(claims.APIKeyScopes, auth.ScopeRequests)
 }
 
 // libraryWatchlistHas reports whether the item is on the viewer's library

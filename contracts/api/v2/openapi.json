@@ -48051,7 +48051,7 @@
             "type": "string"
           },
           "watchlist_requests": {
-            "description": "Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding a library title held only above the viewer's playback quality limit while it has no open request: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request.",
+            "description": "Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding by TMDB ID a library title held only above the viewer's playback quality limit while it has no open request (a series only while missing_seasons_requestable is true): requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request.",
             "type": "boolean"
           },
           "watchlist_titles_supported": {
@@ -302570,7 +302570,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. A session another app's key opened removes the item and withdraws nothing. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item.",
+        "summary": "Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. A session another app's key opened, or an API key with scopes that leave out requests, removes the item and withdraws nothing. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item.",
         "tags": [
           "watchlist"
         ],

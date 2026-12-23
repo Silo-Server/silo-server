@@ -11,7 +11,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+	"github.com/Silo-Server/silo-server/internal/models"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -462,6 +464,42 @@ func TestLibraryWatchlistItemForAnotherAppTouchesNoRequest(t *testing.T) {
 			reqs.open = map[int]bool{949: true}
 			if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", headers); rec.Code != http.StatusNoContent {
 				t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+			}
+			if len(reqs.withdrawn) != tc.wantWithdrawals {
+				t.Fatalf("withdrew %v, want %d", reqs.withdrawn, tc.wantWithdrawals)
+			}
+		})
+	}
+}
+
+// An API key limited to watch:write edits the watchlist but touches no media
+// request; that takes the requests scope.
+func TestScopedKeyRemovesALibraryItemWithoutItsRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		scopes          []string
+		wantWithdrawals int
+	}{
+		{"watch:write", []string{auth.ScopeWatchWrite}, 0},
+		{"watch:write and requests", []string{auth.ScopeWatchWrite, auth.ScopeRequests}, 1},
+		{"unscoped", nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lists := &fakePersonalLists{watchlist: watchlistRows()}
+			titles := &fakeWatchlistTitles{library: lists, itemTitles: map[string]watchlist.TitleKey{"series:c": {MediaType: "series", TMDBID: 949}}}
+			reqs := &fakeWatchlistRequests{open: map[int]bool{949: true}}
+			deps := watchlistTitlesDeps(titles, reqs)
+			deps.PersonalLists = lists
+			deps.Auth = apimw.NewAuthMiddleware(fakeTokens{}, fakeSessions{},
+				fakeAPIKeys{keys: map[string]*models.APIKey{"sa_key": {ID: 1, UserID: 1, Scopes: tc.scopes}}},
+				fakeUsers{users: map[int]*models.User{1: {ID: 1, Role: "user", Enabled: true}}})
+			h := newTestHandler(t, deps)
+			rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", with(bearer("sa_key"), "X-Profile-Id", "p-owner"))
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			if slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
+				t.Fatal("series:c is still on the watchlist")
 			}
 			if len(reqs.withdrawn) != tc.wantWithdrawals {
 				t.Fatalf("withdrew %v, want %d", reqs.withdrawn, tc.wantWithdrawals)

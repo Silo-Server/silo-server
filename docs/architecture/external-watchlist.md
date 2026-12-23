@@ -287,8 +287,8 @@ identity rules. It withdraws before removal and checks again afterwards for
 requests created during removal. It reads candidate request IDs before
 rechecking membership so a later add keeps its new request. An item that is
 absent at the initial check touches no request. A session another app's key
-opened removes the item without withdrawing, and so does the batch
-`PATCH /api/v2/watchlist`.
+opened removes the item without withdrawing, and so do an API key whose scopes
+leave out `requests` and the batch `PATCH /api/v2/watchlist`.
 
 A PostgreSQL reorder changes the row version just as a new entry does, except on
 a row promoted from a title, which keeps its promotion source as its version. If the
