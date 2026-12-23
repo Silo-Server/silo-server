@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS watch_progress (
     last_hdr BOOLEAN,
     last_codec_video TEXT,
     last_edition_key TEXT,
+    last_file_position_seconds REAL,
     PRIMARY KEY (profile_id, media_item_id)
 );
 
@@ -791,6 +792,15 @@ WHEN OLD.resume_at_ns IS NOT NULL AND NEW.resume_at_ns = OLD.resume_at_ns
 BEGIN
     UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL WHERE rowid = NEW.rowid;
 END;
+-- Likewise for the position inside last_file_id, as in Postgres.
+CREATE TRIGGER IF NOT EXISTS clear_replaced_file_position AFTER UPDATE ON watch_progress
+WHEN NEW.last_file_position_seconds = OLD.last_file_position_seconds
+     AND (NEW.position_seconds IS NOT OLD.position_seconds
+          OR NEW.duration_seconds IS NOT OLD.duration_seconds
+          OR NEW.last_file_id IS NOT OLD.last_file_id)
+BEGIN
+    UPDATE watch_progress SET last_file_position_seconds = NULL WHERE rowid = NEW.rowid;
+END;
 CREATE INDEX IF NOT EXISTS watch_progress_synced_idx ON watch_progress (profile_id, synced_seq);
 `
 
@@ -829,6 +839,7 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 		{name: "synced_seq", definition: "INTEGER"},
 		{name: "resume_at_ns", definition: "INTEGER"},
 		{name: "resume_session_id", definition: "TEXT"},
+		{name: "last_file_position_seconds", definition: "REAL"},
 	}
 	for _, column := range columns {
 		var count int

@@ -97,6 +97,10 @@ type TranscodeStartRequest struct {
 	// KeyframePlanResume asks a resume to serve the keyframe plan an
 	// earlier start of its session served (see playback.TranscodeOpts).
 	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
+	// opt-in (see playback.TranscodeOpts). The session's recipe carries it
+	// too, so a rebuilt session keeps the playlist form of its start.
+	HLSVariableSubstitution bool `json:"hls_variable_substitution,omitempty"`
 	// KeyframePlanTimeline gives a planned session moved here the timeline
 	// its earlier node's runs used (see playback.TranscodeOpts). Older nodes
 	// ignore it, and their first run sets the timeline as before.
@@ -2246,6 +2250,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		KeyframePlaylist:           req.KeyframePlaylist,
 		KeyframePlanResume:         req.KeyframePlanResume,
 		KeyframePlanTimeline:       req.KeyframePlanTimeline,
+		HLSVariableSubstitution:    req.HLSVariableSubstitution,
 		SeekSeconds:                req.SeekSeconds,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
 		CopySeekAnchorResolved:     req.CopySeekAnchorResolved,

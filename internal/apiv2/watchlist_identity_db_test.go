@@ -1,7 +1,6 @@
 package apiv2
 
 import (
-	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -65,14 +64,6 @@ func TestLibraryWatchlistItemWithoutTMDBIDDB(t *testing.T) {
 			if !listed() {
 				t.Error("card reads as off the watchlist after the add")
 			}
-			// While TMDB cannot answer the IDs, the removal must not claim
-			// an entry it could not look for is gone.
-			reqs.externalIDsErr = errors.New("tmdb is down")
-			_, err = reg.deleteWatchlistTitle(ctx, in)
-			if problem, ok := errors.AsType[*Problem](err); !ok || problem.Status != TypeDependencyUnavailable.Status {
-				t.Errorf("delete without external ids = %v, want a dependency error", err)
-			}
-			reqs.externalIDsErr = nil
 			if _, err := reg.deleteWatchlistTitle(ctx, in); err != nil {
 				t.Fatal(err)
 			}

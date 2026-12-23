@@ -77,7 +77,7 @@ export interface ToggleWatchlistTitleInput {
 }
 
 /** The toast after an add: whether the title was also requested, and why not. */
-export function watchlistAddToast(
+function watchlistAddToast(
   entry: Pick<WatchlistTitleEntry, "item_id" | "request">,
   input: Pick<ToggleWatchlistTitleInput, "title" | "request">,
   watchlistRequests: boolean | undefined,

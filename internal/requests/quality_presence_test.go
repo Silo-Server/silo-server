@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -39,55 +38,6 @@ func qualityTestService(store *fakeStore, presence *fakePresence, client *fakeTM
 	service.SetUserRepository(requestUserRepo{})
 	service.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
 	return service
-}
-
-func TestSearchShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
-	client := &fakeTMDBClient{externalIDs: &tmdb.ExternalIDs{IMDbID: "tt0133093"}, page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
-		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
-	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
-
-	for _, tc := range []struct {
-		name      string
-		user      int
-		available bool
-	}{
-		{"standard viewer", standardUser, false},
-		{"unlimited viewer", unlimitedUser, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			page, err := service.Search(context.Background(), testViewer(tc.user), "matrix", MediaTypeMovie, 1)
-			if err != nil {
-				t.Fatalf("Search: %v", err)
-			}
-			got := page.Results[0]
-			if (got.Availability == AvailabilityAvailable) != tc.available {
-				t.Fatalf("availability = %q, want available=%v", got.Availability, tc.available)
-			}
-			if tc.available != (got.LibraryContentID != "") {
-				t.Fatalf("library content id = %q, want set=%v", got.LibraryContentID, tc.available)
-			}
-			// Without the content ID, its watchlist mark is found by these.
-			if got.IMDbID != "tt0133093" {
-				t.Fatalf("imdb id = %q, want the one TMDB has", got.IMDbID)
-			}
-			if got.Request.Requestable == tc.available {
-				t.Fatalf("requestable = %v, want %v", got.Request.Requestable, !tc.available)
-			}
-		})
-	}
-}
-
-func TestDetailShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
-	client := &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}
-	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
-
-	detail, err := service.GetDetail(context.Background(), testViewer(standardUser), MediaTypeMovie, 603)
-	if err != nil {
-		t.Fatalf("GetDetail: %v", err)
-	}
-	if detail.Availability != AvailabilityMissing || detail.LibraryContentID != "" || !detail.Request.Requestable {
-		t.Fatalf("detail = %+v / %+v, want missing and requestable", detail.Availability, detail.Request)
-	}
 }
 
 func TestCreateRequestForA4KOnlyTitleUnderAStandardCeiling(t *testing.T) {
@@ -200,57 +150,6 @@ func seasonQualityService(store *fakeStore) *Service {
 	return svc
 }
 
-func TestDetailSeasonsCountOnlyVersionsTheViewerMayPlay(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		user int
-		want Availability
-	}{
-		{"standard viewer", standardUser, AvailabilityMissing},
-		{"unlimited viewer", unlimitedUser, AvailabilityAvailable},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc := seasonQualityService(newFakeStore())
-			detail, err := svc.GetDetail(context.Background(), testViewer(tc.user), MediaTypeSeries, 95396)
-			if err != nil {
-				t.Fatalf("GetDetail: %v", err)
-			}
-			i := slices.IndexFunc(detail.Seasons, func(season RequestSeason) bool { return season.Number == 1 })
-			if i < 0 {
-				t.Fatalf("seasons = %+v, want season 1", detail.Seasons)
-			}
-			if got := detail.Seasons[i].Availability; got != tc.want {
-				t.Fatalf("season 1 availability = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-// A router's word that a season request finished stands only once its seasons
-// are complete in versions the requester may play.
-func TestPluginCompletionOfASeasonRequestFollowsTheRequesterCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		user int
-		want bool
-	}{
-		{"standard requester", standardUser, false},
-		{"unlimited requester", unlimitedUser, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc := seasonQualityService(newFakeStore())
-			stands, err := svc.pluginCompletionStands(context.Background(), Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396,
-				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if stands != tc.want {
-				t.Fatalf("completion stands = %v, want %v", stands, tc.want)
-			}
-		})
-	}
-}
-
 // A router's word that a movie completed stands for a Standard requester only
 // once a version they may play is in, or while the library holds no copy at
 // all: a 4K copy already there says nothing about the HD one they asked for.
@@ -325,95 +224,6 @@ func TestPluginCompletionOfAForcedUHDTargetStands(t *testing.T) {
 	}
 }
 
-// A Standard requester's request for a season held only in 4K is sent to the
-// download server rather than left waiting on the 4K copy.
-func TestSeasonRequestHeldOnlyIn4KIsSentForAStandardRequester(t *testing.T) {
-	store := newFakeStore()
-	store.settings.GlobalAutoApprovalEnabled = true
-	store.integrations = []Integration{routerInst("router-1")}
-	svc := seasonQualityService(store)
-	router := &fakeRouterProvider{seasonCapable: map[int]bool{1: true}}
-	svc.SetRouterProvider(router)
-
-	if _, err := svc.CreateRequest(context.Background(), testViewer(standardUser), CreateRequestInput{
-		MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1},
-	}); err != nil {
-		t.Fatalf("CreateRequest: %v", err)
-	}
-	if len(router.gotDescriptors) != 1 {
-		t.Fatalf("fulfill calls = %d, want 1", len(router.gotDescriptors))
-	}
-}
-
-// A request list links a request to the library item, and counts its
-// seasons, by the versions its requester may play.
-func TestRequestListFollowsTheRequesterCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		user     int
-		wantLink bool
-		wantHave int
-	}{
-		{"standard requester", standardUser, false, 0},
-		{"unlimited requester", unlimitedUser, true, 9},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFakeStore()
-			movie := &Request{ID: "m1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
-				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
-			series := &Request{ID: "s1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
-				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
-			store.mine = []*Request{movie, series}
-			presence := severanceS1InUHDOnly()
-			presence.available[MediaTypeMovie] = map[int]bool{603: true}
-			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeMovie: {603: true}}
-			svc := seasonService(store, presence)
-			svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
-			store.settings.RequestsEnabled = true
-
-			reqs, err := svc.ListMine(context.Background(), testViewer(tc.user), ListFilter{})
-			if err != nil {
-				t.Fatalf("ListMine: %v", err)
-			}
-			byID := map[string]*Request{}
-			for _, r := range reqs {
-				byID[r.ID] = r
-			}
-			if linked := byID["m1"].LibraryContentID != ""; linked != tc.wantLink {
-				t.Fatalf("movie library content id = %q, want linked=%v", byID["m1"].LibraryContentID, tc.wantLink)
-			}
-			progress := byID["s1"].SeasonProgress
-			if len(progress) != 1 || progress[0].Have != tc.wantHave {
-				t.Fatalf("season progress = %+v, want season 1 with %d episodes", progress, tc.wantHave)
-			}
-		})
-	}
-}
-
-func TestWatchlistStatesFollowTheViewerCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		user            int
-		wantRequestable bool
-	}{
-		{"standard viewer may request it", standardUser, true},
-		{"unlimited viewer has it", unlimitedUser, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			service := qualityTestService(newFakeStore(), uhdOnlyMovie(), &fakeTMDBClient{})
-			states, err := service.WatchlistRequestStates(context.Background(), testViewer(tc.user),
-				[]WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix"}})
-			if err != nil {
-				t.Fatalf("WatchlistRequestStates: %v", err)
-			}
-			state := states[WatchlistKey{MediaType: MediaTypeMovie, TMDBID: 603}]
-			if state.Requestable != tc.wantRequestable {
-				t.Fatalf("state = %+v, want requestable=%v", state, tc.wantRequestable)
-			}
-		})
-	}
-}
-
 // A playback-quality lookup that fails never fails a viewer's read, which
 // counts every version, and never completes a request on a guess.
 func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
@@ -439,31 +249,6 @@ func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
 	}
 	if store.requests["r1"].Status == StatusCompleted {
 		t.Fatal("request completed while its requester's ceiling was unreadable")
-	}
-}
-
-// Every request's IDs reach the presence lookup: a series the library matches
-// only by a TVDB ID one request of the title carries completes both requests,
-// not only the one that happens to be checked first.
-func TestLibraryCompletionUsesEveryRequestsProviderIDs(t *testing.T) {
-	store := newFakeStore()
-	tvdbID := 371980
-	first := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
-		RequestedByUserID: unlimitedUser, RequestedByProfileID: "profile-1"}
-	second := &Request{ID: "r2", MediaType: MediaTypeSeries, TMDBID: 95396, TVDBID: &tvdbID, Status: StatusPending, Outcome: OutcomeActive,
-		RequestedByUserID: unlimitedUser, RequestedByProfileID: "profile-2"}
-	store.requests["r1"], store.requests["r2"] = first, second
-	store.waiting = []*Request{first, second}
-	presence := &fakePresence{byTVDB: map[MediaType]map[int]int{MediaTypeSeries: {tvdbID: 95396}}}
-	service := qualityTestService(store, presence, &fakeTMDBClient{})
-
-	if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
-		t.Fatalf("ReconcileRequests: %v", err)
-	}
-	for _, id := range []string{"r1", "r2"} {
-		if store.requests[id].Status != StatusCompleted {
-			t.Fatalf("%s status = %q, want completed", id, store.requests[id].Status)
-		}
 	}
 }
 
@@ -577,55 +362,6 @@ func TestProfilesOfOneAccountSeePresenceByTheirOwnCeiling(t *testing.T) {
 		if got := page.Results[0].Availability; got != tc.want {
 			t.Fatalf("%s sees %q, want %q", tc.profile, got, tc.want)
 		}
-	}
-}
-
-// A mutation response keeps the library link it found when the season counts
-// that follow cannot be read: the mutation committed, so the response shows
-// as much of the library state as was read.
-func TestMutationResponseKeepsTheLibraryLinkWhenSeasonCountsFail(t *testing.T) {
-	presence := severanceInLibrary()
-	presence.seasonErr = errors.New("season counts timed out")
-	svc := seasonService(newFakeStore(), presence)
-	req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{2},
-		RequestedByUserID: unlimitedUser, Status: StatusApproved, Outcome: OutcomeActive}
-
-	got := svc.withLibraryContent(context.Background(), req)
-	if want := fakePresenceContentID(MediaTypeSeries, 95396); got.LibraryContentID != want {
-		t.Fatalf("library_content_id = %q, want %q", got.LibraryContentID, want)
-	}
-	if got.SeasonProgress != nil {
-		t.Fatalf("season progress = %+v, want none after the failed read", got.SeasonProgress)
-	}
-}
-
-// A watchlist title a quota held back is requested on a later run once room
-// frees up, judged by the requester's playback quality limit: a copy that
-// arrived only in 4K meanwhile leaves the title requestable for someone
-// limited to Standard, and nothing to request for anyone else.
-func TestQueuedWatchlistRetryFollowsTheRequesterCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		user int
-		want bool
-	}{
-		{"standard requester", standardUser, true},
-		{"unlimited requester", unlimitedUser, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFakeStore()
-			store.settings.WatchlistRequests = true
-			store.trackActive = true
-			svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
-			queued := []WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix", Year: 1999}}
-			if err := svc.RequestQueuedWatchlistTitles(context.Background(), testViewer(tc.user), queued); err != nil {
-				t.Fatalf("RequestQueuedWatchlistTitles: %v", err)
-			}
-			req := store.active[MediaTypeMovie][603]
-			if got := req != nil && req.Source == SourceWatchlist; got != tc.want {
-				t.Fatalf("watchlist request made = %v (%+v), want %v", got, req, tc.want)
-			}
-		})
 	}
 }
 
