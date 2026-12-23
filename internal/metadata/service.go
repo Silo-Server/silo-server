@@ -9818,7 +9818,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	// creating an item per episode just pollutes the catalog. Record the root
 	// for admin visibility and skip skeleton creation; the movie match queue
 	// excludes files beneath such roots so they are not re-enqueued on every
-	// sync (see movieQueueFileEligibleCond). "mixed" libraries are left
+	// sync (see movieQueueFileBaseEligibleCond). "mixed" libraries are left
 	// untouched because they legitimately host series.
 	//
 	// This fires on the structural signal alone (season dir + SxxExx), even when
