@@ -68,7 +68,7 @@ export function HistoryTableRow({
       )}
     >
       <TableCell>
-        <div className="max-w-[18rem] min-w-[11rem] space-y-1 break-words whitespace-normal">
+        <div className="max-w-[18rem] min-w-[10rem] space-y-1 break-words whitespace-normal">
           {row.media_item_id ? (
             <Link
               to={`/item/${encodeURIComponent(row.media_item_id)}`}
@@ -154,7 +154,7 @@ export function HistoryTableRow({
             : t("web.admin.history.row.partial")}
         </Badge>
         {wasCutShort(row) ? (
-          <div className="text-muted-foreground mt-1 max-w-[11rem] text-xs whitespace-normal">
+          <div className="text-muted-foreground mt-1 max-w-[11rem] min-w-[6.25rem] text-xs whitespace-normal sm:-me-3">
             {endLabel(row, t)}
           </div>
         ) : null}

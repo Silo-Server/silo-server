@@ -45648,7 +45648,7 @@
   "web.admin.history.endCause.adminCommandUnconfirmed": [
     {
       "type": 0,
-      "value": "Ended after an unanswered admin command"
+      "value": "Unanswered admin command"
     }
   ],
   "web.admin.history.endCause.adminCommandUnconfirmedDetail": [

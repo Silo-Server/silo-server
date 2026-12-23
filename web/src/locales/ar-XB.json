@@ -48288,7 +48288,7 @@
   "web.admin.history.endCause.adminCommandUnconfirmed": [
     {
       "type": 0,
-      "value": "\u200F\u202EEnded after an unanswered admin command\u202C"
+      "value": "\u200F\u202EUnanswered admin command\u202C"
     }
   ],
   "web.admin.history.endCause.adminCommandUnconfirmedDetail": [
