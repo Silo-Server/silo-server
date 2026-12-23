@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type ArtifactStore interface {
@@ -413,7 +414,7 @@ func (r *Runner) executeStorageTransition(job *models.AdminJob) {
 			return
 		}
 		slog.ErrorContext(ctx, "admin jobs: storage transition failed", "component", "adminjob",
-			"job_id", job.ID, "phase", phase, "policy", req.Policy, "error", err)
+			"job_id", job.ID, "phase", phase, "policy", req.Policy, "error", s3client.LogText(err))
 		receipt := StorageTransitionReceipt{
 			Phase: "failed", VerifiedObjects: max(current, 0), ClaimGeneration: job.ClaimGeneration, FailureCategory: storageTransitionFailureCategory(phase),
 		}

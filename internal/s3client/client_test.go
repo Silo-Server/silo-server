@@ -815,3 +815,21 @@ func TestDeleteObjectsCheckedKeepsThrottle(t *testing.T) {
 		})
 	}
 }
+
+// A backend can echo a signed URL in its error message. The log keeps the
+// operation, status and code, and drops the message.
+func TestLogTextOmitsBackendMessage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code><Message>refused /b/k?X-Amz-Signature=planted</Message></Error>`))
+	}))
+	defer server.Close()
+	client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", PathStyle: true, Bucket: "bucket", AccessKey: "key", SecretKey: "secret"})
+	err := client.PutObject(t.Context(), "bucket", "poster.webp", []byte("poster"))
+	if err == nil || !strings.Contains(err.Error(), "planted") {
+		t.Fatalf("PutObject() = %v, want the backend's message in the error", err)
+	}
+	if text := LogText(err); strings.Contains(text, "planted") || !strings.Contains(text, "PutObject") || !strings.Contains(text, "403") || !strings.Contains(text, "AccessDenied") {
+		t.Fatalf("LogText() = %q", text)
+	}
+}

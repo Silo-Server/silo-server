@@ -1,7 +1,9 @@
 package storagetransition
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/s3client"
+	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 )
 
 // A failed destination check has to reach the job with a reason the admin can
@@ -48,6 +51,12 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: blobstore.ErrStorageFull}
 		}},
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusForbidden) }},
+		// A key that may write but not delete fails only when the probe cleans up.
+		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store {
+			server := s3test.New(t, "bucket")
+			server.RefuseDeletes(true)
+			return bucket(server.URL)
+		}},
 		{adminjob.StorageTargetBucketNotFound, func(t *testing.T) blobstore.Store { return answering(t, http.StatusNotFound) }},
 		{adminjob.StorageTargetUnreachable, func(*testing.T) blobstore.Store {
 			server := httptest.NewServer(http.NotFoundHandler())
@@ -56,6 +65,12 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 		}},
 		{"", func(*testing.T) blobstore.Store {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "s3|target|bucket|", objects: map[string][]byte{}}, putErr: errors.New("unexpected")}
+		}},
+		// Nothing to act on without the certificate error, which only the log has.
+		{"", func(t *testing.T) blobstore.Store {
+			server := httptest.NewTLSServer(http.NotFoundHandler())
+			t.Cleanup(server.Close)
+			return bucket(server.URL)
 		}},
 	} {
 		t.Run("reason="+tc.want, func(t *testing.T) {
@@ -71,5 +86,36 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 				t.Fatalf("error %v carries no reason %q", err, tc.want)
 			}
 		})
+	}
+}
+
+type unreadableStore struct {
+	*memoryStore
+	statErr error
+}
+
+func (s *unreadableStore) Stat(ctx context.Context, key string) (blobstore.ObjectInfo, error) {
+	if s.statErr != nil {
+		return blobstore.ObjectInfo{}, s.statErr
+	}
+	return s.memoryStore.Stat(ctx, key)
+}
+
+// Copying between providers that use one bucket name writes to the destination
+// before its own check. A refusal there needs a reason too, but a failure to
+// read the source must not be blamed on the destination.
+func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
+	refused := fmt.Errorf("s3 PutObject: %w", s3client.ErrAccessDenied)
+	source := &unreadableStore{memoryStore: &memoryStore{identity: "s3|https://old.example|shared|", objects: map[string][]byte{}}}
+	target := &failingTargetStore{memoryStore: &memoryStore{identity: "s3|https://new.example|shared|", objects: map[string][]byte{}}, putErr: refused}
+	failure, ok := errors.AsType[*targetCheckError](ensureNamespacesDistinct(t.Context(), source, target, "overlap"))
+	if !ok || failure.reason != adminjob.StorageTargetAccessDenied {
+		t.Fatalf("refused destination write carries no reason: %v", failure)
+	}
+	target.putErr = nil
+	source.statErr = refused
+	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
+	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
+		t.Fatalf("source read failure = %v, want an error that does not blame the target", err)
 	}
 }

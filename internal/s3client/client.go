@@ -924,7 +924,7 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 				code := s3ErrorCode(err)
 				slog.WarnContext(ctx, "s3 DeleteObjects: batch request failed", "component", "s3client",
 					"keys", len(batch), "code", code)
-				return deleted, withThrottle(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
+				return deleted, withCause(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
 			}
 			// Fall back to individual deletes if batch is not supported.
 			for _, key := range batch {
@@ -941,7 +941,7 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 						return deleted, ctxErr
 					}
 					slog.WarnContext(ctx, "s3 DeleteObjects fallback: failed to delete", "component", "s3client", "key", key, "code", s3ErrorCode(delErr))
-					recordFailure(withThrottle(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
+					recordFailure(withCause(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
 					continue
 				}
 				deleted++
@@ -972,7 +972,11 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 					"key", key, "code", code)
 				// The backend's free-form message is omitted from both the log
 				// and the returned error: it may echo credentials or signed URLs.
-				recordFailure(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, code))
+				failure := fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, code)
+				if code == "AccessDenied" {
+					failure = fmt.Errorf("%w: %w", failure, ErrAccessDenied)
+				}
+				recordFailure(failure)
 			}
 		}
 	}
@@ -983,13 +987,16 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 	return deleted, nil
 }
 
-// withThrottle returns err with ErrThrottled in its chain when cause is a
-// provider rate limit that outlasted every SDK retry. Only the sentinel is
-// attached, not cause: the SDK error carries the backend's free-form message,
-// which deleteObjects keeps out of what it returns.
-func withThrottle(err, cause error) error {
-	if errors.Is(cause, ErrThrottled) {
+// withCause returns err with ErrThrottled or ErrAccessDenied in its chain when
+// that is what cause was. Only the sentinel is attached, not cause: the SDK
+// error carries the backend's free-form message, which deleteObjects keeps out
+// of what it returns.
+func withCause(err, cause error) error {
+	switch {
+	case errors.Is(cause, ErrThrottled):
 		return fmt.Errorf("%w: %w", err, ErrThrottled)
+	case AccessDenied(cause):
+		return fmt.Errorf("%w: %w", err, ErrAccessDenied)
 	}
 	return err
 }
@@ -1007,6 +1014,31 @@ func ErrorCode(err error) string {
 // HTTPStatus returns the HTTP status of the response behind err, or 0 when
 // no response arrived.
 func HTTPStatus(err error) int { return httpStatusCode(err) }
+
+// AccessDenied reports whether the backend refused the request behind err: bad
+// credentials, or ones without the permission it needs.
+func AccessDenied(err error) bool {
+	status := HTTPStatus(err)
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || errors.Is(err, ErrAccessDenied)
+}
+
+// LogText returns err's text without what the backend wrote in it: its
+// free-form message may echo credentials or signed URLs.
+func LogText(err error) string {
+	text := err.Error()
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	if !ok {
+		return text
+	}
+	code := safeErrorCode(apiErr.ErrorCode())
+	if message := apiErr.ErrorMessage(); message != "" && message != code {
+		text = strings.ReplaceAll(text, message, "[message omitted]")
+	}
+	if raw := apiErr.ErrorCode(); raw != "" && raw != code {
+		text = strings.ReplaceAll(text, raw, code)
+	}
+	return text
+}
 
 // s3ErrorCode returns the backend error code for err without its free-form
 // message, which may echo credentials or signed URLs.

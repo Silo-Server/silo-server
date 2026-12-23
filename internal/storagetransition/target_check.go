@@ -1,10 +1,10 @@
 package storagetransition
 
 import (
+	"crypto/tls"
 	"errors"
 	"io/fs"
 	"net"
-	"net/http"
 	"strings"
 	"syscall"
 
@@ -51,8 +51,12 @@ func s3TargetFailureReason(err error) string {
 	switch code := s3client.ErrorCode(err); {
 	case code == "NoSuchBucket", code == "NotFound":
 		return adminjob.StorageTargetBucketNotFound
-	case s3client.HTTPStatus(err) == http.StatusForbidden:
+	case s3client.AccessDenied(err):
 		return adminjob.StorageTargetAccessDenied
+	}
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		// The endpoint answered. Only the log says what is wrong with its certificate.
+		return ""
 	}
 	if _, ok := errors.AsType[net.Error](err); ok && s3client.HTTPStatus(err) == 0 {
 		return adminjob.StorageTargetUnreachable

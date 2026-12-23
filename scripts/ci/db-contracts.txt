@@ -1749,6 +1749,9 @@
 ./internal/adminjob TestCatalogExportHeartbeatsDuringUploadDB
 ./internal/adminjob TestLibraryRefreshStopsOnceRecoveryFailedItsJobDB
 
+# A failed storage migration logs its error and keeps the reason the admin sees.
+./internal/adminjob TestFailedStorageTransitionLogsErrorAndKeepsReasonDB
+
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB

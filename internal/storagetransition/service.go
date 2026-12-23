@@ -1244,6 +1244,10 @@ func nestedS3Prefix(parentIdentity, childIdentity string) (string, bool) {
 	return strings.TrimPrefix(strings.TrimPrefix(childPrefix, parentPrefix), "/"), true
 }
 
+// errTargetSentinel marks a namespace probe that failed on the target, not on
+// the source it reads back from.
+var errTargetSentinel = errors.New("target sentinel")
+
 type namespaceProbe struct {
 	targetKey string
 	sourceKey string
@@ -1252,7 +1256,11 @@ type namespaceProbe struct {
 func ensureNamespacesDistinct(ctx context.Context, source, target blobstore.Store, message string) error {
 	overlap, err := namespacesOverlapObserved(ctx, source, target)
 	if err != nil {
-		return fmt.Errorf("verify distinct storage namespaces: %w", err)
+		err = fmt.Errorf("verify distinct storage namespaces: %w", err)
+		if errors.Is(err, errTargetSentinel) {
+			return newTargetCheckError(target, err)
+		}
+		return err
 	}
 	if overlap {
 		return errors.New(message)
@@ -1304,7 +1312,7 @@ func namespaceProbes(sourceIdentity, targetIdentity string) []namespaceProbe {
 
 func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, probe namespaceProbe) (visible bool, resultErr error) {
 	if err := target.Put(ctx, probe.targetKey, []byte("silo storage namespace probe")); err != nil {
-		return false, fmt.Errorf("write target sentinel: %w", err)
+		return false, fmt.Errorf("write %w: %w", errTargetSentinel, err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1314,7 +1322,7 @@ func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, prob
 			cleanupErr = fmt.Errorf("deleted %d of 1 target sentinels", deleted)
 		}
 		if cleanupErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("target sentinel cleanup failed; delete permission is required: %w", cleanupErr))
+			resultErr = errors.Join(resultErr, fmt.Errorf("%w cleanup failed; delete permission is required: %w", errTargetSentinel, cleanupErr))
 		}
 	}()
 	if _, err := source.Stat(ctx, probe.sourceKey); err == nil {

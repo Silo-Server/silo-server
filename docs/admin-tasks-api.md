@@ -177,11 +177,12 @@ lifecycle. Its `phase` is a fixed status value, `verified_objects` counts
 objects whose destination content was checked in the current copy pass, and
 `failure_category` classifies a failed phase without exposing provider errors,
 bucket names, object keys, or local paths. When the destination check fails for a
-known cause, `failure_reason` names it: `not_writable`, `read_only`, or
+cause Silo recognizes, `failure_reason` names it: `not_writable`, `read_only`, or
 `storage_full` for a local folder, and `unreachable`, `access_denied`, or
 `bucket_not_found` for an S3 bucket. It is absent otherwise, and clients fall
-back to `failure_category`. The server log records the full error of a failed
-transition under the `adminjob` component. The count can restart when an
+back to `failure_category`. The server log records the error that
+stopped a transition under the `adminjob` component, without any message text
+an S3 provider returned. The count can restart when an
 interrupted pass resumes. A completed copy reports `restart_pending` until the
 new storage is active after restart. The job's raw message and error remain
 available only to internal diagnostics. Administrator-job responses and
