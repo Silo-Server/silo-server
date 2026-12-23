@@ -8,27 +8,37 @@ vi.mock("@/components/EditMetadataDialog", () => {
   throw new Error("Failed to fetch dynamically imported module");
 });
 
+vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => {
+  throw new Error("Failed to fetch dynamically imported module");
+});
+
 vi.mock("@/hooks/queries/catalogRead", () => ({
-  useFreshCatalogItemDetail: () => ({
-    item: { content_id: "book-1", type: "audiobook", title: "Silo" },
+  useFreshCatalogItemDetail: (id: string) => ({
+    item: { content_id: id, type: id === "book-1" ? "audiobook" : "movie", title: "Silo" },
     error: null,
   }),
 }));
 
-it("keeps a failed dialog chunk inside the host and offers a reload", async () => {
-  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  try {
-    render(
-      <main>
-        <p>page</p>
-        <MetadataActionDialogHost action="edit" contentId="book-1" onClose={() => undefined} />
-      </main>,
-    );
+it.each([
+  ["audiobook", "book-1", "The dialog could not be loaded.", "Reload Page"],
+  ["movie", "movie-1", "Something went wrong", "Refresh Page"],
+])(
+  "keeps a failed %s dialog chunk inside the host and offers a reload",
+  async (_type, contentId, message, reload) => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(
+        <main>
+          <p>page</p>
+          <MetadataActionDialogHost action="edit" contentId={contentId} onClose={() => undefined} />
+        </main>,
+      );
 
-    expect(await screen.findByText("The dialog could not be loaded.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reload Page" })).toBeInTheDocument();
-    expect(screen.getByText("page")).toBeInTheDocument();
-  } finally {
-    consoleError.mockRestore();
-  }
-});
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: reload })).toBeInTheDocument();
+      expect(screen.getByText("page")).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
+  },
+);

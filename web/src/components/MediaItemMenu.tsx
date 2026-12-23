@@ -88,6 +88,11 @@ import {
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { MediaActionIcon } from "@/components/mediaActionIcons";
 import {
+  MetadataActionContext,
+  type MetadataAction,
+  type MetadataActionRequest,
+} from "@/components/metadataActionContext";
+import {
   showsFavoriteQuickAction,
   showsWatchedQuickAction,
   type CardQuickActionMode,
@@ -769,8 +774,6 @@ function WatchedQuickActionButton({
   );
 }
 
-type MetadataAction = "edit" | "match";
-
 /** What the status dialog stands in for: the item fetch or the dialog's own chunk. */
 type MetadataActionPending = "details" | "dialog";
 
@@ -920,6 +923,34 @@ export function MetadataActionDialogHost({
       onRetry={retry}
       onClose={onClose}
     />
+  );
+}
+
+/**
+ * Shows the metadata dialog a card's menu opened, above the lists of cards: a
+ * save or a scan can move or drop the card, and the editor and its unsaved
+ * edits must outlive it. Leaving the page closes the dialog.
+ */
+export function MetadataActionProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const [opened, setOpened] = useState<(MetadataActionRequest & { pathname: string }) | null>(null);
+  if (opened && opened.pathname !== pathname) setOpened(null);
+  const open = useCallback(
+    (request: MetadataActionRequest) => setOpened({ ...request, pathname }),
+    [pathname],
+  );
+  return (
+    <MetadataActionContext value={open}>
+      {children}
+      {opened && opened.pathname === pathname && (
+        <MetadataActionDialogHost
+          action={opened.action}
+          contentId={opened.contentId}
+          libraryId={opened.libraryId}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </MetadataActionContext>
   );
 }
 
@@ -1098,7 +1129,7 @@ function MediaItemMenuEngine({
   const t = useT();
   const [refreshDialogOpen, setRefreshDialogOpen] = useState(false);
   const [filesDialogOpen, setFilesDialogOpen] = useState(false);
-  const [metadataAction, setMetadataAction] = useState<MetadataAction | null>(null);
+  const openMetadataAction = useContext(MetadataActionContext);
   // Once opened, an overlay stays mounted so closing runs its exit animation
   // and restores focus instead of vanishing.
   const [refreshDialogMounted, setRefreshDialogMounted] = useState(false);
@@ -1292,11 +1323,11 @@ function MediaItemMenuEngine({
         return;
       }
       case "editMetadata": {
-        setMetadataAction("edit");
+        openMetadataAction({ action: "edit", contentId, libraryId });
         return;
       }
       case "matchItem": {
-        setMetadataAction("match");
+        openMetadataAction({ action: "match", contentId, libraryId });
         return;
       }
     }
@@ -1356,14 +1387,6 @@ function MediaItemMenuEngine({
           onOpenChange={setRefreshDialogOpen}
           onConfirm={handleRefreshConfirm}
           isPending={refreshMetadataMutation.isPending}
-        />
-      )}
-      {metadataAction && (
-        <MetadataActionDialogHost
-          action={metadataAction}
-          contentId={contentId}
-          libraryId={libraryId}
-          onClose={() => setMetadataAction(null)}
         />
       )}
       {mediaType === "manga" && filesDialogMounted && (
