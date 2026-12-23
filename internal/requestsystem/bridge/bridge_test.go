@@ -94,7 +94,7 @@ func (b *both) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.Req
 	out := make([]portal.Title, len(titles))
 	for i, title := range titles {
 		id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666}
+		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full}
 	}
 	return out, nil
 }
@@ -328,6 +328,14 @@ func TestTitlesShowEitherSystem(t *testing.T) {
 	if got := results[4].Request; got.Requestable || got.Reason != "blocked" {
 		t.Errorf("a title the viewer may not ask for = %+v", got)
 	}
+
+	// The plugin's limit decides, for the title's own media type.
+	b.full = "series"
+	mixed := []mediarequests.MediaResult{{MediaType: series, TMDBID: 5, Request: open}, {MediaType: movie, TMDBID: 5, Request: open}}
+	if err := b.service().overlay(t.Context(), me, titlesOf(mixed)); err != nil || mixed[0].Request.Requestable || mixed[0].Request.Reason != "quota_exceeded" || !mixed[1].Request.Requestable {
+		t.Errorf("with no series left: %+v and %+v, %v", mixed[0].Request, mixed[1].Request, err)
+	}
+	b.full = ""
 
 	page := title{mediaType: series, tmdbID: 4, state: &mediarequests.RequestState{Requestable: true}, seasons: []mediarequests.RequestSeason{{Number: 1}, {Number: 2}}}
 	if err := b.service().overlay(t.Context(), me, []title{page}); err != nil || page.seasons[0].Requested || !page.seasons[1].Requested {

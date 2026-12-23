@@ -56,7 +56,7 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 		"AutoApprove":     func(p *requests.EffectivePolicy) { p.AutoApprove = true },
 	}
 	// Usage, not authority.
-	usage := map[string]bool{"Used": true, "Remaining": true, "WindowStart": true}
+	usage := map[string]bool{"Used": true, "Remaining": true, "WindowStart": true, "LimitElsewhere": true}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[requests.EffectivePolicy]()) {
 		widen, ok := requestWidenings[f.Name]
 		switch {

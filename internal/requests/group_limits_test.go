@@ -53,7 +53,8 @@ func TestEffectivePolicyLayersAccountGroupServer(t *testing.T) {
 }
 
 // While another system takes the requests, what an account used here no longer
-// keeps it from asking, and what it used there does.
+// keeps it from asking. That system has limits per media type, so whether one
+// is reached is not decided here.
 func TestLimitFollowsTheSystemThatTakesRequests(t *testing.T) {
 	store := newFakeStore()
 	store.settings.RequestsEnabled, store.settings.GlobalMaxRequests, store.count = true, 5, 5
@@ -68,7 +69,7 @@ func TestLimitFollowsTheSystemThatTakesRequests(t *testing.T) {
 	}{
 		{name: "used up here", used: 5, reason: "quota_exceeded"},
 		{name: "room there", elsewhere: true, reported: 1, used: 1, remaining: 4},
-		{name: "used up there", elsewhere: true, reported: 6, used: 6, reason: "quota_exceeded"},
+		{name: "used up there, which that system says itself", elsewhere: true, reported: 6, used: 6},
 	} {
 		svc.SetUsageElsewhere(func(context.Context, int, int) (int, bool, error) { return tc.reported, tc.elsewhere, nil })
 		policy, err := svc.EffectivePolicy(t.Context(), 1)

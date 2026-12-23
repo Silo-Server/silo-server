@@ -238,6 +238,13 @@ func (h held) has(mediaType, key string) bool {
 	return level == levelAllowed || level == levelApproval
 }
 
+// limitReached reports whether no request of the media type is left.
+func (h held) limitReached(mediaType string) bool {
+	return slices.ContainsFunc(h[mediaType], func(grant *pluginv1.RequestGrant) bool {
+		return grant.GetKey() == requestsystem.PermissionRequest && grant.Remaining != nil && grant.GetRemaining() <= 0
+	})
+}
+
 // grants returns what the viewer holds here. A connected app never gets the
 // person's right to approve, whatever an action or a choice asks for: every
 // check, and what the plugin is told, follows from this.
@@ -416,9 +423,7 @@ func (s *Service) HasRoom(ctx context.Context, viewer Viewer, mediaType string) 
 	if err != nil {
 		return false, err
 	}
-	return !slices.ContainsFunc(grants[mediaType], func(grant *pluginv1.RequestGrant) bool {
-		return grant.GetKey() == requestsystem.PermissionRequest && grant.Remaining != nil && grant.GetRemaining() <= 0
-	}), nil
+	return !grants.limitReached(mediaType), nil
 }
 
 // View is a list of requests.
@@ -552,6 +557,8 @@ type Title struct {
 	// Requestable says the viewer may ask for the title, or for more of it.
 	// The form then says what is left to ask for.
 	Requestable bool
+	// LimitReached says the viewer has no request of this media type left.
+	LimitReached bool
 	// BuiltInOpen says the built-in system still has a request for the title
 	// open, from before the plugin took over. Nothing new can be asked for
 	// until it is finished.
@@ -626,6 +633,7 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 		out[i].BuiltInOpen = requestsystem.LooksUp(title.GetMediaType()) && builtIn[titleKey(title)]
 		out[i].Requestable = suitable[i] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
+		out[i].LimitReached = grants.limitReached(title.GetMediaType())
 		out[i].Records = s.showTitle(own, grants, found[i], within)
 	}
 	return out, nil
