@@ -155,7 +155,7 @@ generic instantiation whose type is a router by its method set, the `reflect` ca
 method or the memory behind a value (`MethodByName`, `Method`, `NumMethod` on `reflect.Value` or
 `reflect.Type`; `reflect.NewAt`; `reflect.Value.UnsafePointer`, `UnsafeAddr`, `Pointer`), an import
 of `unsafe` in the audited packages, and `http.DefaultServeMux`. Short of `unsafe`, refused there,
-nothing recovers the router; `make lint-router-recovery` reports the same shapes tree-wide in CI.
+nothing recovers the router.
 
 To add a route: register it inside the constructor or in a `chi.Router`-taking helper it calls in
 an audited package, with a literal path and method; run `make route-inventory` and commit the
