@@ -19,6 +19,10 @@
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
 ./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionHidesViewersWatchedTitlesDB
+./internal/catalog TestHideWatchedSmartCollectionKeepsItsMembersAndOrderDB
+./internal/sections TestHideWatchedCollectionRowsArePerProfileDB
+./internal/api/handlers TestLibraryCollectionItemsPageReadsPastWatchedMembersDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
 ./internal/catalog TestListAdminMetadataItemsDB
@@ -322,6 +326,9 @@
 
 # Audiobookshelf-compatible tokens minted while the account is signed out everywhere do not outlive it.
 ./internal/audiobooks TestABSTokensMintedDuringSignOutEverywhereDB
+
+# Audiobookshelf-compatible tokens a refresh is storing while its profile logs out do not outlive the logout.
+./internal/audiobooks TestABSLogoutRevokesTokensBeingIssuedDB
 
 # An Audiobookshelf user's sign-ins are its live refresh tokens; ending one revokes the tokens stored with it.
 ./internal/audiobooks TestABSSignInsDB

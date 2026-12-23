@@ -2652,6 +2652,18 @@
       "value": "リクエストの承認"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "全般のリクエスト設定と異なる場合にのみ、ここでメディアの種類ごとに設定してください。独自の上限がある種類は別にカウントされます。"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "タイトルのリクエスト"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -33074,10 +33086,58 @@
       "value": "日間未更新"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "オーバーライド"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "ユーザー"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "このサーバーを使用したデバイスを検索し、プロフィールごとに再生設定を変更します。"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "異常"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "デバイス"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -33090,6 +33150,16 @@
     {
       "type": 0,
       "value": "デバイスを選択"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ："
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -33134,6 +33204,12 @@
       "value": "ユーザーを開く"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "デバイスの設定"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 1,
@@ -33174,6 +33250,50 @@
       "value": "フィルターに一致するデバイスがありません"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "すべての期間"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "過去24時間"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "過去"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "日間"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "すべての種類"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -33204,6 +33324,34 @@
       "value": "多数のカスタマイズ"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "日以上前"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "デバイスの種類"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -33220,6 +33368,22 @@
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "すべて"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件以上"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -33376,6 +33540,28 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件のアカウント"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -33432,6 +33618,52 @@
             {
               "type": 0,
               "value": "台のデバイス"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "デバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "これ以上デバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "これ以上ユーザーを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "このユーザーのデバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人のユーザー"
             }
           ]
         }
@@ -33578,6 +33810,50 @@
     {
       "type": 0,
       "value": "異常：オーバーライドの傾向が同じプラットフォームのデバイスと異なるか、デバイスが休止しています"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "、他"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "オーバーライド"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -33766,6 +34042,24 @@
     {
       "type": 0,
       "value": "名前のないデバイス"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "すべてのデバイス"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "ユーザー別"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -54536,6 +54830,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "追加"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に追加"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -54552,6 +54862,46 @@
     {
       "type": 0,
       "value": "保存済みのシークレットを保持"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "新規"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "未追加"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "これらの設定を再度入力するまで、プラグインはこの設定を使用しません。"
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -60494,6 +60844,12 @@
       "value": "ルールを削除しました"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "ルールを保存できませんでした"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -63131,7 +63487,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Findroidなど、サインインせずにダイレクト再生やダウンロードのリンクを開くアプリ向けの設定です。同じIPアドレスのサインイン済みアプリがそのファイルの再生をリクエストしてから2時間、アクセスを許可します。そのIPを共有する人（同じ自宅ネットワーク、モバイル通信事業者、VPNなど）も再生できるようになるため、該当するアプリを使用する場合にのみオンにしてください。"
+      "value": "Findroidなど、サインインせずにダイレクト再生やダウンロードのリンクを開くアプリや、同様にサインインせずに字幕を読み込む旧バージョンのRivulet向けの設定です。同じIPアドレスのサインイン済みアプリがそのファイルの再生をリクエストしてから2時間、アクセスを許可します。そのIPを共有する人（同じ自宅ネットワーク、モバイル通信事業者、VPNなど）も再生できるようになるため、これらのアプリを使用する場合にのみオンにしてください。"
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -73023,6 +73379,20 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "タイトルが"
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    },
+    {
+      "type": 0,
+      "value": "場合"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -73641,6 +74011,12 @@
     {
       "type": 0,
       "value": "管理者はいつでもリクエストを承認できます。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "全般の設定を使用"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -74567,6 +74943,154 @@
     {
       "type": 0,
       "value": "送信先"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "設定する内容"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "このルールに一致するリクエストは、ほかのルールと上記の設定に従います。"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "ルールは上から順に適用されます。オプションを設定する最初の一致したルールがその値を決め、どのルールも設定しない項目は上記の設定に従います。変更は自動的に保存されます。"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "このルールが一致するリクエストと、設定する内容を選択してください。"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべての映画は上記の設定に従います。アニメや子ども向けのタイトルなど、一部の映画で別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべてのシリーズは上記の設定に従います。アニメや子ども向けのタイトルなど、一部のシリーズで別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべてのリクエストは上記の設定に従います。一部で別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "このルールは、このバージョンのSiloがまだ対応していないオプションを使用しているため、ここでは保存できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がないため、このルールで設定する内容を表示できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "ルール"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "ルールを読み込めませんでした。"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "は現在、この種類のリクエストを処理していません。処理するようになるまで、これらのルールは使用されません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "のルール"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がないため、このタイトルの結果を表示できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — 一致"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "保存済みのどのルールにタイトルが一致し、そのリクエストがどのように処理されるかをテストします。"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がありません。これらのルールが一致する対象のみを表示しています。"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

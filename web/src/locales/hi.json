@@ -2667,6 +2667,18 @@
       "value": "अनुरोध स्वीकार करें"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "किसी मीडिया टाइप को यहाँ तभी सेट करें, जब वह अनुरोध की सामान्य सेटिंग से अलग हो। जिस टाइप की अपनी सीमा है, उसकी गिनती अलग से होती है।"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "टाइटल का अनुरोध करें"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -36520,10 +36532,58 @@
       "value": " दिन से निष्क्रिय"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "खाता"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "डिवाइस"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "डिवाइस"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "पिछली गतिविधि"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "ओवरराइड"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "इस सर्वर का इस्तेमाल करने वाला कोई भी डिवाइस ढूँढें और हर प्रोफ़ाइल के लिए उसकी प्लेबैक सेटिंग बदलें।"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "विसंगति"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "डिवाइस"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -36536,6 +36596,16 @@
     {
       "type": 0,
       "value": "कोई डिवाइस चुनें"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "पिछली गतिविधि: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -36580,6 +36650,12 @@
       "value": "उपयोगकर्ता खोलें"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "डिवाइस की सेटिंग"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -36620,6 +36696,66 @@
       "value": "आपके फ़िल्टर से कोई डिवाइस मेल नहीं खाता"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "कभी भी"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "पिछले 24 घंटे"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "पिछला "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "पिछले "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "सभी प्रकार"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -36650,6 +36786,46 @@
       "value": "ज़्यादा कस्टमाइज़ किए गए"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " दिन से ज़्यादा पहले"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " दिन से ज़्यादा पहले"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "डिवाइस का प्रकार"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -36666,6 +36842,22 @@
     {
       "type": 0,
       "value": "कोई नहीं"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "कोई भी"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " या ज़्यादा"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -36822,6 +37014,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " खाता"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " खाते"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -36916,6 +37142,64 @@
             {
               "type": 0,
               "value": " डिवाइस"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "डिवाइस लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "और डिवाइस लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "और उपयोगकर्ता लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "इस उपयोगकर्ता के डिवाइस लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " उपयोगकर्ता"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " उपयोगकर्ता"
             }
           ]
         }
@@ -37074,6 +37358,58 @@
     {
       "type": 0,
       "value": "विसंगति: ओवरराइड का पैटर्न उसी प्लेटफ़ॉर्म के दूसरे डिवाइसों से अलग है, या डिवाइस निष्क्रिय है"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " और"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ओवरराइड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ओवरराइड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -37302,6 +37638,24 @@
     {
       "type": 0,
       "value": "बिना नाम का डिवाइस"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "सभी डिवाइस"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "व्यू"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता के हिसाब से"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -60333,6 +60687,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "जोड़ें"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में जोड़ें"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60349,6 +60719,46 @@
     {
       "type": 0,
       "value": "सेव किया गया सीक्रेट रखें"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "नया"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "कोई नहीं जोड़ा गया"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "सेट अप नहीं है"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "हटाएँ"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "प्लगइन तब तक इन सेटिंग का इस्तेमाल नहीं करेगा, जब तक इन्हें फिर से दर्ज न किया जाए।"
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -67034,6 +67444,12 @@
       "value": "नियम मिटाया गया"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "नियम सेव नहीं किया जा सका"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -69801,7 +70217,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Findroid जैसे ऐप के लिए, जो बिना साइन इन किए डायरेक्ट-प्ले और डाउनलोड लिंक खोलते हैं। उसी IP पते पर साइन इन किए गए किसी ऐप द्वारा उस फ़ाइल के प्लेबैक का अनुरोध किए जाने के बाद 2 घंटे तक ऐक्सेस की अनुमति देता है। उस IP को शेयर करने वाला कोई भी व्यक्ति (एक ही घरेलू नेटवर्क, मोबाइल कैरियर या VPN) भी इसे चला सकता है — इसे सिर्फ़ तब चालू करें जब इनमें से कोई ऐप इस्तेमाल हो रहा हो।"
+      "value": "Findroid जैसे ऐप के लिए, जो बिना साइन इन किए डायरेक्ट-प्ले और डाउनलोड लिंक खोलते हैं, और Rivulet के पुराने वर्शन के लिए, जो सबटाइटल भी इसी तरह बिना साइन इन किए लोड करते हैं। उसी IP पते पर साइन इन किए गए किसी ऐप द्वारा उस फ़ाइल के प्लेबैक का अनुरोध किए जाने के बाद 2 घंटे तक ऐक्सेस की अनुमति देता है। उस IP को शेयर करने वाला कोई भी व्यक्ति (एक ही घरेलू नेटवर्क, मोबाइल कैरियर या VPN) भी इसे चला सकता है — इसे सिर्फ़ तब चालू करें जब इनमें से कोई ऐप इस्तेमाल हो रहा हो।"
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -79852,6 +80268,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "जब कोई टाइटल "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -80502,6 +80928,12 @@
     {
       "type": 0,
       "value": "एडमिन हमेशा अनुरोध स्वीकार कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "सामान्य सेटिंग इस्तेमाल करें"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -81440,6 +81872,170 @@
     {
       "type": 0,
       "value": "वे कहाँ जाते हैं"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "नियम क्या सेट करता है"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "इससे मेल खाने वाले अनुरोध आपके दूसरे नियमों और ऊपर दी गई सेटिंग के हिसाब से चलेंगे।"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "नियम ऊपर से नीचे के क्रम में चलते हैं। किसी विकल्प को सेट करने वाला पहला मेल खाता नियम ही उसे तय करता है, और जिसे कोई भी नियम सेट नहीं करता, वह ऊपर दी गई सेटिंग के हिसाब से चलता है। बदलाव अपने-आप सेव हो जाते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "चुनें कि यह नियम किन अनुरोधों से मेल खाता है और क्या सेट करता है।"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर फ़िल्म ऊपर दी गई सेटिंग के हिसाब से चलती है। अगर कुछ फ़िल्मों के लिए अलग सेटिंग चाहिए, जैसे ऐनिमे या बच्चों के टाइटल, तो कोई नियम जोड़ें।"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर सीरीज़ ऊपर दी गई सेटिंग के हिसाब से चलती है। अगर कुछ सीरीज़ के लिए अलग सेटिंग चाहिए, जैसे ऐनिमे या बच्चों के टाइटल, तो कोई नियम जोड़ें।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर अनुरोध ऊपर दी गई सेटिंग के हिसाब से चलता है। अगर कुछ अनुरोधों के लिए अलग सेटिंग चाहिए, तो कोई नियम जोड़ें।"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "यह नियम ऐसे विकल्प का इस्तेमाल करता है, जिसे Silo का यह वर्शन अभी सपोर्ट नहीं करता, इसलिए इसे यहाँ सेव नहीं किया जा सकता।"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया, इसलिए यह नहीं दिखाया जा सकता कि यह नियम क्या सेट करता है।"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "नियम"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "नियम लोड नहीं हो सके।"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " अभी इस प्रकार के अनुरोध नहीं संभालता। जब तक यह इन्हें संभालना शुरू नहीं करता, तब तक इन नियमों का इस्तेमाल नहीं होगा।"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": " के लिए नियम"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया, इसलिए इस टाइटल का नतीजा नहीं दिखाया जा सकता।"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — मेल खाता है"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "जाँचें कि कोई टाइटल सेव किए गए किन नियमों से मेल खाता है और उसके अनुरोध को कैसे हैंडल किया जाएगा।"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया। सिर्फ़ यह दिखाया गया है कि ये नियम किनसे मेल खाते हैं।"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
