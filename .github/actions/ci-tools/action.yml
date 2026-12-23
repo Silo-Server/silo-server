@@ -1,8 +1,8 @@
 name: CI tools
-description: Select CI jobs, lint changed packages, or validate their final results.
+description: Select CI jobs or validate their final results.
 inputs:
   operation:
-    description: One of plan, lint, or check.
+    description: One of plan or check.
     required: true
 outputs:
   go:
@@ -11,6 +11,9 @@ outputs:
   web:
     description: Whether the Web jobs are required.
     value: ${{ steps.tools.outputs.web }}
+  darwin:
+    description: Whether the diff can break the macOS node build.
+    value: ${{ steps.tools.outputs.darwin }}
   web_settings_binding:
     description: Whether the generated web settings binding check is required.
     value: ${{ steps.tools.outputs.web_settings_binding }}
@@ -24,9 +27,4 @@ runs:
       shell: bash
       env:
         CI_OPERATION: ${{ inputs.operation }}
-      run: |
-        case "$CI_OPERATION" in
-          plan|check) python3 "$GITHUB_ACTION_PATH/select-jobs.py" "$CI_OPERATION" ;;
-          lint) bash "$GITHUB_ACTION_PATH/../../../scripts/lint-changed.sh" ;;
-          *) echo "::error::Unknown CI tools operation"; exit 1 ;;
-        esac
+      run: python3 "$GITHUB_ACTION_PATH/select-jobs.py" "$CI_OPERATION"

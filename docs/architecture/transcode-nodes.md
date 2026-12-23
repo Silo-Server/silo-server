@@ -608,8 +608,8 @@ without `node_darwin_dist` fall back to the `node_darwin` stage of the root
 `Dockerfile` (`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with `-tags silo_node`,
 ad hoc signed by the Go linker). The binary is the image's own revision, so a
 node copied from an image matches the server that runs it. `make
-build-node-darwin` runs the same build; the Go vet CI job runs it and vets the
-node build for darwin, which no Linux build compiles.
+build-node-darwin` runs the same build; the Go contracts CI job runs it when a
+pull request can break it, since no Linux build compiles the darwin files.
 
 - **The `silo_node` tag** leaves libvips and the web app out.
   `internal/imageutil` keeps the declarations both builds share in

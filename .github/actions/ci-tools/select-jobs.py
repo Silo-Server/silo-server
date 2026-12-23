@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 
-GO_JOBS = ("go-lint", "go-vet", "go-test", "go-integration", "go-db-pins", "go-db-auth")
+GO_JOBS = ("go-lint", "go-contracts", "go-test", "go-db")
 WEB_JOBS = ("web", "web-test")
 # Run on every event regardless of what the diff touched.
 ALWAYS_JOBS = ("repo-checks",)
@@ -69,10 +69,20 @@ WEB_APIV2_TYPES_PREFIXES = (
 )
 
 
+# Only these can break the macOS node, which links no cgo: module versions,
+# files a build constraint selects, and the packages with a node build.
+DARWIN_BUILD = re.compile(
+    r"go\.(mod|sum)\Z|Makefile\Z|web/embed\w*\.go\Z"
+    r"|internal/(nodeinstall|nodebuild|imageutil)/"
+    r"|(cmd|internal)/.*_(darwin|linux|unix|other|node|arm64|amd64)\.go\Z"
+)
+
+
 def all_jobs(reason):
     return {
         "go": True,
         "web": True,
+        "darwin": True,
         "web_settings_binding": True,
         "web_apiv2_types": True,
         "reason": reason,
@@ -142,6 +152,7 @@ def classify(paths):
     return {
         "go": go,
         "web": web,
+        "darwin": go and any(DARWIN_BUILD.match(path) for path in paths),
         "web_settings_binding": web and web_settings_binding,
         "web_apiv2_types": web and web_apiv2_types,
         "reason": "complete PR diff",
@@ -233,7 +244,7 @@ def main():
         result = all_jobs("event metadata unavailable")
     print(json.dumps(result, sort_keys=True))
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        for group in ("go", "web", "web_settings_binding", "web_apiv2_types"):
+        for group in ("go", "web", "darwin", "web_settings_binding", "web_apiv2_types"):
             output.write(group + "=" + str(result[group]).lower() + "\n")
     return 0
 
