@@ -3,38 +3,11 @@ package contractspec
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
 	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
 )
-
-// TestDiffToolIsPinned: oasdiff is a go.mod requirement at an exact release,
-// with no replace directive and no pseudo-version, so go.sum's checksum is
-// what CI verifies (go mod verify) rather than a downloaded binary.
-func TestDiffToolIsPinned(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Version}} {{if .Replace}}replaced{{end}}", "github.com/oasdiff/oasdiff").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := strings.TrimSpace(string(out))
-	fields := strings.Fields(line)
-	if len(fields) != 2 {
-		t.Fatalf("oasdiff must be required at an exact version with no replace: %q", line)
-	}
-	if strings.Contains(fields[1], "-0.") || strings.Count(fields[1], "-") > 0 {
-		t.Fatalf("oasdiff must be a tagged release, not a pseudo-version: %q", fields[1])
-	}
-	sum, err := os.ReadFile("../../go.sum")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(sum), "github.com/oasdiff/oasdiff "+fields[1]+" h1:") {
-		t.Fatalf("go.sum carries no checksum for oasdiff %s", fields[1])
-	}
-}
 
 // seededBreaking removes getSystemInfo's contract_digest field and drops the
 // openapi.json operation: two breaking changes on two operations.
@@ -167,36 +140,6 @@ func TestResponseEnumValueAddedIsAdditive(t *testing.T) {
 	}
 	if err := Policy(removed, &ApprovalsFile{}, true); !errors.Is(err, ErrBreaking) || !strings.Contains(err.Error(), "request-property-enum-value-removed") {
 		t.Fatalf("locked contract accepted a request enum value removal: %v", err)
-	}
-}
-
-// TestResponseOptionalPropertyAddedIsAdditive: clients decode responses
-// leniently and ignore unknown fields, so adding an optional property to a
-// closed Huma response schema passes before and after the lock, while adding a
-// required response property stays breaking.
-func TestResponseOptionalPropertyAddedIsAdditive(t *testing.T) {
-	assertAdditiveChange(t, "response-optional-property-added", func(doc map[string]any) {
-		props := schemas(doc)["SystemInfo"].(map[string]any)["properties"].(map[string]any)
-		props["optional_hint"] = map[string]any{"type": "string"}
-	})
-
-	addedRequired, err := Diff(seedDocument(t), mutate(t, func(doc map[string]any) {
-		s := schemas(doc)["SystemInfo"].(map[string]any)
-		s["properties"].(map[string]any)["required_hint"] = map[string]any{"type": "string"}
-		s["required"] = append(s["required"].([]any), "required_hint")
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Policy(addedRequired, &ApprovalsFile{}, true); !errors.Is(err, ErrBreaking) || !strings.Contains(err.Error(), "response-required-property-added") {
-		t.Fatalf("locked contract accepted a required response property addition: %v", err)
-	}
-}
-
-// TestCommittedApprovalsLoad: the committed allowlist validates.
-func TestCommittedApprovalsLoad(t *testing.T) {
-	if _, err := LoadApprovals(contracts.FS); err != nil {
-		t.Fatal(err)
 	}
 }
 

@@ -999,8 +999,7 @@ grouped by the admin page that edits each key: a key or prefix with its class.
   the stricter current value was kept. The write compares again under the
   settings lock (`accessUnchanged`, the admin settings write path's guard),
   so a stricter value an admin saves after the plan is kept: the item starts
-  again from its read. `TestAccessSettingsAreComparedOnRestore` requires
-  every access setting to be offered, so none is compared in vain. Mail's
+  again from its read. Mail's
   transport security (`email.smtp_security`) is compared the same way: a
   restore never weakens it to `none`.
 - A service's address and its secrets restore together (`settingRoutes`:
@@ -1314,8 +1313,7 @@ the same order, so the two wait for each other instead of deadlocking:
   on. Restoring onto an existing collection (admin, template, or a page
   section's managed one) takes its parent first in the item's transaction
   (`catalog.LockLibraryCollectionInTx`), before it creates a group, adds
-  items, or regroups a membership, any of which takes the order revision
-  (`TestGroupingWaitsForTheEditorDB`). The catalog functions take the parent
+  items, or regroups a membership, any of which takes the order revision. The catalog functions take the parent
   again themselves, which is free in the same transaction, so no caller can
   skip it.
 - Page sections and featured sections: the section editor's order (see
@@ -1659,9 +1657,8 @@ and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
 editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
 rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
-playback writer encodes them. `TestEveryImportedFieldIsBounded` makes
-each field of every importer's document, and of an account document,
-too large in turn and requires the check to refuse it. A carried
+playback writer encodes them. A new field in an importer's document or an
+account document needs a bound too. A carried
 collection reference maps to the importing profile's own copy (the one
 its import created or merged into), and on the same server to an
 uncarried collection only one that profile can see.
@@ -1696,9 +1693,6 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
-`TestImportsReadInBatchesDB` bounds the statement count for each import
-list, with fixtures that cross the watch history write and item resolver
-lookup batch boundaries.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
@@ -1995,8 +1989,6 @@ server, as a selective restore never writes them
 their new values. The one exception is the server identity on a server
 with no accounts ([Server identity on a full
 restore](#server-identity-on-a-full-restore)).
-`TestServerSpecificSettingsComeFromTheLiveServerDB` checks every classified
-one.
 
 ### Server identity on a full restore
 

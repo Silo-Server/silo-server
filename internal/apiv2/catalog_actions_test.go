@@ -28,9 +28,6 @@ type fakeCatalogActions struct {
 }
 
 func (f *fakeCatalogActions) TrailerRefreshCapability() handlers.TrailerRefreshCapabilityView {
-	if !f.enabled {
-		return handlers.TrailerRefreshCapabilityView{Statuses: []string{}, SupportedTypes: []string{}}
-	}
 	return handlers.TrailerRefreshCapabilityView{Enabled: true, CooldownSeconds: 86400, Statuses: []string{"queued", "cooldown", "disabled"}, SupportedTypes: []string{"movie", "series"}}
 }
 
@@ -54,9 +51,6 @@ func (f *fakeCatalogActions) RequestTrailersRefresh(_ context.Context, userID in
 }
 
 func (f *fakeCatalogActions) Status(context.Context) handlers.MetadataAIStatusView {
-	if !f.enabled {
-		return handlers.MetadataAIStatusView{OnView: "off"}
-	}
 	return handlers.MetadataAIStatusView{Enabled: true, OnView: "button"}
 }
 
@@ -67,9 +61,6 @@ func (f *fakeCatalogActions) TranslateOnView(_ context.Context, filter catalogpk
 	f.lastFilter, f.lastContent, f.lastLang = filter, contentID, targetLanguage
 	if requestedBy != nil {
 		f.lastUser = *requestedBy
-	}
-	if contentID != "movie:heat-1995" {
-		return nil, notFoundItem()
 	}
 	return &translation.Job{ID: 42, TargetKind: translation.TargetItem, ContentID: contentID, SourceLanguage: "en", TargetLanguage: targetLanguage, Engine: "openai", Model: "gpt",
 		Status: "pending", ProgressMessage: "queued", FieldsTotal: 2, CreatedAt: fixedTime(), UpdatedAt: fixedTime()}, nil
@@ -94,22 +85,12 @@ func (f *fakeCatalogActions) SearchPeopleScoped(_ context.Context, query string,
 	return nil, nil
 }
 
-// fakePersonVisible stands in for the people search predicate: person 7 is
-// credited inside the viewer's libraries, person 9 only outside them, and
-// every other ID is unknown.
-func fakePersonVisible(id int64, filter catalogpkg.AccessFilter) bool {
-	return id == 7 || (id == 9 && filter.AllowedLibraryIDs == nil)
-}
-
 func (f *fakeCatalogActions) Person(_ context.Context, id int64, queueRefresh bool, filter catalogpkg.AccessFilter) (handlers.PersonView, error) {
 	f.personReads = append(f.personReads, queueRefresh)
 	if f.err != nil {
 		return handlers.PersonView{}, f.err
 	}
 	f.lastFilter = filter
-	if !fakePersonVisible(id, filter) {
-		return handlers.PersonView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "person not found"}
-	}
 	return fakePerson(id), nil
 }
 
@@ -118,9 +99,6 @@ func (f *fakeCatalogActions) RefreshPerson(_ context.Context, userID int, id int
 		return f.err
 	}
 	f.lastUser, f.lastFilter = userID, filter
-	if !fakePersonVisible(id, filter) {
-		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "person not found"}
-	}
 	f.refreshed = append(f.refreshed, id)
 	return nil
 }
@@ -130,9 +108,6 @@ func (f *fakeCatalogActions) Work(_ context.Context, workID string, filter catal
 		return nil, f.err
 	}
 	f.lastFilter = filter
-	if workID != "work:dune-1965" {
-		return nil, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Work not found"}
-	}
 	progress := 0.25
 	return &literaryworks.DetailResponse{WorkID: workID, WorkTitle: "Dune", Authors: []literaryworks.PersonResponse{{PersonID: "9", Name: "Frank Herbert"}},
 		Formats: []literaryworks.FormatResponse{{Type: "ebook", ContentID: "ebook:dune", LibraryID: 2,

@@ -125,16 +125,6 @@ func runProviderConnectionCheck(ctx context.Context, client pluginClient, manife
 	return nil
 }
 
-func (s *Service) TestGlobalConfig(
-	ctx context.Context,
-	installationID int,
-	key string,
-	value map[string]any,
-) error {
-	_, err := s.TestGlobalConfigWithClears(ctx, installationID, key, value, nil)
-	return err
-}
-
 // TestGlobalConfigWithClears tests the exact prospective configuration,
 // including explicit removals of saved secrets. This keeps a successful probe
 // from describing credentials the operator has already staged for deletion.
@@ -575,7 +565,7 @@ func cloneConfigMap(value map[string]any) map[string]any {
 	return cloned
 }
 
-// SupportsConnectionCheck reports whether TestGlobalConfig contacts the
+// SupportsConnectionCheck reports whether TestGlobalConfigWithClears contacts the
 // provider for this plugin, so clients offer the check only where it does.
 // A plugin that declares metadata.configuration_check runs its own
 // ConfigurationChecks.TestConfiguration RPC. Otherwise a metadata provider is

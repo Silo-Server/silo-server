@@ -1,16 +1,28 @@
 package plugins
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	sdkmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
+	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
+
+type fakeConfigurationChecksClient struct {
+	lastReq *pluginv1.TestConfigurationRequest
+	resp    *pluginv1.TestConfigurationResponse
+}
+
+func (f *fakeConfigurationChecksClient) TestConfiguration(_ context.Context, in *pluginv1.TestConfigurationRequest, _ ...grpc.CallOption) (*pluginv1.TestConfigurationResponse, error) {
+	f.lastReq = in
+	return f.resp, nil
+}
 
 // checkedConfig is an installed plugin whose "connection" entry is checked
 // before it is saved, and sends its key to url.

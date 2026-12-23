@@ -771,9 +771,8 @@ func maxPlaceholder(sql string) int {
 // $2) makes pgx reject the Exec with "mismatched param and argument count"
 // under the default QueryExecModeCacheStatement, aborting the whole merge
 // transaction. Every merge step binds $1 (source) and optionally $2
-// (canonical); TestMergeStepPlaceholdersAreBounded enforces that contract, so
-// the default branch is unreachable for the defined steps and fails loud if a
-// future step violates it.
+// (canonical), so the default branch is unreachable for the defined steps and
+// fails loud if a future step binds more.
 func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 	switch n := maxPlaceholder(sql); n {
 	case 1:
@@ -912,10 +911,10 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"merge progress", `
 			INSERT INTO user_watch_progress (
 				user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
-				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			)
 			SELECT user_id, profile_id, $2, position_seconds, duration_seconds, completed,
-			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			FROM user_watch_progress
 			WHERE media_item_id = $1
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
@@ -927,7 +926,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    last_resolution = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_resolution ELSE user_watch_progress.last_resolution END,
 			    last_hdr = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_hdr ELSE user_watch_progress.last_hdr END,
 			    last_codec_video = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_codec_video ELSE user_watch_progress.last_codec_video END,
-			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END`},
+			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END,
+			    last_file_position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_position_seconds ELSE user_watch_progress.last_file_position_seconds END`},
 	{"delete source progress", `DELETE FROM user_watch_progress WHERE media_item_id = $1`},
 	{"merge ebook reader progress", `
 			INSERT INTO ebook_reader_progress (

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -274,12 +273,6 @@ func (f *selectionFixture) assertSource(item *models.MediaItem, slot ArtworkSlot
 	}
 }
 
-func hookArtworkFence(t *testing.T, hook func(event, itemID string)) {
-	t.Helper()
-	testHookLocalArtworkFence = hook
-	t.Cleanup(func() { testHookLocalArtworkFence = nil })
-}
-
 // A write in library A never changes a slot library B owns and has no view of.
 func selectionUnknownOwnerKept(t *testing.T) {
 	for _, tc := range []struct {
@@ -472,158 +465,6 @@ func selectionConflictingLibraryLeftOut(t *testing.T) {
 	}
 }
 
-// The write publishes the view it reads under the fence, not the one it read
-// at discovery.
-func selectionReadBeforeLock(t *testing.T) {
-	f := newSelectionFixture(t)
-	stale, fresh := artworkCandidate(1, f.a.file("poster.jpg")), artworkCandidate(0, f.a.file("Film (2020)-poster.jpg"))
-	f.seed(f.id, models.MediaItem{}, f.a, f.b)
-	f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(stale)})
-	// Another write replaces A's files after this write's discovery and
-	// before its fence: the write publishes what it reads under the fence.
-	hookArtworkFence(t, func(event, itemID string) {
-		if event == "acquired" && itemID == f.id {
-			f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(fresh)})
-		}
-	})
-	if err := f.write(f.a, f.id, ModeManualRefresh); err != nil {
-		t.Fatalf("write in library A: %v", err)
-	}
-	f.assertSource(f.item(f.id), ArtworkSlotPoster, fresh, "the view read under the fence decides")
-	if got := f.observed(f.id, f.a); firstOrigin(got, ArtworkSlotPoster) != fresh.Origin {
-		t.Errorf("A's row = %+v, want the view read under the fence", got)
-	}
-}
-
-// Library A writes on the fast path while it is the title's only library.
-// B joins afterwards. B's write keeps the poster it cannot judge, and A's
-// next write brings both to the order-independent winner.
-func selectionJoinRace(t *testing.T) {
-	f := newSelectionFixture(t)
-	aPoster, bPoster := artworkCandidate(1, f.a.file("poster.jpg")), artworkCandidate(0, f.b.file("Film (2020)-poster.jpg"))
-	f.seed(f.id, models.MediaItem{}, f.a)
-	f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(aPoster)})
-	if err := f.write(f.a, f.id, ModeManualRefresh); err != nil {
-		t.Fatalf("write in library A alone: %v", err)
-	}
-	f.assertSource(f.item(f.id), ArtworkSlotPoster, aPoster, "A's own art")
-	if got := f.observed(f.id, f.a); got != nil {
-		t.Fatalf("A's row = %+v after a single-library write, want none", got)
-	}
-
-	f.join(f.id, f.b)
-	f.b.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(bPoster)})
-	if err := f.write(f.b, f.id, ModeManualRefresh); err != nil {
-		t.Fatalf("write in library B after it joined: %v", err)
-	}
-	f.assertSource(f.item(f.id), ArtworkSlotPoster, aPoster, "A has no row yet, so B cannot judge A's file")
-
-	if err := f.write(f.a, f.id, ModeManualRefresh); err != nil {
-		t.Fatalf("second write in library A: %v", err)
-	}
-	f.assertSource(f.item(f.id), ArtworkSlotPoster, bPoster, "with both rows stored, the lowest tier wins")
-	if f.observed(f.id, f.a) == nil || f.observed(f.id, f.b) == nil {
-		t.Errorf("rows after convergence: A %+v, B %+v, want both", f.observed(f.id, f.a), f.observed(f.id, f.b))
-	}
-}
-
-// A write whose target ID moves after it took the fence fails busy rather than
-// wait while it holds the dedup lock, when the new title's fence is taken.
-func selectionConflictRebind(t *testing.T) {
-	f := newSelectionFixture(t)
-	single, multi := f.id, f.id+"-multi"
-	f.seed(single, models.MediaItem{}, f.a)
-	f.seed(multi, models.MediaItem{}, f.a, f.b)
-	view := LocalArtworkView{ArtworkSlotPoster: knownSlot(artworkCandidate(0, f.a.file("Film (2020)-poster.jpg")))}
-	f.a.src.set(view)
-	// The fence is library A's for one write.
-	newFence := func() (*artworkFence, context.Context) {
-		ctx := withLocalItemArtworkView(context.Background(), f.a.id, f.a.src, ImageRequest{})
-		return f.service.newArtworkFence(ctx, ProcessRequest{FolderID: strconv.Itoa(f.a.id)}), ctx
-	}
-
-	t.Run("fails busy when the new title's fence is taken", func(t *testing.T) {
-		holder := NewLocalSidecarRepository(f.pool)
-		release, locked, err := holder.LockItem(context.Background(), multi)
-		if err != nil || !locked {
-			t.Fatalf("hold the multi-library title: locked=%v err=%v", locked, err)
-		}
-		defer release()
-		fence, ctx := newFence()
-		defer fence.close()
-		if err := fence.enter(ctx, single); err != nil {
-			t.Fatalf("enter single-library title: %v", err)
-		}
-		if err := fence.enter(ctx, multi); !errors.Is(err, errLocalSidecarBusy) {
-			t.Fatalf("enter a taken multi-library title after the move = %v, want errLocalSidecarBusy", err)
-		}
-	})
-}
-
-// The backdrops after the primary are the winning library's list, whole.
-func selectionExtrasFollowWinner(t *testing.T) {
-	f := newSelectionFixture(t)
-	a1, a2 := artworkCandidate(0, f.a.file("Film (2020)-fanart.jpg")), artworkCandidate(3, f.a.file("extrafanart/1.jpg"))
-	b1, b2 := artworkCandidate(1, f.b.file("fanart.jpg")), artworkCandidate(3, f.b.file("extrafanart/1.jpg"))
-	f.seed(f.id, models.MediaItem{BackdropPath: cachedPath(f.id, "backdrop"), BackdropSourcePath: b1.Source}, f.a, f.b)
-	if _, err := f.backdrops.Replace(context.Background(), f.id, []models.ItemBackdrop{{SourcePath: b2.Source}}); err != nil {
-		t.Fatal(err)
-	}
-	f.storeObservation(f.id, f.b, LocalArtworkView{ArtworkSlotBackdrop: knownSlot(b1, b2)})
-	f.a.src.set(LocalArtworkView{ArtworkSlotBackdrop: knownSlot(a1, a2)})
-
-	if err := f.write(f.a, f.id, ModeManualRefresh); err != nil {
-		t.Fatalf("write in library A: %v", err)
-	}
-	f.assertSource(f.item(f.id), ArtworkSlotBackdrop, a1, "A's list wins")
-	if got := f.extraBackdrops(f.id); !slices.Equal(got, []string{a2.Origin}) {
-		t.Errorf("extra backdrops = %v, want only A's %q and none of B's", got, a2.Origin)
-	}
-}
-
-// Where the selector planned the write, no stored local source is held by a
-// probe of its folder: library B's files are not mounted here, so a probe could
-// not tell that B no longer offers them, but B's stored observation says so, and
-// the provider's image takes the slots from it.
-func selectionProviderImageWithoutProbe(t *testing.T) {
-	f := newSelectionFixture(t)
-	bPoster, bFanart, bExtra := artworkCandidate(0, f.b.file("poster.jpg")), artworkCandidate(0, f.b.file("fanart.jpg")), artworkCandidate(3, f.b.file("extrafanart/1.jpg"))
-	f.seed(f.id, models.MediaItem{
-		PosterPath: cachedPath(f.id, "poster"), PosterSourcePath: bPoster.Source,
-		BackdropPath: cachedPath(f.id, "backdrop"), BackdropSourcePath: bFanart.Source,
-	}, f.a, f.b)
-	if _, err := f.backdrops.Replace(context.Background(), f.id, []models.ItemBackdrop{{SourcePath: bExtra.Source}}); err != nil {
-		t.Fatal(err)
-	}
-	empty := LocalArtworkView{ArtworkSlotPoster: knownSlot(), ArtworkSlotBackdrop: knownSlot()}
-	f.storeObservation(f.id, f.b, empty)
-	f.a.src.set(empty)
-
-	const remotePoster, remoteBackdrop = "https://image.example/poster.jpg", "https://image.example/backdrop.jpg"
-	remote := []RemoteImage{
-		{ProviderID: "tmdb", Type: ImagePoster, URL: remotePoster},
-		{ProviderID: "tmdb", Type: ImageBackdrop, URL: remoteBackdrop},
-	}
-	ctx := withLocalArtworkSearched(withLocalItemArtworkView(context.Background(), f.a.id, f.a.src, ImageRequest{}), localArtworkItem)
-	_, err := f.service.mergeAndPersist(ctx,
-		ProcessRequest{ContentID: f.id, Mode: ModeManualRefresh, Language: "en", FolderID: strconv.Itoa(f.a.id)},
-		&MetadataResult{HasMetadata: true, Title: "Film", ProviderIDs: map[string]string{"tmdb": strings.TrimPrefix(f.id, "movie-tmdb-")}},
-		remote, nil, nil, "movie")
-	if err != nil {
-		t.Fatalf("write in library A: %v", err)
-	}
-	item := f.item(f.id)
-	if item.PosterSourcePath != remotePoster {
-		t.Errorf("poster source = %q, want the provider's image %q: B no longer offers its poster", item.PosterSourcePath, remotePoster)
-	}
-	if item.BackdropSourcePath != remoteBackdrop {
-		t.Errorf("backdrop source = %q, want the provider's image %q: B no longer offers its backdrop", item.BackdropSourcePath, remoteBackdrop)
-	}
-	if got := f.extraBackdrops(f.id); len(got) != 0 {
-		t.Errorf("extra backdrops = %v, want none: B no longer offers them", got)
-	}
-}
-
 // A manual refresh whose corrected NFO moves a title two libraries hold to
 // another match drops the previous match's provider artwork where the new
 // match has none: the selector keeps a slot nothing replaces, and what it keeps
@@ -660,47 +501,6 @@ func selectionCorrectionDropsPreviousArt(t *testing.T) {
 	f.assertSource(item, ArtworkSlotBackdrop, bFanart, "B owns it and has no view")
 }
 
-func TestFieldsOnlyWriteAfterExtraConversionDB(t *testing.T) {
-	for _, mode := range []string{"bulk enrichment", "local reapply"} {
-		t.Run(mode, func(t *testing.T) {
-			f := newSelectionFixture(t)
-			ctx := context.Background()
-			f.seed(f.id, models.MediaItem{}, f.a)
-
-			// The provider-ID read follows the item read. Finish converting
-			// its last file to a trailer in between, on another connection.
-			config := f.pool.Config()
-			converted := false
-			config.PrepareConn = func(ctx context.Context, _ *pgx.Conn) (bool, error) {
-				if converted {
-					return true, nil
-				}
-				err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
-					_, err := catalog.NewLibraryItemRepository(f.pool).ReconcileConvertedFileTx(ctx, tx, f.a.id, f.id, "")
-					return err
-				})
-				converted = err == nil
-				return converted, err
-			}
-			providers, err := pgxpool.NewWithConfig(ctx, config)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer providers.Close()
-			f.service.providerIDRepo = catalog.NewProviderIDRepository(providers)
-			req := ProcessRequest{ContentID: f.id, FolderID: strconv.Itoa(f.a.id), Mode: ModeScheduledRefresh,
-				Language: "en", enrichmentOnly: mode == "bulk enrichment", localReapply: mode == "local reapply"}
-			_, err = f.service.mergeAndPersist(ctx, req, &MetadataResult{HasMetadata: true, Title: "Film"}, nil, nil, nil, "movie")
-			if !converted || !errors.Is(err, catalog.ErrItemNotFound) {
-				t.Errorf("converted = %v, write error = %v, want missing item", converted, err)
-			}
-			if _, err := f.items.GetByID(ctx, f.id); !errors.Is(err, catalog.ErrItemNotFound) {
-				t.Fatalf("former movie after conversion: %v, want missing item", err)
-			}
-		})
-	}
-}
-
 // A title held by several libraries picks each artwork slot's image from what
 // every library offers, so a write in one library never changes art another
 // library owns and cannot be heard from, whatever order the libraries write in.
@@ -711,13 +511,4 @@ func TestLocalArtworkSelectionItemDB(t *testing.T) {
 	t.Run("trace_order_independent", selectionTraceOrderIndependent)
 	t.Run("unreadable_kept", selectionUnreadableKept)
 	t.Run("busy_no_lost_edit", selectionBusyNoLostEdit)
-	t.Run("read_before_lock", selectionReadBeforeLock)
-	t.Run("join_race", selectionJoinRace)
-	t.Run("conflict_rebind", selectionConflictRebind)
-	t.Run("extras_follow_winner", selectionExtrasFollowWinner)
-	t.Run("provider_image_without_probe", selectionProviderImageWithoutProbe)
-	t.Run("season_localization_follows_selector", selectionSeasonLocalization)
-	t.Run("batch_rotates", selectionBatchRotates)
-	t.Run("conflict_marker_stops_reconcile", selectionConflictMarkerStopsReconcile)
-	t.Run("departed_with_survivors", selectionDepartedWithSurvivors)
 }

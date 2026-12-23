@@ -104,6 +104,10 @@ type StopReceiptV3 struct {
 	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
 	// for an attempt without a sample or one written before stamping began.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
+	// PlayedAt is when an explicit stop's session last played before the stop,
+	// or its start. It orders the stop's position against other sessions, on
+	// whichever server finishes it. A stop an older server sealed has none.
+	PlayedAt time.Time `json:"played_at,omitzero"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -802,9 +806,12 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	}
 	now := time.Now()
 	applied := sample
+	// A paused client that only repeats its position has not played since.
+	if last := record.LastSample; last == nil || !last.IsPaused || !sample.IsPaused || last.Position != sample.Position || record.acceptedSampleAt.IsZero() {
+		record.acceptedSampleAt = now
+	}
 	record.LastSequence, record.LastSample = sample.Sequence, &applied
 	record.LastSampleAt = now
-	record.acceptedSampleAt = now
 	if s.pausedAt == nil {
 		s.pausedAt = make(map[string]time.Time)
 	}
@@ -816,7 +823,7 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 		delete(s.pausedAt, sessionID)
 	}
 	s.attempts[attemptID] = *record
-	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: now}, nil
+	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: record.acceptedSampleAt}, nil
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected
@@ -834,6 +841,21 @@ func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, samp
 		return ProgressReceiptV3{}, ErrProgressConflictV3
 	}
 	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
+}
+
+// ReleaseMultipartHold drops the attempt's hold (MultipartStartV3).
+func (s *MemoryPlanStoreV3) ReleaseMultipartHold(_ context.Context, sessionID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attemptID, record := s.findAttemptLocked(sessionID)
+	if record == nil || record.NormalizedRequest.MultipartStart == nil {
+		return nil
+	}
+	released := *record.NormalizedRequest.MultipartStart
+	released.HoldUntilSeconds = 0
+	record.NormalizedRequest.MultipartStart = &released
+	s.attempts[attemptID] = *record
+	return nil
 }
 
 func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
@@ -854,7 +876,10 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		return receipt, false, nil
 	}
 	now := time.Now()
-	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt}
+	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt, PlayedAt: record.acceptedSampleAt}
+	if receipt.PlayedAt.IsZero() {
+		receipt.PlayedAt = record.CreatedAt
+	}
 	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied

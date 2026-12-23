@@ -190,6 +190,7 @@ function WatchPagePlayer({
   backdrop,
   playbackRequestKey,
   fileId,
+  detailFileId,
   versionPicked = false,
   libraryId,
   versions,
@@ -488,8 +489,8 @@ function WatchPagePlayer({
 
     void queryClient
       .fetchQuery({
-        queryKey: itemKeys.watchDetail(contentId, fileId, libraryId),
-        queryFn: () => fetchWatchDetail(contentId, fileId, libraryId),
+        queryKey: itemKeys.watchDetail(contentId, detailFileId, libraryId),
+        queryFn: () => fetchWatchDetail(contentId, detailFileId, libraryId),
         staleTime: 0,
       })
       .catch(() => {
@@ -499,7 +500,7 @@ function WatchPagePlayer({
       });
   }, [
     contentId,
-    fileId,
+    detailFileId,
     libraryId,
     queryClient,
     session.loading,
@@ -511,7 +512,7 @@ function WatchPagePlayer({
 
   const applyMarkerChange = useMarkerChangeGuard({
     contentId,
-    fileId,
+    fileId: detailFileId,
     libraryId,
     versions,
     setPlaybackVersions,

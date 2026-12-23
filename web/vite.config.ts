@@ -23,8 +23,7 @@ const BROTLI_QUALITY_MAX = 11;
 const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
-// Exported for vite.config.test.ts.
-export function brotliQualityForAsset(fileName: string, byteLength: number): number {
+function brotliQualityForAsset(fileName: string, byteLength: number): number {
   if (
     fileName.endsWith(".js") &&
     byteLength >= BROTLI_FAST_JS_MIN_BYTES &&
@@ -40,7 +39,6 @@ export function brotliQualityForAsset(fileName: string, byteLength: number): num
 // TODO: make each one VM-safe (see the TODO in the file) and empty this list.
 const THREADS_TESTS = [
   "src/api/v2/request.deadline.test.ts",
-  "src/lib/pointerCapability.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",
   "src/hooks/queries/authCore.v2.test.ts",
