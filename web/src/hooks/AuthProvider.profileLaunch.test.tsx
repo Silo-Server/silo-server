@@ -7,6 +7,7 @@ import authenticationRequired from "../../../contracts/api/v2/fixtures/authentic
 
 import {
   captureProfileRequestContext,
+  getAccessToken,
   getProfileToken,
   refreshAuthentication,
   reportProfileUnverified,
@@ -353,6 +354,22 @@ describe("AuthProvider profile at launch", () => {
       );
       await new Promise((resolve) => setTimeout(resolve));
     });
+
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
+  });
+
+  it("keeps its profile when its expired token can be renewed from its own stored session", async () => {
+    launch();
+    await restored();
+    click("pick kid");
+    const own = (name: string) => `${name}.${btoa('{"session_id":"s1","user_id":1}')}.sig`;
+    setAccessToken(own("access"));
+    server.refusedAccessTokens.add(own("access"));
+
+    // An administrator viewed as a user in the other tab and ended it.
+    changeSessionInAnotherTab(own("refresh"), "viewing-ended");
+    await waitFor(() => expect(getAccessToken()).toBe("access-2"));
+    await act(async () => {});
 
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
   });

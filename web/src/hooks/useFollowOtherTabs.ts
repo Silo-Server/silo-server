@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { captureSessionIdentity, getAccessToken, isSessionIdentityCurrent } from "@/api/client";
+import { isSameLoginSession } from "@/api/sessionToken";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { changedProfileEpoch, storage } from "@/utils/storage";
 
@@ -32,20 +33,23 @@ export function useFollowOtherTabs(followBrowserSession: () => void): void {
     const check = async () => {
       const epoch = changedProfileEpoch();
       if (epoch === null || epoch === askedEpoch) return;
-      const signedIn = getAccessToken() !== null;
-      const sessionStored = storage.get(storage.KEYS.REFRESH_TOKEN) !== null;
-      if (!signedIn && !sessionStored) return;
-      if (!signedIn || !sessionStored) {
+      const askedToken = getAccessToken();
+      const storedToken = storage.get(storage.KEYS.REFRESH_TOKEN);
+      if (askedToken === null && storedToken === null) return;
+      if (askedToken === null || storedToken === null) {
         followBrowserSession();
         return;
       }
 
       askedEpoch = epoch;
       const session = captureSessionIdentity();
-      const askedToken = getAccessToken();
       try {
-        // Not refreshed on a 401: the stored refresh token is the other tab's.
-        await v2("GET /api/v2/account/me", { retryAuthentication: false });
+        // An access token that ran out is renewed only from this tab's own
+        // session, which is stored again once viewing as a user ends. Any other
+        // stored refresh token is the other tab's.
+        await v2("GET /api/v2/account/me", {
+          retryAuthentication: isSameLoginSession(askedToken, storedToken),
+        });
       } catch (error) {
         if (disposed || !isSessionIdentityCurrent(session)) return;
         const refused = error instanceof V2ProblemError && error.status === 401;
