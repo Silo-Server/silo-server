@@ -1758,8 +1758,7 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 	// file, keep the usual routing error unless audio permission blocked HLS.
 	if input.Settings.ViewerAudioTranscodeDisabled && result.Plan != nil &&
 		result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 && !h.progressiveRemuxRouteAvailableV3(ctx, mode) {
-		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys),
-			playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		input.RuleOut(*result.Plan)
 		alternative := playback.PlanPlaybackV3(input)
 		sibling := input.EffectiveFile != nil && input.EffectiveFile.ID != input.RequestedFile.ID
 		if sibling || alternative.Terminal == nil || alternative.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
@@ -1775,8 +1774,7 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		// The planning gate counts any executor that emits renditions, but
 		// this recipe may need transformations only nodes without one
 		// advertise. Marking the rendition attempted plans the next shape.
-		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys),
-			playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		input.RuleOut(*result.Plan)
 		result = playback.PlanPlaybackV3(input)
 	}
 	if result.ToneMapDependentRefusal() {
@@ -4322,10 +4320,8 @@ func (h *PlaybackHandler) escalateRefusedProgressiveRemuxV3(ctx context.Context,
 		return result, nil
 	}
 	input := plannerInput()
-	outputContextID := input.Request.ClientPlaybackContext.Output.OutputContextID
 	next := input
-	next.AttemptedKeys = append(append([]string(nil), input.AttemptedKeys...),
-		playback.PlanAttemptKeyV3(*result.Plan, outputContextID, nil))
+	next.RuleOut(*result.Plan)
 	next.Now = time.Now()
 	escalated, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, next)
 	if capabilityErr != nil {

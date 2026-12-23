@@ -1325,6 +1325,15 @@ func TestPlanPlaybackV3WebNativeHDR10BeforeManagedCopy(t *testing.T) {
 			if result.Plan == nil || result.Plan.Delivery != tc.want || result.TranscodeAudio {
 				t.Fatalf("want %s with original audio, got %s", tc.want, ExplainPlannerResultV3(result))
 			}
+			// Leaving out audio tracks for the link never changes who presents HDR.
+			file.Bitrate = 80_000
+			for len(file.AudioTracks) < 20 {
+				file.AudioTracks = append(file.AudioTracks, file.AudioTracks[0])
+			}
+			req.QualityPreference, req.BandwidthEstimateKbps = QualityAutoV3, new(90_000)
+			if limited := planFileV3(req, file); limited.Plan == nil || limited.Plan.Delivery != tc.want || limited.Plan.DecisionReason != result.Plan.DecisionReason {
+				t.Fatalf("on a limited link want %s, got %s", ExplainPlannerResultV3(result), ExplainPlannerResultV3(limited))
+			}
 		})
 	}
 }

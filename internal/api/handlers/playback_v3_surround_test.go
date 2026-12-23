@@ -105,6 +105,11 @@ func TestSingleAudioRemuxV3ReservesOneTrackAndFallsBackToTheOriginal(t *testing.
 	if preview != 20_750 || commit != 20_750 {
 		t.Fatalf("reserved %d kbps in the preview and %d from the record, want 20750", preview, commit)
 	}
+	converted := result
+	converted.TranscodeAudio = true
+	if kbps := identityStreamBitrateKbpsV3(converted, file); kbps != 50_000 {
+		t.Fatalf("reserved %d kbps for a remux that converts audio, want the whole file's 50000 as an upper bound", kbps)
+	}
 
 	fallback, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result,
 		&transportErrorV3{reason: string(noderouting.OutcomeCapacityUnavailable), routePreparation: true})

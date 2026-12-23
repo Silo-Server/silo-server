@@ -119,7 +119,9 @@ type PlannerInputV3 struct {
 	CueIndexedSubtitleTracks func() *CueIndexedSubtitles
 	Now                      time.Time
 	AttemptedKeys            []string
-	AdditionalSubtitles      []SubtitleInventoryEntryV3
+	// UnroutableKeys are the AttemptedKeys the server added itself; see RuleOut.
+	UnroutableKeys      []string
+	AdditionalSubtitles []SubtitleInventoryEntryV3
 	// SubtitleTrackFacts answers what the server learned about embedded tracks
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
@@ -148,6 +150,14 @@ type SourceExecutionMetadataV3 struct {
 	ToneMapDVBLCompatIDPresent bool
 	ToneMapDVBLPresent         bool
 	ToneMapDVRPUPresent        bool
+}
+
+// RuleOut makes the next plan skip plan, which nothing the server can reach is
+// able to run. It is not a failure the client saw.
+func (input *PlannerInputV3) RuleOut(plan PlanV3) {
+	key := PlanAttemptKeyV3(plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil)
+	input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys), key)
+	input.UnroutableKeys = append(slices.Clone(input.UnroutableKeys), key)
 }
 
 // dvRPUStrippable resolves the per-source strip verdict, defaulting to true

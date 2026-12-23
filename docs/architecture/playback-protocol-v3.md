@@ -2647,13 +2647,20 @@ that choice; it is now an alias of `auto`.
 The source's bitrate in that comparison is its video track's when known, so a
 file with many audio tracks can fit the budget while the whole file does not.
 `auto` then prefers a remux that copies the video and the selected audio track
-and leaves the other audio tracks out (`decision_reason: single_audio_track`),
-when those two fit the budget. It ranks just ahead of the original file and
-applies only when nothing the viewer gets changes: neither stream is converted,
-and the subtitle mode and claims match the original route's. Otherwise the
-original is sent. An audio track change needs a replan, as on any remux. When
-admission or route preparation refuses this remux, the server re-plans once
-without it. When the client reports it failed, the original comes next.
+and leaves the other audio tracks out (`decision_reason: single_audio_track`).
+That remux ranks just ahead of the original file, and only when it changes
+nothing in the picture or sound: the client can play the original, neither
+stream is converted, and the subtitle mode and claims match the original
+route's. A web client that presents HDR itself keeps its usual routes. Any other
+source is sent as the original.
+
+On this remux an audio track change needs a replan, and so does a change to an
+embedded subtitle, which can return playback to the original. When admission or
+route preparation refuses the remux, the server re-plans once without it. When
+the client reports it failed, the original comes next, ahead of any other
+packaging of the same streams. The picture is not lowered, so a plan that a
+learned limit moved to this remux carries no `bandwidth_limit` (see Buffering
+quality).
 
 A source over the estimate's budget is re-encoded at the class that 80% of the
 estimate earns on the shared bitrate ladder ([quality-ladder.md](quality-ladder.md))

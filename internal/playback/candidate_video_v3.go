@@ -1,7 +1,5 @@
 package playback
 
-import "slices"
-
 // Wire tokens a plan carries that tests also name.
 const (
 	decisionReasonValidatedOriginalV3 = "validated_original_playback"
@@ -345,10 +343,7 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	var candidates []candidateV3
 	webManaged := f.clientManagedRange && webPlaybackV3(request)
 	add := func(c candidateV3, ok bool, subtitles ...candidateSubtitleV3) {
-		switch {
-		case p.preferSingleAudio(c):
-			c.route = candidateSingleAudioV3
-		case webManaged && (c.video == candidateClientManagedV3 || p.preferNativeWebRemux(c)):
+		if webManaged && (c.video == candidateClientManagedV3 || p.preferNativeWebRemux(c)) {
 			c.route = candidateWebHDRV3
 		}
 		for _, subtitle := range subtitles {
@@ -392,13 +387,8 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	for _, video := range []candidateVideoV3{candidateEncodeHEVCV3, candidateEncodeH264V3} {
 		add(candidateV3{route: candidateTranscodeV3, video: video, audio: candidateAudioConvertV3, delivery: candidateHLSV3}, f.transcodeStage, hls...)
 	}
+	p.preferSingleAudio(candidates)
 	sortCandidatesV3(candidates)
-	// One failed single-audio remux gives way to the original, not to the next
-	// packaging of the same streams. Those keep a remux's usual rank below it.
-	if !p.input.SkipSingleAudio && slices.ContainsFunc(candidates, p.singleAudioAttempted) {
-		p.input.SkipSingleAudio = true
-		return p.videoCandidates()
-	}
 	return candidates
 }
 

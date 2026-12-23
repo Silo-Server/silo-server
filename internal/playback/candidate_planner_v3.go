@@ -216,7 +216,6 @@ func memoV3[T any](lookup func() T) func() T {
 // played but for the account's audio permission.
 func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter func(candidateRouteV3) *PlannerResultV3,
 	evaluate func(candidateV3) (*PlannerResultV3, *PlannerResultV3), exhausted PlannerResultV3) PlannerResultV3 {
-	output := p.input.Request.ClientPlaybackContext.Output.OutputContextID
 	end := candidateTranscodeV3 + 1
 	next := candidateSurroundBitstreamV3
 	audioRefused := false
@@ -239,7 +238,7 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		if stop != nil {
 			return refuse(*stop)
 		}
-		if result != nil && !planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys) {
+		if result != nil && !p.attempted(result) {
 			if result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
 				audioRefused = true
 				continue
@@ -248,6 +247,11 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		}
 	}
 	return refuse(exhausted)
+}
+
+// attempted reports whether result's plan was already tried or ruled out.
+func (p *candidatePlannerV3) attempted(result *PlannerResultV3) bool {
+	return planAttemptedV3(*result.Plan, p.input.Request.ClientPlaybackContext.Output.OutputContextID, p.input.AttemptedKeys)
 }
 
 func refusalV3(result PlannerResultV3) *PlannerResultV3 { return &result }

@@ -8,58 +8,86 @@ import "github.com/Silo-Server/silo-server/internal/models"
 // are, and only a change of audio track needs the server again.
 const decisionReasonSingleAudioV3 = "single_audio_track"
 
-// preferSingleAudio reports whether remux candidate c should come before the
-// original file. It must cost the viewer nothing: neither stream is converted,
-// and the selected subtitle is presented as the original would present it.
-func (p *candidatePlannerV3) preferSingleAudio(c candidateV3) bool {
-	f, request, source := &p.video, p.input.Request, p.source
-	if c.route != candidateRemuxV3 || c.video != candidateCopyV3 || c.audio != candidateAudioCopyV3 || !f.rangeOK || p.input.SkipSingleAudio {
-		return false
+// preferSingleAudio ranks the remuxes that copy the video and the selected audio
+// track ahead of the original file when automatic quality keeps the picture but
+// the link cannot carry the whole file. It must cost the viewer nothing: the
+// original must be playable as it is, without a client's own HDR or Dolby Vision
+// handling, neither stream is converted, and the selected subtitle is presented
+// as the original would present it.
+//
+// Once the client has tried one of them, they keep a remux's usual rank, so the
+// original comes next rather than another packaging of the same streams.
+func (p *candidatePlannerV3) preferSingleAudio(candidates []candidateV3) {
+	budget := StreamBudgetKbpsV3(optionalValueV3(p.input.Request.BandwidthEstimateKbps))
+	quality, _ := NormalizeQualityV3(p.input.Request.QualityPreference)
+	if p.input.SkipSingleAudio || quality != QualityAutoV3 || len(p.file.AudioTracks) < 2 || budget <= 0 || p.source.SentKbps() <= budget {
+		return
 	}
-	if quality, _ := NormalizeQualityV3(request.QualityPreference); quality != QualityAutoV3 {
-		return false
+	originalPlays := false
+	var remuxes []int
+	for i, c := range candidates {
+		switch {
+		case c.route == candidateOriginalV3 && c.video == candidateCopyV3:
+			result := p.originalCandidate(c)
+			originalPlays = result != nil && !p.attempted(result)
+		case c.route == candidateRemuxV3 && p.keepsOriginalPresentation(c):
+			if p.clientTried(c) {
+				return
+			}
+			remuxes = append(remuxes, i)
+		}
 	}
-	budget := StreamBudgetKbpsV3(optionalValueV3(request.BandwidthEstimateKbps))
-	if source.SentKbps() <= budget || source.RemuxKbps(false) > budget {
-		return false
+	if !originalPlays {
+		return
 	}
-	subtitle := f.remuxSubtitle
-	if c.delivery == candidateHLSV3 {
-		subtitle = f.hlsSubtitle
+	for _, i := range remuxes {
+		candidates[i].route = candidateSingleAudioV3
 	}
-	return subtitle.Claims == f.subtitle.Claims && subtitle.Decision.Mode == f.subtitle.Decision.Mode
 }
 
-// singleAudioAttempted reports whether c is a single-audio remux the client has
-// already tried.
-func (p *candidatePlannerV3) singleAudioAttempted(c candidateV3) bool {
-	if c.route != candidateSingleAudioV3 || len(p.input.AttemptedKeys) == 0 {
+// clientTried reports whether the client already tried candidate c, as opposed
+// to the server having ruled it out for lack of an executor.
+func (p *candidatePlannerV3) clientTried(c candidateV3) bool {
+	if len(p.input.AttemptedKeys) == 0 {
 		return false
 	}
 	result, _ := p.evaluateVideo(c)
-	return result != nil && planAttemptedV3(*result.Plan, p.input.Request.ClientPlaybackContext.Output.OutputContextID, p.input.AttemptedKeys)
+	return result != nil && p.attempted(result) &&
+		!planAttemptedV3(*result.Plan, p.input.Request.ClientPlaybackContext.Output.OutputContextID, p.input.UnroutableKeys)
+}
+
+// keepsOriginalPresentation reports whether remux c copies both streams and
+// presents the selected subtitle as the original file does.
+func (p *candidatePlannerV3) keepsOriginalPresentation(c candidateV3) bool {
+	original, subtitle := &p.video.subtitle, &p.video.remuxSubtitle
+	if c.delivery == candidateHLSV3 {
+		subtitle = &p.video.hlsSubtitle
+	}
+	return c.video == candidateCopyV3 && c.audio == candidateAudioCopyV3 &&
+		subtitle.Claims == original.Claims && subtitle.Decision.Mode == original.Decision.Mode
 }
 
 // singleAudioKbpsV3 is file's rate with only the audio track at audioIndex: the
-// video's rate and that track's when both are known, else the whole file less
-// the other tracks whose rates are known. It is 0 when the file's rate is
-// unknown.
+// whole file less the other tracks, or the video's rate and that track's when
+// another track's rate is unknown. It is 0 when the file's rate is unknown.
 func singleAudioKbpsV3(source SourceDescriptorV3, file *models.MediaFile, audioIndex int) int {
 	total := source.fileBitrateKbps
 	if total <= 0 || audioIndex < 0 || audioIndex >= len(file.AudioTracks) || len(file.VideoTracks) == 0 {
 		return total
 	}
-	selected := file.AudioTracks[audioIndex].Bitrate
-	if file.VideoTracks[0].Bitrate > 0 && selected > 0 {
-		return min(source.BitrateKbps+selected, total)
-	}
-	rest := total
+	rest, othersKnown := total, true
 	for i, track := range file.AudioTracks {
 		if i != audioIndex {
 			rest -= max(track.Bitrate, 0)
+			othersKnown = othersKnown && track.Bitrate > 0
 		}
 	}
-	return max(rest, source.BitrateKbps)
+	selected := file.AudioTracks[audioIndex].Bitrate
+	tagged := min(source.BitrateKbps+max(selected, 0), total)
+	if !othersKnown && file.VideoTracks[0].Bitrate > 0 && selected > 0 {
+		return tagged
+	}
+	return max(rest, tagged)
 }
 
 // RemuxKbps is the rate of a remux that copies the video: with the selected

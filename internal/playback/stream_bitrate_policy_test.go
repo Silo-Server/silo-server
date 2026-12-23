@@ -103,7 +103,7 @@ func TestAutoBitrateLeavesOutAudioTracks(t *testing.T) {
 		capKbps          int
 		want             PlayMethod
 	}{
-		{name: "video rate known", video: 78_000, want: PlayDirect},
+		{name: "video rate known", video: 78_000, want: PlayRemux},
 		{name: "video rate from the audio rates", audioEach: 2_300, want: PlayRemux},
 		{name: "no track rates", want: PlayTranscode},
 		{name: "implausible audio rates", audioEach: 4_000, want: PlayTranscode},
@@ -180,7 +180,9 @@ func TestAutoSendsOneAudioTrackWhenTheWholeFileDoesNotFit(t *testing.T) {
 		mutate       func(*PlannerInputV3)
 	}{
 		{name: "whole file fits", estimateKbps: 63_000},
-		{name: "one audio track does not fit", estimateKbps: 25_500},
+		{name: "one audio track", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) {
+			input.EffectiveFile.AudioTracks = input.EffectiveFile.AudioTracks[:1]
+		}},
 		{name: "no estimate"},
 		{name: "fixed quality", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) { input.Request.QualityPreference = "1080p" }},
 		{name: "audio needs converting", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) {
@@ -216,8 +218,23 @@ func TestAutoSendsOneAudioTrackWhenTheWholeFileDoesNotFit(t *testing.T) {
 	if !slices.Contains(result.AdaptationReasons, AdaptationBandwidthLimit) {
 		t.Fatalf("adaptation reasons = %v, want the bandwidth limit", result.AdaptationReasons)
 	}
-	if kbps := result.Plan.Source.RemuxKbps(false); kbps != 20_750 {
-		t.Fatalf("remux rate = %d kbps, want the video and one track", kbps)
+	// Just enough for the video: the whole file would fit even less.
+	if _, tight := plan(25_500, nil); tight.Plan == nil || tight.Plan.DecisionReason != decisionReasonSingleAudioV3 {
+		t.Fatalf("want one audio track on a link that only fits the video: %s", ExplainPlannerResultV3(tight))
+	}
+	// An original the client cannot play leaves the remux required, not optional.
+	if _, required := plan(41_000, func(input *PlannerInputV3) { input.Request.Capabilities.Containers = []string{"mp4"} }); required.PlayMethod != PlayRemux || IsOptionalRemuxV3(required.Plan) {
+		t.Fatalf("want an ordinary remux: %s", ExplainPlannerResultV3(required))
+	}
+	// A stale tag far below the video's real rate must not shrink the reservation.
+	if _, stale := plan(41_000, func(input *PlannerInputV3) { input.EffectiveFile.VideoTracks[0].Bitrate = 2_000 }); stale.Plan == nil || stale.Plan.Source.RemuxKbps(false) != 20_750 {
+		t.Fatalf("want 20750 kbps from the file's and the other tracks' rates: %s", ExplainPlannerResultV3(stale))
+	}
+	// A server that cannot run one packaging moves to the next, not to the original.
+	unroutable := input
+	unroutable.RuleOut(*result.Plan)
+	if next := PlanPlaybackV3(unroutable); next.Plan == nil || next.Plan.Delivery != DeliveryRemuxHLSV3 || next.Plan.DecisionReason != decisionReasonSingleAudioV3 {
+		t.Fatalf("want the HLS packaging: %s", ExplainPlannerResultV3(next))
 	}
 
 	// The original follows one failed attempt, and a remux still follows that.
@@ -226,5 +243,8 @@ func TestAutoSendsOneAudioTrackWhenTheWholeFileDoesNotFit(t *testing.T) {
 		if result = PlanPlaybackV3(input); result.Plan == nil || result.Plan.Delivery != want {
 			t.Fatalf("after %d failures want %s: %s", len(input.AttemptedKeys), want, ExplainPlannerResultV3(result))
 		}
+	}
+	if result.TargetBitrateKbps != 20_750 {
+		t.Fatalf("HLS remux reserves %d kbps, want the video and one track", result.TargetBitrateKbps)
 	}
 }
