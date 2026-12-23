@@ -149,14 +149,14 @@ func (r *ArtifactRepository) GetByKey(ctx context.Context, mediaFileID int, form
 
 // ClaimNext atomically claims one runnable job: a queued, unpaused row whose
 // backoff has elapsed, or a running row with an expired lease and attempts
-// remaining. A job no in-flight download needs is skipped once it is older
-// than abandonedPreparationGrace; the preparation run retires it. A queued
-// row can carry an unowned lease_expires_at after a pause or a retirement
-// took it from a worker that may still be running; it waits that out. FOR UPDATE
-// SKIP LOCKED makes concurrent workers (and nodes) safe without double-encoding.
-// running lists the jobs the caller still encodes; none of them is claimed,
-// even once its lease has expired. Returns ErrNoArtifactJob when nothing is
-// claimable.
+// remaining; FailExhaustedLeases settles one with none left. A job no in-flight
+// download needs is skipped once it is older than abandonedPreparationGrace;
+// the preparation run retires it. A queued row can carry an unowned
+// lease_expires_at after a pause or a retirement took it from a worker that may
+// still be running; it waits that out. FOR UPDATE SKIP LOCKED makes concurrent
+// workers (and nodes) safe without double-encoding. running lists the jobs the
+// caller still encodes; none of them is claimed, even once its lease has
+// expired. Returns ErrNoArtifactJob when nothing is claimable.
 func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease time.Duration, running []string) (*Artifact, error) {
 	leaseSecs := int(lease.Seconds())
 	if leaseSecs <= 0 {
@@ -386,7 +386,7 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclai
 		                   WHEN status = 'tone_map_running' THEN 'tone_map_queued'
 		                   ELSE 'queued' END,
 		     lease_owner = NULL, lease_expires_at = NULL,
-		     error_message = CASE WHEN attempts >= max_attempts THEN 'exceeded max attempts after lease expiry' ELSE error_message END,
+		     error_message = CASE WHEN attempts >= max_attempts THEN '`+exhaustedLeaseError+`' ELSE error_message END,
 		     completed_at = CASE WHEN attempts >= max_attempts THEN now() ELSE completed_at END
 		 WHERE status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()
 		 RETURNING id, status = 'failed'`,
@@ -404,6 +404,36 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclai
 		out = append(out, rc)
 	}
 	return out, rows.Err()
+}
+
+// exhaustedLeaseError is the failure recorded for a job whose worker stopped
+// during its last allowed attempt.
+const exhaustedLeaseError = "exceeded max attempts after lease expiry"
+
+// FailExhaustedLeases fails jobs whose lease expired during their last allowed
+// attempt and returns their ids. ClaimNext never takes such a job, so a busy
+// drain calls this rather than leave it running until its queue empties.
+// running lists the jobs the caller still encodes; none of them is failed.
+func (r *ArtifactRepository) FailExhaustedLeases(ctx context.Context, running []string) ([]string, error) {
+	if running == nil {
+		running = []string{} // a NULL array would exclude every row
+	}
+	rows, err := r.pool.Query(ctx,
+		`UPDATE download_artifacts
+		 SET status = 'failed', lease_owner = NULL, lease_expires_at = NULL,
+		     error_message = '`+exhaustedLeaseError+`', completed_at = now()
+		 WHERE status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
+		   AND lease_expires_at < now() AND attempts >= max_attempts
+		   AND NOT (id = ANY($1::text[]))
+		 RETURNING id`, running)
+	if err != nil {
+		return nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
+	}
+	return ids, nil
 }
 
 // Requeue sends a failed or expired artifact back to queued for a fresh

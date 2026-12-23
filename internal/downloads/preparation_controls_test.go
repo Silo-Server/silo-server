@@ -393,53 +393,39 @@ func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) m
 func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
 	repo, pool, fileID := newArtifactTestRepo(t)
 	ctx := t.Context()
-	claimFirstAttempt := func(hash string, maxAttempts int) string {
+	// Two jobs whose workers died: one on its last attempt, one before it.
+	expired := func(hash string, attempts int) string {
 		t.Helper()
-		job := newArtifact(t, fileID, hash)
-		job.MaxAttempts = maxAttempts
-		row, _, err := repo.EnsureQueued(ctx, job)
+		row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, hash))
 		if err != nil {
 			t.Fatal(err)
 		}
-		claim, err := repo.ClaimNext(ctx, "worker-a", time.Minute, nil)
-		if err != nil || claim.ID != row.ID || claim.Attempts != 1 {
-			t.Fatalf("first claim = (%+v, %v), want job %s at attempt 1", claim, err, row.ID)
+		if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'running', attempts = $2,
+			lease_owner = 'gone', lease_expires_at = now() - interval '1 minute' WHERE id = $1`, row.ID, attempts); err != nil {
+			t.Fatal(err)
 		}
 		return row.ID
 	}
-	exhausted := claimFirstAttempt("hash-exhausted-lease", 1)
-	eligible := claimFirstAttempt("hash-eligible-lease", 2)
+	exhausted := expired("hash-lease-exhausted", 3)
+	eligible := expired("hash-lease-eligible", 2)
 	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
-	if _, err := pool.Exec(ctx, `UPDATE download_artifacts
-		SET lease_expires_at = now() - interval '1 minute'
-		WHERE id IN ($1, $2)`, exhausted, eligible); err != nil {
-		t.Fatal(err)
+
+	if claimed := claimRunnable(t, repo, pool); claimed[exhausted] || !claimed[eligible] {
+		t.Fatalf("claimed %v, want only the job with an attempt left", claimed)
 	}
 
-	claim, err := repo.ClaimNext(ctx, "worker-b", time.Minute, nil)
-	if err != nil || claim.ID != eligible || claim.Attempts != 2 {
-		t.Fatalf("expired lease claim = (%+v, %v), want job %s at attempt 2", claim, err, eligible)
-	}
-	if claim, err := repo.ClaimNext(ctx, "worker-b", time.Minute, nil); !errors.Is(err, ErrNoArtifactJob) {
-		t.Fatalf("claim with only the exhausted lease left = (%+v, %v), want ErrNoArtifactJob", claim, err)
-	}
-
-	manager := &ArtifactManager{repo: repo, downloads: NewRepository(pool)}
-	manager.recoverQueueState(ctx)
-	const failure = "exceeded max attempts after lease expiry"
-	job, err := repo.GetByID(ctx, exhausted)
-	if err != nil {
+	// A drain fails the job itself: queue recovery waits for the pass to end.
+	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
+	if err := m.drain(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if job.Status != ArtifactFailed || job.Attempts != 1 || job.LeaseOwner != "" || job.LeaseExpiresAt != nil || job.ErrorMessage != failure {
-		t.Fatalf("recovered job = %+v, want failed at attempt 1 with its lease cleared", job)
-	}
-	var status, message string
-	if err := pool.QueryRow(ctx, `SELECT status, error_message FROM downloads WHERE artifact_id = $1`, exhausted).Scan(&status, &message); err != nil {
+	var job, download string
+	if err := pool.QueryRow(ctx, `SELECT a.status, d.status FROM download_artifacts a
+		JOIN downloads d ON d.artifact_id = a.id WHERE a.id = $1`, exhausted).Scan(&job, &download); err != nil {
 		t.Fatal(err)
 	}
-	if status != StatusFailed || message != failure {
-		t.Fatalf("linked download = (%q, %q), want failed with %q", status, message, failure)
+	if job != ArtifactFailed || download != StatusFailed {
+		t.Fatalf("after a drain: job %q, download %q, want both failed", job, download)
 	}
 }
 

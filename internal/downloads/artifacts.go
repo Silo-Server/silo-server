@@ -907,6 +907,7 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 func (m *ArtifactManager) drain(ctx context.Context) error {
 	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
 		func(ctx context.Context, running []string) (*Artifact, error) {
+			m.failExhaustedJobs(ctx, running)
 			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
 			if err == nil {
 				m.notifyPreparationChanged(ctx, job.ID)
@@ -914,6 +915,22 @@ func (m *ArtifactManager) drain(ctx context.Context) error {
 			return job, err
 		},
 		m.encodeOne)
+}
+
+// failExhaustedJobs fails jobs whose worker stopped during their last allowed
+// attempt, with the downloads waiting on them. recoverQueueState does the same,
+// but only between passes, and a pass lasts as long as the queue has work.
+func (m *ArtifactManager) failExhaustedJobs(ctx context.Context, running []string) {
+	ids, err := m.repo.FailExhaustedLeases(ctx, running)
+	if err != nil {
+		slog.WarnContext(ctx, "failing download artifact jobs out of attempts failed", "component", "downloads", "error", err)
+		return
+	}
+	workmetrics.Recovered("downloads", int64(len(ids)))
+	for _, id := range ids {
+		m.failLinkedDownloads(ctx, id, exhaustedLeaseError)
+		m.notifyPreparationChanged(ctx, id)
+	}
 }
 
 // prepareLimitRecheck bounds how long a full pool waits before it reads the
