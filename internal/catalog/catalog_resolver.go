@@ -2884,35 +2884,44 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 	return filtered
 }
 
-// filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
+// filterCatalogNamePrefix keeps the items catalogNamePrefixMatcher admits.
+func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
+	if strings.TrimSpace(raw) == "" {
+		return items
+	}
+	matches := catalogNamePrefixMatcher(raw)
+	filtered := make([]*models.MediaItem, 0, len(items))
+	for _, item := range items {
+		if matches(item) {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered
+}
+
+// catalogNamePrefixMatcher is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
 // so offset and cursor pages agree on which letter an item belongs to. A
 // prefix of LetterOther keeps the titles the letter index files under it.
-func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
+// Episodes from the catalog relation carry the text of their sort_key as sort
+// title, so this matches that key too.
+func catalogNamePrefixMatcher(raw string) func(*models.MediaItem) bool {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
-	if prefix == "" {
-		return items
-	}
 	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
 	if prefix == LetterOther {
 		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
-
-	filtered := make([]*models.MediaItem, 0, len(items))
-	for _, item := range items {
+	return func(item *models.MediaItem) bool {
 		if item == nil {
-			continue
+			return false
 		}
 		// Trim spaces only, as SQL BTRIM does in sortTitleKeyExpr.
 		key := strings.Trim(item.SortTitle, " ")
 		if key == "" {
 			key = item.Title
 		}
-		if matches(key) {
-			filtered = append(filtered, item)
-		}
+		return matches(key)
 	}
-	return filtered
 }
 
 func catalogStringValue(value any) (string, bool) {

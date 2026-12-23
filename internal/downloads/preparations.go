@@ -127,12 +127,13 @@ func (r *PreparationReader) Available() bool { return r != nil && r.pool != nil 
 // download_artifacts_unready_idx.
 const preparingArtifactPredicate = `status NOT IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready', 'expired')`
 
-// A running job whose lease expired is queued again, as the claim query
-// treats it.
+// A running job whose lease expired is queued again, as the claim query treats
+// it. One out of attempts has no place in the queue: it stays running until it
+// is failed.
 const preparationStatesCTE = `WITH listed AS (
 	SELECT a.*,
 	       CASE WHEN a.status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
-	                 AND (a.lease_expires_at IS NULL OR a.lease_expires_at >= now()) THEN 'running'
+	                 AND (a.lease_expires_at IS NULL OR a.lease_expires_at >= now() OR a.attempts >= a.max_attempts) THEN 'running'
 	            WHEN a.status = 'failed' THEN 'failed'
 	            WHEN a.paused_at IS NOT NULL THEN 'paused'
 	            WHEN a.next_retry_at > now() THEN 'retrying'

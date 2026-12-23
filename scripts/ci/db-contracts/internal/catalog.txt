@@ -1,3 +1,6 @@
+# A letter jump inside a search lists titles filed under other letters, or
+# titles the search without the letter never finds.
+./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
 # Jellyfin apps would get titles a smart collection's limit left out, or titles
 # the viewer may not see.
 ./internal/catalog TestSmartCollectionFolderFilterAndNamedLookupKeepItsMembersDB
