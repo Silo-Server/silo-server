@@ -341,3 +341,41 @@ func TestSweepsTellOnceDB(t *testing.T) {
 		t.Fatalf("a sweep after a dead server's = %d, %v; want %d changes", n, err, count)
 	}
 }
+
+// A book is found by any ID its catalog item has, and told gone only when it
+// was there. Of a type without libraries nothing is ever told.
+func TestOtherTypesDB(t *testing.T) {
+	w := newWorld(t)
+	books := w.library("audiobooks")
+	id := newTitle("audiobook").GetExternalIds()["tmdb"]
+	book := &pluginv1.RequestTitle{MediaType: "audiobook", ExternalIds: map[string]string{"asin": id, "isbn": "9" + id}, Name: "Book"}
+	album := &pluginv1.RequestTitle{MediaType: "music", ExternalIds: map[string]string{"asin": id}, Name: "Album"}
+	unknown := &pluginv1.RequestTitle{MediaType: "audiobook", ExternalIds: map[string]string{"asin": "0" + id}, Name: "Unknown"}
+	w.request(book, "working")
+	w.request(album, "done")
+	w.request(unknown, "done")
+	facts := func(want ...string) {
+		t.Helper()
+		for i, one := range w.ask(requestsystem.Person{}, book, album, unknown).GetTitles() {
+			got := describe(one)
+			if one.GetUntracked() {
+				got = "untracked"
+			}
+			if got != want[i] {
+				t.Fatalf("title %d: %s, want %s", i, got, want[i])
+			}
+		}
+	}
+	w.quiet("nothing there")
+	facts("absent", "untracked", "absent")
+
+	file := w.file(books, w.item(books, &pluginv1.RequestTitle{MediaType: "audiobook", ExternalIds: map[string]string{"isbn": "9" + id, "asin": "another edition " + id}}), "")
+	w.news("it arrived", book)
+	facts("[0]", "untracked", "absent")
+	w.pass(2 * Grace)
+	w.quiet("what was never seen is not gone")
+	w.gone(file)
+	w.quiet("just deleted")
+	w.pass(Grace)
+	w.news("after the grace", book)
+}

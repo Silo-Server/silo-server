@@ -28643,7 +28643,7 @@
             "type": "string"
           },
           "key": {
-            "description": "request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin",
+            "description": "request, request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin",
             "examples": [
               "request.4k"
             ],
@@ -28658,10 +28658,6 @@
               ]
             ],
             "items": {
-              "enum": [
-                "movie",
-                "series"
-              ],
               "type": "string"
             },
             "type": "array"
@@ -28749,6 +28745,7 @@
             "type": "string"
           },
           "media_types": {
+            "description": "What it takes requests for: movie, series, or any other type, named by getRequestSystemStatus",
             "examples": [
               [
                 "movie",
@@ -28756,10 +28753,6 @@
               ]
             ],
             "items": {
-              "enum": [
-                "movie",
-                "series"
-              ],
               "type": "string"
             },
             "type": "array"
@@ -42308,6 +42301,26 @@
             "description": "The page's items; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PlaybackSubtitleFont"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CollectionRequestSystemMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RequestSystemMatch"
             },
             "type": "array"
           },
@@ -65738,7 +65751,7 @@
             "type": "string"
           },
           "key": {
-            "description": "request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin",
+            "description": "request, request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin",
             "examples": [
               "request.4k"
             ],
@@ -65753,10 +65766,6 @@
               ]
             ],
             "items": {
-              "enum": [
-                "movie",
-                "series"
-              ],
               "type": "string"
             },
             "type": "array"
@@ -65788,7 +65797,7 @@
         "additionalProperties": false,
         "properties": {
           "level": {
-            "description": "inherit defers to the next scope up, and is not accepted for the server. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one",
+            "description": "inherit defers to the next scope up, and is accepted for the server only with the request permission, which then follows the request settings. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one",
             "enum": [
               "inherit",
               "off",
@@ -65801,7 +65810,7 @@
             "type": "string"
           },
           "limit_mode": {
-            "description": "custom allows max_requests per window_days. inherit defers to the next scope up, and is not accepted for the server. unlimited is not accepted for a profile. request.approve takes inherit only",
+            "description": "custom allows max_requests per window_days. inherit defers to the next scope up, and is accepted for the server only with the request permission. A media type with its own request limit does not count against the one for all types. unlimited is not accepted for a profile. request.approve takes inherit only",
             "enum": [
               "inherit",
               "custom",
@@ -65825,13 +65834,10 @@
             ]
           },
           "media_type": {
-            "enum": [
-              "movie",
-              "series"
-            ],
             "examples": [
               "movie"
             ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
             "type": "string"
           },
           "permission": {
@@ -65965,6 +65971,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "external_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For create of any other type, the IDs searchRequestSystemTitles gave",
+            "type": "object"
+          },
           "interactive": {
             "description": "False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out",
             "type": "boolean"
@@ -65982,10 +65995,7 @@
           },
           "media_type": {
             "description": "For create",
-            "enum": [
-              "movie",
-              "series"
-            ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
             "type": "string"
           },
           "preview": {
@@ -66022,7 +66032,7 @@
             "type": "string"
           },
           "tmdb_id": {
-            "description": "For create",
+            "description": "For create of a movie or series",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
@@ -66179,6 +66189,76 @@
         ],
         "type": "object"
       },
+      "RequestSystemMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "built_in_open": {
+            "description": "The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished",
+            "type": "boolean"
+          },
+          "creator": {
+            "description": "The author or artist",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "external_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For any other type, the IDs searchRequestSystemTitles gave, by provider",
+            "type": "object"
+          },
+          "image_url": {
+            "description": "An https address outside this server",
+            "format": "uri",
+            "type": "string"
+          },
+          "media_type": {
+            "examples": [
+              "movie"
+            ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
+            "type": "string"
+          },
+          "records": {
+            "description": "The title's requests, open ones first. Someone else's has no id, requester, reason or actions",
+            "items": {
+              "$ref": "#/components/schemas/RequestSystemRecord"
+            },
+            "type": "array"
+          },
+          "requestable": {
+            "description": "Whether to offer a request, also for a title that has one: the form says what is left to ask for",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdb_id": {
+            "description": "For a movie or series",
+            "examples": [
+              550
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "media_type",
+          "requestable",
+          "built_in_open",
+          "records"
+        ],
+        "type": "object"
+      },
       "RequestSystemPart": {
         "additionalProperties": false,
         "properties": {
@@ -66231,8 +66311,19 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "creator": {
+            "description": "The author or artist, for a type that has one",
+            "type": "string"
+          },
           "detail": {
             "type": "string"
+          },
+          "external_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For any other type, the IDs searchRequestSystemTitles gave, by provider",
+            "type": "object"
           },
           "id": {
             "description": "Opaque identifier",
@@ -66240,6 +66331,11 @@
               "1"
             ],
             "minLength": 1,
+            "type": "string"
+          },
+          "image_url": {
+            "description": "For any other type, an https address outside this server",
+            "format": "uri",
             "type": "string"
           },
           "label": {
@@ -66250,6 +66346,10 @@
             "type": "string"
           },
           "media_type": {
+            "examples": [
+              "movie"
+            ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
             "type": "string"
           },
           "mine": {
@@ -66267,7 +66367,7 @@
             "type": "string"
           },
           "poster_path": {
-            "description": "TMDB image path",
+            "description": "TMDB image path of a movie or series",
             "type": "string"
           },
           "reason": {
@@ -66294,7 +66394,12 @@
             "type": "string"
           },
           "tmdb_id": {
+            "description": "For a movie or series",
+            "examples": [
+              550
+            ],
             "format": "int64",
+            "minimum": 1,
             "type": "integer"
           },
           "updated_at": {
@@ -66310,11 +66415,11 @@
           }
         },
         "required": [
-          "media_type",
           "title",
           "phase",
           "label",
-          "mine"
+          "mine",
+          "media_type"
         ],
         "type": "object"
       },
@@ -66342,8 +66447,20 @@
             ],
             "type": "string"
           },
+          "media_type_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the request system calls each media type but movie and series, as a heading. It can name one that is not requested any more. Prefer your own word for a type you know",
+            "examples": [
+              {
+                "audiobook": "Audiobooks"
+              }
+            ],
+            "type": "object"
+          },
           "media_types": {
-            "description": "Kinds of title that can be requested: movie, series",
+            "description": "Kinds of title that can be requested: movie, series, and any other the request system takes, such as audiobook. Find titles of the others with searchRequestSystemTitles",
             "items": {
               "type": "string"
             },
@@ -66352,14 +66469,14 @@
           "name": {
             "description": "The active request system's name",
             "examples": [
-              "Silo Requests"
+              "Sonarr \u0026 Radarr Requests"
             ],
             "type": "string"
           },
           "plugin_id": {
             "description": "With capability_id, names the active request system to the request permission operations",
             "examples": [
-              "silo.requests"
+              "silo.requests.arr"
             ],
             "type": "string"
           },
@@ -66403,6 +66520,7 @@
           "name",
           "vocabulary",
           "media_types",
+          "media_type_names",
           "ready",
           "approves",
           "waiting",
@@ -66419,7 +66537,18 @@
             "description": "The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished",
             "type": "boolean"
           },
+          "external_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For any other type, the IDs searchRequestSystemTitles gave, by provider",
+            "type": "object"
+          },
           "media_type": {
+            "examples": [
+              "movie"
+            ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
             "type": "string"
           },
           "records": {
@@ -66434,30 +66563,7 @@
             "type": "boolean"
           },
           "tmdb_id": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "media_type",
-          "tmdb_id",
-          "requestable",
-          "built_in_open",
-          "records"
-        ],
-        "type": "object"
-      },
-      "RequestSystemTitleRef": {
-        "additionalProperties": false,
-        "properties": {
-          "media_type": {
-            "enum": [
-              "movie",
-              "series"
-            ],
-            "type": "string"
-          },
-          "tmdb_id": {
+            "description": "For a movie or series",
             "examples": [
               550
             ],
@@ -66468,7 +66574,41 @@
         },
         "required": [
           "media_type",
-          "tmdb_id"
+          "requestable",
+          "built_in_open",
+          "records"
+        ],
+        "type": "object"
+      },
+      "RequestSystemTitleRef": {
+        "additionalProperties": false,
+        "properties": {
+          "external_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For any other type, the IDs searchRequestSystemTitles gave, by provider",
+            "type": "object"
+          },
+          "media_type": {
+            "examples": [
+              "movie"
+            ],
+            "pattern": "^[a-z0-9._-]{1,64}$",
+            "type": "string"
+          },
+          "tmdb_id": {
+            "description": "For a movie or series",
+            "examples": [
+              550
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_type"
         ],
         "type": "object"
       },
@@ -280656,6 +280796,212 @@
           }
         ],
         "summary": "Get one request.",
+        "tags": [
+          "requests"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "finding, requesting and tracking titles under the profile's request rules"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/request-system/search": {
+      "get": {
+        "description": "The request system answers, from its own source. Titles above the viewer's rating limit, or without a rating when they have one, are left out, so a page can be short or empty and still have a next one.",
+        "operationId": "searchRequestSystemTitles",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Language for the titles, where the request system has them in several",
+            "in": "header",
+            "name": "Accept-Language",
+            "schema": {
+              "description": "Language for the titles, where the request system has them in several",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of the status's media_types but movie and series, which searchRequestMedia finds",
+            "explode": false,
+            "in": "query",
+            "name": "media_type",
+            "required": true,
+            "schema": {
+              "description": "One of the status's media_types but movie and series, which searchRequestMedia finds",
+              "examples": [
+                "audiobook"
+              ],
+              "pattern": "^[a-z0-9._-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "examples": [
+                "the hobbit"
+              ],
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRequestSystemMatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Search for titles that are neither movies nor series.",
         "tags": [
           "requests"
         ],

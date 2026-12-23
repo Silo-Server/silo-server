@@ -2685,6 +2685,18 @@
       "value": "Schvalování žádostí"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Typ média zde nastavte jen tehdy, když se má lišit od obecného nastavení žádostí. Typ s vlastním limitem se počítá samostatně."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Žádosti o tituly"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -96608,6 +96620,12 @@
     {
       "type": 0,
       "value": "Správci mohou žádosti schvalovat vždy."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Použít obecné nastavení"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

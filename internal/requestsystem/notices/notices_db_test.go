@@ -42,7 +42,7 @@ func (p *people) Approvers(context.Context, requestsystem.Owner, string) ([]requ
 // ratings knows no title's rating, or cannot say.
 type ratings struct{ err error }
 
-func (r *ratings) WithinRatingLimit(context.Context, requestsystem.Person, *pluginv1.RequestTitle) (bool, error) {
+func (r *ratings) WithinRatingLimit(context.Context, requestsystem.Person, *pluginv1.RequestTitle, string) (bool, error) {
 	return false, r.err
 }
 
@@ -258,4 +258,13 @@ func TestAvailableNeedsAccessDB(t *testing.T) {
 	if n := w.id(`SELECT count(*) FROM notification_deliveries WHERE user_id = $1 AND series_id = $2`, w.who.AccountID, item); n != 1 {
 		t.Fatal("the notice does not name the item it opens")
 	}
+}
+
+// A type the library does not have is announced on the plugin's word, within
+// the rating limit.
+func TestAvailableOfAnUntrackedTypeDB(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`UPDATE request_system_records SET media_type = 'music', external_ids = '{"musicbrainz": "1"}', content_rating = 'PG' WHERE id = $1`, w.record)
+	w.must("requester", "available", "here")
+	w.expect("nothing to look for in the library", w.who, "request.fulfilled")
 }

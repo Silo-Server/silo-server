@@ -2674,6 +2674,18 @@
       "value": "Aprobar solicitudes"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Define un tipo de contenido aquí solo si difiere de los ajustes generales de solicitudes. Un tipo con su propio límite se cuenta por separado."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Solicitar títulos"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88746,6 +88758,12 @@
     {
       "type": 0,
       "value": "Los administradores siempre pueden aprobar solicitudes."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Usar ajustes generales"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

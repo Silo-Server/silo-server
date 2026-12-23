@@ -1,5 +1,6 @@
 import type { components } from "@/api/v2/schema";
 import { t } from "@/i18n";
+import type { RequestLimitLayer, RequestServerDefaults } from "@/lib/requestAccess";
 
 // The permissions a request plugin declares, as an administrator or a
 // household's main profile sets them. The server resolves them the same way
@@ -19,6 +20,11 @@ export type PermissionScopeKind = "server" | "group" | "account" | "profile";
 
 /** Silo's own permission to decide on requests. It is held or not: no approval, no limit. */
 const APPROVE_PERMISSION = "request.approve";
+/**
+ * Silo's own permission to ask for a title at all. The request settings and
+ * limits answer for every media type; a setting is for one that differs.
+ */
+const REQUEST_PERMISSION = "request";
 /** The longest window the server takes. */
 const MAX_WINDOW_DAYS = 3650;
 
@@ -29,6 +35,8 @@ export interface PermissionRow {
   mediaType: PermissionSetting["media_type"];
   /** Whether it can need approval and have a limit. */
   graded: boolean;
+  /** Whether it follows the request settings and limits where nothing else is set. */
+  basic: boolean;
 }
 
 /** A row being edited; the numbers stay text while typed. */
@@ -51,26 +59,32 @@ export function permissionRows(permissions: readonly RequestPermission[]): Permi
       permission,
       mediaType,
       graded: permission.key !== APPROVE_PERMISSION,
+      basic: permission.key === REQUEST_PERMISSION,
     })),
   );
 }
 
-function settingOf(
+export function settingOf(
   settings: readonly PermissionSetting[],
   row: PermissionRow,
 ): PermissionSetting | undefined {
   return settings.find((one) => rowKey(one.permission, one.media_type) === row.key);
 }
 
-/** The rows a scope has said nothing about. */
+/** The rows a scope still has to decide on: the basic permission needs no setting. */
 export function rowsWithoutSetting(
   rows: readonly PermissionRow[],
   settings: readonly PermissionSetting[],
 ): PermissionRow[] {
-  return rows.filter((row) => !settingOf(settings, row));
+  return rows.filter((row) => !row.basic && !settingOf(settings, row));
 }
 
-/** What a scope says about each row; one it leaves out inherits, or is off for the server. */
+/** Whether a row can defer to something further out in this scope. */
+export function canInherit(row: PermissionRow, scope: PermissionScopeKind): boolean {
+  return scope !== "server" || row.basic;
+}
+
+/** What a scope says about each row; one it leaves out inherits, or is off where nothing is further out. */
 export function permissionDrafts(
   rows: readonly PermissionRow[],
   settings: readonly PermissionSetting[],
@@ -82,8 +96,8 @@ export function permissionDrafts(
       return [
         row.key,
         {
-          level: saved?.level ?? (scope === "server" ? "off" : "inherit"),
-          limit: saved?.limit_mode ?? (scope === "server" ? "unlimited" : "inherit"),
+          level: saved?.level ?? (canInherit(row, scope) ? "inherit" : "off"),
+          limit: saved?.limit_mode ?? (canInherit(row, scope) ? "inherit" : "unlimited"),
           maxRequests: saved?.max_requests == null ? "" : String(saved.max_requests),
           windowDays: saved?.window_days == null ? "" : String(saved.window_days),
         },
@@ -181,10 +195,42 @@ export interface ResolvedPermission<Source> {
   quotaSource: Source | undefined;
 }
 
+/**
+ * A scope's settings and, for the basic permission, its request limits, which
+ * answer for a media type its settings say nothing about.
+ */
+export type PermissionLayer<Source> = readonly [
+  Source,
+  readonly PermissionSetting[],
+  RequestLimitLayer?,
+];
+
+/** The server-wide request settings as the outermost limits. */
+export function serverLimits(server: RequestServerDefaults): RequestLimitLayer {
+  return {
+    approval_mode: server.global_auto_approval_enabled ? "auto" : "manual",
+    limit_mode: "custom",
+    max_requests: server.global_max_requests,
+    window_days: server.global_window_days > 0 ? server.global_window_days : 7,
+  };
+}
+
+function limitsAsSetting(
+  limits: RequestLimitLayer,
+): Pick<PermissionSetting, "level" | "limit_mode" | "max_requests" | "window_days"> {
+  const levels = { auto: "allowed", manual: "approval", inherit: "inherit", blocked: "inherit" };
+  return {
+    level: levels[limits.approval_mode] as PermissionLevel,
+    limit_mode: limits.limit_mode === "blocked" ? "inherit" : limits.limit_mode,
+    max_requests: limits.max_requests ?? null,
+    window_days: limits.window_days ?? null,
+  };
+}
+
 /** Resolves a row over layers of settings, nearest first. Level and limit defer apart. */
 export function resolvePermission<Source>(
   row: PermissionRow,
-  layers: readonly (readonly [Source, readonly PermissionSetting[]])[],
+  layers: readonly PermissionLayer<Source>[],
 ): ResolvedPermission<Source> {
   const out: ResolvedPermission<Source> = {
     level: "off",
@@ -192,9 +238,12 @@ export function resolvePermission<Source>(
     quota: { unlimited: true },
     quotaSource: undefined,
   };
-  for (const [source, settings] of layers) {
-    const setting = settingOf(settings, row);
-    if (!setting) continue;
+  const said = layers.flatMap(([source, settings, limits]) =>
+    [settingOf(settings, row), row.basic && limits ? limitsAsSetting(limits) : undefined]
+      .filter((setting) => setting !== undefined)
+      .map((setting) => ({ source, setting })),
+  );
+  for (const { source, setting } of said) {
     if (out.levelSource === undefined && setting.level !== "inherit") {
       out.level = setting.level;
       out.levelSource = source;

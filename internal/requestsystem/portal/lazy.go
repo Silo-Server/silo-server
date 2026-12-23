@@ -41,3 +41,11 @@ func (l *lazyPlugin) Handle(ctx context.Context, events []*pluginv1.RequestEvent
 	}
 	return plugin.Handle(ctx, events)
 }
+
+func (l *lazyPlugin) FindTitles(ctx context.Context, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
+	plugin, err := l.opened(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return plugin.FindTitles(ctx, req)
+}

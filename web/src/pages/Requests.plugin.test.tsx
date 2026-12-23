@@ -72,6 +72,31 @@ describe("Requests while a plugin runs them", () => {
     expect(lists.at(-1)?.url.searchParams.get("system")).toBe("built_in");
   });
 
+  it("shows a request for a title of any other type, in the plugin's words", async () => {
+    requestServer({
+      "GET /request-system/status": () =>
+        json(systemStatus({ media_type_names: { music: "Records" } })),
+      "GET /request-system/requests": () =>
+        recordsPage([
+          record({
+            title: "Blue Harbor",
+            media_type: "music",
+            tmdb_id: undefined,
+            external_ids: { musicbrainz: "mb-1" },
+            creator: "The Lanterns",
+            year: 1998,
+            image_url: "https://covers.example/1.jpg",
+          }),
+        ]),
+      "GET /requests/mine": () => json({ items: [], page: { has_more: false } }),
+    });
+    open("yours");
+    expect(await screen.findByText("Records · The Lanterns · 1998")).toBeInTheDocument();
+    // There is no title page to open.
+    expect(screen.queryByRole("link", { name: "Blue Harbor" })).not.toBeInTheDocument();
+    expect(document.querySelector('img[src="https://covers.example/1.jpg"]')).not.toBeNull();
+  });
+
   it("says there are no requests only once the built-in system's are read too", async () => {
     const none = recordsPage([]);
     let land = () => {};

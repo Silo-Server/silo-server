@@ -15,7 +15,8 @@ import (
 // The request-permissions domain: which permissions a request system plugin
 // declares, and who has them. Settings exist for the server, an access group,
 // an account and a household profile, each replaced as a whole under If-Match.
-// Who may request at all stays with the request settings and limits.
+// Who may request at all, and how much, comes from the request settings and
+// limits; the request permission is for a media type that differs from them.
 
 // RequestPermissionService is the slice of *permissions.Store the request
 // permission operations use.
@@ -71,14 +72,14 @@ func (in RequestPermissionSystemInput) owner() requestsystem.Owner {
 	return requestsystem.Owner{PluginID: in.PluginID, CapabilityID: in.CapabilityID}
 }
 
-// RequestPermission is a permission a request system declares, or
+// RequestPermission is a permission a request system declares, or request or
 // request.approve, which every server has.
 type RequestPermission struct {
-	Key         string   `json:"key" doc:"request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin" example:"request.4k"`
+	Key         string   `json:"key" doc:"request, request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin" example:"request.4k"`
 	Shared      bool     `json:"shared" doc:"Whether the settings survive a change of request system" example:"true"`
 	Name        string   `json:"name" example:"Request in 4K"`
 	Description string   `json:"description" example:"Ask for the 4K version of a title."`
-	MediaTypes  []string `json:"media_types" enum:"movie,series" doc:"Media types the permission can be set for, each on its own" example:"[\"movie\",\"series\"]"`
+	MediaTypes  []string `json:"media_types" doc:"Media types the permission can be set for, each on its own" example:"[\"movie\",\"series\"]"`
 }
 
 // AdminRequestPermission adds what the plugin suggests.
@@ -91,7 +92,7 @@ type AdminRequestPermission struct {
 type AdminRequestPermissionCatalog struct {
 	PluginID            string                   `json:"plugin_id" example:"silo.requests.example"`
 	CapabilityID        string                   `json:"capability_id" example:"requests"`
-	MediaTypes          []string                 `json:"media_types" enum:"movie,series" example:"[\"movie\",\"series\"]"`
+	MediaTypes          []string                 `json:"media_types" doc:"What it takes requests for: movie, series, or any other type, named by getRequestSystemStatus" example:"[\"movie\",\"series\"]"`
 	Permissions         []AdminRequestPermission `json:"permissions"`
 	SuggestionsAccepted bool                     `json:"suggestions_accepted" doc:"Whether an administrator accepted the suggested settings. They can be accepted once; a permission added later stays off until someone allows it" example:"false"`
 }
@@ -114,15 +115,15 @@ type AdminRequestPermissionAcceptInput struct {
 // media type.
 type RequestPermissionSetting struct {
 	Permission  string `json:"permission" minLength:"1" maxLength:"64" example:"request.4k"`
-	MediaType   string `json:"media_type" enum:"movie,series" example:"movie"`
-	Level       string `json:"level" enum:"inherit,off,approval,allowed" doc:"inherit defers to the next scope up, and is not accepted for the server. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one" example:"approval"`
-	LimitMode   string `json:"limit_mode" enum:"inherit,custom,unlimited" doc:"custom allows max_requests per window_days. inherit defers to the next scope up, and is not accepted for the server. unlimited is not accepted for a profile. request.approve takes inherit only" example:"custom"`
+	MediaType   string `json:"media_type" pattern:"^[a-z0-9._-]{1,64}$" example:"movie"`
+	Level       string `json:"level" enum:"inherit,off,approval,allowed" doc:"inherit defers to the next scope up, and is accepted for the server only with the request permission, which then follows the request settings. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one" example:"approval"`
+	LimitMode   string `json:"limit_mode" enum:"inherit,custom,unlimited" doc:"custom allows max_requests per window_days. inherit defers to the next scope up, and is accepted for the server only with the request permission. A media type with its own request limit does not count against the one for all types. unlimited is not accepted for a profile. request.approve takes inherit only" example:"custom"`
 	MaxRequests *int   `json:"max_requests" nullable:"true" minimum:"0" doc:"With limit_mode custom only" example:"2"`
 	WindowDays  *int   `json:"window_days" nullable:"true" minimum:"1" maximum:"3650" doc:"With limit_mode custom only" example:"30"`
 }
 
 // RequestPermissionSettings is every setting of one scope for one request
-// system. A permission it leaves out inherits, or is off for the server.
+// system. A permission it leaves out inherits. For the server that means off, and for the request permission the request settings.
 type RequestPermissionSettings struct {
 	Settings []RequestPermissionSetting `json:"settings" maxItems:"200"`
 }

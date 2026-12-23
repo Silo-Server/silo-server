@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import {
+  canInherit,
   formatPermissionLevel,
   type PermissionDraft,
   type PermissionDrafts,
@@ -24,14 +25,14 @@ import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { useMediaTypeText, usePermissionText } from "./permissionText";
 
 const LEVELS: Record<PermissionScopeKind, PermissionLevel[]> = {
-  server: ["off", "approval", "allowed"],
+  server: ["inherit", "off", "approval", "allowed"],
   group: ["inherit", "off", "approval", "allowed"],
   account: ["inherit", "off", "approval", "allowed"],
   // A profile can only narrow what its account holds.
   profile: ["inherit", "approval", "off"],
 };
 const LIMITS: Record<PermissionScopeKind, PermissionLimitMode[]> = {
-  server: ["unlimited", "custom"],
+  server: ["inherit", "unlimited", "custom"],
   group: ["inherit", "unlimited", "custom"],
   account: ["inherit", "unlimited", "custom"],
   profile: ["inherit", "custom"],
@@ -43,7 +44,7 @@ export interface RequestPermissionFieldsProps {
   draft: PermissionDrafts;
   onChange: (key: string, draft: PermissionDraft) => void;
   errors: Record<string, PermissionErrors>;
-  /** The inherit option, such as "Use server default". The server has none. */
+  /** The inherit option, such as "Use server default". For the server only the basic permission has it. */
   inheritLabel?: string;
   /** What a row that inherits resolves to, shown under it. */
   inherited?: (row: PermissionRow) => { level: string; limit: string } | undefined;
@@ -111,7 +112,10 @@ function PermissionRowFields({
   const draft = drafts[row.key];
   if (!draft) return null;
   const fixedText = fixed?.(row);
-  const levels = LEVELS[scope].filter((level) => row.graded || level !== "approval");
+  const offered = (choice: PermissionLevel | PermissionLimitMode) =>
+    (choice !== "inherit" || canInherit(row, scope)) && (choice !== "approval" || row.graded);
+  const levels = LEVELS[scope].filter(offered);
+  const limits = LIMITS[scope].filter(offered);
   const hint = inherited?.(row);
   const levelHint = draft.level === "inherit" ? hint?.level : undefined;
   const limitHint = draft.limit === "inherit" ? hint?.limit : undefined;
@@ -121,7 +125,7 @@ function PermissionRowFields({
   const changeLevel = (level: PermissionLevel) =>
     change(
       level === "off" && errors
-        ? { level, limit: LIMITS[scope][0]!, maxRequests: "", windowDays: "" }
+        ? { level, limit: limits[0]!, maxRequests: "", windowDays: "" }
         : { level },
     );
 
@@ -132,7 +136,9 @@ function PermissionRowFields({
       className="grid gap-x-4 gap-y-2 @sm:grid-cols-2 @md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)]"
     >
       <p className="flex flex-wrap items-center gap-2 self-start text-sm @sm:col-span-2 @md:col-span-1 @md:min-h-9">
-        {media}
+        <span dir="auto" className="min-w-0 wrap-anywhere">
+          {media}
+        </span>
         {added?.has(row.key) ? (
           <Badge variant="secondary">{t("web.requests.permissions.new")}</Badge>
         ) : null}
@@ -160,7 +166,7 @@ function PermissionRowFields({
               id={`${id}-limit`}
               label={t("web.requests.permissions.limit")}
               value={draft.limit}
-              options={LIMITS[scope].map((mode) => ({
+              options={limits.map((mode) => ({
                 value: mode,
                 label:
                   mode === "inherit"

@@ -2674,6 +2674,18 @@
       "value": "Approvare le richieste"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Configura qui un tipo di contenuto solo se deve differire dalle impostazioni generali delle richieste. Un tipo con un proprio limite viene conteggiato a parte."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Richiedere titoli"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88586,6 +88598,12 @@
     {
       "type": 0,
       "value": "Gli amministratori possono sempre approvare le richieste."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Usa le impostazioni generali"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

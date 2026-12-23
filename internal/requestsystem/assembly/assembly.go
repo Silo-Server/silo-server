@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
@@ -92,14 +93,18 @@ func (a *Assembly) UseNotifications(system *notifications.System, scopes library
 
 // WithinRatingLimit implements notices.Ratings with the built-in system's
 // check, the one a request is made under.
-func (a *Assembly) WithinRatingLimit(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) (bool, error) {
+func (a *Assembly) WithinRatingLimit(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle, rating string) (bool, error) {
 	service := a.ratings.Load()
 	if service == nil {
 		return false, errStarting
 	}
-	tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-	return service.WithinRatingLimit(ctx, mediarequests.Viewer{UserID: person.AccountID, ProfileID: person.ProfileID},
-		mediarequests.MediaType(title.GetMediaType()), tmdb)
+	viewer := mediarequests.Viewer{UserID: person.AccountID, ProfileID: person.ProfileID}
+	switch title.GetMediaType() {
+	case contract.MediaMovie, contract.MediaSeries:
+		tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
+		return service.WithinRatingLimit(ctx, viewer, mediarequests.MediaType(title.GetMediaType()), tmdb)
+	}
+	return service.WithinCeiling(ctx, viewer, rating)
 }
 
 // grants adapts the permission store to the portal.
@@ -110,9 +115,13 @@ func (g grants) Grants(ctx context.Context, owner requestsystem.Owner, person re
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]*pluginv1.RequestGrant{
-		"movie": permissions.ViewerGrants(held, "movie"), "series": permissions.ViewerGrants(held, "series"),
-	}, nil
+	out := map[string][]*pluginv1.RequestGrant{}
+	for _, one := range held {
+		if out[one.MediaType] == nil {
+			out[one.MediaType] = permissions.ViewerGrants(held, one.MediaType)
+		}
+	}
+	return out, nil
 }
 
 // outbox adapts the event outbox to the runner.

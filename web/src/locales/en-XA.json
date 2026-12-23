@@ -2699,6 +2699,18 @@
       "value": "⟦Åþþŕöṽé ŕéǫûéšţš~~~~~~~⟧"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ å ɱéđîå ţýþé ĥéŕé öñļý îƒ îţ đîƒƒéŕš ƒŕöɱ ţĥé ĝéñéŕåļ ŕéǫûéšţ šéţţîñĝš. Å ţýþé ŵîţĥ îţš öŵñ ļîɱîţ çöûñţš šéþåŕåţéļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţ ţîţļéš~~~~~~⟧"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88432,6 +88444,12 @@
     {
       "type": 0,
       "value": "⟦Åđɱîñîšţŕåţöŕš çåñ åļŵåýš åþþŕöṽé ŕéǫûéšţš.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ĝéñéŕåļ šéţţîñĝš~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

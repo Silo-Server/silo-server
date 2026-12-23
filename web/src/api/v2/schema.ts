@@ -14998,6 +14998,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/request-system/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search for titles that are neither movies nor series.
+     * @description The request system answers, from its own source. Titles above the viewer's rating limit, or without a rating when they have one, are left out, so a page can be short or empty and still have a next one.
+     */
+    get: operations["searchRequestSystemTitles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/request-system/status": {
     parameters: {
       query?: never;
@@ -28802,7 +28822,7 @@ export interface components {
       /** @example Ask for the 4K version of a title. */
       description: string;
       /**
-       * @description request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin
+       * @description request, request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin
        * @example request.4k
        */
       key: string;
@@ -28813,7 +28833,7 @@ export interface components {
        *       "series"
        *     ]
        */
-      media_types: ("movie" | "series")[];
+      media_types: string[];
       /** @example Request in 4K */
       name: string;
       /**
@@ -28848,12 +28868,13 @@ export interface components {
       /** @example requests */
       capability_id: string;
       /**
+       * @description What it takes requests for: movie, series, or any other type, named by getRequestSystemStatus
        * @example [
        *       "movie",
        *       "series"
        *     ]
        */
-      media_types: ("movie" | "series")[];
+      media_types: string[];
       permissions: components["schemas"]["AdminRequestPermission"][];
       /** @example silo.requests.example */
       plugin_id: string;
@@ -34254,6 +34275,12 @@ export interface components {
     CollectionPlaybackSubtitleFont: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["PlaybackSubtitleFont"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionRequestSystemMatch: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["RequestSystemMatch"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -44268,7 +44295,7 @@ export interface components {
       /** @example Ask for the 4K version of a title. */
       description: string;
       /**
-       * @description request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin
+       * @description request, request.approve and request.4k are shared by every request system. Show your own text for them. Any other key belongs to the plugin
        * @example request.4k
        */
       key: string;
@@ -44279,7 +44306,7 @@ export interface components {
        *       "series"
        *     ]
        */
-      media_types: ("movie" | "series")[];
+      media_types: string[];
       /** @example Request in 4K */
       name: string;
       /**
@@ -44290,13 +44317,13 @@ export interface components {
     };
     RequestPermissionSetting: {
       /**
-       * @description inherit defers to the next scope up, and is not accepted for the server. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one
+       * @description inherit defers to the next scope up, and is accepted for the server only with the request permission, which then follows the request settings. approval needs someone to approve each request, and does not apply to request.approve. A profile can only narrow, so allowed is not accepted for one
        * @example approval
        * @enum {string}
        */
       level: "inherit" | "off" | "approval" | "allowed";
       /**
-       * @description custom allows max_requests per window_days. inherit defers to the next scope up, and is not accepted for the server. unlimited is not accepted for a profile. request.approve takes inherit only
+       * @description custom allows max_requests per window_days. inherit defers to the next scope up, and is accepted for the server only with the request permission. A media type with its own request limit does not count against the one for all types. unlimited is not accepted for a profile. request.approve takes inherit only
        * @example custom
        * @enum {string}
        */
@@ -44307,11 +44334,8 @@ export interface components {
        * @example 2
        */
       max_requests: number | null;
-      /**
-       * @example movie
-       * @enum {string}
-       */
-      media_type: "movie" | "series";
+      /** @example movie */
+      media_type: string;
       /** @example request.4k */
       permission: string;
       /**
@@ -44363,15 +44387,16 @@ export interface components {
        * @example create
        */
       action_id: string;
+      /** @description For create of any other type, the IDs searchRequestSystemTitles gave */
+      external_ids?: {
+        [key: string]: string;
+      };
       /** @description False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out */
       interactive?: boolean;
       /** @enum {string} */
       kind: "create" | "approve" | "decline" | "cancel" | "retry" | "other";
-      /**
-       * @description For create
-       * @enum {string}
-       */
-      media_type?: "movie" | "series";
+      /** @description For create */
+      media_type?: string;
       /** @description Only return the form. Nothing changes */
       preview?: boolean;
       /**
@@ -44390,7 +44415,7 @@ export interface components {
       submission_id?: string;
       /**
        * Format: int64
-       * @description For create
+       * @description For create of a movie or series
        */
       tmdb_id?: number;
       /** @description Form values by field id */
@@ -44444,6 +44469,37 @@ export interface components {
       submit_label: string;
       title: string;
     };
+    RequestSystemMatch: {
+      /** @description The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished */
+      built_in_open: boolean;
+      /** @description The author or artist */
+      creator?: string;
+      description?: string;
+      /** @description For any other type, the IDs searchRequestSystemTitles gave, by provider */
+      external_ids?: {
+        [key: string]: string;
+      };
+      /**
+       * Format: uri
+       * @description An https address outside this server
+       */
+      image_url?: string;
+      /** @example movie */
+      media_type: string;
+      /** @description The title's requests, open ones first. Someone else's has no id, requester, reason or actions */
+      records: components["schemas"]["RequestSystemRecord"][];
+      /** @description Whether to offer a request, also for a title that has one: the form says what is left to ask for */
+      requestable: boolean;
+      title: string;
+      /**
+       * Format: int64
+       * @description For a movie or series
+       * @example 550
+       */
+      tmdb_id?: number;
+      /** Format: int64 */
+      year?: number;
+    };
     RequestSystemPart: {
       detail?: string;
       /** Format: int64 */
@@ -44467,24 +44523,36 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       created_at?: string;
+      /** @description The author or artist, for a type that has one */
+      creator?: string;
       detail?: string;
+      /** @description For any other type, the IDs searchRequestSystemTitles gave, by provider */
+      external_ids?: {
+        [key: string]: string;
+      };
       /**
        * @description Opaque identifier
        * @example 1
        */
       id?: string;
       /**
+       * Format: uri
+       * @description For any other type, an https address outside this server
+       */
+      image_url?: string;
+      /**
        * @description The state in the request system's own words. Empty: use the client's own words for phase and approval
        * @example Waiting for approval
        */
       label: string;
+      /** @example movie */
       media_type: string;
       /** @description The viewer's own profile made it */
       mine: boolean;
       parts?: components["schemas"]["RequestSystemPart"][];
       /** @description waiting, working, done, attention, ended or removed. Render an unknown one neutrally. removed was delivered earlier and has left the library since */
       phase: string;
-      /** @description TMDB image path */
+      /** @description TMDB image path of a movie or series */
       poster_path?: string;
       /** @description Why it was declined or failed */
       reason?: string;
@@ -44497,7 +44565,11 @@ export interface components {
       /** @description Absent for a movie or a whole series */
       seasons?: number[];
       title: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description For a movie or series
+       * @example 550
+       */
       tmdb_id?: number;
       /**
        * Format: date-time
@@ -44516,16 +44588,25 @@ export interface components {
       approves: string[];
       /** @example requests */
       capability_id?: string;
-      /** @description Kinds of title that can be requested: movie, series */
+      /**
+       * @description What the request system calls each media type but movie and series, as a heading. It can name one that is not requested any more. Prefer your own word for a type you know
+       * @example {
+       *       "audiobook": "Audiobooks"
+       *     }
+       */
+      media_type_names: {
+        [key: string]: string;
+      };
+      /** @description Kinds of title that can be requested: movie, series, and any other the request system takes, such as audiobook. Find titles of the others with searchRequestSystemTitles */
       media_types: string[];
       /**
        * @description The active request system's name
-       * @example Silo Requests
+       * @example Sonarr & Radarr Requests
        */
       name: string;
       /**
        * @description With capability_id, names the active request system to the request permission operations
-       * @example silo.requests
+       * @example silo.requests.arr
        */
       plugin_id?: string;
       /** @description False while the plugin is not set up or not running. Requests can still be read */
@@ -44553,22 +44634,36 @@ export interface components {
     RequestSystemTitle: {
       /** @description The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished */
       built_in_open: boolean;
+      /** @description For any other type, the IDs searchRequestSystemTitles gave, by provider */
+      external_ids?: {
+        [key: string]: string;
+      };
+      /** @example movie */
       media_type: string;
       /** @description The title's requests, open ones first. Someone else's has no id, requester, reason or actions */
       records: components["schemas"]["RequestSystemRecord"][];
       /** @description Whether to offer a request, also for a title that has one: the form says what is left to ask for */
       requestable: boolean;
-      /** Format: int64 */
-      tmdb_id: number;
-    };
-    RequestSystemTitleRef: {
-      /** @enum {string} */
-      media_type: "movie" | "series";
       /**
        * Format: int64
+       * @description For a movie or series
        * @example 550
        */
-      tmdb_id: number;
+      tmdb_id?: number;
+    };
+    RequestSystemTitleRef: {
+      /** @description For any other type, the IDs searchRequestSystemTitles gave, by provider */
+      external_ids?: {
+        [key: string]: string;
+      };
+      /** @example movie */
+      media_type: string;
+      /**
+       * Format: int64
+       * @description For a movie or series
+       * @example 550
+       */
+      tmdb_id?: number;
     };
     RequestSystemTitlesInputBody: {
       titles: components["schemas"]["RequestSystemTitleRef"][];
@@ -180415,6 +180510,128 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RequestSystemRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  searchRequestSystemTitles: {
+    parameters: {
+      query: {
+        cursor?: string;
+        /** @description One of the status's media_types but movie and series, which searchRequestMedia finds */
+        media_type: string;
+        query: string;
+      };
+      header: {
+        /** @description Language for the titles, where the request system has them in several */
+        "Accept-Language"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionRequestSystemMatch"];
         };
       };
       /** @description Bad Request */

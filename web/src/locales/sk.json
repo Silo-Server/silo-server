@@ -2685,6 +2685,18 @@
       "value": "Schvaľovať žiadosti"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Typ médií tu nastavte, len ak sa líši od všeobecných nastavení žiadostí. Typ s vlastným limitom sa počíta samostatne."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Vyžiadať tituly"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -96692,6 +96704,12 @@
     {
       "type": 0,
       "value": "Správcovia môžu vždy schvaľovať žiadosti."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Použiť všeobecné nastavenia"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

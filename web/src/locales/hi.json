@@ -2667,6 +2667,18 @@
       "value": "अनुरोध स्वीकार करें"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "किसी मीडिया टाइप को यहाँ तभी सेट करें, जब वह अनुरोध की सामान्य सेटिंग से अलग हो। जिस टाइप की अपनी सीमा है, उसकी गिनती अलग से होती है।"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "टाइटल का अनुरोध करें"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -80872,6 +80884,12 @@
     {
       "type": 0,
       "value": "एडमिन हमेशा अनुरोध स्वीकार कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "सामान्य सेटिंग इस्तेमाल करें"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

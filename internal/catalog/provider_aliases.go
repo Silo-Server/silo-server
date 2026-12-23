@@ -176,6 +176,51 @@ func resolveProviderAliases(ctx context.Context, q rowQuerier, aliases []Provide
 	return out, nil
 }
 
+// ResolveProviderIDsOn returns, per alias key, the catalog items of any other
+// media type, such as audiobooks, that carry one of the key's provider IDs and
+// have a row in an enabled folder, or in a disabled one when enabled is false.
+// Each key's content IDs are sorted.
+//
+// Any shared ID is a match. The providers of these types name an edition, and
+// a library that has another edition of a book has the book.
+func ResolveProviderIDsOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias, enabled bool) (map[int64][]string, error) {
+	out := make(map[int64][]string)
+	if len(aliases) == 0 {
+		return out, nil
+	}
+	keys := make([]int64, len(aliases))
+	mediaTypes, providers, ids := make([]string, len(aliases)), make([]string, len(aliases)), make([]string, len(aliases))
+	for i, alias := range aliases {
+		keys[i], mediaTypes[i] = alias.Key, alias.MediaType
+		providers[i], ids[i] = strings.ToLower(strings.TrimSpace(alias.Provider)), strings.TrimSpace(alias.ProviderID)
+	}
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT r.key, mi.content_id
+		FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[]) AS r(key, media_type, provider, provider_id)
+		JOIN media_item_provider_ids mip ON mip.provider = r.provider AND mip.provider_id = r.provider_id AND mip.item_type = r.media_type
+		JOIN media_items mi ON mi.content_id = mip.content_id AND mi.type = r.media_type
+		WHERE EXISTS (
+			SELECT 1 FROM media_item_libraries mil JOIN media_folders mf ON mf.id = mil.media_folder_id
+			WHERE mil.content_id = mi.content_id AND mf.enabled = $5)
+		ORDER BY r.key, mi.content_id`, keys, mediaTypes, providers, ids, enabled)
+	if err != nil {
+		return nil, fmt.Errorf("resolving provider ids: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key int64
+		var contentID string
+		if err := rows.Scan(&key, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning provider id match: %w", err)
+		}
+		out[key] = append(out[key], contentID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating provider id matches: %w", err)
+	}
+	return out, nil
+}
+
 // ItemProviderAliasesForIDs returns the current and former provider IDs of
 // the requested movies and series. Each alias carries its media type.
 func (r *ItemRepository) ItemProviderAliasesForIDs(ctx context.Context, contentIDs []string) ([]ProviderAlias, error) {

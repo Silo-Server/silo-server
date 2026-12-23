@@ -2663,6 +2663,18 @@
       "value": "Taotluste kinnitamine"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Seadistage meediatüüp siin ainult siis, kui see peab üldistest taotluste seadistustest erinema. Oma limiidiga meediatüüpi arvestatakse eraldi."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pealkirjade taotlemine"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81840,6 +81852,12 @@
     {
       "type": 0,
       "value": "Administraatorid saavad alati taotlusi kinnitada."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Kasuta üldisi seadistusi"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

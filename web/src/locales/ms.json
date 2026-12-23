@@ -2652,6 +2652,18 @@
       "value": "Luluskan permintaan"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Tetapkan jenis media di sini hanya jika ia berbeza daripada tetapan permintaan umum. Jenis yang mempunyai hadnya sendiri dikira secara berasingan."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Minta tajuk"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -73763,6 +73775,12 @@
     {
       "type": 0,
       "value": "Pentadbir sentiasa boleh meluluskan permintaan."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Gunakan tetapan umum"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

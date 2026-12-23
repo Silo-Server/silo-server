@@ -2663,6 +2663,18 @@
       "value": "Godkänn förfrågningar"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Ange en medietyp här bara om den skiljer sig från de allmänna inställningarna för förfrågningar. En typ med en egen gräns räknas separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Begär titlar"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81104,6 +81116,12 @@
     {
       "type": 0,
       "value": "Administratörer kan alltid godkänna förfrågningar."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Använd allmänna inställningar"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

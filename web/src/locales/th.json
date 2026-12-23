@@ -2652,6 +2652,18 @@
       "value": "อนุมัติคำขอ"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าประเภทสื่อที่นี่เฉพาะเมื่อต่างจากการตั้งค่าคำขอทั่วไปเท่านั้น ประเภทที่มีขีดจำกัดของตัวเองจะนับแยกต่างหาก"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "ขอชื่อเรื่อง"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -74875,6 +74887,12 @@
     {
       "type": 0,
       "value": "ผู้ดูแลระบบอนุมัติคำขอได้เสมอ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "ใช้การตั้งค่าทั่วไป"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

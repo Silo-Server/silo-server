@@ -46,6 +46,7 @@ type Settings struct {
 	Revision   int64
 
 	mediaTypes []string
+	typeNames  map[string]string
 	ready      bool
 	problem    string
 }
@@ -67,12 +68,14 @@ func NewManager(pool *pgxpool.Pool, installed Plugins, declare Declare) *Manager
 	return &Manager{pool: pool, plugins: installed, declare: declare}
 }
 
-const settingsColumns = `plugin_id, capability_id, share_requester_email, revision, media_types, ready, problem`
+const settingsColumns = `plugin_id, capability_id, share_requester_email, revision, media_types, ready, problem,
+	coalesce((SELECT sy.media_type_names FROM request_permission_systems sy
+		WHERE sy.plugin_id = request_system_settings.plugin_id AND sy.capability_id = request_system_settings.capability_id), '{}')`
 
 func scanSettings(row pgx.Row) (*Settings, error) {
 	var out Settings
 	var plugin, capability *string
-	if err := row.Scan(&plugin, &capability, &out.ShareEmail, &out.Revision, &out.mediaTypes, &out.ready, &out.problem); err != nil {
+	if err := row.Scan(&plugin, &capability, &out.ShareEmail, &out.Revision, &out.mediaTypes, &out.ready, &out.problem, &out.typeNames); err != nil {
 		return nil, fmt.Errorf("reading request system settings: %w", err)
 	}
 	if plugin != nil && capability != nil {
@@ -94,7 +97,7 @@ func (m *Manager) Active(ctx context.Context) (*System, error) {
 	if err != nil || settings.Active == nil {
 		return nil, err
 	}
-	out := &System{Owner: *settings.Active, MediaTypes: settings.mediaTypes, Ready: settings.ready, Problem: settings.problem}
+	out := &System{Owner: *settings.Active, MediaTypes: settings.mediaTypes, MediaTypeNames: settings.typeNames, Ready: settings.ready, Problem: settings.problem}
 	installed, err := m.find(ctx, out.Owner)
 	if errors.Is(err, ErrUnavailable) {
 		out.Ready, out.Problem = false, notInstalled
@@ -222,15 +225,16 @@ func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
 	return []string{}
 }
 
-// UseInstalled makes the installed request system active on a server that never
-// used requests, so that installing one is enough. An administrator's choice, a
-// server or a request of the built-in system, or a second plugin to choose from
-// leaves it to them.
+// UseInstalled makes the installed request system active on a server that has
+// none, so that installing one is enough. An administrator's choice, a server
+// the built-in system sends requests to, or a second plugin to choose from
+// leaves it to them. Requests nothing was sent for do not: the built-in system
+// finishes those.
 func (m *Manager) UseInstalled(ctx context.Context) error {
 	var untouched bool
 	if err := m.pool.QueryRow(ctx, `
 		SELECT plugin_id IS NULL AND revision = 1
-			AND NOT EXISTS (SELECT FROM request_integrations) AND NOT EXISTS (SELECT FROM media_requests)
+			AND NOT EXISTS (SELECT FROM request_integrations)
 		FROM request_system_settings WHERE id`).Scan(&untouched); err != nil {
 		return fmt.Errorf("looking for a chosen request system: %w", err)
 	}

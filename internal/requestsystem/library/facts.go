@@ -23,9 +23,20 @@ import (
 )
 
 const (
-	mediaMovie  = "movie"
-	mediaSeries = "series"
+	mediaMovie  = contract.MediaMovie
+	mediaSeries = contract.MediaSeries
 )
+
+// Tracked reports whether titles of this media type are found in the library.
+// A podcast's or manga's files belong to its episodes or chapters, which
+// nothing here reads, and any other type has no libraries.
+func Tracked(mediaType string) bool {
+	switch mediaType {
+	case mediaMovie, mediaSeries, contract.MediaAudiobook, contract.MediaEbook:
+		return true
+	}
+	return false
+}
 
 // ErrHalfPerson reports a call that names an account or a profile alone. The
 // answer must not fall back to the whole server.
@@ -69,7 +80,7 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, owner requestsystem.Owner, 
 	}
 	response := &pluginv1.GetLibraryFactsResponse{Titles: make([]*pluginv1.LibraryTitleFacts, len(titles))}
 	for i := range titles {
-		response.Titles[i] = &pluginv1.LibraryTitleFacts{}
+		response.Titles[i] = &pluginv1.LibraryTitleFacts{Untracked: !Tracked(titles[i].GetMediaType())}
 	}
 	var viewer *access.Scope
 	if req.GetAccountId() != "" {
@@ -231,15 +242,16 @@ type holding struct {
 	mediaType string
 	items     []string // the catalog items it was found as, sorted
 	playable  string   // the first of them that has a file
-	// files are a movie's, or a series' that no episode is known for yet.
+	// files are a movie's or a book's, or a series' that no episode is known for
+	// yet.
 	files    []*pluginv1.LibraryFileFacts
 	episodes map[place]*episode
 	copies   copies // the same files as the Watcher counts them
 }
 
 func (h *holding) facts() *pluginv1.LibraryTitleFacts {
-	out := &pluginv1.LibraryTitleFacts{Present: len(h.files) > 0}
-	if h.mediaType == mediaMovie {
+	out := &pluginv1.LibraryTitleFacts{Present: len(h.files) > 0, Untracked: !Tracked(h.mediaType)}
+	if h.mediaType != mediaSeries {
 		out.Files = h.files
 		return out
 	}
@@ -345,17 +357,21 @@ func (h *holding) at(at place) *episode {
 // resolve finds the catalog items of each title by any of its external IDs,
 // in enabled libraries or in disabled ones, under the identity rules the
 // built-in request system uses: an item whose own IDs name another title is
-// not a match.
+// not a match. A type that is not Tracked has none.
 func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle, enabled bool) ([]*holding, error) {
 	out := make([]*holding, len(titles))
-	var aliases []catalog.ProviderAlias
+	var aliases, books []catalog.ProviderAlias
 	for i, title := range titles {
 		out[i] = &holding{mediaType: title.GetMediaType(), copies: copies{}}
-		if out[i].mediaType != mediaMovie && out[i].mediaType != mediaSeries {
+		if !Tracked(out[i].mediaType) {
 			continue
 		}
+		into := &books
+		if out[i].mediaType == mediaMovie || out[i].mediaType == mediaSeries {
+			into = &aliases
+		}
 		for provider, id := range title.GetExternalIds() {
-			aliases = append(aliases, catalog.ProviderAlias{Key: int64(i), MediaType: title.GetMediaType(), Provider: provider, ProviderID: id})
+			*into = append(*into, catalog.ProviderAlias{Key: int64(i), MediaType: title.GetMediaType(), Provider: provider, ProviderID: id})
 		}
 	}
 	find := catalog.ResolveProviderAliasesOn
@@ -368,6 +384,12 @@ func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle, e
 	}
 	for i, ids := range items {
 		out[i].items = slices.Compact(slices.Sorted(slices.Values(ids)))
+	}
+	if items, err = catalog.ResolveProviderIDsOn(ctx, db, books, enabled); err != nil {
+		return nil, fmt.Errorf("finding requested titles: %w", err)
+	}
+	for i, ids := range items {
+		out[i].items = ids
 	}
 	return out, nil
 }
@@ -396,8 +418,8 @@ func ownersOf(holdings []*holding) map[string][]*holding {
 
 // file is one present file and what it is a copy of.
 type file struct {
-	item      string // movie or series
-	episode   *place // nil for a movie, and for a file of no known episode
+	item      string // movie, series or book
+	episode   *place // nil for all but a series, and for a file of no known episode
 	airDate   string
 	height    int32
 	languages []string

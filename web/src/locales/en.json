@@ -2663,6 +2663,18 @@
       "value": "Approve requests"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Set a media type here only if it differs from the general request settings. A type with its own limit counts separately."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Request titles"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81252,6 +81264,12 @@
     {
       "type": 0,
       "value": "Administrators can always approve requests."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Use general settings"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

@@ -2701,6 +2701,18 @@
       "value": "الموافقة على الطلبات"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "لا تضبط نوع وسائط هنا إلا إذا اختلف عن الإعدادات العامة الخاصة بالطلبات. يُحتسب النوع الذي له حدّه الخاص على حدة."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "طلب العناوين"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -109297,6 +109309,12 @@
     {
       "type": 0,
       "value": "يمكن للمسؤولين دائمًا الموافقة على الطلبات."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "استخدام الإعدادات العامة"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

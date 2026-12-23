@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
@@ -25,6 +27,7 @@ import (
 const (
 	opGetRequestSystemStatus   = "getRequestSystemStatus"
 	opQueryRequestSystemTitles = "queryRequestSystemTitles"
+	opSearchRequestSystem      = "searchRequestSystemTitles"
 	opListRequestSystemRecords = "listRequestSystemRecords"
 	opGetRequestSystemRecord   = "getRequestSystemRecord"
 	opPerformRequestAction     = "performRequestAction"
@@ -33,6 +36,8 @@ const (
 
 	requestSystemSort       = "created_at:desc"
 	requestSystemTiebreaker = "id:desc"
+	// The plugin orders what it finds.
+	requestSystemSearchSort = "relevance"
 
 	requestActionCreate = "create"
 )
@@ -41,6 +46,7 @@ const (
 type RequestSystemService interface {
 	Status(ctx context.Context, viewer portal.Viewer) (*portal.Status, error)
 	Titles(ctx context.Context, viewer portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error)
+	Search(ctx context.Context, viewer portal.Viewer, mediaType, query, pageToken string) ([]portal.Match, string, error)
 	List(ctx context.Context, viewer portal.Viewer, view portal.View, after *requestsystem.Cursor, limit int) ([]*portal.Record, *requestsystem.Cursor, error)
 	Get(ctx context.Context, viewer portal.Viewer, id string) (*portal.Record, error)
 	Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error)
@@ -48,15 +54,16 @@ type RequestSystemService interface {
 
 type RequestSystemStatus struct {
 	Capability
-	Active       bool     `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
-	Name         string   `json:"name" doc:"The active request system's name" example:"Silo Requests"`
-	PluginID     string   `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests"`
-	CapabilityID string   `json:"capability_id,omitempty" example:"requests"`
-	Vocabulary   int      `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
-	MediaTypes   []string `json:"media_types" doc:"Kinds of title that can be requested: movie, series"`
-	Ready        bool     `json:"ready" doc:"False while the plugin is not set up or not running. Requests can still be read"`
-	Approves     []string `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
-	Waiting      int      `json:"waiting" doc:"How many requests wait for the viewer to approve or decline them" example:"3"`
+	Active         bool              `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
+	Name           string            `json:"name" doc:"The active request system's name" example:"Sonarr & Radarr Requests"`
+	PluginID       string            `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests.arr"`
+	CapabilityID   string            `json:"capability_id,omitempty" example:"requests"`
+	Vocabulary     int               `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
+	MediaTypes     []string          `json:"media_types" doc:"Kinds of title that can be requested: movie, series, and any other the request system takes, such as audiobook. Find titles of the others with searchRequestSystemTitles"`
+	MediaTypeNames map[string]string `json:"media_type_names" doc:"What the request system calls each media type but movie and series, as a heading. It can name one that is not requested any more. Prefer your own word for a type you know" example:"{\"audiobook\":\"Audiobooks\"}"`
+	Ready          bool              `json:"ready" doc:"False while the plugin is not set up or not running. Requests can still be read"`
+	Approves       []string          `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
+	Waiting        int               `json:"waiting" doc:"How many requests wait for the viewer to approve or decline them" example:"3"`
 }
 
 type RequestSystemStatusOutput struct {
@@ -67,8 +74,24 @@ type RequestSystemStatusOutput struct {
 }
 
 type RequestSystemTitleRef struct {
-	MediaType string `json:"media_type" enum:"movie,series"`
-	TMDBID    int    `json:"tmdb_id" minimum:"1" example:"550"`
+	MediaType   string            `json:"media_type" pattern:"^[a-z0-9._-]{1,64}$" example:"movie"`
+	TMDBID      int               `json:"tmdb_id,omitempty" minimum:"1" doc:"For a movie or series" example:"550"`
+	ExternalIDs map[string]string `json:"external_ids,omitempty" doc:"For any other type, the IDs searchRequestSystemTitles gave, by provider"`
+}
+
+// title is the title the reference names, or a problem at the location in.
+func (ref RequestSystemTitleRef) title(in string) (*pluginv1.RequestTitle, *Problem) {
+	out := &pluginv1.RequestTitle{MediaType: ref.MediaType, ExternalIds: ref.ExternalIDs}
+	if ref.MediaType == contract.MediaMovie || ref.MediaType == contract.MediaSeries {
+		if ref.TMDBID <= 0 {
+			return nil, validationProblem(in+".tmdb_id", "required", "A movie or series is named by its tmdb_id.")
+		}
+		out.ExternalIds = map[string]string{"tmdb": strconv.Itoa(ref.TMDBID)}
+	}
+	if len(requestsystem.TitleKeys(out)) == 0 {
+		return nil, validationProblem(in+".external_ids", codeInvalid, "This media type is named by the external_ids it was found with.")
+	}
+	return out, nil
 }
 
 type RequestSystemTitlesInput struct {
@@ -79,8 +102,12 @@ type RequestSystemTitlesInput struct {
 
 // RequestSystemTitle is what a card or title page shows.
 type RequestSystemTitle struct {
-	MediaType   string                `json:"media_type"`
-	TMDBID      int                   `json:"tmdb_id"`
+	RequestSystemTitleRef
+	RequestSystemTitleState
+}
+
+// RequestSystemTitleState is what can be said about requests for a title.
+type RequestSystemTitleState struct {
 	Requestable bool                  `json:"requestable" doc:"Whether to offer a request, also for a title that has one: the form says what is left to ask for"`
 	BuiltInOpen bool                  `json:"built_in_open" doc:"The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished"`
 	Records     []RequestSystemRecord `json:"records" doc:"The title's requests, open ones first. Someone else's has no id, requester, reason or actions"`
@@ -88,6 +115,28 @@ type RequestSystemTitle struct {
 
 type RequestSystemTitlesOutput struct {
 	Body Collection[RequestSystemTitle]
+}
+
+type RequestSystemSearchInput struct {
+	Language  string `header:"Accept-Language" doc:"Language for the titles, where the request system has them in several"`
+	MediaType string `query:"media_type" pattern:"^[a-z0-9._-]{1,64}$" required:"true" doc:"One of the status's media_types but movie and series, which searchRequestMedia finds" example:"audiobook"`
+	Query     string `query:"query" required:"true" minLength:"1" maxLength:"200" example:"the hobbit"`
+	Cursor    string `query:"cursor"`
+}
+
+// RequestSystemMatch is a title a search found.
+type RequestSystemMatch struct {
+	RequestSystemTitleRef
+	Title       string `json:"title"`
+	Creator     string `json:"creator,omitempty" doc:"The author or artist"`
+	Year        int    `json:"year,omitempty"`
+	Description string `json:"description,omitempty"`
+	ImageURL    string `json:"image_url,omitempty" format:"uri" doc:"An https address outside this server"`
+	RequestSystemTitleState
+}
+
+type RequestSystemSearchOutput struct {
+	Body Collection[RequestSystemMatch]
 }
 
 type RequestSystemPart struct {
@@ -108,11 +157,11 @@ type RequestSystemAction struct {
 }
 
 type RequestSystemRecord struct {
-	ID         ID                    `json:"id,omitempty"`
-	Revision   int64                 `json:"revision,omitempty" doc:"Send it back with an action"`
-	MediaType  string                `json:"media_type"`
-	TMDBID     int                   `json:"tmdb_id,omitempty"`
+	ID       ID    `json:"id,omitempty"`
+	Revision int64 `json:"revision,omitempty" doc:"Send it back with an action"`
+	RequestSystemTitleRef
 	Title      string                `json:"title"`
+	Creator    string                `json:"creator,omitempty" doc:"The author or artist, for a type that has one"`
 	Year       int                   `json:"year,omitempty"`
 	Seasons    []int                 `json:"seasons,omitempty" doc:"Absent for a movie or a whole series"`
 	Phase      string                `json:"phase" doc:"waiting, working, done, attention, ended or removed. Render an unknown one neutrally. removed was delivered earlier and has left the library since"`
@@ -124,7 +173,8 @@ type RequestSystemRecord struct {
 	Actions    []RequestSystemAction `json:"actions,omitempty" doc:"What this viewer may do now"`
 	Mine       bool                  `json:"mine" doc:"The viewer's own profile made it"`
 	Requester  string                `json:"requester,omitempty"`
-	PosterPath string                `json:"poster_path,omitempty" doc:"TMDB image path"`
+	PosterPath string                `json:"poster_path,omitempty" doc:"TMDB image path of a movie or series"`
+	ImageURL   string                `json:"image_url,omitempty" format:"uri" doc:"For any other type, an https address outside this server"`
 	CreatedAt  *Instant              `json:"created_at,omitempty"`
 	UpdatedAt  *Instant              `json:"updated_at,omitempty"`
 }
@@ -169,18 +219,19 @@ type RequestSystemForm struct {
 }
 
 type RequestSystemActionBody struct {
-	SubmissionID   string         `json:"submission_id,omitempty" minLength:"8" maxLength:"64" doc:"A client-generated id, such as a UUID, for this attempt. Required unless preview is set. Repeating an attempt with the same id answers with its first result; use a new one after changing anything"`
-	ActionID       string         `json:"action_id" minLength:"1" maxLength:"64" doc:"The id of an action the record offers, or create" example:"create"`
-	Kind           string         `json:"kind" enum:"create,approve,decline,cancel,retry,other"`
-	MediaType      string         `json:"media_type,omitempty" enum:"movie,series" doc:"For create"`
-	TMDBID         int            `json:"tmdb_id,omitempty" minimum:"1" doc:"For create"`
-	Seasons        []int          `json:"seasons,omitempty" maxItems:"200" doc:"For create: only these seasons. Leave it out for the whole series, or when the form asks"`
-	RecordID       ID             `json:"record_id,omitempty" doc:"For every other kind"`
-	RecordRevision int64          `json:"record_revision,omitempty" minimum:"0" doc:"The revision that was on screen"`
-	Values         map[string]any `json:"values,omitempty" doc:"Form values by field id"`
-	Preview        bool           `json:"preview,omitempty" doc:"Only return the form. Nothing changes"`
-	Interactive    *bool          `json:"interactive,omitempty" doc:"False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out"`
-	Vocabulary     int            `json:"vocabulary,omitempty" minimum:"1" doc:"Newest form vocabulary the client draws; 1 when left out"`
+	SubmissionID   string            `json:"submission_id,omitempty" minLength:"8" maxLength:"64" doc:"A client-generated id, such as a UUID, for this attempt. Required unless preview is set. Repeating an attempt with the same id answers with its first result; use a new one after changing anything"`
+	ActionID       string            `json:"action_id" minLength:"1" maxLength:"64" doc:"The id of an action the record offers, or create" example:"create"`
+	Kind           string            `json:"kind" enum:"create,approve,decline,cancel,retry,other"`
+	MediaType      string            `json:"media_type,omitempty" pattern:"^[a-z0-9._-]{1,64}$" doc:"For create"`
+	TMDBID         int               `json:"tmdb_id,omitempty" minimum:"1" doc:"For create of a movie or series"`
+	ExternalIDs    map[string]string `json:"external_ids,omitempty" doc:"For create of any other type, the IDs searchRequestSystemTitles gave"`
+	Seasons        []int             `json:"seasons,omitempty" maxItems:"200" doc:"For create: only these seasons. Leave it out for the whole series, or when the form asks"`
+	RecordID       ID                `json:"record_id,omitempty" doc:"For every other kind"`
+	RecordRevision int64             `json:"record_revision,omitempty" minimum:"0" doc:"The revision that was on screen"`
+	Values         map[string]any    `json:"values,omitempty" doc:"Form values by field id"`
+	Preview        bool              `json:"preview,omitempty" doc:"Only return the form. Nothing changes"`
+	Interactive    *bool             `json:"interactive,omitempty" doc:"False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out"`
+	Vocabulary     int               `json:"vocabulary,omitempty" minimum:"1" doc:"Newest form vocabulary the client draws; 1 when left out"`
 }
 
 type RequestSystemActionInput struct {
@@ -266,6 +317,12 @@ func registerRequestSystem(reg *Registry) {
 	Register(reg, titles, reg.queryRequestSystemTitles)
 
 	cursors := NewCursors(reg.deps.CursorSecret)
+	search := requestSystemOp(http.MethodGet, "/request-system/search", opSearchRequestSystem,
+		"Search for titles that are neither movies nor series.")
+	search.Description = "The request system answers, from its own source. Titles above the viewer's rating limit, or without a rating when they have one, are left out, so a page can be short or empty and still have a next one."
+	Register(reg, search, func(ctx context.Context, in *RequestSystemSearchInput) (*RequestSystemSearchOutput, error) {
+		return reg.searchRequestSystem(ctx, cursors, in)
+	})
 	Register(reg, requestSystemOp(http.MethodGet, "/request-system/requests", opListRequestSystemRecords, "List requests, newest first."),
 		func(ctx context.Context, in *RequestSystemRecordListInput) (*RequestSystemRecordListOutput, error) {
 			return reg.listRequestSystemRecords(ctx, cursors, in)
@@ -285,7 +342,7 @@ func registerRequestSystem(reg *Registry) {
 }
 
 func (reg *Registry) getRequestSystemStatus(ctx context.Context, _ *CapabilityInput) (*RequestSystemStatusOutput, error) {
-	out := RequestSystemStatus{Capability: Capability{State: StateNotConfigured}, Vocabulary: requestSystemVocabulary, MediaTypes: []string{}, Approves: []string{}}
+	out := RequestSystemStatus{Capability: Capability{State: StateNotConfigured}, Vocabulary: requestSystemVocabulary, MediaTypes: []string{}, MediaTypeNames: map[string]string{}, Approves: []string{}}
 	if reg.deps.RequestSystem == nil {
 		return &RequestSystemStatusOutput{Body: out}, nil
 	}
@@ -303,6 +360,7 @@ func (reg *Registry) getRequestSystemStatus(ctx context.Context, _ *CapabilityIn
 	out.Capability = Capability{State: enabledCapabilityState(true), Allowed: &status.Allowed}
 	out.Active, out.Name, out.Ready = true, status.System.Name, status.System.Ready
 	out.PluginID, out.CapabilityID, out.Waiting = status.System.Owner.PluginID, status.System.Owner.CapabilityID, status.Waiting
+	maps.Copy(out.MediaTypeNames, status.System.MediaTypeNames)
 	out.MediaTypes, out.Approves = NonNil(status.System.MediaTypes), NonNil(status.Approves)
 	return &RequestSystemStatusOutput{Body: out}, nil
 }
@@ -314,7 +372,9 @@ func (reg *Registry) queryRequestSystemTitles(ctx context.Context, in *RequestSy
 	}
 	refs := make([]*pluginv1.RequestTitle, len(in.Body.Titles))
 	for i, title := range in.Body.Titles {
-		refs[i] = &pluginv1.RequestTitle{MediaType: title.MediaType, ExternalIds: map[string]string{"tmdb": strconv.Itoa(title.TMDBID)}}
+		if refs[i], p = title.title("body.titles[" + strconv.Itoa(i) + "]"); p != nil {
+			return nil, p
+		}
 	}
 	found, err := svc.Titles(ctx, viewer, refs)
 	if err != nil {
@@ -322,14 +382,71 @@ func (reg *Registry) queryRequestSystemTitles(ctx context.Context, in *RequestSy
 	}
 	items := make([]RequestSystemTitle, len(found))
 	for i, title := range found {
-		items[i] = RequestSystemTitle{
-			MediaType: in.Body.Titles[i].MediaType, TMDBID: in.Body.Titles[i].TMDBID, Requestable: title.Requestable, BuiltInOpen: title.BuiltInOpen, Records: []RequestSystemRecord{},
-		}
-		for _, record := range title.Records {
-			items[i].Records = append(items[i].Records, requestSystemRecordOf(record))
-		}
+		items[i] = RequestSystemTitle{in.Body.Titles[i], requestSystemStateOf(title)}
 	}
 	return &RequestSystemTitlesOutput{Body: NewCollection(items)}, nil
+}
+
+func requestSystemStateOf(title portal.Title) RequestSystemTitleState {
+	out := RequestSystemTitleState{Requestable: title.Requestable, BuiltInOpen: title.BuiltInOpen, Records: []RequestSystemRecord{}}
+	for _, record := range title.Records {
+		out.Records = append(out.Records, requestSystemRecordOf(record))
+	}
+	return out
+}
+
+// requestSystemRefOf is how a client names the title.
+func requestSystemRefOf(title *pluginv1.RequestTitle) RequestSystemTitleRef {
+	out := RequestSystemTitleRef{MediaType: title.GetMediaType()}
+	if out.MediaType == contract.MediaMovie || out.MediaType == contract.MediaSeries {
+		out.TMDBID, _ = strconv.Atoi(title.GetExternalIds()["tmdb"])
+	} else {
+		out.ExternalIDs = title.GetExternalIds()
+	}
+	return out
+}
+
+func (reg *Registry) searchRequestSystem(ctx context.Context, cursors *Cursors, in *RequestSystemSearchInput) (*RequestSystemSearchOutput, error) {
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	viewer.Locale = firstLanguage(in.Language)
+	scope := CursorScope{
+		OperationID: opSearchRequestSystem, Security: strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID, Filter: in.MediaType + "/" + in.Query,
+		Sort: requestSystemSearchSort, Tiebreaker: requestSystemSearchSort,
+	}
+	var page string
+	if in.Cursor != "" {
+		if p := cursors.Decode(scope, in.Cursor, &page); p != nil {
+			return nil, p
+		}
+	}
+	found, next, err := svc.Search(ctx, viewer, in.MediaType, in.Query, page)
+	if errors.Is(err, portal.ErrUnsupported) {
+		return nil, validationProblem("query.media_type", codeInvalid, "This kind of title cannot be searched here.")
+	}
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	items := make([]RequestSystemMatch, len(found))
+	for i, match := range found {
+		title := match.GetTitle()
+		items[i] = RequestSystemMatch{
+			RequestSystemTitleRef: requestSystemRefOf(title), Title: title.GetName(), Creator: title.GetCreator(), Year: int(title.GetYear()),
+			Description: match.GetDescription(), ImageURL: match.GetImageUrl(), RequestSystemTitleState: requestSystemStateOf(match.Title),
+		}
+	}
+	out := NewCollection(items)
+	out.Page = &PageInfo{}
+	if next != "" {
+		cursor, err := cursors.Encode(scope, next)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		out.Page = &PageInfo{NextCursor: cursor, HasMore: true}
+	}
+	return &RequestSystemSearchOutput{Body: out}, nil
 }
 
 type requestSystemCursor struct {
@@ -404,15 +521,21 @@ func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystem
 	switch {
 	case body.SubmissionID == "" && !body.Preview:
 		return nil, validationProblem("body.submission_id", "required", "Send a submission_id unless preview is set.")
-	case body.Kind == requestActionCreate && (body.MediaType == "" || body.TMDBID == 0):
-		return nil, validationProblem("body.tmdb_id", "required", "A create names a title with media_type and tmdb_id.")
+	case body.Kind == requestActionCreate && body.MediaType == "":
+		return nil, validationProblem("body.media_type", "required", "A create names a title.")
 	case body.Kind != requestActionCreate && body.RecordID == "":
 		return nil, validationProblem("body.record_id", "required", "Name the request.")
 	}
 	action := portal.Action{
-		SubmissionID: body.SubmissionID, ID: body.ActionID, Kind: requestActionKinds[body.Kind], MediaType: body.MediaType, TMDBID: body.TMDBID,
+		SubmissionID: body.SubmissionID, ID: body.ActionID, Kind: requestActionKinds[body.Kind], MediaType: body.MediaType, TMDBID: body.TMDBID, ExternalIDs: body.ExternalIDs,
 		RecordID: string(body.RecordID), RecordRevision: body.RecordRevision, Preview: body.Preview,
 		Interactive: body.Interactive == nil || *body.Interactive, Origin: "direct",
+	}
+	if body.Kind == requestActionCreate {
+		ref := RequestSystemTitleRef{MediaType: body.MediaType, TMDBID: body.TMDBID, ExternalIDs: body.ExternalIDs}
+		if _, p := ref.title("body"); p != nil {
+			return nil, p
+		}
 	}
 	for _, season := range body.Seasons {
 		if season < 0 || season > 100_000 {
@@ -492,12 +615,11 @@ func requestWord(value, prefix string) string {
 
 func requestSystemRecordOf(record *portal.Record) RequestSystemRecord {
 	const phases = "REQUEST_PHASE_"
-	tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
 	out := RequestSystemRecord{
-		ID: ID(record.GetId()), Revision: record.GetRevision(), MediaType: record.GetTitle().GetMediaType(), TMDBID: tmdb,
-		Title: record.GetTitle().GetName(), Year: int(record.GetTitle().GetYear()), Phase: requestWord(record.GetPhase().String(), phases),
+		ID: ID(record.GetId()), Revision: record.GetRevision(), RequestSystemTitleRef: requestSystemRefOf(record.GetTitle()),
+		Title: record.GetTitle().GetName(), Creator: record.GetTitle().GetCreator(), Year: int(record.GetTitle().GetYear()), Phase: requestWord(record.GetPhase().String(), phases),
 		Label: record.GetLabel(), Detail: record.GetDetail(), Reason: record.GetReason(),
-		Approval: requestWord(record.GetApproval().String(), "REQUEST_APPROVAL_"), Mine: record.Mine, Requester: record.Requester, PosterPath: record.PosterPath,
+		Approval: requestWord(record.GetApproval().String(), "REQUEST_APPROVAL_"), Mine: record.Mine, Requester: record.Requester, PosterPath: record.PosterPath, ImageURL: record.ImageURL,
 	}
 	for _, season := range record.GetSeasons() {
 		out.Seasons = append(out.Seasons, int(season))

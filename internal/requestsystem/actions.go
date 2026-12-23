@@ -59,7 +59,7 @@ type action struct {
 
 const actionKindPrefix = "REQUEST_ACTION_KIND_"
 
-const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, kind, record_id, record_revision, title_keys, fingerprint,
+const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, image_url, content_rating, kind, record_id, record_revision, title_keys, fingerprint,
 	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
 
 const actionByKey = `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`
@@ -85,7 +85,7 @@ func lockAction(ctx context.Context, tx pgx.Tx, where string, args ...any) (*act
 	// The clock, not the transaction's start: the row may have been waited for.
 	err := tx.QueryRow(ctx, `
 		SELECT `+actionColumns+` FROM request_system_actions WHERE `+where+` FOR UPDATE`, args...).
-		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
+		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &out.source.ImageURL, &out.source.ContentRating, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
 			&out.leased, &out.expired, &out.commitDigest, &out.committedIDs, &out.response)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrActionClosed
@@ -133,8 +133,15 @@ type Source struct {
 	// AppKeyID names the connected app acting for the person, "" for Silo's
 	// own clients.
 	AppKeyID string
-	// PosterPath is the title's TMDB image path, "" for none.
+	// PosterPath is the TMDB image path of a movie or series, "" for none.
 	PosterPath string
+	// ImageURL and ContentRating are what the plugin said when it found a title
+	// of any other type.
+	ImageURL      string
+	ContentRating string
+	// AskedIDs are the external IDs the client named such a title by, without
+	// the ones the plugin knew beside them. They are not kept.
+	AskedIDs map[string]string `db:"-"`
 }
 
 // ActionStatus says what a caller of StartAction does next.
@@ -168,11 +175,10 @@ type ActionStart struct {
 //
 // A key belongs to the person who sent it: two people can use the same one.
 func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, source Source, lease time.Duration) (ActionStart, error) {
-	next, err := newAction(req)
+	next, err := newAction(req, source)
 	if err != nil {
 		return ActionStart{}, err
 	}
-	next.source = source
 	key := req.GetIdempotencyKey()
 	// On its own, so it holds no lock while the rest waits.
 	if err := s.pruneActions(ctx, owner, next.person, key); err != nil {
@@ -221,11 +227,10 @@ func (s *Store) pruneActions(ctx context.Context, owner Owner, person Person, ke
 // before checking the action: carrying it out changed what the checks see, and
 // a title just requested can not be requested again.
 func (s *Store) Answered(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, source Source) (*pluginv1.RequestActionResponse, error) {
-	next, err := newAction(req)
+	next, err := newAction(req, source)
 	if err != nil {
 		return nil, err
 	}
-	next.source = source
 	tx, err := s.pool.BeginTx(ctx, readCommitted)
 	if err != nil {
 		return nil, fmt.Errorf("looking for an action's answer: %w", err)
@@ -241,7 +246,7 @@ func (s *Store) Answered(ctx context.Context, owner Owner, req *pluginv1.Request
 	return first.repeat(next)
 }
 
-func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
+func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, error) {
 	account, err := strconv.Atoi(req.GetViewer().GetAccountId())
 	if err != nil || account <= 0 || req.GetViewer().GetProfileId() == "" {
 		return nil, ErrPersonNotFound
@@ -257,7 +262,7 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	}
 	out := &action{
 		person: Person{AccountID: account, ProfileID: req.GetViewer().GetProfileId()}, kind: req.GetKind(),
-		recordID: req.GetRecordId(), recordRevision: req.GetRecordRevision(),
+		recordID: req.GetRecordId(), recordRevision: req.GetRecordRevision(), source: source,
 	}
 	if out.kind == kindCreate {
 		out.recordID, out.recordRevision, out.titleKeys = "", 0, TitleKeys(req.GetTitle())
@@ -271,9 +276,13 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
 	same.ActToken, same.TitleSeasons, same.TitleFacts = "", nil, nil // looked up, like the title's name
-	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" {
-		// Its name and other IDs come from lookups that can change or fail.
-		same.Title = &pluginv1.RequestTitle{MediaType: same.GetTitle().GetMediaType(), ExternalIds: map[string]string{"tmdb": tmdb}}
+	// A title's name and other IDs come from lookups that can change or fail.
+	asked := source.AskedIDs
+	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" && asked == nil {
+		asked = map[string]string{"tmdb": tmdb}
+	}
+	if asked != nil && same.GetTitle() != nil {
+		same.Title = &pluginv1.RequestTitle{MediaType: same.GetTitle().GetMediaType(), ExternalIds: asked}
 	}
 	same.Viewer = &pluginv1.RequestViewer{AccountId: req.GetViewer().GetAccountId(), ProfileId: req.GetViewer().GetProfileId()}
 	canonical, err := proto.MarshalOptions{Deterministic: true}.Marshal(same)
@@ -303,14 +312,15 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	token := rand.Text()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO request_system_actions (plugin_id, capability_id, idempotency_key, user_id, profile_id, kind, record_id,
-			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path)
+			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path, image_url, content_rating)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15
+			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15, $16, $17
 		WHERE $9::text[] IS NOT NULL
 		ON CONFLICT (plugin_id, capability_id, user_id, profile_id, idempotency_key) DO NOTHING`,
 		owner.PluginID, owner.CapabilityID, key, next.person.AccountID, next.person.ProfileID,
 		strings.ToLower(strings.TrimPrefix(next.kind.String(), actionKindPrefix)), next.recordID, next.recordRevision,
-		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.source.AppKeyID, next.source.PosterPath)
+		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.source.AppKeyID, next.source.PosterPath,
+		next.source.ImageURL, next.source.ContentRating)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return ActionStart{}, ErrPersonNotFound
 	}

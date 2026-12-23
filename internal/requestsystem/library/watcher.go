@@ -145,7 +145,8 @@ func (w *Watcher) sweep(ctx context.Context, owner requestsystem.Owner, claim st
 	return changed, nil
 }
 
-// titles returns every title with a request that is not over.
+// titles returns every title with a request that is not over, of the types the
+// library has.
 func (w *Watcher) titles(ctx context.Context, owner requestsystem.Owner) ([]*title, error) {
 	rows, err := w.pool.Query(ctx, `
 		SELECT md5(array_to_string(title_keys, E'\n')), title_keys, bool_or(phase = 'done'), max(name), max(year)
@@ -171,7 +172,7 @@ func (w *Watcher) titles(ctx context.Context, owner requestsystem.Owner) ([]*tit
 	if err != nil {
 		return nil, fmt.Errorf("listing requested titles: %w", err)
 	}
-	return titles, nil
+	return slices.DeleteFunc(titles, func(t *title) bool { return !Tracked(t.request.GetMediaType()) }), nil
 }
 
 // page compares a page of titles and saves what changed.
@@ -224,12 +225,14 @@ func (w *Watcher) compare(ctx context.Context, owner requestsystem.Owner, titles
 // is told once: a file may have arrived between the request and this sweep.
 // If a request for it was fulfilled, something was there, and its absence has
 // to be told too. That is what is left after a restore or a change of plugin.
+// Not so for a book, which the plugin may have delivered without the library
+// ever knowing it by its IDs: that is told gone only after it was seen.
 func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []*title) error {
 	byID := make(map[string]*title, len(titles))
 	for _, t := range titles {
 		byID[t.id] = t
 		t.knowledge.reported = copies{}
-		if t.delivered {
+		if mediaType := t.request.GetMediaType(); t.delivered && (mediaType == mediaMovie || mediaType == mediaSeries) {
 			t.knowledge.reported[something] = true
 		}
 	}

@@ -51,6 +51,7 @@ export function systemStatus(change: Partial<RequestSystemStatus> = {}): Request
     plugin_id: "a.plugin",
     capability_id: "requests",
     vocabulary: 1,
+    media_type_names: {},
     media_types: ["movie", "series"],
     ready: true,
     approves: [],

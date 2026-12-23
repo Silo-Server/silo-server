@@ -2652,6 +2652,18 @@
       "value": "批准请求"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "仅当某媒体类型与通用请求设置不同时，才在此处设置。有独立上限的类型会单独计数。"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "请求作品"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -74419,6 +74431,12 @@
     {
       "type": 0,
       "value": "管理员始终可以批准请求。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "使用通用设置"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

@@ -95,7 +95,7 @@ type stored struct {
 	started   bool
 }
 
-const recordColumns = `r.id, r.revision, r.user_id, r.profile_id, r.media_type, r.external_ids, r.title_keys, r.name, r.year,
+const recordColumns = `r.id, r.revision, r.user_id, r.profile_id, r.media_type, r.external_ids, r.title_keys, r.name, r.creator, r.year,
 	r.seasons, r.permissions, r.approval, r.approved_permissions, r.decision_revision, r.phase, r.started_at IS NOT NULL,
 	r.label, r.detail, r.reason, r.content, r.unique_keys, r.due_at, r.created_at, r.updated_at`
 
@@ -108,7 +108,7 @@ func scanRecord(row pgx.Row, extra ...any) (*stored, error) {
 	var due *time.Time
 	var created, updated time.Time
 	if err := row.Scan(append([]any{&out.Id, &out.Revision, &out.person.AccountID, &out.person.ProfileID,
-		&title.MediaType, &title.ExternalIds, &out.titleKeys, &title.Name, &title.Year,
+		&title.MediaType, &title.ExternalIds, &out.titleKeys, &title.Name, &title.Creator, &title.Year,
 		&out.Seasons, &out.Permissions, &approval, &out.approved, &out.decided, &phase, &out.started,
 		&out.Label, &out.Detail, &out.Reason, &content, &out.UniqueKeys, &due, &created, &updated}, extra...)...); err != nil {
 		return nil, err
@@ -194,11 +194,23 @@ func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.Find
 		return nil, "", nil
 	}
 	match := &matching{}
-	match.add("r.plugin_id = ? AND r.capability_id = ? AND "+column+" && ?", owner.PluginID, owner.CapabilityID, keys)
-	if req.GetOpenOnly() {
+	match.add(column+" && ?", keys)
+	return s.ownPage(ctx, owner, match, req.GetOpenOnly(), req.GetPageToken())
+}
+
+// OwnRecords returns a page of all the owner's records with their private
+// data, newest first, and the token of the next page, empty on the last.
+func (s *Store) OwnRecords(ctx context.Context, owner Owner, req *pluginv1.ListRequestRecordsRequest) ([]*pluginv1.RequestRecord, string, error) {
+	return s.ownPage(ctx, owner, &matching{}, req.GetOpenOnly(), req.GetPageToken())
+}
+
+// ownPage reads a page of the owner's records that match, for the plugin.
+func (s *Store) ownPage(ctx context.Context, owner Owner, match *matching, openOnly bool, token string) ([]*pluginv1.RequestRecord, string, error) {
+	match.add("r.plugin_id = ? AND r.capability_id = ?", owner.PluginID, owner.CapabilityID)
+	if openOnly {
 		match.add(openPhases)
 	}
-	if token := req.GetPageToken(); token != "" {
+	if token != "" {
 		after, err := parsePageToken(token)
 		if err != nil {
 			return nil, "", err
@@ -323,7 +335,7 @@ func (s *Store) AskedFor(ctx context.Context, person Person, keys []string) (map
 // Sources returns what Silo keeps with these records, by ID.
 func (s *Store) Sources(ctx context.Context, owner Owner, ids []string) (map[string]Source, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, app_key_id, poster_path FROM request_system_records
+		SELECT id, app_key_id, poster_path, image_url, content_rating FROM request_system_records
 		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($3)`, owner.PluginID, owner.CapabilityID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the sources of requests: %w", err)

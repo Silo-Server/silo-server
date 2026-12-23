@@ -2674,6 +2674,18 @@
       "value": "Odobravanje zahtjeva"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Vrstu medija ovdje postavite samo ako se razlikuje od općih postavki zahtjeva. Vrsta s vlastitim ograničenjem broji se zasebno."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Zatraživanje naslova"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88864,6 +88876,12 @@
     {
       "type": 0,
       "value": "Administratori uvijek mogu odobravati zahtjeve."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Koristi opće postavke"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

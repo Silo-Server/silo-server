@@ -252,9 +252,6 @@ func checkSettings(catalog *Catalog, scope Scope, before, settings []Setting) er
 			return d.Key == one.Permission && slices.Contains(d.MediaTypes, one.MediaType)
 		})
 		switch {
-		case one.Permission == contract.PermissionRequest:
-			refuse("permission", "Who may request is set by the request settings and limits.")
-			continue
 		case !declared && !known(before):
 			refuse("permission", "The request system has no such permission for this media type.")
 			continue
@@ -267,17 +264,20 @@ func checkSettings(catalog *Catalog, scope Scope, before, settings []Setting) er
 		levels, limits := []Level{LevelInherit, LevelOff, LevelApproval, LevelAllowed}, []requests.LimitMode{requests.LimitModeInherit, requests.LimitModeCustom, requests.LimitModeUnlimited}
 		switch {
 		case scope == Scope{}:
-			// Nothing is above the server to inherit from.
-			levels, limits = levels[1:], limits[1:]
+			// Nothing is above the server to inherit from, except for the
+			// basic permission the request settings.
+			if one.Permission != contract.PermissionRequest {
+				levels, limits = levels[1:], limits[1:]
+			}
 		case scope.ProfileID != "":
 			// A profile can only narrow.
 			levels, limits = levels[:3], limits[:2]
 		}
+		if scope.ProfileID != "" && !Narrowable(one.Permission) {
+			refuse("permission", "This permission can't be set for a profile.")
+			continue
+		}
 		if one.Permission == contract.PermissionApprove {
-			if scope.ProfileID != "" && !Narrowable(one.Permission) {
-				refuse("permission", "Only an account can be allowed to approve requests.")
-				continue
-			}
 			levels = slices.DeleteFunc(levels, func(l Level) bool { return l == LevelApproval })
 			limits = []requests.LimitMode{requests.LimitModeInherit}
 		}

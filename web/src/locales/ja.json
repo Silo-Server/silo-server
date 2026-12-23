@@ -2652,6 +2652,18 @@
       "value": "リクエストの承認"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "全般のリクエスト設定と異なる場合にのみ、ここでメディアの種類ごとに設定してください。独自の上限がある種類は別にカウントされます。"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "タイトルのリクエスト"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -73951,6 +73963,12 @@
     {
       "type": 0,
       "value": "管理者はいつでもリクエストを承認できます。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "全般の設定を使用"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

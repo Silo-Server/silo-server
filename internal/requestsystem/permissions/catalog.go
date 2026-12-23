@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -34,7 +35,15 @@ type Declared struct {
 // Shared reports whether every request system shares the permission's settings.
 func (d Declared) Shared() bool { return shared(d.Key) }
 
-func shared(permission string) bool { return strings.HasPrefix(permission, "request.") }
+func shared(permission string) bool {
+	return permission == contract.PermissionRequest || strings.HasPrefix(permission, contract.PermissionRequest+".")
+}
+
+// knownTypes are the media types a request system can have requests, settings
+// and usage of: movies and series, and what it ever named beside them.
+func knownTypes(names map[string]string) []string {
+	return append([]string{contract.MediaMovie, contract.MediaSeries}, slices.Sorted(maps.Keys(names))...)
+}
 
 // pluginOf is the plugin a permission's settings are stored under.
 func pluginOf(pluginID, permission string) string {
@@ -44,11 +53,14 @@ func pluginOf(pluginID, permission string) string {
 	return pluginID
 }
 
-// Catalog is what one request system last declared, with Silo's own
-// request.approve first.
+// Catalog is what one request system last declared, with Silo's own request
+// and request.approve first.
 type Catalog struct {
 	requestsystem.Owner
-	MediaTypes          []string
+	MediaTypes []string
+	// MediaTypeNames is what it calls each type but movie and series, also one
+	// it no longer takes.
+	MediaTypeNames      map[string]string
 	Permissions         []Declared
 	SuggestionsAccepted bool
 	Revision            int64
@@ -93,13 +105,19 @@ func Observe(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, descript
 		declared = append(declared, one)
 	}
 	encoded, _ := json.Marshal(declared) // Only strings, so it can't fail.
+	names := map[string]string{}
+	maps.Copy(names, description.GetMediaTypeNames())
+	delete(names, contract.MediaMovie)
+	delete(names, contract.MediaSeries)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO request_permission_systems AS sy (plugin_id, capability_id, media_types, permissions)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO request_permission_systems AS sy (plugin_id, capability_id, media_types, permissions, media_type_names)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (plugin_id, capability_id) DO UPDATE
-			SET media_types = EXCLUDED.media_types, permissions = EXCLUDED.permissions, updated_at = now()
-			WHERE (sy.media_types, sy.permissions) IS DISTINCT FROM (EXCLUDED.media_types, EXCLUDED.permissions)`,
-		owner.PluginID, owner.CapabilityID, description.GetMediaTypes(), encoded); err != nil {
+			SET media_types = EXCLUDED.media_types, permissions = EXCLUDED.permissions,
+				media_type_names = sy.media_type_names || EXCLUDED.media_type_names, updated_at = now()
+			WHERE (sy.media_types, sy.permissions, sy.media_type_names)
+				IS DISTINCT FROM (EXCLUDED.media_types, EXCLUDED.permissions, sy.media_type_names || EXCLUDED.media_type_names)`,
+		owner.PluginID, owner.CapabilityID, description.GetMediaTypes(), encoded, names); err != nil {
 		return fmt.Errorf("recording declared request permissions: %w", err)
 	}
 	return nil
@@ -115,9 +133,9 @@ func readCatalog(ctx context.Context, db querier, owner requestsystem.Owner, loc
 	out := &Catalog{Owner: owner}
 	var declared []byte
 	err := db.QueryRow(ctx, `
-		SELECT media_types, permissions, suggestions_accepted_at IS NOT NULL, revision
+		SELECT media_types, media_type_names, permissions, suggestions_accepted_at IS NOT NULL, revision
 		FROM request_permission_systems WHERE plugin_id = $1 AND capability_id = $2 `+lock,
-		owner.PluginID, owner.CapabilityID).Scan(&out.MediaTypes, &declared, &out.SuggestionsAccepted, &out.Revision)
+		owner.PluginID, owner.CapabilityID).Scan(&out.MediaTypes, &out.MediaTypeNames, &declared, &out.SuggestionsAccepted, &out.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, requests.ErrNotFound
 	}
@@ -127,8 +145,10 @@ func readCatalog(ctx context.Context, db querier, owner requestsystem.Owner, loc
 	if err := json.Unmarshal(declared, &out.Permissions); err != nil {
 		return nil, fmt.Errorf("reading declared request permissions: %w", err)
 	}
-	out.Permissions = slices.Insert(out.Permissions, 0, Declared{Key: contract.PermissionApprove, Name: "Approve requests",
-		Description: "Approve and decline other people’s requests.", MediaTypes: mediaTypes, Suggested: LevelOff})
+	out.Permissions = slices.Insert(out.Permissions, 0,
+		Declared{Key: contract.PermissionRequest, Name: "Request", Description: "Ask for a title.", MediaTypes: out.MediaTypes, Suggested: LevelOff},
+		Declared{Key: contract.PermissionApprove, Name: "Approve requests", Description: "Approve and decline other people’s requests.",
+			MediaTypes: out.MediaTypes, Suggested: LevelOff})
 	return out, nil
 }
 

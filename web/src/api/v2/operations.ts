@@ -674,6 +674,7 @@ export const v2Operations = {
   "GET /api/v2/recommendations/watch-tonight/cards": "listWatchTonightCards",
   "GET /api/v2/request-system/requests": "listRequestSystemRecords",
   "GET /api/v2/request-system/requests/{id}": "getRequestSystemRecord",
+  "GET /api/v2/request-system/search": "searchRequestSystemTitles",
   "GET /api/v2/request-system/status": "getRequestSystemStatus",
   "GET /api/v2/requests/detail/{media_type}/{tmdb_id}": "getRequestMediaDetail",
   "GET /api/v2/requests/discover": "listDiscoverSections",

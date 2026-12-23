@@ -2663,6 +2663,18 @@
       "value": "Έγκριση αιτημάτων"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Ορίστε έναν τύπο περιεχομένου εδώ μόνο αν διαφέρει από τις γενικές ρυθμίσεις αιτημάτων. Ένας τύπος με δικό του όριο υπολογίζεται χωριστά."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Αίτημα τίτλων"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81512,6 +81524,12 @@
     {
       "type": 0,
       "value": "Οι διαχειριστές μπορούν πάντα να εγκρίνουν αιτήματα."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Χρήση γενικών ρυθμίσεων"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

@@ -55,8 +55,9 @@ type People interface {
 // Ratings knows the rating of titles the library does not have.
 type Ratings interface {
 	// WithinRatingLimit reports whether the title is within the person's
-	// content-rating limit, false when its rating is not known.
-	WithinRatingLimit(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) (bool, error)
+	// content-rating limit, false when its rating is not known. rating is the
+	// plugin's, for a title Silo cannot look up.
+	WithinRatingLimit(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle, rating string) (bool, error)
 }
 
 // Notifier answers NotifyRequest.
@@ -79,6 +80,7 @@ type record struct {
 	id     string
 	person requestsystem.Person
 	title  *pluginv1.RequestTitle
+	rating string
 	reason string
 }
 
@@ -105,7 +107,8 @@ type flags struct {
 //
 // Someone who has notifications off, is blocked from requests, or has a rating
 // limit the title is over is left out. That a title is available is told only
-// to someone who can open it in the library now. Leaving someone out is not an
+// to someone who can open it in the library now, unless the library has no
+// titles of that type. Leaving someone out is not an
 // error and not remembered, so the plugin can ask again after the library
 // changed. An error reaches the plugin after everyone else has been told, and
 // asking again tells only those it concerns.
@@ -115,9 +118,9 @@ func (n *Notifier) NotifyRequest(ctx context.Context, owner requestsystem.Owner,
 	}
 	about := record{id: req.GetRecordId(), title: &pluginv1.RequestTitle{}}
 	err := n.pool.QueryRow(ctx, `
-		SELECT user_id, profile_id, media_type, external_ids, name, year, reason FROM request_system_records
+		SELECT user_id, profile_id, media_type, external_ids, name, year, content_rating, reason FROM request_system_records
 		WHERE plugin_id = $1 AND capability_id = $2 AND id = $3`, owner.PluginID, owner.CapabilityID, about.id).
-		Scan(&about.person.AccountID, &about.person.ProfileID, &about.title.MediaType, &about.title.ExternalIds, &about.title.Name, &about.title.Year, &about.reason)
+		Scan(&about.person.AccountID, &about.person.ProfileID, &about.title.MediaType, &about.title.ExternalIds, &about.title.Name, &about.title.Year, &about.rating, &about.reason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return requestsystem.ErrRecordNotFound
 	}
@@ -217,14 +220,14 @@ func (n *Notifier) delivery(ctx context.Context, person requestsystem.Person, ab
 	out := &notifications.Delivery{
 		ID: ulid.Make().String(), UserID: person.AccountID, ProfileID: person.ProfileID, Type: DeliveryTypeRequestUpdate,
 	}
-	if req.GetKind() == kindAvailable {
+	if req.GetKind() == kindAvailable && library.Tracked(about.title.GetMediaType()) {
 		item, err := library.FindFor(ctx, n.pool, about.title, scope)
 		if err != nil || item == "" {
 			return nil, err
 		}
 		out.SeriesID = &item // a movie's too: every channel opens this item
 	} else if access.HasCeiling(scope.MaxContentRating) {
-		if within, err := n.ratings.WithinRatingLimit(ctx, person, about.title); err != nil || !within {
+		if within, err := n.ratings.WithinRatingLimit(ctx, person, about.title, about.rating); err != nil || !within {
 			return nil, err
 		}
 	}

@@ -2701,6 +2701,18 @@
       "value": "Tvirtinti užklausas"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Medijos tipą čia nustatykite tik tada, jei jis skiriasi nuo bendrųjų užklausų nustatymų. Tipas, turintis savo limitą, skaičiuojamas atskirai."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pateikti kūrinių užklausas"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -97361,6 +97373,12 @@
     {
       "type": 0,
       "value": "Administratoriai visada gali tvirtinti užklausas."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Naudoti bendruosius nustatymus"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

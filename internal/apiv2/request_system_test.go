@@ -28,6 +28,7 @@ type fakeRequestSystem struct {
 	viewer   portal.Viewer
 	next     *requestsystem.Cursor
 	after    *requestsystem.Cursor
+	searched []string
 }
 
 func fixtureRequestRecord() *portal.Record {
@@ -63,7 +64,8 @@ func (f *fakeRequestSystem) Status(_ context.Context, viewer portal.Viewer) (*po
 		return nil, err
 	}
 	return &portal.Status{System: &portal.System{
-		Owner: requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Name: "Example Requests", MediaTypes: []string{"movie", "series"}, Ready: true,
+		Owner: requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Name: "Example Requests", MediaTypes: []string{"movie", "series", "audiobook"},
+		MediaTypeNames: map[string]string{"audiobook": "Audiobooks"}, Ready: true,
 	}, Allowed: true, Approves: []string{"movie"}, Waiting: 3}, nil
 }
 
@@ -79,6 +81,20 @@ func (f *fakeRequestSystem) Titles(_ context.Context, viewer portal.Viewer, titl
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeRequestSystem) Search(_ context.Context, viewer portal.Viewer, mediaType, query, page string) ([]portal.Match, string, error) {
+	f.searched = []string{mediaType, query, page}
+	if err := f.ready(viewer); err != nil {
+		return nil, "", err
+	}
+	return []portal.Match{{
+		RequestTitleMatch: &pluginv1.RequestTitleMatch{
+			Title:       &pluginv1.RequestTitle{MediaType: mediaType, ExternalIds: map[string]string{"asin": "B000000001"}, Name: "Example Book", Creator: "Example Author", Year: 1999},
+			Description: "A book.", ImageUrl: "https://covers.example.test/1.jpg",
+		},
+		Title: portal.Title{Requestable: true},
+	}}, "page-2", nil
 }
 
 func (f *fakeRequestSystem) List(_ context.Context, viewer portal.Viewer, _ portal.View, after *requestsystem.Cursor, _ int) ([]*portal.Record, *requestsystem.Cursor, error) {
@@ -174,6 +190,42 @@ func requestSystemHandler() (http.Handler, *fakeRequestSystem, *fakeRequestSyste
 	deps, system, settings := fixtureDeps(), &fakeRequestSystem{}, fixtureRequestSystemSettings()
 	deps.RequestSystem, deps.RequestSystemSettings = system, settings
 	return NewHandler(deps), system, settings
+}
+
+// A title that is no movie or series is named by the IDs it was found with, and
+// never by half of what its type needs.
+func TestRequestSystemNamesOtherTypes(t *testing.T) {
+	h, system, _ := requestSystemHandler()
+	path := Prefix + "/request-system/search?media_type=audiobook&query=example"
+	var page struct {
+		Items []RequestSystemMatch
+		Page  PageInfo
+	}
+	rec := do(t, h, http.MethodGet, path, "", requestViewer)
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("search = %d %s", rec.Code, rec.Body)
+	}
+	if found := page.Items[0]; found.TMDBID != 0 || found.ExternalIDs["asin"] == "" || found.Creator != "Example Author" || !found.Requestable {
+		t.Fatalf("found %+v", found)
+	}
+	if rec = do(t, h, http.MethodGet, path+"&cursor="+page.Page.NextCursor, "", requestViewer); rec.Code != http.StatusOK || system.searched[2] != "page-2" {
+		t.Fatalf("the next page = %d, asked %v", rec.Code, system.searched)
+	}
+	requireProblem(t, do(t, h, http.MethodGet, strings.Replace(path, "example", "other", 1)+"&cursor="+page.Page.NextCursor, "", requestViewer), TypeInvalidCursor)
+
+	create := func(title string) string {
+		return `{"submission_id":"sub-00000001","action_id":"create","kind":"create",` + title + `}`
+	}
+	if rec = do(t, h, http.MethodPost, requestActionPath, create(`"media_type":"audiobook","external_ids":{"asin":"B000000001"}`), requestViewer); rec.Code != http.StatusOK || system.got.ExternalIDs["asin"] == "" {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	for _, bad := range []string{
+		`"media_type":"audiobook","tmdb_id":5`, `"media_type":"audiobook","external_ids":{"asin":""}`, `"media_type":"movie","external_ids":{"tmdb":"5"}`,
+		`"media_type":"a:b","external_ids":{"asin":"1"}`,
+	} {
+		requireProblem(t, do(t, h, http.MethodPost, requestActionPath, create(bad), requestViewer), TypeValidationFailed)
+		requireProblem(t, do(t, h, http.MethodPost, Prefix+"/request-system/titles", `{"titles":[{`+bad+`}]}`, requestViewer), TypeValidationFailed)
+	}
 }
 
 // The first submission of an attempt carries exactly what the person chose, and
@@ -325,6 +377,8 @@ func requestSystemFixtureCases() []fixtureCase {
 			path: Prefix + "/request-system/status", schema: "RequestSystemStatus"},
 		{name: "request_system_status_inactive", operationID: opGetRequestSystemStatus, scenario: "The built-in request system runs: clients use the /requests operations.",
 			path: Prefix + "/request-system/status", schema: "RequestSystemStatus", deps: inactive},
+		{name: "request_system_search_ok", operationID: opSearchRequestSystem, scenario: "A title of a type Silo does not look up, as the request system found it.",
+			path: Prefix + "/request-system/search?media_type=audiobook&query=example", schema: "CollectionRequestSystemMatch"},
 		{name: "request_system_titles_ok", operationID: opQueryRequestSystemTitles, scenario: "The states of a page of titles, one of them requested.",
 			method: http.MethodPost, status: http.StatusOK, path: Prefix + "/request-system/titles",
 			body: `{"titles":[{"media_type":"series","tmdb_id":1396},{"media_type":"movie","tmdb_id":550}]}`, schema: "CollectionRequestSystemTitle"},

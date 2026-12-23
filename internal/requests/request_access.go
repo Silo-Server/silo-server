@@ -88,6 +88,13 @@ func (s *Service) SeesHousehold(ctx context.Context, viewer Viewer) (bool, error
 	return ceiling == "", err
 }
 
+// WithinCeiling reports whether a title someone else rated is within the
+// profile's rating limit. One without a rating is within no limit.
+func (s *Service) WithinCeiling(ctx context.Context, viewer Viewer, rating string) (bool, error) {
+	ceiling, err := s.viewerContentCeiling(ctx, viewer)
+	return err == nil && access.RatingAllowed(rating, ceiling), err
+}
+
 // CheckRequestAccess reports whether requests are on and the viewer's account
 // and profile may use them.
 func (s *Service) CheckRequestAccess(ctx context.Context, viewer Viewer) error {

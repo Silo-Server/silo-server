@@ -113,6 +113,11 @@ func (w *world) item(library int, title *pluginv1.RequestTitle) string {
 	w.exec(`INSERT INTO media_items (content_id, type, title, tmdb_id, tvdb_id, imdb_id, status) VALUES ($1, $2, 'x', $3, $4, $5, 'matched')`,
 		id, title.GetMediaType(), ids["tmdb"], ids["tvdb"], ids["imdb"])
 	w.t.Cleanup(func() { w.exec(`DELETE FROM media_items WHERE content_id = $1`, id) })
+	if kind := title.GetMediaType(); kind != mediaMovie && kind != mediaSeries {
+		for provider, value := range ids {
+			w.exec(`INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, $2, $3, $4)`, id, kind, provider, value)
+		}
+	}
 	w.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library)
 	return id
 }

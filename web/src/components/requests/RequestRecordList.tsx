@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Film, RefreshCw, Tv } from "lucide-react";
+import { Film, Package, RefreshCw, Tv } from "lucide-react";
 import type { RequestSystemRecord, RequestSystemView } from "@/api/requestSystem";
 import { LoadMoreOnScroll } from "@/components/LoadMoreOnScroll";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   requestDetailHref,
   tmdbImageURL,
 } from "@/lib/mediaRequests";
+import { useMediaTypeText } from "./permissionText";
 import { RequestPhaseBadge } from "./RequestPhaseBadge";
 import { RequestRecordActions, RequestRecordDetails } from "./RequestRecordDetails";
 
@@ -135,16 +136,24 @@ function RecordRow({
     linkTitle && mediaType && record.tmdb_id
       ? requestDetailHref(mediaType, record.tmdb_id)
       : undefined;
-  const poster = tmdbImageURL(record.poster_path, "w154");
-  const MediaIcon = record.media_type === "series" ? Tv : Film;
+  const poster = record.image_url || tmdbImageURL(record.poster_path, "w154");
+  const MediaIcon = record.media_type === "series" ? Tv : mediaType ? Film : Package;
+  const mediaText = useMediaTypeText();
   const details = [
-    mediaType ? formatMediaType(mediaType) : "",
+    mediaType ? formatMediaType(mediaType) : mediaText(record.media_type),
+    record.creator ?? "",
     record.year ? numberText(record.year) : "",
     record.seasons?.length ? formatSeasonList(record.seasons) : "",
   ].filter(Boolean);
   const posterClass = "bg-muted relative h-[72px] w-12 shrink-0 overflow-hidden rounded-md";
   const posterContent = poster ? (
-    <img src={poster} alt="" loading="lazy" className="h-full w-full object-cover" />
+    <img
+      src={poster}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      className="h-full w-full object-cover"
+    />
   ) : (
     <span className="text-muted-foreground flex h-full items-center justify-center">
       <MediaIcon className="h-4 w-4" />
@@ -181,7 +190,9 @@ function RecordRow({
             )}
             <RequestPhaseBadge record={record} />
           </div>
-          <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
+          <p dir="auto" className="text-muted-foreground text-xs wrap-anywhere">
+            {details.join(" · ")}
+          </p>
           {showRequester && record.requester ? (
             <p className="text-muted-foreground text-xs">
               {t("web.requests.system.requestedBy", {

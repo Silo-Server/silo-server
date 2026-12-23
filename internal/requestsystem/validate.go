@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 )
 
 // Limits of one call and one record. The contract names the first three; the
@@ -45,7 +46,7 @@ func validKey(s string) bool {
 // A title it cannot use has none.
 func TitleKeys(title *pluginv1.RequestTitle) []string {
 	mediaType := title.GetMediaType()
-	if mediaType != "movie" && mediaType != "series" {
+	if contract.ValidateMediaType(mediaType) != nil {
 		return nil
 	}
 	if len(title.GetExternalIds()) > maxExternalIDs {
@@ -61,6 +62,10 @@ func TitleKeys(title *pluginv1.RequestTitle) []string {
 	slices.Sort(keys)
 	return keys
 }
+
+// SameTitle reports whether two titles are one: they are of one media type,
+// share an external ID and disagree on none.
+func SameTitle(a, b *pluginv1.RequestTitle) bool { return sameTitle(TitleKeys(a), TitleKeys(b)) }
 
 // sameTitle reports whether two titles' keys name one title: they share an
 // external ID and disagree on none.
@@ -125,10 +130,10 @@ func checkTitle(record *pluginv1.RequestRecord) string {
 	title := record.GetTitle()
 	switch {
 	case len(TitleKeys(title)) == 0:
-		return `title needs media_type "movie" or "series" and an external ID`
-	case strings.ContainsRune(title.GetName(), 0):
+		return "title needs a media type and an external ID"
+	case strings.ContainsRune(title.GetName()+title.GetCreator(), 0):
 		return "text must not contain NUL"
-	case len(record.GetSeasons()) > 0 && title.GetMediaType() != "series":
+	case len(record.GetSeasons()) > 0 && title.GetMediaType() != contract.MediaSeries:
 		return "only a series has seasons"
 	case slices.ContainsFunc(record.GetSeasons(), func(n int32) bool { return n < 0 || n > maxSeasonNumber }):
 		return "a season number is out of range"

@@ -2671,6 +2671,18 @@
       "value": "Aanvragen goedkeuren"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Stel hier alleen een mediatype in als het afwijkt van de algemene aanvraaginstellingen. Een type met een eigen limiet telt apart mee."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Titels aanvragen"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -80892,6 +80904,12 @@
     {
       "type": 0,
       "value": "Beheerders kunnen aanvragen altijd goedkeuren."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Algemene instellingen gebruiken"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

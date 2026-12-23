@@ -2671,6 +2671,18 @@
       "value": "\u200F\u202EApprove requests\u202C"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet a media type here only if it differs from the general request settings. A type with its own limit counts separately.\u202C"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest titles\u202C"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -85484,6 +85496,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdministrators can always approve requests.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse general settings\u202C"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

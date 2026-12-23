@@ -5,13 +5,20 @@ import {
   useRequestPermissionSettings,
 } from "@/hooks/queries/admin/requestSystem";
 import type { Translate } from "@/i18n";
-import { formatRequestQuota, type RequestPolicySource } from "@/lib/requestAccess";
+import {
+  formatRequestQuota,
+  type RequestLimitLayer,
+  type RequestPolicySource,
+  type RequestServerDefaults,
+} from "@/lib/requestAccess";
 import {
   formatPermissionLevel,
   permissionRows,
   resolvePermission,
+  serverLimits,
+  settingOf,
+  type PermissionLayer,
   type PermissionRow,
-  type PermissionSetting,
   type ResolvedPermission,
 } from "@/lib/requestPermissions";
 
@@ -25,7 +32,16 @@ const SERVER: RequestPolicySource = { kind: "server" };
  * then its access group's, then the server's. An administrator has no group,
  * holds what neither they nor the plugin turned off, and has no limits.
  */
-export function useAccountRequestPermissions(user: AdminUser, groupName: string | undefined) {
+export function useAccountRequestPermissions(
+  user: AdminUser,
+  groupName: string | undefined,
+  /** The request limits of each scope, which answer for the basic permission. */
+  limits: {
+    account?: RequestLimitLayer;
+    group?: RequestLimitLayer;
+    server?: RequestServerDefaults;
+  },
+) {
   const lookup = useAdminRequestSystem();
   const system = lookup.data?.active ?? undefined;
   const catalog = useRequestPermissionCatalog(system);
@@ -40,19 +56,34 @@ export function useAccountRequestPermissions(user: AdminUser, groupName: string 
 
   const ready =
     catalog.data && own.data && server.data && (groupID === null || group.data !== undefined);
-  const below: [RequestPolicySource, readonly PermissionSetting[]][] = [];
-  if (group.data) below.push([{ kind: "group", name: groupName ?? "" }, group.data.settings]);
-  if (server.data) below.push([SERVER, server.data.settings]);
+  const below: PermissionLayer<RequestPolicySource>[] = [[ACCOUNT, [], limits.account]];
+  if (group.data) {
+    below.push([{ kind: "group", name: groupName ?? "" }, group.data.settings, limits.group]);
+  }
+  const serverWide = limits.server && serverLimits(limits.server);
+  if (server.data) below.push([SERVER, server.data.settings, serverWide]);
 
   /** What the row is when the account says nothing. */
   function inherited(row: PermissionRow): Resolved {
     if (!admin) return resolvePermission(row, below);
+    // What the server says of one media type does not hold an administrator back.
+    const basic = resolvePermission(row, [
+      [ACCOUNT, [], limits.account],
+      [SERVER, [], serverWide],
+    ]);
     return {
-      level: "allowed",
-      levelSource: undefined,
+      level: row.basic ? basic.level : "allowed",
+      levelSource: row.basic ? basic.levelSource : undefined,
       quota: { unlimited: true },
       quotaSource: undefined,
     };
+  }
+
+  /** Whether any scope says something of its own about the row. */
+  function isSet(row: PermissionRow): boolean {
+    return [own.data, group.data, server.data].some(
+      (scope) => scope && settingOf(scope.settings, row),
+    );
   }
 
   /** What the row is with the account's own say on top. */
@@ -73,6 +104,7 @@ export function useAccountRequestPermissions(user: AdminUser, groupName: string 
     own: ready ? own.data : undefined,
     inherited,
     effective,
+    isSet,
     isError: lookup.isError || catalog.isError || own.isError || group.isError || server.isError,
     refetch: () => {
       void lookup.refetch();

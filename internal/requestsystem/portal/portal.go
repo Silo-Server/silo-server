@@ -4,9 +4,9 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"strconv"
 
@@ -56,8 +56,11 @@ type System struct {
 	Owner      requestsystem.Owner
 	Name       string
 	MediaTypes []string
-	Ready      bool
-	Problem    string
+	// MediaTypeNames is what the plugin calls each type but movie and series,
+	// also one it no longer takes.
+	MediaTypeNames map[string]string
+	Ready          bool
+	Problem        string
 	// ShareEmail is set when the plugin asks for requesters' email addresses
 	// and an administrator allowed it.
 	ShareEmail bool
@@ -82,6 +85,9 @@ type Access interface {
 	// WithinRatingLimits returns which titles are within the viewer's rating
 	// limit.
 	WithinRatingLimits(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
+	// WithinCeiling reports whether a title with this rating is within the
+	// viewer's rating limit, false for one without.
+	WithinCeiling(ctx context.Context, viewer mediarequests.Viewer, rating string) (bool, error)
 	// OpenTitles returns which titles the built-in system has an open request for.
 	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 }
@@ -186,29 +192,23 @@ func (s *Service) aboveLimit(ctx context.Context, own reach, grants held, record
 	if own.viewer.IsAdmin {
 		return nil, nil
 	}
-	titles := map[string]mediarequests.WatchlistKey{}
+	var ids []string
+	var titles []rated
 	for _, record := range records {
 		if !own.owns(record) && mayApprove(grants, record.GetTitle().GetMediaType()) {
-			titles[record.GetId()] = titleKey(record.GetTitle())
+			ids = append(ids, record.GetId())
+			titles = append(titles, rated{record.GetTitle(), own.sources[record.GetId()].ContentRating})
 		}
 	}
-	if len(titles) == 0 {
-		return nil, nil
-	}
-	within, err := s.access.WithinRatingLimits(ctx, own.viewer.Viewer, slices.Collect(maps.Values(titles)))
+	within, err := s.withinLimits(ctx, own.viewer, titles)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}
-	for id, title := range titles {
-		out[id] = !within[title]
+	for i, id := range ids {
+		out[id] = !within[i]
 	}
 	return out, nil
-}
-
-func titleKey(title *pluginv1.RequestTitle) mediarequests.WatchlistKey {
-	tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-	return mediarequests.WatchlistKey{MediaType: mediarequests.MediaType(title.GetMediaType()), TMDBID: tmdb}
 }
 
 func (r reach) owns(record *pluginv1.RequestRecord) bool {
@@ -359,8 +359,10 @@ type Record struct {
 	Mine bool
 	// Requester names who made it, for people who see others' requests.
 	Requester string
-	// PosterPath is the title's TMDB image path.
+	// PosterPath is the TMDB image path of a movie or series, ImageURL where
+	// the plugin says the picture of any other title is.
 	PosterPath string
+	ImageURL   string
 }
 
 // show returns the record without the plugin's private data and with only the
@@ -377,7 +379,10 @@ func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *
 	out.Actions = slices.DeleteFunc(out.Actions, func(action *pluginv1.RequestAction) bool {
 		return !mayAct(own, grants, record, action)
 	})
-	return &Record{RequestRecord: out, Mine: own.owns(record) && record.GetProfileId() == viewer.ProfileID, PosterPath: own.sources[record.GetId()].PosterPath}
+	source := own.sources[record.GetId()]
+	return &Record{
+		RequestRecord: out, Mine: own.owns(record) && record.GetProfileId() == viewer.ProfileID, PosterPath: source.PosterPath, ImageURL: source.ImageURL,
+	}
 }
 
 // mayAct applies the rule of an action's kind, and the permission it names.
@@ -470,7 +475,7 @@ func (s *Service) filter(ctx context.Context, system *System, viewer Viewer, gra
 		}
 		return out, nil
 	}
-	out.MediaTypes = slices.DeleteFunc([]string{"movie", "series"}, func(mediaType string) bool {
+	out.MediaTypes = slices.DeleteFunc(system.types(), func(mediaType string) bool {
 		return !mayApprove(grants, mediaType)
 	})
 	if len(out.MediaTypes) == 0 {
@@ -556,6 +561,20 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	if err != nil {
 		return nil, err
 	}
+	asked := make([]rated, len(titles))
+	for i, title := range titles {
+		asked[i].title = title
+	}
+	return s.titles(ctx, system, viewer, asked)
+}
+
+// titles answers for titles whose rating is known, or taken from a request for
+// them.
+func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, asked []rated) ([]Title, error) {
+	titles := make([]*pluginv1.RequestTitle, len(asked))
+	for i, one := range asked {
+		titles[i] = one.title
+	}
 	found, err := s.records.TitleRecords(ctx, system.Owner, titles)
 	if err != nil {
 		return nil, err
@@ -574,31 +593,37 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	if err != nil {
 		return nil, err
 	}
-	keys := make([]mediarequests.WatchlistKey, len(titles))
+	keys := []mediarequests.WatchlistKey{}
 	for i, title := range titles {
-		keys[i] = titleKey(title)
+		if silosOwn(title.GetMediaType()) {
+			keys = append(keys, titleKey(title))
+			continue
+		}
+		for _, record := range found[i] {
+			asked[i].rating = cmp.Or(asked[i].rating, own.sources[record.GetId()].ContentRating)
+		}
 	}
 	builtIn, err := s.access.OpenTitles(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
-	var suitable map[mediarequests.WatchlistKey]bool
+	suitable := make([]bool, len(titles))
 	if allowed {
-		if suitable, err = s.access.WithinRatingLimits(ctx, viewer.Viewer, keys); err != nil {
+		if suitable, err = s.withinLimits(ctx, viewer, asked); err != nil {
 			return nil, err
 		}
 	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
-		out[i].BuiltInOpen = builtIn[keys[i]]
-		out[i].Requestable = suitable[keys[i]] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
+		out[i].BuiltInOpen = silosOwn(title.GetMediaType()) && builtIn[titleKey(title)]
+		out[i].Requestable = suitable[i] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		for _, record := range found[i] {
 			shown := s.show(own, grants, record)
 			if shown == nil {
 				// Someone else asked. What is on its way is no secret; who
 				// asked and why it was declined is.
-				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED || !suitable[keys[i]] {
+				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED || !suitable[i] {
 					continue
 				}
 				shown = &Record{RequestRecord: &pluginv1.RequestRecord{
@@ -617,10 +642,12 @@ type Action struct {
 	SubmissionID string
 	ID           string
 	Kind         pluginv1.RequestActionKind
-	// A create names a title.
-	MediaType string
-	TMDBID    int
-	Seasons   []int32
+	// A create names a title: a movie or series by its TMDB ID, any other type
+	// by the IDs the plugin found it with.
+	MediaType   string
+	TMDBID      int
+	ExternalIDs map[string]string
+	Seasons     []int32
 	// Anything else names a record and the revision that was on screen.
 	RecordID       string
 	RecordRevision int64
@@ -647,7 +674,10 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		Viewer: &pluginv1.RequestViewer{AccountId: strconv.Itoa(viewer.UserID), ProfileId: viewer.ProfileID},
 	}
 	if action.Kind == kindCreate {
-		req.Title = &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: map[string]string{"tmdb": strconv.Itoa(action.TMDBID)}}
+		req.Title = &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: action.ExternalIDs}
+		if silosOwn(action.MediaType) {
+			req.Title.ExternalIds = map[string]string{"tmdb": strconv.Itoa(action.TMDBID)}
+		}
 	} else {
 		req.RecordId, req.RecordRevision = action.RecordID, action.RecordRevision
 	}
@@ -660,10 +690,11 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	var grants held
 	mediaType := action.MediaType
 	if action.Kind == kindCreate {
-		var title *mediarequests.RequestTitle
-		if title, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
-			req.Title, req.TitleSeasons, req.TitleFacts = titleOf(title), seasonsOf(title), factsOf(title)
-			source.PosterPath = title.PosterPath
+		var want *wanted
+		if want, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
+			req.Title, req.TitleSeasons, req.TitleFacts = want.title, want.seasons, want.facts
+			want.source.AppKeyID = source.AppKeyID
+			source = want.source
 		}
 	} else {
 		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
@@ -708,35 +739,6 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		s.wake()
 	}
 	return response, nil
-}
-
-// titleToRequest checks that the viewer may ask for the title of a create, and
-// returns it as Silo knows it.
-func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Viewer, action Action) (*mediarequests.RequestTitle, held, error) {
-	if !slices.Contains(system.MediaTypes, action.MediaType) {
-		return nil, nil, ErrUnsupported
-	}
-	title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(action.MediaType), action.TMDBID)
-	if err != nil {
-		return nil, nil, err
-	}
-	grants, err := s.grants(ctx, system, viewer)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !grants.has(action.MediaType, requestsystem.PermissionRequest) {
-		return nil, nil, ErrForbidden
-	}
-	// The built-in system finishes what it had open when the plugin took over.
-	key := mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: action.TMDBID}
-	open, err := s.access.OpenTitles(ctx, []mediarequests.WatchlistKey{key})
-	if err != nil {
-		return nil, nil, err
-	}
-	if open[key] {
-		return nil, nil, mediarequests.ErrAlreadyRequested
-	}
-	return title, grants, nil
 }
 
 func titleOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitle {
@@ -798,8 +800,7 @@ func (s *Service) recordToChange(ctx context.Context, system *System, viewer Vie
 	// included. Giving a request up or deciding on one does not, nor does
 	// helping someone else's along, which can create nothing for the viewer.
 	if record.GetAccountId() == strconv.Itoa(viewer.UserID) && (action.Kind == kindRetry || action.Kind == kindOther) {
-		title := titleKey(record.GetTitle())
-		if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, title.MediaType, title.TMDBID); err != nil {
+		if err := s.checkTitleAccess(ctx, viewer, record.GetTitle(), own.sources[record.GetId()].ContentRating); err != nil {
 			return "", nil, err
 		}
 	}

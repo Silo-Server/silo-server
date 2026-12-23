@@ -3,11 +3,12 @@
 // Administrators say who has them, for the server, an access group or an
 // account, and a household's main profile can narrow its profiles further.
 //
-// Three keys are Silo's own. "request" has no setting here: it follows the
-// request settings, group and account limits and request blocks the built-in
-// request system uses. "request.approve" is always there, whatever a plugin
-// declares. "request.4k" exists while the plugin declares it, but its
-// settings belong to no plugin, so they survive a change of plugin.
+// Three keys are Silo's own, and their settings belong to no plugin, so they
+// survive a change of plugin. "request" follows the request settings, group
+// and account limits and request blocks the built-in request system uses; a
+// setting here is for one media type that differs from them. "request.approve"
+// is always there, whatever a plugin declares. "request.4k" exists while the
+// plugin declares it.
 package permissions
 
 import (
@@ -56,6 +57,19 @@ func (s Setting) limit() *requestsystem.Limit {
 	return &requestsystem.Limit{Requests: *s.MaxRequests, Days: *s.WindowDays}
 }
 
+// same reports whether two settings say the same. One that is not there
+// inherits.
+func (s Setting) same(other Setting) bool {
+	mine, theirs := s.limit(), other.limit()
+	return (s.Level == other.Level || !s.Level.set() && !other.Level.set()) && s.setsLimit() == other.setsLimit() &&
+		(mine == nil) == (theirs == nil) && (mine == nil || *mine == *theirs)
+}
+
+// setsLimit reports whether the setting has a say about the limit.
+func (s Setting) setsLimit() bool {
+	return s.LimitMode == requests.LimitModeCustom || s.LimitMode == requests.LimitModeUnlimited
+}
+
 // Key names a permission for one media type. The plugin is empty for a
 // shared permission.
 type Key struct{ Plugin, Permission, MediaType string }
@@ -71,6 +85,10 @@ const (
 
 // layers are the settings above the profile, nearest last.
 type layers struct{ server, group, account Setting }
+
+func (l layers) same(other layers) bool {
+	return l.server.same(other.server) && l.group.same(other.group) && l.account.same(other.account)
+}
 
 // Policy is what the server, the access group and the account say about an
 // account's permissions, before what a plugin declares and what a household
@@ -104,7 +122,7 @@ func (p Policy) allowance(k Key, primary bool) allowance {
 		if layer.Level.set() {
 			out.level = layer.Level
 		}
-		if layer.LimitMode == requests.LimitModeCustom || layer.LimitMode == requests.LimitModeUnlimited {
+		if layer.setsLimit() {
 			out.limit = layer.limit()
 		}
 	}
@@ -125,6 +143,12 @@ func (p Policy) WiderThan(live Policy) bool {
 		return true
 	}
 	wider := func(k Key) bool {
+		if k.Permission == requestsystem.PermissionRequest {
+			// What such a setting comes to depends on the request settings and
+			// limits beneath it, which are compared elsewhere. Any difference
+			// may be a wider one.
+			return !p.layers[k].same(live.layers[k])
+		}
 		for _, primary := range []bool{true, false} {
 			mine, theirs := p.allowance(k, primary), live.allowance(k, primary)
 			if mine.level.rank() > theirs.level.rank() || mine.level.rank() > 0 && looserLimit(mine.limit, theirs.limit) {

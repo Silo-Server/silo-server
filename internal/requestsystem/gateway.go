@@ -37,6 +37,7 @@ var (
 type Plugin interface {
 	Act(ctx context.Context, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error)
 	Handle(ctx context.Context, events []*pluginv1.RequestEvent) (*pluginv1.HandleRequestEventsResponse, error)
+	FindTitles(ctx context.Context, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error)
 }
 
 // Act has the plugin perform one action and returns the result to give the

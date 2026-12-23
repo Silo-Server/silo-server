@@ -23,6 +23,7 @@ const RequestSystemCapability = "request_system.v1"
 type RequestRecordStore interface {
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
 	FindRecords(ctx context.Context, owner requestsystem.Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, string, error)
+	OwnRecords(ctx context.Context, owner requestsystem.Owner, req *pluginv1.ListRequestRecordsRequest) ([]*pluginv1.RequestRecord, string, error)
 	Commit(ctx context.Context, owner requestsystem.Owner, req *pluginv1.CommitRequestRecordsRequest) (*pluginv1.CommitRequestRecordsResponse, error)
 }
 
@@ -108,6 +109,15 @@ func (s *RequestSystemHostServer) FindRequestRecords(ctx context.Context, req *p
 		return nil, s.failure("FindRequestRecords", err)
 	}
 	return &pluginv1.FindRequestRecordsResponse{Records: records, NextPageToken: next}, nil
+}
+
+// ListRequestRecords returns the plugin's own records.
+func (s *RequestSystemHostServer) ListRequestRecords(ctx context.Context, req *pluginv1.ListRequestRecordsRequest) (*pluginv1.ListRequestRecordsResponse, error) {
+	records, next, err := s.records.OwnRecords(ctx, s.owner, req)
+	if err != nil {
+		return nil, s.failure("ListRequestRecords", err)
+	}
+	return &pluginv1.ListRequestRecordsResponse{Records: records, NextPageToken: next}, nil
 }
 
 // CommitRequestRecords applies the plugin's writes, all or none. A conflict

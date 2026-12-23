@@ -2674,6 +2674,18 @@
       "value": "Aprovació de sol·licituds"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Configura aquí un tipus de contingut només si difereix de la configuració general de les sol·licituds. Un tipus amb un límit propi es compta per separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Sol·licitud de títols"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88854,6 +88866,12 @@
     {
       "type": 0,
       "value": "Els administradors sempre poden aprovar sol·licituds."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Utilitza la configuració general"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

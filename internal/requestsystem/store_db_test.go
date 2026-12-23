@@ -412,6 +412,20 @@ func TestRecordsBelongToThePluginDB(t *testing.T) {
 		{PluginID: "test.other", CapabilityID: w.owner.CapabilityID}, {PluginID: w.owner.PluginID, CapabilityID: "other"},
 	} {
 		theirs := w.plugin(owner)
+		// Each lists what is its own, however it asks, when both have some.
+		copied := "copy-" + uuid.NewString()
+		w.exec(`INSERT INTO request_system_records SELECT (jsonb_populate_record(r, jsonb_build_object(
+			'id', $2::text, 'plugin_id', $3::text, 'capability_id', $4::text, 'data', ''))).* FROM request_system_records r WHERE r.id = $1`,
+			stored.GetId(), copied, owner.PluginID, owner.CapabilityID)
+		for lister, want := range map[pluginv1.RequestSystemHostClient]string{mine: stored.GetId(), theirs: copied} {
+			for _, open := range []bool{false, true} {
+				got, err := lister.ListRequestRecords(t.Context(), &pluginv1.ListRequestRecordsRequest{OpenOnly: open})
+				if err != nil || !slices.Equal(ids(got.GetRecords()), []string{want}) {
+					t.Fatalf("listed %v, %v; want only %s", ids(got.GetRecords()), err, want)
+				}
+			}
+		}
+		w.exec(`DELETE FROM request_system_records WHERE id = $1`, copied)
 		if got, err := theirs.GetRequestRecords(t.Context(), byID); err != nil || len(got.GetRecords()) != 0 {
 			t.Fatalf("%v read another plugin's record: %v, %v", owner, got, err)
 		}
@@ -478,6 +492,27 @@ func TestFindRecordsPagesDB(t *testing.T) {
 	req.PageToken = "made up"
 	if _, err := host.FindRequestRecords(t.Context(), req); status.Code(err) != grpccodes.InvalidArgument {
 		t.Fatalf("a made-up token = %v, want InvalidArgument", err)
+	}
+
+	// Listing reads on the same way. One of them ended above.
+	for _, tc := range []struct {
+		open bool
+		want int
+	}{{false, 250}, {true, 249}} {
+		list, listed := &pluginv1.ListRequestRecordsRequest{OpenOnly: tc.open}, map[string]bool{}
+		for more := true; more; more = list.PageToken != "" {
+			resp, err := host.ListRequestRecords(t.Context(), list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range ids(resp.GetRecords()) {
+				listed[id] = true
+			}
+			list.PageToken = resp.GetNextPageToken()
+		}
+		if len(listed) != tc.want {
+			t.Errorf("listed %d records with open only %v, want %d", len(listed), tc.open, tc.want)
+		}
 	}
 }
 
@@ -587,7 +622,7 @@ func TestRecordsRememberTheAppDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	for app, id := range made {
-		if want := (requestsystem.Source{AppKeyID: app, PosterPath: "/" + app}); sources[id] != want {
+		if want := (requestsystem.Source{AppKeyID: app, PosterPath: "/" + app}); !reflect.DeepEqual(sources[id], want) {
 			t.Errorf("source of the request of %q = %+v, want %+v", app, sources[id], want)
 		}
 	}

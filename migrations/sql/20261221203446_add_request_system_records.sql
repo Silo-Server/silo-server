@@ -12,13 +12,19 @@ CREATE TABLE request_system_records (
     -- The connected app that made it, '' for Silo's own clients. An app sees
     -- and withdraws only what it made.
     app_key_id text NOT NULL DEFAULT '',
-    -- Silo's own artwork for lists; the plugin neither sees nor sets it.
+    -- Artwork for lists: Silo's own for a movie or series, and for any other
+    -- type the address the plugin gave when it found the title.
     poster_path text NOT NULL DEFAULT '',
+    image_url text NOT NULL DEFAULT '',
+    -- What the plugin said the title is rated, for the types Silo cannot look
+    -- up. It is what a profile's rating limit is held against.
+    content_rating text NOT NULL DEFAULT '',
     media_type text NOT NULL,
     external_ids jsonb NOT NULL,
     -- One "<media type>:<provider>:<id>" per external ID, for title lookups.
     title_keys text[] NOT NULL,
     name text NOT NULL,
+    creator text NOT NULL DEFAULT '',
     year integer NOT NULL,
     seasons integer[] NOT NULL,
     permissions text[] NOT NULL,
@@ -51,7 +57,8 @@ CREATE TABLE request_system_records (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT request_system_records_profile_fkey FOREIGN KEY (user_id, profile_id)
         REFERENCES user_profiles (user_id, id) ON DELETE CASCADE,
-    CONSTRAINT request_system_records_media_type_check CHECK (media_type IN ('movie', 'series')),
+    -- A title key is read back by its colons.
+    CONSTRAINT request_system_records_media_type_check CHECK (media_type ~ '^[a-z0-9._-]{1,64}$'),
     CONSTRAINT request_system_records_phase_check
         CHECK (phase IN ('waiting', 'working', 'done', 'attention', 'ended', 'removed')),
     CONSTRAINT request_system_records_approval_check
@@ -121,6 +128,8 @@ CREATE TABLE request_system_actions (
     profile_id text NOT NULL,
     app_key_id text NOT NULL DEFAULT '',
     poster_path text NOT NULL DEFAULT '',
+    image_url text NOT NULL DEFAULT '',
+    content_rating text NOT NULL DEFAULT '',
     -- SHA-256 of the token of the call being answered; NULL once it ended.
     token_hash bytea,
     kind text NOT NULL,

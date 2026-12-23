@@ -197,6 +197,10 @@ func TestInstalledRequestSystemStartsDB(t *testing.T) {
 	active("the built-in system has a server", false)
 	s.exec(`DELETE FROM request_integrations WHERE id = 'used'`)
 
+	// Somebody asked for a title before, with no server to send it to.
+	s.exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, requested_by_user_id, status, outcome)
+		SELECT 'by hand', 'movie', 1, 'Film', id, 'approved', 'active' FROM users LIMIT 1`)
+	t.Cleanup(func() { s.exec(`DELETE FROM media_requests WHERE id = 'by hand'`) })
 	active("a plugin was installed", true)
 	if _, err := m.Update(ctx, nil, false, -1); err != nil {
 		t.Fatal(err)

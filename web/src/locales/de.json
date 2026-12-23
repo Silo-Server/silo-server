@@ -2671,6 +2671,18 @@
       "value": "Anfragen genehmigen"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Lege hier nur dann einen Medientyp fest, wenn er von den allgemeinen Einstellungen für Anfragen abweicht. Ein Typ mit eigenem Limit zählt separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Titel anfragen"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81064,6 +81076,12 @@
     {
       "type": 0,
       "value": "Admins können Anfragen immer genehmigen."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Allgemeine Einstellungen verwenden"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

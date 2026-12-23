@@ -87,6 +87,7 @@ export function RequestPermissionsGroup({
               draft={draft}
               onChange={(key, row) => staged.update((all) => ({ ...all, [key]: row }))}
               errors={staged.errors}
+              inheritLabel={t("web.admin.settings.requests.permissions.asSettings")}
               added={new Set(added.map((row) => row.key))}
               disabled={staged.isSaving}
             />

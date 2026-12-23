@@ -1,5 +1,6 @@
 import { useServerText, useT } from "@/i18n";
-import type { PermissionRow, RequestPermission } from "@/lib/requestPermissions";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
+import type { RequestPermission } from "@/lib/requestPermissions";
 
 /**
  * What to call a permission. One every request system shares is Silo's own
@@ -16,8 +17,16 @@ export function usePermissionText() {
   });
 }
 
+/**
+ * What to call a media type, as a heading: Silo's word for movies and series,
+ * and the request system's for any other.
+ */
 export function useMediaTypeText() {
   const t = useT();
-  return (mediaType: PermissionRow["mediaType"]) =>
-    mediaType === "movie" ? t("web.requests.browse.movies") : t("web.requests.browse.series");
+  const names = useRequestSystemStatus().data?.media_type_names;
+  return (mediaType: string) => {
+    if (mediaType === "movie") return t("web.requests.browse.movies");
+    if (mediaType === "series") return t("web.requests.browse.series");
+    return names?.[mediaType] ?? mediaType;
+  };
 }

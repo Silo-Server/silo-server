@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedPermissions,
   permissionDrafts,
   permissionErrors,
   permissionRows,
   permissionSettings,
   resolvePermission,
+  rowsWithoutSetting,
+  serverLimits,
   type PermissionSetting,
   type RequestPermission,
 } from "./requestPermissions";
 
-const permission = (key: string, media_types: ("movie" | "series")[]): RequestPermission => ({
+const permission = (key: string, media_types: string[]): RequestPermission => ({
   key,
   shared: key.startsWith("request."),
   name: key,
@@ -95,5 +98,44 @@ it("resolves level and limit from the nearest layer that sets each", () => {
   expect(resolvePermission(approve!, layers)).toMatchObject({
     level: "off",
     levelSource: undefined,
+  });
+});
+
+describe("the basic permission", () => {
+  const [music] = permissionRows([permission("request", ["music"])]);
+  const server = serverLimits({
+    requests_enabled: true,
+    global_auto_approval_enabled: false,
+    global_max_requests: 5,
+    global_window_days: 0,
+  });
+  const own = setting({ permission: "request", media_type: "music", level: "off" });
+
+  it("follows the request settings until a type is given its own, and is never left to decide", () => {
+    const base = permissionDrafts([music!], [], "server");
+    expect(base[music!.key]).toMatchObject({ level: "inherit", limit: "inherit" });
+    expect(rowsWithoutSetting([music!], [])).toEqual([]);
+    expect(permissionSettings([music!], base, [])).toEqual([]);
+    const draft = { [music!.key]: { ...base[music!.key]!, level: "off" as const } };
+    expect(changedPermissions(draft, base)).toEqual([music!.key]);
+    expect(permissionSettings([music!], draft, [])).toEqual([own]);
+  });
+
+  it("takes the nearest scope, and in one scope what it says of the type", () => {
+    const inherits = { limit_mode: "inherit", approval_mode: "inherit" } as const;
+    const auto = { limit_mode: "inherit", approval_mode: "auto" } as const;
+    const resolved = (group: typeof inherits | typeof auto, says: PermissionSetting[]) =>
+      resolvePermission(music!, [
+        ["group", says, group],
+        ["server", [own], server],
+      ]);
+    expect(resolved(inherits, [])).toEqual({
+      level: "off",
+      levelSource: "server",
+      quota: { unlimited: false, max: 5, days: 7 },
+      quotaSource: "server",
+    });
+    expect(resolved(auto, [])).toMatchObject({ level: "allowed", levelSource: "group" });
+    expect(resolved(auto, [{ ...own, level: "approval" }])).toMatchObject({ level: "approval" });
   });
 });

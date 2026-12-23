@@ -2674,6 +2674,18 @@
       "value": "Approuver les demandes"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Définissez un type de média ici uniquement s’il diffère des paramètres généraux des demandes. Un type doté de sa propre limite est comptabilisé séparément."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Demander des titres"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88458,6 +88470,12 @@
     {
       "type": 0,
       "value": "Les administrateurs peuvent toujours approuver les demandes."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Utiliser les paramètres généraux"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

@@ -2663,6 +2663,18 @@
       "value": "Phê duyệt yêu cầu"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Chỉ thiết lập một loại nội dung ở đây nếu loại đó khác với cài đặt yêu cầu chung. Loại có giới hạn riêng được tính riêng."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Yêu cầu nội dung"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81496,6 +81508,12 @@
     {
       "type": 0,
       "value": "Quản trị viên luôn có thể phê duyệt yêu cầu."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Dùng cài đặt chung"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

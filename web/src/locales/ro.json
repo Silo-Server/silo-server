@@ -2674,6 +2674,18 @@
       "value": "Aprobarea cererilor"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Setați un tip de conținut media aici doar dacă diferă de setările generale pentru cereri. Un tip cu propria limită se contorizează separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Solicitarea titlurilor"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88858,6 +88870,12 @@
     {
       "type": 0,
       "value": "Administratorii pot aproba întotdeauna cererile."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Folosiți setările generale"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

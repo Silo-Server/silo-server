@@ -1,11 +1,12 @@
 {
-  "revision": "2ce80a10578d12ab4eac35da8edb278aa7f48d5bdb65b6b32bd6f9f0aaf86c6e",
+  "revision": "9196dc960e52ef1cb607932c2de568bf4fb557bca6d6b9f742d2c619a26a8165",
   "state": "not_configured",
   "allowed": false,
   "active": false,
   "name": "",
   "vocabulary": 1,
   "media_types": [],
+  "media_type_names": {},
   "ready": false,
   "approves": [],
   "waiting": 0

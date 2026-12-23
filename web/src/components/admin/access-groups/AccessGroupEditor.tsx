@@ -635,7 +635,11 @@ export function AccessGroupEditor({
               {t("web.admin.access.groups.requests.loading")}
             </p>
           )}
-          <AccessGroupRequestPermissions staged={requestPermissions} />
+          <AccessGroupRequestPermissions
+            staged={requestPermissions}
+            limits={groupLimit.data}
+            serverSettings={requestSettings.data}
+          />
           {!barVisible && limitMessages}
         </section>
 

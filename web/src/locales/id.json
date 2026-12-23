@@ -2652,6 +2652,18 @@
       "value": "Setujui permintaan"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Atur jenis media di sini hanya jika berbeda dari pengaturan permintaan umum. Jenis dengan batasnya sendiri dihitung terpisah."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Minta judul"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -73775,6 +73787,12 @@
     {
       "type": 0,
       "value": "Administrator selalu dapat menyetujui permintaan."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Gunakan pengaturan umum"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

@@ -2674,6 +2674,18 @@
       "value": "Aprovar solicitações"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Defina um tipo de mídia aqui só se ele for diferente das configurações gerais de solicitação. Um tipo com limite próprio é contado separadamente."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Solicitar títulos"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88794,6 +88806,12 @@
     {
       "type": 0,
       "value": "Administradores sempre podem aprovar solicitações."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Usar configurações gerais"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

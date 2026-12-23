@@ -2690,6 +2690,18 @@
       "value": "Apstiprināt pieprasījumus"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Šeit iestatiet multivides veidu tikai tad, ja tas atšķiras no vispārīgajiem pieprasījumu iestatījumiem. Veidam ar savu ierobežojumu pieprasījumi tiek skaitīti atsevišķi."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pieprasīt vienumus"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -89995,6 +90007,12 @@
     {
       "type": 0,
       "value": "Administratori vienmēr var apstiprināt pieprasījumus."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Izmantot vispārīgos iestatījumus"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

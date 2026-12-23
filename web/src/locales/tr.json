@@ -2667,6 +2667,18 @@
       "value": "İstekleri onayla"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Bir medya türünü burada yalnızca genel istek ayarlarından farklıysa ayarlayın. Kendi sınırı olan bir tür ayrı sayılır."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "İçerik iste"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -80596,6 +80608,12 @@
     {
       "type": 0,
       "value": "Yöneticiler istekleri her zaman onaylayabilir."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Genel ayarları kullan"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

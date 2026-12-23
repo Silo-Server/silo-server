@@ -157,7 +157,8 @@ func statusOf(record *pluginv1.RequestRecord) (status mediarequests.Status, outc
 	return mediarequests.StatusQueued, mediarequests.OutcomeActive, true
 }
 
-// requestOf returns the record as an older client reads it, or nil.
+// requestOf returns the record as an older client reads it, or nil for one it
+// has no words for.
 func requestOf(record *portal.Record) *mediarequests.Request {
 	status, outcome, ok := statusOf(record.RequestRecord)
 	if !ok {
@@ -165,6 +166,9 @@ func requestOf(record *portal.Record) *mediarequests.Request {
 	}
 	ids := record.GetTitle().GetExternalIds()
 	tmdb, _ := strconv.Atoi(ids["tmdb"])
+	if tmdb <= 0 { // such a client knows movies and series by it, and nothing else
+		return nil
+	}
 	account, _ := strconv.Atoi(record.GetAccountId())
 	out := &mediarequests.Request{
 		ID: record.GetId(), Provider: "tmdb", MediaType: mediarequests.MediaType(record.GetTitle().GetMediaType()), TMDBID: tmdb, IMDbID: ids["imdb"],

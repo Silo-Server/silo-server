@@ -190,7 +190,11 @@ export function RequestsCard({
   const capabilities = useAdminUserCapabilities();
   const usage = useAdminUserRequestUsage(user.id, capabilities.data?.request_usage === true);
   const updateLimit = useUpdateRequestUserLimit();
-  const permissions = useAccountRequestPermissions(user, groupName);
+  const permissions = useAccountRequestPermissions(user, groupName, {
+    account: request.saved,
+    group: group?.limit,
+    server,
+  });
   const savePermissions = useSaveRequestPermissions();
   const permissionText = usePermissionText();
   const mediaText = useMediaTypeText();
@@ -636,29 +640,32 @@ export function RequestsCard({
                       : undefined
                   }
                 />
-                {(permissions.rows ?? []).map((row) => {
-                  const now = permissions.effective(row);
-                  const below = permissions.inherited(row);
-                  const source =
-                    now.levelSource?.kind === "account" || now.quotaSource?.kind === "account"
-                      ? ACCOUNT
-                      : (now.levelSource ?? { kind: "server" });
-                  return (
-                    <PolicyValueRow
-                      key={row.key}
-                      label={t("web.requests.permissions.rowLabel", {
-                        permission: permissionText(row.permission).name,
-                        media: mediaText(row.mediaType),
-                      })}
-                      value={permissionValueText(t, now)}
-                      source={requestSourceTag(source)}
-                      base={inheritedRequestText(
-                        below.levelSource ?? { kind: "server" },
-                        permissionValueText(t, below),
-                      )}
-                    />
-                  );
-                })}
+                {/* The rows above already say what applies to every media type. */}
+                {(permissions.rows ?? [])
+                  .filter((row) => !row.basic || permissions.isSet(row))
+                  .map((row) => {
+                    const now = permissions.effective(row);
+                    const below = permissions.inherited(row);
+                    const source =
+                      now.levelSource?.kind === "account" || now.quotaSource?.kind === "account"
+                        ? ACCOUNT
+                        : (now.levelSource ?? { kind: "server" });
+                    return (
+                      <PolicyValueRow
+                        key={row.key}
+                        label={t("web.requests.permissions.rowLabel", {
+                          permission: permissionText(row.permission).name,
+                          media: mediaText(row.mediaType),
+                        })}
+                        value={permissionValueText(t, now)}
+                        source={requestSourceTag(source)}
+                        base={inheritedRequestText(
+                          below.levelSource ?? { kind: "server" },
+                          permissionValueText(t, below),
+                        )}
+                      />
+                    );
+                  })}
               </>
             ))}
         </>

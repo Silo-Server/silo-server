@@ -12,10 +12,16 @@ import {
   useRequestPermissionSettings,
 } from "@/hooks/queries/admin/requestSystem";
 import { useT } from "@/i18n";
-import { describeInheritedValue, formatRequestQuota } from "@/lib/requestAccess";
+import {
+  describeInheritedValue,
+  formatRequestQuota,
+  type RequestLimitLayer,
+  type RequestServerDefaults,
+} from "@/lib/requestAccess";
 import {
   formatPermissionLevel,
   resolvePermission,
+  serverLimits,
   type PermissionRow,
 } from "@/lib/requestPermissions";
 
@@ -62,8 +68,13 @@ export function useGroupRequestPermissions(groupID: number, authority: AdminAuth
 
 export function AccessGroupRequestPermissions({
   staged,
+  limits,
+  serverSettings,
 }: {
   staged: ReturnType<typeof useGroupRequestPermissions>;
+  /** The group's own request limits, which come before what the server says of a media type. */
+  limits?: RequestLimitLayer;
+  serverSettings?: RequestServerDefaults;
 }) {
   const t = useT();
   const { system, base, draft, server } = staged;
@@ -75,8 +86,11 @@ export function AccessGroupRequestPermissions({
   // A save can fail after the built-in system took over; that still needs saying.
   if (!system && !staged.lookupFailed) return error;
   const inherited = (row: PermissionRow) => {
-    if (!server) return undefined;
-    const { level, quota } = resolvePermission(row, [["server", server.settings]]);
+    if (!server || (row.basic && !(limits && serverSettings))) return undefined;
+    const { level, quota } = resolvePermission(row, [
+      ["group", [], limits],
+      ["server", server.settings, serverSettings && serverLimits(serverSettings)],
+    ]);
     return {
       level: describeInheritedValue(formatPermissionLevel(level), { kind: "server" }, null),
       limit: describeInheritedValue(formatRequestQuota(quota), { kind: "server" }, null),

@@ -2689,6 +2689,18 @@
       "value": "Схвалення запитів"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Задавайте тут параметри для типу медіа, лише якщо вони відрізняються від загальних налаштувань запитів. Тип із власним лімітом враховується окремо."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Надсилання запитів"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -96433,6 +96445,12 @@
     {
       "type": 0,
       "value": "Адміністратори завжди можуть схвалювати запити."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Використовувати загальні налаштування"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

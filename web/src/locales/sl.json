@@ -2685,6 +2685,18 @@
       "value": "Odobravanje zahtev"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Vrsto vsebine tukaj nastavite le, če se razlikuje od splošnih nastavitev zahtev. Vrsta z lastno omejitvijo se šteje ločeno."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Zahtevanje naslovov"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -96441,6 +96453,12 @@
     {
       "type": 0,
       "value": "Skrbniki lahko vedno odobrijo zahteve."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Uporabi splošne nastavitve"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

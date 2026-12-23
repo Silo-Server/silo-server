@@ -2663,6 +2663,18 @@
       "value": "Hyväksy pyyntöjä"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Määritä mediatyypille asetus tässä vain, jos se poikkeaa yleisistä pyyntöasetuksista. Tyyppi, jolla on oma raja, lasketaan erikseen."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pyydä nimikkeitä"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81268,6 +81280,12 @@
     {
       "type": 0,
       "value": "Ylläpitäjät voivat aina hyväksyä pyyntöjä."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Käytä yleisiä asetuksia"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

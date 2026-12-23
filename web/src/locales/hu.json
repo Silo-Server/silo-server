@@ -2663,6 +2663,18 @@
       "value": "Kérések jóváhagyása"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Médiatípust csak akkor állítson be itt, ha eltér az általános kérési beállításoktól. A saját korláttal rendelkező típus külön számít."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Címek igénylése"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 1,
@@ -81012,6 +81024,12 @@
     {
       "type": 0,
       "value": "Az adminisztrátorok mindig jóváhagyhatják a kéréseket."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Általános beállítások használata"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

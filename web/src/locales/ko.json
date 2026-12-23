@@ -2652,6 +2652,18 @@
       "value": "요청 승인"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "일반 요청 설정과 다를 때만 여기에서 미디어 유형을 설정하세요. 별도 한도가 있는 유형은 따로 집계돼요."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "작품 요청"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -74443,6 +74455,12 @@
     {
       "type": 0,
       "value": "관리자는 항상 요청을 승인할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "일반 설정 사용"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

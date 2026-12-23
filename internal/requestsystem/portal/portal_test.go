@@ -48,11 +48,30 @@ type desk struct {
 	late         bool                                // answered while the plugin was asked for the form
 	left         *int32                              // requests left of every permission
 	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
+	ceiling      string                              // the only rating the viewer may see
+	rating       string                              // of every record
+	finds        []*pluginv1.RequestTitleMatch       // what the plugin finds
+	looked       []*pluginv1.FindRequestTitlesRequest
+	source       requestsystem.Source // of the last action
 }
 
 func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
 func (d *desk) Plugin(context.Context, requestsystem.Owner) (requestsystem.Plugin, error) {
-	return nil, nil
+	return finder{desk: d}, nil
+}
+func (d *desk) WithinCeiling(_ context.Context, _ mediarequests.Viewer, rating string) (bool, error) {
+	return d.ceiling == "" || rating == d.ceiling, nil
+}
+
+// finder is the plugin as a source of titles.
+type finder struct {
+	requestsystem.Plugin
+	desk *desk
+}
+
+func (f finder) FindTitles(_ context.Context, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
+	f.desk.looked = append(f.desk.looked, req)
+	return &pluginv1.FindRequestTitlesResponse{Titles: f.desk.finds, NextPageToken: "2"}, nil
 }
 func (d *desk) CheckRequestAccess(context.Context, mediarequests.Viewer) error { return d.refuse }
 func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequests.MediaType, int) error {
@@ -74,7 +93,7 @@ func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error
 func (d *desk) Sources(_ context.Context, _ requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error) {
 	out := map[string]requestsystem.Source{}
 	for _, id := range ids {
-		out[id] = requestsystem.Source{AppKeyID: d.app}
+		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: d.rating}
 	}
 	return out, nil
 }
@@ -91,7 +110,7 @@ func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsy
 	for _, key := range d.holds[person.AccountID] {
 		out = append(out, &pluginv1.RequestGrant{Key: key, Level: allowed, Remaining: d.left})
 	}
-	return map[string][]*pluginv1.RequestGrant{"movie": out}, nil
+	return map[string][]*pluginv1.RequestGrant{"movie": out, "music": out}, nil
 }
 func (d *desk) Identity(context.Context, requestsystem.Person) (*pluginv1.RequestViewer, error) {
 	return &pluginv1.RequestViewer{DisplayName: "Someone", Email: "someone@example.test"}, nil
@@ -121,7 +140,7 @@ func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requ
 	}), nil, nil
 }
 func (d *desk) CountRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter) (int, error) {
-	if !filter.OpenOnly || filter.Approval != pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING || !slices.Equal(filter.MediaTypes, []string{"movie"}) {
+	if !filter.OpenOnly || filter.Approval != pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING || !slices.Contains(filter.MediaTypes, "movie") {
 		return 0, fmt.Errorf("counted %+v", filter)
 	}
 	return len(d.records), nil
@@ -135,7 +154,8 @@ func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestA
 	}
 	return d.answered, nil
 }
-func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
+func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
+	d.source = source
 	if req.GetPreview() {
 		d.asked = append(d.asked, req)
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: proto.CloneOf(d.form)}}, nil
@@ -623,5 +643,103 @@ func TestTitlesHideWhoAsked(t *testing.T) {
 	}
 	if _, _, err := s.List(t.Context(), viewer(stranger, "one"), portal.ViewQueue, nil, 10); !errors.Is(err, portal.ErrForbidden) {
 		t.Errorf("the queue for a stranger = %v, want forbidden", err)
+	}
+}
+
+// A type Silo knows nothing about comes from the plugin: found by a search,
+// named by the IDs it gave, and kept from whom its rating keeps it.
+func TestTitlesOfAnyType(t *testing.T) {
+	album := func(id, rating string) *pluginv1.RequestTitleMatch {
+		return &pluginv1.RequestTitleMatch{
+			Title:    &pluginv1.RequestTitle{MediaType: "music", ExternalIds: map[string]string{"musicbrainz": id, "discogs": "d" + id}, Name: "Album " + id, Creator: "Artist"},
+			ImageUrl: "https://covers.example/" + id, ContentRating: rating,
+		}
+	}
+	start := func() (*desk, *portal.Service) {
+		d, s := newDesk()
+		d.system.MediaTypes, d.system.MediaTypeNames = []string{"movie", "music"}, map[string]string{"music": "Music"}
+		d.records, d.finds = nil, []*pluginv1.RequestTitleMatch{album("1", "PG"), album("2", "")}
+		return d, s
+	}
+	names := func(found []portal.Match) (out []string) {
+		for _, one := range found {
+			out = append(out, fmt.Sprintf("%s %v", one.GetTitle().GetName(), one.Requestable))
+		}
+		return out
+	}
+	ask := portal.Action{SubmissionID: "sub-1", ID: "create", Kind: create, MediaType: "music", ExternalIDs: map[string]string{"musicbrainz": "1"}}
+
+	d, s := start()
+	found, next, err := s.Search(t.Context(), viewer(requester, "one"), "music", "alb", "")
+	if got := names(found); err != nil || next != "2" || !slices.Equal(got, []string{"Album 1 true", "Album 2 true"}) {
+		t.Fatalf("found %v, %q, %v", got, next, err)
+	}
+	if d.looked[0].GetQuery() != "alb" || d.looked[0].GetMediaType() != "music" {
+		t.Fatalf("the plugin was asked for %v", d.looked[0])
+	}
+	// The plugin gets the title as it named it, not as the client did, and the
+	// client's own words tell a repeated attempt from another one.
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), ask); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.acted[0].GetTitle(); !proto.Equal(got, d.finds[0].GetTitle()) || d.source.ImageURL != "https://covers.example/1" || d.source.ContentRating != "PG" || len(d.source.AskedIDs) != 1 {
+		t.Fatalf("asked for %v from %+v", got, d.source)
+	}
+
+	// A rating limit leaves out what is above it or not rated.
+	d, s = start()
+	d.ceiling = "PG"
+	if found, _, err = s.Search(t.Context(), viewer(requester, "one"), "music", "alb", ""); err != nil || !slices.Equal(names(found), []string{"Album 1 true"}) {
+		t.Fatalf("a limited profile found %v, %v", names(found), err)
+	}
+	refusals := map[string]struct {
+		change func(*desk, *portal.Action) int
+		want   error
+	}{
+		"above the limit": {func(d *desk, _ *portal.Action) int { d.ceiling = "G"; return requester }, portal.ErrForbidden},
+		"not rated": {func(d *desk, a *portal.Action) int {
+			d.ceiling, a.ExternalIDs = "PG", map[string]string{"musicbrainz": "2"}
+			return requester
+		}, portal.ErrForbidden},
+		"not found": {func(_ *desk, a *portal.Action) int {
+			a.ExternalIDs = map[string]string{"musicbrainz": "9"}
+			return requester
+		}, mediarequests.ErrTitleUnavailable},
+		"requests off":     {func(d *desk, _ *portal.Action) int { d.refuse = mediarequests.ErrRequestsDisabled; return requester }, mediarequests.ErrRequestsDisabled},
+		"no permission":    {func(*desk, *portal.Action) int { return approver }, portal.ErrForbidden},
+		"a type not taken": {func(_ *desk, a *portal.Action) int { a.MediaType = "book"; return requester }, portal.ErrUnsupported},
+		"an answer amiss":  {func(d *desk, _ *portal.Action) int { d.finds[0].ImageUrl = "file:///etc"; return requester }, requestsystem.ErrPluginFailed},
+		"of another type":  {func(d *desk, _ *portal.Action) int { d.finds[0].Title.MediaType = "book"; return requester }, requestsystem.ErrPluginFailed},
+	}
+	for name, tc := range refusals {
+		d, s := start()
+		action := ask
+		who := tc.change(d, &action)
+		if _, err := s.Act(t.Context(), viewer(who, "one"), action); !errors.Is(err, tc.want) || len(d.acted) != 0 {
+			t.Errorf("%s: %v, want %v", name, err, tc.want)
+		}
+	}
+	for _, mediaType := range []string{"movie", "book"} {
+		if _, _, err := s.Search(t.Context(), viewer(requester, "one"), mediaType, "x", ""); !errors.Is(err, portal.ErrUnsupported) {
+			t.Errorf("searching a %s: %v", mediaType, err)
+		}
+	}
+
+	// Later the request's own rating counts.
+	d, s = start()
+	d.rating = "PG"
+	d.records = []*pluginv1.RequestRecord{{Id: "r1", AccountId: "1", ProfileId: "one", Title: d.finds[0].GetTitle(), Phase: pluginv1.RequestPhase_REQUEST_PHASE_DONE,
+		Actions: []*pluginv1.RequestAction{{Id: "retry", Kind: retry}}}}
+	again := portal.Action{SubmissionID: "sub-2", ID: "retry", Kind: retry, RecordID: "r1"}
+	title := []*pluginv1.RequestTitle{{MediaType: "music", ExternalIds: map[string]string{"musicbrainz": "1"}}}
+	for ceiling, open := range map[string]bool{"PG": true, "G": false} {
+		d.ceiling = ceiling
+		cards, err := s.Titles(t.Context(), viewer(requester, "one"), title)
+		if err != nil || cards[0].Requestable != open {
+			t.Errorf("limit %s: %+v, %v", ceiling, cards, err)
+		}
+		if _, err := s.Act(t.Context(), viewer(requester, "one"), again); (err == nil) != open {
+			t.Errorf("limit %s, asking for more: %v", ceiling, err)
+		}
 	}
 }

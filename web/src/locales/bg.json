@@ -2663,6 +2663,18 @@
       "value": "Одобряване на заявки"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Настройте тип съдържание тук само ако се различава от общите настройки за заявки. Тип със собствен лимит се отчита отделно."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Заявяване на заглавия"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81444,6 +81456,12 @@
     {
       "type": 0,
       "value": "Администраторите винаги могат да одобряват заявки."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Използване на общите настройки"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

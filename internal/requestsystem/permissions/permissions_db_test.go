@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/permissions"
@@ -114,8 +116,14 @@ func (w *world) observe(owner requestsystem.Owner, declared ...*pluginv1.Request
 
 func (w *world) describe(owner requestsystem.Owner, mediaTypes []string, declared ...*pluginv1.RequestPermission) error {
 	return pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
+		names := map[string]string{}
+		for _, mediaType := range mediaTypes {
+			if mediaType != movie && mediaType != series {
+				names[mediaType] = "Name of " + mediaType
+			}
+		}
 		return permissions.Observe(w.t.Context(), tx, owner, &pluginv1.DescribeRequestSystemResponse{
-			MediaTypes: mediaTypes, Permissions: declared, Ready: true,
+			MediaTypes: mediaTypes, MediaTypeNames: names, Permissions: declared, Ready: true,
 		})
 	})
 }
@@ -367,6 +375,129 @@ func TestRequestFollowsExistingSettingsDB(t *testing.T) {
 	w.want("approval", who, movie)
 	w.server(false, true, 1000)
 	w.want("no request", who, movie)
+}
+
+// A setting for one media type wins over the request settings of its own scope
+// and of every scope around it, and a type with its own limit is counted apart.
+// The types are whatever the plugin takes.
+func TestRequestRulesPerTypeDB(t *testing.T) {
+	const music = "music"
+	w := newWorld(t)
+	if err := w.describe(w.owner, []string{movie, series, music}); err != nil {
+		t.Fatal(err)
+	}
+	group := w.group()
+	who, admin := w.account("user", group), w.account("admin", 0)
+	child := w.profile(who.AccountID, false)
+	same := func(s setting) setting { s.LimitMode = requests.LimitModeInherit; return s }
+	server := func(settings ...setting) {
+		t.Helper()
+		if _, err := w.perms.ReplaceSettings(t.Context(), w.owner, scope{}, settings, permissions.AnyRevision, auth.ActingProfile{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := func(want int) {
+		t.Helper()
+		if got, err := w.perms.RequestsUsed(t.Context(), w.owner, who.AccountID, 7); err != nil || got != want {
+			t.Fatalf("the shared limit counts %d, %v; want %d", got, err, want)
+		}
+	}
+
+	// Without a setting every type follows the request settings, together.
+	w.server(true, true, 3)
+	w.want("allowed", who, movie)
+	w.want("allowed", child, series)
+	w.want("allowed", who, music)
+	w.want("limit request", who, movie)
+	used(3)
+
+	// A type with its own limit leaves the shared one to the others.
+	server(limited(say("request", series, approval), 2, 7), say("request", music, off))
+	used(2)
+	w.want("allowed", who, movie)
+	w.want("limit request", child, movie)
+	w.want("approval", child, series)
+	w.want("limit request", who, series)
+	w.want("no request", who, music)
+	used(3)
+	held, err := w.perms.Effective(t.Context(), w.owner, who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]int{}
+	for _, one := range held {
+		left[one.MediaType+" "+string(one.Level)] = one.AccountLimit.Remaining
+	}
+	if want := map[string]int{"movie allowed": 0, "series approval": 0}; !maps.Equal(left, want) {
+		t.Fatalf("shown as %v, want %v", left, want)
+	}
+	// It holds back everyone but an administrator, whose own account can.
+	w.want("allowed", admin, music)
+	w.want("allowed", admin, series)
+	w.set(account(admin), same(say("request", series, off)))
+	w.want("no request", admin, series)
+
+	// A nearer scope wins, whether it speaks of the type or of all of them.
+	w.exec(`INSERT INTO request_group_limits (group_id, limit_mode, max_requests, window_days, approval_mode) VALUES ($1, 'custom', 100, 7, 'inherit')`, group)
+	w.want("approval", who, series)
+	w.exec(`UPDATE request_group_limits SET approval_mode = 'auto' WHERE group_id = $1`, group)
+	w.want("allowed", who, series)
+	w.want("allowed", who, music)
+	w.set(scope{GroupID: group}, same(say("request", music, approval)))
+	w.want("approval", who, music)
+	w.set(account(who), limited(say("request", music, allowed), 0, 7))
+	w.want("limit request", who, music)
+	w.want("allowed", who, series)
+
+	// A block stands whatever a type says, and a profile has no such setting.
+	w.exec(`UPDATE user_profiles SET requests_blocked = true WHERE id = $1`, child.ProfileID)
+	w.want("no request", child, series)
+	for name, bad := range map[string]struct {
+		where scope
+		what  setting
+	}{
+		"for a profile":     {profile(child), same(say("request", movie, off))},
+		"a type not taken":  {scope{}, same(say("request", "book", off))},
+		"approve, inherits": {scope{}, say(approver, movie, inherit)},
+	} {
+		if _, err := w.perms.ReplaceSettings(t.Context(), w.owner, bad.where, []setting{bad.what}, permissions.AnyRevision, auth.ActingProfile{}); err == nil {
+			t.Errorf("%s was saved", name)
+		}
+	}
+
+	// A type the plugin gives up keeps its name, its requests and who decides
+	// on them.
+	w.observe(w.owner)
+	if catalog, err := w.perms.Catalog(t.Context(), w.owner); err != nil || catalog.MediaTypeNames[music] != "Name of music" || slices.Contains(catalog.MediaTypes, music) {
+		t.Fatalf("catalog = %+v, %v", catalog, err)
+	}
+	if held, err = w.perms.Effective(t.Context(), w.owner, admin); err != nil || len(permissions.ViewerGrants(held, music)) == 0 {
+		t.Fatalf("an administrator holds nothing for a former type: %+v, %v", held, err)
+	}
+}
+
+// A restore that changes what a media type may be asked for counts as one that
+// may widen it, and one that does not does not.
+func TestRequestRuleComparedDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.account("user", 0)
+	read := func() permissions.Policy {
+		t.Helper()
+		var out permissions.Policy
+		if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+			out, _, err = permissions.ReadAuthority(t.Context(), tx, &models.User{ID: who.AccountID, Role: "user"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	open := read()
+	w.set(account(who), say("request", series, off))
+	closed := read()
+	if !open.WiderThan(closed) || closed.WiderThan(read()) || open.WiderThan(open) {
+		t.Fatal("a setting that turns series off is not told from none")
+	}
 }
 
 // actFor starts a create for the movie fresh will number next.
@@ -842,7 +973,6 @@ func TestReplaceSettingsDB(t *testing.T) {
 		one   setting
 		field string
 	}{
-		"request":                  {account(parent), say("request", movie, allowed), "permission"},
 		"not declared":             {account(parent), say("nothing", movie, allowed), "permission"},
 		"server inherits":          {scope{}, say(uhd, movie, inherit), "level"},
 		"profile widens the level": {profile(child), say(uhd, movie, allowed), "level"},

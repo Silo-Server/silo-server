@@ -580,6 +580,15 @@ func (c *RequestSystemClient) Handle(ctx context.Context, events []*pluginv1.Req
 	return c.client.Handle(callCtx, &pluginv1.HandleRequestEventsRequest{CapabilityId: c.capabilityID, Events: events})
 }
 
+// FindTitles searches for titles of a type Silo cannot look up, or looks one
+// up. The caller sets the deadline.
+func (c *RequestSystemClient) FindTitles(ctx context.Context, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.FindTitles(callCtx, req)
+}
+
 // FindIssue looks up the issue filed for a Silo issue, filing nothing.
 func (c *IssueTrackerClient) FindIssue(ctx context.Context, req *pluginv1.FindTrackerIssueRequest) (*pluginv1.FindTrackerIssueResponse, error) {
 	req.CapabilityId = c.capabilityID

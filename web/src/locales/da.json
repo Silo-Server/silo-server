@@ -2663,6 +2663,18 @@
       "value": "Godkend anmodninger"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Angiv kun en medietype her, hvis den afviger fra de generelle anmodningsindstillinger. En type med sin egen grænse tælles for sig."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Anmod om titler"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -81164,6 +81176,12 @@
     {
       "type": 0,
       "value": "Administratorer kan altid godkende anmodninger."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Brug generelle indstillinger"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

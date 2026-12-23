@@ -2872,6 +2872,8 @@
 ./internal/requestsystem/permissions TestEffectiveMatchesCommitDB
 ./internal/requestsystem/permissions TestDeclarationsGrantNothingDB
 ./internal/requestsystem/permissions TestReplaceSettingsDB
+./internal/requestsystem/permissions TestRequestRulesPerTypeDB
+./internal/requestsystem/permissions TestRequestRuleComparedDB
 ./internal/backup TestRestoredRequestPermissionsDB
 ./internal/requestsystem/events TestDeliverUntilAcknowledgedDB
 ./internal/requestsystem/events TestOneServerDeliversDB
@@ -2890,9 +2892,11 @@
 ./internal/requestsystem/library TestFactsSettleDB
 ./internal/requestsystem/library TestFactsQueriesDB
 ./internal/requestsystem/library TestCompleteDB
+./internal/requestsystem/library TestOtherTypesDB
 ./internal/requestsystem/notices TestNoticeOncePerKeyDB
 ./internal/requestsystem/notices TestNoticeAudienceDB
 ./internal/requestsystem/notices TestAvailableNeedsAccessDB
+./internal/requestsystem/notices TestAvailableOfAnUntrackedTypeDB
 
 # Replacing the activity log indexes keeps every lookup they served indexed.
 ./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB

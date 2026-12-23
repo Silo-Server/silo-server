@@ -9,6 +9,9 @@ CREATE TABLE request_permission_systems (
     plugin_id text NOT NULL,
     capability_id text NOT NULL,
     media_types text[] NOT NULL,
+    -- What it calls each media type but movie and series. A type it stopped
+    -- offering stays here, for the requests and limits it left behind.
+    media_type_names jsonb NOT NULL DEFAULT '{}',
     -- [{key, name, description, media_types, suggested}] in the plugin's order.
     permissions jsonb NOT NULL,
     -- When an administrator took over the suggested settings. That happens
@@ -53,8 +56,8 @@ CREATE TABLE request_permission_settings (
     window_days integer,
     PRIMARY KEY (scope_id, plugin_id, permission, media_type),
     CONSTRAINT request_permission_settings_shared_check
-        CHECK ((plugin_id = '') = (permission LIKE 'request.%') AND permission <> 'request'),
-    CONSTRAINT request_permission_settings_media_type_check CHECK (media_type IN ('movie', 'series')),
+        CHECK ((plugin_id = '') = (permission = 'request' OR permission LIKE 'request.%')),
+    CONSTRAINT request_permission_settings_media_type_check CHECK (media_type ~ '^[a-z0-9._-]{1,64}$'),
     CONSTRAINT request_permission_settings_level_check CHECK (level IN ('inherit', 'off', 'approval', 'allowed')),
     CONSTRAINT request_permission_settings_limit_check CHECK (
         CASE limit_mode

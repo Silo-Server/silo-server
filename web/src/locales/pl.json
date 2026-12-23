@@ -2685,6 +2685,18 @@
       "value": "Zatwierdzanie próśb"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Ustaw tu typ multimediów tylko wtedy, gdy ma się różnić od ogólnych ustawień próśb. Prośby dla typu z własnym limitem liczą się osobno."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Prośby o tytuły"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -97202,6 +97214,12 @@
     {
       "type": 0,
       "value": "Administratorzy zawsze mogą zatwierdzać prośby."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Użyj ogólnych ustawień"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

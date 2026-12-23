@@ -2671,6 +2671,18 @@
       "value": "אישור בקשות"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "יש להגדיר כאן סוג מדיה רק אם הוא שונה מהגדרות הבקשות הכלליות. סוג מדיה עם מגבלה משלו נספר בנפרד."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "בקשת פריטים"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -88007,6 +88019,12 @@
     {
       "type": 0,
       "value": "מנהלים יכולים תמיד לאשר בקשות."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "שימוש בהגדרות הכלליות"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

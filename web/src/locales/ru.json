@@ -2701,6 +2701,18 @@
       "value": "Одобрение запросов"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Указывайте здесь тип медиа, только если его параметры отличаются от общих настроек запросов. Запросы типа с собственным лимитом учитываются отдельно."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Запросы медиа"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -97559,6 +97571,12 @@
     {
       "type": 0,
       "value": "Администраторы всегда могут одобрять запросы."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Использовать общие настройки"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

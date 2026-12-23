@@ -2674,6 +2674,18 @@
       "value": "Aprovar pedidos"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Defina um tipo de conteúdo aqui apenas se for diferente das definições gerais de pedidos. Um tipo com limite próprio conta em separado."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pedir títulos"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -89050,6 +89062,12 @@
     {
       "type": 0,
       "value": "Os administradores podem sempre aprovar pedidos."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Usar definições gerais"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
