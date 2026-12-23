@@ -185,9 +185,9 @@ func RestoreSwap(ctx context.Context, src *Source, loader DatabaseLoader, ctl Co
 	}
 	// The live server's own settings replace the backup's after the
 	// post-load steps clear what they cannot keep, so the outbound report
-	// names a cleared unit with a credential among them as kept. Read before
-	// the load, so this connection has long ended when carryLiveState checks
-	// the live database is idle.
+	// names a cleared unit with a credential or its address among them as
+	// kept. Read before the load, so this connection has long ended when
+	// carryLiveState checks the live database is idle.
 	liveOwn, err := loader.ServerSpecificSettingKeys(ctx, opts.LiveURL, opts.Cipher)
 	if err != nil {
 		return discard(fmt.Errorf("reading this server's own settings: %w", err))

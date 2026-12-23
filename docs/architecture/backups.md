@@ -1940,7 +1940,7 @@ names (never values) for the admin to enter again, except, on a replace, the
 server-specific ones: the replace then gives them the live server's value or
 none (below). Of those, it names only the outside services they belonged to,
 such as the search engine, as kept or to set up again (below). An AI
-provider list alone names nothing: every server stores one, mostly empty.
+provider list alone names no service: every server stores one, usually empty.
 Rows are only deleted, never renamed: a value is bound to its key name.
 
 ### Connections to outside services
@@ -1973,9 +1973,10 @@ credential the live server supplies that way (`ServerSpecificSettingKeys`),
 or a search engine address, as kept, not for re-entry. Only a connection
 counts: an empty value, an encrypted one this key cannot open, a provider
 list that does not parse or has no providers (as a server's first start
-writes it), ChatGPT credentials with no connected account, and a job binding, which only names a provider, supply nothing, and
-a unit's other settings without its credential, such as a push relay waiting
-to be registered again, connect nowhere. `TestEveryCredentialSettingIsDecided`
+writes it), ChatGPT credentials with no connected account, and a job
+binding, which only names a provider, supply nothing, and a unit's other
+settings without its credential, such as a push relay waiting to be
+registered again, connect nowhere. `TestEveryCredentialSettingIsDecided`
 fails on an encrypted setting that is neither in a unit nor this server's
 own (signing keys, storage, Redis, the web push key pair).
 

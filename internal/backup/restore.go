@@ -313,8 +313,8 @@ type postLoad struct {
 	// liveOwn are the server-specific settings the live server holds, which
 	// a replace gives the restored database after these steps
 	// (CarryServerSpecificSettings); none for a separate restore. An outbound
-	// unit cleared here that has a credential among them is reported as kept,
-	// not as one to enter again.
+	// unit cleared here that has a credential or its address among them is
+	// reported as kept, not as one to set up again.
 	liveOwn []string
 	// lostOwn are the server-specific settings clearLostSettings cleared
 	// without listing them. An outbound unit with a credential among them is
