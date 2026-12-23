@@ -106,6 +106,23 @@ func TestMarkerUpdateDropsCreditsOutsideCreditsWindow(t *testing.T) {
 	}
 }
 
+// The write rechecks credits after the API accepted them, and a drop there is
+// silent. It must keep a long movie's manual credits, which start before the
+// last 15 minutes (issue #5798), and still drop the same range from a provider.
+func TestMarkerUpdateKeepsLongMovieCreditsOnlyWhenManual(t *testing.T) {
+	for source, want := range map[string]bool{models.MarkerSourceManual: true, models.MarkerSourcePlugin: false} {
+		state := markerMutationState{duration: 13691}
+		update := MarkerUpdate{CreditsStart: floatPtr(12038), CreditsEnd: floatPtr(13691), MarkersSource: source}
+		applied, err := applyMarkerUpdateToMutationState(&update, &state, time.Now())
+		if err != nil {
+			t.Fatalf("%s: apply: %v", source, err)
+		}
+		if applied.credits != want {
+			t.Errorf("%s credits written = %v, want %v", source, applied.credits, want)
+		}
+	}
+}
+
 // A manual clear that a save withholds is written as a manual tombstone with
 // the withheld algorithm, replacing a provider's absent answer, so no
 // contribution sends it.
