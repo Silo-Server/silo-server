@@ -1,13 +1,9 @@
 import { useEffect, type RefObject } from "react";
 
-declare global {
-  interface Document {
-    /** Missing from TypeScript's DOM types, and from older browsers. */
-    readonly activeViewTransition?: ViewTransition | null;
-  }
-}
-
 const RATIO_PROPERTY = "--main-content-ratio";
+
+// Older browsers and TypeScript's older DOM types lack this property.
+type TransitionDocument = Document & { readonly activeViewTransition?: ViewTransition | null };
 
 /**
  * Keeps the incoming `main-content` view-transition snapshot at the live
@@ -31,7 +27,7 @@ export function useLiveSnapshotRatio(ref: RefObject<HTMLElement | null>) {
     let tracked: ViewTransition | null = null;
 
     const observer = new ResizeObserver(([entry]) => {
-      const transition = document.activeViewTransition;
+      const transition = (document as TransitionDocument).activeViewTransition;
       const box = entry?.borderBoxSize[0];
       if (!transition || !box) return;
 
