@@ -1,11 +1,24 @@
 package scanner
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestLargeImportRefreshesPlannerStatisticsDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	l := newBatchedScanLibrary(t, pool, "series", batchedScanFiles, 2)
 	l.scanner.statisticsMinFiles = len(batchedScanFiles)
+	// The refresh skips a table autovacuum is busy with, and autovacuum's own
+	// ANALYZE would look like the scan's.
+	setAutovacuum := func(ctx context.Context, action string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `ALTER TABLE media_files `+action); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+	setAutovacuum(t.Context(), `SET (autovacuum_enabled = false)`)
+	t.Cleanup(func() { setAutovacuum(context.Background(), `RESET (autovacuum_enabled)`) })
 	// What Postgres records for a table no one has filled yet.
 	forget := func() {
 		t.Helper()
