@@ -240,13 +240,16 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 		name            string
 		remote          bool    // the ending server holds no copy
 		holders         int     // other servers that do
-		position        float64 // the copy's, synced to the shared row
+		position        float64 // the reporting copy's, synced to the shared row
+		mediaOnly       bool    // the ending server's copy saw no reports
 		lateReport      bool
 		writeFails      bool
 		want            recordedEnd
 		watched, pauses int
 	}{
 		{name: "held here", position: 1200, lateReport: true, want: terminated, watched: 1},
+		{name: "held here, no progress yet", want: terminated},
+		{name: "held here, reports taken elsewhere", mediaOnly: true, holders: 1, position: 1200, want: terminated, watched: 1},
 		{name: "held elsewhere", remote: true, holders: 1, position: 1200, lateReport: true, want: terminated, watched: 1},
 		{name: "held elsewhere, client silent", remote: true, holders: 1, position: 1200, want: terminated, watched: 1},
 		{name: "copies on two servers, below the minimum resume", remote: true, holders: 2, position: 5, want: terminated},
@@ -277,7 +280,11 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 			held := play
 			held.Position = tc.position
 			if !tc.remote {
-				sessions.RegisterReconstructed(&held)
+				local := held
+				if tc.mediaOnly {
+					local.Position = 0
+				}
+				sessions.RegisterReconstructed(&local)
 			}
 			if err := ending.endSessionAsAdmin(t.Context(), play.ID, playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")); err != nil {
 				t.Fatal(err)

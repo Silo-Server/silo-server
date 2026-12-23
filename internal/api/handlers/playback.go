@@ -1637,9 +1637,19 @@ func (h *PlaybackHandler) TeardownSession(ctx context.Context, session *playback
 // An aborted or replaced play goes to the admin log only: an abort never
 // wrote watch history, and a replaced play continues under the session that
 // replaced it.
+//
+// A Jellyfin copy that never saw progress records only an administrator's
+// end, with what the shared facts know of the play: that end is the play's
+// wherever its reports went, and no other copy would record it.
 func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playback.Session, end playbackEnd) watchstate.PlaybackStopResult {
-	if session.PreparingParty || compatCopyWithoutProgress(session) {
+	if session.PreparingParty {
 		return watchstate.PlaybackStopResult{}
+	}
+	if compatCopyWithoutProgress(session) {
+		if end.Reason != PlaybackEndTerminated {
+			return watchstate.PlaybackStopResult{}
+		}
+		h.fillFromSharedFacts(ctx, session)
 	}
 	if end.Reason == PlaybackEndAborted || end.Reason == PlaybackEndReplaced {
 		_ = h.recordAdminStopHistory(ctx, session, end)

@@ -366,9 +366,11 @@ change, so no play can keep it from the others. For each one this server does no
   position and the listening its reports credited. A row already closed (an end whose
   history write failed, a sign-out, the stale-row cleaner) ends from what it holds.
 
-A Jellyfin copy that saw no progress records no end, because it cannot tell whether
-another server holds the copy that took the play's reports; a Jellyfin play that ends
-before reporting any progress is therefore ended by the sweep, as `expired`.
+A Jellyfin copy that saw no progress records no end but an administrator's, because it
+cannot tell whether another server holds the copy that took the play's reports; a
+Jellyfin play that otherwise ends before reporting any progress is therefore ended by the
+sweep, as `expired`. An administrator's end is recorded at the last position the shared
+state knows.
 
 An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the

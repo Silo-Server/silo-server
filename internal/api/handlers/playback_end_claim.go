@@ -285,17 +285,19 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 // provider event, as a client's stop that reaches this replica would. The
 // holder finds the recorded end when it reaps its copy, and only drops it.
 func (h *PlaybackHandler) recordRemoteCompatEnd(ctx context.Context, sessionID string, end playbackEnd) {
-	session := &playback.Session{ID: sessionID, IsJellyfinCompat: true, Position: playback.PositionUnknown}
-	h.fillDetachedSession(ctx, session, time.Time{})
+	session := &playback.Session{ID: sessionID, IsJellyfinCompat: true}
+	h.fillFromSharedFacts(ctx, session)
 	if session.UserID == 0 {
 		return // nothing left that says whose play it was
 	}
-	if compatCopyWithoutProgress(session) {
-		// recordStopHistory leaves such a play to a copy that saw progress,
-		// which would record an expiry over the administrator's end.
-		_ = h.recordAdminStopHistory(ctx, session, end)
-	}
 	h.recordStoppedSession(ctx, session, end)
+}
+
+// fillFromSharedFacts completes a Jellyfin session whose progress, if any,
+// another replica's copy saw: its position is the one that copy last synced.
+func (h *PlaybackHandler) fillFromSharedFacts(ctx context.Context, session *playback.Session) {
+	session.Position = playback.PositionUnknown
+	h.fillDetachedSession(ctx, session, time.Time{})
 }
 
 // ErrSessionEndedByAdmin means the server already ended the session for an

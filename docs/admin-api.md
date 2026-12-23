@@ -2519,8 +2519,8 @@ stop, close or abort handled by a server that did not hold the session's live co
 that row takes the start time, client and device from the shared live row when one is
 left. The one exception is a Jellyfin session copy that never reported progress: it may
 only have served media while another copy took the play's reports, so it leaves the row
-to that copy and records nothing. A play whose media file left the catalog before the end
-was recorded still gets its row, without the item and duration only the file gave. When
+to that copy and records nothing, unless an administrator ended the play. A play whose
+media file left the catalog before the end was recorded still gets its row, without the item and duration only the file gave. When
 an attempt is finalized more than once (copies on several servers, a retried stop), the
 end that stopped the session's lifecycle first sets the reason, and `lifecycle_seq` is
 that end's sequence number on the sessions channel (null on rows recorded before
