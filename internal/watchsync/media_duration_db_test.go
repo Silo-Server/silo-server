@@ -62,7 +62,7 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 	}
 	// A history import reads every item's duration together, a resume import one.
 	repo := NewPostgresRepository(pool, nil)
-	together, err := repo.GetMediaDurations(ctx, ids)
+	together, err := repo.GetMediaDurations(ctx, ids, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 			if got := together[movies[name]]; got != tc.want {
 				t.Errorf("duration among others = %v, want %v", got, tc.want)
 			}
-			if got, err := repo.GetMediaDuration(ctx, movies[name]); err != nil || got != tc.want {
+			if got, err := repo.GetMediaDuration(ctx, movies[name], nil); err != nil || got != tc.want {
 				t.Errorf("duration = %v, %v, want %v", got, err, tc.want)
 			}
 		})
@@ -93,7 +93,7 @@ func TestGetMediaDurationReadsMovieAndEpisodeFilesDB(t *testing.T) {
 	defer pool.Close()
 	suffix := uuid.NewString()
 	movie, series, episode := "duration-movie-"+suffix, "duration-series-"+suffix, "duration-episode-"+suffix
-	split, first, second := "duration-split-"+suffix, "duration-first-"+suffix, "duration-second-"+suffix
+	split, first, second, gap := "duration-split-"+suffix, "duration-first-"+suffix, "duration-second-"+suffix, "duration-gap-"+suffix
 	var folderID int
 	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, "duration-"+suffix).Scan(&folderID); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestGetMediaDurationReadsMovieAndEpisodeFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN ($1,$2)`, movie, series) }()
-	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,3,6,'Aporia'),($3,$2,3,7,'Split'),($4,$2,3,8,'First'),($5,$2,3,9,'Second')`, episode, series, split, first, second); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,3,6,'Aporia'),($3,$2,3,7,'Split'),($4,$2,3,8,'First'),($5,$2,3,9,'Second'),($6,$2,3,10,'Gap')`, episode, series, split, first, second, gap); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM episodes WHERE series_id = $1`, series) }()
@@ -123,6 +123,25 @@ func TestGetMediaDurationReadsMovieAndEpisodeFilesDB(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	// Its middle part is missing, so its length is unknown.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, content_id, episode_id, duration, presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total)
+		VALUES ($1, $2, $3, $4, 1500, 'split_episode', 'gap', 1, 3), ($1, $5, $3, $4, 1400, 'split_episode', 'gap', 3, 3)`,
+		folderID, "/media/"+suffix+"/fargo.s03e10.pt1.mkv", series, gap, "/media/"+suffix+"/fargo.s03e10.pt3.mkv",
+	); err != nil {
+		t.Fatal(err)
+	}
+	// A longer copy in a library the lookup leaves out.
+	var otherFolderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, "duration-other-"+suffix).Scan(&otherFolderID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, otherFolderID) }()
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, episode_id, duration) VALUES ($1, $2, $3, $4, 4000)`,
+		otherFolderID, "/media/"+suffix+"/other/fargo.s03e06.mkv", series, episode); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, otherFolderID) }()
 	// One file with two episodes has no length for either.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO media_files (media_folder_id, file_path, content_id, episode_id, duration, multi_episode_start, multi_episode_end)
@@ -133,8 +152,8 @@ func TestGetMediaDurationReadsMovieAndEpisodeFilesDB(t *testing.T) {
 	}
 
 	repo := NewPostgresRepository(pool, nil)
-	for id, want := range map[string]float64{movie: 6000, episode: 2498, split: 2900, first: 0, second: 0, series: 0, "duration-missing-" + suffix: 0} {
-		got, err := repo.GetMediaDuration(ctx, id)
+	for id, want := range map[string]float64{movie: 6000, episode: 2498, split: 2900, first: 0, second: 0, gap: 0, series: 0, "duration-missing-" + suffix: 0} {
+		got, err := repo.GetMediaDuration(ctx, id, []int{folderID})
 		if err != nil {
 			t.Fatal(err)
 		}

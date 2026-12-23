@@ -1277,7 +1277,7 @@ func (s *Service) ImportWatched(
 		applied = append(applied, retried...)
 		keep = append(keep, changed...)
 	}
-	if err := s.recordImportedWatches(ctx, conn, lastWatched, historySourceForProvider(importer), &result); err != nil {
+	if err := s.recordImportedWatches(ctx, conn, profile, lastWatched, historySourceForProvider(importer), &result); err != nil {
 		return result, err
 	}
 	// The kept watches are settled before the cursor moves past them, so a
@@ -1308,6 +1308,7 @@ func (s *Service) ImportWatched(
 func (s *Service) recordImportedWatches(
 	ctx context.Context,
 	conn Connection,
+	profile ProfileAccess,
 	lastWatched map[string]time.Time,
 	source userstore.WatchHistorySource,
 	result *ImportWatchedResult,
@@ -1346,7 +1347,7 @@ func (s *Service) recordImportedWatches(
 			changed = append(changed, mediaItemID)
 		}
 	}
-	durations, err := s.mediaDurations(ctx, changed)
+	durations, err := s.mediaDurations(ctx, changed, profile.AllowedLibraryIDs)
 	if err != nil {
 		return err
 	}
@@ -1557,30 +1558,30 @@ func fetchWatchedImportBatch(
 	return WatchedImportBatch{Rows: rows}, nil
 }
 
-func (s *Service) mediaDuration(ctx context.Context, mediaItemID string) (float64, error) {
+func (s *Service) mediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error) {
 	type durationResolver interface {
-		GetMediaDuration(ctx context.Context, mediaItemID string) (float64, error)
+		GetMediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error)
 	}
 	resolver, ok := s.repo.(durationResolver)
 	if !ok {
 		return 0, nil
 	}
-	return resolver.GetMediaDuration(ctx, mediaItemID)
+	return resolver.GetMediaDuration(ctx, mediaItemID, libraryIDs)
 }
 
 // mediaDurations returns the items' durations, reading them together when the
 // repository can. An item with no known duration is absent or zero.
-func (s *Service) mediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
+func (s *Service) mediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error) {
 	if len(mediaItemIDs) == 0 {
 		return nil, nil
 	}
 	resolver, ok := s.repo.(interface {
-		GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error)
+		GetMediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error)
 	})
 	if !ok {
 		return nil, nil
 	}
-	return resolver.GetMediaDurations(ctx, mediaItemIDs)
+	return resolver.GetMediaDurations(ctx, mediaItemIDs, libraryIDs)
 }
 
 type ImportProgressResult struct {
@@ -1611,10 +1612,33 @@ func (s *Service) ImportProgress(
 	if err != nil {
 		return ImportProgressResult{}, err
 	}
+	var result ImportProgressResult
+	// An account switch waits for this lock, so the account the points were read
+	// from is checked and stays connected until they are saved.
+	_, err = s.repo.WithRatingSyncLock(ctx, conn.ID, true, func(ctx context.Context) error {
+		current, err := s.reloadConnection(ctx, conn)
+		if err != nil {
+			return err
+		}
+		if current.ProviderAccountID != conn.ProviderAccountID {
+			result = ImportProgressResult{Found: len(batch.Rows), Skipped: len(batch.Rows), Warnings: append(slices.Clone(batch.Warnings),
+				"the connection moved to another provider account before progress synced; progress was not applied")}
+			return nil
+		}
+		result, err = s.applyProgressBatch(ctx, conn, store, batch)
+		return err
+	})
+	return result, err
+}
+
+// applyProgressBatch saves a fetched batch's resume points and then its
+// cursors. The caller holds the connection's rating sync lock.
+func (s *Service) applyProgressBatch(ctx context.Context, conn Connection, store userstore.UserStore, batch ProgressImportBatch) (ImportProgressResult, error) {
 	rows := batch.Rows
 	result := ImportProgressResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
 	var profile ProfileAccess
 	if s.profileAccess != nil {
+		var err error
 		if profile, err = s.profileAccess(ctx, conn.UserID, conn.ProfileID); err != nil {
 			return result, fmt.Errorf("resolve the profile's access: %w", err)
 		}
@@ -1639,7 +1663,7 @@ func (s *Service) ImportProgress(
 			result.Skipped++
 			continue
 		}
-		duration, err := s.mediaDuration(ctx, match.MediaItemID)
+		duration, err := s.mediaDuration(ctx, match.MediaItemID, profile.AllowedLibraryIDs)
 		if err != nil {
 			return result, err
 		}

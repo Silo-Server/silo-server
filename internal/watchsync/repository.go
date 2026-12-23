@@ -1262,15 +1262,17 @@ func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connect
 	return nil
 }
 
-func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string) (float64, error) {
-	durations, err := r.GetMediaDurations(ctx, []string{mediaItemID})
+// GetMediaDuration returns how long an item plays, from its present files in
+// the libraries libraryIDs names: nil for every library, empty for none.
+func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error) {
+	durations, err := r.GetMediaDurations(ctx, []string{mediaItemID}, libraryIDs)
 	return durations[mediaItemID], err
 }
 
 // GetMediaDurations returns GetMediaDuration for many items in one read. An
 // item without a present file is absent.
-func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
-	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs)
+func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error) {
+	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs, libraryIDs)
 	if err != nil {
 		return nil, fmt.Errorf("get media durations: %w", err)
 	}
@@ -1361,7 +1363,8 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 // An episode's file stores its series in content_id and the episode in
 // episode_id. A multi-episode file has no length for any one of its episodes,
 // and a share of the whole file would be a wrong resume point, so it counts for
-// none of them.
+// none of them. Neither does a sequence with a part missing or without a
+// duration, which playback can't place a resume point in either.
 const mediaDurationsQuery = `
 		WITH served(item_id, file_id) AS (
 			SELECT content_id, id FROM media_files
@@ -1371,20 +1374,24 @@ const mediaDurationsQuery = `
 			WHERE episode_id = ANY($1::text[]) AND missing_since IS NULL
 				AND COALESCE(multi_episode_end, 0) <= COALESCE(multi_episode_start, 0)
 		), part AS (
-			SELECT item_id, media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
+			SELECT item_id, media_folder_id, edition_key, presentation_group_key, multipart, part_total, part_index, MAX(duration) AS duration
 			FROM (
 				-- A whole movie with a part number in its name is a multipart_movie without a total.
 				SELECT served.item_id, mf.media_folder_id, mf.edition_key, mf.presentation_group_key, mf.duration,
 				       COALESCE(mf.presentation_kind IN ('multipart_movie', 'split_episode') AND mf.presentation_part_total > 1, FALSE) AS multipart,
-				       CASE WHEN mf.presentation_kind IN ('multipart_movie', 'split_episode') THEN mf.presentation_part_index END AS part_index
+				       CASE WHEN mf.presentation_kind IN ('multipart_movie', 'split_episode') THEN mf.presentation_part_index END AS part_index,
+				       CASE WHEN mf.presentation_kind IN ('multipart_movie', 'split_episode') THEN mf.presentation_part_total END AS part_total
 				FROM served
 				JOIN media_files mf ON mf.id = served.file_id
+				WHERE $2::int[] IS NULL OR mf.media_folder_id = ANY($2::int[])
 			) file
-			GROUP BY 1, 2, 3, 4, 5, 6
+			GROUP BY 1, 2, 3, 4, 5, 6, 7
 		)
 		SELECT item_id, COALESCE(MAX(duration), 0)
 		FROM (
-			SELECT item_id, SUM(duration) AS duration FROM part WHERE multipart GROUP BY item_id, media_folder_id, edition_key, presentation_group_key
+			SELECT item_id, SUM(duration) AS duration FROM part WHERE multipart
+			GROUP BY item_id, media_folder_id, edition_key, presentation_group_key, part_total
+			HAVING COUNT(*) FILTER (WHERE duration > 0 AND part_index BETWEEN 1 AND part_total) = part_total
 			UNION ALL
 			SELECT item_id, duration FROM part WHERE NOT multipart
 		) presentation
