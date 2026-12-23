@@ -154177,6 +154177,18 @@
       "value": "⟦Ŕéɱöţé~~~⟧"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö Đîŕéçţ~~~~~⟧"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéđîå ţŕåṽéļš öṽéŕ å đîŕéçţ çöññéçţîöñ ƀéţŵééñ ţĥé đéṽîçé åñđ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

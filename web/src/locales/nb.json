@@ -141777,6 +141777,18 @@
       "value": "Ekstern"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Mediene overføres via en direkte tilkobling mellom enheten og denne serveren."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

@@ -131305,6 +131305,18 @@
       "value": "遠端"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "媒體透過裝置與此伺服器之間的直接連線傳輸。"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

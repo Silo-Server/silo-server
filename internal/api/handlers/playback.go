@@ -1504,6 +1504,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		AdaptationReasons:      adaptationReasons,
 		ReportingNode:          reportingNode,
 		StreamLocation:         session.StreamLocation,
+		MediaTransport:         session.MediaTransport,
 		CompatOrigin:           session.IsJellyfinCompat,
 		RoutingExecution:       session.RoutingExecution,
 		RoutingExecutionNodeID: session.RoutingExecutionNodeID,
@@ -1652,23 +1653,27 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 	return result
 }
 
-// recordCommittedSubtitle gives a native play's entry the subtitle its
-// attempt's last replan committed. History keeps the subtitle recorded
-// latest, and a copy that missed a replan on another server, or whose own
-// replan failed, still holds an older one.
-func (h *PlaybackHandler) recordCommittedSubtitle(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
+// recordCommittedPlan gives a native play's entry the subtitle and media
+// transport its attempt's last replan committed. History keeps the ones
+// recorded latest, and a copy that missed a replan on another server, or whose
+// own replan failed, still holds older ones. A copy rebuilt from a stream
+// token has no transport at all.
+func (h *PlaybackHandler) recordCommittedPlan(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
 	// Only a native play's session ID, a UUID, can name an attempt.
 	if h.PlanStoreV3 == nil || session.IsJellyfinCompat || lifecycleIDParam(session.ID) == nil {
 		return
 	}
 	record, err := h.PlanStoreV3.GetAttempt(ctx, session.ID)
 	if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history subtitle", "component", "api", "session", session.ID, "error", err)
+		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history", "component", "api", "session", session.ID, "error", err)
 	}
 	if err != nil || record == nil || record.UserID != session.UserID || record.ProfileID != session.ProfileID || record.CurrentPlanID == "" {
 		return
 	}
 	entry.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
+	if transport := record.CurrentPlan.MediaTransport; transport != "" {
+		entry.MediaTransport = transport
+	}
 }
 
 // recordAdminStopHistory records a session's end in the admin log; see
@@ -1695,7 +1700,7 @@ func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.
 	// The sweep reads the route facts from the same row as the subtitle.
 	entry.RouteFactsAt = subtitleAt
 	if subtitleAt.IsZero() {
-		h.recordCommittedSubtitle(ctx, session, entry)
+		h.recordCommittedPlan(ctx, session, entry)
 	}
 	// An end goes through the session's lifecycle, which announces it;
 	// a teardown the client can recover from records its stretch only.
@@ -2131,6 +2136,7 @@ func fillEmptySessionFacts(session, live *playback.Session) {
 	fill(&session.ReportingNode, live.ReportingNode)
 	fill(&session.PlanID, live.PlanID)
 	fill(&session.StreamLocation, live.StreamLocation)
+	fill(&session.MediaTransport, live.MediaTransport)
 	fill(&session.RoutingExecution, live.RoutingExecution)
 	if session.RoutingExecutionNodeID == 0 {
 		session.RoutingExecutionNodeID = live.RoutingExecutionNodeID
