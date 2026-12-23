@@ -6,7 +6,6 @@ package filesplit
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -44,6 +43,9 @@ type Options struct {
 	ItemType      string
 	Files         []File
 	HistoryMode   reattribute.HistoryMode
+	// A library match can identify a series without a canonical provider ID.
+	// Reserve its episode IDs before moving state, even if metadata is pending.
+	MatchLocalEpisodes bool
 }
 
 // Result reports the state reattribution performed by Move.
@@ -79,7 +81,7 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 	// Episode state follows a moved multi-episode file for every episode it
 	// serves, not only the one it links to. Read those before the move unlinks
 	// the files.
-	spannedSlots, err := spannedEpisodeSlots(ctx, tx, opts, fileIDs)
+	episodeSlots, err := movedEpisodeSlots(ctx, tx, opts, fileIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -167,12 +169,6 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("filesplit: moving source root claims: %w", err)
 	}
 
-	episodeSlots := fileEpisodeSlots(opts.ItemType, opts.Files, opts.ToContentID)
-	for _, slot := range spannedSlots {
-		if !slices.ContainsFunc(episodeSlots, func(derived episodeSlotPair) bool { return derived.from == slot.from }) {
-			episodeSlots = append(episodeSlots, slot)
-		}
-	}
 	derivedEpisodePairs, err := resolveEpisodeSlots(ctx, tx, opts.ToContentID, episodeSlots)
 	if err != nil {
 		return nil, err
@@ -192,9 +188,8 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("filesplit: reattributing user state: %w", err)
 	}
 
-	// Existing matched series already have deterministic target episode rows.
-	// Relink immediately when they are available; a later metadata refresh can
-	// fill any episode that does not exist yet.
+	// Relink immediately when target episodes are available. A later
+	// metadata refresh can fill any episode that does not exist yet.
 	if opts.ItemType == itemTypeSeries {
 		if _, err := tx.Exec(ctx, `
 			UPDATE media_files mf
@@ -257,22 +252,39 @@ type episodeSlotPair struct {
 	season, episode int
 }
 
-// fileEpisodeSlots lists the moved files' current episode ids with the
-// numbers their names give.
-func fileEpisodeSlots(itemType string, files []File, targetContentID string) []episodeSlotPair {
-	if itemType != itemTypeSeries || !contentid.IsProviderAnchored(targetContentID) {
-		return nil
+// movedEpisodeSlots includes the later episodes of multi-episode files.
+func movedEpisodeSlots(ctx context.Context, tx pgx.Tx, opts Options, fileIDs []int) ([]episodeSlotPair, error) {
+	if opts.ItemType != itemTypeSeries || (!opts.MatchLocalEpisodes && !contentid.IsProviderAnchored(opts.ToContentID)) {
+		return nil, nil
 	}
 	seen := make(map[string]bool)
-	slots := make([]episodeSlotPair, 0)
-	for _, file := range files {
-		if file.EpisodeID == "" || file.SeasonNumber <= 0 || file.EpisodeNumber <= 0 || seen[file.EpisodeID] {
+	slots := make([]episodeSlotPair, 0, len(opts.Files))
+	for _, file := range opts.Files {
+		if file.EpisodeID == "" || file.SeasonNumber < 0 || file.EpisodeNumber <= 0 || seen[file.EpisodeID] {
 			continue
 		}
 		seen[file.EpisodeID] = true
 		slots = append(slots, episodeSlotPair{from: file.EpisodeID, season: file.SeasonNumber, episode: file.EpisodeNumber})
 	}
-	return slots
+	rows, err := tx.Query(ctx, catalog.SpannedEpisodesSQL("mf.id = ANY($1::bigint[]) AND mf.content_id = $2"), fileIDs, opts.FromContentID)
+	if err != nil {
+		return nil, fmt.Errorf("filesplit: listing spanned source episodes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slot episodeSlotPair
+		if err := rows.Scan(&slot.from, &slot.season, &slot.episode); err != nil {
+			return nil, fmt.Errorf("filesplit: scanning spanned source episode: %w", err)
+		}
+		if !seen[slot.from] {
+			seen[slot.from] = true
+			slots = append(slots, slot)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("filesplit: iterating spanned source episodes: %w", err)
+	}
+	return slots, nil
 }
 
 // resolveEpisodeSlots pairs each source episode with the target series'
@@ -296,7 +308,12 @@ func resolveEpisodeSlots(ctx context.Context, tx pgx.Tx, targetContentID string,
 		episodes = append(episodes, int32(slot.episode)) //nolint:gosec // FitsPostgresInteger checked the range
 		composed[i], _ = contentid.ForEpisode(targetContentID, slot.season, slot.episode)
 	}
-	// The state goes to the episode the relink above links the file to, so
+	if !contentid.IsProviderAnchored(targetContentID) {
+		if err := reserveLocalEpisodes(ctx, tx, targetContentID, seasons, episodes); err != nil {
+			return nil, err
+		}
+	}
+	// The state goes to the episode the relink below links the file to, so
 	// both use EpisodeNamedByFileSQL: a parked (unlisted) row that kept the
 	// slot's file numbers never takes the state from the listed episode the
 	// file now plays as.
@@ -310,7 +327,7 @@ func resolveEpisodeSlots(ctx context.Context, tx pgx.Tx, targetContentID string,
 		       EXISTS (SELECT 1 FROM episodes held WHERE held.content_id = v.composed)
 		FROM unnest($2::int[], $3::int[], $4::text[])
 		     WITH ORDINALITY AS v(season_number, episode_number, composed, ord)
-		WHERE v.composed <> ''
+		WHERE v.episode_number > 0 AND v.season_number >= 0
 		ORDER BY v.ord`,
 		targetContentID, seasons, episodes, composed)
 	if err != nil {
@@ -341,31 +358,6 @@ func resolveEpisodeSlots(ctx context.Context, tx pgx.Tx, targetContentID string,
 		return nil, fmt.Errorf("filesplit: resolving target episodes: %w", err)
 	}
 	return pairs, nil
-}
-
-// spannedEpisodeSlots lists the later episodes the moved multi-episode files
-// serve, with the numbers the files' names give them.
-func spannedEpisodeSlots(ctx context.Context, tx pgx.Tx, opts Options, fileIDs []int) ([]episodeSlotPair, error) {
-	if opts.ItemType != itemTypeSeries || !contentid.IsProviderAnchored(opts.ToContentID) {
-		return nil, nil
-	}
-	rows, err := tx.Query(ctx, catalog.SpannedEpisodesSQL("mf.id = ANY($1::bigint[]) AND mf.content_id = $2"), fileIDs, opts.FromContentID)
-	if err != nil {
-		return nil, fmt.Errorf("filesplit: listing spanned source episodes: %w", err)
-	}
-	defer rows.Close()
-	var slots []episodeSlotPair
-	for rows.Next() {
-		var slot episodeSlotPair
-		if err := rows.Scan(&slot.from, &slot.season, &slot.episode); err != nil {
-			return nil, fmt.Errorf("filesplit: scanning spanned source episode: %w", err)
-		}
-		slots = append(slots, slot)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("filesplit: iterating spanned source episodes: %w", err)
-	}
-	return slots, nil
 }
 
 // keepFullyMovedEpisodePairs excludes a source episode when another active

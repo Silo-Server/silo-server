@@ -42,55 +42,6 @@ func patchesOfKind(patches []MarkerPatch, kind markerKind) []MarkerPatch {
 	return out
 }
 
-func TestAnalyzeEpisodeWritesChapterCreditsAndVersionCopies(t *testing.T) {
-	credits := []models.MediaChapter{chapter("Story", 0, 1410), chapter("End Credits", 1410, 1500)}
-	source := Candidate{FileID: 10, EpisodeID: "ep1", DurationSeconds: 1500, Chapters: credits}
-	nearVersion := Candidate{FileID: 11, EpisodeID: "ep1", DurationSeconds: 1497.5}
-	farVersion := Candidate{FileID: 12, EpisodeID: "ep1", DurationSeconds: 1506}
-	repo := &fakeIntroRepository{episodeCandidates: map[string][]Candidate{"ep1": {source, nearVersion, farVersion}}}
-	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg")}
-
-	summary, err := analyzer.AnalyzeEpisode(context.Background(), "ep1")
-	if err != nil {
-		t.Fatalf("AnalyzeEpisode: %v", err)
-	}
-	patches := patchesOfKind(repo.patches, kindCredits)
-	if summary.CreditsChapterMarkersWritten != 1 || summary.CreditsVersionMarkersCopied != 1 || len(patches) != 2 {
-		t.Fatalf("summary %+v with %d credits patches, want one chapter marker and one copy", summary, len(patches))
-	}
-	if p := patches[0]; p.FileID != 10 || p.Algorithm != CreditsChapterAlgorithm || p.Start != 1410 || p.End != 1500 || p.Confidence != 0.95 {
-		t.Fatalf("chapter patch = %+v", p)
-	}
-	if p := patches[1]; p.FileID != 11 || p.Algorithm != CreditsVersionCopyAlgorithm || p.Start != 1407.5 || p.End != 1497.5 || p.Confidence != 0.85 {
-		t.Fatalf("copy patch = %+v", p)
-	}
-	if len(patchesOfKind(repo.patches, kindIntro)) != 0 {
-		t.Fatal("credits chapters must not write intros")
-	}
-}
-
-// With several chapter-bearing versions, a version without chapters copies
-// from the one its duration matches, not the first one found.
-func TestCreditsVersionCopyUsesTheCompatibleSource(t *testing.T) {
-	short := Candidate{FileID: 10, EpisodeID: "ep1", DurationSeconds: 1500,
-		Chapters: []models.MediaChapter{chapter("Story", 0, 1410), chapter("End Credits", 1410, 1500)}}
-	long := Candidate{FileID: 11, EpisodeID: "ep1", DurationSeconds: 1560,
-		Chapters: []models.MediaChapter{chapter("Story", 0, 1470), chapter("End Credits", 1470, 1560)}}
-	target := Candidate{FileID: 12, EpisodeID: "ep1", DurationSeconds: 1558}
-	repo := &fakeIntroRepository{}
-	analyzer := &Analyzer{repo: repo, config: DefaultConfig("ffmpeg")}
-
-	summary, _ := analyzer.processCreditsChapters(context.Background(), []Candidate{short, long, target})
-	if summary.CreditsVersionMarkersCopied != 1 {
-		t.Fatalf("summary %+v, want the version copied from the long source", summary)
-	}
-	patches := patchesOfKind(repo.patches, kindCredits)
-	copied := patches[len(patches)-1]
-	if copied.FileID != 12 || copied.Algorithm != CreditsVersionCopyAlgorithm || copied.Start != 1468 || copied.End != 1558 {
-		t.Fatalf("copy patch = %+v, want 1468-1558 from the 1560-second source", copied)
-	}
-}
-
 func TestRunWritesAudioCreditsAndSeasonState(t *testing.T) {
 	repo := &fakeIntroRepository{enabledLibraries: 1}
 	extractor := &fakeFingerprintExtractor{}

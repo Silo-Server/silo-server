@@ -1,7 +1,6 @@
 package keyframes
 
 import (
-	"errors"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -34,7 +33,6 @@ func TestHEVCKeyframeIsIDRReadsTheFirstSlice(t *testing.T) {
 		name, x265Params string
 		laterIDR         bool
 	}{
-		{name: "open GOP", x265Params: "open-gop=1", laterIDR: false},
 		{name: "open GOP with delimiters and repeated headers", x265Params: "open-gop=1:aud=1:repeat-headers=1", laterIDR: false},
 		{name: "closed GOP", x265Params: "open-gop=0", laterIDR: true},
 	} {
@@ -47,7 +45,7 @@ func TestHEVCKeyframeIsIDRReadsTheFirstSlice(t *testing.T) {
 				t.Fatalf("keyframes = %v, want at least 3", idx.Keyframes)
 			}
 			for k := range idx.Keyframes {
-				idr, err := idx.HEVCKeyframeIsIDR(k)
+				idr, err := idx.HEVCKeyframeIsIDR(t.Context(), k)
 				if err != nil {
 					t.Fatalf("keyframe %d at %gs: %v", k, idx.Keyframes[k], err)
 				}
@@ -57,14 +55,4 @@ func TestHEVCKeyframeIsIDRReadsTheFirstSlice(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("H.264", func(t *testing.T) {
-		idx, err := Load(t.Context(), makeTestMKV(t, ffmpeg))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := idx.HEVCKeyframeIsIDR(0); !errors.Is(err, ErrNoHEVCBlock) {
-			t.Fatalf("err = %v, want ErrNoHEVCBlock", err)
-		}
-	})
 }

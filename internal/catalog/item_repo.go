@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -543,9 +544,10 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 }
 
 // Upsert inserts a new media item or updates all mutable fields if the
-// content_id already exists. The created_at timestamp is preserved on update.
+// content_id already exists, except the ones the stored row locks. The
+// created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
-	if r.searchIndexEvents.disabledByActiveProvider() {
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.upsert(ctx, r.pool, item)
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -573,7 +575,7 @@ func (r *ItemRepository) UpsertTx(ctx context.Context, tx pgx.Tx, item *models.M
 // concurrent creators of a deterministic content_id can tell the winner apart
 // without overwriting metadata another writer already stored.
 func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaItem) (bool, error) {
-	if r.searchIndexEvents.disabledByActiveProvider() {
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.writeItem(ctx, r.pool, item, false)
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -592,36 +594,35 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 	return inserted, nil
 }
 
+// SetEpisodeMetadataState stores a series' episode-completeness flag and the
+// time it was checked, leaving every other column as stored. Neither column is
+// searchable, so no search event is queued. It returns ErrItemNotFound when no
+// item has contentID.
+func (r *ItemRepository) SetEpisodeMetadataState(ctx context.Context, contentID string, incomplete bool, checkedAt *time.Time) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE media_items
+		SET episode_metadata_incomplete = $2, episode_metadata_last_checked_at = $3, updated_at = NOW()
+		WHERE content_id = $1`, contentID, incomplete, checkedAt)
+	if err != nil {
+		return fmt.Errorf("setting episode metadata state: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
 // SetStatusUnlessMatched sets an item's status and leaves a matched item
 // untouched. It reports whether a row changed, and returns ErrItemNotFound when
 // no item has contentID. The condition is part of the UPDATE, so a match
 // another writer stores at the same time is kept; reading the item and then
-// calling Upsert would write the stale copy over it.
+// calling Upsert would write the stale copy over it. No search event is queued:
+// the search document never reads the status. The outer SELECT reads the
+// snapshot taken before the UPDATE, so it finds an item the UPDATE changed as
+// well as one it skipped.
 func (r *ItemRepository) SetStatusUnlessMatched(ctx context.Context, contentID, status string) (bool, error) {
-	if r.searchIndexEvents.disabledByActiveProvider() {
-		return r.setStatusUnlessMatched(ctx, r.pool, contentID, status)
-	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("begin media item status tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	changed, err := r.setStatusUnlessMatched(ctx, tx, contentID, status)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit media item status tx: %w", err)
-	}
-	return changed, nil
-}
-
-// setStatusUnlessMatched's outer SELECT reads the snapshot taken before the
-// UPDATE, so it finds an item the UPDATE changed as well as one it skipped.
-func (r *ItemRepository) setStatusUnlessMatched(ctx context.Context, querier itemStatusQuerier, contentID, status string) (bool, error) {
 	var exists, changed bool
-	err := querier.QueryRow(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		WITH updated AS (
 			UPDATE media_items
 			SET status = $2, updated_at = NOW()
@@ -635,18 +636,7 @@ func (r *ItemRepository) setStatusUnlessMatched(ctx context.Context, querier ite
 	if !exists {
 		return false, ErrItemNotFound
 	}
-	if !changed {
-		return false, nil
-	}
-	if err := r.searchIndexEvents.EnqueueUpsert(ctx, querier, contentID); err != nil {
-		return false, fmt.Errorf("enqueueing catalog search upsert: %w", err)
-	}
-	return true, nil
-}
-
-type itemStatusQuerier interface {
-	itemExecer
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	return changed, nil
 }
 
 func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem) error {
@@ -679,7 +669,7 @@ var itemArtworkAssignments = func() string {
 }()
 
 // writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row. It reports whether a row was written. An update
+// field an existing row doesn't lock. It reports whether a row was written. An update
 // that leaves the item matched also clears match_ignored_at, since an
 // admin's ignore only means something while the item is unmatched.
 func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update bool) (bool, error) {
@@ -732,23 +722,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 		conflict = `
 		ON CONFLICT (content_id) DO UPDATE SET
 			type = EXCLUDED.type,
-			title = EXCLUDED.title,
-			sort_title = EXCLUDED.sort_title,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), media_items.default_metadata_language),
-			original_title = EXCLUDED.original_title,
-			year = EXCLUDED.year,
-			genres = EXCLUDED.genres,
-			content_rating = EXCLUDED.content_rating,
-			-- Audiobook runtime is maintained from active files. Preserve the
-			-- current value even when a metadata request read an older one.
-			runtime = CASE WHEN media_items.type = 'audiobook'
-				THEN media_items.runtime ELSE EXCLUDED.runtime END,
-			overview = EXCLUDED.overview,
-			tagline = EXCLUDED.tagline,
-			rating_imdb = EXCLUDED.rating_imdb,
-			rating_tmdb = EXCLUDED.rating_tmdb,
-			rating_rt_critic = EXCLUDED.rating_rt_critic,
-			rating_rt_audience = EXCLUDED.rating_rt_audience,
+			` + itemLockableAssignments + `,
 			imdb_id = EXCLUDED.imdb_id,
 			tmdb_id = EXCLUDED.tmdb_id,
 			tvdb_id = EXCLUDED.tvdb_id,
@@ -756,18 +730,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			metadata_s3_path = EXCLUDED.metadata_s3_path,
 			metadata_etag = EXCLUDED.metadata_etag,
 			season_count = EXCLUDED.season_count,
-			studios = EXCLUDED.studios,
-			networks = EXCLUDED.networks,
-			countries = EXCLUDED.countries,
-			keywords = EXCLUDED.keywords,
 			original_language = EXCLUDED.original_language,
-			release_date = EXCLUDED.release_date,
-			digital_release_date = EXCLUDED.digital_release_date,
-			physical_release_date = EXCLUDED.physical_release_date,
-			first_air_date = EXCLUDED.first_air_date,
-			last_air_date = EXCLUDED.last_air_date,
-			air_time = EXCLUDED.air_time,
-			air_timezone = EXCLUDED.air_timezone,
 			show_status = EXCLUDED.show_status,
 			episode_labels = EXCLUDED.episode_labels,
 			matched_at = EXCLUDED.matched_at,
@@ -777,7 +740,6 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			episode_metadata_last_checked_at = EXCLUDED.episode_metadata_last_checked_at,
 			status = EXCLUDED.status,
 			match_ignored_at = CASE WHEN lower(trim(EXCLUDED.status)) = 'matched' THEN NULL ELSE media_items.match_ignored_at END,
-			content_rating_age = EXCLUDED.content_rating_age,
 			advisory_age = EXCLUDED.advisory_age,
 			advisory_source = EXCLUDED.advisory_source,
 			updated_at = NOW()`
@@ -874,6 +836,20 @@ func nonNilStringSlice(values []string) []string {
 	return values
 }
 
+// CustomTags returns the item's custom tags; none for an item that has none
+// or does not exist.
+func (r *ItemRepository) CustomTags(ctx context.Context, contentID string) ([]string, error) {
+	var tags []string
+	err := r.pool.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, contentID).Scan(&tags)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading custom tags of %s: %w", contentID, err)
+	}
+	return tags, nil
+}
+
 // GetByID retrieves a media item by its content ID.
 func (r *ItemRepository) GetByID(ctx context.Context, contentID string) (*models.MediaItem, error) {
 	query := `SELECT ` + itemColumns + ` FROM media_items WHERE content_id = $1`
@@ -923,6 +899,23 @@ func (r *ItemRepository) GetStatusByIDs(ctx context.Context, ids []string) (map[
 		out[id] = status
 	}
 	return out, rows.Err()
+}
+
+// ListSeriesIDs returns which of the given content IDs are series, without
+// loading the items. Unknown IDs and items of any other type are left out.
+func (r *ItemRepository) ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error) {
+	if len(contentIDs) == 0 {
+		return []string{}, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1) AND type = 'series'`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing series ids: %w", err)
+	}
+	seriesIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("scanning series ids: %w", err)
+	}
+	return seriesIDs, nil
 }
 
 // GetByIDsWithAccess fetches multiple media items by content_id, filtered by
@@ -1353,14 +1346,6 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 		return nil, fmt.Errorf("iterating titles without a TMDB ID: %w", err)
 	}
 	return out, nil
-}
-
-// GetByTitleYearType finds a media item by exact title, year, and type match.
-// Used for dedup when external IDs are not available.
-// Returns ErrItemNotFound if no match.
-func (r *ItemRepository) GetByTitleYearType(ctx context.Context, title string, year int, itemType string) (*models.MediaItem, error) {
-	query := `SELECT ` + itemColumns + ` FROM media_items WHERE title = $1 AND year = $2 AND type = $3 LIMIT 1`
-	return scanItem(r.pool.QueryRow(ctx, query, title, year, itemType))
 }
 
 // Delete removes a media item by its content ID and returns S3 image
@@ -1955,6 +1940,15 @@ func scoreFuzzyTitleVariant(query string, queryTokens [][]rune, rawTitle string)
 	for i, token := range queryTokens {
 		matches[i] = bestFuzzyTokenMatch(token, titleTokens, joinedTitleTokens)
 	}
+	// The last word may still be being typed, so it also matches the start of
+	// a title word, as in the exact search: "g" for "Gate". That costs one
+	// edit, so "ravens gate" ranks "Raven's Gate" above "Raven's Gateway".
+	// Both rank above "Raven's Old Gate", because a title containing the query
+	// unbroken comes first, as it does in the exact search.
+	last := len(queryTokens) - 1
+	if (!matches[last].ok || matches[last].distance > 1) && beginsFuzzyToken(queryTokens[last], titleTokens) {
+		matches[last] = fuzzyTokenMatch{distance: 1, ok: true}
+	}
 	matched := make([]bool, len(queryTokens))
 	for i := 0; i < len(queryTokens); i++ {
 		if i+1 < len(queryTokens) && (!matches[i].ok || !matches[i+1].ok) && fuzzyTokensJoinable(queryTokens[i], queryTokens[i+1]) {
@@ -2025,15 +2019,28 @@ func bestFuzzyTokenMatch(token []rune, words, joined [][]rune) fuzzyTokenMatch {
 	return best
 }
 
+// beginsFuzzyToken reports whether a title word starts with token.
+func beginsFuzzyToken(token []rune, titleTokens [][]rune) bool {
+	return slices.ContainsFunc(titleTokens, func(word []rune) bool {
+		return len(word) >= len(token) && slices.Equal(word[:len(token)], token)
+	})
+}
+
 // bestFuzzyPairMatch matches two adjacent query words against one term split
 // into two parts, each part within its own word's typo allowance. Splitting
 // keeps a short word from being dropped: "ed wood" does not match "Wood", nor
-// "a spider" match "Spider".
+// "a spider" match "Spider". A word too short for a typo limits the pair to
+// one, or the other word's typos would hide that the short word is missing:
+// "ravens g" matched "Ravens' Big" as "ravensbi" and "g".
 func bestFuzzyPairMatch(first, second []rune, terms [][]rune) fuzzyTokenMatch {
 	firstEdits, secondEdits := fuzzyTokenMaxEdits(first), fuzzyTokenMaxEdits(second)
-	best := firstEdits + secondEdits + 1
+	maxEdits := firstEdits + secondEdits
+	if firstEdits == 0 || secondEdits == 0 {
+		maxEdits = min(maxEdits, 1)
+	}
+	best := maxEdits + 1
 	for _, term := range terms {
-		if absInt(len(term)-len(first)-len(second)) > firstEdits+secondEdits {
+		if absInt(len(term)-len(first)-len(second)) > maxEdits {
 			continue
 		}
 		for split := max(0, len(first)-firstEdits); split <= min(len(term), len(first)+firstEdits); split++ {
@@ -2046,7 +2053,7 @@ func bestFuzzyPairMatch(first, second []rune, terms [][]rune) fuzzyTokenMatch {
 			}
 		}
 	}
-	return fuzzyTokenMatch{distance: best, ok: best <= firstEdits+secondEdits}
+	return fuzzyTokenMatch{distance: best, ok: best <= maxEdits}
 }
 
 func joinAdjacentFuzzyTokens(tokens [][]rune) [][]rune {
@@ -2604,6 +2611,27 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
+// appendItemAccessConditions adds what a viewer's access demands of item mi. It
+// adds nothing for a viewer who may see every item.
+func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
+}
+
+// EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
+// read, whose existence needs no second read: a viewer who may see every item
+// costs no query.
+func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
+	var conditions []string
+	var args []any
+	argIdx := 1
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
+	if len(conditions) == 0 && filter.AllowedLibraryIDs == nil {
+		return nil
+	}
+	return r.EnsureAccessible(ctx, contentID, filter)
+}
+
 func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {
 	var conditions []string
 	var args []any
@@ -2613,8 +2641,7 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 	args = append(args, contentID)
 	argIdx++
 
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
 }
@@ -2626,6 +2653,19 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 // not accessible (mirrors EnsureAccessible returning ErrItemNotFound). Used by
 // GetItemDetailsByIDs to avoid a per-item EnsureAccessible fan-out.
 func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
+	return ensureAccessibleIDs(ctx, r.pool, contentIDs, filter, false)
+}
+
+// EnsureListedIDs is EnsureAccessibleIDs for a listing: with no library
+// restriction it also requires a library membership (InSomeLibraryWhere), so
+// an item the file removal grace holds is left out, as library pages leave it
+// out. A personal list page read from a SQLite user store checks its entries
+// with it.
+func (r *ItemRepository) EnsureListedIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
+	return ensureAccessibleIDs(ctx, r.pool, contentIDs, filter, true)
+}
+
+func ensureAccessibleIDs(ctx context.Context, db rowQuerier, contentIDs []string, filter AccessFilter, listed bool) (map[string]bool, error) {
 	result := make(map[string]bool, len(contentIDs))
 	if len(contentIDs) == 0 {
 		return result, nil
@@ -2636,8 +2676,8 @@ func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []s
 		return result, nil
 	}
 
-	query, args := buildEnsureAccessibleIDsSQL(contentIDs, filter)
-	rows, err := r.pool.Query(ctx, query, args...)
+	query, args := buildEnsureAccessibleIDsSQL(contentIDs, filter, listed)
+	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("checking items access: %w", err)
 	}
@@ -2653,7 +2693,7 @@ func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []s
 	return result, rows.Err()
 }
 
-func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter) (string, []any) {
+func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, listed bool) (string, []any) {
 	var conditions []string
 	var args []any
 	argIdx := 1
@@ -2662,7 +2702,11 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter) (stri
 	args = append(args, contentIDs)
 	argIdx++
 
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+	if listed {
+		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+	} else {
+		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+	}
 	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
@@ -2713,8 +2757,14 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 	return result, nil
 }
 
-// ReplacePeople deletes all item_people rows for the given content_id and inserts new ones.
+// ReplacePeople replaces all item_people rows for the given content_id with
+// people.
 func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
+	// The replacement is one statement, so with no search event to queue it
+	// needs no transaction of its own.
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
+		return r.writePeople(ctx, r.pool, contentID, nil, people)
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -2729,10 +2779,7 @@ func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, pe
 
 // ReplacePeopleTx is ReplacePeople in the caller's transaction.
 func (r *ItemRepository) ReplacePeopleTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson) error {
-	if _, err := tx.Exec(ctx, "DELETE FROM item_people WHERE content_id = $1", contentID); err != nil {
-		return fmt.Errorf("delete existing people: %w", err)
-	}
-	return r.insertPeopleTx(ctx, tx, contentID, people)
+	return r.writePeople(ctx, tx, contentID, nil, people)
 }
 
 // PersonKindsOf returns the distinct credit kinds in people, in first-seen
@@ -2757,21 +2804,39 @@ func (r *ItemRepository) ReplacePeopleKindsTx(ctx context.Context, tx pgx.Tx, co
 	for i, k := range kinds {
 		kindValues[i] = int(k)
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM item_people WHERE content_id = $1 AND kind = ANY($2)", contentID, kindValues); err != nil {
-		return fmt.Errorf("delete existing people: %w", err)
-	}
-	return r.insertPeopleTx(ctx, tx, contentID, people)
+	return r.writePeople(ctx, tx, contentID, kindValues, people)
 }
 
-// insertPeopleTx inserts credits and queues the item's search-index update.
-func (r *ItemRepository) insertPeopleTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson) error {
-	if len(people) == 0 {
-		if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
-			return fmt.Errorf("enqueueing catalog search people update: %w", err)
-		}
-		return nil
-	}
+// replaceItemPeopleSQL replaces an item's credits in one statement.
+// Arguments: $1 content_id; $2-$6 the new rows' ids, person ids, kinds,
+// characters and sort orders; $7 the kinds replaced, NULL for all.
+//
+// removed deletes the replaced kinds' credits the new set does not name; a
+// credit it still names keeps its row and is rewritten only when its order
+// moved. The deleted and upserted keys are disjoint, so the two never touch
+// the same row. The text is constant, so it is prepared once however many
+// credits an item has.
+const replaceItemPeopleSQL = `
+	WITH incoming AS (
+		SELECT * FROM unnest($2::bigint[], $3::bigint[], $4::smallint[], $5::text[], $6::int[])
+			AS t(id, person_id, kind, character, sort_order)
+	), removed AS (
+		DELETE FROM item_people ip
+		WHERE ip.content_id = $1
+		  AND ($7::smallint[] IS NULL OR ip.kind = ANY($7::smallint[]))
+		  AND NOT EXISTS (
+				SELECT 1 FROM incoming i
+				WHERE i.person_id = ip.person_id AND i.kind = ip.kind AND i.character = ip.character
+		  )
+	)
+	INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order)
+	SELECT i.id, $1, i.person_id, i.kind, i.character, i.sort_order FROM incoming i
+	ON CONFLICT (content_id, person_id, kind, character) DO UPDATE SET sort_order = EXCLUDED.sort_order
+	WHERE item_people.sort_order IS DISTINCT FROM EXCLUDED.sort_order`
 
+// writePeople replaces the credits of kinds (all kinds when nil) with people
+// and queues the item's search-index update.
+func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, contentID string, kinds []int, people []models.ItemPerson) error {
 	// Deduplicate by (person_id, kind, character) — PostgreSQL's ON CONFLICT
 	// cannot handle the same row appearing twice in a single INSERT.
 	type dedupKey struct {
@@ -2780,40 +2845,34 @@ func (r *ItemRepository) insertPeopleTx(ctx context.Context, tx pgx.Tx, contentI
 		Character string
 	}
 	seen := make(map[dedupKey]struct{}, len(people))
-	deduped := make([]models.ItemPerson, 0, len(people))
+	n := len(people)
+	ids := make([]int64, 0, n)
+	personIDs := make([]int64, 0, n)
+	personKinds := make([]int, 0, n)
+	characters := make([]string, 0, n)
+	sortOrders := make([]int, 0, n)
 	for _, p := range people {
-		key := dedupKey{p.Person.ID, p.Kind, p.Character}
+		key := dedupKey{p.ID, p.Kind, p.Character}
 		if _, exists := seen[key]; exists {
 			continue
 		}
 		seen[key] = struct{}{}
-		deduped = append(deduped, p)
-	}
-
-	var sb strings.Builder
-	sb.WriteString("INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order) VALUES ")
-	args := make([]interface{}, 0, len(deduped)*6)
-	for i, p := range deduped {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		base := i * 6
-		fmt.Fprintf(&sb, "($%d, $%d, $%d, $%d, $%d, $%d)", base+1, base+2, base+3, base+4, base+5, base+6)
-
 		rowIDStr, err := idgen.NextID()
 		if err != nil {
 			return fmt.Errorf("generate content-person id: %w", err)
 		}
 		rowID, _ := strconv.ParseInt(rowIDStr, 10, 64)
-		args = append(args, rowID, contentID, p.Person.ID, p.Kind, p.Character, p.SortOrder)
+		ids = append(ids, rowID)
+		personIDs = append(personIDs, p.ID)
+		personKinds = append(personKinds, int(p.Kind))
+		characters = append(characters, p.Character)
+		sortOrders = append(sortOrders, p.SortOrder)
 	}
-	sb.WriteString(" ON CONFLICT (content_id, person_id, kind, character) DO UPDATE SET sort_order = EXCLUDED.sort_order")
 
-	if _, err := tx.Exec(ctx, sb.String(), args...); err != nil {
-		return fmt.Errorf("insert people: %w", err)
+	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, contentID, ids, personIDs, personKinds, characters, sortOrders, kinds); err != nil {
+		return fmt.Errorf("replace people: %w", err)
 	}
-
-	if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
+	if err := r.searchIndexEvents.EnqueueUpsert(ctx, execer, contentID); err != nil {
 		return fmt.Errorf("enqueueing catalog search people update: %w", err)
 	}
 	return nil
@@ -3009,7 +3068,12 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addStringArray("genres", upd.Genres)
 	addStringArray("studios", upd.Studios)
 	addStringArray("networks", upd.Networks)
-	addStringArray("countries", upd.Countries)
+	if upd.Countries != nil {
+		// An edit locks the field, so no refresh canonicalizes it later.
+		countries := lang.CanonicalCountries(*upd.Countries)
+		addStringArray("countries", &countries)
+	}
+	addStringArray("custom_tags", upd.CustomTags)
 	addString("release_date", upd.ReleaseDate)
 	addString("first_air_date", upd.FirstAirDate)
 	addString("last_air_date", upd.LastAirDate)
@@ -3106,6 +3170,9 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 		if err := syncEditedProviderIDTx(ctx, tx, contentID, edited.provider, *edited.value); err != nil {
 			return err
 		}
+	}
+	if !upd.touchesSearchDocument() {
+		return nil
 	}
 	if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
 		return fmt.Errorf("enqueueing catalog search metadata update: %w", err)

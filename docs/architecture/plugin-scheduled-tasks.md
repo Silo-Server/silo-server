@@ -46,6 +46,48 @@ saves the first time they register. So:
   defaults at revision zero, under an ETag that also changes with those
   defaults, and the first `PUT` saves a schedule.
 
+On registration, a task with no run history or saved schedule records its
+first registration time in `task_default_first_seen`. All API servers use
+that time and the current default interval to calculate the first run on
+startup. Existing tasks start counting at their first registration after
+upgrade. A saved schedule takes precedence, and once the task runs its
+history determines the next interval. Disabling a task keeps its first
+registration time. Re-enabling the same task under the same installation
+can therefore run it immediately if its first interval has elapsed.
+
+When a first interval is overdue, each server claims the original deadline
+even if its timer fires much later. PostgreSQL serializes the claim with
+schedule edits. If an administrator has already saved a schedule, including
+an empty one, the default cannot claim that firing or a later one from
+the same stale timer. The first claim also checks execution history and
+run leases. The newest history row survives claim pruning, so a delayed
+server cannot repeat a completed first run. A lease shows a manual run in
+progress, which takes no claim. A manual run that starts while a server is
+claiming can still overlap it. If the server that won the first claim stops
+before it leases the run, its claim blocks that deadline until it expires,
+after at least eight days. A server that stays up runs the next firing one
+interval later.
+
+Before claiming an unsaved interval, the worker checks the binding and
+manifest for that installation. It skips the firing if the effective
+trigger changed or the lookup failed. Plugin updates can still race with
+a firing after this check. An edit does not cancel an admitted run.
+
+Daily, weekly and startup defaults run even if Silo cannot read history or
+record the registration time. After a failed write the worker remembers
+when it first tried and retries on sync, even if the default is unchanged.
+The timer stays armed. A later switch to an interval uses the time recorded
+in PostgreSQL. If the worker disappears before any server records it, the
+next registration starts the clock.
+
+For an unsaved interval, the registry retries a failed history read or
+registration on the next sync. Until then, a task loading at startup has
+no automatic runs, and a task registering for the first time is not
+registered. A changed default
+keeps its previous schedule. On retry, a task that has never run counts
+from its first recorded registration. If the retry finds a previous run,
+the interval counts from the retry.
+
 Migration `20261106015045_plugin_tasks_follow_manifest_default` cleared the
 two kinds of stored row that predate this rule and would otherwise outrank the
 manifest default: binding triggers equal to `{"type":"startup"}`, which the
@@ -74,11 +116,17 @@ task runs, so a task-page edit on another server, a changed binding trigger or
 a new manifest default applies here. Both sides are compared normalized
 (`TriggerConfig.Normalized`), because `task_schedules` keeps `day_of_week`
 only on weekly triggers; otherwise a daily trigger carrying a weekday would
-look changed on every sync and restart its timer. When a task is idle, a
-reloaded interval starts from now. A schedule installed during a run arms
-when the run finishes. If the registry scan fails, it keeps the existing
-tasks. A new task whose schedule cannot be
-read is not registered (`TaskManager.RegisterLive`) and fails the sync, so the
+look changed on every sync and restart its timer.
+
+For an idle task, a changed interval normally starts at reload. Before the
+first run, a changed plugin default still counts from first registration.
+When a saved interval replaces a default interval, replicas use the save time even
+if the interval is identical. A newer uninterrupted local run takes
+precedence.
+
+A schedule installed during a run arms when the run finishes. If the
+registry scan fails, it keeps the existing tasks. A new task whose schedule
+cannot be read is not registered (`TaskManager.RegisterLive`) and fails the sync, so the
 retry registers it. Unregistering stops the task's
 triggers and cancels a run in progress. Registration of the same key waits
 for the local execution to exit. A saved schedule and the history stay.
@@ -94,7 +142,7 @@ Each API server syncs:
 - before a task binding write on that server returns. The write then
   publishes `cache.EventPluginTasksChanged` on `cache.ChannelAdmin`. It is
   its own event type, so listeners that rebuild on `plugins_changed`, such as
-  proxy nodes and plugin event dispatchers, ignore it;
+  the resident plugins and plugin event dispatchers, ignore it;
 - on every `cache.EventPluginTasksChanged` and `cache.EventPluginsChanged`,
   which lifecycle changes on other servers publish;
 - every `plugins.TaskSyncInterval` (one minute), and 10 seconds after a
@@ -128,9 +176,10 @@ task manager claims it through `taskmanager.FiringClaims`
 `20261118193342_add_task_firing_claim_due_at` and
 `20261106153043_add_task_firing_claim_expiry`). The server that records the claim
 runs the firing; every other server skips it and rearms its triggers from now,
-as after a skipped preflight. Manual runs (Run now) never claim. Core tasks do
-not claim; those that must not run on two servers at once take an advisory
-lock of their own.
+as after a skipped preflight. Manual runs (Run now) never claim. Of the core
+tasks, only Sync Watch Providers claims its firings, because every server would
+otherwise sync the same connections. Other core tasks do not claim; those that
+must not run on two servers at once take an advisory lock of their own.
 
 A claim is a row keyed by task and slot, inserted under a transaction-scoped
 advisory lock on the task, unless the task already has a claim at that slot or
@@ -149,14 +198,17 @@ its timer was armed for (the wake-up time for a startup trigger):
 
 Invariants:
 
-- Of the servers that fire one scheduled firing of a plugin task, at most one
-  runs it, whether they fire together or seconds apart. Usually that is
-  exactly one. A worker checks its schedule and availability before it
-  claims. A server that stops after claiming can still miss that firing.
-  The lock serializes
-  claims of one task; the row, which outlives the transaction, is what a
-  later server finds. An advisory lock alone would let a server that fires
-  after the winner's run finished run it again.
+- Of the servers that fire one scheduled firing of a task that claims, at most
+  one runs it, whether they fire together or seconds apart. Usually that is
+  exactly one. A worker checks its schedule and availability before it claims.
+  A server that stops after claiming can still miss that firing: its claim
+  outlives it, so the task waits for its next firing. When an interval task's
+  interrupted run is already due again at a restart inside the claim's window,
+  even on a one-server install, its rerun loses the claim and the next firing
+  is a full interval after the restart. The lock serializes claims of one
+  task; the row, which outlives the transaction, is what a later server finds.
+  An advisory lock alone would let a server that fires after the winner's run
+  finished run it again.
 - Daily and weekly slots name the scheduled instant nearest the time the
   timer was armed for, so a late timer, a start spread or a server's clock a
   few seconds off still names the same firing.
@@ -184,8 +236,11 @@ Invariants:
   no slot every server would agree on, such as a malformed time of day, an
   interval that isn't positive.
 - Each claim records its expiry, the longer of its window and eight days
-  after it was taken. The transaction that takes a claim prunes expired claims
-  of all tasks when no other claim is pruning (a global advisory lock, tried
-  without waiting, so two prunes never deadlock), so a task that stopped firing leaves no claims behind, and a
+  after it was taken. Claims prune expired claims of all tasks under a global
+  advisory lock, so a task that stopped firing leaves no claims behind, and a
   short-interval task never prunes a long-interval task's claim inside that
-  claim's window.
+  claim's window. An ordinary claim tries that lock without waiting after it
+  inserts its row and leaves pruning to a later claim when another is
+  pruning. A first-run claim waits for the lock and prunes before it checks,
+  so it sees the deletes of a prune in progress. Neither deadlocks, because a
+  transaction that holds the prune lock never waits for another task's lock.

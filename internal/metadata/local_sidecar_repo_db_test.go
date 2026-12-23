@@ -321,4 +321,5 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 		t.Fatalf("TryLockItem on a one-connection pool = %v, %v; want the free lock", locked, err)
 	}
 	release()
+
 }

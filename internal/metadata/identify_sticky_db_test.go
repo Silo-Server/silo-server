@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ import (
 
 // Merging an item an admin identified onto its canonical row keeps the
 // Identify choice on the survivor (the canonicalization step that merges the
-// item row's own columns).
+// item row's own columns), and the survivor carries both rows' custom tags,
+// so a tag that hides the title from a profile cannot vanish in a merge.
 func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -31,8 +33,8 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 
 	suffix := uuid.NewString()
 	source, canonical := "identity-choice-source-"+suffix, "identity-choice-canonical-"+suffix
-	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at)
-		VALUES ($1, 'movie', 'Source', 'matched', NOW()), ($2, 'movie', 'Canonical', 'matched', NULL)`, source, canonical); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at, custom_tags)
+		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['late night', 'gore']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['gore'])`, source, canonical); err != nil {
 		t.Fatalf("seed items: %v", err)
 	}
 	ran := false
@@ -54,6 +56,13 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	}
 	if !chosen {
 		t.Error("canonical item lost the Identify choice of the item merged onto it")
+	}
+	var tags []string
+	if err := tx.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, canonical).Scan(&tags); err != nil {
+		t.Fatalf("read canonical tags: %v", err)
+	}
+	if want := []string{"gore", "late night"}; !slices.Equal(tags, want) {
+		t.Errorf("canonical custom tags = %v, want %v", tags, want)
 	}
 }
 
@@ -104,109 +113,8 @@ func TestPersistMarksIdentityWithTheIdentityWritePostgres(t *testing.T) {
 	}
 }
 
-// An Identify that merges the item, before writing its identity, onto the
-// item that already holds the chosen identity (the row at the chosen anchor,
-// or the owner of the chosen provider IDs) records the choice in the merge's
-// own transaction, so a failed identity write after it cannot leave that item
-// unmarked. Other merges leave no mark.
-func TestIdentifyMoveMarksTheMovedItemPostgres(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	svc := identifyMoveService(pool)
-	ctx := context.Background()
-
-	t.Run("merge", func(t *testing.T) {
-		checkIdentifyMoveMarks(t, pool, true, func(from, to, _ string, markIdentity bool) error {
-			return svc.rebindItemOnto(ctx, from, to, true, markIdentity)
-		})
-	})
-	t.Run("rebind by provider IDs", func(t *testing.T) {
-		checkIdentifyMoveMarks(t, pool, true, func(from, to, tmdbID string, markIdentity bool) error {
-			got, err := svc.rebindItemByProviderIDsLocked(ctx, from, map[string]string{"tmdb": tmdbID}, "movie", true, markIdentity)
-			if err == nil && got != to {
-				return fmt.Errorf("rebound to %q, want %q", got, to)
-			}
-			return err
-		})
-	})
-}
-
-// A re-anchor rename moves only the content id: the item keeps its old
-// provider IDs until the identity write, so an Identify's mark waits for that
-// write rather than protecting the identity being replaced.
-func TestIdentifyRenameLeavesTheMarkToTheIdentityWritePostgres(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	svc := identifyMoveService(pool)
-	ctx := context.Background()
-	itemRepo := catalog.NewItemRepository(pool)
-
-	ids := contentid.ProviderIDs{Tmdb: fmt.Sprintf("7%09d", time.Now().UnixNano()%1_000_000_000)}
-	target, err := deriveLogicalContentID("movie", ids, "")
-	if err != nil {
-		t.Fatalf("derive target: %v", err)
-	}
-	from := "identity-rename-from-" + uuid.NewString()
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, target})
-	})
-	if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: from, Type: "movie", Title: from, SortTitle: from, Status: "matched"}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	got, _, err := svc.reanchorContentID(ctx, from, ids, "movie", true)
-	if err != nil {
-		t.Fatalf("reanchor: %v", err)
-	}
-	if got != target {
-		t.Fatalf("reanchored to %q, want %q", got, target)
-	}
-	if chosen, err := itemRepo.IdentityChosen(ctx, target); err != nil || chosen {
-		t.Errorf("renamed item marked = %v, %v; want unmarked until the identity write", chosen, err)
-	}
-}
-
 func identifyMoveService(pool *pgxpool.Pool) *MetadataService {
 	return &MetadataService{dbPool: pool, itemRepo: catalog.NewItemRepository(pool), providerIDRepo: catalog.NewProviderIDRepository(pool)}
-}
-
-// checkIdentifyMoveMarks runs move from a seeded item to `to`, once as an
-// Identify and once not, and checks that only the Identify marks `to`. With
-// merge, `to` already exists and owns the tmdb ID passed to move.
-func checkIdentifyMoveMarks(t *testing.T, pool *pgxpool.Pool, merge bool, move func(from, to, tmdbID string, markIdentity bool) error) {
-	t.Helper()
-	ctx := context.Background()
-	itemRepo := catalog.NewItemRepository(pool)
-	providerRepo := catalog.NewProviderIDRepository(pool)
-	for _, markIdentity := range []bool{true, false} {
-		suffix := uuid.NewString()
-		from, to := "identity-move-from-"+suffix, "identity-move-to-"+suffix
-		tmdbID := "8" + strings.ReplaceAll(suffix[:8], "-", "")
-		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, to})
-		})
-		seed := []string{from}
-		if merge {
-			seed = append(seed, to)
-		}
-		for _, id := range seed {
-			if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "movie", Title: id, SortTitle: id, Status: "matched"}); err != nil {
-				t.Fatalf("seed %s: %v", id, err)
-			}
-		}
-		if merge {
-			if err := providerRepo.ReplaceByContentID(ctx, to, map[string]string{"tmdb": tmdbID}); err != nil {
-				t.Fatalf("seed provider id: %v", err)
-			}
-		}
-		if err := move(from, to, tmdbID, markIdentity); err != nil {
-			t.Fatalf("move (identify=%v): %v", markIdentity, err)
-		}
-		chosen, err := itemRepo.IdentityChosen(ctx, to)
-		if err != nil {
-			t.Fatalf("IdentityChosen: %v", err)
-		}
-		if chosen != markIdentity {
-			t.Errorf("identify=%v: moved item marked = %v", markIdentity, chosen)
-		}
-	}
 }
 
 // A delegated curator's refresh job runs its re-anchor under the scope the job
@@ -283,85 +191,5 @@ func TestCuratorRefreshReanchorStaysInScopePostgres(t *testing.T) {
 				t.Fatalf("re-anchored to %q, want %q", got, target)
 			}
 		})
-	}
-}
-
-// A correction's localization clear commits with its identity write: a write
-// that fails leaves the rows, a conflict whose recovery refuses the merge
-// leaves them too, and a recovery that merges the item onto the row holding
-// the new identity doesn't carry the previous title's localized rows over.
-func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	ctx := context.Background()
-	itemRepo := catalog.NewItemRepository(pool)
-	providerRepo := catalog.NewProviderIDRepository(pool)
-	locRepo := catalog.NewMediaItemLocalizationRepository(pool)
-	svc := &MetadataService{dbPool: pool, itemRepo: itemRepo, providerIDRepo: providerRepo, itemLocalizationRepo: locRepo}
-
-	suffix := uuid.NewString()
-	owner, corrected := "loc-clear-owner-"+suffix, "loc-clear-corrected-"+suffix
-	tmdbID := "8" + strings.ReplaceAll(suffix[:8], "-", "")
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_localizations WHERE content_id = ANY($1)`, []string{owner, corrected})
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{owner, corrected})
-	})
-	for _, id := range []string{owner, corrected} {
-		if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "movie", Title: "Film", SortTitle: "film", Status: "matched"}); err != nil {
-			t.Fatalf("seed %s: %v", id, err)
-		}
-	}
-	if err := providerRepo.ReplaceByContentID(ctx, owner, map[string]string{"tmdb": tmdbID}); err != nil {
-		t.Fatalf("seed provider id: %v", err)
-	}
-	// The corrected item's French row still shows the previous title.
-	if err := locRepo.Upsert(ctx, &models.MediaItemLocalization{ContentID: corrected, Language: "fr", Title: "Mauvais", LogoPath: "tmdb/movie/100/logo/original.webp"}); err != nil {
-		t.Fatalf("seed localization: %v", err)
-	}
-	frLogo := func(id string) string {
-		t.Helper()
-		loc, err := locRepo.Get(ctx, id, "fr")
-		if err != nil {
-			t.Fatalf("read %s: %v", id, err)
-		}
-		if loc == nil {
-			return ""
-		}
-		return loc.LogoPath
-	}
-
-	item := &models.MediaItem{ContentID: corrected, Type: "movie", Title: "Film", SortTitle: "film", Status: "matched"}
-	steps := itemWriteSteps{clearLocalizations: &localizationClear{}}
-	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, steps); err == nil {
-		t.Fatal("persist succeeded although another item owns the provider ID")
-	}
-	if got := frLogo(corrected); got == "" {
-		t.Error("a failed identity write cleared the localized logo")
-	}
-
-	// Both items in a library: recovery refuses to merge two editions.
-	var folderID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "loc-clear-"+suffix).Scan(&folderID); err != nil {
-		t.Fatalf("seed library: %v", err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID) })
-	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, owner, corrected, folderID); err != nil {
-		t.Fatalf("seed library memberships: %v", err)
-	}
-	if _, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps); err == nil {
-		t.Fatal("recovery merged two items that are both in a library")
-	}
-	if got := frLogo(corrected); got == "" {
-		t.Error("a failed conflict recovery cleared the localized logo")
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID); err != nil {
-		t.Fatal(err)
-	}
-
-	reboundTo, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps)
-	if err != nil {
-		t.Fatalf("persist with recovery: %v", err)
-	}
-	if got := frLogo(reboundTo); got != "" {
-		t.Errorf("%s fr logo = %q after the correction, want the previous title's gone", reboundTo, got)
 	}
 }

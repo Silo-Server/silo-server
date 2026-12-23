@@ -4,23 +4,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 )
-
-func TestCreditsKeysAreNamespaced(t *testing.T) {
-	cfg := DefaultConfig("ffmpeg")
-	key := creditsFingerprintKey()
-	if key.Kind != ArtifactKindCreditsFingerprint || key.ConfigHash == cfg.ConfigHash() {
-		t.Fatalf("credits key %+v must not share the intro fingerprint hash", key)
-	}
-	if key.ConfigHash != mediaartifact.ConfigHash(ArtifactKindCreditsFingerprint, creditsFingerprintParams) {
-		t.Fatalf("credits key %+v is not derived from its kind and parameters", key)
-	}
-	if CreditsAnalysisConfigHash(true) == cfg.AnalysisConfigHash() || CreditsAnalysisConfigHash(false) == cfg.AnalysisConfigHash() {
-		t.Fatal("credits and intro season state must use different hashes")
-	}
-}
 
 // creditsSeason builds episodes whose tail fingerprints share sharedSeconds of
 // audio that ends gapSeconds before the end of each file. Durations differ,

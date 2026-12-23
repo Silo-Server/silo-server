@@ -170,6 +170,10 @@ type ResolvedSection struct {
 	// bodies embed this struct.
 	WebOnly bool `json:"-"`
 
+	// heroBid records who asked for this row to be the page's hero banner,
+	// so PickHero can choose again after rows are filtered out.
+	heroBid heroBid
+
 	// TitleKey and TitleArgs name the catalog message Title is the English
 	// of, and are empty when Title is text an admin or profile typed. Not
 	// serialized: v1 bodies embed this struct.

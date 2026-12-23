@@ -323,47 +323,65 @@ func cappedNormalizedWeights(rawWeights []float64, cap float64) []float64 {
 	return shares
 }
 
-func buildCanonicalImplicitSignals(progress []WatchProgressRow, rewatches []RewatchCount, refs map[string]canonicalContentRef, now time.Time, halfLife float64) (map[string]float64, map[string]struct{}) {
-	rawSignals := make(map[string]*rawImplicitSignal)
-	ensureRawSignal := func(sourceID string, ref canonicalContentRef) *rawImplicitSignal {
-		if existing, ok := rawSignals[sourceID]; ok {
-			return existing
+// implicitSignalBuilder folds a profile's watches into what they say about
+// each canonical title.
+type implicitSignalBuilder struct {
+	now      time.Time
+	halfLife float64
+
+	// pending holds, by source ID, what the profile's ebooks and rewatches say
+	// until the item's watch progress joins it or finish takes it alone.
+	pending map[string]*rawImplicitSignal
+	// strongest is each title's strongest watch, and rewatched the titles
+	// watched again, for the signal counts.
+	strongest map[string]float64
+	rewatched map[string]struct{}
+
+	signals          map[string]float64
+	completed        map[string]struct{}
+	series           map[string]map[string]*seasonBuilder
+	positiveEpisodes map[string]int
+}
+
+type seasonBuilder struct {
+	sumWeight    float64
+	sampleCount  int
+	lastSignalAt time.Time
+}
+
+// newImplicitSignalBuilder starts from the profile's ebook progress and
+// rewatches, with refs for both.
+func newImplicitSignalBuilder(ebooks []WatchProgressRow, rewatches []RewatchCount, refs map[string]canonicalContentRef, now time.Time, halfLife float64) *implicitSignalBuilder {
+	b := &implicitSignalBuilder{
+		now: now, halfLife: halfLife,
+		pending:          make(map[string]*rawImplicitSignal, len(ebooks)+len(rewatches)),
+		strongest:        make(map[string]float64),
+		rewatched:        make(map[string]struct{}),
+		signals:          make(map[string]float64),
+		completed:        make(map[string]struct{}),
+		series:           make(map[string]map[string]*seasonBuilder),
+		positiveEpisodes: make(map[string]int),
+	}
+	pending := func(sourceID string, ref canonicalContentRef) *rawImplicitSignal {
+		signal := b.pending[sourceID]
+		if signal == nil {
+			signal = &rawImplicitSignal{Ref: ref}
+			b.pending[sourceID] = signal
 		}
-		signal := &rawImplicitSignal{Ref: ref}
-		rawSignals[sourceID] = signal
 		return signal
 	}
-
-	for _, wp := range progress {
-		ref, ok := refs[wp.MediaItemID]
-		if !ok || ref.CanonicalID == "" {
-			continue
-		}
-		weight, ok := implicitWatchWeight(wp, now)
-		if !ok {
-			continue
-		}
-
-		signal := ensureRawSignal(wp.MediaItemID, ref)
-		signal.Weight += weight
-		if wp.Completed {
-			signal.Completed = true
-		}
-		if wp.UpdatedAt.After(signal.Timestamp) {
-			signal.Timestamp = wp.UpdatedAt
+	for _, wp := range ebooks {
+		if weight, ok := b.watchWeight(wp, refs[wp.MediaItemID]); ok {
+			pending(wp.MediaItemID, refs[wp.MediaItemID]).addWatch(wp, weight)
 		}
 	}
-
 	for _, rc := range rewatches {
-		if rc.Count < 2 {
+		ref := refs[rc.MediaItemID]
+		if rc.Count < 2 || ref.CanonicalID == "" {
 			continue
 		}
-		ref, ok := refs[rc.MediaItemID]
-		if !ok || ref.CanonicalID == "" {
-			continue
-		}
-
-		signal := ensureRawSignal(rc.MediaItemID, ref)
+		b.rewatched[ref.CanonicalID] = struct{}{}
+		signal := pending(rc.MediaItemID, ref)
 		signal.Weight += WeightRewatch
 		lastWatchedAt := rc.LastWatchedAt
 		if lastWatchedAt.IsZero() {
@@ -373,83 +391,134 @@ func buildCanonicalImplicitSignals(progress []WatchProgressRow, rewatches []Rewa
 			signal.Timestamp = lastWatchedAt
 		}
 	}
+	return b
+}
 
-	signals := make(map[string]float64)
-	completedSet := make(map[string]struct{})
+// watchWeight is a watch's weight, and false when it says nothing or its item
+// is gone. It records the title's strongest watch.
+func (b *implicitSignalBuilder) watchWeight(wp WatchProgressRow, ref canonicalContentRef) (float64, bool) {
+	if ref.CanonicalID == "" {
+		return 0, false
+	}
+	weight, ok := implicitWatchWeight(wp, b.now)
+	if !ok {
+		return 0, false
+	}
+	if best, seen := b.strongest[ref.CanonicalID]; !seen || weight > best {
+		b.strongest[ref.CanonicalID] = weight
+	}
+	return weight, true
+}
 
-	type seasonBuilder struct {
-		sumWeight    float64
-		sampleCount  int
-		lastSignalAt time.Time
+func (s *rawImplicitSignal) addWatch(wp WatchProgressRow, weight float64) {
+	s.Weight += weight
+	s.Completed = s.Completed || wp.Completed
+	if wp.UpdatedAt.After(s.Timestamp) {
+		s.Timestamp = wp.UpdatedAt
+	}
+}
+
+// addProgress folds in an item's one watch progress row. The zero ref is an
+// item the catalog no longer has.
+func (b *implicitSignalBuilder) addProgress(wp WatchProgressRow, ref canonicalContentRef) {
+	weight, ok := b.watchWeight(wp, ref)
+	if !ok {
+		return
+	}
+	signal := b.pending[wp.MediaItemID]
+	if signal == nil {
+		signal = &rawImplicitSignal{Ref: ref}
+	} else {
+		delete(b.pending, wp.MediaItemID)
+	}
+	signal.addWatch(wp, weight)
+	b.fold(signal)
+}
+
+// fold adds a source item's whole signal to its title, or to its season when
+// it is part of a series.
+func (b *implicitSignalBuilder) fold(signal *rawImplicitSignal) {
+	if signal.Weight == 0 || signal.Ref.CanonicalID == "" {
+		return
 	}
 
-	seriesBuilders := make(map[string]map[string]*seasonBuilder)
-	positiveEpisodes := make(map[string]int)
-
-	for _, signal := range rawSignals {
-		if signal.Weight == 0 || signal.Ref.CanonicalID == "" {
-			continue
-		}
-
-		timestamp := signal.Timestamp
-		if timestamp.IsZero() {
-			timestamp = now
-		}
-
-		if signal.Completed {
-			completedSet[signal.Ref.CanonicalID] = struct{}{}
-		}
-
-		switch signal.Ref.Kind {
-		case canonicalKindEpisode, canonicalKindSeason:
-			seasonKey := signal.Ref.seasonKey()
-			if seasonKey == "" {
-				continue
-			}
-			bySeason := seriesBuilders[signal.Ref.CanonicalID]
-			if bySeason == nil {
-				bySeason = make(map[string]*seasonBuilder)
-				seriesBuilders[signal.Ref.CanonicalID] = bySeason
-			}
-			builder := bySeason[seasonKey]
-			if builder == nil {
-				builder = &seasonBuilder{}
-				bySeason[seasonKey] = builder
-			}
-			builder.sumWeight += signal.Weight
-			builder.sampleCount++
-			if signal.Ref.Kind == canonicalKindEpisode && signal.Weight > 0 {
-				positiveEpisodes[signal.Ref.CanonicalID]++
-			}
-			if timestamp.After(builder.lastSignalAt) {
-				builder.lastSignalAt = timestamp
-			}
-		case canonicalKindMovie, canonicalKindSeries, canonicalKindEbook:
-			// Ebooks are their own canonical entity. Reader progress rows carry
-			// progress as position with duration 1, so implicitWatchWeight
-			// treats the reading ratio exactly like a movie's
-			// position/duration ratio (finished book == finished movie).
-			signals[signal.Ref.CanonicalID] += signal.Weight * timeDecay(timestamp, now, halfLife)
-		}
+	timestamp := signal.Timestamp
+	if timestamp.IsZero() {
+		timestamp = b.now
 	}
 
-	for canonicalID, bySeason := range seriesBuilders {
+	if signal.Completed {
+		b.completed[signal.Ref.CanonicalID] = struct{}{}
+	}
+
+	switch signal.Ref.Kind {
+	case canonicalKindEpisode, canonicalKindSeason:
+		seasonKey := signal.Ref.seasonKey()
+		if seasonKey == "" {
+			return
+		}
+		bySeason := b.series[signal.Ref.CanonicalID]
+		if bySeason == nil {
+			bySeason = make(map[string]*seasonBuilder)
+			b.series[signal.Ref.CanonicalID] = bySeason
+		}
+		builder := bySeason[seasonKey]
+		if builder == nil {
+			builder = &seasonBuilder{}
+			bySeason[seasonKey] = builder
+		}
+		builder.sumWeight += signal.Weight
+		builder.sampleCount++
+		if signal.Ref.Kind == canonicalKindEpisode && signal.Weight > 0 {
+			b.positiveEpisodes[signal.Ref.CanonicalID]++
+		}
+		if timestamp.After(builder.lastSignalAt) {
+			builder.lastSignalAt = timestamp
+		}
+	case canonicalKindMovie, canonicalKindSeries, canonicalKindEbook:
+		// Ebooks are their own canonical entity. Reader progress rows carry
+		// progress as position with duration 1, so implicitWatchWeight
+		// treats the reading ratio exactly like a movie's
+		// position/duration ratio (finished book == finished movie).
+		b.signals[signal.Ref.CanonicalID] += signal.Weight * timeDecay(timestamp, b.now, b.halfLife)
+	}
+}
+
+// finish returns each title's implicit weight and the titles completed, and
+// adds the watch and rewatch signal counts to counts, once per canonical
+// title: a series counts as one title however many of its episodes were
+// watched, in the bucket of its strongest watch.
+func (b *implicitSignalBuilder) finish(counts map[string]int) (map[string]float64, map[string]struct{}) {
+	for _, signal := range b.pending {
+		b.fold(signal)
+	}
+	b.pending = nil
+
+	for _, weight := range b.strongest {
+		switch weight {
+		case WeightWatchHigh:
+			counts["watch_high"]++
+		case WeightWatchMed:
+			counts["watch_med"]++
+		case WeightWatchLow:
+			counts[signalKindWatchLow]++
+		}
+	}
+	if len(b.rewatched) > 0 {
+		counts["rewatch"] += len(b.rewatched)
+	}
+
+	for canonicalID, bySeason := range b.series {
 		seasons := make([]seasonAggregate, 0, len(bySeason))
 		for _, season := range bySeason {
-			if season.sampleCount == 0 {
-				continue
-			}
 			seasons = append(seasons, seasonAggregate{
 				Score:        season.sumWeight / float64(season.sampleCount),
 				SampleCount:  season.sampleCount,
 				LastSignalAt: season.lastSignalAt,
 			})
 		}
-		if len(seasons) == 0 {
-			continue
-		}
-		signals[canonicalID] += aggregateSeriesImplicitScore(seasons, positiveEpisodes[canonicalID], now, halfLife)
+		b.signals[canonicalID] += aggregateSeriesImplicitScore(seasons, b.positiveEpisodes[canonicalID], b.now, b.halfLife)
 	}
 
-	return signals, completedSet
+	return b.signals, b.completed
 }

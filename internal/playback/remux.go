@@ -207,7 +207,7 @@ func supportsLeadingPictureDropFilter(bin string) bool {
 
 // remuxDVProfile neutralizes a Dolby Vision profile the local ffmpeg cannot
 // handle. Profile 7 is the only profile that triggers an RPU strip in
-// buildRemuxArgs; when the strip is unavailable — the dovi_rpu filter is
+// the remux arguments; when the strip is unavailable — the dovi_rpu filter is
 // missing, or this source's RPU cannot be parsed — the remux must still start
 // (an unknown bitstream filter aborts ffmpeg immediately, and a filter that
 // rejects every packet hangs the session), so fall back to the pre-strip
@@ -295,27 +295,6 @@ const (
 	RemuxDVRejectP7V3     RemuxDVMode = "reject_profile_7"
 )
 
-// buildRemuxArgs constructs the ffmpeg argument list for a remux operation.
-// The args perform codec copy (-c copy) into the target container format,
-// using fragmented output for streaming (delay_moov+default_base_moof, 500 ms
-// fragments, 2 s for audio-only output) and pipe:1 for stdout output.
-// When transcodeAudio is true, video is copied but audio is transcoded to
-// stereo AAC (handles cases like DTS/TrueHD that browsers cannot decode).
-// dvProfile is the file's Dolby Vision profile (0 = none). Profile 7 remuxes
-// run DV7ToHDR10BitstreamFilter: the video map drops a separate
-// enhancement-layer track, but a single-track source interleaves it as NAL
-// unit type 63, and its RPUs would dangle either way. The result is a clean
-// HDR10 base layer (the Apple-parity fallback for devices without a P7
-// decoder). Profile 8 RPUs stay: the base layer is self-contained and DV
-// clients can render it.
-func buildRemuxArgs(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool) []string {
-	return buildRemuxArgsWithAudioV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, tagSampleEntry, audioOnly, 0, 0, 0)
-}
-
-func buildRemuxArgsWithAudioV3(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int) []string {
-	return buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, false, "", nil)
-}
-
 // remuxIDRPrimer puts the source's first frame ahead of a seeked HEVC copy.
 // The copy starts on the keyframe before the seek, and in an open-GOP encode
 // that is a CRA; macOS Firefox shows nothing from a stream that does not
@@ -338,9 +317,11 @@ type remuxIDRPrimer struct {
 const (
 	// remuxIDRPrimerBudget bounds how long a remux start waits for the
 	// primer lookup. A warm lookup is a few small reads; a cold one also
-	// reads the file's Cues, and keeps running past the budget to cache
-	// them for the next start.
-	remuxIDRPrimerBudget = 300 * time.Millisecond
+	// reads the file's Cues, and keeps running past the budget, and past
+	// its caller, for up to remuxIDRPrimerLookupTimeout to cache them for
+	// the next start.
+	remuxIDRPrimerBudget        = 300 * time.Millisecond
+	remuxIDRPrimerLookupTimeout = 10 * time.Second
 	// maxRemuxIDRPrimerLookups bounds the lookups in flight. When storage
 	// stalls they all wait on it, and later starts skip the primer at once
 	// rather than queue.
@@ -365,16 +346,23 @@ var lookupRemuxIDRPrimer = findRemuxIDRPrimer
 // on the keyframe at origin, or nil so the remux serves the plain seeked
 // copy. It runs no FFmpeg and waits at most remuxIDRPrimerBudget.
 func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
+	if ctx.Err() != nil {
+		return nil
+	}
 	select {
 	case remuxIDRPrimerLookups <- struct{}{}:
 	default:
 		return nil
 	}
 	lookup := lookupRemuxIDRPrimer
+	// A seek ends the stream that asked; the lookup carries on so the next
+	// start finds the index cached.
+	lookupCtx, cancelLookup := context.WithTimeout(context.WithoutCancel(ctx), remuxIDRPrimerLookupTimeout)
 	result := make(chan *remuxIDRPrimer, 1)
 	go func() {
+		defer cancelLookup()
 		defer func() { <-remuxIDRPrimerLookups }()
-		result <- lookup(filePath, origin)
+		result <- lookup(lookupCtx, filePath, origin)
 	}()
 	budget := time.NewTimer(remuxIDRPrimerBudget)
 	defer budget.Stop()
@@ -397,12 +385,12 @@ func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64)
 // reading through the core): the concat list would name it outside the
 // restrictions fspath.CommandContext gives it, so fspath.FFConcatFileURL
 // refuses it before any read.
-func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
+func findRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
 	fileURL, err := fspath.FFConcatFileURL(filePath)
 	if err != nil {
 		return nil
 	}
-	idx, err := keyframes.Load(context.Background(), filePath)
+	idx, err := keyframes.Load(ctx, filePath)
 	if err != nil || len(idx.Keyframes) < 2 || idx.Keyframes[0] > remuxIDRPrimerMaxFirstKeyframe {
 		return nil
 	}
@@ -420,10 +408,10 @@ func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
 	if !near(k, tolerance) || near(k-1, 2*tolerance) || near(k+1, 2*tolerance) {
 		return nil
 	}
-	if firstIDR, err := idx.HEVCKeyframeIsIDR(0); err != nil || !firstIDR {
+	if firstIDR, err := idx.HEVCKeyframeIsIDR(ctx, 0); err != nil || !firstIDR {
 		return nil
 	}
-	if anchorIDR, err := idx.HEVCKeyframeIsIDR(k); err != nil || anchorIDR {
+	if anchorIDR, err := idx.HEVCKeyframeIsIDR(ctx, k); err != nil || anchorIDR {
 		return nil
 	}
 	return &remuxIDRPrimer{fileURL: fileURL, firstPTS: cues[0], anchorPTS: cues[k], anchorSeconds: origin}
@@ -656,7 +644,7 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 			cancel()
 			return nil, fmt.Errorf("this source's Dolby Vision RPU cannot be stripped to HDR10")
 		}
-		// buildRemuxArgs uses profile 7 as the explicit strip sentinel; the
+		// The remux arguments use profile 7 as the explicit strip sentinel; the
 		// filter is equally required for a compatible profile 8 base layer.
 		// The explicit recipe also labels the output hvc1: the web HDR10
 		// probe collects evidence for that sample entry, and the plan must

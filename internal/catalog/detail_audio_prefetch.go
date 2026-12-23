@@ -67,10 +67,7 @@ func (s *DetailService) prefetchAudioResolvers(
 			// No viewer store: the resolver answers without any lookup.
 			return nil
 		}
-		if s.originalLangFn == nil {
-			r.originalDone = true
-			r.originalLang = strings.TrimSpace(entry.item.OriginalLanguage)
-		}
+		r.withOriginalLanguage(entry.item.OriginalLanguage)
 		resolvers[entry.item.ContentID] = r
 		contentIDs = append(contentIDs, entry.item.ContentID)
 	}
@@ -114,8 +111,7 @@ func (s *DetailService) prefetchAudioResolvers(
 // alone. One batch reads the stored audio and subtitle preference rows when
 // the store keeps them beside the catalog; otherwise r reads its row lazily
 // and the subtitle row is read here as effectiveSubtitleDefaults reads it.
-// The original language comes from item, the row resolveOriginalLanguage
-// would read again. It returns the subtitle defaults; ok is false when r has
+// It returns the subtitle defaults; ok is false when r has
 // no store or the settings read fails, and the caller resolves them itself.
 func (s *DetailService) prefetchMoviePlaybackDefaults(
 	ctx context.Context,
@@ -162,10 +158,6 @@ func (s *DetailService) prefetchMoviePlaybackDefaults(
 		defaults.applyPreference(pref)
 	}
 
-	if s.originalLangFn == nil && s.itemRepo != nil {
-		r.originalDone = true
-		r.originalLang = strings.TrimSpace(item.OriginalLanguage)
-	}
 	return defaults, true
 }
 

@@ -24,10 +24,18 @@ var ErrScopedKeyAdminIdentity = errors.New("a scoped API key may not change an a
 // account's own list and unlink, and the administrator's link and unlink.
 type IdentityService struct {
 	pool *pgxpool.Pool
+	// withdrawer withdraws the direct-connection entries of the sessions an
+	// unlink ended, after it commits; nil until SetSessionWithdrawer.
+	withdrawer SessionWithdrawer
 	// onScopeChanged tells per-account caches that an unlink moved an
 	// account to another access group; nil when nothing listens.
 	onScopeChanged func(context.Context, []int)
 }
+
+// SetSessionWithdrawer wires what runs for each login session an unlink
+// ended (the sessions the identity's device keys opened), once the unlink
+// has committed.
+func (s *IdentityService) SetSessionWithdrawer(w SessionWithdrawer) { s.withdrawer = w }
 
 // NewIdentityService builds the service over the account database.
 func NewIdentityService(pool *pgxpool.Pool) *IdentityService {
@@ -92,6 +100,7 @@ func (s *IdentityService) CanUnlinkOwn(ctx context.Context, userID int) (bool, e
 // sign-in is on, or the account is break-glass), or another enabled identity.
 func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID int64) error {
 	var removed *LinkedIdentity
+	var ended []string
 	var released *auditEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccessGroups(ctx, tx); err != nil {
@@ -115,7 +124,7 @@ func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID 
 		if !canUseLocal && identities == 0 {
 			return ErrLastSignInMethod
 		}
-		if removed, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
+		if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
 			return err
 		}
 		released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
@@ -124,6 +133,7 @@ func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID 
 	if err != nil {
 		return err
 	}
+	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
 	auditAuthEvent(ctx, "identity_unlinked", auditInstallationID, removed.InstallationID, auditUserID, userID, "method", "self")
 	s.afterRelease(ctx, userID, released)
 	return nil
@@ -201,6 +211,7 @@ func (s *IdentityService) AdminLink(ctx context.Context, in AdminLinkInput) (*Li
 // turns its local password sign-in back on.
 func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityID int64, actorID int, scopedAPIKey bool) error {
 	var removed *LinkedIdentity
+	var ended []string
 	var released *auditEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccessGroups(ctx, tx); err != nil {
@@ -210,7 +221,7 @@ func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityI
 		if err != nil {
 			return err
 		}
-		if removed, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
+		if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
 			return err
 		}
 		released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
@@ -219,6 +230,7 @@ func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityI
 	if err != nil {
 		return err
 	}
+	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
 	auditAuthEvent(ctx, "identity_unlinked", auditInstallationID, removed.InstallationID, auditUserID, userID,
 		"method", "admin", "actor_user_id", actorID)
 	s.afterRelease(ctx, userID, released)

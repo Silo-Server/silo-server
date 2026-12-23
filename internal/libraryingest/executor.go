@@ -2,17 +2,18 @@ package libraryingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -24,6 +25,7 @@ type Scanner interface {
 	ScanFolder(ctx context.Context, folder *models.MediaFolder) (*scanner.ScanResult, error)
 	ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*scanner.ScanResult, error)
 	ScanFile(ctx context.Context, filePath string, folder *models.MediaFolder) error
+	RetryDeferredExtras(ctx context.Context, folder *models.MediaFolder, result *scanner.ScanResult) error
 	FinalizeVariantsByPathPrefix(ctx context.Context, folder *models.MediaFolder, pathPrefix string) error
 	ObserveFileRoot(ctx context.Context, folderID int, filePath, libraryType string, libraryRoots ...string) (scanner.RootObservation, bool, error)
 }
@@ -35,6 +37,12 @@ type Matcher interface {
 	RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (retried int, stillUnmatched int, err error)
 }
 
+// tvQuietWindowFlusher releases series roots after a directory scan has
+// delivered all the files in its scope.
+type tvQuietWindowFlusher interface {
+	FlushTVQuietWindow(ctx context.Context, folderID int, pathPrefix string) error
+}
+
 // LocalSidecarChecker re-applies the local sidecar metadata (NFO, artwork) of
 // matched items under a scanned scope whose sidecar files changed, and returns
 // the content IDs it re-applied. listing is what the scan read, nil when it
@@ -43,9 +51,20 @@ type LocalSidecarChecker interface {
 	CheckLocalSidecars(ctx context.Context, folderID int, scopePath string, listing scanner.SidecarListing) (reapplied []string, err error)
 }
 
+// TrickplaySidecarChecker records the seek-preview sidecars a scan of a
+// library saw, so files whose sidecars changed are imported again. listing
+// maps each directory the scan read to its sidecar names.
+type TrickplaySidecarChecker interface {
+	CheckSidecars(ctx context.Context, folderID int, listing map[string][]string) error
+}
+
 // FolderRepository provides scan bookkeeping for library ingest.
 type FolderRepository interface {
 	UpdateLastScanned(ctx context.Context, id int, scannedAt time.Time) error
+}
+
+type folderReadCacheWarmer interface {
+	GetByID(ctx context.Context, id int) (*models.MediaFolder, error)
 }
 
 // SkippedRootRepository persists and reconciles skipped roots discovered by scans.
@@ -54,6 +73,10 @@ type SkippedRootRepository interface {
 	Delete(ctx context.Context, folderID int, rootPath string) error
 	DeleteMissingByFolder(ctx context.Context, folderID int, seenRoots []string) error
 	DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error
+}
+
+type skippedRootReconciler interface {
+	ReconcileSkippedMediaRoots(ctx context.Context, folderID int, fullFolder bool, scopes, cleared []string, roots []models.SkippedMediaRoot) error
 }
 
 // Result captures the outcome of a full ingest run for one scope.
@@ -116,8 +139,10 @@ type Executor struct {
 	// waiting the full production interval.
 	tvDrainSettleWindow time.Duration
 
-	mu      sync.Mutex
-	running []*runningClaim
+	mu sync.Mutex
+	// trickplaySidecars is set after scans may have started, so mu guards it.
+	trickplaySidecars TrickplaySidecarChecker
+	running           []*runningClaim
 	// waiting holds claims blocked behind an overlapping claim, in arrival
 	// order, so CancelLibrary reaches them before they start scanning.
 	waiting []*runningClaim
@@ -160,6 +185,16 @@ func (e *Executor) SetLocalSidecarChecker(checker LocalSidecarChecker) {
 	}
 }
 
+// SetTrickplaySidecarChecker makes scans of video libraries with seek
+// previews record the sidecars they saw.
+func (e *Executor) SetTrickplaySidecarChecker(checker TrickplaySidecarChecker) {
+	if e != nil {
+		e.mu.Lock()
+		e.trickplaySidecars = checker
+		e.mu.Unlock()
+	}
+}
+
 // IngestFolder runs the full ingest workflow for an entire library.
 func (e *Executor) IngestFolder(ctx context.Context, folder *models.MediaFolder) (*Result, error) {
 	return e.ingest(ctx, folder, scopeModeLibrary, "")
@@ -199,7 +234,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	}
 
 	// Wrap the caller's context so we can cancel from CancelLibrary.
-	scanCtx, cancel := context.WithCancel(ctx)
+	scanCtx, cancel := context.WithCancel(catalog.WithFolderReadCache(ctx))
 	defer cancel()
 
 	claim := scopeClaim{
@@ -224,6 +259,11 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		CurrentScope: claim.path,
 	})
 	runStartedAt := time.Now().UTC()
+	// Prime the ingest folder-read cache before concurrent drainers and the
+	// scanner race on the first GetByID lookup.
+	if warmer, ok := e.folders.(folderReadCacheWarmer); ok {
+		_, _ = warmer.GetByID(scanCtx, folder.ID)
+	}
 	drainerStopCtx, stopDrainers := context.WithCancel(context.Background())
 	defer stopDrainers()
 	drainerErrCh := make(chan error, 1)
@@ -235,7 +275,6 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			"scope_count", len(matchScopes),
 		)
 		for _, scopePath := range matchScopes {
-			scopePath := scopePath
 			drainerWG.Go(func() {
 				ticker := time.NewTicker(scopedDrainInterval)
 				defer ticker.Stop()
@@ -263,6 +302,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 						}
 						cancel()
 						return
+					}
+					if processed > 0 {
+						continue
 					}
 					select {
 					case <-scanCtx.Done():
@@ -309,10 +351,23 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return nil, drainerErr
 		default:
 		}
+		if sweep, ok := errors.AsType[*scanner.TrashError](err); ok && (sweep.MembershipsRemoved > 0 || sweep.ItemsDeleted > 0) {
+			scanResult := &scanner.ScanResult{MembershipsRemoved: sweep.MembershipsRemoved, ItemsDeleted: sweep.ItemsDeleted}
+			partial := &Result{ScanResult: scanResult, ScanDuration: time.Since(scanStarted)}
+			// scanCtx is canceled above. Invalidate the catalog without
+			// running any of the successful scan's completion work.
+			if publishErr := e.publishChanges(ctx, folder.ID, partial); publishErr != nil {
+				return partial, errors.Join(err, publishErr)
+			}
+			return partial, err
+		}
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
-	if shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx)) {
+	settleTV := shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx))
+	flusher, canFlush := e.matcher.(tvQuietWindowFlusher)
+	flushTV := settleTV && mode != scopeModeFile && canFlush && e.tvDrainSettleWindow <= 0
+	if settleTV && !flushTV {
 		settleWindow := e.tvDrainSettleWindow
 		if settleWindow <= 0 {
 			settleWindow = scopedTVDrainSettleWindow
@@ -326,9 +381,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		select {
 		case <-scanCtx.Done():
 			timer.Stop()
+			stopDrainers()
+			drainerWG.Wait()
 			return nil, scanCtx.Err()
 		case drainerErr := <-drainerErrCh:
 			timer.Stop()
+			stopDrainers()
+			drainerWG.Wait()
 			return nil, drainerErr
 		case <-timer.C:
 		}
@@ -347,6 +406,17 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	case drainerErr := <-drainerErrCh:
 		return nil, drainerErr
 	default:
+	}
+	if flushTV {
+		for _, scopePath := range matchScopes {
+			if err := flusher.FlushTVQuietWindow(scanCtx, folder.ID, scopePath); err != nil {
+				slog.WarnContext(scanCtx, "library ingest: failed to flush TV queue quiet window; queued roots will drain on schedule", "component", "libraryingest",
+					"folder_id", folder.ID,
+					"scope", scopePath,
+					"error", err,
+				)
+			}
+		}
 	}
 	if err := e.reconcileSkippedRoots(scanCtx, folder.ID, folder.Type, mode, claim.path, matchScopes, scanResult, folder.Paths...); err != nil {
 		return nil, err
@@ -405,7 +475,15 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			}
 		}
 	}
+	if err := e.scanner.RetryDeferredExtras(scanCtx, folder, scanResult); err != nil {
+		slog.WarnContext(scanCtx, "library ingest: retrying deferred extras failed", "component", "libraryingest",
+			"folder_id", folder.ID, "error", err)
+	}
+	if err := scanCtx.Err(); err != nil {
+		return result, err
+	}
 	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
+	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
 	if mode == scopeModeLibrary && e.folders != nil {
 		if err := e.folders.UpdateLastScanned(scanCtx, folder.ID, e.now().UTC()); err != nil {
@@ -413,11 +491,8 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	// Content availability runs after matching/reconcile so releases are tied
-	// to resolved items. It runs detached: the detector is best-effort with
-	// its own deadline (it detaches from scanCtx internally, surviving its
-	// cancellation), and a slow pass must not delay scan completion or the
-	// serialized scan queue.
+	// Check availability after matching so releases have resolved items.
+	// The detector detaches from scanCtx and uses its own deadline.
 	if e.availability != nil {
 		lk := librarykind.Of(folder.Type)
 		// Audiobook/ebook are dedicated library types, never part of "mixed"
@@ -433,26 +508,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	if shouldPublish(result) && e.events != nil {
-		if err := e.events.Publish(scanCtx, cache.ChannelCatalog, cache.Event{
-			Type:    cache.EventScanComplete,
-			Payload: strconv.Itoa(folder.ID),
-		}); err != nil {
-			return result, fmt.Errorf("publish scan complete: %w", err)
-		}
-	}
-	if shouldPublish(result) && e.realtime != nil {
-		if err := e.realtime.PublishCatalogLibraryChanged(scanCtx, notifications.LibraryChangeEvent{
-			LibraryID:              folder.ID,
-			Reason:                 "scan",
-			New:                    scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.New }),
-			Updated:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Updated }),
-			Missing:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Missing }),
-			MatchedFiles:           result.MatchedFiles,
-			RetriedItems:           result.RetriedItems,
-			StillUnmatchedWarnings: result.StillUnmatchedWarnings,
-		}); err != nil {
-			return result, fmt.Errorf("publish realtime library change: %w", err)
+	if shouldPublish(result) {
+		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
+			return result, err
 		}
 	}
 
@@ -536,8 +594,9 @@ const maxLocalMetadataItemEvents = 100
 
 // checkLocalSidecars re-applies changed local sidecar metadata in the scanned
 // scopes. It runs after matching, so an item matched by this scan is recorded
-// with the sidecars it was matched with. A failure is logged, not returned:
-// the next scan checks again.
+// with the sidecars it was matched with; a match the match worker finishes
+// outside a scan records them itself (metadata local_sidecar_match.go). A
+// failure is logged, not returned: the next scan checks again.
 func (e *Executor) checkLocalSidecars(ctx context.Context, folder *models.MediaFolder, scopes []string, scanResult *scanner.ScanResult, result *Result) {
 	if e.localSidecars == nil {
 		return
@@ -577,6 +636,21 @@ func (e *Executor) checkLocalSidecars(ctx context.Context, folder *models.MediaF
 	}
 }
 
+// checkTrickplaySidecars records the seek-preview sidecars the scan saw. A
+// failure is logged, not returned: the next scan checks again.
+func (e *Executor) checkTrickplaySidecars(ctx context.Context, folder *models.MediaFolder, scanResult *scanner.ScanResult) {
+	e.mu.Lock()
+	checker := e.trickplaySidecars
+	e.mu.Unlock()
+	if checker == nil || scanResult == nil || len(scanResult.TrickplaySidecars) == 0 || !folder.TrickplayEnabled {
+		return
+	}
+	if err := checker.CheckSidecars(ctx, folder.ID, scanResult.TrickplaySidecars); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "library ingest: seek preview sidecar check failed", "component", "libraryingest",
+			"folder_id", folder.ID, "error", err)
+	}
+}
+
 // shouldWaitForTVQueueSettle reports whether the ingest waits out the TV match
 // queue's quiet window before it stops matching: the scan queued series roots,
 // which it does for new or changed files and, when unlinked, for files that
@@ -601,7 +675,7 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 		if err != nil {
 			return nil, nil, fmt.Errorf("scan folder: %w", err)
 		}
-		return cleanRoots(folder.Paths), result, nil
+		return onlineScopes(cleanRoots(folder.Paths), result), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
@@ -650,6 +724,23 @@ func (e *Executor) reconcileSkippedRoots(
 		}
 	}
 
+	if repo, ok := e.folders.(skippedRootReconciler); ok {
+		byPath := make(map[string]scanner.RootObservation, len(observations))
+		for _, observation := range observations {
+			byPath[observation.RootPath] = observation
+		}
+		roots := make([]models.SkippedMediaRoot, 0, len(byPath))
+		var cleared []string
+		for _, observation := range byPath {
+			if observation.HasProviderIDs {
+				cleared = append(cleared, observation.RootPath)
+			} else {
+				roots = append(roots, skippedRoot(folderID, observation))
+			}
+		}
+		return repo.ReconcileSkippedMediaRoots(ctx, folderID, mode == scopeModeLibrary, matchScopes, cleared, roots)
+	}
+
 	seenRootsByScope := make(map[string][]string, len(matchScopes))
 	for _, scope := range matchScopes {
 		seenRootsByScope[scope] = []string{}
@@ -658,17 +749,16 @@ func (e *Executor) reconcileSkippedRoots(
 
 	for _, observation := range observations {
 		if observation.HasProviderIDs {
-			if err := e.skippedRootRepo.Delete(ctx, folderID, observation.RootPath); err != nil {
-				return fmt.Errorf("clear skipped root %q: %w", observation.RootPath, err)
+			// The library sweep below keeps only untagged roots, so it clears
+			// tagged rows too. Scoped sweeps keep every observed root and need
+			// this delete.
+			if mode != scopeModeLibrary {
+				if err := e.skippedRootRepo.Delete(ctx, folderID, observation.RootPath); err != nil {
+					return fmt.Errorf("clear skipped root %q: %w", observation.RootPath, err)
+				}
 			}
 		} else {
-			if err := e.skippedRootRepo.Upsert(ctx, models.SkippedMediaRoot{
-				MediaFolderID:  folderID,
-				RootPath:       observation.RootPath,
-				Reason:         observation.Reason,
-				SampleFilePath: observation.SampleFilePath,
-				FileCount:      observation.FileCount,
-			}); err != nil {
+			if err := e.skippedRootRepo.Upsert(ctx, skippedRoot(folderID, observation)); err != nil {
 				return fmt.Errorf("upsert skipped root %q: %w", observation.RootPath, err)
 			}
 			seenSkippedRoots = append(seenSkippedRoots, observation.RootPath)
@@ -695,6 +785,16 @@ func (e *Executor) reconcileSkippedRoots(
 	}
 
 	return nil
+}
+
+func skippedRoot(folderID int, observation scanner.RootObservation) models.SkippedMediaRoot {
+	return models.SkippedMediaRoot{
+		MediaFolderID:  folderID,
+		RootPath:       observation.RootPath,
+		Reason:         observation.Reason,
+		SampleFilePath: observation.SampleFilePath,
+		FileCount:      observation.FileCount,
+	}
 }
 
 // begin records claim as running. When claim overlaps a scan already running
@@ -872,22 +972,4 @@ func cleanRoots(paths []string) []string {
 		out = append(out, filepath.Clean(path))
 	}
 	return out
-}
-
-func shouldPublish(result *Result) bool {
-	if result == nil {
-		return false
-	}
-	if result.MatchedFiles > 0 || result.RetriedItems > 0 || result.StillUnmatchedWarnings > 0 || result.LocalMetadataReapplied > 0 {
-		return true
-	}
-	if result.ScanResult == nil {
-		return true
-	}
-	return result.ScanResult.New > 0 ||
-		result.ScanResult.Updated > 0 ||
-		result.ScanResult.Missing > 0 ||
-		result.ScanResult.FilesDeleted > 0 ||
-		result.ScanResult.MembershipsRemoved > 0 ||
-		result.ScanResult.ItemsDeleted > 0
 }
