@@ -18,9 +18,8 @@ const decisionReasonSingleAudioV3 = "single_audio_track"
 // Once the client has tried one of them, they keep a remux's usual rank, so the
 // original comes next rather than another packaging of the same streams.
 func (p *candidatePlannerV3) preferSingleAudio(candidates []candidateV3) {
-	budget := StreamBudgetKbpsV3(optionalValueV3(p.input.Request.BandwidthEstimateKbps))
 	quality, _ := NormalizeQualityV3(p.input.Request.QualityPreference)
-	if p.input.SkipSingleAudio || quality != QualityAutoV3 || len(p.file.AudioTracks) < 2 || budget <= 0 || p.source.SentKbps() <= budget {
+	if p.input.SkipSingleAudio || quality != QualityAutoV3 || p.source.VideoCopyUnsafe || !p.singleAudioSparesLink() {
 		return
 	}
 	originalPlays := false
@@ -45,6 +44,15 @@ func (p *candidatePlannerV3) preferSingleAudio(candidates []candidateV3) {
 	}
 }
 
+// singleAudioSparesLink reports whether the link cannot carry the whole file and
+// leaving out the other audio tracks makes it fit or takes off at least a
+// twentieth. Less is not worth a remux.
+func (p *candidatePlannerV3) singleAudioSparesLink() bool {
+	budget, sent := StreamBudgetKbpsV3(optionalValueV3(p.input.Request.BandwidthEstimateKbps)), p.source.SentKbps()
+	spared := otherAudioKbpsV3(p.file, playedAudioIndexV3(p.file, p.input.AudioTrackIndex))
+	return budget > 0 && sent > budget && (sent-spared <= budget || spared*20 >= sent)
+}
+
 // clientTried reports whether the client already tried candidate c, as opposed
 // to the server having ruled it out for lack of an executor.
 func (p *candidatePlannerV3) clientTried(c candidateV3) bool {
@@ -67,27 +75,29 @@ func (p *candidatePlannerV3) keepsOriginalPresentation(c candidateV3) bool {
 		subtitle.Claims == original.Claims && subtitle.Decision.Mode == original.Decision.Mode
 }
 
-// singleAudioKbpsV3 is file's rate with only the audio track at audioIndex: the
-// whole file less the other tracks, or the video's rate and that track's when
-// another track's rate is unknown. It is 0 when the file's rate is unknown.
+// singleAudioKbpsV3 is the rate to reserve for file with only the audio track at
+// audioIndex. The video's own rate has to back up what the audio rates leave of
+// the whole file, since either can be a stale tag; without it, it is the whole
+// file's rate.
 func singleAudioKbpsV3(source SourceDescriptorV3, file *models.MediaFile, audioIndex int) int {
 	total := source.fileBitrateKbps
-	if total <= 0 || audioIndex < 0 || audioIndex >= len(file.AudioTracks) || len(file.VideoTracks) == 0 {
+	if total <= 0 || len(file.VideoTracks) == 0 || file.VideoTracks[0].Bitrate <= 0 || audioIndex < 0 || audioIndex >= len(file.AudioTracks) {
 		return total
 	}
-	rest, othersKnown := total, true
+	tagged := source.BitrateKbps + max(file.AudioTracks[audioIndex].Bitrate, 0)
+	return max(total-otherAudioKbpsV3(file, audioIndex), min(tagged, total))
+}
+
+// otherAudioKbpsV3 adds up the known rates of file's audio tracks other than the
+// one at audioIndex.
+func otherAudioKbpsV3(file *models.MediaFile, audioIndex int) int {
+	kbps := 0
 	for i, track := range file.AudioTracks {
 		if i != audioIndex {
-			rest -= max(track.Bitrate, 0)
-			othersKnown = othersKnown && track.Bitrate > 0
+			kbps += max(track.Bitrate, 0)
 		}
 	}
-	selected := file.AudioTracks[audioIndex].Bitrate
-	tagged := min(source.BitrateKbps+max(selected, 0), total)
-	if !othersKnown && file.VideoTracks[0].Bitrate > 0 && selected > 0 {
-		return tagged
-	}
-	return max(rest, tagged)
+	return kbps
 }
 
 // RemuxKbps is the rate of a remux that copies the video: with the selected

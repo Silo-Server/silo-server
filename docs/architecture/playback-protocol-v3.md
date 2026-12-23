@@ -2648,9 +2648,10 @@ The source's bitrate in that comparison is its video track's when known, so a
 file with many audio tracks can fit the budget while the whole file does not.
 `auto` then prefers a remux that copies the video and the selected audio track
 and leaves the other audio tracks out (`decision_reason: single_audio_track`).
-That remux ranks just ahead of the original file, and only when it changes
-nothing in the picture or sound: the client can play the original, neither
-stream is converted, and the subtitle mode and claims match the original
+That remux ranks just ahead of the original file, and only when it relieves the
+link (what is left fits the budget, or at least a twentieth of the file's bitrate
+is gone) and changes nothing in the picture or sound: the client can play the
+original, the video is safe to copy, neither stream is converted, and the subtitle mode and claims match the original
 route's. A web client that presents HDR itself keeps its usual routes. Any other
 source is sent as the original.
 
