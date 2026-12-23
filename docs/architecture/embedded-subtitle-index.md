@@ -226,10 +226,12 @@ demuxed the file, else `unknown`), and `has_override_tags` for plain-text
 tracks (`embeddedsub.HasOverrideTags`; NULL for ASS and PGS).
 
 **Invalidation.** A reader compares the row with a stat of the source and
-treats any other size or modification time, container track ID or codec as
-no row; the next whole read replaces it. A catalog update that changes
-`media_files.file_size` or `file_modified_at` deletes the file's rows.
-Override-tag facts also require the row's size to match the catalog's.
+treats any other size or modification time, container track ID or codec as no
+row; the next whole read replaces it. A row kept without a container track ID,
+from before the scanner recorded one, still matches when everything else does.
+A catalog update that changes `media_files.file_size` or `file_modified_at`
+deletes the file's rows. Override-tag facts also require the row's size to
+match the catalog's.
 
 **Garbage.** Database triggers queue a stream's key in `blob_gc_queue` a day
 out when its row is replaced, invalidated or deleted, including by the cascade
