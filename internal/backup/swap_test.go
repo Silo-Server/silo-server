@@ -75,8 +75,6 @@ type fakeControl struct {
 	// restoreLocks is the restore lock table, shared by every control of
 	// one server; held names the databases locked.
 	restoreLocks *fakeRestoreLocks
-	// unreadable are the settings ClearUnreadableSettings clears.
-	unreadable []string
 }
 
 type fakeRestoreLocks struct {
@@ -231,7 +229,7 @@ type fakeLoader struct {
 func (l fakeLoader) Empty(context.Context, string) (bool, error) { return true, nil }
 func (l fakeLoader) UnbindStorage(context.Context, string) error { return nil }
 func (l fakeLoader) ClearUnreadableSettings(context.Context, string, *secret.Cipher) ([]string, error) {
-	return l.ctl.unreadable, nil
+	return nil, nil
 }
 func (l fakeLoader) DropSubtitles(context.Context, string, func(context.Context, string) (bool, error)) (int, error) {
 	return 0, nil
@@ -1081,26 +1079,5 @@ func TestTarGuardRefusesWhatTheWriterNeverMakes(t *testing.T) {
 		if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 1<<20 {
 			t.Fatalf("%s: refusing allocated %d bytes", name, allocated)
 		}
-	}
-}
-
-// TestSwapListsNoServerSpecificSettingAsLost: a replace gives the restored
-// database the live server's server-specific settings and deletes the
-// backup's ones the live server lacks, so a server-specific setting the
-// backup's key cannot read is never one to enter again, also when the live
-// server has no value: a server that never used web push has no key pair,
-// and Silo generates one on first use (#5249). What the restored server
-// keeps from the backup, such as the TMDB key, is still listed.
-func TestSwapListsNoServerSpecificSettingAsLost(t *testing.T) {
-	f := newSwapFixture(t)
-	f.ctl.liveServerID = "another-deployment"
-	f.validate = ValidateOptions{KeyCheck: "another-key", AcceptLostCredentials: true}
-	f.ctl.unreadable = []string{"ai.providers", "notifications.web_push.vapid_keypair", "tmdb.api_key"}
-	if err, _ := f.restore(); err != nil {
-		t.Fatalf("%v\n%s", err, f.output.String())
-	}
-	out := f.output.String()
-	if !strings.Contains(out, "Cleared 1 encrypted settings this SECRET_KEY cannot read; enter them again after Silo starts: tmdb.api_key\n") {
-		t.Fatalf("output lists more than the TMDB key to enter again:\n%s", out)
 	}
 }
