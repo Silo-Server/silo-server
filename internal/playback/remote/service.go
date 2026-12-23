@@ -234,6 +234,14 @@ func (r *room) expire(now int64) {
 		if transport(op.Request.Action) {
 			r.expireControl(op, now)
 		}
+		if op.Request.Action == actionLaunch {
+			// Nobody else waits for this screen, so nothing is left to do once it is gone.
+			if d := r.Devices[op.Request.TargetIDs[0]]; d == nil || d.Until <= now {
+				r.Revision++
+				r.skip(op, op.Request.TargetIDs[0], reasonTimeout)
+				op.finish(reasonTimeout, now)
+			}
+		}
 		if !op.fansOut() {
 			continue
 		}
@@ -592,6 +600,9 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			return nil
 		}
 		if req.Action == actionLaunch {
+			if err := canLaunch(ctx, tx, req); err != nil {
+				return err
+			}
 			return r.checkCapacity(ctx, tx, a, limits, now)
 		}
 		d := r.Devices[req.SourceID]

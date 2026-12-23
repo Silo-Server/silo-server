@@ -162,16 +162,18 @@ the same response. Only the receiver can acknowledge its commands.
    writes profile progress and the final stop closes the shared history.
 
 Every command names the device whose viewer asked for it in `requested_by` and
-`requested_by_name`. The ID stays the same for a device and profile. A phone
-can offer to always or never allow that device, and must keep the choice on the
+`requested_by_name`. That ID stays the same until the device signs out. It is not
+the device's ID in the roster, which changes when the app was closed for a while. A
+phone can offer to always or never allow that device, and must keep the choice on the
 phone. Always answers `ready` at once, but only while the phone could play.
 Never answers `declined`. Both are missing from commands nobody asked for, such
 as a change to the next episode.
 
 A `launch` gets an `offer` and then a `start` with no other screen to match. The
 target plays the exact file or fails with `version_unsupported`. A newer
-`launch` from the same device replaces one the target has not answered. If the
-target already plays something, the request gets a 409.
+`launch` from the same device replaces one that no target has answered. The
+request gets a 409 if the target already plays something, or if the file is an
+extra, comes in several parts or belongs to another title.
 
 A phone has 30 seconds to answer an offer and a TV has 8. Starts and
 restores get 90 seconds. Other commands expire after 15 seconds. Read the

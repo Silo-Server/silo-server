@@ -672,7 +672,7 @@ func (r *room) issue(op *operation, stage, id string, now int64) {
 	d := r.Devices[id]
 	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS}
 	if owner := r.Devices[op.Owner]; owner != nil {
-		cmd.RequestedBy, cmd.RequestedByName = owner.ID, owner.Name
+		cmd.RequestedBy, cmd.RequestedByName = signInID(owner.Login), owner.Name
 	}
 	if source, _ := op.source(); r.Devices[source] != nil {
 		cmd.SourceName = r.Devices[source].Name

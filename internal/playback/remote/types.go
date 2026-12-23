@@ -111,7 +111,8 @@ type RemoteCommand struct {
 	Action          string `json:"action"`
 	SourceName      string `json:"source_name,omitempty"`
 	// RequestedBy is the device whose viewer asked for it, so that a phone can
-	// remember its answer. Missing when nobody asked, as between two episodes.
+	// remember its answer. It lasts as long as the sign-in on that device and is
+	// not its ID in the roster. Missing when nobody asked, as between two episodes.
 	RequestedBy       string `json:"requested_by,omitempty"`
 	RequestedByName   string `json:"requested_by_name,omitempty"`
 	ExecuteAtMS       int64  `json:"execute_at_ms,omitempty"`

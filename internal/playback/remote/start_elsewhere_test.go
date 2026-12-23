@@ -13,12 +13,17 @@ func launchOn(target string) OperationRequest {
 	return OperationRequest{ID: uuid.NewString(), Action: actionLaunch, TargetIDs: []string{target}, ContentID: "film", FileID: "7", Position: new(12.0), AudioTrackID: "a", SubtitlesOff: true}
 }
 
+func again(req OperationRequest) OperationRequest {
+	req.ID = uuid.NewString()
+	return req
+}
+
 func TestLaunchPlaysOnAScreenThatOnlyHasTheAppOpen(t *testing.T) {
 	r := newRooms(t)
 	r.Devices["tablet"] = &device{RemoteDevice: RemoteDevice{ID: "tablet", Name: "Tablet", Platform: "android"}, Until: 1 << 40}
 	r.must(r.operate("phone", launchOn("tablet"), r.now))
 	offer := r.snapshot("tablet", r.now).Commands[0]
-	if offer.RequestedBy != "phone" || offer.RequestedByName != "phone" || offer.SourceName != "phone" || offer.ExpiresAtMS != r.now+consentMS {
+	if offer.RequestedBy != signInID(r.Devices["phone"].Login) || offer.RequestedByName != "phone" || offer.SourceName != "phone" || offer.ExpiresAtMS != r.now+consentMS {
 		t.Fatalf("the tablet cannot tell who asks: %+v", offer)
 	}
 	r.answer("tablet", commandOffer, resultReady)
@@ -46,6 +51,11 @@ func TestLaunchSaysWhoDidNotStart(t *testing.T) {
 		{"fails to start", statusFailed, func(r *rooms) {
 			r.answer("phone", commandOffer, resultReady)
 			r.answer("phone", commandStart, statusFailed)
+		}},
+		{"goes away", reasonTimeout, func(r *rooms) {
+			r.answer("phone", commandOffer, resultReady)
+			r.Devices["phone"].Until = r.now + 1000
+			r.expire(r.now + 1000)
 		}},
 		{"never starts", reasonTimeout, func(r *rooms) {
 			r.answer("phone", commandOffer, resultReady)
@@ -103,6 +113,11 @@ func TestANewerLaunchReplacesAnUnansweredOne(t *testing.T) {
 	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 1 || cmds[0].ContentID != "other" {
 		t.Fatalf("the screen is asked %+v", cmds)
 	}
+	r.must(r.operate("bed", launchOn("attic"), r.now))
+	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 0 {
+		t.Fatalf("a late yes would start a second film: %+v", cmds)
+	}
+	r.must(r.operate("bed", again(second), r.now))
 	r.answer("den", commandOffer, resultReady)
 	if err := r.operate("bed", launchOn("den"), r.now); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a player that is opening was replaced: %v", err)
@@ -116,6 +131,11 @@ func TestLaunchedTitlePlaysLikeAnyOtherDB(t *testing.T) {
 	tablet.report(0)
 	req := launchOn(tablet.snap.SelfID)
 	req.ContentID, req.FileID, req.AudioTrackID = f.episodes[0], strconv.Itoa(f.files[0]), ""
+	other := again(req)
+	other.ContentID = "another title"
+	if _, err := f.api.Operate(t.Context(), phone.Actor, other); !errors.Is(err, ErrConflict) {
+		t.Fatalf("asked for a file of another title: %v", err)
+	}
 	phone.keep(f.api.Operate(t.Context(), phone.Actor, req))
 	tablet.obey(commandOffer)
 	tablet.obey(commandStart)

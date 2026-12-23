@@ -1,10 +1,38 @@
 package remote
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
+
+// signInID names a device to the others for as long as it stays signed in. Its
+// ID in the roster ends 45 seconds after the app closes, which is too short for
+// an answer that should hold. The login identifier itself stays on the server.
+func signInID(login string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo:remote:sign-in:"+login)).String()
+}
+
+// canLaunch refuses what no screen could report as its playback, before anyone
+// is asked: extras, files in parts, and a file of another title. See playbackFor.
+func canLaunch(ctx context.Context, tx pgx.Tx, req OperationRequest) error {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM media_files f JOIN media_items item ON item.content_id=f.content_id
+  AND (item.type='movie' AND f.episode_id IS NULL OR item.type='series' AND f.episode_id IS NOT NULL)
+ WHERE f.id=$1::bigint AND f.extra_id IS NULL AND coalesce(f.presentation_part_total,1)<=1
+ AND ($2 IN (f.episode_id,CASE WHEN f.episode_id IS NULL THEN f.content_id END)
+  OR EXISTS(SELECT FROM (`+catalog.SpannedEpisodesSQL("mf.id=f.id")+`) spanned WHERE spanned.content_id=$2)))`, req.FileID, req.ContentID).Scan(&ok)
+	if err == nil && !ok {
+		return ErrConflict
+	}
+	return err
+}
 
 // A launch starts a title on a screen that only has the app open. Nothing
 // plays yet, so there is no source to follow, to stop or to restore. The
@@ -22,9 +50,9 @@ func (r *room) beginLaunch(op *operation, now int64) error {
 		op.Playback.Position = *req.Position
 	}
 	for _, prev := range r.Operations {
-		// The viewer picked another title before the screen answered.
-		if prev.State.Status == statusPending && prev.Request.Action == actionLaunch && prev.Owner == op.Owner &&
-			prev.Stage == commandOffer && prev.Request.TargetIDs[0] == req.TargetIDs[0] {
+		// The viewer picked another title or screen before anyone answered. A
+		// late yes must not start the first one as well.
+		if prev.State.Status == statusPending && prev.Request.Action == actionLaunch && prev.Owner == op.Owner && prev.Stage == commandOffer {
 			prev.finish(reasonCanceled, now)
 		}
 	}
