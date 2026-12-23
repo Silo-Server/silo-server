@@ -124,10 +124,14 @@ func (w *meteredResponseWriter) Unwrap() http.ResponseWriter { return w.Response
 // node's measured egress bandwidth, and playback responses toward the
 // delivery records the API's idle sweep reads (see noteDelivery).
 func (s *Server) meterEgress(next http.Handler) http.Handler {
-	return meterStream(s.egress, func(sessionID string) { s.tracker.RecordDelivery(sessionID) }, next)
+	record := func(string, int) {}
+	if s.tracker != nil {
+		record = s.tracker.RecordDelivery
+	}
+	return meterStream(s.egress, record, next)
 }
 
-func meterStream(meter *egressMeter, recordDelivery func(sessionID string), next http.Handler) http.Handler {
+func meterStream(meter *egressMeter, recordDelivery func(sessionID string, segment int), next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		delivery := &deliveryRecorder{record: recordDelivery}
 		r = r.WithContext(context.WithValue(r.Context(), deliveryRecorderKey{}, delivery))

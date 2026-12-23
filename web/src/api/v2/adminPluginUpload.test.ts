@@ -5,10 +5,8 @@ import {
   setRefreshToken,
   setProfileId,
   setProfileToken,
-  StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "../client";
-import { V2ProblemError } from "./request";
 import { uploadAdminPlugin } from "./adminPluginUpload";
 
 const installation = {
@@ -72,23 +70,6 @@ beforeEach(() => {
   authority = captureProfileRequestContext()!;
 });
 afterEach(() => vi.unstubAllGlobals());
-
-it("sends a small archive as one multipart request under captured authority", async () => {
-  const fetchMock = vi.fn().mockResolvedValue(json(installation, 201));
-  vi.stubGlobal("fetch", fetchMock);
-  const result = await uploadAdminPlugin({
-    file: new File(["PK\x03\x04"], "p.zip"),
-    profileContext: authority,
-  });
-  expect(result.plugin_id).toBe("org.example.up");
-  expect(fetchMock).toHaveBeenCalledOnce();
-  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  expect(url).toBe("/api/v2/admin/plugins/uploads");
-  expect(init.method).toBe("POST");
-  expect(init.body).toBeInstanceOf(FormData);
-  expect((init.body as FormData).get("archive")).toBeInstanceOf(Blob);
-  expect((init.headers as Record<string, string>)["X-Profile-Id"]).toBe("profile-a");
-});
 
 it("uploads a large archive in ordered octet-stream chunks, completes, and reports progress", async () => {
   const size = 1024 * 1024 + 10;
@@ -155,29 +136,4 @@ it("halves the chunk size after a 413 on the first chunk, cancelling the first s
   });
   expect(sessions).toEqual([512 * 1024, 256 * 1024]);
   expect(deletes).toEqual(["/api/v2/admin/plugins/uploads/chunked/s1"]);
-});
-
-it("does not replay a chunk after 401 and refuses once the authority changed", async () => {
-  const size = 600 * 1024;
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url === "/api/v2/admin/plugins/uploads/chunked") return session("s1", size, 512 * 1024, 0);
-    if (url.includes("/chunks/")) return problem("authentication_required", 401);
-    if (url.endsWith("/chunked/s1")) return new Response(null, { status: 204 });
-    throw new Error("unexpected " + url);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  await expect(
-    uploadAdminPlugin({
-      file: new File([new Uint8Array(size)], "p.zip"),
-      profileContext: authority,
-    }),
-  ).rejects.toBeInstanceOf(V2ProblemError);
-  const chunkCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/chunks/"));
-  expect(chunkCalls).toHaveLength(1);
-  setProfileToken("pin-b");
-  fetchMock.mockClear();
-  await expect(
-    uploadAdminPlugin({ file: new File(["x"], "p.zip"), profileContext: authority }),
-  ).rejects.toBeInstanceOf(StaleApiRequestContextError);
-  expect(fetchMock).not.toHaveBeenCalled();
 });

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -55,7 +56,7 @@ func (p *AccountProvisioner) CreateAccount(
 		return user, nil
 	}
 
-	if err := p.createDefaultProfile(ctx, user.ID, input); err != nil {
+	if err := p.createDefaultProfile(ctx, nil, user.ID, input); err != nil {
 		if deleteErr := p.users.Delete(ctx, user.ID); deleteErr != nil {
 			return nil, fmt.Errorf(
 				"create default profile: %w (cleanup user: %v)",
@@ -71,6 +72,7 @@ func (p *AccountProvisioner) CreateAccount(
 
 func (p *AccountProvisioner) createDefaultProfile(
 	ctx context.Context,
+	accountTx pgx.Tx,
 	userID int,
 	input CreateAccountInput,
 ) error {
@@ -86,6 +88,19 @@ func (p *AccountProvisioner) createDefaultProfile(
 	profile, err := defaultAccountProfile(input)
 	if err != nil {
 		return err
+	}
+	if bridge, ok := store.(userstore.PreferenceSettingsTransactioner); accountTx != nil && ok {
+		// Invite redemption and setup hold a PostgreSQL connection. Read the
+		// defaults through it before SQLite takes its write lock, since the
+		// pool may have no second connection available.
+		raw, err := readServerSetting(ctx, accountTx, settingscontract.NewProfileSubtitlesKey)
+		if err != nil {
+			return err
+		}
+		return bridge.WithPreferenceSettingsTransaction(ctx, func(writer userstore.PreferenceSettingsWriter) error {
+			_, err := userstore.CreateProfileWithSubtitleSnapshot(ctx, writer, profile, raw, nil)
+			return err
+		})
 	}
 	if err := store.CreateProfile(ctx, profile); err != nil {
 		return fmt.Errorf("store profile: %w", err)
@@ -148,7 +163,7 @@ func (p *AccountProvisioner) createProfileInTransactionOrBridge(ctx context.Cont
 	// SQLite bridge stores are separate from the account database. Preserve
 	// their existing profile writer, but do not commit the account or invite
 	// if that writer fails.
-	return p.createDefaultProfile(ctx, userID, input)
+	return p.createDefaultProfile(ctx, tx, userID, input)
 }
 
 // ErrTransactionalProfileUnavailable means the selected profile store cannot

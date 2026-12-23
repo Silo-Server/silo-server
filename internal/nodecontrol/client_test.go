@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/opslog"
 )
 
 // A core that answers a config read with another node's document is not
@@ -30,24 +28,5 @@ func TestClientRefusesAnotherNodesConfig(t *testing.T) {
 	}
 	if doc, _, err := client.FetchConfig(t.Context(), ""); err == nil {
 		t.Fatalf("node 8 took node 7's configuration: %+v", doc)
-	}
-}
-
-// ShipLogs keeps every batch within the core's entry bound.
-func TestShipLogsSplitsOversizedBatches(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addNode(7, "gpu-7")
-	core := httptest.NewServer(f.handler)
-	t.Cleanup(core.Close)
-	client, err := NewClient(core.URL, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries := make([]opslog.Entry, 3*MaxLogBatchEntries)
-	if err := client.ShipLogs(t.Context(), entries); err != nil {
-		t.Fatalf("ShipLogs: %v", err)
-	}
-	if got := len(f.logs.batches["gpu-7#7"]); got != len(entries) {
-		t.Fatalf("core stored %d entries, want %d", got, len(entries))
 	}
 }

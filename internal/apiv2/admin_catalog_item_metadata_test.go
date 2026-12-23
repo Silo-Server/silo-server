@@ -10,22 +10,33 @@ import (
 )
 
 type fakeAdminItemMetadata struct {
-	calls, userID int
-	id            string
-	mode          adminjob.ItemRefreshMode
-	update        handlers.UpdateItemMetadataRequest
-	clear         []string
+	calls, userID, libraryID int
+	id                       string
+	mode                     adminjob.ItemRefreshMode
+	update                   handlers.UpdateItemMetadataRequest
+	clear                    []string
+	queued                   int
 }
 
-func (f *fakeAdminItemMetadata) CreateItemMetadataRefresh(_ context.Context, id string, mode adminjob.ItemRefreshMode, userID int) (*models.AdminJob, error) {
+func (f *fakeAdminItemMetadata) ResolveItemMetadataRefresh(_ context.Context, id string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
 	f.calls++
-	f.id, f.mode, f.userID = id, mode, userID
+	f.id, f.libraryID, f.mode = id, libraryID, mode
+	return &adminjob.ItemRefreshRequest{RequestedContentID: id, Mode: mode}, nil
+}
+
+func (f *fakeAdminItemMetadata) QueueItemMetadataRefresh(_ context.Context, _ *adminjob.ItemRefreshRequest, userID int) (*models.AdminJob, error) {
+	f.queued++
+	f.userID = userID
 	return &models.AdminJob{ID: "item-refresh-1", JobType: adminjob.JobTypeItemRefresh, Status: adminjob.StatusQueued, CreatedByUserID: userID, RequestedAt: fixedTime()}, nil
 }
 func (f *fakeAdminItemMetadata) UpdateCatalogItemMetadata(_ context.Context, id string, req handlers.UpdateItemMetadataRequest, cleared []string) (*catalogsvc.ItemDetail, error) {
 	f.calls++
 	f.id, f.update, f.clear = id, req, cleared
 	return &catalogsvc.ItemDetail{ContentID: id, Title: "Updated", Type: "movie"}, nil
+}
+
+func (f *fakeAdminItemMetadata) PatchAdminItemsCustomTags(_ context.Context, itemIDs, add, remove []string) (handlers.AdminCustomTagsBatchResult, error) {
+	panic("unused")
 }
 func adminCatalogItemMetadataFixtureCases() []fixtureCase {
 	return []fixtureCase{

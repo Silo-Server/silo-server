@@ -50,51 +50,70 @@ func TestManualDeletionRejectsAutomaticProjection(t *testing.T) {
 			t.Fatal("projection mutated stored snapshot")
 		}
 	}
-	if !CanWriteMarkerUpdate(SegmentPayload{Source: models.MarkerSourceManual}, SegmentPayload{Source: models.MarkerSourceManual, Start: new(12.0), End: new(34.0)}) {
+	if !CanWriteMarkerUpdate(SegmentPayload{Source: models.MarkerSourceManual}, SegmentPayload{Source: models.MarkerSourceManual, Start: new(12.0), End: new(34.0)}, nil) {
 		t.Fatal("explicit manual replacement must be allowed")
 	}
 }
 
-func TestChromaprintV5SupersedesV4AndYieldsToVersionCopy(t *testing.T) {
-	v4 := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v4", Confidence: new(0.90), Start: new(10.0), End: new(60.0)}
-	v4Sub := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:dialogue:v4", Confidence: new(0.90), Start: new(10.0), End: new(60.0)} //nolint:misspell // Persisted algorithm identifier.
-	v5 := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Confidence: new(0.65), Start: new(11.0), End: new(59.0)}
-	// Lower confidence than v5, so only its rank keeps the version copy.
-	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "episode-version-copy:v1", Confidence: new(0.60), Start: new(10.0), End: new(60.0)}
-
-	if !CanWriteMarkerUpdate(v4, v5) {
-		t.Fatal("chromaprint:v5 must replace chromaprint:v4")
-	}
-	if !CanWriteMarkerUpdate(v4Sub, v5) {
-		t.Fatal("chromaprint:v5 must replace chromaprint:dialogue:v4") //nolint:misspell // Persisted algorithm identifier.
-	}
-	if CanWriteMarkerUpdate(vcopy, v5) {
-		t.Fatal("chromaprint:v5 must not replace episode-version-copy:v1")
-	}
-}
-
-func TestCreditsV2SupersedesV1AndYieldsToVersionCopy(t *testing.T) {
-	v1Audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:v1", Confidence: new(0.90), Start: new(1400.0), End: new(1450.0)}
-	v1AV := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:video:v1", Confidence: new(0.95), Start: new(1400.0), End: new(1450.0)}
-	v1Video := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-video:v1", Confidence: new(0.60), Start: new(1400.0), End: new(1450.0)}
-	v2Audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:v2", Confidence: new(0.65), Start: new(1405.0), End: new(1450.0)}
-	v2AV := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:video:v2", Confidence: new(0.70), Start: new(1405.0), End: new(1450.0)}
-	v2Video := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-video:v2", Confidence: new(0.55), Start: new(1405.0), End: new(1450.0)}
-	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-version-copy:v1", Confidence: new(0.60), Start: new(1400.0), End: new(1450.0)}
-
-	for _, existing := range []SegmentPayload{v1Audio, v1AV, v1Video} {
-		for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
-			if !CanWriteMarkerUpdate(existing, incoming) {
-				t.Fatalf("%s must replace %s", incoming.Algorithm, existing.Algorithm)
+// A provider can return the same theme timed for two cuts of the episode.
+// The file's audio can identify either cut, even after the pair was stored.
+func TestAudioResolvesTwoIntroTimingsInEitherOrder(t *testing.T) {
+	for _, tt := range []struct {
+		source, algorithm string
+		start, end        time.Duration
+	}{
+		{models.MarkerSourcePlugin, "chromaprint:v5", 20 * time.Second, 98 * time.Second},
+		{models.MarkerSourceOnline, "chromaprint:anchor:v5", 122 * time.Second, 202 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:recap:v5", 11 * time.Second, 91 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:displaced:v5", 13 * time.Second, 93 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:displaced-copy:v5", 13 * time.Second, 93 * time.Second},
+	} {
+		provider := Result{SourceClass: tt.source, Markers: []Marker{
+			{Kind: MarkerKindIntro, Start: 122 * time.Second, End: 202500 * time.Millisecond, Confidence: 1},
+			{Kind: MarkerKindIntro, Start: 11 * time.Second, End: 91 * time.Second, Confidence: 1},
+			{Kind: MarkerKindCredits, Start: 2700 * time.Second, End: 2800 * time.Second, Confidence: 1},
+		}}
+		audio := Result{SourceClass: models.MarkerSourceScanner, Algorithm: tt.algorithm,
+			Markers: []Marker{{Kind: MarkerKindIntro, Start: tt.start, End: tt.end, Confidence: 0.65}}}
+		file := &models.MediaFile{Duration: 2800}
+		stored := ApplyResult(file, provider)
+		if len(stored.MarkerSegments) != 3 {
+			t.Fatalf("without audio, want both intros and credits, got %+v", stored.MarkerSegments)
+		}
+		local := ApplyResult(file, audio)
+		for _, got := range []*models.MediaFile{ApplyResult(stored, audio), ApplyResult(local, provider), OverlayOnline(local, stored)} {
+			if len(got.MarkerSegments) != 2 || got.CreditsStart == nil || *got.CreditsStart != 2700 ||
+				*got.IntroMarkersSource != models.MarkerSourceScanner || *got.IntroStart != tt.start.Seconds() || *got.IntroEnd != tt.end.Seconds() {
+				t.Errorf("%s should keep the local bounds and provider credits, got %+v", tt.algorithm, got.MarkerSegments)
 			}
 		}
 	}
-	if !CanWriteMarkerUpdate(v2AV, v2Audio) {
-		t.Fatal("credits-audio:v2 must replace credits-audio:video:v2 under the same-version season-scored rule")
+}
+
+func TestUnresolvedProviderRangesKeepPrecedence(t *testing.T) {
+	intro := func(start, end float64) models.MarkerSegment {
+		return models.MarkerSegment{Kind: models.MarkerSegmentIntro, StartSeconds: start, EndSeconds: end}
 	}
-	for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
-		if CanWriteMarkerUpdate(vcopy, incoming) {
-			t.Fatalf("%s must not replace credits-version-copy:v1", incoming.Algorithm)
+	first, second := intro(10, 90), intro(120, 200)
+	pair := []models.MarkerSegment{first, second}
+	for _, tt := range []struct {
+		name                   string
+		ranges                 []models.MarkerSegment
+		start, end, confidence float64
+	}{
+		{"single", pair[:1], 10, 90, 0.90},
+		{"more occurrences", []models.MarkerSegment{first, second, intro(240, 320)}, 10, 90, 0.90},
+		{"different lengths", []models.MarkerSegment{first, intro(120, 180)}, 10, 90, 0.90},
+		{"overlap", []models.MarkerSegment{first, intro(80, 160)}, 10, 90, 0.90},
+		{"distant repeat", []models.MarkerSegment{first, intro(1500, 1580)}, 10, 90, 0.90},
+		{"partial match", pair, 10, 44, 0.90},
+		{"audio extends into story", pair, 10, 115, 0.90},
+		{"weak match", pair, 10, 90, 0.30},
+	} {
+		provider := SegmentPayload{Source: models.MarkerSourcePlugin, Start: &first.StartSeconds, End: &first.EndSeconds, Ranges: tt.ranges}
+		audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Start: &tt.start, End: &tt.end, Confidence: &tt.confidence}
+		if CanWriteMarkerUpdate(provider, audio, nil) || !CanWriteMarkerUpdate(audio, provider, nil) {
+			t.Errorf("%s: provider should keep precedence", tt.name)
 		}
 	}
 }

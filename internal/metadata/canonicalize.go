@@ -215,16 +215,18 @@ func seriesChildRenames(ctx context.Context, tx pgx.Tx, from, to string) ([]stri
 			rows.Close()
 			return nil, nil, fmt.Errorf("scan child of series %s: %w", from, err)
 		}
-		var oldID, newID string
-		var okOld, okNew bool
+		var newID string
+		var ok bool
 		if episodeNumber == nil {
-			oldID, okOld = contentid.ForSeason(from, seasonNumber)
-			newID, okNew = contentid.ForSeason(to, seasonNumber)
+			oldID, okOld := contentid.ForSeason(from, seasonNumber)
+			newID, ok = contentid.ForSeason(to, seasonNumber)
+			ok = ok && okOld && childID == oldID
 		} else {
-			oldID, okOld = contentid.ForEpisode(from, seasonNumber, *episodeNumber)
-			newID, okNew = contentid.ForEpisode(to, seasonNumber, *episodeNumber)
+			// A renumbered episode keeps the numbers it was created at in
+			// its ID, so it re-anchors by the ID, not its current numbers.
+			newID, ok = contentid.ReanchorEpisodeID(childID, from, to)
 		}
-		if okOld && okNew && childID == oldID {
+		if ok {
 			sources = append(sources, childID)
 			targets = append(targets, newID)
 		}

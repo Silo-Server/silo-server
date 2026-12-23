@@ -55,8 +55,7 @@ behavior is documented in the manual at https://siloserver.org/docs/manage-colle
    and the other rules by hand when you add a template.
 5. Add a `tmdb_discover` or `tmdb_collection` template to a bundle. No import route creates
    those two sources, so the Synced list step can't create them and the v2 admin and personal
-   template lists leave them out. `TestBundleOnlyTemplatesAreReachableFromBundles` fails on one
-   that no bundle references.
+   template lists leave them out. Without a bundle, nobody can reach one.
 6. Add both poster files (see below).
 
 ## Starter packs
@@ -78,7 +77,7 @@ templates only, never bundles. The rules the web keeps:
 - **No deletes.** The web always sends `delete_existing: false`. The server option stays for
   other clients.
 - **Heroes are opt-in.** The hero switch is off by default and then the request carries no
-  `featured` member, so `ClearFeaturedForSurface` never runs and hand-set heroes stay. With the
+  `featured` member, so no pack row takes the hero and hand-set heroes stay. With the
   switch on, the dry run and the job carry the same `featured`; a page set to Keep current is left
   out of it. The line for each page names the hero it replaces, read from the admin sections list.
 - **Pinned first is the template's.** A pack collection keeps the template's `Featured` flag
@@ -136,24 +135,23 @@ The web has no template gallery. Templates are suggestions inside the editor's S
 
 ## Poster artwork
 
-Every built-in template ships two files named after its ID:
+Every built-in template ships three files named after its ID:
 
-| File | Size | Existence checked by |
-| --- | --- | --- |
-| `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text | `TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets` |
-| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| File | Size |
+| --- | --- |
+| `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text |
+| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final progressive JPEG poster with text |
+| `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows |
 
 The raw plate keeps typography reproducible without generating the image again. Raw plates must
-stay out of `web/public/`: the same test fails if
-`web/public/images/collection-templates/raw` exists. `TestBuiltinCatalog` checks that every
-poster path sits under `/images/collection-templates/`.
-`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in either directory without a
-registered template. No test checks image dimensions, so size files by hand.
+stay out of `web/public/`. `TestBuiltinCatalog` checks that every poster path sits under
+`/images/collection-templates/`. No test checks that the files exist, match a template or have the
+right size, so check them by hand.
 
-When you remove a template, delete its raw plate. Its final JPG may still be in use: a collection
-created from the template keeps the template's poster path unless the poster was copied into
-artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in `templates_test.go`
-until no stored poster path can point at it.
+When you remove a template, delete its raw plate and gallery thumbnail. Its final JPG may still be
+in use: a collection created from the template keeps the template's poster path unless the poster
+was copied into artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in
+`templates_test.go` until no stored poster path can point at it.
 
 Art rules:
 
@@ -174,6 +172,12 @@ Workflow:
    generator: the media type in gold at top left, the collection title at bottom left, and
    optionally a short label under the title. Use a subtle dark vignette and a text shadow or
    stroke for contrast, not a solid black box.
+4. Encode the final JPG with jpegli: `cjpegli poster.png {id}.jpg -d 1.0 --chroma_subsampling=444`
+   (progressive by default). Keep 4:4:4: chroma subsampling softens the edges of colored title
+   text past butteraugli's just-noticeable threshold, even at phone size. Clients that load the template
+   directly show this file. On S3-backed installs, creating a collection from the template encodes it
+   into the collection's own WebP artwork (an original and resized variants).
+5. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
 
 ## Tests
 

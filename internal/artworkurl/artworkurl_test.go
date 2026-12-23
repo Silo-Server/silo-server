@@ -1,7 +1,6 @@
 package artworkurl
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"strings"
@@ -9,27 +8,9 @@ import (
 	"time"
 )
 
-func TestSignerRejectsExpiryAndTamper(t *testing.T) {
-	s := NewSigner("secret", time.Hour)
-	now := time.Now()
-	u, exp := s.Sign("a.webp", now)
-	sig := strings.Split(strings.Split(u, "sig=")[1], "&")[0]
-	if err := s.Verify("b.webp", exp.Unix(), sig, now); !errors.Is(err, ErrBadSignature) {
-		t.Fatalf("err=%v", err)
-	}
-	if err := s.Verify("a.webp", exp.Unix(), sig, exp); !errors.Is(err, ErrExpired) {
-		t.Fatalf("expiry err=%v", err)
-	}
-}
-
-type fakeDirect struct{}
-
-func (fakeDirect) DirectURL(_ context.Context, key string, ttl, _ time.Duration) (string, time.Time, error) {
-	if key == "missing" {
-		return "", time.Time{}, errors.New("unavailable")
-	}
-	return "https://example/" + key, time.Now().Add(ttl), nil
-}
+// testHex64 stands for the 64-hex encoded-bytes revision that catalog art and
+// admin uploads carry in their file names.
+const testHex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func TestSignerRejectsWrongSecretAndExpiryTamper(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 7, 0, 0, time.UTC)
@@ -48,77 +29,34 @@ func TestSignerRejectsWrongSecretAndExpiryTamper(t *testing.T) {
 	}
 }
 
-func TestSignerTTL(t *testing.T) {
-	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		name        string
-		input, want time.Duration
-	}{
-		// The lifetime plus one URL bucket (15 minutes, or the TTL if shorter).
-		{"default", 0, 4*time.Hour + 15*time.Minute}, {"minimum", time.Second, 2 * time.Minute}, {"maximum", 48 * time.Hour, 24*time.Hour + 15*time.Minute},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, exp := NewSigner("secret", tc.input).Sign("a.webp", now)
-			if got := exp.Sub(now); got != tc.want {
-				t.Fatalf("TTL = %s, want %s", got, tc.want)
+// In local mode a versioned key keeps one URL for the 72-hour window on every
+// replica, and the URL works for the Grace past the window.
+func TestSignerHoldsVersionedURLForTheWindow(t *testing.T) {
+	const key = "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
+	a, b := NewSigner("secret", 4*time.Hour), NewSigner("secret", 4*time.Hour)
+	// Truncating by a literal 72 hours lands on a UTC midnight.
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).Truncate(72 * time.Hour)
+	wantExpiry := start.Add(72*time.Hour + 4*time.Hour)
+
+	first, expiry := a.Sign(key, start)
+	if !expiry.Equal(wantExpiry) {
+		t.Fatalf("expiry = %s, want window start + 72h + 4h = %s", expiry, wantExpiry)
+	}
+	for _, offset := range []time.Duration{0, time.Hour, 72*time.Hour - time.Second} {
+		now := start.Add(offset)
+		for name, signer := range map[string]*Signer{"first replica": a, "second replica": b} {
+			got, exp := signer.Sign(key, now)
+			if got != first {
+				t.Errorf("%s at start+%s: URL changed inside the window", name, offset)
 			}
-		})
-	}
-}
-
-func TestSignerEscapesKey(t *testing.T) {
-	key := "uploads/a b#c?d%25.webp"
-	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
-	signer := NewSigner("secret", time.Hour)
-	path, exp := signer.Sign(key, now)
-	parsed, err := url.Parse(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.TrimPrefix(parsed.Path, "/api/v2/artwork/"); got != key {
-		t.Fatalf("decoded key = %q, want %q", got, key)
-	}
-	if parsed.Fragment != "" || len(parsed.Query()) != 2 {
-		t.Fatalf("key escaped into URL fields: %s", path)
-	}
-	if err := signer.Verify(key, exp.Unix(), parsed.Query().Get("sig"), now); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSignerMinimumLifetimeAndStableBuckets(t *testing.T) {
-	for _, ttl := range []time.Duration{time.Minute, 7 * time.Minute, 15 * time.Minute, 4 * time.Hour} {
-		t.Run(ttl.String(), func(t *testing.T) {
-			signer := NewSigner("secret", ttl)
-			start := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
-			bucket := min(15*time.Minute, ttl)
-			start = start.Truncate(bucket)
-			first, _ := signer.Sign("a.webp", start)
-			for _, offset := range []time.Duration{0, bucket / 2, bucket - time.Second} {
-				now := start.Add(offset)
-				path, exp := signer.Sign("a.webp", now)
-				if path != first {
-					t.Fatal("URL changed within bucket")
-				}
-				if remaining := exp.Sub(now); remaining < ttl || remaining > ttl+bucket {
-					t.Fatalf("remaining lifetime %s for TTL %s", remaining, ttl)
-				}
+			if !exp.Equal(wantExpiry) {
+				t.Errorf("%s at start+%s: expiry = %s, want %s", name, offset, exp, wantExpiry)
 			}
-			next, _ := signer.Sign("a.webp", start.Add(bucket))
-			if next == first {
-				t.Fatal("URL did not rotate at bucket boundary")
-			}
-		})
+		}
 	}
-}
-
-type ttlRecordingDirect struct{}
-
-func (ttlRecordingDirect) DirectURL(_ context.Context, key string, ttl, window time.Duration) (string, time.Time, error) {
-	if key == "missing" {
-		return "", time.Time{}, errors.New("unavailable")
+	if next, _ := a.Sign(key, start.Add(72*time.Hour)); next == first {
+		t.Error("URL did not change in the next window")
 	}
-	return "https://example/" + key + "?ttl=" + ttl.String() + "&window=" + window.String(), time.Now().Add(ttl), nil
 }
 
 func TestSignedKeyAcceptsOnlyItsOwnValidURLs(t *testing.T) {

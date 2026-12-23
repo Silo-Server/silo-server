@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
 
 import { useWebhookEndpoint, type WebhookEndpoint } from "./useWebhookEndpoint";
 
@@ -80,23 +79,33 @@ export function WebhookEndpointSection({ source }: { source: AutoscanSource }) {
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={`webhook-url-${source.id}`}>
+      <Label htmlFor={notice ? undefined : `webhook-url-${source.id}`}>
         {t("web.admin.autoscan.webhook.endpoint.label")}
       </Label>
       {view.webhook_configured ? (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input
-              id={`webhook-url-${source.id}`}
-              // The URL reads left to right in monospace; a translated notice keeps the
-              // page's direction and font (a monospace font draws Arabic letters unjoined).
-              dir={notice ? undefined : "ltr"}
-              readOnly
-              value={notice ?? url}
-              className={cn("min-w-0 flex-1 text-xs", !notice && "font-mono")}
-              aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
-              onFocus={(e) => e.currentTarget.select()}
-            />
+            {notice ? (
+              // A translated sentence in place of the URL wraps in the page's direction
+              // and font; a single-line input would cut it off on a phone.
+              <p
+                role="status"
+                className="border-input flex min-h-9 min-w-0 flex-1 items-center rounded-md border px-3 py-1 text-xs break-words"
+                aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
+              >
+                {notice}
+              </p>
+            ) : (
+              <Input
+                id={`webhook-url-${source.id}`}
+                dir="ltr"
+                readOnly
+                value={url}
+                className="min-w-0 flex-1 font-mono text-xs"
+                aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
             <div className="flex shrink-0 gap-2">
               <Button
                 type="button"

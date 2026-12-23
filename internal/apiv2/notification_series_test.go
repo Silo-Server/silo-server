@@ -4,11 +4,6 @@ import (
 	"net/http"
 )
 
-type notificationSeriesPage struct {
-	Items []NotificationSeries `json:"items"`
-	Page  PageInfo             `json:"page"`
-}
-
 func notificationSeriesFixtureCases() []fixtureCase {
 	return []fixtureCase{{name: "notification_list_notification_series", operationID: opListNotificationSeries, scenario: "Series that can notify the acting profile, with one the viewer may not see omitted.", method: http.MethodGet, path: "/api/v2/notifications/series", headers: profileOwner(), status: http.StatusOK, schema: "#/components/schemas/NotificationSeriesCollection", assertHeaders: []string{"Content-Type", "Cache-Control"}}}
 }

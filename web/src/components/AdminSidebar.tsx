@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router";
 import { ArrowLeft, Search } from "lucide-react";
 import type { ReactNode } from "react";
+import { Direction } from "radix-ui";
 import {
   SideNavAttentionDot,
   SideNavItem,
@@ -8,6 +9,8 @@ import {
   SideNavSubItem,
   SideNavTopic,
 } from "@/components/SideNav";
+import { getSidebarContentSide } from "@/components/AppSidebar.logic";
+import ServerActivity from "@/components/ServerActivity";
 import { SiloBrand } from "@/components/SiloBrand";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
@@ -26,7 +29,9 @@ import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
+import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { preloadAdminSettingsPage } from "@/pages/admin-settings/adminSettingsRoutes";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 
@@ -43,8 +48,11 @@ interface AdminSidebarProps {
 
 const SETTINGS_PREFIX = "/admin/settings/";
 
-function preloadSettingsPages() {
-  void import("@/pages/admin-settings/AdminSettingsLayout");
+function preloadSettingsPage(href: string): Promise<unknown> {
+  return Promise.all([
+    import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined),
+    preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length)),
+  ]);
 }
 
 function useSessionCount() {
@@ -81,6 +89,7 @@ export default function AdminSidebar({
   onSearch,
 }: AdminSidebarProps) {
   const t = useT();
+  const dir = Direction.useDirection();
   const location = useLocation();
   const prefetchSettings = usePrefetchAdminServerSettings();
   const sessionCount = useSessionCount();
@@ -122,10 +131,21 @@ export default function AdminSidebar({
         </span>
       </span>
     ) : undefined;
+  const openIssues = useAdminIssueCounts().data?.open ?? 0;
+  const issuesBadge =
+    openIssues > 0 ? (
+      <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-px text-[0.625rem] font-semibold tabular-nums">
+        <span aria-hidden="true">{numberText(openIssues)}</span>
+        <span className="sr-only">
+          {t("web.admin.issues.nav.openBadge", { count: openIssues, count_text: openIssues })}
+        </span>
+      </span>
+    ) : undefined;
   const badges: Record<string, ReactNode> = {
     ...useBrokenSettingsBadges(),
     "/admin/insights": activityBadge,
     "/admin/requests": requestsBadge,
+    "/admin/issues": issuesBadge,
   };
   const sections = buildAdminNavSections({
     policyEditorAvailable: policyCapability.data?.editor_available === true,
@@ -178,13 +198,10 @@ export default function AdminSidebar({
   }
 
   // A settings page draws from the settings form: fetch its code and values
-  // while the pointer is on the link, so the click lands on a filled page.
+  // once the pointer settles on the link, so the click lands on a filled page.
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
-    return () => {
-      preloadSettingsPages();
-      prefetchSettings();
-    };
+    return () => Promise.all([prefetchSettings(), preloadSettingsPage(item.href)]);
   }
 
   return (
@@ -292,20 +309,30 @@ export default function AdminSidebar({
 
       {/* Footer */}
       <div className="space-y-3 px-3 pb-4">
-        <div className="border-sidebar-border/70 bg-sidebar-accent/40 rounded-xl border px-3 py-2">
-          <div className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.18em] uppercase">
-            {t("web.admin.shell.sidebar.build.heading")}
+        <div className="flex items-center gap-2">
+          <div className="border-sidebar-border/70 bg-sidebar-accent/40 min-w-0 flex-1 rounded-xl border px-3 py-2">
+            <div className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.18em] uppercase">
+              {t("web.admin.shell.sidebar.build.heading")}
+            </div>
+            <div
+              className="text-sidebar-foreground mt-1 font-mono text-[0.75rem] leading-5"
+              title={
+                buildInfo.data?.built_at
+                  ? t("web.admin.shell.sidebar.build.builtAt", {
+                      built_at: buildInfo.data.built_at,
+                    })
+                  : undefined
+              }
+            >
+              {buildDisplay}
+            </div>
           </div>
-          <div
-            className="text-sidebar-foreground mt-1 font-mono text-[0.75rem] leading-5"
-            title={
-              buildInfo.data?.built_at
-                ? t("web.admin.shell.sidebar.build.builtAt", { built_at: buildInfo.data.built_at })
-                : undefined
-            }
-          >
-            {buildDisplay}
-          </div>
+          {/* Desktop only: the phone header has its own. Always shown here, so
+              the Build card keeps one width. The button ends 12px inside the
+              240px sidebar; the panel opens 8px past its edge. */}
+          {!embedded && (
+            <ServerActivity side={getSidebarContentSide(dir)} align="end" sideOffset={20} />
+          )}
         </div>
         {/* Back to app — admin was almost always entered from the app, so this
             plays the motion backwards rather than as a descent. */}

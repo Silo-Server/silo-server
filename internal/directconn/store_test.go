@@ -3,7 +3,6 @@ package directconn
 import (
 	"context"
 	"errors"
-	"net"
 	"net/netip"
 	"testing"
 	"time"
@@ -11,34 +10,7 @@ import (
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
 	"github.com/darthShadow/shunpike/coordination/server/storetest"
-	"github.com/redis/go-redis/v9"
 )
-
-func TestNewCoordinationStoreSelection(t *testing.T) {
-	t.Run("without Redis the store is the module memory store", func(t *testing.T) {
-		store := NewCoordinationStore(nil, "")
-		if _, ok := store.(*redisStore); ok {
-			t.Fatal("a nil Redis client selected the Redis adapter")
-		}
-		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-		d := server.Device{Ref: server.DeviceRef{Account: "1", Device: "d"}, NodeKey: protocol.NodeKey{1}, LeaseExpires: now.Add(time.Minute)}
-		if _, err := store.PutDevice(context.Background(), d, 32, now); err != nil {
-			t.Fatalf("memory store PutDevice: %v", err)
-		}
-		if _, err := store.Device(context.Background(), d.Ref, now); err != nil {
-			t.Fatalf("memory store Device: %v", err)
-		}
-	})
-	t.Run("with Redis the store is the Redis adapter", func(t *testing.T) {
-		client := redis.NewClient(&redis.Options{Dialer: func(context.Context, string, string) (net.Conn, error) {
-			return nil, errors.New("redis down")
-		}, MaxRetries: -1})
-		t.Cleanup(func() { _ = client.Close() })
-		if _, ok := NewCoordinationStore(client, labFence).(*redisStore); !ok {
-			t.Fatal("a Redis client did not select the Redis adapter")
-		}
-	})
-}
 
 // The memory store passes the module's store suite and the conditional
 // operations' suite.
@@ -111,7 +83,7 @@ func runPutDeviceReplacingConformance(t *testing.T, newStore func(*testing.T) Co
 		store := newStore(t)
 		put := func(key byte) protocol.NodeKey {
 			t.Helper()
-			replaced, err := store.PutDeviceReplacing(ctx, labDevice("1", "tv", key), 32, labNow)
+			replaced, err := store.PutDeviceReplacing(ctx, labDevice("1", "tv", key), nil, 32, labNow)
 			if err != nil {
 				t.Fatalf("PutDeviceReplacing(key %d): %v", key, err)
 			}

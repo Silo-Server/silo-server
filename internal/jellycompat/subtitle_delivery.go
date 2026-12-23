@@ -103,12 +103,15 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 	}
 	copyTimestamps, _ := parseOptionalBool(firstQueryValue(r.URL.Query(), "CopyTimestamps"))
 	timeMap, _ := parseOptionalBool(firstQueryValue(r.URL.Query(), "AddVttTimeMap"))
+	// The URL is stable across play sessions, so a client revalidates its copy
+	// against the ETag ServeSubtitleBytes sets.
+	w.Header().Set("Cache-Control", "private, no-cache")
 	if requested == compatSubtitleASS {
 		if !playback.IsASS(format) || start > 0 || end > 0 || timeMap {
 			writeError(w, 406, "NotSupported", "ASS requires original timestamps and an ASS source")
 			return
 		}
-		playback.ServeSubtitle(w, data, requested)
+		playback.ServeSubtitle(w, r, data, requested)
 		return
 	}
 	// Text written for left-to-right players gets its right-to-left lines
@@ -117,7 +120,7 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 		data = subtitles.MarkLTRAuthoredLines(data)
 	}
 	if requested == format && start == 0 && end == 0 && !timeMap {
-		playback.ServeSubtitle(w, data, requested)
+		playback.ServeSubtitle(w, r, data, requested)
 		return
 	}
 	if format != compatSubtitleVTT {
@@ -138,16 +141,15 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if requested == "js" {
-		if !strings.Contains(string(result), " --> ") {
-			writeJSON(w, http.StatusOK, map[string]any{"TrackEvents": []jellyfinSubtitleTrackEvent{}})
+		body, err := jellyfinJSONSubtitle(result)
+		if err != nil {
+			writeError(w, 500, "ServerError", "Failed to encode subtitle")
 			return
 		}
-		if err := writeJellyfinJSONSubtitleResponse(w, result); err != nil {
-			writeError(w, 500, "ServerError", "Failed to encode subtitle")
-		}
+		playback.ServeSubtitleBytes(w, r, "application/json; charset=utf-8", body)
 		return
 	}
-	playback.ServeSubtitle(w, result, requested)
+	playback.ServeSubtitle(w, r, result, requested)
 }
 
 func subtitleTicks(value string) (int64, error) {

@@ -22,15 +22,14 @@ type SeriesDropStore interface {
 	DeleteIfUnchanged(ctx context.Context, userID int, profileID, seriesID string, observed time.Time) (bool, error)
 }
 
-// NextUpLister reports what a profile's Continue Watching and Next Up would
-// show for a series. catalog.NextUpRepository satisfies it.
-type NextUpLister interface {
-	ListNextUp(ctx context.Context, q catalog.NextUpQuery) ([]catalog.NextUpResult, error)
+// NextUpEligibility includes a paused show during a temporary file outage.
+type NextUpEligibility interface {
+	HasNextUpForImport(ctx context.Context, userID int, profileID, seriesID string) (bool, error)
 }
 
 // SetContinueWatchingStores enables the pass that hides the shows a source
 // hid from its own Continue Watching. Without the stores runs skip it.
-func (s *Service) SetContinueWatchingStores(drops SeriesDropStore, nextUp NextUpLister) {
+func (s *Service) SetContinueWatchingStores(drops SeriesDropStore, nextUp NextUpEligibility) {
 	s.seriesDrops = drops
 	s.nextUp = nextUp
 }
@@ -241,8 +240,8 @@ func (s *Service) reconcileContinueWatching(ctx context.Context, userID int, pro
 		return 0, nil
 	}
 
-	// Only shows Silo would surface are dropped: a show Silo would not list
-	// is not in its Continue Watching either way.
+	// A paused show can return when its file comes back. Carry the source's
+	// hide across that gap, subject to the same activity checks below.
 	candidates := make([]string, 0)
 	for seriesID, show := range shows {
 		if listed[seriesID] {
@@ -253,13 +252,11 @@ func (s *Service) reconcileContinueWatching(ctx context.Context, userID int, pro
 			stats.settled++
 			continue
 		}
-		surfaced, err := s.nextUp.ListNextUp(ctx, catalog.NextUpQuery{
-			UserID: userID, ProfileID: profileID, SeriesID: seriesID, Limit: 1, EnableResumable: true,
-		})
+		surfaced, err := s.nextUp.HasNextUpForImport(ctx, userID, profileID, seriesID)
 		if err != nil {
 			return 0, err
 		}
-		if len(surfaced) > 0 {
+		if surfaced {
 			candidates = append(candidates, seriesID)
 		}
 	}

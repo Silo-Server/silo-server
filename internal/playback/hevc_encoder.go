@@ -22,6 +22,38 @@ func (opts TranscodeOpts) EffectiveEncoderHWAccel() string {
 	return opts.HWAccel
 }
 
+// checkHEVCMode reuses a successful encode in the requested mode. An older
+// GPU can still support ordinary HEVC when an optional feature fails.
+func checkHEVCMode(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, bool) {
+	if opts.HWAccel == transcodeHWVAAPI && opts.TargetBitrateKbps > 0 {
+		// resolveVAAPIRateControl verifies this encoder with VBR or CBR.
+		// The driver's default mode may not work on the same device.
+		return opts, true
+	}
+	if opts.ToneMapMode != "" || opts.preparedFileEncode {
+		return opts, false
+	}
+	switch opts.HWAccel {
+	case transcodeHWQSV:
+		lowPower := intelLowPowerForMode(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts, transcodeCodecHEVC)
+		opts.sdrCaps.intelLowPower = sdrCapFlag(lowPower)
+		return opts, lowPower
+	case transcodeHWNVENC:
+		// A restart can select a different device from the last generation.
+		opts.sdrCaps.nvencHEVCSplitEnc = sdrCapUnset
+		opts.sdrCaps.nvencHEVCQualityTF = sdrCapUnset
+		bin := ResolveFFmpegPath(opts.FFmpegPath)
+		opts, _ = resolveNVENCSDRCapabilities(ctx, opts, bin, transcodeCodecHEVC)
+		if opts.sdrCaps.nvencHEVCSplitEnc == sdrCapNo {
+			// With one engine FFmpeg can finish the probe in auto mode.
+			// A failed command never establishes a hardware limit.
+			return opts, cachedHardwareLimit(nvencHEVCSplitEncProbeBackend, bin, opts.HWDevice)
+		}
+		return opts, opts.sdrCaps.nvencHEVCSplitEnc == sdrCapYes || opts.sdrCaps.nvencHEVCQualityTF == sdrCapYes
+	}
+	return opts, false
+}
+
 // resolveHEVCTranscodeEncoder validates the target on the concrete device
 // selected by the allocator. Backend detection establishes H.264 readiness;
 // older GPUs may still lack HEVC encoding even when FFmpeg lists that encoder.
@@ -31,12 +63,21 @@ func resolveHEVCTranscodeEncoder(ctx context.Context, opts TranscodeOpts) (Trans
 	if !strings.EqualFold(opts.TargetCodecVideo, transcodeCodecHEVC) {
 		return opts, nil
 	}
+	opts, checked := checkHEVCMode(ctx, opts)
+	if checked || ctx.Err() != nil {
+		return opts, ctx.Err()
+	}
 	backend := opts.HWAccel
 	var hardwareOK bool
 	switch backend {
 	case transcodeHWVideoToolbox:
 		hardwareOK, _ = videoToolboxSupportsTargetCodecContext(ctx, opts.FFmpegPath, transcodeCodecHEVC)
 	case transcodeHWQSV, transcodeHWVAAPI, transcodeHWNVENC:
+		key := backend + ":hevc"
+		qsvVBR := backend == transcodeHWQSV && opts.ToneMapMode == "" && !opts.preparedFileEncode && opts.TargetBitrateKbps > 0
+		if qsvVBR {
+			key += ":vbr"
+		}
 		probe := hwBackendProbe{commandCount: 1, run: func(ctx context.Context, path, device string, timeout time.Duration) hwProbeResult {
 			args := hardwareSmokeEncodeArgs(backend, device)
 			for i := range args {
@@ -44,13 +85,17 @@ func resolveHEVCTranscodeEncoder(ctx context.Context, opts TranscodeOpts) (Trans
 					args[i] = "hevc_" + backend
 				}
 			}
+			if qsvVBR {
+				sink := args[len(args)-3:]
+				args = append(appendQSVVBRArgs(args[:len(args)-3:len(args)-3], 2000), sink...)
+			}
 			output, err := runFFmpegProbe(ctx, timeout, path, args...)
 			if err != nil {
 				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
 			}
 			return hwProbeResult{available: true}
 		}}
-		hardwareOK, _ = cachedHardwareProbeContext(ctx, backend+":hevc", opts.FFmpegPath, opts.HWDevice, probe)
+		hardwareOK, _ = cachedHardwareProbeContext(ctx, key, opts.FFmpegPath, opts.HWDevice, probe)
 	}
 	if err := ctx.Err(); err != nil {
 		return opts, err

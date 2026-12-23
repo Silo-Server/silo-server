@@ -91,16 +91,10 @@ func searchSessionPrefix(userID int) string {
 	return "catalog:search:{" + strconv.Itoa(userID) + "}:"
 }
 
-func (s *redisSearchSessionStore) put(ctx context.Context, userID int, session searchRankingSession) (string, error) {
-	id := newSearchSessionID()
-	encoded, err := json.Marshal(session)
-	if err != nil {
-		return "", err
-	}
-	prefix := searchSessionPrefix(userID)
-	// Create the immutable value and trim the account's retained sessions in
-	// one operation.
-	const script = `
+// putSearchSessionScript creates the immutable ranking session value and trims
+// the account's retained sessions atomically via EVALSHA so repeated cursor
+// searches do not re-transmit the Lua source on every write.
+var putSearchSessionScript = redis.NewScript(`
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[3])
 local excess = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[5]) + 1
@@ -110,8 +104,16 @@ if excess > 0 then
 end
 redis.call('ZADD', KEYS[2], ARGV[4], KEYS[1])
 redis.call('PEXPIRE', KEYS[2], ARGV[2])
-return 1`
-	_, err = s.client.Eval(ctx, script, []string{prefix + id, prefix + "index"}, encoded,
+return 1`)
+
+func (s *redisSearchSessionStore) put(ctx context.Context, userID int, session searchRankingSession) (string, error) {
+	id := newSearchSessionID()
+	encoded, err := json.Marshal(session)
+	if err != nil {
+		return "", err
+	}
+	prefix := searchSessionPrefix(userID)
+	_, err = putSearchSessionScript.Run(ctx, s.client, []string{prefix + id, prefix + "index"}, encoded,
 		searchSessionTTL.Milliseconds(), time.Now().UnixMicro(), session.ExpiresAt.UnixMicro(), searchSessionsPerAccount).Result()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrSearchContinuationUnavailable, err)

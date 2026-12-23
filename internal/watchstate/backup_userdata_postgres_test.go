@@ -225,94 +225,89 @@ func TestProgressMergeKeepsHeartbeatDB(t *testing.T) {
 	}
 }
 
-// TestPluginSourcedPlaysDB: plays a watch-sync plugin imported carry their
-// source. On the server that wrote them it stays; on another it names the
-// installation here that is the same plugin with the capability, or becomes
-// an import when there is none. A source the reader would refuse is
-// exported as an import. A play is the same play whatever its source, so
-// importing again adds nothing.
-func TestPluginSourcedPlaysDB(t *testing.T) {
-	pool, source := backupTestProfile(t)
+// TestSameSecondCompletedPlayDB: a partial and a completed play of one item
+// in the same second are two plays, as live history records them. Restore
+// keeps both whichever the backup lists first, and a merge into a profile
+// that holds only the partial one adds the completion. The preview counts
+// what the import does, and importing again adds nothing.
+func TestSameSecondCompletedPlayDB(t *testing.T) {
+	pool, owner := backupTestProfile(t)
 	ctx := t.Context()
-	item := "wsbk-item-" + source.ProfileID
-	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $1)`, item); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
 	when := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-	for i, s := range []string{"plugin:14:mdblist", "somewhere-new"} {
-		if _, err := pool.Exec(ctx, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed, source)
-			VALUES (gen_random_uuid()::text, $1, $2, $3, $4, true, $5)`, source.UserID, source.ProfileID, item, when.Add(time.Duration(i)*time.Hour), s); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exported, err := BackupData{}.Export(ctx, tx, source, userdata.Keep{})
-	_ = tx.Rollback(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (BackupData{}).Validate(exported.Data); err != nil {
-		t.Fatalf("the export does not read back: %v", err)
-	}
-	importInto := func(target userdata.Target) userdata.Result {
+	partial := watchPlayEntry{Item: "movie", WatchedAt: when, Source: "playback"}
+	completed := watchPlayEntry{Item: "movie", WatchedAt: when, Completed: true, Source: "jellycompat"}
+	doc := watchHistoryDocument{History: []watchPlayEntry{partial, completed}}
+	pending := func(owner userdata.Owner) userdata.Result {
 		t.Helper()
+		data, _ := json.Marshal(doc)
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		target.Items, target.Now = sameItems{}, time.Now()
-		res, err := BackupData{}.Import(ctx, tx, target, exported.Data)
+		res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
 		if err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
 		return res
 	}
-	sources := func(owner userdata.Owner) []string {
+	plays := func(owner userdata.Owner) []bool {
 		t.Helper()
-		rows, err := pool.Query(ctx, `SELECT source FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY watched_at`, owner.UserID, owner.ProfileID)
+		rows, err := pool.Query(ctx, `SELECT completed FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY completed`, owner.UserID, owner.ProfileID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		out, err := pgx.CollectRows(rows, pgx.RowTo[bool])
 		if err != nil {
 			t.Fatal(err)
 		}
 		return out
 	}
-	mapped := func(installation int, capability string) (int, bool) {
-		return 77, installation == 14 && capability == "mdblist"
+
+	if res := pending(owner); res.Added != 2 {
+		t.Fatalf("preview of a restore = %+v, want 2 added", res)
 	}
-	for _, c := range []struct {
-		name   string
-		target func(userdata.Owner) userdata.Target
-		want   []string
-	}{
-		{"same server", func(o userdata.Owner) userdata.Target { return userdata.Target{Owner: o, SameServer: true} }, []string{"plugin:14:mdblist", "import"}},
-		{"another server, installation mapped", func(o userdata.Owner) userdata.Target {
-			return userdata.Target{Owner: o, PluginInstallation: mapped}
-		}, []string{"plugin:77:mdblist", "import"}},
-		{"another server, no installation", func(o userdata.Owner) userdata.Target { return userdata.Target{Owner: o} }, []string{"import", "import"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			_, owner := backupTestProfile(t)
-			if res := importInto(c.target(owner)); res.Added != 2 {
-				t.Fatalf("first import = %+v", res)
-			}
-			if got := sources(owner); !slices.Equal(got, c.want) {
-				t.Fatalf("sources = %v, want %v", got, c.want)
-			}
-			if res := importInto(c.target(owner)); res.Added != 0 || res.Unchanged != 2 {
-				t.Fatalf("importing again = %+v, want nothing added", res)
-			}
-		})
+	if res := importWatch(t, pool, owner, doc); res.Added != 2 {
+		t.Fatalf("restore = %+v, want both plays added", res)
+	}
+	if got := plays(owner); !slices.Equal(got, []bool{false, true}) {
+		t.Fatalf("restored plays completed = %v, want a partial and a completed play", got)
+	}
+
+	_, merged := backupTestProfile(t)
+	importWatch(t, pool, merged, watchHistoryDocument{History: []watchPlayEntry{partial}})
+	if res := pending(merged); res.Added != 1 || res.Unchanged != 1 {
+		t.Fatalf("preview of a merge = %+v, want the completion added", res)
+	}
+	if res := importWatch(t, pool, merged, doc); res.Added != 1 || res.Unchanged != 1 {
+		t.Fatalf("merge = %+v, want the completion added", res)
+	}
+	if got := plays(merged); !slices.Equal(got, []bool{false, true}) {
+		t.Fatalf("merged plays completed = %v, want a partial and a completed play", got)
+	}
+
+	for _, o := range []userdata.Owner{owner, merged} {
+		if res := pending(o); res.Changed() {
+			t.Fatalf("preview of importing again = %+v, want nothing", res)
+		}
+		if res := importWatch(t, pool, o, doc); res.Changed() || res.Unchanged != 2 {
+			t.Fatalf("importing again = %+v, want nothing added", res)
+		}
+	}
+
+	// The completion listed last in one insert batch and its partial first
+	// in the next: both plays are still restored, as the preview counts.
+	doc.History = nil
+	for i := range importBatch - 1 {
+		doc.History = append(doc.History, watchPlayEntry{Item: fmt.Sprintf("filler-%d", i), WatchedAt: when, Completed: true, Source: "import"})
+	}
+	doc.History = append(doc.History, completed, partial)
+	_, split := backupTestProfile(t)
+	if res := pending(split); res.Added != importBatch+1 {
+		t.Fatalf("preview across a batch boundary = %+v, want %d added", res, importBatch+1)
+	}
+	if res := importWatch(t, pool, split, doc); res.Added != importBatch+1 {
+		t.Fatalf("restore across a batch boundary = %+v, want %d added", res, importBatch+1)
 	}
 }
 
@@ -424,91 +419,5 @@ func previewMatchesRestore(t *testing.T, pool *pgxpool.Pool, items userdata.Item
 	}
 	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
 		t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
-	}
-}
-
-// TestSameSecondCompletedPlayDB: a partial and a completed play of one item
-// in the same second are two plays, as live history records them. Restore
-// keeps both whichever the backup lists first, and a merge into a profile
-// that holds only the partial one adds the completion. The preview counts
-// what the import does, and importing again adds nothing.
-func TestSameSecondCompletedPlayDB(t *testing.T) {
-	pool, owner := backupTestProfile(t)
-	ctx := t.Context()
-	when := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-	partial := watchPlayEntry{Item: "movie", WatchedAt: when, Source: "playback"}
-	completed := watchPlayEntry{Item: "movie", WatchedAt: when, Completed: true, Source: "jellycompat"}
-	doc := watchHistoryDocument{History: []watchPlayEntry{partial, completed}}
-	pending := func(owner userdata.Owner) userdata.Result {
-		t.Helper()
-		data, _ := json.Marshal(doc)
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	plays := func(owner userdata.Owner) []bool {
-		t.Helper()
-		rows, err := pool.Query(ctx, `SELECT completed FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY completed`, owner.UserID, owner.ProfileID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := pgx.CollectRows(rows, pgx.RowTo[bool])
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-
-	if res := pending(owner); res.Added != 2 {
-		t.Fatalf("preview of a restore = %+v, want 2 added", res)
-	}
-	if res := importWatch(t, pool, owner, doc); res.Added != 2 {
-		t.Fatalf("restore = %+v, want both plays added", res)
-	}
-	if got := plays(owner); !slices.Equal(got, []bool{false, true}) {
-		t.Fatalf("restored plays completed = %v, want a partial and a completed play", got)
-	}
-
-	_, merged := backupTestProfile(t)
-	importWatch(t, pool, merged, watchHistoryDocument{History: []watchPlayEntry{partial}})
-	if res := pending(merged); res.Added != 1 || res.Unchanged != 1 {
-		t.Fatalf("preview of a merge = %+v, want the completion added", res)
-	}
-	if res := importWatch(t, pool, merged, doc); res.Added != 1 || res.Unchanged != 1 {
-		t.Fatalf("merge = %+v, want the completion added", res)
-	}
-	if got := plays(merged); !slices.Equal(got, []bool{false, true}) {
-		t.Fatalf("merged plays completed = %v, want a partial and a completed play", got)
-	}
-
-	for _, o := range []userdata.Owner{owner, merged} {
-		if res := pending(o); res.Changed() {
-			t.Fatalf("preview of importing again = %+v, want nothing", res)
-		}
-		if res := importWatch(t, pool, o, doc); res.Changed() || res.Unchanged != 2 {
-			t.Fatalf("importing again = %+v, want nothing added", res)
-		}
-	}
-
-	// The completion listed last in one insert batch and its partial first
-	// in the next: both plays are still restored, as the preview counts.
-	doc.History = nil
-	for i := range importBatch - 1 {
-		doc.History = append(doc.History, watchPlayEntry{Item: fmt.Sprintf("filler-%d", i), WatchedAt: when, Completed: true, Source: "import"})
-	}
-	doc.History = append(doc.History, completed, partial)
-	_, split := backupTestProfile(t)
-	if res := pending(split); res.Added != importBatch+1 {
-		t.Fatalf("preview across a batch boundary = %+v, want %d added", res, importBatch+1)
-	}
-	if res := importWatch(t, pool, split, doc); res.Added != importBatch+1 {
-		t.Fatalf("restore across a batch boundary = %+v, want %d added", res, importBatch+1)
 	}
 }

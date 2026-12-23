@@ -26,8 +26,15 @@ import (
 type personalDataItemRepository interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
+	ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error)
 	EnsureAccessible(ctx context.Context, contentID string, filter catalog.AccessFilter) error
 	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
+}
+
+// listedIDsChecker is the listing form of EnsureAccessibleIDs: it also leaves
+// out an item in no library (catalog.ItemRepository.EnsureListedIDs).
+type listedIDsChecker interface {
+	EnsureListedIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
 
 type LocalListEventDispatcher interface {
@@ -438,9 +445,11 @@ func visibleListPage[E any](ctx context.Context, h *PersonalDataHandler, viewer 
 // for the viewer, by the rule resolveItemsByIDs applies: a catalog item the
 // access filter admits, or an episode whose parent series it admits.
 // Favorites and the watchlist can hold episodes (jellycompat clients
-// favorite them), and an episode card stands for the episode itself.
+// favorite them), and an episode card stands for the episode itself. As in
+// ListVisiblePersonalPage, the item or series must also be in a library, so
+// one the file removal grace holds is left out.
 func (h *PersonalDataHandler) listEntriesVisible(ctx context.Context, ids []string, filter catalog.AccessFilter) (map[string]bool, error) {
-	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, ids, filter)
+	visible, err := h.ensureListedIDs(ctx, ids, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -475,7 +484,7 @@ func (h *PersonalDataHandler) listEntriesVisible(ctx context.Context, ids []stri
 			seriesIDs = append(seriesIDs, ep.SeriesID)
 		}
 	}
-	seriesVisible, err := h.itemRepo.EnsureAccessibleIDs(ctx, seriesIDs, filter)
+	seriesVisible, err := h.ensureListedIDs(ctx, seriesIDs, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -485,6 +494,15 @@ func (h *PersonalDataHandler) listEntriesVisible(ctx context.Context, ids []stri
 		}
 	}
 	return visible, nil
+}
+
+// ensureListedIDs applies the item repository's listing check when it has
+// one, and its by-ID check otherwise (test doubles without a catalog).
+func (h *PersonalDataHandler) ensureListedIDs(ctx context.Context, ids []string, filter catalog.AccessFilter) (map[string]bool, error) {
+	if listed, ok := h.itemRepo.(listedIDsChecker); ok {
+		return listed.EnsureListedIDs(ctx, ids, filter)
+	}
+	return h.itemRepo.EnsureAccessibleIDs(ctx, ids, filter)
 }
 
 // VisibleItemIDs reports which of the given catalog items the viewer may see.
@@ -585,18 +603,7 @@ func (h *PersonalDataHandler) AddToWatchlist(ctx context.Context, viewer Persona
 // runs: the item may have left the viewer's scope since it was added, and
 // the profile must still be able to drop it.
 func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer PersonalListViewer, itemID string) error {
-	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
-	}
-	removed, err := store.RemoveFromWatchlist(ctx, viewer.ProfileID, itemID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if removed {
-		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
-	}
-	return nil
+	return h.removeWatchlistEntry(ctx, viewer, itemID, "")
 }
 
 // --- History ---
@@ -724,9 +731,11 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
+	// Include every targeted missing episode in the party cleanup. Only
+	// episodes with personal progress or plays need a personal cutoff.
+	partyIDs := append(filelessIDs, mediaItemIDs...)
 	addMediaItems(watchedFileless)
-
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, time.Now().UTC()); err != nil {
+	if err := store.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, time.Now().UTC()); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 
@@ -867,7 +876,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					resp := itemListResponse{
 						ContentID:     ep.ContentID,
 						Type:          itemTypeEpisode,
-						Title:         ep.Title,
+						Title:         ep.DisplayTitle(),
 						SeriesID:      ep.SeriesID,
 						SeasonNumber:  new(ep.SeasonNumber),
 						EpisodeNumber: new(ep.EpisodeNumber),

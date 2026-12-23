@@ -10,7 +10,7 @@ import (
 
 const (
 	transcodeLimitReachedReasonV3    = "transcode_limit_reached"
-	audioTranscodingDisabledReasonV3 = "audio_transcoding_disabled"
+	audioTranscodingDisabledReasonV3 = playback.TerminalAudioTranscodingDisabledV3
 	transcodingDisabledReasonV3      = "transcoding_disabled"
 	routePreparationFailedReasonV3   = "route_preparation_failed"
 )

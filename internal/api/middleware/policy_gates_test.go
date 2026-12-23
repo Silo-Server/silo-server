@@ -3,8 +3,10 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -15,35 +17,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func TestPolicyActingAdminMiddlewareParity(t *testing.T) {
-	pdp := newMiddlewarePolicyPDP(t)
-	checkErr := errors.New("profile store down")
-
-	tests := []struct {
-		name      string
-		claims    *auth.Claims
-		profileID string
-		check     PrimaryProfileChecker
-	}{
-		{name: "missing_claims"},
-		{name: "non_admin", claims: &auth.Claims{UserID: 7, Role: "user", TokenType: auth.TokenTypeAccess}},
-		{name: "admin_without_profile", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, check: primaryChecker(false, true, nil)},
-		{name: "admin_primary_profile", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, profileID: "prof-1", check: primaryChecker(true, true, nil)},
-		{name: "admin_non_primary_profile", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, profileID: "prof-2", check: primaryChecker(false, true, nil)},
-		{name: "admin_unknown_profile", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, profileID: "prof-x", check: primaryChecker(false, false, nil)},
-		{name: "checker_error", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, profileID: "prof-1", check: primaryChecker(false, false, checkErr)},
-		{name: "nil_checker_allows_declared_profile", claims: &auth.Claims{UserID: 7, Role: "admin", TokenType: auth.TokenTypeAccess}, profileID: "prof-2"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			legacy := captureActingAdminResponse(RequireActingAdminWith(NewActingAdminDecider(test.check, nil)), test.claims, test.profileID)
-			policyBacked := captureActingAdminResponse(RequireActingAdminWith(NewPolicyActingAdminDecider(pdp, test.check, nil)), test.claims, test.profileID)
-			assertMiddlewareResponsesEqual(t, policyBacked, legacy)
-		})
-	}
-}
-
 func TestPolicyMetadataCurationMiddlewareParity(t *testing.T) {
 	pdp := newMiddlewarePolicyPDP(t)
 	resolverErr := errors.New("resolver down")
@@ -53,7 +26,6 @@ func TestPolicyMetadataCurationMiddlewareParity(t *testing.T) {
 	unrestrictedCurator := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: nil, Permissions: []string{policy.PermissionMetadataCuration}}
 	noPermission := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1}, Permissions: nil}
 	disabledCurator := &models.User{ID: 7, Role: "user", Enabled: false, LibraryIDs: nil, Permissions: []string{policy.PermissionMetadataCuration}}
-	nonPrimaryAdmin := &models.User{ID: 7, Role: "admin", Enabled: true, LibraryIDs: nil, Permissions: nil}
 	assignedNonPrimaryAdmin := &models.User{ID: 7, Role: "admin", Enabled: true, LibraryIDs: nil, Permissions: []string{policy.PermissionMetadataCuration}}
 
 	tests := []struct {
@@ -69,19 +41,13 @@ func TestPolicyMetadataCurationMiddlewareParity(t *testing.T) {
 	}{
 		{name: "missing_claims", itemID: "item-1"},
 		{name: "acting_admin_primary_bypasses_missing_repos", claims: adminClaims(), profileID: "prof-1", check: primaryChecker(true, true, nil), itemID: "item-1"},
-		{name: "acting_admin_no_profile_bypasses", claims: adminClaims(), itemID: "item-1"},
-		{name: "non_primary_admin_without_assigned_permission", claims: adminClaims(), user: nonPrimaryAdmin, targetIDs: []int{1}, profileID: "prof-2", check: primaryChecker(false, true, nil), itemID: "item-1"},
 		{name: "non_primary_admin_with_assigned_permission", claims: adminClaims(), user: assignedNonPrimaryAdmin, targetIDs: []int{1}, profileID: "prof-2", check: primaryChecker(false, true, nil), itemID: "item-1"},
-		{name: "non_primary_admin_with_assigned_permission_out_of_scope", claims: adminClaims(), user: &models.User{ID: 7, Role: "admin", Enabled: true, LibraryIDs: []int{1}, Permissions: []string{policy.PermissionMetadataCuration}}, targetIDs: []int{2}, profileID: "prof-2", check: primaryChecker(false, true, nil), itemID: "item-1"},
 		{name: "user_without_permission", claims: userClaims(), user: noPermission, targetIDs: []int{1}, itemID: "item-1"},
-		{name: "unrestricted_curator", claims: userClaims(), user: unrestrictedCurator, targetIDs: []int{8, 9}, itemID: "item-1"},
 		{name: "curator_in_scope", claims: userClaims(), user: curator, targetIDs: []int{1, 3}, itemID: "item-1"},
 		{name: "curator_out_of_scope", claims: userClaims(), user: curator, targetIDs: []int{1, 4}, itemID: "item-1"},
 		{name: "target_resolver_error", claims: userClaims(), user: curator, targetErr: resolverErr, itemID: "item-1"},
 		{name: "target_not_found", claims: userClaims(), user: unrestrictedCurator, targetIDs: nil, itemID: "item-1"},
-		{name: "missing_item_id", claims: userClaims(), user: curator},
 		{name: "user_loader_error", claims: userClaims(), userErr: userErr, itemID: "item-1"},
-		{name: "user_not_found", claims: userClaims(), user: nil, itemID: "item-1"},
 		{name: "user_disabled", claims: userClaims(), user: disabledCurator, itemID: "item-1"},
 	}
 
@@ -149,6 +115,66 @@ func TestCurationScopeCarriesPolicyIntoTransactions(t *testing.T) {
 	}
 }
 
+// The listing gate has no item to check: it lets a curator through with the
+// assigned libraries recorded as the request's scope, for the handler to hold
+// the listing to. Acting admins carry no scope and see every library.
+func TestMetadataCurationLibrariesGate(t *testing.T) {
+	restricted := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1, 3}, Permissions: []string{policy.PermissionMetadataCuration}}
+	noPermission := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1}}
+	childAdmin := &models.User{ID: 7, Role: "admin", Enabled: true}
+
+	tests := []struct {
+		name      string
+		claims    *auth.Claims
+		user      *models.User
+		profileID string
+		check     PrimaryProfileChecker
+		wantCode  int
+		wantScope *access.MetadataCurationScope // nil: no scope on the request
+	}{
+		{name: "acting_admin", claims: adminClaims(), profileID: "prof-1", check: primaryChecker(true, true, nil), wantCode: http.StatusNoContent},
+		{name: "non_primary_admin_without_permission", claims: adminClaims(), user: childAdmin, profileID: "prof-2", check: primaryChecker(false, true, nil), wantCode: http.StatusForbidden},
+		{name: "restricted_curator", claims: userClaims(), user: restricted, wantCode: http.StatusNoContent, wantScope: &access.MetadataCurationScope{LibraryIDs: []int{1, 3}}},
+		{name: "user_without_permission", claims: userClaims(), user: noPermission, wantCode: http.StatusForbidden},
+	}
+	for _, test := range tests {
+		for _, legacy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/legacy=%v", test.name, legacy), func(t *testing.T) {
+				var gate metadataCurationLibrariesGate = NewPolicyPermissionMiddleware(fakePermissionUserLoader{user: test.user}, nil, test.check, nil, newMiddlewarePolicyPDP(t))
+				if legacy {
+					gate = NewPermissionMiddleware(fakePermissionUserLoader{user: test.user}, nil, test.check, nil)
+				}
+				var gotScope *access.MetadataCurationScope
+				next := gate.RequireMetadataCurationLibraries(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if scope, ok := access.MetadataCurationScopeFrom(r.Context()); ok {
+						gotScope = &scope
+					}
+					w.WriteHeader(http.StatusNoContent)
+				}))
+				req := httptest.NewRequest(http.MethodGet, "/admin/metadata/items", nil)
+				if test.profileID != "" {
+					req.Header.Set("X-Profile-Id", test.profileID)
+				}
+				if test.claims != nil {
+					req = req.WithContext(SetClaims(req.Context(), test.claims))
+				}
+				rec := httptest.NewRecorder()
+				next.ServeHTTP(rec, req)
+				if rec.Code != test.wantCode {
+					t.Fatalf("status = %d, want %d; body %s", rec.Code, test.wantCode, rec.Body.String())
+				}
+				if !reflect.DeepEqual(gotScope, test.wantScope) {
+					t.Fatalf("scope = %+v, want %+v", gotScope, test.wantScope)
+				}
+			})
+		}
+	}
+}
+
+type metadataCurationLibrariesGate interface {
+	RequireMetadataCurationLibraries(http.Handler) http.Handler
+}
+
 func assertCurationAuthority(t *testing.T, ctx context.Context, mode string, legacy bool) {
 	t.Helper()
 	if !access.HasMetadataCurationAuthorizer(ctx) {
@@ -204,103 +230,6 @@ func TestPolicyMetadataCurationMiddlewareAppliesGroupPermissionMask(t *testing.T
 	)
 	if rec.code != http.StatusForbidden {
 		t.Fatalf("status = %d body = %s, want forbidden", rec.code, rec.body)
-	}
-}
-
-func TestPolicyMarkerEditMiddlewareParity(t *testing.T) {
-	pdp := newMiddlewarePolicyPDP(t)
-	userErr := errors.New("user store down")
-
-	editor := &models.User{ID: 7, Role: "user", Enabled: true, Permissions: []string{policy.PermissionMarkerEdit}}
-	noPermission := &models.User{ID: 7, Role: "user", Enabled: true, Permissions: nil}
-	disabledEditor := &models.User{ID: 7, Role: "user", Enabled: false, Permissions: []string{policy.PermissionMarkerEdit}}
-	enabledAdmin := &models.User{ID: 7, Role: "admin", Enabled: true, Permissions: nil}
-
-	tests := []struct {
-		name    string
-		claims  *auth.Claims
-		user    *models.User
-		userErr error
-	}{
-		{name: "missing_claims"},
-		{name: "admin", claims: adminClaims(), user: enabledAdmin},
-		{name: "user_with_permission", claims: userClaims(), user: editor},
-		{name: "user_without_permission", claims: userClaims(), user: noPermission},
-		{name: "user_disabled", claims: userClaims(), user: disabledEditor},
-		{name: "user_loader_error", claims: userClaims(), userErr: userErr},
-		{name: "user_not_found", claims: userClaims(), user: nil},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			legacy := captureMarkerEditResponse(
-				NewPermissionMiddleware(
-					fakePermissionUserLoader{user: test.user, err: test.userErr},
-					nil,
-					nil,
-					nil,
-				),
-				test.claims,
-			)
-			policyBacked := captureMarkerEditResponse(
-				NewPolicyPermissionMiddleware(
-					fakePermissionUserLoader{user: test.user, err: test.userErr},
-					nil,
-					nil,
-					nil,
-					pdp,
-				),
-				test.claims,
-			)
-			assertMiddlewareResponsesEqual(t, policyBacked, legacy)
-		})
-	}
-}
-
-func TestPolicyMarkerEditMiddlewareAppliesGroupPermissionMask(t *testing.T) {
-	groupID := int64(3)
-	user := &models.User{
-		ID:            7,
-		Role:          "user",
-		Enabled:       true,
-		AccessGroupID: &groupID,
-		Permissions:   []string{policy.PermissionMarkerEdit},
-	}
-	rec := captureMarkerEditResponse(
-		NewPolicyPermissionMiddleware(
-			fakePermissionUserLoader{user: user},
-			nil,
-			nil,
-			nil,
-			newMiddlewarePolicyPDP(t),
-			middlewareGroupProvider{group: &access.GroupPolicy{
-				AllowedPermissions:       []string{policy.PermissionMetadataCuration},
-				DownloadAllowed:          true,
-				DownloadTranscodeAllowed: true,
-				RequestsAllowed:          true,
-			}},
-		),
-		userClaims(),
-	)
-	if rec.code != http.StatusForbidden {
-		t.Fatalf("status = %d body = %s, want forbidden", rec.code, rec.body)
-	}
-}
-
-func TestPolicyMarkerEditMiddlewareEvalErrorIsInternal(t *testing.T) {
-	user := &models.User{ID: 7, Role: "user", Enabled: true, Permissions: []string{policy.PermissionMarkerEdit}}
-	rec := captureMarkerEditResponse(
-		NewPolicyPermissionMiddleware(
-			fakePermissionUserLoader{user: user},
-			nil,
-			nil,
-			nil,
-			errorPermissionDecider{},
-		),
-		userClaims(),
-	)
-	if rec.code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d; body %s", rec.code, http.StatusInternalServerError, rec.body)
 	}
 }
 

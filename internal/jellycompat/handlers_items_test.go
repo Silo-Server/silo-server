@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -96,20 +95,6 @@ func (s *countingContentService) ListItemFilters(context.Context, *Session, url.
 func (s *countingContentService) EnrichSeriesUserData(context.Context, *Session, []upstreamListItem) {
 }
 
-type recordingSearchContentService struct {
-	countingContentService
-	options []SearchItemsOptions
-	result  *upstreamBrowseResponse
-}
-
-func (s *recordingSearchContentService) SearchItems(_ context.Context, _ *Session, opts SearchItemsOptions) (*upstreamBrowseResponse, error) {
-	s.options = append(s.options, opts)
-	if s.result != nil {
-		return s.result, nil
-	}
-	return &upstreamBrowseResponse{Items: []upstreamListItem{}}, nil
-}
-
 func performEpisodesRequest(t *testing.T, h *ItemsHandler, target, seriesID string) queryResultDTO {
 	t.Helper()
 	req := httptest.NewRequest("GET", target, nil)
@@ -160,7 +145,6 @@ func TestHandleEpisodes_AuthoritativeSeasonID(t *testing.T) {
 		userData:    &mockUserDataService{},
 		codec:       codec,
 		mapper:      newMapper(codec, &config.Config{}),
-		images:      NewImageCache(time.Hour, time.Now),
 		episodeRepo: episodeRepo,
 		seasonRepo: &fakeSeasonByIDRepo{seasons: map[string]*models.Season{
 			seasonContentID: {ContentID: seasonContentID, SeriesID: seriesContentID, SeasonNumber: 1},

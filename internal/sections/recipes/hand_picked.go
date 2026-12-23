@@ -28,7 +28,7 @@ func (collectionRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("collection: missing collection id")
 	}
 	var p CollectionParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("collection", raw, &p); err != nil {
 		return err
 	}
 	if p.LibraryCollectionID == "" && p.UserCollectionID == "" {

@@ -31,6 +31,9 @@ const (
 	// DefaultRequestRouterTimeout bounds a single request_router RPC.
 	// Fulfillment hits remote arr instances, so allow generous headroom.
 	DefaultRequestRouterTimeout = 60 * time.Second
+	// DefaultIssueTrackerTimeout bounds a single issue_tracker RPC; the SDK
+	// documents it to plugin authors (docs/issue-tracker.md).
+	DefaultIssueTrackerTimeout = 30 * time.Second
 	// DefaultNetworkAccessTimeout bounds one network access provider RPC.
 	// Connect returns the state reached so far and continues enrollment in
 	// the background, so an admin request never waits longer than this per

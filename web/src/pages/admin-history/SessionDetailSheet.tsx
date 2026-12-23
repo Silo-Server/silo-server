@@ -24,8 +24,9 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
-import { formatCodecLabel } from "@/lib/mediaFormat";
+import { formatSessionSubtitle } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
@@ -111,6 +112,7 @@ function historyItemAsAdminSession(item: AdminPlaybackHistoryItem): AdminSession
     client_ip: item.client_ip ?? undefined,
     client_name: item.client_name ?? undefined,
     client_version: item.client_version ?? undefined,
+    client_build: item.client_build ?? undefined,
     device_id: item.device_id ?? undefined,
     device_platform: item.device_platform ?? undefined,
     is_jellyfin_client: item.is_jellyfin_client,
@@ -190,8 +192,10 @@ export function SessionDetailSheet({
         onNext();
       }
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Capture runs before spatial navigation's window listener, which would
+    // otherwise move focus on the same press.
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [open, hasPrevious, hasNext, onPrevious, onNext]);
 
   const adminSession = useMemo(
@@ -231,15 +235,7 @@ export function SessionDetailSheet({
       : EM_DASH
     : (sourceBitrate ?? EM_DASH);
 
-  const subtitleDisplay = session?.subtitle
-    ? [
-        session.subtitle.language?.toUpperCase(),
-        session.subtitle.codec ? formatCodecLabel(session.subtitle.codec) : null,
-        session.subtitle.format ? session.subtitle.format.toUpperCase() : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
+  const subtitleDisplay = session?.subtitle ? formatSessionSubtitle(session.subtitle) : null;
 
   const endReasonLabel = session?.end_reason
     ? END_REASON_KEYS[session.end_reason]
@@ -583,8 +579,7 @@ export function SessionDetailSheet({
                       {t("web.admin.history.detail.field.client")}
                     </dt>
                     <dd className="mt-0.5 font-medium">
-                      {[session.client_name, session.client_version].filter(Boolean).join(" ") ||
-                        EM_DASH}
+                      {formatClientVersion(session) || EM_DASH}
                     </dd>
                   </div>
                   <div>
@@ -610,7 +605,7 @@ export function SessionDetailSheet({
                       {t("web.admin.history.detail.field.clientIp")}
                     </dt>
                     <dd className="mt-0.5 font-mono text-[0.6875rem]">
-                      {session.client_ip ?? EM_DASH}
+                      <span dir="ltr">{session.client_ip ?? EM_DASH}</span>
                     </dd>
                   </div>
                   <div>

@@ -34,9 +34,12 @@ func ProtocolStreaming() []workerprotocol.Operation {
 		headerParameter   = "header"
 		sessionParameter  = "session_id"
 		textMedia         = "text/plain"
-		streamToken       = "X-Silo-Stream-Token"
+		streamToken       = streamTokenHeader
 		binaryFormat      = "binary"
 	)
+	// relayPermit ends each description: these routes take a relay permit as
+	// well as the node's own key (requireBearerOrRelayPermit).
+	const relayPermit = " A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401."
 	mounts := []struct {
 		path, handler, kind string
 		methods             []string
@@ -49,7 +52,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 	for _, mount := range mounts {
 		for _, method := range mount.methods {
 			op := workerprotocol.Operation{Listener: listener, Method: method, Path: mount.path, Handler: "(*internal/transcodenode.Server)." + mount.handler, AuthClass: bearerClass, Responses: map[string]*huma.Response{}, Parameters: []*huma.Param{{Name: sessionParameter, In: pathParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}}}}
-			token := &huma.Param{Name: streamToken, In: headerParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token."}
+			token := &huma.Param{Name: streamToken, In: headerParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it."}
 			op.Parameters = append(op.Parameters, token)
 			binary := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: binaryFormat}}
 			text := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString}}
@@ -58,7 +61,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 			case kindRemux:
 				token.Required = true
 				statuses = []int{400, 401, 404, 409, 410, 500, 503}
-				op.Description = "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement."
+				op.Description = "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement."
 				op.Parameters = append(op.Parameters, &huma.Param{Name: seekQuery, In: queryParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Parsed float; parse errors and negative values return 400. No byte-range resume contract."})
 				op.Responses["200"] = &huma.Response{Description: "Progressive remux bytes or HEAD preflight", Content: map[string]*huma.MediaType{mp4: binary, audioMP4: binary}}
 			case kindManifest, kindSegment:
@@ -81,6 +84,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 					statuses = append(statuses, 416, 500)
 				}
 			}
+			op.Description += relayPermit
 			for _, status := range statuses {
 				op.Responses[strconv.Itoa(status)] = &huma.Response{Description: http.StatusText(status), Content: map[string]*huma.MediaType{textMedia: text}}
 			}

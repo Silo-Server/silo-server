@@ -25,15 +25,19 @@ import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { SettingField, SettingFieldRow, SettingFieldStatus } from "./SettingField";
 import { SaveBar } from "@/components/SaveBar";
+import { PathText } from "@/components/PathText";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
+import { MinResumeField } from "./MinResumeField";
+import { NewProfileSubtitles } from "./NewProfileSubtitles";
 import { PausedPlaybackGroup } from "./PausedPlaybackGroup";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
 import {
   IMAGE_EXECUTION_DEFAULT,
   HW_ACCEL_OPTIONS,
+  TRANSCODE_PRESET_OPTIONS,
   buildHWDeviceRows,
   imageExecutionOptions,
   describeDetection,
@@ -255,16 +259,10 @@ export default function PlaybackSettings() {
             onChange={(v) => form.setValue("playback.watched_threshold", v)}
             restartRequired={restartKeys.has("playback.watched_threshold")}
           />
-          <SettingField
-            label={t("web.admin.settings.playback.watch.minResume")}
-            type="number"
-            unit={t("web.admin.common.units.percent")}
-            description={t("web.admin.settings.playback.watch.minResumeDescription")}
-            value={form.getValue("playback.min_resume_threshold")}
-            onChange={(v) => form.setValue("playback.min_resume_threshold", v)}
-            restartRequired={restartKeys.has("playback.min_resume_threshold")}
-          />
+          <MinResumeField form={form} />
         </FieldGroup>
+
+        <NewProfileSubtitles form={form} />
 
         <PausedPlaybackGroup form={form} />
 
@@ -291,6 +289,15 @@ export default function PlaybackSettings() {
             onChange={(v) => form.setValue("playback.hw_accel", v)}
             restartRequired={restartKeys.has("playback.hw_accel")}
             managedByEnv={form.envVar("playback.hw_accel")}
+          />
+          <SettingField
+            label={t("web.admin.settings.playback.transcoding.preset")}
+            type="select"
+            options={TRANSCODE_PRESET_OPTIONS}
+            description={t("web.admin.settings.playback.transcoding.presetDescription")}
+            value={form.getValue("playback.transcode_preset") || "balanced"}
+            onChange={(v) => form.setValue("playback.transcode_preset", v)}
+            restartRequired={restartKeys.has("playback.transcode_preset")}
           />
           <SettingField
             label={t("web.admin.settings.playback.transcoding.allow4k")}
@@ -424,7 +431,9 @@ export default function PlaybackSettings() {
                     description={
                       <>
                         <span className="block font-mono">
-                          <span dir="ltr">{row.path}</span>
+                          <span dir="ltr">
+                            <PathText path={row.path} />
+                          </span>
                         </span>
                         {row.missingOnNodes.length > 0 && (
                           <span className="mt-0.5 block text-amber-500">

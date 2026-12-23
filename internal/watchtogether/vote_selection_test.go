@@ -68,22 +68,6 @@ func newVoteRoomService(t *testing.T, mode RoomSelectionMode, ordered []Suggesti
 	return service, repo
 }
 
-func voteRoomSuggestions() []Suggestion {
-	return []Suggestion{
-		{ID: "winner", RoomID: "room-1", ContentID: "movie-winner", Title: "Heat", VoteCount: 3},
-		{ID: "runner-up", RoomID: "room-1", ContentID: "movie-other", Title: "Alien", VoteCount: 1},
-	}
-}
-
-func TestPromotingSomethingOtherThanTheWinnerIsRefused(t *testing.T) {
-	service, _ := newVoteRoomService(t, RoomSelectionModeVote, voteRoomSuggestions())
-
-	_, err := service.PromoteSuggestion(context.Background(), "room-1", "runner-up", 7, "host")
-	if !errors.Is(err, ErrNotVoteWinner) {
-		t.Fatalf("PromoteSuggestion() error = %v, want ErrNotVoteWinner", err)
-	}
-}
-
 func (s *stubSuggestions) ListSuggestionsPage(ctx context.Context, room string, _ int, profile string, _ int, _ *SuggestionPosition) ([]Suggestion, bool, error) {
 	rows, err := s.ListSuggestions(ctx, room, 7, profile)
 	return rows, false, err

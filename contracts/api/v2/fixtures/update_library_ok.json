@@ -12,6 +12,7 @@
   "chapter_thumbnails_supported": true,
   "intro_detection_enabled": false,
   "trickplay_enabled": false,
+  "trickplay_generate": false,
   "trickplay_supported": true,
   "box_sets_enabled": false,
   "box_set_min_movies": 0,
@@ -20,6 +21,7 @@
     "trailer"
   ],
   "realtime_monitoring": true,
+  "episode_order_provider": "",
   "sort_order": 0,
   "poster_url": "https://s3.example.test/poster.jpg",
   "last_scanned_at": "2026-01-02T03:04:05.678Z",

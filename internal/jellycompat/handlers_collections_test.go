@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -156,7 +155,6 @@ func newCollectionsTestHandler(collections *fakeCollectionSource, libraries []up
 		userData:    &mockUserDataService{},
 		codec:       codec,
 		mapper:      newMapper(codec, &config.Config{}),
-		images:      NewImageCache(time.Hour, time.Now),
 		collections: collections,
 		itemRepo:    itemRepo,
 	}

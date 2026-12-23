@@ -22,6 +22,14 @@ func SourceUnusable(error, []byte) bool { return false }
 // GenerateVariants fails in a node build.
 func GenerateVariants([]byte, []int) (*VariantResult, error) { return nil, errNodeBuild }
 
+// GenerateVariantsWithThumbhash fails in a node build.
+func GenerateVariantsWithThumbhash([]byte, []int) (*VariantResult, string, error) {
+	return nil, "", errNodeBuild
+}
+
+// TrimNativeMemory does nothing in a node build, which links no libvips.
+func TrimNativeMemory() {}
+
 // CheckImage fails in a node build.
 func CheckImage([]byte) error { return errNodeBuild }
 
@@ -42,6 +50,11 @@ func EncodePNGWithin([]byte, int, int) (out []byte, width, height int, err error
 // EncodeWebPWithin fails in a node build.
 func EncodeWebPWithin([]byte, int, int) (out []byte, width, height int, err error) {
 	return nil, 0, 0, errNodeBuild
+}
+
+// KeepOrEncodeWebPWithin fails in a node build.
+func KeepOrEncodeWebPWithin([]byte, int, int) (out []byte, mediaType string, err error) {
+	return nil, "", errNodeBuild
 }
 
 // GenerateSquareVariants fails in a node build.

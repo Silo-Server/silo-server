@@ -62,7 +62,7 @@ func (c *Coordination) Capability(ctx context.Context) (Capability, error) {
 	}
 	host.Draining = c.draining.Load()
 	return Capability{
-		Enabled: host.Enabled, ProtocolRevision: protocol.ProtocolRevision, TLSPin: c.cfg.TLSPin, STUNServers: host.STUNServers,
+		Enabled: host.Enabled, ProtocolRevision: protocol.Revision, TLSPin: c.cfg.TLSPin, STUNServers: host.STUNServers,
 		ACKDecimation: c.cfg.ACKDecimation, ReceiveWindowMiB: c.cfg.ReceiveWindowMiB, Host: host,
 	}, nil
 }
