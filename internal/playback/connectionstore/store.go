@@ -324,15 +324,6 @@ func Budget(probe *Probe, sample *Sample, limit *Limit, capKbps int) *int {
 	return &kbps
 }
 
-// RecoveryThresholdKbps returns the minimum rate required for automatic
-// recovery (probe or playback headroom) to lift a constraint at kbps: ceil(1.25 * kbps).
-func RecoveryThresholdKbps(kbps int) int {
-	if kbps <= 0 {
-		return 0
-	}
-	return (kbps*5 + 3) / 4
-}
-
 // RetestAfter returns when an automatic quick probe may next try to clear a
 // first-strike learned limit: RetestCooldown after the step-down or after the
 // latest probe, whichever is later. It is nil when automatic probes are off, no

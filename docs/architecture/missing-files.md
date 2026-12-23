@@ -115,6 +115,11 @@ other versions together, for at most two more seconds
 title with no other version that plays, and every other request answer `404`
 (a replan, its `source_unavailable` refusal).
 
+A resume can open another part than the one requested. When every copy of that
+part is out of reach, the requested part starts over instead, and the saved
+position stays until the play passes it
+([multipart progress](multipart-progress.md#starts-that-cant-resume)).
+
 Arr webhooks report an upgrade as a delete followed by an import, in either
 order and possibly in separate deliveries. Neither order changes the outcome;
 the title is only hidden between the two.

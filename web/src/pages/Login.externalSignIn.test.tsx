@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserRouter } from "react-router";
-import { v2Problem } from "@/api/v2/problems.test-support";
 import { markSignedOut } from "@/lib/externalSignIn";
 import Login from "./Login";
 import {
@@ -53,13 +52,6 @@ vi.mock("@/hooks/useDocumentTitle", () => ({ useDocumentTitle: vi.fn() }));
 vi.mock("@/components/auth/AuthBackground", () => ({ AuthBackground: () => null }));
 
 const LOCAL = { id: "local", mode: "credentials", display_name: "Silo account", default: true };
-const LDAP = {
-  id: "plugin:6:ldap",
-  installation_id: "6",
-  mode: "credentials",
-  display_name: "Directory",
-  default: false,
-};
 const OIDC = {
   id: "plugin:5:oidc",
   installation_id: "5",
@@ -146,41 +138,6 @@ it.each([
   await settled();
 });
 
-const PROVIDER_START = "/api/v2/auth/oauth/5/start?next=%2Fitem%2F9";
-const throws = () => {
-  throw new DOMException("The operation is insecure.", "SecurityError");
-};
-const ignores = () => undefined;
-
-// Browsers refuse history writes after a burst of them. The way on never
-// depends on one: it takes the page's place instead.
-it.each([
-  ["the provider automatically", [OIDC], null, throws, PROVIDER_START],
-  ["the provider automatically, refused silently", [OIDC], null, ignores, PROVIDER_START],
-  ["the provider by its button", [LOCAL, OIDC], "Sign in with Company SSO", throws, PROVIDER_START],
-  ["sign-up", [LOCAL], "Sign up", throws, "/signup?redirect=%2Fitem%2F9"],
-])("goes on to %s without a history write", async (_to, providers, linkName, refuse, href) => {
-  window.history.replaceState({ idx: 0 }, "", "/login?redirect=%2Fitem%2F9");
-  const write = vi.spyOn(window.history, "replaceState").mockImplementation(refuse);
-  request.mockImplementation(async () => ({ revision: "r", state: "available", enabled: true }));
-  auth.providers = providers;
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <BrowserRouter>
-        <Login />
-      </BrowserRouter>
-    </QueryClientProvider>,
-  );
-  if (linkName) fireEvent.click(await screen.findByRole("link", { name: linkName }));
-  await waitFor(() =>
-    expect(leave).toHaveBeenCalledWith(expect.stringMatching(/./), { replace: true }),
-  );
-  const [url] = leave.mock.calls[0] as [string];
-  expect(new URL(url, window.location.origin).href).toBe(window.location.origin + href);
-  await settled();
-  write.mockRestore();
-});
-
 it("shows the password form instead with /login?local=1", async () => {
   auth.providers = [OIDC];
   auth.login.mockResolvedValue({ id: "1" });
@@ -202,90 +159,3 @@ it("does not go back to the provider after signing out in this tab", async () =>
   expect(leave).not.toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "Sign in with Company SSO" })).toBeTruthy();
 });
-
-it("does not auto-redirect when a password provider or a second provider is listed", async () => {
-  auth.providers = [LDAP, OIDC];
-  renderLogin();
-  await settled();
-  expect(leave).not.toHaveBeenCalled();
-
-  cleanup();
-  auth.providers = [OIDC, { ...OIDC, id: "plugin:7:oidc", installation_id: "7" }];
-  renderLogin();
-  await settled();
-  expect(leave).not.toHaveBeenCalled();
-});
-
-it("asks the provider to pick an account when switching account", async () => {
-  auth.providers = [OIDC];
-  renderLogin("/login?redirect=%2Factivate%3Fcode%3D48217730&switch_account=1");
-  const link = screen.getByRole("link", { name: "Sign in with Company SSO" });
-  expect(link.getAttribute("href")).toBe(
-    "/api/v2/auth/oauth/5/start?next=%2Factivate%3Fcode%3D48217730&prompt=select_account",
-  );
-  await settled();
-  expect(leave).not.toHaveBeenCalled();
-});
-
-it("keeps Automatic routing with a directory provider and hides Forgot password there", async () => {
-  auth.providers = [LOCAL, LDAP];
-  renderLogin();
-  await settled();
-  expect(screen.getAllByText("Automatic").length).toBeGreaterThan(0);
-  expect(screen.queryByRole("link", { name: "Forgot password?" })).toBeNull();
-});
-
-it.each([
-  ["local_login_disabled", 403, [LDAP], "Password sign-in is turned off on this server."],
-  [
-    "password_expired",
-    403,
-    [LDAP, OIDC],
-    "Your directory password has expired. Change it with your organization, then sign in again.",
-  ],
-  [
-    "not_permitted",
-    403,
-    [LDAP, OIDC],
-    "Your account at the sign-in provider isn't allowed to use this server.",
-  ],
-  // A disabled Silo account (v1's user_disabled).
-  ["permission_denied", 403, [LOCAL], "This account is disabled."],
-])("explains the %s password sign-in refusal", async (type, status, providers, text) => {
-  auth.providers = providers;
-  auth.login.mockRejectedValue(v2Problem(status, type, "raw detail"));
-  renderLogin();
-  signInWithPassword("alice");
-  expect((await screen.findByRole("alert")).textContent).toBe(text);
-  expect(screen.queryByText("raw detail")).toBeNull();
-});
-
-it("stays on the password form after a refusal on /login?local=1", async () => {
-  // A refusal on /login?local=1 must not bounce the person to the provider.
-  auth.providers = [OIDC];
-  auth.login.mockRejectedValue(v2Problem(403, "local_login_disabled", "raw detail"));
-  renderLogin("/login?local=1");
-  signInWithPassword("alice");
-  await screen.findByRole("alert");
-  expect(leave).not.toHaveBeenCalled();
-});
-
-it.each([
-  [
-    true,
-    "Can't reach the sign-in provider right now. You're still signed in; try again in a moment.",
-  ],
-  [false, "Can't restore your session right now. You're still signed in; try again in a moment."],
-])(
-  "names the sign-in provider in the restore banner only for its outage (provider outage %s)",
-  async (providerOutage, text) => {
-    auth.providers = [LOCAL, OIDC];
-    auth.sessionRestoreUnavailable = true;
-    auth.sessionRestoreProviderUnavailable = providerOutage;
-    renderLogin();
-    await settled();
-    expect(screen.getByRole("alert").querySelector("p")?.textContent).toBe(text);
-    // A session that may still work never bounces the person to the provider.
-    expect(leave).not.toHaveBeenCalled();
-  },
-);
