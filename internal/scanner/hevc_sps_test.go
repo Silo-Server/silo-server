@@ -213,8 +213,9 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 		}
 	}
 
-	// The read is optional: a file it fails for still opens, and later opens
-	// don't wait for it again until the file changes.
+	// The read is for a play: browsing doesn't start it. It is optional: a file
+	// it fails for still plays, and later plays don't wait for it again until
+	// the file changes.
 	unread := file("mkv", 2, models.VideoTrack{})
 	unread.ID = 7
 	calls := 0
@@ -226,12 +227,15 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 			return nil, errors.New("slow storage")
 		},
 	}
+	if _, err := ensurer.EnsureProbeOnly(t.Context(), unread); err != nil || calls != 0 {
+		t.Fatalf("browsing: error %v, %d reads, want none", err, calls)
+	}
 	for _, step := range []struct {
 		size  int64
 		calls int
 	}{{unread.FileSize, 1}, {unread.FileSize, 1}, {unread.FileSize + 1, 2}} {
 		unread.FileSize = step.size
-		if got, err := ensurer.EnsureProbeOnly(t.Context(), unread); err != nil || got != unread || calls != step.calls {
+		if got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread); err != nil || got != unread || calls != step.calls {
 			t.Fatalf("size %d: file %p, error %v, %d reads, want %d", step.size, got, err, calls, step.calls)
 		}
 	}

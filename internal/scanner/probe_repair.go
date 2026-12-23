@@ -87,12 +87,12 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 	return false
 }
 
-// needsPlaybackProbeRepair reports whether to reprobe a file someone is opening
-// or playing: its critical metadata is missing, or it is a Matroska file with
+// needsPlaybackProbeRepair reports whether to reprobe a file about to be
+// played: its critical metadata is missing, or it is a Matroska file with
 // several audio tracks probed before the video track's bitrate was read from
 // its statistics tags. Without that rate, automatic quality judges the video
-// by a file rate that includes audio nobody is playing. A scan does not check
-// this, so an upgrade does not reprobe whole libraries.
+// by a file rate that includes audio nobody is playing. Scans and browsing do
+// not check this, so an upgrade does not reprobe whole libraries.
 func needsPlaybackProbeRepair(file *models.MediaFile) bool {
 	return NeedsCriticalProbeRepair(file) || videoBitrateNeverRead(file)
 }
@@ -340,7 +340,7 @@ func (e *PlaybackProbeEnsurer) binaries() probeBinaries {
 // copy-safety verdict. Use it where a play is being prepared — the planner
 // consumes the verdict to decide whether a video stream-copy is safe.
 func (e *PlaybackProbeEnsurer) Ensure(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	current, err := e.ensureProbeRepair(ctx, file)
+	current, err := e.ensureProbeRepair(ctx, file, true)
 	if err != nil || current == nil || e == nil {
 		return current, err
 	}
@@ -357,9 +357,10 @@ func (e *PlaybackProbeEnsurer) Ensure(ctx context.Context, file *models.MediaFil
 // consume the copy-safety verdict — VideoTrack.MultiplePPS is json:"-" and
 // never reaches a client — so running the bitstream scan there was pure
 // warm-up, and it is exactly what made first-time browsing slow on remote
-// storage. The verdict is resolved when a play is actually being prepared.
+// storage. The verdict is resolved when a play is actually being prepared, and
+// so is a video bitrate that was never read.
 func (e *PlaybackProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	return e.ensureProbeRepair(ctx, file)
+	return e.ensureProbeRepair(ctx, file, false)
 }
 
 // EnsureCopySafetyCached repairs playback-critical probe metadata and stamps
@@ -373,7 +374,7 @@ func (e *PlaybackProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models
 // the verdict reaches the row the download policy and the planner's strict web
 // decoder check read.
 func (e *PlaybackProbeEnsurer) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	current, err := e.ensureProbeRepair(ctx, file)
+	current, err := e.ensureProbeRepair(ctx, file, true)
 	if err != nil || current == nil || e == nil {
 		return current, err
 	}
@@ -468,7 +469,9 @@ func (e *PlaybackProbeEnsurer) bitrateReadFailed(file *models.MediaFile) bool {
 	return ok && failed == tonemap.RevisionForFile(file).Fingerprint()
 }
 
-func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+// ensureProbeRepair repairs critical probe metadata. With readBitrate, for a
+// play being prepared, it also reads a video bitrate that was never read.
+func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *models.MediaFile, readBitrate bool) (*models.MediaFile, error) {
 	if file == nil || e == nil || e.fileRepo == nil {
 		return file, nil
 	}
@@ -478,7 +481,8 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 	// binaries, or a SetFFmpegPath between them hands probeFile an empty path.
 	ffprobePath := strings.TrimSpace(e.binaries().ffprobePath)
 	critical := NeedsCriticalProbeRepair(file)
-	if (critical || videoBitrateNeverRead(file) && !e.bitrateReadFailed(file)) && ffprobePath != "" {
+	readBitrate = readBitrate && videoBitrateNeverRead(file) && !e.bitrateReadFailed(file)
+	if (critical || readBitrate) && ffprobePath != "" {
 		repaired, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
 		if err != nil {
 			if critical || ctx.Err() != nil {
