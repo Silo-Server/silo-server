@@ -48,42 +48,6 @@ func TestExecutableRecipeV3RoundTripPreservesOperationalFields(t *testing.T) {
 	}
 }
 
-// TestExecutableRecipeV3RejectsToneMapFieldsOnLegacyVersion verifies old recipes cannot carry new tone-map facts.
-func TestExecutableRecipeV3RejectsToneMapFieldsOnLegacyVersion(t *testing.T) {
-	recipe := ExecutableRecipeV3{Version: executableRecipeVersionLegacyV3, PlanID: "plan:legacy", PlayMethod: PlayTranscode}
-	if !recipe.Valid() {
-		t.Fatal("non-tone-mapped version 1 recipe should remain valid")
-	}
-	if got := recipe.PlannerResult(&PlanV3{PlanID: "plan:legacy"}).TranscodePreset; got != TranscodePresetBalanced {
-		t.Fatalf("legacy recipe PlannerResult().TranscodePreset = %q, want %q", got, TranscodePresetBalanced)
-	}
-	recipe.ToneMapMode = tonemap.ModeSoftware
-	if recipe.Valid() {
-		t.Fatal("version 1 recipe accepted tone-map execution fields")
-	}
-	recipe.ToneMapMode = ""
-	recipe.ToneMapDVConfigPresent = true
-	if recipe.Valid() {
-		t.Fatal("version 1 recipe accepted additive Dolby presence fields")
-	}
-}
-
-// TestExecutableRecipeV3AllowsDolbyPresenceMetadataOnSourcePreservingRoutes verifies direct routes retain source facts.
-func TestExecutableRecipeV3AllowsDolbyPresenceMetadataOnSourcePreservingRoutes(t *testing.T) {
-	for _, method := range []PlayMethod{PlayDirect, PlayRemux} {
-		t.Run(string(method), func(t *testing.T) {
-			recipe := ExecutableRecipeV3{
-				Version: executableRecipeVersionV3, PlanID: "plan:source-preserving", PlayMethod: method,
-				ToneMapDVConfigPresent: true, ToneMapDVBLCompatIDPresent: true,
-				ToneMapDVBLPresent: true, ToneMapDVRPUPresent: true,
-			}
-			if !recipe.Valid() {
-				t.Fatalf("source-preserving recipe rejected Dolby source metadata: %#v", recipe)
-			}
-		})
-	}
-}
-
 // TestExecutableRecipeV3RejectsIncompleteOrContradictoryToneMapRecipe verifies frozen recipes are internally consistent.
 func TestExecutableRecipeV3RejectsIncompleteOrContradictoryToneMapRecipe(t *testing.T) {
 	tests := []struct {

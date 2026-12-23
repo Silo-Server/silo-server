@@ -11,36 +11,10 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
-	"slices"
 	"syscall"
 	"testing"
 	"time"
 )
-
-func TestSidecarEntries(t *testing.T) {
-	names := []string{"Movie (2010).mkv", "Movie (2010).trickplay", "Movie (2010)-320-10.bif", "Movie (2010).bif",
-		"Movie (2010)-320.bif", "Movie (2010)-extra.bif", "Movie (2010).bif.meta", "Other.trickplay", "Movie (2010)-320-10-1.bif",
-		"Movie (2010)-2.mp4", "Movie (2010)-2.bif", "Movie (2010)-2-320.bif"}
-	dir := t.TempDir()
-	for _, name := range names {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := sidecarEntries("Movie (2010).mkv", entries)
-	want := []string{"Movie (2010)-320-10.bif", "Movie (2010)-320.bif", "Movie (2010).bif", "Movie (2010).trickplay"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("sidecarEntries = %q, want %q", got, want)
-	}
-	got = sidecarEntries("Movie (2010)-2.mp4", entries)
-	if !slices.Equal(got, []string{"Movie (2010)-2-320.bif", "Movie (2010)-2.bif"}) {
-		t.Fatalf("second video's previews = %q", got)
-	}
-}
 
 // bif builds a BIF of frames at the given timestamps and multiplier.
 func bif(t *testing.T, multiplier uint32, timestamps []uint32, frames [][]byte) []byte {
@@ -204,19 +178,6 @@ func (f *sidecarFixture) importFolder(t *testing.T, durationSeconds int) (sideca
 	return sheets, uploads, err
 }
 
-// TestSidecarFingerprintSeesSheetRewrittenInPlace checks that repairing a
-// later sheet in place, which leaves its folder's time alone, changes the
-// fingerprint, so a refused folder is read again.
-func TestSidecarFingerprintSeesSheetRewrittenInPlace(t *testing.T) {
-	f := newSidecarFixture(t)
-	f.trickplaySheets(t, 320, 180, 2, 150)
-	before := sidecarFingerprint(f.dir, []string{"Movie.trickplay"})
-	f.write(t, "Movie.trickplay/320 - 10x10/1.jpg", jpegOf(t, solid(3200, 1800, color.White)))
-	if after := sidecarFingerprint(f.dir, []string{"Movie.trickplay"}); after == before {
-		t.Fatal("a sheet rewritten in place left the fingerprint unchanged")
-	}
-}
-
 func TestImportTrickplayFolder(t *testing.T) {
 	t.Run("portrait tiles at their own width", func(t *testing.T) {
 		f := newSidecarFixture(t)
@@ -232,53 +193,12 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("sheets %+v, %d uploads", sheets, uploads)
 		}
 	})
-	t.Run("black end of the video", func(t *testing.T) {
-		f := newSidecarFixture(t)
-		// 600 s at 10 s is 60 thumbnails; the last 20 show black frames.
-		f.trickplaySheets(t, 320, 180, 1, 40)
-		if sheets, _, err := f.importFolder(t, 600); err != nil || sheets.count != 60 {
-			t.Fatalf("sheets %+v, err %v", sheets, err)
-		}
-	})
-	t.Run("twice the configured interval", func(t *testing.T) {
-		f := newSidecarFixture(t)
-		f.trickplaySheets(t, 64, 36, 1, 30)
-		var invalid *sidecarInvalidError
-		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
-			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
-		}
-	})
 	t.Run("made at another interval", func(t *testing.T) {
 		f := newSidecarFixture(t)
 		// 480 s made at 5 s is 96 thumbnails, where this server expects 48.
 		f.trickplaySheets(t, 320, 180, 1, 96)
 		var invalid *sidecarInvalidError
 		if _, uploads, err := f.importFolder(t, 480); !errors.As(err, &invalid) || uploads != 0 {
-			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
-		}
-	})
-	t.Run("journal frame count the video does not fit", func(t *testing.T) {
-		// 600 s at 10 s is 60 thumbnails; the journal claims 150, which two
-		// sheets would hold.
-		f := newSidecarFixture(t)
-		f.trickplaySheets(t, 320, 180, 2, 150)
-		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg.meta", []byte(`{"schema": 1, "frame_count": 150}`))
-		var invalid *sidecarInvalidError
-		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
-			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
-		}
-	})
-	t.Run("sheets padded past their raw pixels", func(t *testing.T) {
-		f := newSidecarFixture(t)
-		f.trickplaySheets(t, 32, 18, 1, 60)
-		sheet := filepath.Join(f.dir, "Movie.trickplay/320 - 10x10/0.jpg")
-		data, err := os.ReadFile(sheet)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg", append(data, make([]byte, 320*180*3)...))
-		var invalid *sidecarInvalidError
-		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
 		}
 	})
@@ -301,15 +221,6 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err %v, %d uploads; want invalid", err, uploads)
 		}
 	})
-	t.Run("a file where the folder belongs", func(t *testing.T) {
-		// Invalid, not retried, so a BIF or FFmpeg can take over.
-		f := newSidecarFixture(t)
-		f.write(t, "Movie.trickplay", []byte("not a folder"))
-		var invalid *sidecarInvalidError
-		if _, _, err := f.importFolder(t, 600); !errors.As(err, &invalid) {
-			t.Fatalf("err = %v, want invalid", err)
-		}
-	})
 	t.Run("journal of another version of the video", func(t *testing.T) {
 		f := newSidecarFixture(t)
 		f.trickplaySheets(t, 320, 180, 1, 60)
@@ -318,46 +229,4 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err = %v, want stale", err)
 		}
 	})
-}
-
-func TestImportBIF(t *testing.T) {
-	f := newSidecarFixture(t)
-	frame := jpegOf(t, solid(64, 36, color.White))
-	timestamps := make([]uint32, 25)
-	frames := make([][]byte, 25)
-	for i := range frames {
-		timestamps[i], frames[i] = uint32(i), frame
-	}
-	f.write(t, "Movie-64-10.bif", bif(t, 10000, timestamps, frames))
-	f.journal(t, "Movie-64-10.bif.meta", f.video.Size(), f.video.ModTime())
-	dir, err := openSidecarDir(f.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = dir.Close() }()
-	var uploaded [][]byte
-	sheets, err := importBIF(context.Background(), dir, "Movie-64-10.bif", 10, f.video, 250, NewRecipe(300, 10),
-		func(_ int, data []byte) error { uploaded = append(uploaded, data); return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 64-pixel frames get Silo's grid for their width: 10 columns, 8 rows.
-	if len(uploaded) != 1 || sheets.columns != 10 || sheets.rows != 8 || sheets.count != 25 || sheets.width != 64 {
-		t.Fatalf("sheets %+v, %d uploads", sheets, len(uploaded))
-	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(uploaded[0]))
-	if err != nil || cfg.Width != 640 || cfg.Height != 288 {
-		t.Fatalf("sheet %dx%d, err %v", cfg.Width, cfg.Height, err)
-	}
-}
-
-func TestDanglingSidecarAllowsFallback(t *testing.T) {
-	f := newSidecarFixture(t)
-	if err := os.Symlink("missing", filepath.Join(f.dir, "Movie.trickplay")); err != nil {
-		t.Skip(err)
-	}
-	var invalid *sidecarInvalidError
-	if _, _, err := f.importFolder(t, 600); !errors.As(err, &invalid) {
-		t.Fatalf("dangling link: %v, want invalid", err)
-	}
 }

@@ -325,7 +325,9 @@ Every 2 seconds the monitor flushes reported changes:
    that no longer exists as unreadable, so the files of a renamed or deleted
    folder stay cataloged, and the library shows a partial-scan warning, until
    the next full library scan marks them missing. Deleted files are
-   reconciled at once, because their folder still exists.
+   reconciled at once, because their folder still exists, unless the library
+   root is now empty: that looks like a lost mount, so they stay listed
+   ([Missing files](missing-files.md)).
 2. A `scantrigger.RequestError` (a non-media file, a path that vanished again,
    an offline root) is an expected skip. Other resolve errors are retried once
    on the next flush, then dropped with a warning. A local metadata sidecar

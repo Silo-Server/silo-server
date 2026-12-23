@@ -1,5 +1,5 @@
 {
-  "revision": "82eac3785d46084df08afe3dd492e5747b69683c83b5a7a71d42a27b16ab76e4",
+  "revision": "3da84980317e3ee8bf4874d5af0f92a412bcf618261c154cde0a3bb7b9e819d3",
   "state": "available",
   "allowed": true,
   "item_listing": true,
@@ -13,5 +13,8 @@
   "metadata_listing": true,
   "image_slot_locks": true,
   "episode_stills": true,
-  "custom_tags": true
+  "custom_tags": true,
+  "item_lookup": false,
+  "item_lookup_max_items": 200,
+  "batch_custom_tags": true
 }

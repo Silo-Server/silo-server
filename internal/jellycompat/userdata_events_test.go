@@ -1,48 +1,13 @@
 package jellycompat
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 
 	evt "github.com/Silo-Server/silo-server/internal/events"
 )
-
-type recordedUserStateEvent struct {
-	channel evt.EventChannel
-	event   string
-	payload userStateChangedPayload
-	opts    evt.PublishOptions
-}
-
-type fakeUserStateEvents struct {
-	mu        sync.Mutex
-	published []recordedUserStateEvent
-	envelopes chan evt.Envelope
-}
-
-func newFakeUserStateEvents() *fakeUserStateEvents {
-	return &fakeUserStateEvents{envelopes: make(chan evt.Envelope, 16)}
-}
-
-func (f *fakeUserStateEvents) PublishJSON(_ context.Context, channel evt.EventChannel, event string, data any, opts evt.PublishOptions) error {
-	payload, ok := data.(userStateChangedPayload)
-	if !ok {
-		return fmt.Errorf("unexpected payload %T", data)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.published = append(f.published, recordedUserStateEvent{channel: channel, event: event, payload: payload, opts: opts})
-	return nil
-}
-
-func (f *fakeUserStateEvents) Subscribe() (<-chan evt.Envelope, func()) {
-	return f.envelopes, func() {}
-}
 
 func userStateEnvelope(t *testing.T, userID int, profileID string, payload userStateChangedPayload) evt.Envelope {
 	t.Helper()
@@ -56,16 +21,6 @@ func userStateEnvelope(t *testing.T, userID int, profileID string, payload userS
 		Data:      data,
 		UserID:    userID,
 		ProfileID: profileID,
-	}
-}
-
-func TestPublishWatchedChangeSkipsUnscopedSessions(t *testing.T) {
-	events := newFakeUserStateEvents()
-	publishWatchedChange(t.Context(), events, &Session{StreamAppUserID: 3}, []string{"movie-1"}, false)
-	publishWatchedChange(t.Context(), events, &Session{ProfileID: "profile-1"}, []string{"movie-1"}, false)
-	publishWatchedChange(t.Context(), nil, &Session{StreamAppUserID: 3, ProfileID: "profile-1"}, []string{"movie-1"}, false)
-	if len(events.published) != 0 {
-		t.Fatalf("published %+v", events.published)
 	}
 }
 

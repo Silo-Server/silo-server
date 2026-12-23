@@ -1205,6 +1205,14 @@ Server behavior:
   `422 validation_failed` rather than being treated as "now".
 - Completion is calculated by server watched-threshold logic.
 - Completed is a one-way latch; a lower later position does not unwatch an item.
+  A completion older than the stored progress still marks the item watched and
+  leaves the newer resume position in place, unless the item was marked unwatched
+  or removed from history after it. For a movie or episode split into parts, an
+  older completion may be the end of another part. The PostgreSQL user store
+  always ignores it. The SQLite store ignores it while the stored progress says
+  which part it is in, which progress from an offline play doesn't. PostgreSQL
+  also ignores it for an audiobook, whose completion Audiobookshelf clients can
+  undo.
 
 ### 7.2 Read server progress
 
@@ -2029,8 +2037,9 @@ an ordinary failed download and can request it again, which queues a new job.
 Progress rows carry two server-owned facets, deliberately split:
 
 - `event_at`: the client event time, replaced with `server_now` on ingest when it
-  is more than the allowed skew ahead, used only as the last-write-wins
-  comparison key for the caller's own profile.
+  is more than the allowed skew ahead, used only for the caller's own profile: as
+  the last-write-wins key for the position, and to tell whether an older
+  completion came before a mark unwatched or history removal (§7.1).
 - `synced_seq`: a server-assigned monotonic marker set on every write, never
   client-influenced. The retired v1 `?since=` pull used it as its cursor; no
   current route reads it. The `listProgress` cursor is a keyset on (`updated_at`,

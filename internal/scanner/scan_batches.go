@@ -49,6 +49,7 @@ type scanJob struct {
 // scopeRun is the state one scope's file processing shares across batches: the
 // root and group tallies that span the whole scope, and the counters.
 type scopeRun struct {
+	conflicts      scanWriteConflicts
 	folder         *models.MediaFolder
 	scope          string
 	totalFiles     int
@@ -67,10 +68,6 @@ func (s *Scanner) newScopeRun(
 	reconcileRoots []string,
 	totalFiles int,
 ) (*scopeRun, error) {
-	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, reconcileRoots)
-	if err != nil {
-		return nil, fmt.Errorf("loading root overrides: %w", err)
-	}
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("loading identity overrides: %w", err)
@@ -85,19 +82,19 @@ func (s *Scanner) newScopeRun(
 		folder:         folder,
 		scope:          firstScope(reconcileRoots),
 		totalFiles:     totalFiles,
-		roots:          newScanRootInference(folder.Type, folder.ID, rootOverrides, folder.Paths...),
+		roots:          newScanRootInference(folder.Type, folder.Paths...),
 		groups:         newScanGroupInference(folder.Type, folder.ID, identityOverrides),
 		groupOverrides: groupOverrides,
 		subtitleCache:  subtitleCache,
 	}, nil
 }
 
-// inference returns the scope's root and group snapshots, covering every batch
+// inference returns the scope's roots and group snapshots, covering every batch
 // loaded so far.
-func (run *scopeRun) inference() (rootInferenceResult, groupInferenceResult) {
+func (run *scopeRun) inference() ([]RootObservation, groupInferenceResult) {
 	groupInference := run.groups.result()
 	applyGroupOverrides(&groupInference, run.groupOverrides)
-	return run.roots.result(), groupInference
+	return run.roots.observations(), groupInference
 }
 
 func (run *scopeRun) progress(phase, message string) ProgressUpdate {
@@ -135,6 +132,7 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 		})
 	}
 	stopProgress := run.logProgress(ctx)
+	stopStatistics := s.refreshImportStatistics(ctx, run)
 
 	var loadErr error
 	for paths := range slices.Chunk(primaryPaths, s.fullScanBatchSize()) {
@@ -165,7 +163,11 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
-	return errors.Join(loadErr, flushSeries())
+	// Queue the scope's series before the last statistics refresh, so the
+	// matcher never waits for it and the refresh counts their rows.
+	flushErr := flushSeries()
+	stopStatistics()
+	return errors.Join(loadErr, flushErr)
 }
 
 type seriesQueueBatchKey struct{}
@@ -267,16 +269,21 @@ func (s *Scanner) writeScanBatch(ctx context.Context, batch []scanFileWrite, que
 func scannedWriteResult(files map[string]*models.MediaFile, path string, err error) scanWriteResult {
 	file := files[path]
 	if err == nil && file == nil {
-		err = ErrFileNotFound
+		err = errScanIdentityChanged
 	}
 	return scanWriteResult{file: file, err: err}
 }
 
-func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile) (*models.MediaFile, error) {
+func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile, previous *scanStateFile) (*models.MediaFile, error) {
 	args, err := fileUpsertArgs(ctx, file)
 	if err != nil {
 		return nil, err
 	}
+	// An insert with no previous row must not replace a concurrent import.
+	if previous == nil {
+		previous = &scanStateFile{}
+	}
+	args = append(args, previous.ownerFolderID(file.MediaFolderID), previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
 	requests, ok := ctx.Value(scanWritesKey{}).(chan scanFileWrite)
 	if !ok {
 		files, err := s.fileRepo.upsertScannedFiles(ctx, scanFileUpsertSQL(1, len(args)), args)
@@ -297,7 +304,6 @@ func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile) 
 // to the scope's tallies, and reads the batch's cataloged scan state.
 func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []string) (*scanBatch, error) {
 	rootAssignments := run.roots.add(paths)
-	s.logRootInferenceDisagreements(rootAssignments)
 	groupAssignments := run.groups.add(paths, rootAssignments)
 
 	existing, err := s.fileRepo.GetScanStateByFolderAndPaths(ctx, run.folder.ID, paths)
@@ -322,9 +328,10 @@ func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []stri
 
 func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob) {
 	path, batch := job.path, job.batch
-	action, updateReasons, processErr := s.processFile(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache)
+	action, updateReasons, processErr := s.processFileWithRetry(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
+		run.conflicts.record(processErr, batch.groupAssignments[path])
 		run.errorCount.Add(1)
 		return
 	}

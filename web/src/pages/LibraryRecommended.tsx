@@ -30,7 +30,7 @@ import { useDedupedSections } from "./sectionDedupe";
 import { isAudiobookLibraryType } from "./libraryPageSearchParams";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
-import { useSectionRefreshSignal } from "./homeSurfaceRefresh";
+import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useT, type Translate } from "@/i18n";
 
@@ -185,6 +185,7 @@ export default function LibraryRecommended({
         });
     });
   }, [completedIds, inFlightIds, layout, libraryId, queryClient]);
+  useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   const visibleSections = useDedupedSections(layout, loadedSections);
   const viewModel = buildHomeSectionViewModel({
