@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { Pause, Play } from "lucide-react";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
@@ -61,8 +62,8 @@ export function NowPlayingWidget() {
           {t("web.admin.dashboard.widgets.nowPlaying.idle")}
         </div>
         <Link
-          to="/admin/activity"
-          className="text-muted-foreground hover:text-primary shrink-0 text-[11px] transition-colors"
+          to="/admin/insights"
+          className="text-muted-foreground hover:text-primary shrink-0 text-[0.6875rem] transition-colors"
         >
           {t("web.admin.dashboard.widgets.nowPlaying.viewActivity")}
         </Link>
@@ -78,8 +79,8 @@ export function NowPlayingWidget() {
         </div>
         {sessions.length > 0 && (
           <Link
-            to="/admin/activity"
-            className="text-muted-foreground hover:text-primary text-[11px] transition-colors"
+            to="/admin/insights"
+            className="text-muted-foreground hover:text-primary text-[0.6875rem] transition-colors"
           >
             {t("web.admin.dashboard.widgets.nowPlaying.viewAll", {
               count: sessions.length,
@@ -221,6 +222,11 @@ function useFittedCardCount(cardCount: number) {
   return { setViewport, setGrid, observeCard, visibleCount: Math.min(visibleCount, cardCount) };
 }
 
+// Its own component so the once-a-second live tick re-renders only the text.
+function LivePosition({ session }: { session: AdminSession }) {
+  return formatPlaybackPosition(session, useLivePlaybackPosition(session));
+}
+
 // A hidden card skips its poster request (the placeholder icon stands in); the
 // poster box has a fixed aspect ratio, so the card keeps the height the fit
 // measures either way.
@@ -242,7 +248,6 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
     rounding: "floor",
     justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
   });
-  const position = formatPlaybackPosition(session);
   const clientLabel = getSessionClientLabel(session);
   const method = classifyActivityMethod(session);
   const methodMeta = activityMethodMeta(method);
@@ -304,7 +309,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             Text Size. */}
         <div className="mb-1.5 flex max-h-[calc(1rem+2px)] flex-wrap gap-1 overflow-hidden leading-3 [&>*]:leading-3">
           <span
-            className={`inline-flex rounded border px-1.5 py-0.5 text-[9px] font-semibold ${methodMeta.badgeClass}`}
+            className={`inline-flex rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold ${methodMeta.badgeClass}`}
           >
             {methodMeta.label}
           </span>
@@ -312,7 +317,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
           {clientLabel ? (
             <span
               title={session.client_user_agent || clientLabel}
-              className="border-border/60 bg-muted/30 text-muted-foreground inline-flex max-w-[9rem] rounded border px-1.5 py-0.5 text-[9px] font-semibold"
+              className="border-border/60 bg-muted/30 text-muted-foreground inline-flex max-w-[9rem] rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold"
             >
               <span dir="auto" className="truncate">
                 {clientLabel}
@@ -328,17 +333,29 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
         {/* User. One line at every width, so the card never grows taller:
             the name truncates and the times keep their full width. */}
         <div className="mt-auto flex items-center gap-1.5">
-          <div
-            className="text-primary-foreground flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold"
-            style={{ background: `var(--primary)` }}
+          <Link
+            to={`/admin/users/${session.user_id}`}
+            title={username}
+            className="group flex min-w-0 items-center gap-1.5"
           >
-            {getInitial(username)}
-          </div>
-          <span dir="auto" className="min-w-0 truncate text-xs font-medium">
-            {username}
-          </span>
-          <span className="text-muted-foreground ms-auto shrink-0 text-[10px] whitespace-nowrap">
-            <span className="tabular-nums">{position}</span>
+            <div
+              aria-hidden="true"
+              className="text-primary-foreground flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-bold"
+              style={{ background: `var(--primary)` }}
+            >
+              {getInitial(username)}
+            </div>
+            <span
+              dir="auto"
+              className="group-hover:text-primary min-w-0 truncate text-xs font-medium transition-colors group-hover:underline"
+            >
+              {username}
+            </span>
+          </Link>
+          <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
+            <span className="tabular-nums">
+              <LivePosition session={session} />
+            </span>
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- punctuation separating two already-formatted times */}
             <span> · {elapsed}</span>
           </span>

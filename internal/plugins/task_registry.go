@@ -15,6 +15,7 @@ import (
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -38,6 +39,7 @@ type scheduledTaskStore interface {
 }
 
 type taskBindingStore interface {
+	GetTaskBinding(ctx context.Context, installationID int, capabilityID string) (*TaskBinding, error)
 	ListTaskBindings(ctx context.Context) ([]*TaskBinding, error)
 }
 
@@ -146,7 +148,13 @@ func (r *TaskRegistry) Sync(ctx context.Context) error {
 		// Registering loads a saved schedule, else the defaults the scan
 		// just read. A task whose schedule cannot be read is left
 		// unregistered, so the retry after the failed sync registers it.
-		task := &pluginTask{installationID: spec.installationID, capabilityID: spec.capabilityID, resolver: r.host}
+		task := &pluginTask{
+			installationID: spec.installationID,
+			capabilityID:   spec.capabilityID,
+			resolver:       r.host,
+			installations:  r.installations,
+			bindings:       r.bindings,
+		}
 		task.update(spec)
 		if err := r.scheduler.RegisterLive(ctx, task); err != nil {
 			errs = append(errs, fmt.Errorf("register plugin task %s: %w", spec.key, err))
@@ -188,9 +196,10 @@ func (r *TaskRegistry) SyncNow(ctx context.Context) {
 // a server that missed a change announcement, or whose sync failed, catches
 // up without a restart. A failed sync is retried after retryWait.
 func (r *TaskRegistry) RunSyncs(ctx context.Context, interval, retryWait time.Duration) {
-	timer := time.NewTimer(interval)
+	first := pace.Offset(interval)
+	timer := time.NewTimer(first)
 	defer timer.Stop()
-	due := time.Now().Add(interval)
+	due := time.Now().Add(first)
 	for {
 		select {
 		case <-ctx.Done():
@@ -288,6 +297,8 @@ type pluginTask struct {
 	installationID int
 	capabilityID   string
 	resolver       scheduledTaskResolver
+	installations  scheduledTaskStore
+	bindings       taskBindingStore
 
 	mu          sync.RWMutex
 	name        string
@@ -341,6 +352,30 @@ func (t *pluginTask) FollowsDefaultTriggers() bool { return true }
 // server registers the task, and a plugin's work is not safe to repeat per
 // server.
 func (t *pluginTask) ClaimsFirings() bool { return true }
+
+// A remote update can commit before this server resyncs its timers.
+// Check the stored default without scanning other installations or bindings.
+func (t *pluginTask) DefaultTriggerCurrent(ctx context.Context, fired taskmanager.TriggerConfig) (bool, error) {
+	binding, err := t.bindings.GetTaskBinding(ctx, t.installationID, t.capabilityID)
+	if errors.Is(err, ErrTaskBindingNotFound) {
+		binding = nil
+	} else if err != nil {
+		return false, err
+	}
+	if binding != nil && !binding.Enabled {
+		return false, nil
+	}
+	capabilities, err := t.installations.ListCapabilities(ctx, t.installationID)
+	if err != nil {
+		return false, err
+	}
+	for _, capability := range capabilities {
+		if capability != nil && capability.Type == "scheduled_task.v1" && capability.ID == t.capabilityID {
+			return pluginTaskTriggers(binding, capability)[0] == fired.Normalized(), nil
+		}
+	}
+	return false, nil
+}
 
 func (t *pluginTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Running plugin task")

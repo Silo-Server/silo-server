@@ -663,12 +663,12 @@ func artworkColumns(a ItemArtworkEntry) (table, path, source string, ok bool) {
 	case "season":
 		table = "seasons"
 	case "episode":
-		return "", "", "", false
+		table = "episodes"
 	default:
 		table = "media_items"
 	}
 	switch a.ImageType {
-	case "poster", "backdrop", "logo":
+	case "poster", "backdrop", "logo", "still":
 		return table, a.ImageType + "_path", a.ImageType + "_source_path", true
 	}
 	return "", "", "", false

@@ -13,6 +13,7 @@ import MediaCarousel from "@/components/MediaCarousel";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useCalendarWeek } from "@/hooks/queries/calendar";
 import { useUserLibraries } from "@/hooks/queries/libraries";
+import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import WeekNavigator from "@/components/calendar/WeekNavigator";
 import DayGroup from "@/components/calendar/DayGroup";
 import { useAppLanguage, useT, type MessageKey } from "@/i18n";
@@ -127,14 +128,11 @@ export default function Calendar() {
     !!activeSelectedDay && !datesWithEvents.has(activeSelectedDay) && !currentQuery.isLoading;
 
   return (
-    <div className="space-y-2 py-4 pb-10 lg:py-8">
-      {/* Same horizontal rhythm as Recommendations: one page gutter; MediaCarousel row padding aligns with it */}
-      <div className="px-4 pt-4 pb-4 sm:px-6 sm:pt-6 lg:px-10 xl:px-12">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {t("web.calendar.title")}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2 pb-10">
+      <FullBleedPageHeader
+        title={t("web.calendar.title")}
+        actions={
+          <>
             {/* Preset pills (desktop) */}
             <div
               role="group"
@@ -147,7 +145,7 @@ export default function Calendar() {
                   type="button"
                   aria-pressed={filter === opt.value}
                   onClick={() => setFilter(opt.value)}
-                  className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-all duration-150 sm:px-4 sm:py-1.5 sm:text-[13px] ${
+                  className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition-all duration-150 sm:px-4 sm:py-1.5 sm:text-[0.8125rem] ${
                     filter === opt.value
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
@@ -161,7 +159,7 @@ export default function Calendar() {
             {/* Preset dropdown (smaller displays) */}
             <div className="lg:hidden">
               <Select value={filter} onValueChange={setFilter}>
-                <SelectTrigger className="border-border/50 bg-surface/60 h-9 w-auto min-w-[130px] rounded-full text-[12px] font-semibold backdrop-blur-sm sm:text-[13px]">
+                <SelectTrigger className="border-border/50 bg-surface/60 h-9 w-auto min-w-[130px] rounded-full text-[0.75rem] font-semibold backdrop-blur-sm sm:text-[0.8125rem]">
                   <SelectValue placeholder={t("web.calendar.presetFollowing")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -177,7 +175,7 @@ export default function Calendar() {
             {/* Library filter */}
             {libraries.data && libraries.data.length > 1 && (
               <Select value={libraryId ? String(libraryId) : "all"} onValueChange={setLibrary}>
-                <SelectTrigger className="border-border/50 bg-surface/60 h-9 w-auto min-w-[120px] rounded-full text-[12px] font-semibold backdrop-blur-sm sm:min-w-[140px] sm:text-[13px]">
+                <SelectTrigger className="border-border/50 bg-surface/60 h-9 w-auto min-w-[120px] rounded-full text-[0.75rem] font-semibold backdrop-blur-sm sm:min-w-[140px] sm:text-[0.8125rem]">
                   <SelectValue placeholder={t("web.calendar.allLibraries")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -190,9 +188,9 @@ export default function Calendar() {
                 </SelectContent>
               </Select>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Sticky week navigator — anchors to the page-level container so the
           containing block spans every DayGroup, keeping it pinned through
@@ -215,7 +213,7 @@ export default function Calendar() {
       {showSelectedEmpty && (
         <div className="px-4 sm:px-6 lg:px-10 xl:px-12">
           <div
-            className="surface-panel-subtle text-muted-foreground rounded-2xl px-4 py-3 text-[13px]"
+            className="surface-panel-subtle text-muted-foreground rounded-2xl px-4 py-3 text-[0.8125rem]"
             role="status"
           >
             {t("web.calendar.nothingScheduledFor", {

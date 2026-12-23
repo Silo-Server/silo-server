@@ -1,3 +1,4 @@
+import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -230,7 +231,7 @@ export function RequestQueue() {
               placeholder={t("web.admin.requests.queue.searchPlaceholder")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-8 ps-9 text-[13px]"
+              className="h-8 ps-9 text-[0.8125rem]"
             />
           </div>
           <div
@@ -708,6 +709,7 @@ function QueueRow({
               </span>
             ) : null}
           </p>
+          <RequestAppAttribution name={request.requested_by_app} />
         </div>
         <RequestStateSummary request={request} />
         <TargetList request={request} />

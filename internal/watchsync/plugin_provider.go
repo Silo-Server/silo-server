@@ -32,6 +32,8 @@ type WatchSyncPluginClient interface {
 	GetAccount(context.Context, *pluginv1.WatchSyncGetAccountRequest) (*pluginv1.WatchSyncGetAccountResponse, error)
 	ApplyEvents(context.Context, *pluginv1.WatchSyncApplyEventsRequest) (*pluginv1.WatchSyncApplyEventsResponse, error)
 	ListRemoteState(context.Context, *pluginv1.WatchSyncListRemoteStateRequest) (*pluginv1.WatchSyncListRemoteStateResponse, error)
+	ListCustomLists(context.Context, *pluginv1.WatchSyncCustomListServiceListCustomListsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListsResponse, error)
+	ListCustomListItems(context.Context, *pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse, error)
 }
 
 type WatchSyncPluginClientResolver func(context.Context, int, string) (WatchSyncPluginClient, error)
@@ -541,15 +543,15 @@ func (p *PluginProvider) ExportHistory(ctx context.Context, _ ServerConfig, conn
 func (p *PluginProvider) stopsEndedSessions() {}
 
 func (p *PluginProvider) Start(ctx context.Context, _ ServerConfig, conn Connection, event ScrobbleEvent) error {
-	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_START)
+	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_START, nil)
 }
 
 func (p *PluginProvider) Pause(ctx context.Context, _ ServerConfig, conn Connection, event ScrobbleEvent) error {
-	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_PAUSE)
+	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_PAUSE, nil)
 }
 
 func (p *PluginProvider) Stop(ctx context.Context, _ ServerConfig, conn Connection, event ScrobbleEvent) error {
-	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_STOP)
+	return p.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_STOP, nil)
 }
 
 func (p *PluginProvider) applyScrobble(
@@ -557,12 +559,13 @@ func (p *PluginProvider) applyScrobble(
 	conn Connection,
 	event ScrobbleEvent,
 	operation pluginv1.WatchSyncOperation,
+	submission *partyStartSubmission,
 ) error {
 	watchEvent := watchEventFromScrobble(event, operation)
 	if !p.supportsMedia(watchEvent.GetMedia().GetMediaType()) {
 		return watchSyncProviderFaultError{message: unsupportedWatchSyncMediaMessage(watchEvent.GetMedia().GetMediaType())}
 	}
-	result, statuses, err := p.applyPluginEventsDetailed(ctx, conn, []*pluginv1.WatchSyncEvent{watchEvent}, []string{watchEvent.GetEventId()})
+	result, statuses, err := p.applyPluginEventsDetailed(ctx, conn, []*pluginv1.WatchSyncEvent{watchEvent}, []string{watchEvent.GetEventId()}, submission)
 	if err != nil {
 		return err
 	}
@@ -1259,9 +1262,17 @@ func watchEventFromScrobble(event ScrobbleEvent, operation pluginv1.WatchSyncOpe
 	if operation == pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_PAUSE {
 		eventID += fmt.Sprintf(":%.3f", event.PositionSeconds)
 	}
+	// Silo decides whether a stop finishes the item: past its watched
+	// threshold or inside the end credits. A finished stop reaches providers
+	// as a play to the end, so one that judges completion from progress
+	// (Trakt records a play at 80%) records it too.
+	position := event.PositionSeconds
+	if operation == pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_STOP && event.Completed && event.DurationSeconds > 0 {
+		position = event.DurationSeconds
+	}
 	completion := 0.0
 	if event.DurationSeconds > 0 {
-		completion = event.PositionSeconds / event.DurationSeconds * 100
+		completion = position / event.DurationSeconds * 100
 	}
 	return &pluginv1.WatchSyncEvent{
 		EventId:           eventID,
@@ -1270,7 +1281,7 @@ func watchEventFromScrobble(event ScrobbleEvent, operation pluginv1.WatchSyncOpe
 		OccurredAt:        timestamppb.New(event.OccurredAt),
 		WatchHistoryId:    event.HistoryID,
 		PlaybackSessionId: event.PlaybackSessionID,
-		PositionSeconds:   event.PositionSeconds,
+		PositionSeconds:   position,
 		DurationSeconds:   event.DurationSeconds,
 		CompletionPercent: completion,
 		Completed:         event.Completed,

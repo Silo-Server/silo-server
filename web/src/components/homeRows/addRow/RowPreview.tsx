@@ -15,6 +15,8 @@ function emptyMessage(t: Translate, state: PreviewState, offText: string): strin
       return offText;
     case "error":
       return t("web.home.addRow.preview.failed");
+    case "rejected":
+      return t("web.home.addRow.preview.rejected", { reason: state.reason });
     case "ready":
       return state.items.length === 0 ? t("web.home.addRow.preview.empty") : null;
     default:
@@ -118,7 +120,7 @@ export function RowPreview({
           <div className="text-muted-foreground text-sm" role="status">
             <p>{message}</p>
             {lookFor ? (
-              <p className="mt-0.5 text-[13px]">
+              <p className="mt-0.5 text-[0.8125rem]">
                 {t("web.home.addRow.preview.looksFor", { rule: lookFor })}
               </p>
             ) : null}

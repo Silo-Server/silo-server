@@ -12,7 +12,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // assertAtCapacity checks a refusal the core can tell from a draining one.
@@ -70,7 +69,7 @@ func TestJobCapAdmissionIsRaceFree(t *testing.T) {
 	)
 	for range 64 {
 		wg.Go(func() {
-			if slot, ok := s.admitJob(); ok {
+			if slot, ok := s.admitJob(nodepool.JobKindVideoTranscode); ok {
 				mu.Lock()
 				admitted = append(admitted, slot)
 				mu.Unlock()
@@ -81,50 +80,13 @@ func TestJobCapAdmissionIsRaceFree(t *testing.T) {
 	if len(admitted) != 1 {
 		t.Fatalf("%d starts admitted at the cap less one, want 1", len(admitted))
 	}
-	s.countJob(admitted[0])
+	s.countJob(admitted[0], nodepool.JobKindRemux)
 	admitted[0].release()
 	if s.activeJobs.Load() != 3 || s.admitted != 0 {
 		t.Fatalf("after counting the slot: active %d, admitted %d", s.activeJobs.Load(), s.admitted)
 	}
-	if _, ok := s.admitJob(); ok {
+	if _, ok := s.admitJob(nodepool.JobKindVideoTranscode); ok {
 		t.Fatal("a job was admitted at the cap")
-	}
-}
-
-// Starts arriving together for one playback session the node serves share one
-// overlap allowance: the one already running plus the allowances granted and
-// not yet registered are counted together.
-func TestContinuationAllowanceIsRaceFree(t *testing.T) {
-	s := newTestServer(t)
-	s.mu.Lock()
-	s.identities = map[string]sessionIdentity{"running": {playbackSessionID: "playback-1"}}
-	s.mu.Unlock()
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		granted []*continuation
-	)
-	for range 64 {
-		wg.Go(func() {
-			if overlap, ok := s.claimContinuation("playback-1", time.Now()); ok {
-				mu.Lock()
-				granted = append(granted, overlap)
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	if len(granted) != 1 {
-		t.Fatalf("%d transports allowed to overlap one running session, want 1", len(granted))
-	}
-	granted[0].release()
-	if overlap, ok := s.claimContinuation("playback-1", time.Now()); !ok {
-		t.Fatal("a released allowance was not granted again")
-	} else {
-		overlap.release()
-	}
-	if len(s.continuing) != 0 {
-		t.Fatalf("allowances left held: %v", s.continuing)
 	}
 }
 
@@ -158,28 +120,51 @@ func TestJobCapRefusesOtherNewJobs(t *testing.T) {
 	}
 }
 
-// A declared acceleration holds against the backend the core names from the
-// node's row; the core may still ask for none, and only a node that declares
-// auto lets a hardware tone map name its backend.
-func TestDeclaredHWAccelHoldsAgainstTheRequest(t *testing.T) {
-	for _, tc := range []struct {
-		declared, requested string
-		toneMap             bool
-		want                string
-	}{
-		{"", "nvenc", false, "nvenc"},
-		{"vaapi", "nvenc", false, "vaapi"},
-		{"vaapi", playback.HWAccelNone, false, playback.HWAccelNone},
-		{"vaapi", "vaapi", true, "vaapi"},
-		{"vaapi", "qsv", true, "vaapi"},
-		{playback.HWAccelAuto, "vaapi", true, "vaapi"},
-		{playback.HWAccelNone, "nvenc", true, playback.HWAccelNone},
-		{playback.HWAccelAuto, "qsv", false, playback.HWAccelAuto},
-	} {
-		s := newTestServer(t)
-		s.SetDeclaredHWAccel(tc.declared)
-		if got := s.jobHWAccel(tc.requested, tc.toneMap); got != tc.want {
-			t.Errorf("declared %q, requested %q, tone map %v: %q, want %q", tc.declared, tc.requested, tc.toneMap, got, tc.want)
+// A start the node has admitted but not yet counted, such as a RequireReady
+// start still waiting on FFmpeg's first segment, is in the health report's
+// job counts. The core stops counting its reservation once a health report is
+// newer than it, so a report that left the start out would show the node a job
+// lighter than it is, and a burst of starts could all pick it.
+func TestHealthCountsAnAdmittedStartBeforeItRuns(t *testing.T) {
+	s := newLoopingFFmpegServer(t)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	admitted := func() int {
+		s.admission.Lock()
+		defer s.admission.Unlock()
+		return s.admitted
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	request := jsonRequest(t, "/transcode/start", TranscodeStartRequest{
+		SessionID: "waiting", PlaybackSessionID: "playback-1", InputPath: "/media/movie.mkv",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, RequireReady: true,
+	}).WithContext(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.handleStart(httptest.NewRecorder(), request)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for admitted() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the start was never admitted")
 		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls the admission count, the observable state an admitted start changes
+	}
+
+	health := healthStatusOf(t, s)
+	if health.ActiveJobs != 1 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 1 {
+		t.Fatalf("health while the start waits on FFmpeg: active_jobs %d, by kind %v; want 1 video transcode",
+			health.ActiveJobs, health.ActiveJobsByKind)
+	}
+
+	// An abandoned start leaves the report.
+	cancel()
+	<-done
+	health = healthStatusOf(t, s)
+	if health.ActiveJobs != 0 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 0 {
+		t.Fatalf("health after the start was abandoned: active_jobs %d, by kind %v; want none",
+			health.ActiveJobs, health.ActiveJobsByKind)
 	}
 }

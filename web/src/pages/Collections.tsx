@@ -1,4 +1,8 @@
-import { useAllowCollectionDialog } from "@/components/profiles/useAllowCollectionDialog";
+import {
+  CollectionAllowMenu,
+  useAllowCollectionDialog,
+  useAllowServerCollectionDialog,
+} from "@/components/profiles/useAllowCollectionDialog";
 import {
   fetchCollectionEditSnapshot,
   fetchCollectionOrderSnapshot,
@@ -249,7 +253,9 @@ export default function Collections() {
             onChange={changeShow}
           />
         ) : null}
-        {emptyMessage ? <p className="text-muted-foreground text-[13px]">{emptyMessage}</p> : null}
+        {emptyMessage ? (
+          <p className="text-muted-foreground text-[0.8125rem]">{emptyMessage}</p>
+        ) : null}
         {/* The personal cards' place while they load; the server's don't wait for them. */}
         {personalLoading ? <PosterGridSkeleton /> : null}
         <Wall
@@ -274,7 +280,7 @@ export default function Collections() {
         />
         {serverLoading && !personalLoading ? <PosterGridSkeleton /> : null}
         {show === "mine" && canReorder && own.length > 1 ? (
-          <p className="text-muted-foreground flex items-center gap-2 text-[13px]">
+          <p className="text-muted-foreground flex items-center gap-2 text-[0.8125rem]">
             <GripVertical aria-hidden className="size-3.5" />
             {t("web.collections.page.reorderHint")}
           </p>
@@ -625,6 +631,7 @@ function Wall({
   loadOnScroll: boolean;
 }) {
   const t = useT();
+  const allowServer = useAllowServerCollectionDialog();
   const { cards, loading, next, failed, refreshFailed, loadNext } = useServerCollectionCards(
     libraries,
     loadOnScroll,
@@ -642,6 +649,7 @@ function Wall({
   };
   return (
     <section aria-label={label} className="grid gap-4">
+      {allowServer.dialog}
       {refreshFailed.map(({ library, error, retry, retrying }) => (
         <RefreshFailedNotice
           key={library.library_id}
@@ -651,7 +659,7 @@ function Wall({
           retrying={retrying}
         />
       ))}
-      <ul ref={listRef} className={grid}>
+      <ul ref={listRef} data-nav-default className={grid}>
         {before}
         {cards.map(({ collection, libraryId }) => (
           <li key={collection.id}>
@@ -660,6 +668,14 @@ function Wall({
               kind="regular"
               libraryId={libraryId}
               meta={<CollectionMetaLine className="text-xs" itemCount={collection.item_count} />}
+              menu={
+                allowServer.openFor ? (
+                  <CollectionAllowMenu
+                    name={collection.title}
+                    onAllow={() => allowServer.openFor?.(collection)}
+                  />
+                ) : undefined
+              }
             />
           </li>
         ))}

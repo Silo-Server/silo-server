@@ -1,34 +1,45 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useTextScaleFactor } from "@/hooks/useTheme";
 
 /** Rows per page of a diagnostics list. */
 export const PAGE_SIZE = 10;
 
-// Tailwind's lg breakpoint: tables from here up, cards below.
-const DESKTOP_QUERY = "(min-width: 64rem)";
+// Tailwind's lg breakpoint, in rem: tables from here up, cards below.
+const DESKTOP_REM = 64;
 
 // Tailwind's xl breakpoint. Below it, with the admin sidebar open, the wide
-// diagnostics tables (Ambiguous Roots, Troubleshooting, Stale External IDs)
-// are wider than their section and would hide their last columns behind a
-// sideways scroll.
-const WIDE_TABLE_QUERY = "(min-width: 80rem)";
+// admin tables (the Ambiguous Roots, Troubleshooting and Stale External IDs
+// diagnostics, and the Users list) are wider than their section and would hide
+// their last columns behind a sideways scroll.
+const WIDE_TABLE_REM = 80;
 
 /**
- * Whether the admin libraries page shows its tables, for the library list and
- * the diagnostics sections whose tables fit from `lg` up. Tests have no
- * matchMedia and get the tables.
+ * A min-width query for a breakpoint measured in the app's rem. The tables
+ * grow with the app's text size, but a media query's rem is the browser's
+ * default size, so the breakpoint grows by the same factor.
  */
-export function useLibrariesTableLayout(): boolean {
-  return useMediaQuery(DESKTOP_QUERY, true);
+function useTextScaledMinWidth(rem: number): string {
+  return `(min-width: ${rem * useTextScaleFactor()}rem)`;
 }
 
 /**
- * Whether a diagnostics section with a wide table shows it, from `xl` up, or
- * shows cards. Tests have no matchMedia and get the tables.
+ * Whether the admin libraries page shows its tables, for the library list and
+ * the diagnostics sections whose tables fit from `lg` up (later at a larger
+ * text size). Tests have no matchMedia and get the tables.
  */
-export function useWideDiagnosticsTableLayout(): boolean {
-  return useMediaQuery(WIDE_TABLE_QUERY, true);
+export function useLibrariesTableLayout(): boolean {
+  return useMediaQuery(useTextScaledMinWidth(DESKTOP_REM), true);
+}
+
+/**
+ * Whether an admin page with a wide table shows it, from `xl` up (later at a
+ * larger text size), or shows cards. Tests have no matchMedia and get the
+ * tables.
+ */
+export function useWideTableLayout(): boolean {
+  return useMediaQuery(useTextScaledMinWidth(WIDE_TABLE_REM), true);
 }
 
 export type SortDir = "asc" | "desc";

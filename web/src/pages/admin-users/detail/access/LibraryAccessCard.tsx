@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
+import { AccessGroupManagement } from "./AccessGroupManagement";
 import { KeyValueRow } from "../ui";
 import { EditableCard, type AccessCardProps } from "./EditableCard";
 import { PolicyValueRow } from "./PolicyRow";
@@ -342,7 +343,7 @@ export function LibraryAccessCard({
                       <label
                         key={library.id}
                         className={cn(
-                          "border-border/70 inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[13px] max-lg:min-h-11",
+                          "border-border/70 inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[0.8125rem] max-lg:min-h-11",
                           checked && "border-amber-500/40 bg-amber-500/10",
                         )}
                       >
@@ -453,6 +454,7 @@ export function LibraryAccessCard({
               ? t("web.admin.users.detail.access.library.noGroup")
               : accessGroupName(user.access_group_id, groups)
           }
+          below={<AccessGroupManagement userId={user.id} groups={groups} manageable={manageable} />}
         />
       ) : null}
       <PolicyValueRow

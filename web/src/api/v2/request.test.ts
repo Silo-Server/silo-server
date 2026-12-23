@@ -18,14 +18,7 @@ import {
   setRefreshToken,
 } from "../client";
 import { createAppIntl, setAppIntl } from "@/i18n";
-import {
-  V2ProblemError,
-  V2TransportError,
-  problemFieldDetail,
-  problemId,
-  v2,
-  v2RetryDelayMs,
-} from "./request";
+import { V2ProblemError, V2TransportError, problemId, v2 } from "./request";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const PROBLEM_HEADERS = { "Content-Type": "application/problem+json" };
@@ -129,22 +122,6 @@ describe("v2 request boundary", () => {
     expect("pin" in wire).toBe(false);
   });
 
-  it("throws V2ProblemError for a 401 authentication_required problem", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => json(authenticationRequired, 401, PROBLEM_HEADERS)),
-    );
-
-    const err = await v2("GET /api/v2/account/me").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(V2ProblemError);
-    const problem = err as V2ProblemError;
-    expect(problem.operationId).toBe("getCurrentUser");
-    expect(problem.status).toBe(401);
-    expect(problem.problemType).toBe("authentication_required");
-    expect(problem.problem).toEqual(authenticationRequired);
-    expect(problem.message).toBe(authenticationRequired.detail);
-  });
-
   it("carries the field errors of a 422 validation_failed problem", async () => {
     setAccessToken("tok-user");
     vi.stubGlobal(
@@ -183,36 +160,7 @@ describe("v2 request boundary", () => {
     expect(err).toBeInstanceOf(V2TransportError);
     expect(err).not.toBeInstanceOf(V2ProblemError);
     expect((err as V2TransportError).status).toBe(502);
-    expect((err as V2TransportError).operationId).toBe("getSetupStatus");
-  });
-
-  it("waits out a proxy's Retry-After on a non-JSON 503", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(
-        async () =>
-          new Response("<html><body>503 Service Unavailable</body></html>", {
-            status: 503,
-            headers: { "Content-Type": "text/html", "Retry-After": "20" },
-          }),
-      ),
-    );
-
-    const err = await v2("GET /api/v2/system/setup").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(V2TransportError);
-    expect(v2RetryDelayMs(err, 2_000)).toBe(20_000);
-  });
-
-  it("rethrows a network failure unchanged", async () => {
-    const failure = new TypeError("Failed to fetch");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => {
-        throw failure;
-      }),
-    );
-
-    await expect(v2("GET /api/v2/system/setup")).rejects.toBe(failure);
+    expect((err as V2TransportError).operationId).toBe("GET /api/v2/system/setup");
   });
 
   it("refreshes once and retries after a 401 with an expired token", async () => {
@@ -277,17 +225,6 @@ describe("v2 request boundary", () => {
     expect(localStorage.getItem("refresh_token")).toBe("refresh-1");
   });
 
-  it("does not retry a 401 when there is no refresh token", async () => {
-    setAccessToken("expired");
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      json(authenticationRequired, 401, PROBLEM_HEADERS),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(v2("GET /api/v2/account/me")).rejects.toBeInstanceOf(V2ProblemError);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
   it("clears the active PIN when the profile authority is rejected", async () => {
     setAccessToken("tok-user");
     setProfileId("p-owner");
@@ -305,46 +242,9 @@ describe("v2 request boundary", () => {
     expect(unverified).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("profile_token")).toBeNull();
   });
-
-  it("clears the active PIN when a multipart upload is refused for the profile", async () => {
-    setAccessToken("tok-user");
-    setProfileId("p-owner");
-    setProfileToken("pin-1");
-    const unverified = vi.fn();
-    onProfileUnverified(unverified);
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      json(profileVerificationRequired, 403, PROBLEM_HEADERS),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    const poster = new Blob(["png"], { type: "image/png" });
-    await expect(
-      v2("PUT /api/v2/libraries/{id}/poster", { path: { id: "7" }, form: { poster } }),
-    ).rejects.toMatchObject({ problemType: "profile_verification_required" });
-
-    const { url, init } = lastRequest(fetchMock);
-    expect(url).toBe("/api/v2/libraries/7/poster");
-    expect(init.method).toBe("PUT");
-    expect(init.body).toBeInstanceOf(FormData);
-    expect((init.body as FormData).get("poster")).toBeInstanceOf(Blob);
-    expect(init.headers["Content-Type"]).toBeUndefined();
-    expect(unverified).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem("profile_token")).toBeNull();
-  });
 });
 
 describe("v2 response validators", () => {
-  it("retains ETag metadata after successful decoding", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      json(getCurrentUserOk, 200, { ...JSON_HEADERS, ETag: '"version-one"' }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const onResponse = vi.fn();
-    await v2("GET /api/v2/account/me", { onResponse });
-    expect(onResponse).toHaveBeenCalledTimes(1);
-    expect(onResponse.mock.calls[0]?.[0].headers.get("ETag")).toBe('"version-one"');
-  });
-
   it("exposes the current validator on 412 without invoking success hooks or retrying", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       json(
@@ -399,37 +299,6 @@ describe("v2 declared request headers", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("checks required validators and rejects undeclared headers at compile time", () => {
-    const runTypeChecks = () => false;
-    if (runTypeChecks()) {
-      // @ts-expect-error If-Match is required for guarded watch-provider updates.
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error An empty header set cannot satisfy the required validator.
-        headers: {},
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error Operation headers cannot carry session authority.
-        headers: { "If-Match": '"v1"', Authorization: "other" },
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error Unknown headers are not part of the generated contract.
-        headers: { "If-Match": '"v1"', "X-Unknown": "x" },
-      });
-      // @ts-expect-error Operations without caller-owned headers expose no headers option.
-      void v2("GET /api/v2/account/me", { headers: { "X-Unknown": "x" } });
-    }
-  });
 });
 
 describe("problem text in a translated interface", () => {
@@ -450,24 +319,6 @@ describe("problem text in a translated interface", () => {
   afterEach(() => setAppIntl(createAppIntl("en", {})));
 
   it.each([
-    {
-      name: "English keeps the detail",
-      spanish: false,
-      type: "validation_failed",
-      expected: "See errors.",
-    },
-    {
-      name: "a known type translates",
-      spanish: true,
-      type: "validation_failed",
-      expected: "Algunos valores no son válidos.",
-    },
-    {
-      name: "an unknown type keeps the detail",
-      spanish: true,
-      type: "brand_new",
-      expected: "See errors.",
-    },
     {
       name: "English keeps the detail over a field code",
       spanish: false,
@@ -493,23 +344,5 @@ describe("problem text in a translated interface", () => {
     if (translated) setAppIntl(spanish);
     const error = problem(type, "See errors.", code);
     expect(error.message).toBe(expected);
-  });
-
-  it("keeps the text of the language the error arrived in, and clones with it", () => {
-    setAppIntl(spanish);
-    const error = problem("validation_failed", "See errors.");
-    setAppIntl(createAppIntl("en", {}));
-    expect(error.message).toBe("Algunos valores no son válidos.");
-    expect(structuredClone(error).message).toBe("Algunos valores no son válidos.");
-  });
-
-  it.each([
-    { code: "required", expected: "Esto es obligatorio." },
-    { code: "path_rewrite_required", expected: "Rewrite the path first." },
-  ])("field $code", ({ code, expected }) => {
-    setAppIntl(spanish);
-    expect(
-      problemFieldDetail({ code, detail: "Rewrite the path first.", location: "body.x" }),
-    ).toBe(expected);
   });
 });

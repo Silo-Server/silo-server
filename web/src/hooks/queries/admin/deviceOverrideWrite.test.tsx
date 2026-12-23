@@ -1,0 +1,156 @@
+import { createElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
+import {
+  useAdminUserSettings,
+  useDeleteAllAdminUserDeviceSettingsForDevice,
+  useUpdateAdminUserDeviceSetting,
+} from "./users";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+const row = (fontSize: string, revision: number, updated_at: string) => ({
+  key: "playback.subtitle_appearance",
+  scope: "profile_device",
+  profile_id: "profile-a",
+  device_id: "device-a",
+  value: { fontSize },
+  revision,
+  updated_at,
+});
+const valuesPage = (items: unknown[]) => json({ revision: 1, page: { has_more: false }, items });
+
+beforeEach(() => {
+  setAccessToken("test-admin");
+  setRefreshToken(null);
+  setProfileId("profile-a");
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+// The subtitle appearance editor builds each save on the stored row, and a
+// reopened editor starts from it, so the row must show a save as soon as the
+// save settles, whether or not the list's refetch has come back.
+it.each([["changing the override", [row("small", 1, "2026-11-22T00:00:00Z")]]])(
+  "shows a device override save in the user's stored values once it settles (%s)",
+  async (_case, stored) => {
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method === "PUT") return json(row("medium", 2, "2026-11-23T00:00:00Z"));
+        if (url.includes("/settings/values")) {
+          gets += 1;
+          // The refetch after the save never answers.
+          return gets === 1 ? valuesPage(stored) : new Promise<Response>(() => undefined);
+        }
+        return json({ items: [], page: { has_more: false } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(
+      () => ({ stored: useAdminUserSettings(1), save: useUpdateAdminUserDeviceSetting() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.stored.isLoading).toBe(false));
+
+    await act(() =>
+      result.current.save.mutateAsync({
+        userId: 1,
+        profileId: "profile-a",
+        deviceId: "device-a",
+        key: "playback.subtitle_appearance",
+        value: JSON.stringify({ fontSize: "medium" }),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.stored.data).toMatchObject([
+        {
+          key: "playback.subtitle_appearance",
+          scope: "profile_device",
+          profile_id: "profile-a",
+          device_id: "device-a",
+          value: JSON.stringify({ fontSize: "medium" }),
+          updated_at: "2026-11-23T00:00:00Z",
+        },
+      ]),
+    );
+  },
+);
+
+// Each delete of a mirrored key clears both halves, so a second delete for the
+// pair would erase an intro skip save that landed after the first one.
+it("sends one delete for the mirrored intro skip pair in a reset-all", async () => {
+  const introRow = (key: string, value: unknown) => ({
+    ...row("medium", 1, "2026-11-23T00:00:00Z"),
+    key,
+    value,
+  });
+  const deleted: string[] = [];
+  let gets = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method === "DELETE") {
+        deleted.push(
+          decodeURIComponent(new URL(url, "http://silo.test").pathname.split("/").pop()!),
+        );
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/settings/values")) {
+        gets += 1;
+        return gets === 1
+          ? valuesPage([
+              introRow("playback.intro_skip_mode", "always"),
+              introRow("playback.auto_skip_intro", true),
+              row("medium", 2, "2026-11-23T00:00:00Z"),
+            ])
+          : new Promise<Response>(() => undefined);
+      }
+      return json({ items: [], page: { has_more: false } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(
+    () => ({
+      stored: useAdminUserSettings(1),
+      reset: useDeleteAllAdminUserDeviceSettingsForDevice(),
+    }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.stored.data).toHaveLength(3));
+
+  await act(async () => {
+    await result.current.reset.mutateAsync({
+      userId: 1,
+      profileId: "profile-a",
+      deviceId: "device-a",
+      keys: [
+        "playback.intro_skip_mode",
+        "playback.auto_skip_intro",
+        "playback.subtitle_appearance",
+      ],
+    });
+  });
+
+  expect(deleted).toEqual(["playback.intro_skip_mode", "playback.subtitle_appearance"]);
+  await waitFor(() => expect(result.current.stored.data).toEqual([]));
+});

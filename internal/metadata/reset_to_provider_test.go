@@ -145,19 +145,47 @@ func TestResetTargetForLibrary_ChildFallbackFailureKeepsTheRow(t *testing.T) {
 	}
 }
 
-// An item an admin pinned unmatched has no provider to reset to: the reset
-// fails rather than report success with every edit and lock in place, while
-// an ordinary refresh of it still settles as a success.
-func TestRefreshItemTarget_ResetOfAPinnedItemFails(t *testing.T) {
+// The refresh that ends a Complete Refresh empties the values its providers
+// don't send, so it can't do that when one of them fails to answer. It runs
+// as an ordinary refresh instead: the job succeeds, what the other providers
+// sent applies, and the values they left empty stay.
+func TestRebuildItemForLibrary_ProviderOutageKeepsStoredValues(t *testing.T) {
 	const contentID = "146000000000000100"
 	h := newTestHarness()
-	h.service.hooks.process = func(context.Context, ProcessRequest) (*ProcessResult, error) {
-		return &ProcessResult{ContentID: contentID, Pinned: true}, nil
+	seedEditedMovie(t, h, contentID)
+	// The overview lock also holds the tagline, so the content rating is the
+	// stored value here that no lock holds and no provider sends.
+	seeded, err := h.itemRepo.GetByID(context.Background(), contentID)
+	if err != nil {
+		t.Fatalf("load seeded item: %v", err)
 	}
-	if err := h.service.RefreshTargetForLibrary(context.Background(), RefreshTargetItem, contentID, 0); err != nil {
-		t.Errorf("refresh of a pinned item: %v, want success", err)
+	seeded.ContentRating = "PG-13"
+	if err := h.itemRepo.Upsert(context.Background(), seeded); err != nil {
+		t.Fatalf("seed content rating: %v", err)
 	}
-	if err := h.service.ResetTargetForLibrary(context.Background(), RefreshTargetItem, contentID, 0); err == nil {
-		t.Error("reset of a pinned item succeeded, want an error")
+	providers := []Provider{
+		&capturingMetadataProvider{response: &MetadataResult{
+			HasMetadata: true, Title: "Provider Title", Year: 2006,
+			ProviderIDs: map[string]string{"tmdb": "100"},
+		}},
+		transientRemote{slug: "tvdb"},
+	}
+	h.service.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+		req.Language = "en"
+		return h.service.ProcessWithProviders(ctx, req, providers)
+	}
+
+	if err := h.service.RebuildItemForLibrary(context.Background(), contentID, 0); err != nil {
+		t.Fatalf("RebuildItemForLibrary: %v, want an ordinary refresh to succeed", err)
+	}
+	item, err := h.itemRepo.GetByID(context.Background(), contentID)
+	if err != nil {
+		t.Fatalf("load item: %v", err)
+	}
+	if item.ContentRating != "PG-13" || item.Year != 2006 {
+		t.Errorf("content rating=%q year=%d, want the unlocked content rating kept and the answering provider's year", item.ContentRating, item.Year)
+	}
+	if len(item.LockedFields) != 2 {
+		t.Errorf("locked_fields = %v, want the stored locks kept", item.LockedFields)
 	}
 }

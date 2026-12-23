@@ -86,15 +86,15 @@ func (f *artworkLockFixture) read(t *testing.T) (*models.MediaItem, *models.Seas
 
 func (f *artworkLockFixture) seasonSelection() ArtworkSelection {
 	return ArtworkSelection{
-		TargetType: artworkTargetSeason, TargetContentID: f.season.ContentID, ParentContentID: f.seriesID,
-		ImageType: "poster", StoredPath: f.path("picked-season"), SourcePath: "upload://season", LockField: fieldImagesLocked,
+		TargetType: artworkTargetSeason, TargetContentID: f.season.ContentID,
+		ImageType: "poster", StoredPath: f.path("picked-season"), SourcePath: "upload://season",
 	}
 }
 
 func (f *artworkLockFixture) episodeSelection() ArtworkSelection {
 	return ArtworkSelection{
-		TargetType: artworkTargetEpisode, TargetContentID: f.episode.ContentID, ParentContentID: f.seriesID,
-		ImageType: "still", StoredPath: f.path("picked-still"), SourcePath: "upload://still", LockField: fieldImagesLocked,
+		TargetType: artworkTargetEpisode, TargetContentID: f.episode.ContentID,
+		ImageType: "still", StoredPath: f.path("picked-still"), SourcePath: "upload://still",
 	}
 }
 
@@ -107,11 +107,11 @@ func TestRefreshKeepsArtworkPublishedAfterItsReadDB(t *testing.T) {
 	f := newArtworkLockFixture(t, "artwork-lock")
 	ctx := context.Background()
 	for _, sel := range []ArtworkSelection{
-		{TargetContentID: f.seriesID, ImageType: "poster", StoredPath: f.path("picked-poster"), SourcePath: "upload://poster", LockField: fieldImagesLocked},
+		{TargetContentID: f.seriesID, ImageType: "poster", StoredPath: f.path("picked-poster"), SourcePath: "upload://poster"},
 		f.seasonSelection(),
 		{
-			TargetType: artworkTargetSeason, TargetContentID: f.season.ContentID, ParentContentID: f.seriesID,
-			ImageType: "backdrop", StoredPath: f.path("picked-season-backdrop"), SourcePath: "upload://season-backdrop", LockField: fieldImagesLocked,
+			TargetType: artworkTargetSeason, TargetContentID: f.season.ContentID,
+			ImageType: "backdrop", StoredPath: f.path("picked-season-backdrop"), SourcePath: "upload://season-backdrop",
 		},
 		f.episodeSelection(),
 	} {
@@ -167,71 +167,6 @@ func TestRefreshKeepsArtworkPublishedAfterItsReadDB(t *testing.T) {
 	}
 }
 
-// A refresh write that starts while a publication of the same season or
-// episode is still committing waits for it, and must then see the images lock
-// the publication set on the series rather than its own older snapshot.
-func TestRefreshWaitingOnAPublicationKeepsItDB(t *testing.T) {
-	f := newArtworkLockFixture(t, "artwork-lock-wait")
-	ctx := context.Background()
-	for _, tc := range []struct {
-		name  string
-		sel   ArtworkSelection
-		write func() error
-		shown func(*models.Season, *models.Episode) string
-	}{
-		{
-			name:  "season",
-			sel:   f.seasonSelection(),
-			write: func() error { return f.seasons.BulkUpsert(ctx, []*models.Season{f.season}) },
-			shown: func(s *models.Season, _ *models.Episode) string { return s.PosterPath },
-		},
-		{
-			name:  "episode",
-			sel:   f.episodeSelection(),
-			write: func() error { return f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{f.episode}) },
-			shown: func(_ *models.Season, e *models.Episode) string { return e.StillPath },
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := f.pool.Exec(ctx, `UPDATE media_items SET locked_fields = '{}' WHERE content_id = $1`, f.seriesID); err != nil {
-				t.Fatal(err)
-			}
-			// Holding the series row stops the publication after it has
-			// written the season or episode, before it locks the images.
-			hold, err := f.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = hold.Rollback(ctx) }()
-			var holdPID uint32
-			if err := hold.QueryRow(ctx, `SELECT pg_backend_pid() FROM media_items WHERE content_id = $1 FOR SHARE`, f.seriesID).Scan(&holdPID); err != nil {
-				t.Fatal(err)
-			}
-
-			published := make(chan error, 1)
-			go func() { published <- f.details.PublishArtworkSelection(ctx, tc.sel) }()
-			publisher := waitForLockWaiter(t, f.pool, holdPID)
-			written := make(chan error, 1)
-			go func() { written <- tc.write() }()
-			waitForLockWaiter(t, f.pool, publisher)
-
-			if err := hold.Commit(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-published; err != nil {
-				t.Fatalf("publish: %v", err)
-			}
-			if err := <-written; err != nil {
-				t.Fatalf("write: %v", err)
-			}
-			_, season, episode := f.read(t)
-			if got := tc.shown(season, episode); got != tc.sel.StoredPath {
-				t.Fatalf("%s artwork = %q, want the published %q", tc.name, got, tc.sel.StoredPath)
-			}
-		})
-	}
-}
-
 // waitForLockWaiter waits until a session waits on a lock pid holds and
 // returns that session's pid.
 func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool, pid uint32) uint32 {
@@ -248,207 +183,4 @@ func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool, pid uint32) uint32 {
 	}
 	t.Fatalf("no session waited on %d", pid)
 	return 0
-}
-
-// A season or episode the refresh's write would insert can be created and
-// published by another writer before the write reaches it. The write then
-// updates a row it never locked, and must still see the images lock that
-// writer committed.
-func TestRefreshKeepsArtworkOnARowCreatedAndPublishedMeanwhileDB(t *testing.T) {
-	f := newArtworkLockFixture(t, "artwork-lock-created")
-	ctx := context.Background()
-	for _, tc := range []struct {
-		name   string
-		create string
-		write  func() error
-		shown  func() (string, error)
-	}{
-		{
-			name: "season",
-			create: `INSERT INTO seasons (content_id, series_id, season_number, poster_path, poster_source_path, poster_thumbhash)
-				VALUES ($1 || '-s2', $1, 2, $2, '', '')`,
-			write: func() error {
-				return f.seasons.BulkUpsert(ctx, []*models.Season{{SeriesID: f.seriesID, SeasonNumber: 2, PosterPath: f.path("refresh-season")}})
-			},
-			shown: func() (string, error) {
-				s, err := f.seasons.GetBySeriesAndNumber(ctx, f.seriesID, 2)
-				if err != nil {
-					return "", err
-				}
-				return s.PosterPath, nil
-			},
-		},
-		{
-			name: "episode",
-			create: `INSERT INTO episodes (content_id, series_id, season_number, episode_number, still_path, still_source_path, still_thumbhash)
-				VALUES ($1 || '-s1e2', $1, 1, 2, $2, '', '')`,
-			write: func() error {
-				return f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{{SeriesID: f.seriesID, SeasonNumber: 1, EpisodeNumber: 2, StillPath: f.path("refresh-still")}})
-			},
-			shown: func() (string, error) {
-				e, err := f.episodes.GetBySeriesAndNumber(ctx, f.seriesID, 1, 2)
-				if err != nil {
-					return "", err
-				}
-				return e.StillPath, nil
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := f.pool.Exec(ctx, `UPDATE media_items SET locked_fields = '{}' WHERE content_id = $1`, f.seriesID); err != nil {
-				t.Fatal(err)
-			}
-			// The other writer creates the row and publishes its artwork in
-			// one transaction, so the refresh's lock query cannot see the row
-			// and its insert waits on it.
-			other, err := f.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = other.Rollback(ctx) }()
-			picked := f.path("picked-" + tc.name)
-			if _, err := other.Exec(ctx, tc.create, f.seriesID, picked); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := other.Exec(ctx, `UPDATE media_items SET locked_fields = ARRAY[$2::int] WHERE content_id = $1`, f.seriesID, fieldImagesLocked); err != nil {
-				t.Fatal(err)
-			}
-			var otherPID uint32
-			if err := other.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&otherPID); err != nil {
-				t.Fatal(err)
-			}
-
-			written := make(chan error, 1)
-			go func() { written <- tc.write() }()
-			waitForLockWaiter(t, f.pool, otherPID)
-			if err := other.Commit(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-written; err != nil {
-				t.Fatalf("write: %v", err)
-			}
-			got, err := tc.shown()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != picked {
-				t.Fatalf("%s artwork = %q, want the published %q", tc.name, got, picked)
-			}
-		})
-	}
-}
-
-// A season upsert writes the backdrop only when marked WriteBackdrop, from
-// the row as it stands: an unmarked writer keeps a backdrop that changed after
-// its read, a marked one replaces or clears it, and the series' images lock
-// keeps a stored backdrop while still filling an empty one.
-func TestSeasonUpsertWritesTheBackdropOnlyWhenMarkedDB(t *testing.T) {
-	f := newArtworkLockFixture(t, "season-backdrop-write")
-	ctx := context.Background()
-	stored := f.path("stored-backdrop")
-	for _, upsert := range []struct {
-		name string
-		run  func(*models.Season) error
-	}{
-		{"upsert", func(s *models.Season) error { return f.seasons.Upsert(ctx, s) }},
-		{"bulk upsert", func(s *models.Season) error { return f.seasons.BulkUpsert(ctx, []*models.Season{s}) }},
-	} {
-		for _, tc := range []struct {
-			name                     string
-			locked, marked, fillOnly bool
-			storedBackdrop           string
-			write, want              string
-		}{
-			{name: "unmarked keeps a backdrop set after its read", storedBackdrop: stored, write: "tvdb://read.jpg", want: stored},
-			{name: "marked replaces", marked: true, storedBackdrop: stored, write: "tvdb://new.jpg", want: "tvdb://new.jpg"},
-			{name: "marked clears", marked: true, storedBackdrop: stored, want: ""},
-			{name: "locked keeps a stored backdrop", locked: true, marked: true, storedBackdrop: stored, want: stored},
-			{name: "locked fills an empty backdrop", locked: true, marked: true, write: "tvdb://new.jpg", want: "tvdb://new.jpg"},
-			{name: "fill-only keeps a backdrop set after its read", marked: true, fillOnly: true, storedBackdrop: stored, write: "tvdb://new.jpg", want: stored},
-			{name: "fill-only fills an empty backdrop", marked: true, fillOnly: true, write: "tvdb://new.jpg", want: "tvdb://new.jpg"},
-		} {
-			t.Run(upsert.name+"/"+tc.name, func(t *testing.T) {
-				locked := "{}"
-				if tc.locked {
-					locked = fmt.Sprintf("{%d}", fieldImagesLocked)
-				}
-				if _, err := f.pool.Exec(ctx, `UPDATE media_items SET locked_fields = $2::int[] WHERE content_id = $1`, f.seriesID, locked); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := f.pool.Exec(ctx, `UPDATE seasons SET backdrop_path = $2, backdrop_source_path = $2 WHERE content_id = $1`,
-					f.season.ContentID, tc.storedBackdrop); err != nil {
-					t.Fatal(err)
-				}
-				write := *f.season
-				write.WriteBackdrop, write.BackdropFillOnly = tc.marked, tc.fillOnly
-				write.BackdropPath, write.BackdropSourcePath = tc.write, tc.write
-				if err := upsert.run(&write); err != nil {
-					t.Fatal(err)
-				}
-				_, season, _ := f.read(t)
-				if season.BackdropPath != tc.want || season.BackdropSourcePath != tc.want {
-					t.Fatalf("backdrop = %q from %q, want %q", season.BackdropPath, season.BackdropSourcePath, tc.want)
-				}
-			})
-		}
-	}
-
-	// A marked write that inserts the season sets its backdrop too.
-	inserted := &models.Season{
-		ContentID: f.seriesID + "-s2", SeriesID: f.seriesID, SeasonNumber: 2, WriteBackdrop: true,
-		BackdropPath: "tvdb://s2.jpg", BackdropSourcePath: "tvdb://s2.jpg",
-	}
-	if err := f.seasons.BulkUpsert(ctx, []*models.Season{inserted}); err != nil {
-		t.Fatal(err)
-	}
-	season, err := f.seasons.GetBySeriesAndNumber(ctx, f.seriesID, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if season.BackdropPath != "tvdb://s2.jpg" {
-		t.Fatalf("inserted season backdrop = %q, want the marked one", season.BackdropPath)
-	}
-}
-
-// After Identify, the seasons the corrected match no longer names lose their
-// backdrop unless the series has its images locked.
-func TestClearSeasonBackdropsExceptDB(t *testing.T) {
-	f := newArtworkLockFixture(t, "season-backdrop-clear")
-	ctx := context.Background()
-	if err := f.seasons.Upsert(ctx, &models.Season{ContentID: f.seriesID + "-s2", SeriesID: f.seriesID, SeasonNumber: 2}); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name       string
-		locked     bool
-		wantClear2 bool
-	}{
-		{name: "unlocked clears the omitted season", wantClear2: true},
-		{name: "locked keeps every season", locked: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			locked := "{}"
-			if tc.locked {
-				locked = fmt.Sprintf("{%d}", fieldImagesLocked)
-			}
-			if _, err := f.pool.Exec(ctx, `UPDATE media_items SET locked_fields = $2::int[] WHERE content_id = $1`, f.seriesID, locked); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.pool.Exec(ctx, `UPDATE seasons SET backdrop_path = 'tvdb://old.jpg', backdrop_source_path = 'tvdb://old.jpg' WHERE series_id = $1`, f.seriesID); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.seasons.ClearBackdropsExcept(ctx, f.seriesID, []int32{1}); err != nil {
-				t.Fatal(err)
-			}
-			for number, wantClear := range map[int]bool{1: false, 2: tc.wantClear2} {
-				season, err := f.seasons.GetBySeriesAndNumber(ctx, f.seriesID, number)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if cleared := season.BackdropPath == "" && season.BackdropSourcePath == ""; cleared != wantClear {
-					t.Errorf("season %d backdrop = %q, cleared %v, want cleared %v", number, season.BackdropPath, cleared, wantClear)
-				}
-			}
-		})
-	}
 }

@@ -15,18 +15,20 @@ export function InviteBar({
   isHost,
   onCopyInvite,
   onSetPolicy,
+  showLegacyControls = true,
 }: {
   room: WatchTogetherRoomSnapshot;
   isHost: boolean;
   onCopyInvite: () => void;
   onSetPolicy: (policy: GuestControlPolicy) => void;
+  showLegacyControls?: boolean;
 }) {
   const t = useT();
   const inviteUrl = buildWatchTogetherInviteUrl(room.invite_path);
   const guestsCanPause = room.guest_control_policy === "guest_play_pause";
   return (
     <div className="surface-panel-subtle flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
-      <span className="text-muted-foreground text-[11px] font-semibold tracking-[0.18em] uppercase">
+      <span className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
         {t("web.watchTogether.inviteBar.label")}
       </span>
       {inviteUrl ? (
@@ -66,7 +68,7 @@ export function InviteBar({
         <Copy className="size-3.5" />
         {t("web.watchTogether.inviteBar.code")}
       </Button>
-      {isHost ? (
+      {!showLegacyControls ? null : isHost ? (
         <label className="ms-auto flex items-center gap-2 text-sm">
           <Switch
             checked={guestsCanPause}

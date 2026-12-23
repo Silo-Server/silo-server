@@ -7,102 +7,149 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 )
 
+// ABSRSSFeedStore persists Audiobookshelf RSS feeds (abs_rss_feeds). A row
+// exists while its feed is open; closing deletes it.
 type ABSRSSFeedStore struct {
 	Pool *pgxpool.Pool
 }
 
 var _ abs.RSSFeedStore = (*ABSRSSFeedStore)(nil)
 
-func (s *ABSRSSFeedStore) ListUserFeeds(ctx context.Context, userID, profileID string) ([]abs.RSSFeed, error) {
-	uid, err := strconv.Atoi(userID)
-	if err != nil {
-		return nil, fmt.Errorf("abs_rss_feed_store: invalid user id %q: %w", userID, err)
+const rssFeedColumns = `id, user_id, profile_id, entity_type, entity_id, collection_user_id, slug,
+	server_address, title, description, prevent_indexing, owner_name, owner_email, created_at, updated_at`
+
+func scanRSSFeed(row pgx.Row) (abs.RSSFeed, error) {
+	var f abs.RSSFeed
+	var uid int
+	var profile *string
+	var collectionUser *int
+	if err := row.Scan(&f.ID, &uid, &profile, &f.EntityType, &f.EntityID, &collectionUser, &f.Slug,
+		&f.ServerAddress, &f.Title, &f.Description, &f.PreventIndexing, &f.OwnerName, &f.OwnerEmail,
+		&f.CreatedAt, &f.UpdatedAt); err != nil {
+		return abs.RSSFeed{}, err
 	}
-	rows, err := s.Pool.Query(ctx, `
-		SELECT id, user_id, profile_id, library_item_id, slug, minified, created_at, closed_at
-		FROM abs_rss_feeds
-		WHERE user_id = $1
-		  AND COALESCE(profile_id, '00000000-0000-0000-0000-000000000000'::uuid)
-		      = COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-		  AND closed_at IS NULL
-		ORDER BY created_at DESC`,
-		uid, profileArg(profileID),
-	)
+	f.UserID = strconv.Itoa(uid)
+	if profile != nil {
+		f.ProfileID = *profile
+	}
+	if collectionUser != nil {
+		f.CollectionUserID = strconv.Itoa(*collectionUser)
+	}
+	return f, nil
+}
+
+func (s *ABSRSSFeedStore) queryFeeds(ctx context.Context, sql string, args ...any) ([]abs.RSSFeed, error) {
+	rows, err := s.Pool.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, fmt.Errorf("abs_rss_feed_store: list: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 	out := make([]abs.RSSFeed, 0)
 	for rows.Next() {
-		var f abs.RSSFeed
-		var uidScan int
-		var profileScan *string
-		if err := rows.Scan(&f.ID, &uidScan, &profileScan, &f.LibraryItemID, &f.Slug, &f.Minified, &f.CreatedAt, &f.ClosedAt); err != nil {
-			return nil, fmt.Errorf("abs_rss_feed_store: list scan: %w", err)
-		}
-		f.UserID = strconv.Itoa(uidScan)
-		if profileScan != nil {
-			f.ProfileID = *profileScan
+		f, err := scanRSSFeed(rows)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, f)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("abs_rss_feed_store: list rows: %w", err)
+	return out, rows.Err()
+}
+
+// ListFeeds returns every feed, oldest first.
+func (s *ABSRSSFeedStore) ListFeeds(ctx context.Context) ([]abs.RSSFeed, error) {
+	out, err := s.queryFeeds(ctx, `SELECT `+rssFeedColumns+` FROM abs_rss_feeds ORDER BY created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("abs_rss_feed_store: list: %w", err)
 	}
 	return out, nil
 }
 
 func (s *ABSRSSFeedStore) GetFeed(ctx context.Context, id string) (abs.RSSFeed, error) {
-	return s.getFeedRow(ctx, "id = $1", id)
+	return s.getFeed(ctx, `id = $1`, id)
 }
 
 func (s *ABSRSSFeedStore) GetFeedBySlug(ctx context.Context, slug string) (abs.RSSFeed, error) {
-	return s.getFeedRow(ctx, "slug = $1 AND closed_at IS NULL", slug)
+	return s.getFeed(ctx, `slug = $1`, slug)
 }
 
-func (s *ABSRSSFeedStore) getFeedRow(ctx context.Context, where string, arg string) (abs.RSSFeed, error) {
-	var f abs.RSSFeed
-	var uidScan int
-	var profileScan *string
-	row := s.Pool.QueryRow(ctx, `
-		SELECT id, user_id, profile_id, library_item_id, slug, minified, created_at, closed_at
-		FROM abs_rss_feeds WHERE `+where, arg)
-	if err := row.Scan(&f.ID, &uidScan, &profileScan, &f.LibraryItemID, &f.Slug, &f.Minified, &f.CreatedAt, &f.ClosedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return abs.RSSFeed{}, abs.ErrNotFound
-		}
-		return abs.RSSFeed{}, fmt.Errorf("abs_rss_feed_store: get: %w", err)
+func (s *ABSRSSFeedStore) getFeed(ctx context.Context, where, arg string) (abs.RSSFeed, error) {
+	f, err := scanRSSFeed(s.Pool.QueryRow(ctx, `SELECT `+rssFeedColumns+` FROM abs_rss_feeds WHERE `+where, arg))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return abs.RSSFeed{}, abs.ErrNotFound
 	}
-	f.UserID = strconv.Itoa(uidScan)
-	if profileScan != nil {
-		f.ProfileID = *profileScan
+	if err != nil {
+		return abs.RSSFeed{}, fmt.Errorf("abs_rss_feed_store: get: %w", err)
 	}
 	return f, nil
 }
 
+// FeedsForEntities returns the oldest feed of each entity that has one.
+func (s *ABSRSSFeedStore) FeedsForEntities(ctx context.Context, entityType string, entityIDs []string) (map[string]abs.RSSFeed, error) {
+	out := map[string]abs.RSSFeed{}
+	if len(entityIDs) == 0 {
+		return out, nil
+	}
+	feeds, err := s.queryFeeds(ctx, `
+		SELECT DISTINCT ON (entity_id) `+rssFeedColumns+`
+		  FROM abs_rss_feeds
+		 WHERE entity_type = $1 AND entity_id = ANY($2)
+		 ORDER BY entity_id, created_at, id`, entityType, entityIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abs_rss_feed_store: entity feeds: %w", err)
+	}
+	for _, f := range feeds {
+		out[f.EntityID] = f
+	}
+	return out, nil
+}
+
+// CreateFeed inserts f; a taken slug is abs.ErrSlugInUse.
 func (s *ABSRSSFeedStore) CreateFeed(ctx context.Context, f abs.RSSFeed) error {
 	uid, err := strconv.Atoi(f.UserID)
 	if err != nil {
 		return fmt.Errorf("abs_rss_feed_store: invalid user id %q: %w", f.UserID, err)
 	}
-	if _, err := s.Pool.Exec(ctx, `
-		INSERT INTO abs_rss_feeds (id, user_id, profile_id, library_item_id, slug, minified)
-		VALUES ($1, $2, $3::uuid, $4, $5, $6)`,
-		f.ID, uid, profileArg(f.ProfileID), f.LibraryItemID, f.Slug, f.Minified,
-	); err != nil {
+	var libraryItem, collection *string
+	var collectionUser *int
+	switch f.EntityType {
+	case abs.FeedEntityLibraryItem:
+		libraryItem = &f.EntityID
+	case abs.FeedEntityCollection:
+		cu, err := strconv.Atoi(f.CollectionUserID)
+		if err != nil {
+			return fmt.Errorf("abs_rss_feed_store: invalid collection user id %q: %w", f.CollectionUserID, err)
+		}
+		collection, collectionUser = &f.EntityID, &cu
+	}
+	_, err = s.Pool.Exec(ctx, `
+		INSERT INTO abs_rss_feeds (id, user_id, profile_id, entity_type, entity_id, library_item_id,
+		       collection_user_id, collection_id, slug, server_address, title, description,
+		       prevent_indexing, owner_name, owner_email)
+		VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+		f.ID, uid, profileArg(f.ProfileID), f.EntityType, f.EntityID, libraryItem,
+		collectionUser, collection, f.Slug, f.ServerAddress, f.Title, f.Description,
+		f.PreventIndexing, f.OwnerName, f.OwnerEmail)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return abs.ErrSlugInUse
+	}
+	if err != nil {
 		return fmt.Errorf("abs_rss_feed_store: create: %w", err)
 	}
 	return nil
 }
 
-func (s *ABSRSSFeedStore) CloseFeed(ctx context.Context, id string) error {
-	if _, err := s.Pool.Exec(ctx, `UPDATE abs_rss_feeds SET closed_at = now() WHERE id = $1 AND closed_at IS NULL`, id); err != nil {
-		return fmt.Errorf("abs_rss_feed_store: close: %w", err)
+// DeleteFeed removes the feed and reports whether it existed.
+func (s *ABSRSSFeedStore) DeleteFeed(ctx context.Context, id string) (bool, error) {
+	tag, err := s.Pool.Exec(ctx, `DELETE FROM abs_rss_feeds WHERE id = $1`, id)
+	if err != nil {
+		return false, fmt.Errorf("abs_rss_feed_store: delete: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }

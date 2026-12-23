@@ -86,6 +86,11 @@ const nodeAuthorityRecordGenerationKeyPrefix = "silo:noderecipe-authority-record
 // belongs to different bytes and validate the overwrite as a legacy write.
 const nodeAuthorityRecordDigestKeyPrefix = "silo:noderecipe-authority-digest:"
 
+// nodeMoveGenerationKeyPrefix holds the highest monotonic move generation
+// accepted for a transport id so a delayed failover write cannot overwrite a
+// newer executor's recipe card.
+const nodeMoveGenerationKeyPrefix = "silo:noderecipe-movegen:"
+
 // DefaultTTL bounds how long a stored recipe survives. It matches the stream
 // token lifetime (playback.MaxTokenTTL, 24h): past it no surviving token could
 // still drive a reconstruct, so the recipe is safe to lapse.
@@ -123,6 +128,50 @@ redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[2])
 redis.call("SET", KEYS[2], generation, "PX", ARGV[2])
 redis.call("SET", KEYS[4], ARGV[3], "PX", ARGV[2])
 return generation
+`)
+
+// putNodeRecipeIfMoveGenScript atomically checks the monotonic move generation
+// sidecar before updating the recipe card and authority sidecars. Returns 1
+// when written and 0 when a strictly newer move generation already won.
+var putNodeRecipeIfMoveGenScript = redis.NewScript(`
+local cur_gen = tonumber(redis.call("GET", KEYS[5])) or 0
+local new_gen = tonumber(ARGV[4]) or 0
+if new_gen > 0 and new_gen < cur_gen then
+  return 0
+end
+if new_gen > cur_gen then
+  redis.call("SET", KEYS[5], new_gen, "PX", ARGV[2])
+elseif cur_gen > 0 then
+  redis.call("PEXPIRE", KEYS[5], ARGV[2])
+end
+if KEYS[3] ~= "" then
+  local generation = redis.call("GET", KEYS[3])
+  if not generation then
+    generation = "0"
+  end
+  redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[2])
+  redis.call("SET", KEYS[2], generation, "PX", ARGV[2])
+  redis.call("SET", KEYS[4], ARGV[3], "PX", ARGV[2])
+else
+  redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[2])
+end
+return 1
+`)
+
+// deleteNodeRecipeIfMoveGenScript deletes a recipe card only when moveGen is
+// at least the highest recorded move generation, preventing a slow move to
+// API execution from deleting a newer move onto a transcode node.
+var deleteNodeRecipeIfMoveGenScript = redis.NewScript(`
+local cur_gen = tonumber(redis.call("GET", KEYS[4])) or 0
+local new_gen = tonumber(ARGV[1]) or 0
+if new_gen > 0 and new_gen < cur_gen then
+  return 0
+end
+if new_gen > cur_gen then
+  redis.call("SET", KEYS[4], new_gen, "PX", ARGV[2])
+end
+redis.call("DEL", KEYS[1], KEYS[2], KEYS[3])
+return 1
 `)
 
 // validateLegacyNodeRecipeScript accepts a record with missing or mismatched
@@ -244,6 +293,10 @@ func nodeAuthorityRecordDigestKey(sessionID string) string {
 	return nodeAuthorityRecordDigestKeyPrefix + sessionID
 }
 
+func nodeMoveGenerationKey(sessionID string) string {
+	return nodeMoveGenerationKeyPrefix + sessionID
+}
+
 func nodeAuthorityRecordDigest(data []byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
@@ -255,6 +308,54 @@ func (s *Store) Put(ctx context.Context, sessionID string, card playback.RecipeC
 		return nil
 	}
 	return s.PutTTL(ctx, sessionID, card, s.ttl)
+}
+
+// PutIfMoveGenAtLeast writes card only when card.MoveGeneration is at least
+// the highest move generation previously stored for sessionID. Returns false
+// without overwriting when a strictly newer move already won.
+func (s *Store) PutIfMoveGenAtLeast(ctx context.Context, sessionID string, card playback.RecipeCard) (bool, error) {
+	if s == nil || s.rdb == nil || sessionID == "" {
+		return true, nil
+	}
+	data, err := marshalCard(card)
+	if err != nil {
+		return false, err
+	}
+	ttlMillis := max(s.ttl.Milliseconds(), 1)
+	authorityKey := ""
+	if s.prefix == KeyPrefix {
+		authorityKey = nodeAuthorityGenerationKeyForCard(card)
+	}
+	written, err := putNodeRecipeIfMoveGenScript.Run(ctx, s.rdb, []string{
+		s.key(sessionID),
+		nodeAuthorityRecordGenerationKey(sessionID),
+		authorityKey,
+		nodeAuthorityRecordDigestKey(sessionID),
+		nodeMoveGenerationKey(sessionID),
+	}, data, ttlMillis, nodeAuthorityRecordDigest(data), card.MoveGeneration).Int()
+	if err != nil {
+		return false, err
+	}
+	return written == 1, nil
+}
+
+// DeleteIfMoveGenAtLeast deletes sessionID's stored card only when moveGen is
+// at least the highest move generation previously stored for sessionID.
+func (s *Store) DeleteIfMoveGenAtLeast(ctx context.Context, sessionID string, moveGen int) (bool, error) {
+	if s == nil || s.rdb == nil || sessionID == "" {
+		return true, nil
+	}
+	ttlMillis := max(s.ttl.Milliseconds(), 1)
+	deleted, err := deleteNodeRecipeIfMoveGenScript.Run(ctx, s.rdb, []string{
+		s.key(sessionID),
+		nodeAuthorityRecordGenerationKey(sessionID),
+		nodeAuthorityRecordDigestKey(sessionID),
+		nodeMoveGenerationKey(sessionID),
+	}, moveGen, ttlMillis).Int()
+	if err != nil {
+		return false, err
+	}
+	return deleted == 1, nil
 }
 
 // PutTTL is Put with a record lifetime shorter than the store's. A transport
@@ -455,28 +556,24 @@ func (s *Store) Delete(ctx context.Context, sessionID string) error {
 	if s == nil || s.rdb == nil || sessionID == "" {
 		return nil
 	}
-	return s.rdb.Del(ctx, s.recordKeys(sessionID)...).Err()
+	keys := s.recordKeys(sessionID)
+	if s.prefix == KeyPrefix {
+		keys = append(keys, nodeMoveGenerationKey(sessionID))
+	}
+	return s.rdb.Del(ctx, keys...).Err()
 }
 
-// deleteUnlessMovedAttempts bounds how often DeleteUnlessMoved rereads a
-// record that changed under it.
-const deleteUnlessMovedAttempts = 3
+// deleteUnlessAttempts bounds how often deleteUnless rereads a record that
+// changed under it.
+const deleteUnlessAttempts = 3
 
-// DeleteUnlessMoved is Delete for a node tearing down its own transport. It
-// leaves the record in place, and reports kept, when the stored card names
-// another node (playback.RecipeExecutor.NamesAnotherNode): the API stores the
-// card of the node a transport moved to under the same id, so a stop the old
-// node runs late must not delete it. The read and the delete form one
-// transaction: a card written between them makes the delete reread it rather
-// than remove it.
-func (s *Store) DeleteUnlessMoved(ctx context.Context, sessionID string, executor playback.RecipeExecutor) (kept bool, err error) {
-	return s.deleteUnless(ctx, sessionID, executor.NamesAnotherNode)
-}
-
-// DeleteUnlessIssuedElsewhere is DeleteUnlessMoved for the core stopping the
-// node at executor.NodeURL: it keeps a card issued for another route
+// DeleteUnlessIssuedElsewhere is Delete for the core stopping the node at
+// executor.NodeURL. It leaves the record in place, and reports kept, when the
+// stored card was issued for another route
 // (playback.RecipeExecutor.IssuedForAnotherRoute), so a stop on one node,
 // however late, never removes the card of the node the transport runs on now.
+// The read and the delete form one transaction: a card written between them
+// makes the delete reread it rather than remove it.
 func (s *Store) DeleteUnlessIssuedElsewhere(ctx context.Context, sessionID string, executor playback.RecipeExecutor) (kept bool, err error) {
 	return s.deleteUnless(ctx, sessionID, executor.IssuedForAnotherRoute)
 }
@@ -488,7 +585,7 @@ func (s *Store) deleteUnless(ctx context.Context, sessionID string, keep func(pl
 		return false, nil
 	}
 	keys := s.recordKeys(sessionID)
-	for range deleteUnlessMovedAttempts {
+	for range deleteUnlessAttempts {
 		kept = false
 		err = s.rdb.Watch(ctx, func(tx *redis.Tx) error {
 			data, err := tx.Get(ctx, keys[0]).Bytes()

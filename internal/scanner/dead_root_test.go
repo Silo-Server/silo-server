@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,45 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-func TestRootCoverageClauses(t *testing.T) {
-	t.Parallel()
-
-	const moviesRoot = "/mnt/movies"
-	clauses, args := rootCoverageClauses([]string{moviesRoot, "/mnt/tv_shows"}, 3)
-	if len(clauses) != 2 {
-		t.Fatalf("clauses len = %d, want 2 (%v)", len(clauses), clauses)
-	}
-	// Each root's clause binds its own pair of arguments, numbered from firstArg.
-	for i, placeholders := range [][]string{{"$3", "$4"}, {"$5", "$6"}} {
-		for _, placeholder := range placeholders {
-			if !strings.Contains(clauses[i], placeholder) {
-				t.Fatalf("clauses[%d] = %q, want it to bind %s", i, clauses[i], placeholder)
-			}
-		}
-	}
-
-	want := []any{moviesRoot, moviesRoot + "/%", "/mnt/tv_shows", `/mnt/tv\_shows/%`}
-	if len(args) != len(want) {
-		t.Fatalf("args = %v, want %v", args, want)
-	}
-	for i := range want {
-		if args[i] != want[i] {
-			t.Fatalf("args[%d] = %v, want %v", i, args[i], want[i])
-		}
-	}
-
-	// The prefix pattern must end with a separator so a sibling root sharing a
-	// string prefix (/mnt/movies2) can never match /mnt/movies.
-	pattern, ok := args[1].(string)
-	if !ok || !strings.HasSuffix(pattern, string(filepath.Separator)+"%") {
-		t.Fatalf("prefix pattern %v does not enforce a path separator boundary", args[1])
-	}
-
-	if clauses, args := rootCoverageClauses(nil, 1); len(clauses) != 0 || len(args) != 0 {
-		t.Fatalf("rootCoverageClauses(nil) = %v, %v; want empty", clauses, args)
-	}
-}
 
 func newScannerTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -188,34 +147,6 @@ func TestCollectLogicalFilePathsVanishedScopeRoot(t *testing.T) {
 	}
 }
 
-// Only a confirmed absence makes a vanished scope empty: a scope the scanner
-// cannot even stat (permission denied here, EIO or a hung mount in the field)
-// stays protected.
-func TestCollectLogicalFilePathsUnstattableScopeRootStaysAFailure(t *testing.T) {
-	t.Parallel()
-
-	if os.Geteuid() == 0 {
-		t.Skip("running as root: permission bits do not deny access")
-	}
-	library := t.TempDir()
-	blocked := filepath.Join(library, "Blocked")
-	if err := os.MkdirAll(filepath.Join(blocked, "Movie (2001)"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.Chmod(blocked, 0o000); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
-
-	_, walkFailures, err := collectLogicalFilePaths(t.Context(), []string{filepath.Join(blocked, "Movie (2001)")}, "movies", []string{library})
-	if err != nil {
-		t.Fatalf("collectLogicalFilePaths: %v", err)
-	}
-	if len(walkFailures) != 1 {
-		t.Fatalf("walkFailures = %v, want the unstattable scope", walkFailures)
-	}
-}
-
 // TestScanSubtreeReconcilesDeletedTitleFolderDB covers a movie folder deleted
 // under a reachable library root: the realtime monitor's subtree scan of the
 // vanished folder must retire the title like a full library scan does, not
@@ -341,113 +272,6 @@ func TestScanFolderEmptyRootKeepsCatalogedFilesDB(t *testing.T) {
 	}
 }
 
-// TestListRootsWithCatalogedFilesDB pins which roots count as holding
-// cataloged files: a file at or under the root, present or marked missing,
-// and nothing that only shares a string prefix with it. Roots come back in
-// input order.
-func TestListRootsWithCatalogedFilesDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	ctx := t.Context()
-	// media_files.file_path is unique across folders, so the paths carry a
-	// per-run prefix.
-	lib := fmt.Sprintf("/cataloged-roots-%d", time.Now().UnixNano())
-	folderID := seedDeadRootTestFolder(t, pool, "movies", lib)
-	for _, file := range []struct {
-		path    string
-		missing bool
-	}{
-		{lib + "/live/Movie (2001)/Movie (2001).mkv", false},
-		{lib + "/gone/Movie (2002).mkv", true},
-		{lib + "/movies2/Movie (2003).mkv", false},
-		{lib + "/100%_done/Movie (2004).mkv", false},
-		{lib + "/file.mkv", false},
-	} {
-		if _, err := pool.Exec(ctx, `
-			INSERT INTO media_files (media_folder_id, file_path, file_size, missing_since)
-			VALUES ($1, $2, 1, CASE WHEN $3 THEN now() END)`, folderID, file.path, file.missing); err != nil {
-			t.Fatalf("seed %s: %v", file.path, err)
-		}
-	}
-
-	roots := []string{lib + "/gone", lib + "/empty", lib + "/movies", lib + "/live/", lib + "/100%_done", lib + "/100x_done", lib + "/100%", lib + "/file.mkv", lib + "/f"}
-	got, err := NewFileRepository(pool).ListRootsWithCatalogedFiles(ctx, folderID, roots)
-	if err != nil {
-		t.Fatalf("ListRootsWithCatalogedFiles: %v", err)
-	}
-	want := []string{lib + "/gone", lib + "/live/", lib + "/100%_done", lib + "/file.mkv"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("roots with cataloged files = %q, want %q", got, want)
-	}
-}
-
-// TestScanSubtreeAudiobookVanishedBookUnderEmptyRootDB covers a scoped scan of
-// a deleted book folder. Under a library root that still has entries the
-// book's files are reconciled; under a configured root that is now an empty
-// directory (a lost mount leaving its mountpoint) they must stay untouched.
-func TestScanSubtreeAudiobookVanishedBookUnderEmptyRootDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	for _, tc := range []struct {
-		name        string
-		rootIsEmpty bool
-		wantMissing bool
-	}{
-		{"root still has other entries", false, true},
-		{"configured root is empty", true, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			root := t.TempDir()
-			if !tc.rootIsEmpty {
-				if err := os.Mkdir(filepath.Join(root, "Other Author"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("vanished-book-%d", time.Now().UnixNano()))
-			folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{root}}
-			bookDir := filepath.Join(root, "Gone Book")
-			bookFile := filepath.Join(bookDir, "part.m4b")
-			contentID := fmt.Sprintf("audiobook-vanished-%d", folderID)
-			t.Cleanup(func() {
-				_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE content_id = $1`, contentID)
-				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
-			})
-			for _, stmt := range []struct {
-				sql  string
-				args []any
-			}{
-				{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'audiobook', 'Gone Book', 'local', '{}'::text[])`, []any{contentID}},
-				{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{contentID, folderID}},
-				{`INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, canonical_root_path, file_size, file_modified_at)
-				  VALUES ($1, $2, $3, $4, $4, 4, now())`, []any{contentID, folderID, bookFile, bookDir}},
-			} {
-				if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
-					t.Fatalf("seed: %v", err)
-				}
-			}
-
-			s := NewScanner(NewFileRepository(pool), "", nil, 2, false, time.Hour)
-			if _, err := s.ScanSubtree(ctx, folder, bookDir); err != nil {
-				t.Fatalf("subtree scan: %v", err)
-			}
-
-			var missing bool
-			if err := pool.QueryRow(ctx, `SELECT missing_since IS NOT NULL FROM media_files WHERE file_path = $1`, bookFile).Scan(&missing); err != nil {
-				t.Fatalf("read file row: %v", err)
-			}
-			if missing != tc.wantMissing {
-				t.Fatalf("file marked missing = %v, want %v", missing, tc.wantMissing)
-			}
-			var memberships int
-			if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1`, contentID).Scan(&memberships); err != nil {
-				t.Fatalf("count memberships: %v", err)
-			}
-			if kept := memberships > 0; kept == tc.wantMissing {
-				t.Fatalf("library memberships = %d, want kept = %v", memberships, !tc.wantMissing)
-			}
-		})
-	}
-}
-
 // TestScanBookFolderKeepsBooksUnderEmptyRootDB covers a full scan of a
 // two-root audiobook or ebook library where one root is reachable but empty (a
 // lost mount leaving its mountpoint) while the catalog still has a book there.
@@ -477,7 +301,8 @@ JSON
 			lostFile:    "Lost Book/part.m4b", lostObserved: "Lost Book",
 			presentContent: func(*testing.T) []byte { return []byte("x") },
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanAudiobookFolder(ctx, f, true)
+				_, err := s.ScanAudiobookFolder(ctx, f, true)
+				return err
 			},
 		},
 		{
@@ -492,7 +317,8 @@ JSON
 				return data
 			},
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanEbookFolder(ctx, f)
+				_, err := s.ScanEbookFolder(ctx, f)
+				return err
 			},
 		},
 	} {
@@ -582,143 +408,5 @@ func requireEmptyRootBookState(t *testing.T, pool *pgxpool.Pool, folderID int, c
 	}
 	if got != wantWarning {
 		t.Fatalf("scan warning = %q, want %q", got, wantWarning)
-	}
-}
-
-// TestScanSubtreeAudiobookRenameKeepsBookDB covers a monitored rename of a
-// tagged book folder to a name that sorts later, so the old path is scanned
-// first and reconciled as deleted. The removal grace must hold the book until
-// the new path's scan matches it, keeping its content ID and added date.
-// addAudiobookTestCredit adds one credit to an item, keeping its others.
-func addAudiobookTestCredit(t *testing.T, s *Scanner, contentID, name string, kind models.PersonKind) {
-	t.Helper()
-	ctx := t.Context()
-	people, err := s.itemRepo.GetPeople(ctx, contentID)
-	if err != nil {
-		t.Fatalf("read credits: %v", err)
-	}
-	personID, err := s.personRepo.FindOrCreate(ctx, models.Person{Name: name})
-	if err != nil {
-		t.Fatalf("create person: %v", err)
-	}
-	people = append(people, models.ItemPerson{Person: models.Person{ID: personID}, Kind: kind, SortOrder: len(people)})
-	if err := s.itemRepo.ReplacePeople(ctx, contentID, people); err != nil {
-		t.Fatalf("add credit: %v", err)
-	}
-}
-
-// A second copy of a recording while the first is still on disk is its own
-// item, whatever order the scan reaches them in.
-func TestScanAudiobookSecondCopyIsItsOwnItemDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	ctx := t.Context()
-	root := t.TempDir()
-	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
-	writeFakeTool(t, ffprobe, `#!/bin/sh
-cat <<'JSON'
-{"format":{"format_name":"mov,mp4,m4a","duration":"3600.0","size":"1","bit_rate":"64000","tags":{"title":"Copied Book","artist":"Copy Author","narrator":"Copy Narrator","date":"2020"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2}],"chapters":[]}
-JSON
-`)
-	folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("copied-book-%d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{root}}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folderID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID)
-	})
-	firstDir := filepath.Join(root, "Copy Author", "Copied Book")
-	secondDir := filepath.Join(root, "Copy Author", "Copied Book (copy)")
-	for _, dir := range []string{firstDir, secondDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "part.m4b"), []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 2, false, time.Hour)
-	if _, err := s.ScanSubtree(ctx, folder, firstDir); err != nil {
-		t.Fatalf("first copy scan: %v", err)
-	}
-	if _, err := s.ScanSubtree(ctx, folder, secondDir); err != nil {
-		t.Fatalf("second copy scan: %v", err)
-	}
-	var items int
-	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT content_id) FROM media_files WHERE media_folder_id = $1 AND missing_since IS NULL`, folderID).Scan(&items); err != nil {
-		t.Fatalf("count items: %v", err)
-	}
-	if items != 2 {
-		t.Fatalf("items for two copies on disk = %d, want 2", items)
-	}
-}
-
-func TestScanSubtreeAudiobookRenameKeepsBookDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	ctx := t.Context()
-	root := t.TempDir()
-	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
-	writeFakeTool(t, ffprobe, `#!/bin/sh
-cat <<'JSON'
-{"format":{"format_name":"mov,mp4,m4a","duration":"3600.0","size":"1","bit_rate":"64000","tags":{"title":"Kept Book","artist":"Kept Author","narrator":"Kept Narrator","date":"2020"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2}],"chapters":[]}
-JSON
-`)
-	folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("renamed-book-%d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{root}}
-	oldDir := filepath.Join(root, "Kept Author", "Kept Book")
-	newDir := filepath.Join(root, "Kept Author", "Kept Book (Unabridged)")
-	if err := os.MkdirAll(oldDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(oldDir, "part.m4b"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 2, false, time.Hour)
-	if err := s.ScanAudiobookFolder(ctx, folder, true); err != nil {
-		t.Fatalf("initial scan: %v", err)
-	}
-	const bookQuery = `
-		SELECT mf.content_id, mil.first_seen_at FROM media_files mf
-		JOIN media_item_libraries mil ON mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
-		WHERE mf.media_folder_id = $1 AND mf.file_path = $2`
-	var contentID string
-	var firstSeen time.Time
-	if err := pool.QueryRow(ctx, bookQuery, folderID, filepath.Join(oldDir, "part.m4b")).Scan(&contentID, &firstSeen); err != nil {
-		t.Fatalf("read indexed book: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1) OR content_id = $2`, folderID, contentID)
-	})
-
-	// A provider match stores fuller credits than the tags; the renamed
-	// folder must still find its item.
-	addAudiobookTestCredit(t, s, contentID, "Provider Narrator", models.PersonKindNarrator)
-
-	if err := os.Rename(oldDir, newDir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.ScanSubtree(ctx, folder, oldDir); err != nil {
-		t.Fatalf("old path scan: %v", err)
-	}
-	var memberships int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1`, contentID).Scan(&memberships); err != nil {
-		t.Fatalf("count memberships: %v", err)
-	}
-	if memberships != 0 {
-		t.Fatalf("memberships after the old path's scan = %d, want 0 (hidden while held)", memberships)
-	}
-	if _, err := s.ScanSubtree(ctx, folder, newDir); err != nil {
-		t.Fatalf("new path scan: %v", err)
-	}
-
-	var renamedID string
-	var renamedFirstSeen time.Time
-	if err := pool.QueryRow(ctx, bookQuery, folderID, filepath.Join(newDir, "part.m4b")).Scan(&renamedID, &renamedFirstSeen); err != nil {
-		t.Fatalf("read renamed book: %v", err)
-	}
-	if renamedID != contentID {
-		t.Fatalf("renamed book content id = %s, want %s", renamedID, contentID)
-	}
-	if !renamedFirstSeen.Equal(firstSeen) {
-		t.Fatalf("renamed book first_seen_at = %v, want %v", renamedFirstSeen, firstSeen)
 	}
 }

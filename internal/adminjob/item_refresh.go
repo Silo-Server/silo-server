@@ -17,9 +17,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -57,6 +59,8 @@ func (e *ScopeResolutionError) Error() string {
 }
 
 type ItemRefreshRequest struct {
+	// Set by the runner, including on requeue. Never accept it from the payload.
+	JobID                  string          `json:"-"`
 	RequestedContentID     string          `json:"requested_content_id"`
 	RequestedType          string          `json:"requested_type"`
 	RequestedSeriesID      string          `json:"requested_series_id,omitempty"`
@@ -113,6 +117,7 @@ type itemRefreshFileRepo interface {
 	GetByEpisodeID(ctx context.Context, episodeID string) ([]*models.MediaFile, error)
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
+	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
 type itemRefreshRootClaimRepo interface {
@@ -124,9 +129,7 @@ type itemRefreshGroupClaimRepo interface {
 }
 
 type itemRefreshSkippedRootRepo interface {
-	Upsert(ctx context.Context, root models.SkippedMediaRoot) error
 	Delete(ctx context.Context, folderID int, rootPath string) error
-	DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error
 }
 
 type ItemRefreshResolver struct {
@@ -135,6 +138,7 @@ type ItemRefreshResolver struct {
 	episodeRepo itemRefreshEpisodeRepo
 	folderRepo  itemRefreshFolderRepo
 	fileRepo    itemRefreshFileRepo
+	resetGuard  ChildResetGuard
 }
 
 func NewItemRefreshResolver(
@@ -154,21 +158,20 @@ func NewItemRefreshResolver(
 }
 
 func (r *ItemRefreshResolver) Resolve(ctx context.Context, contentID string) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, ItemRefreshModeQuick)
-}
-
-func (r *ItemRefreshResolver) ResolveWithMode(ctx context.Context, contentID string, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, normalizeItemRefreshMode(mode))
+	return r.ResolveScope(ctx, contentID, 0, ItemRefreshModeQuick)
 }
 
 func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID string, libraryID int) (*ItemRefreshRequest, error) {
 	if libraryID <= 0 {
 		return nil, fmt.Errorf("library_id is required")
 	}
-	return r.resolve(ctx, contentID, libraryID, ItemRefreshModeQuick)
+	return r.ResolveScope(ctx, contentID, libraryID, ItemRefreshModeQuick)
 }
 
-func (r *ItemRefreshResolver) resolve(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+// ResolveScope restricts every refresh mode to the requested library. Zero
+// keeps the catalog-wide choice when the caller has no library context.
+func (r *ItemRefreshResolver) ResolveScope(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+	mode = normalizeItemRefreshMode(mode)
 	if item, err := r.itemRepo.GetByID(ctx, contentID); err == nil {
 		if item.Type == "series" {
 			return r.resolveSeries(ctx, item, libraryID, mode)
@@ -259,6 +262,9 @@ func (r *ItemRefreshResolver) resolveSeason(ctx context.Context, season *models.
 	if err != nil {
 		return nil, err
 	}
+	if err := r.checkChildReset(ctx, mode, season.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
+	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:    season.ContentID,
 		RequestedType:         "season",
@@ -286,6 +292,9 @@ func (r *ItemRefreshResolver) resolveEpisode(ctx context.Context, episode *model
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := r.checkChildReset(ctx, mode, episode.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
 	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:     episode.ContentID,
@@ -375,72 +384,6 @@ func shouldRefreshSeriesCanonicalRoot(folder *models.MediaFolder, file *models.M
 	}
 }
 
-func (r *ItemRefreshResolver) findSeriesRepresentativeFile(ctx context.Context, seriesID string, libraryID int) (*models.MediaFile, error) {
-	episodes, err := r.episodeRepo.ListBySeries(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-
-	files, err := r.fileRepo.GetByContentID(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	return firstPresentFileInLibrary(files, libraryID)
-}
-
-func (r *ItemRefreshResolver) findSeasonRepresentativeFile(ctx context.Context, seriesID string, seasonNumber int, seasonID string, libraryID int) (*models.MediaFile, error) {
-	var (
-		episodes []*models.Episode
-		err      error
-	)
-	if seasonID != "" {
-		episodes, err = r.episodeRepo.ListBySeasonID(ctx, seasonID)
-	} else {
-		episodes, err = r.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
-}
-
-func firstPresentFileInLibrary(files []*models.MediaFile, libraryID int) (*models.MediaFile, error) {
-	for _, file := range files {
-		if file == nil || file.MissingSince != nil {
-			continue
-		}
-		if libraryID > 0 && file.MediaFolderID != libraryID {
-			continue
-		}
-		return file, nil
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
-}
-
 type ItemRefreshIngester interface {
 	IngestSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*libraryingest.Result, error)
 	// IngestUnlinkedSubtree ingests a subtree whose content links a complete
@@ -457,13 +400,12 @@ type ItemRefreshArtworkCacher interface {
 	CacheTargetArtwork(ctx context.Context, targetContentID string) error
 }
 
-// ItemRefreshMetadataRefresher refreshes or resets an item's metadata
-// (metadata.MetadataService).
+// ItemRefreshMetadataRefresher refreshes, resets or rebuilds an item's
+// metadata (metadata.MetadataService).
 type ItemRefreshMetadataRefresher interface {
-	RefreshItem(ctx context.Context, contentID string) error
-	RefreshItemForLibrary(ctx context.Context, contentID string, folderID int) error
 	RefreshTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
+	RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error
 }
 
 // ItemRefreshAudiobookEnricher refreshes and resets an audiobook's provider
@@ -618,9 +560,13 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// A job queued before complete refreshes of audiobooks and ebooks became
 	// resets still names complete.
 	req.Mode = bookRefreshMode(req.RequestedType, req.Mode)
-	refreshCtx := ctx
+	// An admin's refresh, reset or complete refresh reads the item's local
+	// artwork files again, including a copy a background worker already
+	// started. The scan above and the scheduled and library refreshes never
+	// carry this mark.
+	refreshCtx := metadata.WithExplicitReread(ctx)
 	if req.CurationScope != nil {
-		refreshCtx = access.WithMetadataCurationAuthorizer(ctx, req.CurationScope.Authorizer())
+		refreshCtx = access.WithMetadataCurationAuthorizer(refreshCtx, req.CurationScope.Authorizer())
 	}
 	// An audiobook is claimed before its scan, so the enrichment sweep leaves
 	// it alone from its tag read until the provider step below has finished.
@@ -656,6 +602,9 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// Only a series root goes through the TV match queue whose quiet window
 	// the unlinked ingest waits out; a movie in a mixed library doesn't.
 	if req.Mode == ItemRefreshModeComplete && isSeriesTarget(req.RequestedType) {
+		if !librarykind.IsPodcast(folder.Type) {
+			scanCtx = scanbatch.WithRefreshJobID(scanCtx, req.JobID)
+		}
 		ingest = e.ingester.IngestUnlinkedSubtree
 	}
 	// A quick refresh reads the item's tags again in place when it is an
@@ -737,8 +686,16 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		audiobookErr = e.audiobooks.Refresh(refreshCtx, refreshContentID, audiobookToken)
 	case !audiobook:
 		refreshTarget := e.refresher.RefreshTargetForLibrary
-		if req.Mode == ItemRefreshModeReset {
+		switch {
+		case req.Mode == ItemRefreshModeReset:
 			refreshTarget = e.refresher.ResetTargetForLibrary
+		case req.Mode == ItemRefreshModeComplete && refreshTargetType == "item" &&
+			(req.RequestedType == "movie" || req.RequestedType == "series"):
+			// The scan's match may have merged onto an item holding values from a
+			// match the admin has since removed; the rebuild keeps only today's.
+			refreshTarget = func(ctx context.Context, _, contentID string, folderID int) error {
+				return e.refresher.RebuildItemForLibrary(ctx, contentID, folderID)
+			}
 		}
 		if err := refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID); err != nil {
 			return nil, fmt.Errorf("refresh metadata: %w", err)
@@ -837,6 +794,13 @@ func bookRefreshMode(itemType string, mode ItemRefreshMode) ItemRefreshMode {
 }
 
 func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder *models.MediaFolder, req ItemRefreshRequest) error {
+	if isSeriesTarget(req.RequestedType) && !librarykind.IsPodcast(folder.Type) {
+		seriesID := req.RequestedSeriesID
+		if req.RequestedType == "series" {
+			seriesID = req.RequestedContentID
+		}
+		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID)
+	}
 	if req.CanonicalRootPath != "" {
 		if err := e.rootClaimRepo.DeleteByFolderAndRoot(ctx, req.ScanFolderID, req.CanonicalRootPath); err != nil {
 			return fmt.Errorf("deleting root claim: %w", err)

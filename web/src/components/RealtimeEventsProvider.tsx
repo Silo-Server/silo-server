@@ -1,3 +1,6 @@
+import { recordEarlyImportEvent } from "@/hooks/queries/history-import-start";
+import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImports";
+import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
 import type { QueryClient, QueryFilters } from "@tanstack/react-query";
@@ -48,12 +51,13 @@ import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   invalidateCatalogState,
+  rereadSeasonStates,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
 import { jobCancelledError, jobFailedError } from "@/lib/adminJobErrors";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { createRealtimeQueryRefreshScheduler } from "@/components/realtimeQueryRefresh";
-import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
+import { adminSessionsKey, applyAdminSessionPauseEvent } from "@/api/v2/adminSessionsCache";
 import {
   adminDownloadPreparationsKey,
   applyDownloadPreparationProgress,
@@ -61,7 +65,7 @@ import {
   type AdminDownloadPreparationList,
 } from "@/api/v2/adminDownloadPreparations";
 import { adminDownloadStorageRootKey } from "@/api/v2/adminDownloadStorageCache";
-import { adminStatsKey } from "@/hooks/queries/admin/stats";
+import { adminImportRunsPollInterval } from "@/hooks/queries/admin/history-import-admin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -70,6 +74,7 @@ import {
   historyImportKeys,
   libraryKeys,
   notInterestedKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -109,6 +114,13 @@ interface UserStatePayload {
   not_interested?: boolean;
 }
 
+/**
+ * How long after one event-driven read of the admin stats the next may start.
+ * Reading them recounts the whole library, which takes seconds on a large one,
+ * and a scan or metadata refresh sends events for as long as it runs.
+ */
+export const ADMIN_STATS_REFRESH_GAP_MS = 30_000;
+
 const CATALOG_ITEM_CHANGED_EVENTS = new Set([
   "catalog.item.changed",
   "library.item_added",
@@ -116,10 +128,11 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, Discover, and request search results. The feature status and brand
-// lists don't depend on it.
+// pages, season pages, Discover, and request search results. The feature
+// status and brand lists don't depend on it.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.mineAll() },
+  { queryKey: requestKeys.seasonStateAll() },
   { queryKey: requestKeys.detailAll() },
   { queryKey: requestKeys.discovery() },
   { queryKey: requestKeys.discoverBrowseAll() },
@@ -148,6 +161,25 @@ export const EVENTS_AUTHORITY_UNAVAILABLE_CLOSE_CODE = 4004;
 
 const CREDENTIAL_INVALID_RECONNECT_DELAY_MS = 30_000;
 const AUTHORITY_UNAVAILABLE_RECONNECT_DELAY_MS = 5_000;
+
+/** The first reconnect wait; it doubles with each failure in a row. */
+const RECONNECT_BASE_DELAY_MS = 1_000;
+/** The longest reconnect wait; with jitter, a long outage costs two to four requests a minute. */
+const RECONNECT_MAX_DELAY_MS = 30_000;
+/** The longest a refused mint's Retry-After holds back the next one. */
+const RECONNECT_MAX_RETRY_AFTER_MS = 60_000;
+
+/**
+ * How long to wait before reconnecting after `failures` failed attempts in a
+ * row: 1, 2, 4, 8, 16, then 30 seconds, each less up to half at random so
+ * the tabs a restart dropped do not all come back in the same second. Never
+ * sooner than `retryAfterMs`, capped at a minute.
+ */
+function reconnectDelayMs(failures: number, retryAfterMs: number) {
+  const step = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** failures, RECONNECT_MAX_DELAY_MS);
+  const jittered = step * (1 - Math.random() / 2);
+  return Math.max(jittered, Math.min(retryAfterMs, RECONNECT_MAX_RETRY_AFTER_MS));
+}
 
 /**
  * How long the events socket stays open after the page is hidden. Its frames
@@ -391,6 +423,8 @@ function handleJobSideEffects(
   }
 
   if (eventName === "job.completed" && job.job_type === "catalog_import") {
+    // An overwrite can replace external IDs without naming the changed series.
+    void rereadSeasonStates(queryClient);
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 
@@ -428,37 +462,86 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
   }
 }
 
-function updateHistoryImportCaches(queryClient: QueryClient, run?: HistoryImportRun) {
-  if (run) {
-    queryClient.setQueryData(historyImportKeys.run(run.id), run);
-    queryClient.setQueryData(adminKeys.historyImportAdminRun(run.id), run);
+/**
+ * Refreshes the history import run lists after a run event. A bulk import
+ * sends many events a second and the admin runs list reads each active run,
+ * so the lists go through the coalescing refresh (one read now, then at
+ * most one per window), not one refetch per event. The per-run entries the
+ * admin list caches are skipped, and the scheduler leaves a list that is
+ * polling its active runs to that poll. Mappings carry no run state, so a
+ * run event leaves them alone (#5261).
+ */
+function updateHistoryImportCaches(
+  queryClient: QueryClient,
+  refreshQueries: (...filters: QueryFilters[]) => void,
+  authority: ProfileRequestContextSnapshot,
+  run?: HistoryImportRun,
+) {
+  if (run?.id && authority.profileId) {
+    const scope = adminImportScope(authority);
+    const terminal = ["completed", "failed", "cancelled"].includes(run.status);
+    const event = {
+      ...run,
+      terminal,
+      error_message: run.status === "cancelled" ? undefined : run.error_message,
+      warnings: run.warnings ?? [],
+      unmatched_samples: run.unmatched_samples ?? [],
+    };
+    recordEarlyImportEvent(queryClient, scope, { ...event, cancelable: false });
+    const update = (previous?: AdminImportRun) => {
+      if (
+        !previous ||
+        previous.id !== run.id ||
+        previous.user_id !== run.user_id ||
+        previous.profile_id !== run.profile_id
+      )
+        return;
+      const latest = latestImportRun(previous, {
+        ...previous,
+        ...event,
+        cancelable: previous.cancelable && !terminal,
+      });
+      // Even writing the same object restarts the monitor's poll timer.
+      return latest === previous ? undefined : latest;
+    };
+    queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);
+    queryClient.setQueriesData<PersonalImportRun[]>(
+      {
+        queryKey: historyImportKeys.runs().slice(0, 2),
+        predicate: ({ queryKey }) => queryKey[3] === scope,
+      },
+      (items) =>
+        items?.some((item) => item.id === run.id)
+          ? items.map((item) => update(item) ?? item)
+          : undefined,
+    );
+    queryClient.setQueryData<AdminImportRun>(
+      [...adminKeys.historyImportAdminRun(run.id), scope],
+      update,
+    );
   }
 
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === historyImportKeys.all[0] &&
-      query.queryKey[1] === "runs",
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
-      query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportMappings(undefined)[0] &&
-      query.queryKey[1] === adminKeys.historyImportMappings(undefined)[1],
-  });
+  refreshQueries(
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === historyImportKeys.all[0] &&
+        query.queryKey[1] === "runs",
+    },
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
+        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1] &&
+        query.queryKey[2] !== "detail",
+    },
+  );
 }
 
 function handleUserStateEvent(
   queryClient: QueryClient,
   payload: UserStatePayload,
   activeProfileID: string | null | undefined,
-  allowDashboardRefetch: boolean,
   scheduleHomeProgress: (playbackStopped: boolean) => void,
 ) {
   if (payload.profile_id && activeProfileID && payload.profile_id !== activeProfileID) {
@@ -527,9 +610,9 @@ function handleUserStateEvent(
           // A mark changes which titles More like this lists.
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
-          skipHomeRefresh: payload.change === "progress",
+          progressOnly: payload.change === "progress",
         }
-      : { skipSimilarItems: true, skipHomeRefresh: payload.change === "progress" },
+      : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );
   // Bulk progress sync can emit one event per title. Keep one Home refresh
   // for the whole burst, while finalized playback can advance its deadline.
@@ -540,10 +623,6 @@ function handleUserStateEvent(
       .invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" })
       .then(() => bumpHomeRefreshSignal(queryClient));
   }
-  void queryClient.invalidateQueries({
-    queryKey: adminKeys.stats(),
-    refetchType: allowDashboardRefetch ? "active" : "none",
-  });
 }
 
 export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
@@ -716,7 +795,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   function handleSnapshot(
     message: EventsSnapshotMessage,
     refreshSessions: () => void,
+    refreshAdminStats: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -742,6 +823,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         break;
       case "sessions":
         refreshSessions();
+        // Catalog changes may have been missed while disconnected. The live
+        // session events below leave the stats alone.
+        refreshAdminStats();
         break;
       case "tasks":
         // Reconnect must also catch up history/metrics for tasks that finished
@@ -757,7 +841,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         hydrateScans(queryClient, (message.data as ScanRun[]) ?? []);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient);
+        refreshHistoryImports();
         break;
       case "notifications":
         if (Array.isArray(message.data)) {
@@ -808,7 +892,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     message: EventsEventMessage,
     realtimeAuthority: ProfileRequestContextSnapshot | null,
     refreshSessions: () => void,
+    refreshAdminStats: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -843,6 +929,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             // libraries, so the admin library lists stay untouched.
             includeLibraryLists: !isItemChange,
           });
+          refreshAdminStats();
         }
         break;
       case "jobs":
@@ -858,6 +945,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       case "sessions":
         if (message.event === "sessions.replaced") {
           refreshSessions();
+        } else if (message.event === "session.paused" || message.event === "session.resumed") {
+          applyAdminSessionPauseEvent(queryClient, realtimeAuthority, message.data);
         }
         break;
       case "tasks":
@@ -888,7 +977,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         applyScanUpdate(queryClient, message.data as ScanRun, message.event);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, message.data as HistoryImportRun);
+        refreshHistoryImports(message.data as HistoryImportRun);
         break;
       case "settings":
         if (message.event === "jellyfin_compat.web_operation.updated") {
@@ -904,7 +993,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           queryClient,
           message.data as UserStatePayload,
           activeProfileIDRef.current,
-          allowDashboardRealtimeUpdatesRef.current,
           (playbackStopped) => {
             if (!realtimeAuthority?.profileId) return;
             const pending = homeProgressRefreshRef.current;
@@ -1059,6 +1147,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const updateConnectionState = (next: RealtimeConnectionState) => {
+      // An access change can be missed while disconnected. Discard
+      // offscreen picker pages on either side of the gap, including
+      // in-flight prefetches. Leave a mounted draft with its observer.
+      if (next === "disconnected" || next === "live") {
+        queryClient.removeQueries({
+          queryKey: recKeys.tasteSeedItems(),
+          predicate: (query) => query.getObserversCount() === 0,
+        });
+      }
       connectionStateRef.current = next;
       setConnectionState(next);
     };
@@ -1086,12 +1183,44 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       authorityActive,
       (queryKey) => !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current,
     );
+    // History imports get their own window: a bulk import's runs list reads
+    // one run per request, and that read must not hold back the session,
+    // task and request refreshes sharing adminRefresh. A runs list polling
+    // its active runs is left to that poll, checked when the refresh runs;
+    // one that is mid-read is still caught up after it, in case it fails.
+    const historyImportRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      (queryKey) => {
+        const state = queryClient.getQueryState(queryKey);
+        return (
+          !state ||
+          state.fetchStatus === "fetching" ||
+          adminImportRunsPollInterval(
+            state as Parameters<typeof adminImportRunsPollInterval>[0],
+          ) === false
+        );
+      },
+    );
+    const adminStatsRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      () => allowDashboardRealtimeUpdatesRef.current,
+      ADMIN_STATS_REFRESH_GAP_MS,
+    );
+    const refreshAdminStats = () => {
+      const stats = { queryKey: adminKeys.stats() };
+      // Stale at once, so a dashboard opened during the gap reads them again.
+      void queryClient.invalidateQueries({ ...stats, refetchType: "none" });
+      adminStatsRefresh.schedule(stats);
+    };
+    const refreshHistoryImports = (run?: HistoryImportRun) =>
+      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, authority, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
-      adminRefresh.schedule(
-        { queryKey: adminSessionsKey(authority), exact: true },
-        { queryKey: adminStatsKey(authority), exact: true },
-      );
+      // Not the admin stats: reading them recounts the whole library, and the
+      // active stream counts on screen come from the sessions list.
+      adminRefresh.schedule({ queryKey: adminSessionsKey(authority), exact: true });
     };
     const refreshDownloadPreparations = () => {
       if (!authority.profileId) return;
@@ -1103,6 +1232,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     };
     let closedByEffect = false;
     let activeSocket: WebSocket | null = null;
+    let reconnectingAfterAccessChange = false;
+    // Reconnects since a socket last got its hello; the wait grows with it.
+    let reconnectFailures = 0;
 
     const clearReconnect = () => {
       if (reconnectTimerRef.current !== undefined) {
@@ -1111,14 +1243,18 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const scheduleReconnect = () => {
+    // retryAfterMs is a refused mint's Retry-After, when it sent one.
+    const scheduleReconnect = (retryAfterMs = 0) => {
+      if (reconnectFailures > 0) reconnectingAfterAccessChange = false;
       if (closedByEffect || reconnectTimerRef.current !== undefined) {
         return;
       }
-      // The profile-rebind path stretches the delay so a persistently failing
-      // ticket mint cannot turn into a tight reconnect loop.
-      const delay = nextReconnectDelayRef.current ?? 1_000;
+      // A close code that says how long to wait (an access change, a revoked
+      // credential, a profile rebind) sets the delay; otherwise it backs off.
+      const delay =
+        nextReconnectDelayRef.current ?? reconnectDelayMs(reconnectFailures, retryAfterMs);
       nextReconnectDelayRef.current = null;
+      reconnectFailures += 1;
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectTimerRef.current = undefined;
         if (closedByEffect) {
@@ -1140,10 +1276,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           if (closedByEffect || !authorityActive()) return;
           openSocket(ticket.ticket);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (closedByEffect || !authorityActive()) return;
           updateConnectionState("disconnected");
-          scheduleReconnect();
+          scheduleReconnect(v2RetryDelayMs(error, 0));
         });
     };
 
@@ -1171,6 +1307,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
+        reconnectingAfterAccessChange = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1183,6 +1320,16 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         if (closedByEffect || socketRef.current !== socket || !authorityActive()) {
           return;
         }
+        // An access change already discarded the old rows and started a read.
+        // Let that first read finish. Other reconnects can have missed a change.
+        void queryClient.resetQueries({
+          queryKey: recKeys.discover(),
+          predicate: (query) =>
+            !reconnectingAfterAccessChange ||
+            query.state.fetchStatus !== "fetching" ||
+            query.state.data !== undefined,
+        });
+        reconnectingAfterAccessChange = false;
         updateConnectionState("live");
       };
 
@@ -1198,6 +1345,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         switch (message.type) {
           case "hello":
             helloReceivedRef.current = true;
+            reconnectFailures = 0;
             sendSubscribe();
             return;
           case "subscribed": {
@@ -1248,7 +1396,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             handleSnapshot(
               message,
               refreshSessions,
+              refreshAdminStats,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1258,7 +1408,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               message,
               authority,
               refreshSessions,
+              refreshAdminStats,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1328,6 +1480,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
+      adminStatsRefresh.cancel();
+      historyImportRefresh.cancel();
       clearReconnect();
       // The server job outlives this socket: keep waiting on it by polling.
       for (const waiter of waitersRef.current.values()) {

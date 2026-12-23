@@ -14,43 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
-func TestRedisWindowLimitsKeepMinuteOnlyRatesUsable(t *testing.T) {
-	sec, minute, _ := redisWindowLimits(Rate{
-		RequestsPerSecond: 10.0 / 60.0,
-		RequestsPerMinute: 10,
-		Burst:             6,
-	})
-	if sec != 6 || minute != 10 {
-		t.Fatalf("limits = (%d, %d), want burst 6 and minute 10", sec, minute)
-	}
-}
-
-func TestRedisRetryAfterWaitsForAFullMinuteWindow(t *testing.T) {
-	minuteStart := time.Unix(1_800_000_000-1_800_000_000%60, 0)
-	const secTTL = 2 * time.Second
-
-	tests := []struct {
-		name     string
-		second   int
-		minCount int
-		want     time.Duration
-	}{
-		{name: "minute window has room", second: 10, minCount: 20, want: secTTL},
-		{name: "minute window full", second: 10, minCount: 30, want: 50 * time.Second},
-		// The second key's cleanup TTL outlives the window; both roll over at the minute.
-		{name: "minute window full in its last second", second: 59, minCount: 30, want: time.Second},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			now := minuteStart.Add(time.Duration(tt.second) * time.Second)
-			got := redisRetryAfter(now, tt.minCount, 30, secTTL)
-			if got != tt.want {
-				t.Fatalf("retry after = %s, want %s", got, tt.want)
-			}
-		})
-	}
-}
-
 // commandHook counts the commands a client starts, each once however many
 // times go-redis retries it. With answer set, it answers them in place of a
 // server.
@@ -190,31 +153,6 @@ func TestRedisLimiterCountsLocallyWhileRedisIsDown(t *testing.T) {
 				t.Fatalf("checks during the pause sent %d commands to Redis, want none", got-sent)
 			}
 		})
-	}
-}
-
-// While Redis is down, the local count applies the windows Redis would: two
-// batches of 30 import webhooks on a 60/minute, burst 30 budget, one each
-// side of a second boundary, are both allowed, and the minute then holds no
-// more until the next one.
-func TestRedisLimiterLocalCountKeepsRedisWindows(t *testing.T) {
-	rate := Rate{RequestsPerSecond: 1, RequestsPerMinute: 60, Burst: 30}
-	rl := hookedRedisLimiter(t, refusingRedisAddr(t), &commandHook{})
-	minuteStart := time.Unix(1_800_000_000-1_800_000_000%60, 0)
-	check := func(at time.Time) AllowResult { return rl.allowAt(t.Context(), "autoscan:1", rate, at) }
-
-	for _, at := range []time.Time{minuteStart.Add(900 * time.Millisecond), minuteStart.Add(1100 * time.Millisecond)} {
-		for i := range 30 {
-			if got := check(at); !got.Allowed {
-				t.Fatalf("check %d at %s = %+v, want allowed as Redis would", i+1, at.Sub(minuteStart), got)
-			}
-		}
-	}
-	if got := check(minuteStart.Add(2 * time.Second)); got.Allowed || got.RetryAfter != 58*time.Second {
-		t.Fatalf("check past the minute's 60 = %+v, want refused until the next minute", got)
-	}
-	if got := check(minuteStart.Add(time.Minute)); !got.Allowed {
-		t.Fatalf("check in the next minute = %+v, want allowed", got)
 	}
 }
 

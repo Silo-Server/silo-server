@@ -5,6 +5,8 @@ import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialo
 import ServerActivity from "@/components/ServerActivity";
 import { RestartBanner } from "@/components/admin/RestartBanner";
 import { PageFrame } from "@/components/page/PageHeader";
+import { ShellGlow } from "@/components/ShellGlow";
+import { publishActivityButton } from "@/lib/activityButton";
 import { RouteLoading } from "@/components/RouteLoading";
 import {
   Sheet,
@@ -113,7 +115,7 @@ function AdminLayoutContent() {
       >
         {t("web.admin.shell.skipToContent")}
       </a>
-      <div className="from-primary/6 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+      <ShellGlow className="from-primary/6" />
       {/* Desktop sidebar, with the admin search at its top */}
       <div className="hidden lg:block">
         <AdminSidebar onSearch={() => setCommandOpen(true)} />
@@ -123,12 +125,17 @@ function AdminLayoutContent() {
         {/* Mobile header. Pinned while the page scrolls, below the
             impersonation banner when one shows, so an in-page jump target
             needs `scroll-mt-24` below lg to land clear of it (the root's
-            scroll padding adds the banner). */}
+            scroll padding adds the banner).
+            The buttons grow with Text Size, so the title gets less of the row;
+            under 16.75rem (a 320 px phone at Large or Extra large) the logo tile
+            goes and the gap beside the menu button tightens to give it back.
+            The row's gap keeps a cut-off title's "…" off the search button; the
+            menu gap is that much smaller so the title loses no room to it. */}
         <div
           data-sticky-header
-          className="glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-3 py-2.5 lg:hidden"
+          className="glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between gap-1 rounded-2xl border px-3 py-2.5 lg:hidden"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-1.5 @max-[16.75rem]:gap-1">
             <SheetTrigger asChild>
               <button
                 className="text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:ring-ring/60 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all focus-visible:ring-[3px] focus-visible:outline-none"
@@ -138,17 +145,17 @@ function AdminLayoutContent() {
               </button>
             </SheetTrigger>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="text-primary border-border/70 bg-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-bold">
+              <div className="text-primary border-border/70 bg-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-bold @max-[16.75rem]:hidden">
                 {LOGO_GLYPH}
               </div>
               <div className="min-w-0">
                 {/* Not `truncate`: it cuts accents and descenders off this tight line box, and
                     stops CJK labels wrapping. A word too wide for the column ends in "…". */}
-                <span className="text-muted-foreground block overflow-x-clip text-[10px] leading-none font-semibold tracking-[0.16em] text-ellipsis uppercase">
+                <span className="text-muted-foreground block overflow-x-clip text-[0.625rem] leading-none font-semibold tracking-[0.16em] text-ellipsis uppercase">
                   {t("web.admin.shell.mobileHeader.eyebrow")}
                 </span>
                 {/* truncate clips to the line box: a tighter leading cuts off descenders and accents. */}
-                <span className="block truncate text-[15px] leading-normal font-extrabold tracking-tight">
+                <span className="block truncate text-[0.9375rem] leading-normal font-extrabold tracking-tight">
                   {mobileTitle}
                 </span>
               </div>
@@ -156,7 +163,7 @@ function AdminLayoutContent() {
           </div>
           <div className="flex items-center gap-1">
             <AdminSearchButton onClick={() => setCommandOpen(true)} />
-            <ServerActivity className="h-11 w-11" />
+            <ServerActivity className="max-lg:h-11 max-lg:w-11" />
           </div>
         </div>
 
@@ -191,15 +198,15 @@ function AdminLayoutContent() {
       {/* Desktop activity indicator; search lives in the sidebar. It sits
           below the impersonation banner, which would otherwise cover it. */}
       <div className="fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden items-center gap-2 lg:flex">
-        <ServerActivity />
+        <ServerActivity onVisibleChange={publishActivityButton} />
       </div>
 
-      {/* `lg:pt-16` starts the content below the fixed activity control
-          (top-5 below any banner, h-9 → it ends 3.5rem down). With less, a page
-          header's right-aligned buttons sit underneath them until the capped
-          content column pulls away from the viewport's right edge. A side
-          panel that sticks on desktop starts 4rem below any banner for the
-          same reason.
+      {/* `lg:pt-14` starts the page title 3.5rem down, as on every other page,
+          level with the end of the activity control (top-5 below any banner,
+          h-9). PageHeader keeps its buttons clear of that control at the side.
+          A side panel that sticks on desktop starts 4rem below any banner to
+          stay under it. `--activity-inset` is how far this 1560px column
+          ends from the window's edge.
           `--page-gutter` is published so fixed page chrome (the collection
           editor's save bar) can line up with the content column.
           `scroll-mt-24` keeps Skip to content's jump clear of the phone
@@ -209,7 +216,7 @@ function AdminLayoutContent() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-16 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
+        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--activity-inset:max(var(--page-gutter),(100vw_-_1rem_-_var(--shell-sidebar)_-_1560px)_/_2)] [--page-gutter:1rem] [--shell-sidebar:240px] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-14 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
       >
         <PageFrame className="admin-shell">
           {/* Above the routed page and inside the content column, so every
@@ -237,7 +244,7 @@ function AdminSearchButton({ onClick }: { onClick: () => void }) {
       title={t("web.admin.shell.search.title", { shortcut: SEARCH_SHORTCUT_LABEL })}
       className="text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:ring-ring/60 border-border/70 bg-surface/70 flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
     >
-      <Search className="h-4 w-4" aria-hidden="true" />
+      <Search className="h-5 w-5" aria-hidden="true" />
     </button>
   );
 }

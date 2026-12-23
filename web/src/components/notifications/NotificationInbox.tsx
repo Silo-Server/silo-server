@@ -14,6 +14,12 @@ import {
 } from "@/hooks/queries/notifications";
 import { preferredDateLocale } from "@/lib/datetime";
 import { requestDetailHref } from "@/lib/mediaRequests";
+import {
+  isIssueNotification,
+  issueNoticeBody,
+  issueNoticeSubject,
+  issueReportHref,
+} from "@/lib/issueText";
 import { cn } from "@/lib/utils";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { NotificationPoster } from "./NotificationPoster";
@@ -72,6 +78,9 @@ function notificationTitle(t: Translate, notification: AppNotification): string 
   if (notification.type === "request.approved" || notification.type === "request.declined") {
     return notification.reason_flags?.title || t("web.notifications.inbox.mediaRequest");
   }
+  if (isIssueNotification(notification.type)) {
+    return issueNoticeSubject(notification.reason_flags) ?? t("web.issues.notice.untitled");
+  }
   if (notification.type === "webhook.auto_disabled") {
     return t("web.notifications.inbox.webhookStopped");
   }
@@ -125,6 +134,9 @@ function notificationDescription(t: Translate, notification: AppNotification): s
   if (isDestinationDisabledNotice(notification)) {
     return t("web.notifications.inbox.fixInSettings");
   }
+  if (isIssueNotification(notification.type)) {
+    return issueNoticeBody(notification.type, notification.reason_flags.note);
+  }
   return notification.type;
 }
 
@@ -158,6 +170,11 @@ function episodeRange(t: Translate, notifications: AppNotification[]): string {
  */
 function notificationHref(notification: AppNotification): string | null {
   if (isDestinationDisabledNotice(notification)) return "/settings/notifications";
+  // An issue notice opens the issue, titled or not.
+  if (isIssueNotification(notification.type)) {
+    const reportId = notification.reason_flags.report_id;
+    return reportId ? issueReportHref(reportId) : "/issues";
+  }
   if (notification.episode_id) return `/item/${notification.episode_id}`;
   if (notification.series_id) return `/item/${notification.series_id}`;
   if (notification.type === "request.approved" || notification.type === "request.declined") {
@@ -167,6 +184,18 @@ function notificationHref(notification: AppNotification): string | null {
     }
   }
   return null;
+}
+
+/** The type of the item `notificationHref` opens; a link to anything else ignores it. */
+function notificationItemType(notification: AppNotification) {
+  if (notification.episode_id) return "episode";
+  if (!notification.series_id) return undefined;
+  // These carry a movie's id in series_id too; media_type says which it is.
+  if (notification.type === "request.fulfilled" || notification.type === "watchlist.available") {
+    const mediaType = notification.reason_flags?.media_type;
+    return mediaType === "movie" || mediaType === "series" ? mediaType : undefined;
+  }
+  return "series";
 }
 
 function unreadIds(entry: InboxEntry) {
@@ -270,7 +299,7 @@ function InboxEntryRow({
             {notificationTitle(t, newest)}
           </span>
           {grouped && unread.length > 0 && (
-            <span className="bg-secondary text-foreground shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold">
+            <span className="bg-secondary text-foreground shrink-0 rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold">
               {t("web.notifications.inbox.newCount", {
                 count: unread.length,
                 count_text: String(unread.length),
@@ -278,13 +307,13 @@ function InboxEntryRow({
             </span>
           )}
           {isRequest && (
-            <span className="bg-secondary text-muted-foreground hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline-flex">
+            <span className="bg-secondary text-muted-foreground hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium sm:inline-flex">
               <Film className="h-3 w-3" />
               {t("web.notifications.inbox.requestTag")}
             </span>
           )}
         </div>
-        <div className="text-muted-foreground mt-0.5 truncate text-[13px]">
+        <div className="text-muted-foreground mt-0.5 truncate text-[0.8125rem]">
           {grouped ? episodeRange(t, entry.notifications) : notificationDescription(t, newest)}
         </div>
       </div>
@@ -352,6 +381,7 @@ function InboxEntryRow({
     row = (
       <ViewTransitionLink
         to={href}
+        itemType={notificationItemType(newest)}
         onClick={() => unread.length > 0 && onMarkRead(unread)}
         className={rowClass}
       >
@@ -398,12 +428,13 @@ function InboxEntryRow({
               </>
             );
             const lineClass =
-              "hover:bg-muted/60 flex h-9 items-center gap-3 rounded-lg px-2 text-[13px]";
+              "hover:bg-muted/60 flex h-9 items-center gap-3 rounded-lg px-2 text-[0.8125rem]";
             return (
               <li key={notification.id} className="relative">
                 {lineHref ? (
                   <ViewTransitionLink
                     to={lineHref}
+                    itemType={notificationItemType(notification)}
                     onClick={() => lineUnread && onMarkRead([notification.id])}
                     className={lineClass}
                   >

@@ -4,8 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
@@ -22,8 +23,11 @@ const (
 	episodeCreditsTailFraction = markers.EpisodeCreditsTailFraction
 	// episodeCreditsVideoEOFSeconds is how far before the end of an episode
 	// credits placed by video alone may end. An earlier text run was a dark
-	// letterboxed scene or a title card inside the story.
-	episodeCreditsVideoEOFSeconds = 120.0
+	// letterboxed scene or a title card inside the story. A strong lettered
+	// credits roll (at least 30 s and 6 lettered keyframes) may end further
+	// before EOF when a long post-credits preview or featurette follows.
+	episodeCreditsVideoEOFSeconds       = 120.0
+	episodeCreditsVideoStrongEOFSeconds = 300.0
 
 	movieCreditsTailSeconds     = markers.MovieCreditsTailSeconds
 	movieCreditsTailFraction    = markers.MovieCreditsTailFraction
@@ -41,20 +45,34 @@ const (
 )
 
 // creditsLimits are the shared tail window and length bounds for one kind
-// of file, plus the detector's own video placement bound.
+// of file, plus the detector's own video placement bounds.
 type creditsLimits struct {
 	markers.CreditsLimits
 	// videoEOFSeconds bounds how far before the end of the file credits
 	// placed by video alone may end.
 	videoEOFSeconds float64
+	// videoStrongEOFSeconds extends videoEOFSeconds for a long, predominantly
+	// lettered credits roll followed by a long post-credits segment.
+	videoStrongEOFSeconds float64
+	// episode enables episode-only rules (run head break and trailing-story /
+	// interior-silence end checks) that movies do not share.
+	episode bool
 }
 
 func creditsLimitsFor(isMovie bool) creditsLimits {
-	videoEOF := episodeCreditsVideoEOFSeconds
 	if isMovie {
-		videoEOF = movieCreditsVideoEOFSeconds
+		return creditsLimits{
+			CreditsLimits:         markers.CreditsLimitsFor(true),
+			videoEOFSeconds:       movieCreditsVideoEOFSeconds,
+			videoStrongEOFSeconds: movieCreditsVideoEOFSeconds,
+		}
 	}
-	return creditsLimits{CreditsLimits: markers.CreditsLimitsFor(isMovie), videoEOFSeconds: videoEOF}
+	return creditsLimits{
+		CreditsLimits:         markers.CreditsLimitsFor(false),
+		videoEOFSeconds:       episodeCreditsVideoEOFSeconds,
+		videoStrongEOFSeconds: episodeCreditsVideoStrongEOFSeconds,
+		episode:               true,
+	}
 }
 
 // tailWindow is the end of an episode that credits detection fingerprints.
@@ -137,16 +155,65 @@ func creditsTailSettledHashes() []string {
 	return hashes
 }
 
-// creditsInputSignature is InputSignature plus whether each file's probe
+// creditsSettledHashes keys the season states that keep a credits run off a
+// group while they stand, the run's own first. A run without tail passes also
+// keeps off a group a tail-capable run settled, under any behavior version:
+// its audio-only result could replace the audio and video credits written
+// there, and that run would not come back.
+func creditsSettledHashes(creditsTail bool) []string {
+	hashes := []string{CreditsAnalysisConfigHash(creditsTail)}
+	if !creditsTail {
+		hashes = append(hashes, creditsTailSettledHashes()...)
+	}
+	return hashes
+}
+
+// creditsStateStands reports whether existing, a state stored under one of
+// creditsSettledHashes, still stands for a group whose inputs have signature.
+// own is whether that is the run's own hash. Changed chapters alone don't
+// reopen a group another hash settled (creditsSignatureWithoutChapters).
+func creditsStateStands(existing *SeasonState, own bool, signature string, now time.Time) bool {
+	if existing == nil || own {
+		return existing.standsFor(signature, now)
+	}
+	return creditsSignatureWithoutChapters(existing.InputSignature) == creditsSignatureWithoutChapters(signature) && existing.settled(now)
+}
+
+// creditsInputSignature is creditsFileSignature plus, for a group with
+// chapters, their titles and bounds: placed credits start on a nearby chapter
+// boundary (snapCreditsStartToChapter), so a rescan that changes them analyzes
+// a settled group again.
+func creditsInputSignature(candidates []Candidate) string {
+	signature := creditsFileSignature(candidates)
+	if digest := chapterDigest(candidates); digest != "" {
+		signature += creditsChaptersSignaturePart + digest
+	}
+	return signature
+}
+
+const creditsChaptersSignaturePart = ":chapters="
+
+// creditsSignatureWithoutChapters drops the chapters creditsInputSignature
+// adds, leaving creditsFileSignature. A run without tail passes compares this
+// part alone with the groups a tail-capable run settled: changed chapters
+// re-run those groups for a tail-capable run, but are no reason for an
+// audio-only result to replace their audio and video credits.
+func creditsSignatureWithoutChapters(signature string) string {
+	files, _, _ := strings.Cut(signature, creditsChaptersSignaturePart)
+	return files
+}
+
+// creditsFileSignature is InputSignature plus whether each file's probe
 // metadata rules out its tail pass. A probe repair that fills in a missing
 // or misread video codec changes it, so a settled group is analyzed again.
-func creditsInputSignature(candidates []Candidate) string {
-	parts := make([]string, 0, len(candidates)+1)
+func creditsFileSignature(candidates []Candidate) string {
+	parts := signatureParts{buf: make([]byte, 0, 24*len(candidates)), spans: make([]signatureSpan, 0, len(candidates))}
 	for _, c := range candidates {
-		parts = append(parts, fmt.Sprintf("%d:%s", c.FileID, tailUnusableBeforeSampling(c)))
+		buf := strconv.AppendInt(parts.buf, int64(c.FileID), 10)
+		buf = append(buf, ':')
+		parts.buf = append(buf, tailUnusableBeforeSampling(c)...)
+		parts.end()
 	}
-	sort.Strings(parts)
-	parts = append(parts, InputSignature(candidates))
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	sum := parts.digest('\n', InputSignature(candidates))
 	return hex.EncodeToString(sum[:])
 }

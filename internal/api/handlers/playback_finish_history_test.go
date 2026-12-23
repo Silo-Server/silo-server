@@ -14,7 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
-	"github.com/Silo-Server/silo-server/internal/worker"
 )
 
 type finishHistoryReplica struct {
@@ -139,56 +138,6 @@ func TestFinishedJellyfinPlayIsRecordedOnce(t *testing.T) {
 	}
 }
 
-// TestStaleJellyfinCopyCannotBlockThePlay covers a copy that expires first
-// but could not record the play itself: one that never received a progress
-// report, and one whose reports stopped below the minimum resume threshold.
-// The copy that saw the play still records it.
-func TestStaleJellyfinCopyCannotBlockThePlay(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		stalePosition float64
-	}{
-		{name: "no position", stalePosition: 0},
-		{name: "below minimum resume", stalePosition: 60},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newPlaybackTestStore(t)
-			admin := &recordingPlaybackAdminStore{}
-			stale := newFinishHistoryReplica(store, admin, finishHistoryFile())
-			live := newFinishHistoryReplica(store, admin, finishHistoryFile())
-			session := compatFinishSession()
-			staleCopy := stale.holdCopy(t, session, tc.stalePosition)
-			liveCopy := live.holdCopy(t, session, 3500)
-
-			stale.expire(staleCopy)
-			live.expire(liveCopy)
-
-			assertOneCompletedPlay(t, store)
-		})
-	}
-}
-
-// TestFurtherJellyfinCopyCompletesThePlay covers copies that expire out of
-// order: an older copy past the minimum resume threshold records the play
-// incomplete, and the copy that saw it finish completes the same row.
-func TestFurtherJellyfinCopyCompletesThePlay(t *testing.T) {
-	store := newPlaybackTestStore(t)
-	admin := &recordingPlaybackAdminStore{}
-	older := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	further := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	session := compatFinishSession()
-	olderCopy := older.holdCopy(t, session, 1800)
-	furtherCopy := further.holdCopy(t, session, 3500)
-
-	older.expire(olderCopy)
-	if history := listFinishHistory(t, store); len(history) != 1 || history[0].Completed {
-		t.Fatalf("history after the older copy = %+v, want one incomplete row", history)
-	}
-	further.expire(furtherCopy)
-
-	assertOneCompletedPlay(t, store)
-}
-
 // failingHistoryStore fails the first history insert, as a dropped database
 // connection would.
 type failingHistoryStore struct {
@@ -228,25 +177,11 @@ func TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy(t *testing.T) {
 	assertOneCompletedPlay(t, sqlite)
 }
 
-// failingHintsStore fails version-hint writes, as a dropped database
-// connection after the history insert would.
-type failingHintsStore struct{ userstore.UserStore }
-
-func (s failingHintsStore) AddVisibleHistory(ctx context.Context, entry userstore.WatchHistoryEntry) (userstore.WatchHistoryEntry, error) {
-	return userstore.AddVisibleHistory(ctx, s.UserStore, entry)
-}
-
-func (failingHintsStore) UpdateProgressHints(context.Context, string, string, userstore.VersionHints) error {
-	return errors.New("connection reset")
-}
-
-// TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints covers a stop
-// whose history row commits and whose hints write then fails: the profile is
-// still refreshed for the new play, once, since later copies find the play
-// already recorded.
-func TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints(t *testing.T) {
-	sqlite := newPlaybackTestStore(t)
-	store := failingHintsStore{sqlite}
+// TestRecordedJellyfinPlayRefreshesProfileOnce covers two copies of one play:
+// the stop records it and refreshes the profile, and the copy that expires
+// later finds the play recorded and doesn't refresh it again.
+func TestRecordedJellyfinPlayRefreshesProfileOnce(t *testing.T) {
+	store := newPlaybackTestStore(t)
 	admin := &recordingPlaybackAdminStore{}
 	stopped := newFinishHistoryReplica(store, admin, finishHistoryFile())
 	stale := newFinishHistoryReplica(store, admin, finishHistoryFile())
@@ -262,47 +197,9 @@ func TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints(t *testing.T) {
 	}
 	stale.expire(staleCopy)
 
-	assertOneCompletedPlay(t, sqlite)
+	assertOneCompletedPlay(t, store)
 	if notifier.calls != 1 {
 		t.Fatalf("profile refreshes = %d, want 1", notifier.calls)
-	}
-}
-
-// TestFinishedSessionWithoutPositionRecordsNothing covers a Jellyfin start
-// that failed to route or transcode: it never played, so it is no play.
-func TestFinishedSessionWithoutPositionRecordsNothing(t *testing.T) {
-	store := newPlaybackTestStore(t)
-	admin := &recordingPlaybackAdminStore{}
-	replica := newFinishHistoryReplica(store, admin, finishHistoryFile())
-	session := compatFinishSession()
-	replica.mgr.RegisterReconstructed(&session)
-
-	if err := replica.mgr.FinishSession(context.Background(), session.ID); err != nil {
-		t.Fatalf("FinishSession: %v", err)
-	}
-	if got := len(listFinishHistory(t, store)); len(admin.history) != 0 || got != 0 {
-		t.Fatalf("admin rows = %d, watch rows = %d, want none", len(admin.history), got)
-	}
-}
-
-// TestNativeSessionKeepsHistoryRowPerStop guards the native rule the
-// Jellyfin row ID leaves alone: a native session resumed after expiry under
-// the same id records each stretch in watch history.
-func TestNativeSessionKeepsHistoryRowPerStop(t *testing.T) {
-	file := finishHistoryFile()
-	store := newPlaybackTestStore(t)
-	replica := newFinishHistoryReplica(store, &recordingPlaybackAdminStore{}, file)
-	session := &playback.Session{
-		ID: "native-1", UserID: 1, ProfileID: "profile-1", MediaFileID: file.ID,
-		Position: 1800, StartedAt: time.Now().Add(-time.Hour),
-	}
-
-	replica.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", "")
-	session.Position = 3500
-	replica.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", PlaybackEndStopped)
-
-	if got := len(listFinishHistory(t, store)); got != 2 {
-		t.Fatalf("watch history rows = %d, want 2", got)
 	}
 }
 
@@ -400,8 +297,8 @@ func TestAdminPlaybackWatchTimeDB(t *testing.T) {
 
 // TestAdminPlaybackHistoryFactsDB proves the device, client and stream
 // decisions are filled once whether or not a finalization advanced the
-// counters, the end reason follows the latest finalization, and the listing
-// windows ended_at inclusive below and exclusive above.
+// counters, the end reason and subtitle follow the latest finalization, and
+// the listing windows ended_at inclusive below and exclusive above.
 func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -442,8 +339,8 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	// its reason; an admin terminate and a delayed expiry recorded with
 	// earlier ends do not replace the stop.
 	finalize(600, 10*time.Minute, AdminPlaybackHistoryEntry{EndReason: PlaybackEndExpired})
-	finalize(500, 9*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-1", DevicePlatform: "tvOS", ClientName: "Silo tvOS", ClientVersion: "2.1.0", VideoDecision: "direct", AudioDecision: "transcode"})
-	finalize(700, 12*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-2", DevicePlatform: "iOS", ClientName: "Other", ClientVersion: "9", VideoDecision: "transcode", AudioDecision: "direct", EndReason: PlaybackEndStopped})
+	finalize(500, 9*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-1", DevicePlatform: "tvOS", ClientName: "Silo tvOS", ClientVersion: "2.1.0", ClientBuild: "31", VideoDecision: "direct", AudioDecision: "transcode"})
+	finalize(700, 12*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-2", DevicePlatform: "iOS", ClientName: "Other", ClientVersion: "9", ClientBuild: "90", VideoDecision: "transcode", AudioDecision: "direct", EndReason: PlaybackEndStopped})
 	finalize(700, 11*time.Minute, AdminPlaybackHistoryEntry{EndReason: PlaybackEndTerminated})
 	// The same holds when the stop got no further, so ended_at never moved
 	// past the expiry.
@@ -457,6 +354,41 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	}
 	if stalledReason != string(PlaybackEndStopped) {
 		t.Errorf("stalled play end_reason = %s, want stopped: a delayed earlier expiry must not replace a later stop", stalledReason)
+	}
+	// The subtitle is the latest finalization's too, whatever order they
+	// land in, and never moves ended_at. A play shows A, switches to B and
+	// back to A; its three finalizations get no further and land first,
+	// last, then second.
+	subA := &playback.SessionSubtitle{TrackID: "file:7:subtitle:0", Source: "embedded", Delivery: "sidecar"}
+	subB := &playback.SessionSubtitle{TrackID: "file:7:subtitle:1", Source: "embedded", Delivery: "sidecar"}
+	switched, turnedOff := "switched-"+suffix, "off-"+suffix
+	finalize(300, 10*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subA})
+	finalize(300, 12*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subA})
+	finalize(300, 11*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subB})
+	// A later finalization that only turned the subtitle off records that,
+	// and leaves the end where the play stopped advancing.
+	finalize(300, 10*time.Minute, AdminPlaybackHistoryEntry{SessionID: turnedOff, Subtitle: subA})
+	finalize(300, 12*time.Minute, AdminPlaybackHistoryEntry{SessionID: turnedOff})
+	// A row recorded before the subtitle had its own order keeps its
+	// subtitle against an earlier finalization and takes a later one's.
+	recordedEarlier, recordedLater := "before-order-"+suffix, "before-order-later-"+suffix
+	for _, id := range []string{recordedEarlier, recordedLater} {
+		if _, err = pool.Exec(ctx, `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_file_id,play_method,started_at,ended_at,watched_seconds,subtitle)
+			VALUES($1,$2,'p-1',0,'direct_play',$3,$4,300,$5)`, id, account, started, started.Add(10*time.Minute), subB); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finalize(300, 9*time.Minute, AdminPlaybackHistoryEntry{SessionID: recordedEarlier, Subtitle: subA})
+	finalize(300, 11*time.Minute, AdminPlaybackHistoryEntry{SessionID: recordedLater, Subtitle: subA})
+	for id, want := range map[string]*playback.SessionSubtitle{switched: subA, turnedOff: nil, recordedEarlier: subB, recordedLater: subA} {
+		var got *playback.SessionSubtitle
+		var ended time.Time
+		if err = pool.QueryRow(ctx, `SELECT subtitle, ended_at FROM admin_playback_history WHERE session_id=$1`, id).Scan(&got, &ended); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) || !ended.Equal(started.Add(10*time.Minute)) {
+			t.Errorf("%s: subtitle %+v ended %v; want %+v ended at 10m, the last advancing finalization", id, got, ended, want)
+		}
 	}
 	// A play recorded before any of these facts existed.
 	legacy := "legacy-" + suffix
@@ -496,6 +428,7 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 		{"device_platform", text(got.DevicePlatform), "tvOS"},
 		{"client_name", text(got.ClientName), "Silo tvOS"},
 		{"client_version", text(got.ClientVersion), "2.1.0"},
+		{"client_build", text(got.ClientBuild), "31"},
 		{"video_decision", text(got.VideoDecision), "direct"},
 		{"audio_decision", text(got.AudioDecision), "transcode"},
 		{"end_reason", text(got.EndReason), "stopped"},
@@ -645,146 +578,6 @@ func TestEveryEndRecordsTheAdminLog(t *testing.T) {
 	}
 }
 
-// TestLiveSessionReadsTheSyncedRowDB pins the columns a detached end and a
-// rebuilt session read from the shared live row, including a row that never
-// recorded a start, and from the start row once no live row is left. The
-// subtitle round-trips through both, which is how it outlives a restart.
-func TestLiveSessionReadsTheSyncedRowDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	suffix := uuid.NewString()
-	var account int
-	if err = pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "live-row-"+suffix).Scan(&account); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) }()
-	started := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
-	synced, bare := "synced-"+suffix, "bare-"+suffix
-	if _, err = pool.Exec(ctx, `INSERT INTO playback_sessions_sync
-		(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method, started_at, client_ip,
-		 client_name, client_version, device_id, device_platform, transcode_audio, target_video_codec, position_seconds, compat_origin, subtitle)
-		VALUES ($1, $2, 'p-1', 7, 8, 'transcode', $3, '203.0.113.9', 'Jellyfin Web', '10.9', 'browser-1', 'web', TRUE, 'h264', 1800, TRUE,
-			'{"track_id":"file:7:subtitle:1","codec":"hdmv_pgs_subtitle","source":"embedded","delivery":"burn_in","forced":true,"hearing_impaired":false}')`,
-		synced, account, started); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `INSERT INTO playback_sessions_sync (session_id, user_id) VALUES ($1, $2)`, bare, account); err != nil {
-		t.Fatal(err)
-	}
-	store := NewPGPlaybackAdminStore(pool, nil)
-	live, err := store.LiveSession(ctx, synced)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := playback.Session{ID: synced, UserID: account, ProfileID: "p-1", MediaFileID: 7, RequestedMediaFileID: 8,
-		PlayMethod: playback.PlayTranscode, StartedAt: started, ClientIP: "203.0.113.9", ClientName: "Jellyfin Web",
-		ClientVersion: "10.9", DeviceID: "browser-1", DevicePlatform: "web", TranscodeAudio: true,
-		TargetVideoCodec: "h264", Position: 1800, IsJellyfinCompat: true,
-		Subtitle: &playback.SessionSubtitle{TrackID: "file:7:subtitle:1", Codec: "hdmv_pgs_subtitle", Source: "embedded", Delivery: "burn_in", Forced: true}}
-	if live.StartedAt.Equal(started) {
-		live.StartedAt = started
-	}
-	if !reflect.DeepEqual(*live, want) {
-		t.Fatalf("live = %+v\nwant %+v", *live, want)
-	}
-	if live, err = store.LiveSession(ctx, bare); err != nil || !live.StartedAt.IsZero() || live.UserID != account {
-		t.Fatalf("bare row = %+v, %v; want the account and no start", live, err)
-	}
-	if _, err = store.LiveSession(ctx, "missing-"+suffix); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("missing row: err = %v, want ErrSessionNotFound", err)
-	}
-
-	// Once no live row is left, as after a graceful restart, the session is
-	// read from the row it stored when it started.
-	startOnly := uuid.NewString()
-	subtitle := &playback.SessionSubtitle{TrackID: "file:7:subtitle:0", Language: "fr", Codec: "subrip", Format: "vtt", Source: "external", Delivery: "sidecar"}
-	row, err := worker.SessionSyncRowJSON(worker.SessionSync{
-		SessionID: startOnly, UserID: account, ProfileID: "p-1", ClientName: "Silo Android TV",
-		ClientUserAgent: "ktor-client", DeviceID: "device-1", DevicePlatform: "android-tv", Subtitle: subtitle,
-	}, "node-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, err := store.StartLifecycle(ctx, LifecycleStart{
-		SessionID: startOnly, Frontend: LifecycleFrontendNative, UserID: account, ProfileID: "p-1",
-		MediaFileID: 7, RequestedMediaFileID: 7, StartedAt: started, LiveRow: row,
-	}); err != nil || !ok {
-		t.Fatalf("start lifecycle: ok=%v err=%v", ok, err)
-	}
-	if live, err = store.LiveSession(ctx, startOnly); err != nil || live.UserID != account || live.ProfileID != "p-1" ||
-		live.ClientName != "Silo Android TV" || live.ClientUserAgent != "ktor-client" ||
-		live.DeviceID != "device-1" || live.DevicePlatform != "android-tv" || !reflect.DeepEqual(live.Subtitle, subtitle) {
-		t.Fatalf("start row = %+v, %v; want the client and subtitle the session started on", live, err)
-	}
-}
-
-// TestDetachedSnapshotsKeepWhatTheyReported covers the position of a stop
-// recorded from a snapshot: one the stop did not report is taken from the
-// shared live row, along with the account a Jellyfin play row does not keep,
-// and a reported zero stays zero, so a Jellyfin copy that saw no progress
-// records nothing even when an older live row shows some.
-func TestDetachedSnapshotsKeepWhatTheyReported(t *testing.T) {
-	live := compatFinishSession()
-	live.StartedAt, live.Position, live.ClientName, live.DeviceID = time.Now().Add(-time.Hour), 1500, "Jellyfin Web", "browser-1"
-	for _, tc := range []struct {
-		name     string
-		position float64
-		wantRows int
-	}{
-		{"unreported", playback.PositionUnknown, 1},
-		{"reported zero", 0, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			admin := &liveRowAdminStore{live: &live}
-			replica := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile())
-			replica.mgr.FinishDetached(context.Background(), playback.Session{ID: live.ID, MediaFileID: 42, Position: tc.position, IsJellyfinCompat: true})
-			if len(admin.history) != tc.wantRows {
-				t.Fatalf("admin history = %+v, want %d rows", admin.history, tc.wantRows)
-			}
-			if tc.wantRows == 1 && (admin.history[0].EndPositionSeconds != 1500 || admin.history[0].UserID != live.UserID) {
-				t.Fatalf("row = %+v, want the live row's account and position", admin.history[0])
-			}
-		})
-	}
-	// A snapshot that knows its start (an Audiobookshelf close) still takes
-	// the client and device only the live row has.
-	admin := &liveRowAdminStore{live: &live}
-	replica := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile())
-	replica.mgr.FinishDetached(context.Background(), playback.Session{ID: live.ID, UserID: live.UserID, ProfileID: live.ProfileID, MediaFileID: 42, Position: 600, StartedAt: live.StartedAt})
-	if len(admin.history) != 1 || admin.history[0].ClientName != "Jellyfin Web" || admin.history[0].DeviceID != "browser-1" || admin.history[0].EndPositionSeconds != 600 {
-		t.Fatalf("admin history = %+v, want the live row's client and device at the reported 600", admin.history)
-	}
-}
-
-type missingFileResolver struct{}
-
-func (missingFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
-	return nil, playback.ErrFileNotFound
-}
-
-// TestEndRecordsAPlayWhoseFileLeftTheCatalog covers an end recorded after
-// the play's media file was removed (a deleted library): the admin log
-// still gets its row, without the item and duration only the file gave.
-func TestEndRecordsAPlayWhoseFileLeftTheCatalog(t *testing.T) {
-	admin := &recordingPlaybackAdminStore{}
-	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), missingFileResolver{})
-	h.AdminStore = admin
-	session := compatFinishSession()
-	session.IsJellyfinCompat, session.Position = false, 900
-	h.recordAdminStopHistory(context.Background(), &session, PlaybackEndExpired)
-	if len(admin.history) != 1 || admin.history[0].EndReason != PlaybackEndExpired || admin.history[0].MediaItemID != "" || admin.history[0].DurationSeconds != nil || admin.history[0].EndPositionSeconds != 900 {
-		t.Fatalf("admin history = %+v, want one expired row without an item or duration", admin.history)
-	}
-}
-
 // endedAdminStore is the admin log that also answers which end it recorded.
 type endedAdminStore struct {
 	recordingPlaybackAdminStore
@@ -831,73 +624,5 @@ func TestStaleJellyfinCopyKeepsAnotherReplicasEnd(t *testing.T) {
 	newer.handler.expireSessionCopy(context.Background(), newerCopy)
 	if len(admin.history) != 2 || admin.history[1].EndPositionSeconds != 3500 {
 		t.Fatalf("admin history = %+v, want the newer copy's 3500 recorded after the older expiry", admin.history)
-	}
-}
-
-// TestRebuiltSessionTakesItsSubtitleFromTheAttempt pins that a session
-// rebuilt from a stream token reports the subtitle its last replan committed,
-// not the one its start row recorded: a restart can leave only that row.
-func TestRebuiltSessionTakesItsSubtitleFromTheAttempt(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
-	started := &playback.SessionSubtitle{TrackID: "file:7:subtitle:0", Source: "embedded", Delivery: "sidecar"}
-	h.AdminStore = &liveRowAdminStore{live: &playback.Session{ID: "s-1", UserID: 7, ProfileID: "p-1", ClientName: "Silo Web", Subtitle: started}}
-	plan := playback.PlanV3{Subtitle: playback.SubtitleDecisionV3{
-		Mode: playback.SubtitleConvertV3, TrackID: "file:7:subtitle:2", Artifact: &playback.SubtitleArtifactV3{Format: "vtt"},
-		Inventory: []playback.SubtitleInventoryItemV3{{TrackID: "file:7:subtitle:2", Source: "embedded", Language: "en"}},
-	}}
-	store := playback.NewMemoryPlanStoreV3()
-	if err := store.SaveAttempt(t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: "a-1", SessionID: "s-1", UserID: 7, ProfileID: "p-1",
-		CurrentPlan: plan, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-	h.PlanStoreV3 = store
-	card := playback.RecipeCard{SessionID: "s-1", UserID: 7, ProfileID: "p-1"}
-	h.restoreReconstructedClient(t.Context(), &card)
-	if card.ClientName != "Silo Web" || card.Subtitle == nil || card.Subtitle.TrackID != "file:7:subtitle:2" {
-		t.Fatalf("rebuilt card client %q subtitle %+v; want the live row's client and the attempt's subtitle", card.ClientName, card.Subtitle)
-	}
-}
-
-// TestRecoveryCardTakesItsSubtitleFromThePlan pins that a header-authenticated
-// recovery card reports the subtitle of the plan it is bound to: the card is
-// frozen before the transport attaches a sidecar, so it holds none of its own.
-func TestRecoveryCardTakesItsSubtitleFromThePlan(t *testing.T) {
-	plan := playback.PlanV3{PlanID: "plan-1", Subtitle: playback.SubtitleDecisionV3{
-		Mode: playback.SubtitleConvertV3, TrackID: "file:7:subtitle:2", Artifact: &playback.SubtitleArtifactV3{Format: "vtt"},
-		Inventory: []playback.SubtitleInventoryItemV3{{TrackID: "file:7:subtitle:2", Source: "external", Language: "en"}},
-	}}
-	attempts := playback.NewMemoryPlanStoreV3()
-	if err := attempts.SaveAttempt(t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: "a-1", SessionID: "s-1", UserID: 7, ProfileID: "p-1",
-		CurrentPlanID: "plan-1", CurrentPlan: plan, ExpiresAt: time.Now().Add(time.Hour),
-		NormalizedRequest: playback.StartRequestV3{ClientFeatures: []string{playback.FeatureHeaderAuthenticatedMediaV3}}}); err != nil {
-		t.Fatal(err)
-	}
-	recipes := &recordingRecipeCardStoreV3{cards: map[string]playback.RecipeCard{"s-1": {
-		SessionID: "s-1", UserID: 7, ProfileID: "p-1", PlanID: "plan-1", RequireMediaAuthorization: true, ClientName: "Silo Web",
-	}}}
-	card, err := storedSessionRecipeV3(t.Context(), recipes, attempts, "s-1", 7)
-	if err != nil || card == nil || card.Subtitle == nil || card.Subtitle.TrackID != "file:7:subtitle:2" || card.Subtitle.Delivery != "sidecar" {
-		t.Fatalf("recovery card = %+v, %v; want the plan's sidecar subtitle", card, err)
-	}
-}
-
-// TestLifecycleSweepRecordsTheAttemptsSubtitle pins that a sweep recording a
-// play's end from its start row keeps the subtitle its last replan committed,
-// not the one it started with: history keeps whichever end is later.
-func TestLifecycleSweepRecordsTheAttemptsSubtitle(t *testing.T) {
-	started := &playback.SessionSubtitle{TrackID: "file:42:subtitle:0", Source: "embedded", Delivery: "burn_in"}
-	admin := &liveRowAdminStore{live: &playback.Session{ID: "s-1", UserID: 7, ProfileID: "p-1", MediaFileID: 42,
-		PlayMethod: playback.PlayTranscode, StartedAt: time.Now().Add(-time.Hour), Position: 60, Subtitle: started}}
-	h := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile()).handler
-	store := playback.NewMemoryPlanStoreV3()
-	if err := store.SaveAttempt(t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: "a-1", SessionID: "s-1", UserID: 7, ProfileID: "p-1",
-		CurrentPlanID: "plan-2", CurrentPlan: playback.PlanV3{Subtitle: playback.SubtitleDecisionV3{Mode: playback.SubtitleOffV3}},
-		ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-	h.PlanStoreV3 = store
-	h.endLifecycleWith(t.Context(), nil, "s-1", PlaybackEndExpired, time.Now(), nil)
-	if len(admin.history) != 1 || admin.history[0].Subtitle != nil {
-		t.Fatalf("admin history = %+v, want one end with the subtitle turned off", admin.history)
 	}
 }

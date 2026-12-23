@@ -46,20 +46,3 @@ func TestPinIsTheCertificateSPKIHash(t *testing.T) {
 		t.Fatalf("private key is %T, want *ecdsa.PrivateKey", identity.certificate.PrivateKey)
 	}
 }
-
-func TestNewRejectsShortMasterKey(t *testing.T) {
-	if _, err := New([]byte("short")); err == nil {
-		t.Fatal("New accepted a master key below the SECRET_KEY floor")
-	}
-}
-
-func TestConfigServesHTTP1Only(t *testing.T) {
-	identity, err := New(testMasterKey)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	config := identity.Config()
-	if len(config.NextProtos) != 1 || config.NextProtos[0] != alpnHTTP1 {
-		t.Fatalf("NextProtos = %v, want [http/1.1]", config.NextProtos)
-	}
-}

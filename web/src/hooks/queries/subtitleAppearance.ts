@@ -41,6 +41,8 @@ export function useSubtitleAppearanceSetting() {
   return {
     appearance,
     isCustomized,
+    isReady: entry !== undefined,
+    loadFailure: entry === undefined && query.isError ? query : null,
     save,
     reset,
     isSaving: writer.isSaving,

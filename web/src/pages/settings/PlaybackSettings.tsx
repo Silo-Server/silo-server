@@ -395,13 +395,13 @@ function LegacyAudiobookImportRow({ prefs }: { prefs: ReturnType<typeof useSeekP
     <div className="border-border/50 grid gap-3 border-t pt-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">{t("web.settings.playback.legacy.title")}</p>
-        <p className="text-muted-foreground text-[13px] leading-relaxed">{body}</p>
+        <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">{body}</p>
         {outcome ? (
           <p
             className={
               outcome.failed.length > 0
-                ? "text-destructive text-[13px] leading-relaxed"
-                : "text-muted-foreground text-[13px] leading-relaxed"
+                ? "text-destructive text-[0.8125rem] leading-relaxed"
+                : "text-muted-foreground text-[0.8125rem] leading-relaxed"
             }
             role="status"
           >
@@ -456,7 +456,7 @@ function SeekControls() {
         <h3 className="text-base font-semibold tracking-tight">
           {t("web.settings.playback.seek.title")}
         </h3>
-        <p className="text-muted-foreground max-w-2xl text-[13px] leading-relaxed">
+        <p className="text-muted-foreground max-w-2xl text-[0.8125rem] leading-relaxed">
           {t("web.settings.playback.seek.description")}
         </p>
       </div>
@@ -524,9 +524,14 @@ export default function PlaybackSettings() {
     capabilities.data,
     SETTING_KEYS.PLAYBACK_SHOW_MARKER_CONFIDENCE,
   );
+  const supportsNextUpOff = settingsCapabilitiesSupportKey(
+    capabilities.data,
+    SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED,
+  );
   const playbackKeys = useMemo(
     () => [
       ...BASE_PLAYBACK_KEYS,
+      ...(supportsNextUpOff ? [SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED] : []),
       ...(supportsBuffering ? [SETTING_KEYS.PLAYBACK_BUFFERING_QUALITY_MODE] : []),
       ...(supportsMarkerProvenance
         ? [SETTING_KEYS.PLAYBACK_SHOW_MARKER_CONFIDENCE, SETTING_KEYS.PLAYBACK_SHOW_MARKER_SOURCE]
@@ -535,7 +540,7 @@ export default function PlaybackSettings() {
         ? SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE
         : SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO,
     ],
-    [supportsIntroSkipMode, supportsBuffering, supportsMarkerProvenance],
+    [supportsIntroSkipMode, supportsBuffering, supportsMarkerProvenance, supportsNextUpOff],
   );
   const { data: effective } = useEffectiveSettings({ keys: playbackKeys });
   const { save: saveProfileDefault, isSaving } = useProfileDefaultWriter(effective);
@@ -743,9 +748,11 @@ export default function PlaybackSettings() {
 
       <SettingsGroup title={t("web.settings.playback.nextEpisode.title")}>
         <NextUpPromptSetting
+          enabled={read<boolean>(SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED)}
           seconds={read<number>(SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS)}
-          disabled={pending}
-          onChange={(seconds) => saveValue(SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS, seconds)}
+          offOffered={supportsNextUpOff}
+          disabled={pending || capabilities.data === undefined || effective === undefined}
+          save={saveProfileDefault}
         />
 
         <AutoPlayNextSetting />

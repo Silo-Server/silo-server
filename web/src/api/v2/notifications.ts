@@ -31,9 +31,21 @@ function notification(
       "follower",
     ] as const)
       if (key in raw && typeof raw[key] === "boolean") reasonFlags[key] = raw[key];
-    for (const key of ["request_id", "media_type", "title", "reason"] as const)
+    for (const key of [
+      "request_id",
+      "media_type",
+      "title",
+      "reason",
+      "activity_id",
+      "issue_id",
+      "report_id",
+      "category",
+      "target_kind",
+      "episode_title",
+      "note",
+    ] as const)
       if (key in raw && typeof raw[key] === "string") reasonFlags[key] = raw[key];
-    for (const key of ["tmdb_id", "year"] as const)
+    for (const key of ["tmdb_id", "year", "season_number", "episode_number"] as const)
       if (key in raw && typeof raw[key] === "number") reasonFlags[key] = raw[key];
   }
   return { ...row, library_id: libraryID, reason_flags: reasonFlags };

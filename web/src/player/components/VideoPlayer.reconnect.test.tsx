@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { createElement, useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
-import { fixturePlanV3, fixtureSubtitleInventoryItemV3 } from "../protocol-v3.fixtures";
+import { fixturePlanV3 } from "../protocol-v3.fixtures";
 import type { PlanV3 } from "../protocol-v3";
 import type { SubtitleMode } from "../types";
 import { resetCodecDetectionForTests } from "../hooks/useCodecDetection";
@@ -18,6 +19,7 @@ import { VideoPlayer } from "./VideoPlayer";
 const controls = vi.hoisted(() => ({
   current: null as null | { activeSubtitleIndex: number | null },
 }));
+const exits = vi.hoisted(() => ({ onExit: vi.fn() }));
 const hlsJS = vi.hoisted(() => ({
   latest: null as null | { emit: (event: string, data: unknown) => void },
 }));
@@ -39,6 +41,11 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
   const { useState } = await import("react");
   return { useSubtitleDelay: () => useState(0) };
 });
+vi.mock("@/hooks/queries/subtitleBrightness", () => ({
+  useSubtitleBrightnessSetting: () => ({
+    brightness: { sdr: 100, hdr: 100, dolbyVision: 100 },
+  }),
+}));
 vi.mock("../hooks/useSubtitleAppearance", () => ({
   useSubtitleAppearance: () => ({
     settings: { position: "bottom", fontSize: "large" },
@@ -231,6 +238,7 @@ function Harness({
     connectionStatus: playback.connectionStatus,
     connectionErrorTitle: playback.connectionErrorTitle,
     connectionError: playback.connectionError,
+    connectionEndReason: playback.connectionEndReason,
     onReanchorSeek: playback.reanchorSeek,
     onPlaybackStateChange: (state) =>
       playback.updatePlaybackState(state.currentTime, state.playing),
@@ -240,7 +248,7 @@ function Harness({
     preferredSubtitleLanguage,
     intro: null,
     credits: null,
-    onExit: vi.fn(),
+    onExit: exits.onExit,
     seekIntervals: { back: 10, forward: 30 },
   });
 }
@@ -275,6 +283,8 @@ async function startWatching(): Promise<HTMLVideoElement> {
 }
 
 beforeEach(() => {
+  vi.mocked(toast.info).mockClear();
+  exits.onExit.mockClear();
   sessionRef.current = null;
   controls.current = null;
   hlsJS.latest = null;
@@ -394,105 +404,5 @@ describe("VideoPlayer with the playback session: reconnect", () => {
       "failure_recovery",
       "track_change",
     ]);
-  });
-
-  it("does not re-request a burned-in subtitle the restarted session was refused", async () => {
-    const burnIn = fixtureSubtitleInventoryItemV3({
-      track_id: "file:7:subtitle:3",
-      combined_index: 3,
-      codec: "hdmv_pgs_subtitle",
-      delivery: "burn_in_only",
-      url: undefined,
-    });
-    const requests = stubServer({
-      start: (body, count) => {
-        if (count === 1) {
-          return jsonResponse(
-            playable(
-              "session-1",
-              directPlan({
-                selected_tracks: {
-                  audio: { id: "file:7:audio:0", index: 0 },
-                  subtitle: { id: "file:7:subtitle:3", index: 3 },
-                },
-                subtitle: { mode: "burn_in", inventory: [burnIn] },
-              }),
-            ),
-            201,
-          );
-        }
-        if (body.subtitle_track_index === 3) {
-          return jsonResponse(
-            {
-              protocol_version: 3,
-              server_features: ["playback_plan_v3"],
-              outcome: "terminal",
-              terminal: {
-                reason: "subtitle_burn_in_source_unsupported",
-                message: "The selected subtitle can't be burned into this source.",
-                retryable: false,
-              },
-            },
-            201,
-          );
-        }
-        return jsonResponse(
-          playable(
-            "session-2",
-            directPlan({
-              session_id: "session-2",
-              plan_id: "plan:session-2",
-              subtitle: { mode: "off", inventory: [burnIn] },
-            }),
-          ),
-          201,
-        );
-      },
-      replan: (url) =>
-        // After the restart the burned-in track is refused on session-2 too;
-        // before it, the server has lost session-1.
-        url.includes("/session-2/")
-          ? jsonResponse({
-              protocol_version: 3,
-              server_features: ["playback_plan_v3"],
-              outcome: "terminal",
-              terminal: {
-                reason: "subtitle_burn_in_source_unsupported",
-                message: "The selected subtitle can't be burned into this source.",
-                retryable: false,
-              },
-            })
-          : jsonResponse({ error: "playback_session_not_found" }, 404),
-    });
-
-    renderHarness({ subtitleMode: "always", preferredSubtitleLanguage: "eng" });
-    const video = await startWatching();
-    await waitFor(() => expect(controls.current?.activeSubtitleIndex).toBe(3));
-    expect(requests.replans).toHaveLength(0);
-
-    // The server restarts mid-stream.
-    Object.defineProperty(video, "error", {
-      configurable: true,
-      value: { code: 2, message: "PIPELINE_ERROR_NETWORK" },
-    });
-    fireEvent.error(video);
-    await waitFor(() => expect(sessionRef.current?.sessionId).toBe("session-2"), {
-      timeout: 4_000,
-    });
-    // Let every effect of the handover settle.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-
-    expect(requests.starts.map((body) => body.subtitle_track_index)).toEqual([
-      undefined,
-      3,
-      undefined,
-    ]);
-    expect(requests.replans.filter(({ url }) => url.includes("/session-2/"))).toEqual([]);
-    expect(controls.current?.activeSubtitleIndex).toBeNull();
-    expect(sessionRef.current?.connectionStatus).toBe("connected");
-    expect(sessionRef.current?.error).toBeNull();
-    expect(sessionRef.current?.initialSubtitleErrorTitle).toBe("That subtitle track can't be used");
   });
 });

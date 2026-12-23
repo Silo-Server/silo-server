@@ -110,6 +110,7 @@ function NotifiedSeriesRow({
       )}
       <ViewTransitionLink
         to={buildItemHref({ contentId: item.content_id })}
+        itemType="series"
         className="flex min-w-0 items-center gap-3 rounded-md"
       >
         <NotificationPoster
@@ -131,7 +132,7 @@ function NotifiedSeriesRow({
       </ViewTransitionLink>
       <span
         className={cn(
-          "hidden truncate text-[13px] sm:block",
+          "hidden truncate text-[0.8125rem] sm:block",
           dim ? "text-muted-foreground/80" : "text-muted-foreground",
         )}
       >

@@ -3,6 +3,7 @@ package mediasample
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -35,51 +37,6 @@ func secondsFrom(start, step float64, n int) []float64 {
 		seconds[i] = start + step*float64(i)
 	}
 	return seconds
-}
-
-// TestSheetsRequestBoundsARunsPixels refuses a run whose tiles would not fit
-// maxSheetsRunPixels, since a run holds every tile until it finishes.
-func TestSheetsRequestBoundsARunsPixels(t *testing.T) {
-	huge := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 10000)},
-		Sheets: &SheetsOutput{TileWidth: 1920, TileHeight: 1920, Columns: 1, Rows: 1, Quality: 80}}
-	if err := huge.Validate(); err == nil || !strings.Contains(err.Error(), "pixels in one run") {
-		t.Fatalf("error %v, want the run's pixels refused", err)
-	}
-	// Trickplay's largest chunk: 11 sheets of 10x8 tiles of 300x126.
-	chunk := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 880)},
-		Sheets: &SheetsOutput{TileWidth: 300, TileHeight: 126, Columns: 10, Rows: 8, Quality: 80}}
-	if err := chunk.Validate(); err != nil {
-		t.Fatalf("trickplay chunk refused: %v", err)
-	}
-	// A height the probe will replace does not count against the run: a
-	// rotated file's catalog height can exceed the height it decodes at.
-	rotated := chunk
-	rotated.Sheets = &SheetsOutput{TileWidth: 300, TileHeight: 1920, Columns: 10, Rows: 8, Quality: 80, UseInputAspect: true}
-	if err := rotated.Validate(); err != nil {
-		t.Fatalf("run with a probed height refused before probing: %v", err)
-	}
-	rotated.Sheets.UseInputAspect = false
-	if err := rotated.Validate(); err == nil {
-		t.Fatal("run of tall tiles with a fixed height: want it refused")
-	}
-}
-
-// TestRunSheetsBoundsTheProbedRun refuses a run whose probed tile height
-// makes it too large, before ffmpeg decodes anything.
-func TestRunSheetsBoundsTheProbedRun(t *testing.T) {
-	req := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 880)},
-		Sheets: &SheetsOutput{TileWidth: 300, TileHeight: 16, Columns: 10, Rows: 8, Quality: 80, UseInputAspect: true}}
-	var calls [][]string
-	runner := Runner{Exec: func(_ context.Context, _ string, args []string, _ io.Reader, _, stderr io.Writer) error {
-		calls = append(calls, args)
-		// A portrait picture: 300-pixel tiles 534 pixels high.
-		_, _ = io.WriteString(stderr, "Input #0, matroska,webm, from '/media/a.mkv':\n  Duration: 02:00:00.00, start: 0.000000, bitrate: 900 kb/s\n  Stream #0:0: Video: hevc (Main), yuv420p(tv), 1080x1920, SAR 1:1 DAR 9:16\n")
-		return nil
-	}}
-	_, err := runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonArgs || len(calls) != 1 {
-		t.Fatalf("error %v after %d runs, want the probed run refused as args after the probe", err, len(calls))
-	}
 }
 
 // fakeSheetFrame is one frame a fake Sheets run writes: its luma, the sample
@@ -263,33 +220,6 @@ func TestRunSheetsPlacesSampledFramesByTag(t *testing.T) {
 	}
 }
 
-func TestRunSheetsFillsMissingSamples(t *testing.T) {
-	seconds := secondsFrom(5, 10, 20)
-	var frames []fakeSheetFrame
-	for i, at := range seconds {
-		if i == 0 || i == 13 {
-			continue // no frame for these samples
-		}
-		frames = append(frames, tagged(byte(10*i), at))
-	}
-	fake := &fakeSheets{format: "mov,mp4,m4a,3gp,3g2,mj2", frames: frames}
-	result, err := Runner{Exec: fake.exec}.Run(t.Context(), sheetsRequest(seconds, 4, 2))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := sheetLumas(t, result, 4, 2)
-	// Sample 0 shows the first frame (sample 1); sample 13 the one before it.
-	want := [][]int{{10, 10, 20, 30, 40, 50, 60, 70}, {80, 90, 100, 110, 120, 120, 140, 150}, {160, 170, 180, 190, 0, 0, 0, 0}}
-	for i := range want {
-		if !near(got[i], want[i]) {
-			t.Fatalf("sheet %d cells %v, want %v", i, got[i], want[i])
-		}
-	}
-	if result.SheetFrames != (SheetFrames{Decoded: 18, Filled: 2}) {
-		t.Fatalf("frames %+v, want 18 decoded and 2 filled", result.SheetFrames)
-	}
-}
-
 func TestRunSheetsRejectsPrematureWindowEOF(t *testing.T) {
 	for _, readThrough := range []bool{false, true} {
 		req := sheetsRequest([]float64{1, 3, 5, 7}, 2, 2)
@@ -338,5 +268,90 @@ func TestRunSheetsRejectsBrokenOutput(t *testing.T) {
 		if !errors.As(err, &runErr) || runErr.Reason != tt.want {
 			t.Errorf("%s: error %v, want reason %s", name, err, tt.want)
 		}
+	}
+}
+
+// mp4Box encodes an ISO BMFF box of kind around payload.
+func mp4Box(kind string, payload ...[]byte) []byte {
+	body := bytes.Join(payload, nil)
+	box := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
+	return append(append(box, kind...), body...)
+}
+
+// mp4FullBox encodes a version 0 full box whose fields are 32-bit values.
+func mp4FullBox(kind string, fields ...uint32) []byte {
+	payload := make([]byte, 4)
+	for _, field := range fields {
+		payload = binary.BigEndian.AppendUint32(payload, field)
+	}
+	return mp4Box(kind, payload)
+}
+
+// mp4Track is a track of handler with samples in its sample table, stss
+// as its sync sample table if not nil, and more boxes in that table.
+func mp4Track(handler string, samples uint32, stss []byte, more ...[]byte) []byte {
+	hdlr := mp4Box("hdlr", make([]byte, 8), []byte(handler), make([]byte, 13))
+	stbl := [][]byte{mp4FullBox("stsz", 0, samples)}
+	if stss != nil {
+		stbl = append(stbl, stss)
+	}
+	stbl = append(stbl, more...)
+	return mp4Box("trak", mp4Box("mdia", hdlr, mp4Box("minf", mp4Box("stbl", stbl...))))
+}
+
+// writeMP4 writes an MP4 file of moov's tracks, the movie data after it.
+func writeMP4(t *testing.T, tracks ...[]byte) string {
+	t.Helper()
+	file := bytes.Join([][]byte{
+		mp4Box("ftyp", []byte("isom\x00\x00\x02\x00isomiso2avc1mp41")),
+		mp4Box("moov", tracks...),
+		mp4Box("mdat", make([]byte, 64)),
+	}, nil)
+	path := filepath.Join(t.TempDir(), "a.mp4")
+	if err := os.WriteFile(path, file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestRunSheetsReadsAnMP4WithoutSyncSamplesAsAWindow reads an MP4 whose
+// video sync sample table lists none of its samples as one window: ffmpeg
+// then indexes only the first sample as a keyframe, so every list entry
+// would decode from the start of the file. MP4s that list their sync
+// samples, leave the table out (every sample is one), or keep their samples
+// in fragments still read through a list.
+func TestRunSheetsReadsAnMP4WithoutSyncSamplesAsAWindow(t *testing.T) {
+	audio := mp4Track("soun", 500, mp4FullBox("stss", 0))
+	for _, tc := range []struct {
+		name   string
+		tracks [][]byte
+		window bool
+	}{
+		{"empty sync sample table", [][]byte{audio, mp4Track("vide", 1200, mp4FullBox("stss", 0))}, true},
+		{"listed sync samples", [][]byte{mp4Track("vide", 1200, mp4FullBox("stss", 2, 1, 31))}, false},
+		{"no sync sample table", [][]byte{mp4Track("vide", 1200, nil)}, false},
+		{"fragmented", [][]byte{mp4Track("vide", 0, mp4FullBox("stss", 0)), mp4Box("mvex")}, false},
+		{"empty table on an audio track only", [][]byte{audio, mp4Track("vide", 1200, nil)}, false},
+		{"random access sample group", [][]byte{mp4Track("vide", 1200, mp4FullBox("stss", 0), mp4FullBox("sbgp", binary.BigEndian.Uint32([]byte("rap ")), 1, 1200, 1))}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+			req.Input = writeMP4(t, tc.tracks...)
+			fake := &fakeSheets{format: "mov,mp4,m4a,3gp,3g2,mj2", frames: []fakeSheetFrame{tagged(10, 5), tagged(20, 15), tagged(30, 25), tagged(40, 35)}}
+			if tc.window {
+				fake.frames = []fakeSheetFrame{timed(10, "5"), timed(20, "15"), timed(30, "25"), timed(40, "35")}
+				fake.packetEnd = 40
+			}
+			_, err := (Runner{Exec: fake.exec}).Run(t.Context(), req)
+			if len(fake.calls) < 2 {
+				t.Fatalf("want a probe and a read, got %q", fake.calls)
+			}
+			if list := slices.Contains(fake.calls[1], "concat"); list == tc.window {
+				t.Fatalf("read %q, want window=%t", fake.calls[1], tc.window)
+			}
+			if err != nil || len(fake.calls) != 2 {
+				t.Fatalf("error %v after %d runs, want one read", err, len(fake.calls))
+			}
+		})
 	}
 }

@@ -43,6 +43,7 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
+  orderAfterLinkChange,
   popularPicks,
   savedListMediaKind,
   shownLink,
@@ -60,6 +61,7 @@ import { syncedSourceLabel } from "@/lib/collections/types";
 
 import { FranchiseIdField } from "../fields/FranchiseIdField";
 import { LibrariesLine } from "../fields/LibrariesLine";
+import { MDBListOrderField } from "../fields/MDBListOrderField";
 import { OrderBlock } from "../fields/OrderBlock";
 import { ScheduleField } from "../fields/ScheduleField";
 import { SourceCard } from "../fields/SourceCard";
@@ -157,7 +159,7 @@ function NewListContents({
   /** Follows `pick`; libraries that can't hold its titles are unticked. */
   function follow(
     pick: SyncedPick,
-    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink">>,
+    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink" | "mdblistOrder">>,
   ) {
     const pickKinds = eligibleLibraryKinds(pick.list?.mediaKind);
     onChange((current) => {
@@ -175,7 +177,15 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    follow(linkPick(next), { mdblistLink: raw });
+    follow(linkPick(next), {
+      mdblistLink: raw,
+      mdblistOrder: orderAfterLinkChange(followedMDBList(), raw, synced.mdblistOrder),
+    });
+  }
+
+  /** The MDBList link followed now: as typed, which keeps its query, or the picked list's. */
+  function followedMDBList() {
+    return synced.mdblistLink || (list?.source === "mdblist" ? list.url : "");
   }
 
   function onTMDBListLink(raw: string) {
@@ -208,11 +218,32 @@ function NewListContents({
               scopeKind={scopeKind}
               picks={picks}
               searchEnabled={capabilities?.mdblist_search ?? false}
+              accountListsEnabled={capabilities?.mdblist_account_lists ?? false}
+              connectForAccountLists={capabilities?.mdblist_account_lists_connectable ?? false}
               selectedId={list?.pickId}
-              onPick={(pick) => follow(pick, { mdblistLink: "", tmdbListLink: "" })}
+              onPick={(pick) =>
+                follow(pick, {
+                  mdblistLink: "",
+                  tmdbListLink: "",
+                  // A picked list keeps the order chosen for the same list, else starts on
+                  // the order its link asks for, ranking by default.
+                  mdblistOrder:
+                    pick.list?.source === "mdblist"
+                      ? orderAfterLinkChange(followedMDBList(), pick.list.url, synced.mdblistOrder)
+                      : "rank",
+                })
+              }
               link={synced.mdblistLink}
               onLinkChange={onMDBListLink}
             />
+            {list?.source === "mdblist" ? (
+              <div className="mt-4">
+                <MDBListOrderField
+                  value={synced.mdblistOrder}
+                  onChange={(mdblistOrder) => updateSynced({ mdblistOrder })}
+                />
+              </div>
+            ) : null}
           </TabsContent>
           <TabsContent value="tmdb_chart" className="mt-3">
             <TMDBChartField
@@ -237,7 +268,7 @@ function NewListContents({
           </TabsContent>
         </Tabs>
       ) : capabilities ? (
-        <p className="bg-muted/60 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[13px]">
+        <p className="bg-muted/60 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem]">
           <Info aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
           {syncedOff()}
         </p>
@@ -311,7 +342,7 @@ function ListSettings({
           onChange={(libraryIds) => onChange((current) => ({ ...current, libraryIds }))}
           warning={
             librariesNote ? (
-              <p className="text-muted-foreground text-[13px]">{librariesNote}</p>
+              <p className="text-muted-foreground text-[0.8125rem]">{librariesNote}</p>
             ) : null
           }
         />
@@ -327,7 +358,7 @@ function ListSettings({
       />
 
       <section aria-labelledby={`${id}-sync`} className="border-border/70 grid gap-3 border-t pt-4">
-        <h3 id={`${id}-sync`} className="text-[14.5px] font-semibold">
+        <h3 id={`${id}-sync`} className="text-[0.90625rem] font-semibold">
           {t("web.collections.syncedList.syncHeading")}
         </h3>
         {isServer ? (
@@ -347,7 +378,7 @@ function ListSettings({
           />
         )}
         {scheduleLockedReason ? (
-          <p className="text-muted-foreground flex items-center gap-1.5 text-[13px]">
+          <p className="text-muted-foreground flex items-center gap-1.5 text-[0.8125rem]">
             <Lock aria-hidden className="size-3.5 shrink-0" />
             {scheduleLockedReason}
           </p>
@@ -502,10 +533,10 @@ function FixedSource({ list }: { list: ListDraft }) {
         })
       : syncedSourceLabel(list.source);
   return (
-    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[13.5px]">
+    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[0.84375rem]">
       <span className="text-muted-foreground">{t("web.collections.syncedList.follows")}</span>
       <span className="font-medium">{what}</span>
-      <span className="text-muted-foreground flex items-center gap-1 text-[12.5px]">
+      <span className="text-muted-foreground flex items-center gap-1 text-[0.78125rem]">
         <Lock aria-hidden className="size-3.5" />
         {chartSetWhenMade()}
       </span>
@@ -528,7 +559,27 @@ function SavedSource({
   switch (list.source) {
     case "mdblist":
       return (
-        <LinkSource source="mdblist" link={list.link} onChange={(link) => onChange({ link })} />
+        <>
+          <LinkSource
+            source="mdblist"
+            link={list.link}
+            onChange={(link) =>
+              onChange({
+                link,
+                mdblistOrder: orderAfterLinkChange(
+                  list.link,
+                  link,
+                  list.mdblistOrder,
+                  list.storedLink,
+                ),
+              })
+            }
+          />
+          <MDBListOrderField
+            value={list.mdblistOrder}
+            onChange={(mdblistOrder) => onChange({ mdblistOrder })}
+          />
+        </>
       );
     case "tmdb_list":
     case "tmdb_chart":
@@ -570,14 +621,14 @@ function WhoDecides({ scheduleEditable }: { scheduleEditable: boolean }) {
         <div key={key} className="bg-accent/55 rounded-xl px-3.5 py-3">
           <p
             id={`${id}-${key}`}
-            className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold"
+            className="mb-1.5 flex items-center gap-2 text-[0.8125rem] font-semibold"
           >
             <Icon aria-hidden className="text-muted-foreground size-3.5" />
             {title}
           </p>
           <ul
             aria-labelledby={`${id}-${key}`}
-            className="text-muted-foreground grid gap-0.5 text-[12.5px]"
+            className="text-muted-foreground grid gap-0.5 text-[0.78125rem]"
           >
             {items.map((item) => (
               <li key={item}>{item}</li>
@@ -698,6 +749,8 @@ interface PanelBase {
   capabilities?: {
     import_sources: readonly string[];
     mdblist_search: boolean;
+    mdblist_account_lists?: boolean;
+    mdblist_account_lists_connectable?: boolean;
     schedule_time_zone?: { utc_offset: string; name?: string };
     sync_schedule_editable?: boolean;
   };
@@ -724,10 +777,10 @@ export function SyncedListPanel(props: SyncedListPanelProps) {
       className="surface-panel grid content-start gap-5 rounded-[22px] p-5 sm:p-6"
     >
       <div>
-        <h2 id={`${id}-heading`} className="text-[17px] font-semibold">
+        <h2 id={`${id}-heading`} className="text-[1.0625rem] font-semibold">
           {syncedHeading()}
         </h2>
-        <p className="text-muted-foreground mt-1 text-[13.5px]">{syncedCaption()}</p>
+        <p className="text-muted-foreground mt-1 text-[0.84375rem]">{syncedCaption()}</p>
       </div>
       {props.saved ? <SavedListContents {...props} /> : <NewListContents {...props} />}
     </section>

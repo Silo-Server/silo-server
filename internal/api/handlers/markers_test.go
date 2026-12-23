@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 
-	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -54,27 +53,4 @@ func (f *fakeMarkerWriter) UpsertAndClearMarkers(ctx context.Context, _ int, u s
 		f.clears = append(f.clears, segs)
 	}
 	return true, nil
-}
-
-// signalContributor reports every ContributeFile call on a channel so a test
-// can wait for the detached background contribution kicked off by a save.
-type signalContributor struct {
-	called chan markers.ContributeOptions
-}
-
-func (s signalContributor) ContributeFile(_ context.Context, _ *models.MediaFile, opts markers.ContributeOptions) ([]markers.ContributionOutcome, error) {
-	s.called <- opts
-	return nil, nil
-}
-
-// onDemandMarkerPopulation stands in for online lookups in on_demand mode,
-// or for a failed read of that setting when err is set.
-type onDemandMarkerPopulation struct{ err error }
-
-func (p onDemandMarkerPopulation) Populate(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
-	return file, false, nil
-}
-
-func (p onDemandMarkerPopulation) ShowsStoredMarkers(context.Context) (bool, error) {
-	return false, p.err
 }

@@ -82,6 +82,10 @@ func (f *fakeWatch) SetWatchedState(_ context.Context, userID int, profileID, co
 	return handlers.WatchedStateView{ContentID: contentID, Type: "movie", AffectedCount: 1, Played: played}, nil
 }
 
+func (f *fakeWatch) ApplyWatchedBatch(_ context.Context, userID int, profileID string, watchedIDs, unwatchedIDs []string, _ catalogpkg.AccessFilter) error {
+	panic("unused")
+}
+
 func (f *fakeWatch) ClearResumePosition(_ context.Context, userID int, profileID, contentID string, _ catalogpkg.AccessFilter) error {
 	if f.err != nil {
 		return f.err

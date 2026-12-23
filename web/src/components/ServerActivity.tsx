@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import {
@@ -10,6 +10,8 @@ import {
   Pause,
   ScanLine,
 } from "lucide-react";
+import { SubtitleJobRow } from "@/components/admin/SubtitleJobRow";
+import { useAdminSubtitleJobs } from "@/hooks/queries/admin/subtitleJobs";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useTasksIncludingHidden } from "@/hooks/queries/admin/tasks";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
@@ -62,6 +64,8 @@ interface ServerActivityProps {
   /** Hide the trigger button entirely when there is no activity */
   hideWhenEmpty?: boolean;
   className?: string;
+  /** Told when the trigger appears or goes, e.g. to keep page headers clear of it. */
+  onVisibleChange?: (visible: boolean) => void;
 }
 
 // ── Data hook ────────────────────────────────────────────────
@@ -69,6 +73,7 @@ interface ServerActivityProps {
 // (AdminLayoutEventChannels / AdminEventChannels), not here.
 function useServerActivityData() {
   const t = useT();
+  const subtitleJobs = useAdminSubtitleJobs();
   const { data: sessions = [] } = useAdminSessions();
   const { data: tasks = [] } = useTasksIncludingHidden();
   const { data: scans } = useActiveScans();
@@ -103,7 +108,11 @@ function useServerActivityData() {
   const activePreparations = activePreparationCount(preparationCounts);
 
   const totalActive =
-    sessions.length + runningTasks.length + activeScans.length + activePreparations;
+    sessions.length +
+    runningTasks.length +
+    activeScans.length +
+    activePreparations +
+    subtitleJobs.total;
 
   const libraryName = (id: number) =>
     libraries.find((l) => l.id === id)?.name ??
@@ -121,6 +130,7 @@ function useServerActivityData() {
     preparationCounts,
     runningPreparations,
     activePreparations,
+    subtitleJobs,
   };
 }
 
@@ -154,15 +164,50 @@ function useDelayedConnectionProblem(connectionState: RealtimeConnectionState) {
   return isNonLive && connectionProblemState;
 }
 
-export default function ServerActivity(props: ServerActivityProps) {
-  // The sidebar mounts this for an admin outside the admin layout, so its text may not have loaded.
-  return useAdminMessages({ optional: true }) ? <ServerActivityContent {...props} /> : null;
+export default function ServerActivity({
+  hideWhenEmpty = false,
+  className,
+  onVisibleChange,
+}: ServerActivityProps) {
+  // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
+  // before requesting the admin locale chunk so an idle Home screen never
+  // downloads admin translations.
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Browser Back and Forward change the page without closing the panel.
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setOpen(false);
+  }
+  const data = useServerActivityData();
+  const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
+  const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
+  const visible = needsDisplay && adminReady;
+  // A layout effect, so headers make room in the frame the trigger appears.
+  useLayoutEffect(() => {
+    if (!visible || !onVisibleChange) return;
+    onVisibleChange(true);
+    return () => onVisibleChange(false);
+  }, [visible, onVisibleChange]);
+  if (!visible) return null;
+  return (
+    <ServerActivityContent className={className} data={data} open={open} onOpenChange={setOpen} />
+  );
 }
 
-function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActivityProps) {
+function ServerActivityContent({
+  className,
+  data,
+  open,
+  onOpenChange: setOpen,
+}: {
+  className?: string;
+  data: ReturnType<typeof useServerActivityData>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const location = useLocation();
 
   const {
     sessions,
@@ -176,18 +221,16 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
     preparationCounts,
     runningPreparations,
     activePreparations,
-  } = useServerActivityData();
+    subtitleJobs,
+  } = data;
   const showConnectionProblem = useDelayedConnectionProblem(connectionState);
   const visibleActiveScans = activeScans.slice(0, MAX_ACTIVITY_SCAN_ROWS);
   const hiddenActiveScanCount = activeScans.length - visibleActiveScans.length;
   const activeScansMayBeTruncated = activeScans.length >= ACTIVE_SCAN_SNAPSHOT_LIMIT;
   const totalActiveLabel = formatBadgeCount(totalActive, activeScansMayBeTruncated);
 
-  // Keep mounted while popover is open so Radix can animate closed
-  if (hideWhenEmpty && totalActive === 0 && !open) return null;
-
   return (
-    <PopoverPrimitive.Root key={location.pathname} open={open} onOpenChange={setOpen}>
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
         <button
           type="button"
@@ -205,17 +248,17 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
               : t("web.admin.common.serverActivity.trigger.idle")
           }
           className={cn(
-            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors max-lg:h-10 max-lg:w-10",
             className,
           )}
         >
           <Activity
-            className={`h-[18px] w-[18px] ${
+            className={`h-[18px] w-[18px] max-lg:h-5 max-lg:w-5 ${
               totalActive > 0 ? "text-primary" : "text-muted-foreground"
             }`}
           />
           {totalActive > 0 && (
-            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold ring-2">
+            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-0.5 max-lg:top-0.5 max-lg:h-4 max-lg:min-w-4">
               {totalActiveLabel}
             </span>
           )}
@@ -233,15 +276,16 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
           side="bottom"
           align="end"
           sideOffset={8}
-          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 w-[320px] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          collisionPadding={12}
+          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--border)_50%,transparent)] px-4 py-3">
-            <span className="text-[13px] font-bold">
+            <span className="text-[0.8125rem] font-bold">
               {t("web.admin.common.serverActivity.title")}
             </span>
             {connectionState !== "live" && (
-              <span className="text-warning text-[10px] font-medium">
+              <span className="text-warning text-[0.625rem] font-medium">
                 {connectionState === "connecting"
                   ? t("web.admin.common.serverActivity.connecting")
                   : t("web.admin.common.serverActivity.disconnected")}
@@ -249,7 +293,7 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
             )}
           </div>
 
-          <div className="max-h-[400px] overflow-y-auto">
+          <div className="max-h-[400px] min-h-0 overflow-y-auto">
             {/* Recent preparation failures are not activity, but hiding them
                 behind the empty state would leave them nowhere to be seen. */}
             {totalActive === 0 && scansLoaded && !preparationCounts?.failed_recent ? (
@@ -258,11 +302,23 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
               </div>
             ) : (
               <>
+                {subtitleJobs.total > 0 && (
+                  <ActivitySection
+                    title={t("web.admin.subtitleJobs.title")}
+                    count={subtitleJobs.total}
+                    href="/admin/insights?view=subtitle-jobs"
+                    onNavigate={() => setOpen(false)}
+                  >
+                    {subtitleJobs.jobs.slice(0, 3).map((job) => (
+                      <SubtitleJobRow key={job.id} job={job} compact />
+                    ))}
+                  </ActivitySection>
+                )}
                 {/* Streams */}
                 <ActivitySection
                   title={t("web.admin.common.serverActivity.streams")}
                   count={sessions.length}
-                  href="/admin/activity"
+                  href="/admin/insights"
                   onNavigate={() => setOpen(false)}
                 >
                   {sessions.length > 0 ? (
@@ -383,11 +439,11 @@ function ActivitySection({
     >
       <div className="mb-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground text-[10px] font-semibold tracking-[0.12em] uppercase">
+          <span className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.12em] uppercase">
             {title}
           </span>
           {count > 0 && (
-            <span className="bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[10px] leading-none font-bold">
+            <span className="bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[0.625rem] leading-none font-bold">
               {formatBadgeCount(count, countIsLowerBound)}
             </span>
           )}
@@ -395,7 +451,7 @@ function ActivitySection({
         <Link
           to={href}
           onClick={onNavigate}
-          className="text-muted-foreground hover:text-primary flex items-center gap-0.5 text-[10px] font-medium transition-colors"
+          className="text-muted-foreground hover:text-primary flex items-center gap-0.5 text-[0.625rem] font-medium transition-colors"
         >
           {t("web.admin.common.serverActivity.viewAll")}
           <ChevronRight className="h-3 w-3" />
@@ -419,7 +475,7 @@ function StreamCountRow({ method, count }: { method: string; count: number }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className={`h-2 w-2 rounded-full ${meta.swatchClass}`} />
-      <span className="text-[12px] font-medium">
+      <span className="text-[0.75rem] font-medium">
         {t("web.admin.common.serverActivity.streamCount", {
           count,
           count_text: count,
@@ -442,16 +498,16 @@ function TaskRow({ task, onNavigate }: { task: TaskInfo; onNavigate: () => void 
         <Link
           to={`/admin/tasks/${task.key}`}
           onClick={onNavigate}
-          className="hover:text-primary truncate text-[12px] font-medium transition-colors hover:underline"
+          className="hover:text-primary truncate text-[0.75rem] font-medium transition-colors hover:underline"
         >
           {taskText(serverText, task, "name")}
         </Link>
         {hasDeterminateProgress ? (
-          <span className="text-muted-foreground ms-2 shrink-0 text-[10px] font-semibold tabular-nums">
+          <span className="text-muted-foreground ms-2 shrink-0 text-[0.625rem] font-semibold tabular-nums">
             {formatTaskProgress(task.progress)}
           </span>
         ) : (
-          <span className="text-primary ms-2 flex shrink-0 items-center gap-1 text-[10px] font-semibold">
+          <span className="text-primary ms-2 flex shrink-0 items-center gap-1 text-[0.625rem] font-semibold">
             <Loader className="h-3 w-3 animate-spin" aria-hidden="true" />
             {t("web.admin.common.serverActivity.running")}
           </span>
@@ -511,7 +567,7 @@ function PreparationsSummary({
       {waiting.length > 0 && (
         <div
           className={cn(
-            "text-muted-foreground flex items-center gap-1.5 text-[11px]",
+            "text-muted-foreground flex items-center gap-1.5 text-[0.6875rem]",
             visible.length > 0 &&
               "border-t border-[color-mix(in_srgb,var(--border)_35%,transparent)] pt-1.5",
           )}
@@ -521,13 +577,13 @@ function PreparationsSummary({
         </div>
       )}
       {paused > 0 && (
-        <div className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+        <div className="text-muted-foreground flex items-center gap-1.5 text-[0.6875rem]">
           <Pause className="h-3 w-3 shrink-0" aria-hidden="true" />
           {t("web.admin.common.serverActivity.paused", localeCount(paused))}
         </div>
       )}
       {failed > 0 && (
-        <div className="text-destructive flex items-center gap-1.5 text-[11px] font-medium">
+        <div className="text-destructive flex items-center gap-1.5 text-[0.6875rem] font-medium">
           <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
           {t("web.admin.common.serverActivity.failedRecent", localeCount(failed))}
         </div>
@@ -559,16 +615,16 @@ function PreparationRow({
         <Link
           to={PREPARATIONS_HREF}
           onClick={onNavigate}
-          className="hover:text-primary truncate text-[12px] font-medium transition-colors hover:underline"
+          className="hover:text-primary truncate text-[0.75rem] font-medium transition-colors hover:underline"
         >
           {preparationCompactTitle(prep)}
         </Link>
         {percent != null ? (
-          <span className="text-muted-foreground ms-2 shrink-0 text-[10px] font-semibold tabular-nums">
+          <span className="text-muted-foreground ms-2 shrink-0 text-[0.625rem] font-semibold tabular-nums">
             {t("web.admin.common.serverActivity.percent", { percent: Math.floor(percent) })}
           </span>
         ) : (
-          <span className="text-primary ms-2 flex shrink-0 items-center gap-1 text-[10px] font-semibold">
+          <span className="text-primary ms-2 flex shrink-0 items-center gap-1 text-[0.625rem] font-semibold">
             <Loader className="h-3 w-3 animate-spin" aria-hidden="true" />
             {preparationRunningLabel(prep)}
           </span>
@@ -591,7 +647,7 @@ function PreparationRow({
           />
         </div>
       )}
-      <div className="text-muted-foreground truncate text-[10px]">{detail}</div>
+      <div className="text-muted-foreground truncate text-[0.625rem]">{detail}</div>
     </div>
   );
 }
@@ -608,21 +664,21 @@ function ScanRow({ scan, libraryName }: { scan: ScanRun; libraryName: string }) 
       )}
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-2">
-          <span dir="auto" className="truncate text-[12px] font-medium">
+          <span dir="auto" className="truncate text-[0.75rem] font-medium">
             {libraryName}
           </span>
-          <span className="text-muted-foreground ms-auto shrink-0 text-[10px]">
+          <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem]">
             {scan.status === "running"
               ? t("web.admin.common.serverActivity.scanning")
               : t("web.admin.common.serverActivity.scanQueued")}
           </span>
         </div>
-        <div className="text-muted-foreground truncate text-[10px]">
+        <div className="text-muted-foreground truncate text-[0.625rem]">
           {formatScanLabel(scan, t)}
           {scan.path ? DETAIL_SEPARATOR + scan.path : null}
         </div>
         {progressLabel && (
-          <div className="text-muted-foreground/80 truncate text-[10px]">{progressLabel}</div>
+          <div className="text-muted-foreground/80 truncate text-[0.625rem]">{progressLabel}</div>
         )}
       </div>
     </div>
@@ -664,7 +720,7 @@ function formatScanProgress(scan: ScanRun, t: Translate) {
 }
 
 function EmptyRow({ children }: { children: React.ReactNode }) {
-  return <div className="text-muted-foreground py-1 text-[11px]">{children}</div>;
+  return <div className="text-muted-foreground py-1 text-[0.6875rem]">{children}</div>;
 }
 
 function MoreRows({
@@ -676,7 +732,7 @@ function MoreRows({
 }) {
   const t = useT();
   return (
-    <div className="text-muted-foreground border-t border-[color-mix(in_srgb,var(--border)_35%,transparent)] pt-1.5 text-[11px]">
+    <div className="text-muted-foreground border-t border-[color-mix(in_srgb,var(--border)_35%,transparent)] pt-1.5 text-[0.6875rem]">
       {t(
         countIsLowerBound
           ? "web.admin.common.serverActivity.moreScansAtLeast"

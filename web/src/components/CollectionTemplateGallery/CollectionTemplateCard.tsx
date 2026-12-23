@@ -1,10 +1,20 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
 import { RadioDot } from "@/components/ui/radio-group";
 import { mediaKindLabel, type CollectionTemplate } from "@/lib/collectionTemplates";
 import { useT, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+
+const BUNDLED_TEMPLATE_POSTER_RE = /^(\/images\/collection-templates\/)([^/]+)\.jpg$/;
+
+/**
+ * Maps a bundled collection-template poster path to its 120×180 WebP gallery
+ * thumbnail. External URLs and non-bundled paths are returned unchanged.
+ */
+function collectionTemplateThumbSrc(posterPath: string): string {
+  return posterPath.replace(BUNDLED_TEMPLATE_POSTER_RE, "$1thumbs/$2.webp");
+}
 
 const SOURCE_TAG: Partial<Record<CollectionTemplate["source"], string>> = {
   mdblist: "MDBList",
@@ -45,7 +55,7 @@ export function PickRow({
   title: string;
   tag?: string;
   poster?: ReactNode;
-  meta: string;
+  meta: ReactNode;
 }) {
   const id = useId();
   return (
@@ -64,23 +74,45 @@ export function PickRow({
       </span>
       <span className="grid min-w-0 gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span id={`${id}-title`} className="truncate text-[14.5px] font-semibold">
+          <span id={`${id}-title`} dir="auto" className="truncate text-[0.90625rem] font-semibold">
             {title}
           </span>
           {tag ? (
             <span
               id={`${id}-tag`}
-              className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-px text-[10.5px] font-semibold tracking-wide uppercase"
+              className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-px text-[0.65625rem] font-semibold tracking-wide uppercase"
             >
               {tag}
             </span>
           ) : null}
         </span>
-        <span id={`${id}-meta`} className="text-muted-foreground truncate text-[12.5px]">
+        <span id={`${id}-meta`} className="text-muted-foreground truncate text-[0.78125rem]">
           {meta}
         </span>
       </span>
     </RadioGroupPrimitive.Item>
+  );
+}
+
+function TemplateRowPoster({ posterPath }: { posterPath: string }) {
+  const thumbSrc = collectionTemplateThumbSrc(posterPath);
+  const [fallbackPath, setFallbackPath] = useState<string | null>(null);
+  const src = fallbackPath === posterPath ? posterPath : thumbSrc;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={
+        src !== posterPath
+          ? () => {
+              setFallbackPath(posterPath);
+            }
+          : undefined
+      }
+      className="size-full object-cover"
+    />
   );
 }
 
@@ -107,12 +139,7 @@ export function CollectionTemplateCard({ template }: { template: CollectionTempl
       meta={meta}
       poster={
         template.poster_path ? (
-          <img
-            src={template.poster_path}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-          />
+          <TemplateRowPoster posterPath={template.poster_path} />
         ) : (
           template.icon
         )

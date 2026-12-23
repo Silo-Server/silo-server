@@ -35,17 +35,12 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		sessions, users, nil, nil, nil)
 	stores := pgstore.NewPostgresProvider(pool)
 	resolver := NewLoginResolver(svc, stores, NewSessionStore(time.Hour, nil), nil, nil)
-	const password = "correct horse battery"
+	const password = loginTestPassword
 
 	profileIDs := map[string]string{}
 	account := func(username string, profiles ...string) *models.User {
 		t.Helper()
-		user, err := users.Create(ctx, models.CreateUserInput{Username: username, Email: fmt.Sprintf("jfhash-%s@example.test", uuid.NewString()),
-			Password: password, Role: models.RoleUser})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user.ID) })
+		user := loginTestAccount(t, pool, username, fmt.Sprintf("jfhash-%s@example.test", uuid.NewString()), true)
 		store, err := stores.ForUser(ctx, user.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -79,8 +74,19 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		t.Fatalf("%s with two profiles and no suffix: error = %v, want ErrProfileRequired", several.Username, err)
 	}
 
-	plain := account(fmt.Sprintf("jfplain-%d", suffix), "Main", "Kid")
+	plainName := fmt.Sprintf("jfplain-%d", suffix)
+	plain := account(plainName, "Main", "Kid", plainName)
+	signIn(plain.Username, plain, plainName)
+	signIn(plain.Email, plain, plainName)
 	signIn(plain.Username+"#Kid", plain, "Kid")
+
+	// Restored accounts can have an email but no username.
+	email := fmt.Sprintf("jfrestored-%d@example.test", suffix)
+	restored := account(email, "Kids", email)
+	if _, err := pool.Exec(ctx, `UPDATE users SET username = NULL, email = $1 WHERE id = $2`, email, restored.ID); err != nil {
+		t.Fatal(err)
+	}
+	signIn(email, restored, email)
 
 	pinned := account(fmt.Sprintf("jfhashpin-%d#1234", suffix), "Main")
 	store, err := stores.ForUser(ctx, pinned.ID)
@@ -136,7 +142,7 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 	missing := fmt.Sprintf("jfnohash-%d#1234", suffix)
 	defer svc.SetSignInAttempts(nil)
 	for _, part := range []string{"whole", "prefix"} {
-		svc.SetSignInAttempts(ratelimit.NewMemoryAttemptLimiter(ratelimit.AttemptPolicy{MaxAttempts: 1, Window: time.Minute}))
+		svc.SetSignInAttempts(ratelimit.NewMemorySignInLimiter(ratelimit.AttemptPolicy{MaxAttempts: 1, Window: time.Minute}, ratelimit.SignInSourcePolicy))
 		var throttled []bool
 		for _, name := range []string{single.Username, missing} {
 			lock := name
@@ -152,7 +158,7 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		}
 	}
 
-	svc.SetSignInAttempts(ratelimit.NewMemoryAttemptLimiter(ratelimit.AttemptPolicy{MaxAttempts: 2, Window: time.Minute}))
+	svc.SetSignInAttempts(ratelimit.NewMemorySignInLimiter(ratelimit.AttemptPolicy{MaxAttempts: 2, Window: time.Minute}, ratelimit.SignInSourcePolicy))
 	// Successful profile sign-ins clear what they spend, so they never lock.
 	for range 3 {
 		signIn(plain.Username+"#Kid", plain, "Kid")
@@ -162,7 +168,8 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 	// it did not check.
 	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong", "test", "")
 	signIn(squatter.Username, owner, "Kids")
-	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong", "test", "")
+	// A second, different password: a repeat of one counts once.
+	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong again", "test", "")
 	if _, _, err := svc.LoginWithProvider(ctx, "", squatter.Username, password, "test", ""); !errors.As(err, new(*auth.SignInThrottledError)) {
 		t.Fatalf("%s after a sign-in to %s and two wrong passwords: error = %v, want the name locked", squatter.Username, owner.Username, err)
 	}

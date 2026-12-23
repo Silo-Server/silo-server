@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { RequestMediaDetail, RequestMediaSeason } from "@/api/types";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -162,6 +163,7 @@ export function RequestSeasonsDialog({
               <ul className="divide-border divide-y">
                 {seasons.map((season) => {
                   const choosable = choices.includes(season);
+                  const label = seasonDisplayName(season.season_number);
                   const metaID = `${rowID}-${season.season_number}-meta`;
                   const statusID = `${rowID}-${season.season_number}-status`;
                   return (
@@ -178,15 +180,11 @@ export function RequestSeasonsDialog({
                           }
                           disabled={!choosable}
                           onCheckedChange={(on) => toggle(season.season_number, on)}
-                          aria-label={t("web.requests.seasons.season", {
-                            number: season.season_number,
-                          })}
+                          aria-label={label}
                           aria-describedby={`${metaID} ${statusID}`}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">
-                            {seasonName(t, season)}
-                          </span>
+                          <span className="block font-medium">{label}</span>
                           <span id={metaID} className="text-muted-foreground block text-xs">
                             {formatRequestSeasonMeta(season)}
                           </span>
@@ -238,15 +236,6 @@ export function RequestSeasonsDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function seasonName(t: Translate, season: RequestMediaSeason): string {
-  const numberText = String(season.season_number);
-  const number = t("web.requests.seasons.season", { number: season.season_number });
-  // TMDB's generic name is English ("Season 2"); compare with that, not the translation.
-  return season.name && season.name !== `Season ${numberText}` && season.name !== number
-    ? t("web.requests.seasons.seasonNamed", { number: season.season_number, name: season.name })
-    : number;
 }
 
 /** Why no season can be picked, for a series the viewer cannot request now. */

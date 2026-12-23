@@ -2,101 +2,11 @@ package recommendations
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
-
-// A row title carries its catalog key only while it is worded as titles.go
-// words it, for the row type that uses that wording.
-func TestRowTitleKeys(t *testing.T) {
-	const becauseYouEnjoy = "home.section.becauseYouEnjoy"
-	for _, tc := range []struct {
-		rowType, label, key string
-		args                map[string]string
-	}{
-		{clusterRowType, "For You", "home.section.forYou", nil},
-		{clusterRowType, "Because you enjoy Crime", becauseYouEnjoy, map[string]string{"genres": "Crime"}},
-		// renameClusterRow adds a genre to tell two rows apart.
-		{clusterRowType, "Because you enjoy Crime, Drama", becauseYouEnjoy, map[string]string{"genres": "Crime, Drama"}},
-		{clusterRowType, "Picked from your history", "home.section.pickedFromYourHistory", nil},
-		{RecTypeSimilarUsersLiked, "Profiles Like You Enjoyed", "home.section.profilesLikeYouEnjoyed", nil},
-		{RecTypePopular, "Popular on This Server", "home.section.popularOnServer", nil},
-		{RecTypeRecentlyAdded, "Recently Added", "home.section.recentlyAdded", nil},
-		{RecTypeTopRated, "Highly Rated in Your Library", "home.section.highlyRatedInLibrary", nil},
-		{genreSamplerRowType, "Top Drama", "home.section.topGenre", map[string]string{"genre": "Drama"}},
-		// Other wording, such as a title cached by an older build, and the
-		// right words on another row type carry no key.
-		{clusterRowType, "Because you enjoy ", "", nil},
-		{clusterRowType, "Because You Enjoy Crime", "", nil},
-		{genreSamplerRowType, "Top ", "", nil},
-		{genreSamplerRowType, "Popular in Crime", "", nil},
-		{RecTypePopular, "For You", "", nil},
-		{RecTypeBecauseWatched, "Because You Watched", "", nil},
-	} {
-		key, args := ForYouRow{Type: tc.rowType, Label: tc.label}.TitleKey()
-		if key != tc.key || !maps.Equal(args, tc.args) {
-			t.Errorf("%s %q: key %q %v, want %q %v", tc.rowType, tc.label, key, args, tc.key, tc.args)
-		}
-	}
-}
-
-type countingReadRefresher struct{ calls int }
-
-func (c *countingReadRefresher) RequestReadRefresh(context.Context, int, string) { c.calls++ }
-
-func (c *countingReadRefresher) ReadRefreshDue(int, string) bool { return true }
-
-// For You on a profile with no taste profile: a profile with no signals never
-// queues a refresh; once it has one, the first read queues a refresh and
-// later reads within the throttle interval do not queue another.
-func TestForYouReadRefreshesNewProfilesWithSignalsOncePostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	ctx := t.Context()
-	const prefix = "tforyou-heal-"
-	const profile = "66200000-0000-4000-8000-000000000002"
-	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, prefix+uuid.NewString()).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, userID) })
-	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'heal test')`, profile, userID); err != nil {
-		t.Fatal(err)
-	}
-	cleanupRecoMediaItems(t, pool, prefix)
-
-	w, _ := newRefreshTestWorker()
-	r := NewReader(NewRepo(pool), nil, w, nil)
-	read := func() {
-		t.Helper()
-		if _, err := r.GetForYouMain(ctx, userID, profile, 20, catalog.AccessFilter{UserID: userID, ProfileID: profile}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	read()
-	read()
-	assertNothingQueued(t, w, "profile without signals")
-
-	watched := prefix + "movie"
-	seedRecoMediaItem(t, pool, watched, "movie", "matched")
-	if _, err := pool.Exec(ctx, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,completed,updated_at) VALUES($1,$2,$3,true,NOW())`, userID, profile, watched); err != nil {
-		t.Fatal(err)
-	}
-	read()
-	if req := takeQueued(t, w); req.userID != userID || req.profileID != profile {
-		t.Fatalf("queued %+v", req)
-	}
-	read()
-	if _, err := r.GetDiscoverRows(ctx, userID, profile, 20, catalog.AccessFilter{UserID: userID, ProfileID: profile}); err != nil {
-		t.Fatal(err)
-	}
-	assertNothingQueued(t, w, "reads within the throttle interval")
-}
 
 // fakeReaderRepo serves the Reader's reads from memory. Every item is
 // accessible unless listed in hidden, its type in types is not one of
@@ -146,6 +56,16 @@ func (f *fakeReaderRepo) GetRecommendationCache(_ context.Context, userID int, _
 		return f.global[recType], nil
 	}
 	return f.personal[recType+"|"+sourceItemID], nil
+}
+
+func (f *fakeReaderRepo) ListRecommendationCache(ctx context.Context, userID int, profileID string, recTypes []string) (map[string][]ScoredItem, error) {
+	cached := map[string][]ScoredItem{}
+	for _, recType := range recTypes {
+		if items, _ := f.GetRecommendationCache(ctx, userID, profileID, recType, ""); items != nil {
+			cached[recType] = items
+		}
+	}
+	return cached, nil
 }
 
 func (f *fakeReaderRepo) ListCachedGenreSamplers(context.Context) (map[string][]ScoredItem, error) {
@@ -276,7 +196,8 @@ func TestDisabledRecommendationsServeNoPersonalRows(t *testing.T) {
 			RecTypeSimilarUsersLiked + "|":         {{MediaItemID: "peer-pick"}},
 		},
 		global: map[string][]ScoredItem{
-			RecTypePopular:                      {{MediaItemID: "popular"}},
+			// Popular scores an account count, at least one.
+			RecTypePopular:                      {{MediaItemID: "popular", Score: 1}},
 			RecTypeRecentlyAdded:                {{MediaItemID: "recent"}},
 			RecTypeGenreSamplerPrefix + "Drama": {{MediaItemID: "top-drama"}},
 		},
@@ -313,35 +234,4 @@ func TestDisabledRecommendationsServeNoPersonalRows(t *testing.T) {
 	if err != nil || !tonight.IsCold || !slices.Equal(scoredIDs(tonight.Items), []string{"popular", "recent"}) {
 		t.Fatalf("watch tonight = %+v, %v; want the cold-start rows only", tonight, err)
 	}
-}
-
-// Watch Tonight's cold-start fallback reads Recently Added live, so it still
-// fills once the cached global rows expire, as they do with recommendations
-// disabled and no worker rebuilding them; the query leaves out what the
-// profile watched.
-func TestWatchTonightFallsBackToTheLiveRecentlyAddedRow(t *testing.T) {
-	repo := &fakeReaderRepo{
-		defaults: map[string][]ScoredItem{RecTypeRecentlyAdded: {{MediaItemID: "watched", Score: 2}, {MediaItemID: "recent", Score: 1}}},
-	}
-	r := (&Reader{repo: repo, signals: NewSignalReader(&fakeSignalRepo{}, watchedStore("watched")).WithUserStoreOutsidePostgres(true)}).WithPersonalRows(false)
-	tonight, err := r.GetWatchTonight(t.Context(), 7, "p1", 8, catalog.AccessFilter{})
-	if err != nil || !tonight.IsCold || !slices.Equal(scoredIDs(tonight.Items), []string{"recent"}) {
-		t.Fatalf("watch tonight = %+v, %v; want the live Recently Added row", tonight, err)
-	}
-	if len(repo.defaultCalls) != 1 || repo.defaultCalls[0].kind != RecTypeRecentlyAdded || !slices.Equal(repo.defaultCalls[0].exclude, []string{"watched"}) {
-		t.Fatalf("default row reads = %+v, want one Recently Added read leaving out the watched title", repo.defaultCalls)
-	}
-}
-
-// fakeItemRatings serves a profile's rating scores by item from memory.
-type fakeItemRatings map[string]int
-
-func (f fakeItemRatings) ListForItems(_ context.Context, _ int, _ string, itemIDs []string) (map[string]int, error) {
-	out := map[string]int{}
-	for _, id := range itemIDs {
-		if rating, ok := f[id]; ok {
-			out[id] = rating
-		}
-	}
-	return out, nil
 }

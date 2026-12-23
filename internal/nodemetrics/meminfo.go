@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 const bytesPerKB = int64(1024)
@@ -227,6 +229,42 @@ func readCgroupStatKey(path, key string) (int64, error) {
 	return 0, fmt.Errorf("%s not found in %s", key, path)
 }
 
+// CgroupOOMKills returns how many processes in this process's cgroup v2
+// subtree the kernel has OOM-killed, or nil when that can't be read (macOS,
+// cgroup v1, a host process at the root cgroup).
+//
+// memory.events counts kills by any OOM killer, whether the limit that ran out
+// was this cgroup's, an ancestor's, or the whole machine's. It is read only
+// from the process's own cgroup, because an ancestor's counter also counts its
+// siblings: a cgroup whose directory exists without memory.events (its parent
+// didn't enable the memory controller) has no counter. The mount root is read
+// when the process sits at it (a namespaced container) or when its reported
+// path doesn't exist under the mount, where the mount is the container's own
+// cgroup. The host's root cgroup has no memory.events.
+func CgroupOOMKills() *uint64 {
+	return cgroupOOMKills("/proc")
+}
+
+func cgroupOOMKills(procDir string) *uint64 {
+	file := path.Join(cgroupMountRoot, "memory.events")
+	if own := cgroupSelfFile(cgroupRelativePaths(procDir), file); own != "" {
+		if _, err := os.Stat(path.Dir(own)); err == nil {
+			return cgroupCounter(own, "oom_kill")
+		}
+	}
+	return cgroupCounter(file, "oom_kill")
+}
+
+// softMemoryLimit is the runtime memory limit SetSoftMemoryLimit set, or 0.
+var softMemoryLimit atomic.Int64
+
+// SetSoftMemoryLimit sets the Go runtime's memory limit without lowering what
+// ProcessMemoryLimitBytes reports, which sizes work outside the Go heap.
+func SetSoftMemoryLimit(limit int64) {
+	softMemoryLimit.Store(limit)
+	debug.SetMemoryLimit(limit)
+}
+
 // ProcessMemoryLimitBytes returns the tightest memory bound the process can
 // see, or 0 when none is detectable (macOS dev boxes, bare Linux without
 // cgroups). Every source is consulted and the smallest wins, because none
@@ -234,14 +272,26 @@ func readCgroupStatKey(path, key string) (int64, error) {
 // the effective cgroup limit — own cgroup, ancestors, and root, so a systemd
 // MemoryMax= or an inherited pod/slice limit binds, not just a namespaced
 // container's root files — can sit above or below host memory.
+//
+// A limit set by SetSoftMemoryLimit is left out: it is Silo's own share of
+// the bound this returns, not another bound.
 func ProcessMemoryLimitBytes() int64 {
 	goLimit := int64(0)
-	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 {
+	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 && limit != softMemoryLimit.Load() {
 		goLimit = limit
 	}
-	hostTotal, _ := ReadMeminfoTotalBytes("/proc/meminfo")
-	return tightestMemoryLimit(goLimit, EffectiveMemoryLimitBytes(), hostTotal)
+	limits := []int64{goLimit, EffectiveMemoryLimitBytes()}
+	for _, path := range meminfoPaths {
+		total, _ := ReadMeminfoTotalBytes(path)
+		limits = append(limits, total)
+	}
+	return tightestMemoryLimit(limits...)
 }
+
+// meminfoPaths are the files host memory is read from. In Docker inside an LXC
+// container /proc/meminfo describes the physical machine, and the compose files
+// mount the LXC's own, which lxcfs keeps to its limit, under /host/proc.
+var meminfoPaths = []string{"/host/proc/meminfo", "/proc/meminfo"}
 
 // tightestMemoryLimit returns the smallest positive limit, or 0 when none is.
 func tightestMemoryLimit(limits ...int64) int64 {

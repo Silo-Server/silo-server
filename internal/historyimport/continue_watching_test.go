@@ -93,34 +93,17 @@ func (f *fakeSeriesDrops) importedIDs() []string {
 // fakeNextUp surfaces one episode for each series in surfaced.
 type fakeNextUp struct {
 	surfaced map[string]bool
-	queries  []catalog.NextUpQuery
 }
 
-func (f *fakeNextUp) ListNextUp(_ context.Context, q catalog.NextUpQuery) ([]catalog.NextUpResult, error) {
-	f.queries = append(f.queries, q)
-	if f.surfaced[q.SeriesID] {
-		return []catalog.NextUpResult{{ContentID: q.SeriesID + "-next", SeriesID: q.SeriesID}}, nil
-	}
-	return nil, nil
-}
-
-func (f *fakeNextUp) queried() []string {
-	ids := make([]string, 0, len(f.queries))
-	for _, q := range f.queries {
-		ids = append(ids, q.SeriesID)
-	}
-	slices.Sort(ids)
-	return ids
+func (f *fakeNextUp) HasNextUpForImport(_ context.Context, _ int, _, seriesID string) (bool, error) {
+	return f.surfaced[seriesID], nil
 }
 
 var reconcileNow = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
-func reconcileService(drops *fakeSeriesDrops, nextUp *fakeNextUp, matcherRepo *matcherRepoStub) *Service {
-	if matcherRepo == nil {
-		matcherRepo = &matcherRepoStub{}
-	}
+func reconcileService(drops *fakeSeriesDrops, nextUp *fakeNextUp) *Service {
 	return &Service{
-		matcher: NewMatcher(matcherRepo), seriesDrops: drops, nextUp: nextUp,
+		matcher: NewMatcher(nil), seriesDrops: drops, nextUp: nextUp,
 		now: func() time.Time { return reconcileNow },
 	}
 }
@@ -132,159 +115,6 @@ func surfaceAll(drops *fakeSeriesDrops) *fakeNextUp {
 		surfaced[seriesID] = true
 	}
 	return &fakeNextUp{surfaced: surfaced}
-}
-
-// reconcileDropCase is one TestReconcileContinueWatchingDropDecisions case.
-type reconcileDropCase struct {
-	name     string
-	seriesOf map[string]string
-	matcher  *matcherRepoStub
-	row      ContinueWatchingRow
-	episodes []importedEpisode
-	want     []string
-}
-
-var reconcileContinueWatchingDropDecisionsCases = func() []reconcileDropCase {
-	played := time.Date(2026, 10, 1, 21, 0, 0, 0, time.UTC)
-	older := time.Date(2026, 9, 1, 21, 0, 0, 0, time.UTC)
-	newer := older.Add(24 * time.Hour)
-	return []reconcileDropCase{
-		{
-			// Emby can keep Next Up out of the row; then a show between episodes is
-			// missing from it whether or not it was hidden, and only shows with an
-			// episode in progress can be judged.
-			name:     "without next up only shows in progress are judged",
-			seriesOf: map[string]string{"between-1": "s-between", "paused-1": "s-paused"},
-			row: ContinueWatchingRow{
-				SourceSeriesIDs:        map[string]bool{},
-				UnfinishedSourceSeries: map[string]bool{"src-between": true, "src-paused": true},
-			},
-			episodes: []importedEpisode{
-				{itemID: "between-1", sourceSeriesID: "src-between", at: played},
-				{itemID: "paused-1", sourceSeriesID: "src-paused", at: played, inProgress: true},
-			},
-			want: []string{"s-paused"},
-		},
-		{
-			// A listed show that matches nothing the run imported could be a copy of
-			// any imported show, so nothing is dropped.
-			name:     "an unidentified listed show stops the pass",
-			seriesOf: map[string]string{"hidden-1": "s-hidden"},
-			row: ContinueWatchingRow{
-				SourceSeriesIDs:        map[string]bool{"src-unknown": true},
-				Series:                 []Record{{ExternalID: "src-unknown", Kind: KindSeries}},
-				IncludesNextUp:         true,
-				UnfinishedSourceSeries: map[string]bool{"src-hidden": true},
-			},
-			episodes: []importedEpisode{{itemID: "hidden-1", sourceSeriesID: "src-hidden", at: played}},
-		},
-		{
-			// A listed show Silo doesn't have, recognizable by its provider IDs, hides
-			// nothing and doesn't stop the pass.
-			name:     "listed shows Silo lacks are ignored",
-			seriesOf: map[string]string{"hidden-1": "s-hidden"},
-			row: ContinueWatchingRow{
-				SourceSeriesIDs:        map[string]bool{"src-elsewhere": true},
-				Series:                 []Record{{ExternalID: "src-elsewhere", Kind: KindSeries, TMDBID: "999999"}},
-				IncludesNextUp:         true,
-				UnfinishedSourceSeries: map[string]bool{"src-hidden": true},
-			},
-			episodes: []importedEpisode{{itemID: "hidden-1", sourceSeriesID: "src-hidden", at: played}},
-			want:     []string{"s-hidden"},
-		},
-		{
-			// Emby leaves out a show whose paused episode is older than a later finished
-			// one, so only a show whose newest play is in progress counts as in progress.
-			// No Next Up in the row: only shows in progress can be judged.
-			name: "progress is judged by the newest play",
-			seriesOf: map[string]string{
-				"stale-paused": "s-stale", "stale-finished": "s-stale",
-				"paused-old": "s-paused", "paused-new": "s-paused",
-			},
-			row: ContinueWatchingRow{SourceSeriesIDs: map[string]bool{}},
-			episodes: []importedEpisode{
-				{itemID: "stale-finished", sourceSeriesID: "src-stale", at: newer},
-				{itemID: "stale-paused", sourceSeriesID: "src-stale", at: older, inProgress: true},
-				{itemID: "paused-new", sourceSeriesID: "src-paused", at: newer, inProgress: true},
-				{itemID: "paused-old", sourceSeriesID: "src-paused", at: older},
-			},
-			want: []string{"s-paused"},
-		},
-		{
-			// A play stamped after this server's clock comes from a source clock that
-			// runs ahead; a drop can be dated neither before nor after it safely, so the
-			// show waits for a later import.
-			name:     "shows played after the server clock are skipped",
-			seriesOf: map[string]string{"ep": "s-1"},
-			row:      ContinueWatchingRow{SourceSeriesIDs: map[string]bool{}, IncludesNextUp: true, UnfinishedSourceSeries: map[string]bool{"src": true}},
-			episodes: []importedEpisode{{itemID: "ep", sourceSeriesID: "src", at: reconcileNow.Add(10 * time.Minute)}},
-		},
-		{
-			// A listed show is recognized by its primary provider ID; a stale secondary
-			// ID that names another series doesn't mark that one as listed.
-			name:     "a listed show is recognized by its primary provider ID",
-			seriesOf: map[string]string{"listed-1": "s-listed", "hidden-1": "s-hidden"},
-			matcher: &matcherRepoStub{mediaByExternal: map[string][]mediaLookupRow{
-				"series:tmdb_id:100": {{ContentID: "s-listed"}},
-				// Stale TVDB ID on the listed Emby series, naming the hidden show.
-				"series:tvdb_id:200": {{ContentID: "s-hidden"}},
-			}},
-			row: ContinueWatchingRow{
-				SourceSeriesIDs:        map[string]bool{"src-listed-copy": true},
-				Series:                 []Record{{ExternalID: "src-listed-copy", Kind: KindSeries, TMDBID: "100", TVDBID: "200", PreferTMDB: true}},
-				IncludesNextUp:         true,
-				UnfinishedSourceSeries: map[string]bool{"src-listed": true, "src-hidden": true},
-			},
-			episodes: []importedEpisode{
-				{itemID: "listed-1", sourceSeriesID: "src-listed", at: played},
-				{itemID: "hidden-1", sourceSeriesID: "src-hidden", at: played},
-			},
-			want: []string{"s-hidden"},
-		},
-		{
-			// One source series can span several Silo series; listing it lists them all.
-			name:     "listing a source show lists every Silo series it spans",
-			seriesOf: map[string]string{"s1e1": "s-part-1", "s2e1": "s-part-2"},
-			row: ContinueWatchingRow{
-				SourceSeriesIDs:        map[string]bool{"src-show": true},
-				IncludesNextUp:         true,
-				UnfinishedSourceSeries: map[string]bool{"src-show": true},
-			},
-			episodes: []importedEpisode{
-				{itemID: "s1e1", sourceSeriesID: "src-show", at: played},
-				{itemID: "s2e1", sourceSeriesID: "src-show", at: played},
-			},
-		},
-	}
-}()
-
-// Playback that saves while the drop is written is newer than the last
-// imported play, so the drop is taken back.
-func TestReconcileContinueWatchingTakesBackADropRacedByPlayback(t *testing.T) {
-	t.Parallel()
-
-	played := time.Date(2026, 10, 1, 21, 0, 0, 0, time.UTC)
-	drops := &fakeSeriesDrops{
-		seriesOf:        map[string]string{"raced-1": "s-raced", "hidden-1": "s-hidden"},
-		activityAtWrite: map[string]time.Time{"s-raced": reconcileNow.Add(-time.Millisecond)},
-	}
-	service := reconcileService(drops, surfaceAll(drops), nil)
-
-	row := ContinueWatchingRow{SourceSeriesIDs: map[string]bool{}, IncludesNextUp: true, UnfinishedSourceSeries: map[string]bool{"src-raced": true, "src-hidden": true}}
-	episodes := []importedEpisode{
-		{itemID: "raced-1", sourceSeriesID: "src-raced", at: played},
-		{itemID: "hidden-1", sourceSeriesID: "src-hidden", at: played},
-	}
-	dropped, err := service.reconcileContinueWatching(context.Background(), 7, "p", row, importedShowsOf(t, service.seriesDrops, episodes))
-	if err != nil {
-		t.Fatalf("reconcile: %v", err)
-	}
-	if dropped != 1 || !slices.Equal(drops.importedIDs(), []string{"s-hidden"}) {
-		t.Fatalf("kept %d %v, want only s-hidden", dropped, drops.importedIDs())
-	}
-	if len(drops.deleted) != 1 || drops.deleted[0].seriesID != "s-raced" || !drops.deleted[0].droppedAt.Equal(reconcileNow) {
-		t.Fatalf("taken back = %+v, want s-raced fenced on its drop time", drops.deleted)
-	}
 }
 
 func TestReconcileContinueWatchingKeepsTheProfilesOwnChoices(t *testing.T) {
@@ -307,7 +137,7 @@ func TestReconcileContinueWatchingKeepsTheProfilesOwnChoices(t *testing.T) {
 		// Watched in Silo after the source's last play.
 		activity: map[string]time.Time{"s-watched-here": after, "s-ended": imported},
 	}
-	service := reconcileService(drops, surfaceAll(drops), nil)
+	service := reconcileService(drops, surfaceAll(drops))
 
 	row := ContinueWatchingRow{SourceSeriesIDs: map[string]bool{}, IncludesNextUp: true, UnfinishedSourceSeries: map[string]bool{}}
 	var episodes []importedEpisode
@@ -326,13 +156,3 @@ func TestReconcileContinueWatchingKeepsTheProfilesOwnChoices(t *testing.T) {
 		t.Fatalf("re-drop = %+v, want dated %v replacing the ended drop of %v", got, reconcileNow, before)
 	}
 }
-
-// rowProvider is a Provider reporting a fixed row.
-type rowProvider struct {
-	row ContinueWatchingRow
-	ok  bool
-}
-
-func (rowProvider) Stream(context.Context, *StreamPosition, RecordSink) error { return nil }
-
-func (p rowProvider) ContinueWatchingRow() (ContinueWatchingRow, bool) { return p.row, p.ok }

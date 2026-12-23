@@ -1,3 +1,4 @@
+import type { SubtitleDynamicRange } from "@/lib/subtitleBrightness";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import {
   AudioLines,
@@ -74,6 +75,8 @@ interface PlayerControlsProps {
   markerEditAvailable?: boolean;
   markerEditActive?: boolean;
   onToggleMarkerEdit?: () => void;
+  /** Opens "Report a problem" from the More menu. */
+  onReportProblem?: () => void;
   volume: number;
   muted: boolean;
   isFullscreen: boolean;
@@ -86,6 +89,7 @@ interface PlayerControlsProps {
   onVideoFitToggle: () => void;
   // Subtitles
   subtitleTracks: PlayerSubtitleInfo[];
+  activeDynamicRange?: SubtitleDynamicRange;
   activeSubtitleIndex: number | null;
   onSubtitleSelect: (index: number | null) => void;
   subtitleDelayMs: number;
@@ -175,6 +179,7 @@ export function PlayerControls({
   markerEditAvailable = false,
   markerEditActive = false,
   onToggleMarkerEdit,
+  onReportProblem,
   volume,
   muted,
   isFullscreen,
@@ -183,6 +188,7 @@ export function PlayerControls({
   getAmbientSource,
   onVideoFitToggle,
   subtitleTracks,
+  activeDynamicRange,
   activeSubtitleIndex,
   onSubtitleSelect,
   subtitleDelayMs,
@@ -375,6 +381,7 @@ export function PlayerControls({
   const subtitleMenu = (
     <SubtitleMenu
       tracks={subtitleTracks}
+      activeDynamicRange={activeDynamicRange}
       preferredSubtitleLanguage={preferredSubtitleLanguage}
       activeIndex={activeSubtitleIndex}
       onSelect={onSubtitleSelect}
@@ -633,6 +640,7 @@ export function PlayerControls({
                 markerEditAvailable={markerEditAvailable}
                 markerEditActive={markerEditActive}
                 onToggleMarkerEdit={onToggleMarkerEdit}
+                onReportProblem={onReportProblem}
               />
               {fullscreenButton}
             </div>
@@ -699,6 +707,7 @@ export function PlayerControls({
             markerEditAvailable={markerEditAvailable}
             markerEditActive={markerEditActive}
             onToggleMarkerEdit={onToggleMarkerEdit}
+            onReportProblem={onReportProblem}
           />
         </PlayerMenuSurface>
       )}

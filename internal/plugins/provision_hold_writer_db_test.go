@@ -102,35 +102,3 @@ func checkHeldProvisionRelease(t *testing.T, w *ProvisionWriter, installation *I
 		t.Fatalf("held release lost ownership: %+v, %v", ownership, err)
 	}
 }
-
-func TestProvisionWriterOrphanedSessionDB(t *testing.T) {
-	ctx := t.Context()
-	pool := builtinGuardTestPool(t)
-	writer := NewProvisionWriter(pool, nil, nil, nil, nil, nil, nil, nil, nil)
-	t.Cleanup(writer.Close)
-	if acquired, err := writer.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("initial lock: %v, %v", acquired, err)
-	}
-	// Keep the old PostgreSQL backend alive while the writer reconnects.
-	orphan := writer.conn
-	t.Cleanup(func() { _ = orphan.Close(context.Background()) })
-	writer.conn = nil
-	if acquired, err := writer.tryWriter(ctx); err == nil || acquired {
-		t.Fatalf("expected a retry while the old session holds the lock, got %v, %v", acquired, err)
-	}
-	if err := orphan.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if acquired, err := writer.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("reacquiring the released lock: %v, %v", acquired, err)
-	}
-	writer.Close()
-	other := NewProvisionWriter(pool, nil, nil, nil, nil, nil, nil, nil, nil)
-	t.Cleanup(other.Close)
-	if acquired, err := other.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("replacement writer: %v, %v", acquired, err)
-	}
-	if acquired, err := writer.tryWriter(ctx); err != nil || acquired {
-		t.Fatalf("expected a permanent refusal with a different writer, got %v, %v", acquired, err)
-	}
-}

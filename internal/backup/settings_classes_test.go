@@ -1,11 +1,13 @@
 package backup
 
 import (
+	"bytes"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -108,7 +110,7 @@ func TestEverySwitchSettingIsDecided(t *testing.T) {
 // every outbound setting is a classified one.
 func TestEveryCredentialSettingIsDecided(t *testing.T) {
 	own := func(key string) bool {
-		return key == settingJWTSecret || key == settingABSJWTSecret || key == "storage.transition.target" ||
+		return key == settingJWTSecret || key == settingABSJWTSecret || key == settingStreamSigningKeys || key == "storage.transition.target" ||
 			key == "notifications.web_push.vapid_keypair" || strings.HasPrefix(key, "s3.") || strings.HasPrefix(key, "redis.") ||
 			strings.HasPrefix(key, backupBucketSettingPrefix)
 	}
@@ -125,38 +127,33 @@ func TestEveryCredentialSettingIsDecided(t *testing.T) {
 	}
 }
 
-// TestOutboundBundlesCoverTheirConsumers: each unit a full restore takes
-// from the live server holds every setting its consumer reads to reach and
-// sign in to the service, so a restore never mixes the two servers' values,
-// and every endpoint and secret route is in a unit.
-func TestOutboundBundlesCoverTheirConsumers(t *testing.T) {
-	unitOf := func(key string) int {
-		for i, b := range outboundBundles {
-			if slices.Contains(b.keys, key) {
-				return i
-			}
-		}
-		return -1
+// TestRotatedStreamSigningKeysAreAFreshKeySet: a restore replaces the stream
+// signing keys with a set the server reads, built from the random bytes the
+// rotation hands every generator, so no backup's private key signs again.
+func TestRotatedStreamSigningKeysAreAFreshKeySet(t *testing.T) {
+	generate, rotated := rotatedSettings[settingStreamSigningKeys]
+	if !rotated || slices.Contains(restoredSecretSettings, settingStreamSigningKeys) {
+		t.Fatal("the stream signing keys are not a rotated setting")
 	}
-	smtp := mail.SMTPSettingKeys()
-	for _, key := range []string{mail.SettingSMTPHost, mail.SettingSMTPPort, mail.SettingSMTPUsername, mail.SettingSMTPPassword, mail.SettingFromAddress} {
-		if !slices.Contains(smtp, key) {
-			t.Fatalf("the mail sender's keys %v leave out %s", smtp, key)
-		}
+	if kind, ok := SettingKindOf(settingStreamSigningKeys); !ok || kind != SettingKindServerSpecific {
+		t.Fatalf("kind = %q, want server-specific: the auth. prefix would restore the backup's keys", kind)
 	}
-	for consumer, keys := range map[string][]string{"mail": smtp, "AI": config.AIConnectionSettingKeys()} {
-		unit := unitOf(keys[0])
-		for _, key := range keys {
-			if unitOf(key) != unit || unit < 0 {
-				t.Errorf("%s setting %s is not in the unit of %s", consumer, key, keys[0])
-			}
-		}
+	if _, offered := RestorableSetting(settingStreamSigningKeys); offered {
+		t.Fatal("a selective restore offers the stream signing keys")
 	}
-	for _, r := range settingRoutes {
-		for _, key := range append([]string{r.endpoint}, r.secrets...) {
-			if unitOf(key) < 0 {
-				t.Errorf("route setting %s is in no outbound unit", key)
-			}
+	sets := map[string]bool{}
+	for _, fill := range []byte{1, 2} {
+		stored := generate(bytes.Repeat([]byte{fill}, 32))
+		keys, err := auth.ParseStreamSigningKeys(stored)
+		if err != nil {
+			t.Fatalf("the rotated value is not a key set: %v", err)
 		}
+		if _, _, ok := keys.Signing(); !ok || len(keys.Keys()) != 1 {
+			t.Fatalf("the rotated set has %d keys, want one that signs", len(keys.Keys()))
+		}
+		sets[stored] = true
+	}
+	if len(sets) != 2 {
+		t.Fatal("two rotations wrote the same key set")
 	}
 }

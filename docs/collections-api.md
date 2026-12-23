@@ -61,6 +61,19 @@ A smart collection needs at least one complete rule: `createCollection`, and an
 `422 validation_failed` at `body.query_definition.groups` without one (see
 [catalog-api.md](catalog-api.md#rule-fields-and-operators)).
 
+## Bulk manual membership
+
+`PATCH /api/v2/collections/{id}/items` (`patchCollectionItems`) atomically adds
+and removes up to 500 combined `add` and `remove` catalog item IDs on the
+creator's manual collection in one transaction, returning `204 No Content`.
+Check `items_batch` and `max_items_per_patch` on
+`GET /api/v2/collections/capabilities`. Duplicate or overlapping IDs answer
+`422`. Every `add` title must be accessible to the creator or the entire
+request answers `404` with no changes. Like a single removal, `remove` deletes a
+stored membership even if the title has since become inaccessible. An absent
+membership has no effect. Both outcomes return `204`. Demo visitors cannot edit
+collection membership.
+
 ## Posters
 
 A collection's poster is an image its creator uploaded (`uploadCollectionPoster`), linked
@@ -84,7 +97,11 @@ The server reads and decodes a poster before it writes anything. `uploadCollecti
   decode; and a `source_url` or `poster_source_url` with no http(s) host, an answer other than
   `200`, or more than 10 MiB.
 - `503 dependency_unavailable` with `Retry-After` when the server is too busy to decode another
-  image. The poster may be fine; send the request again.
+  image, and, for `uploadCollectionPoster`, when the revision collector holds the path the
+  poster would be stored at (a new collection's path is never held); `Retry-After: 30` in both
+  cases. The poster may be fine; send the request again. `updateCollection` refuses
+  `poster_source_url` with `422 validation_failed`, so it never answers this 503; a poster
+  changes through `uploadCollectionPoster`.
 - `500 internal_error` for any other failure, such as a source that could not be reached, a
   source address the server refuses (above), or a storage error. The answer carries no detail;
   the server logs the cause, except for a refused address, which is not logged. For a source it
@@ -125,6 +142,11 @@ collections of other profiles on the login, grouped by `creator_profile_id`, eac
 creator's order. Clients split the list with `creator_profile_id` and label shared collections
 with the creator's name from the login's profile list. The web client orders the **Shared with
 me** owners by the login's profile-list order.
+
+`listLibraryUserCollections` and the `user_collections` group of `getLibraryCollections` list
+the collections opted into the library's Collections tab in the same order as
+`listCollections`. The group's `manual` sort mode keeps that order; its other sort modes
+re-sort it.
 
 Each profile has one flat order of its own collections (`sort_order`). `getCollectionOrder`
 returns it with a strong ETag, and `reorderCollections` replaces it under `If-Match`.

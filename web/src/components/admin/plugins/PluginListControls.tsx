@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ export function PluginSearchField({
   onQueryChange: (query: string) => void;
 }) {
   const t = useT();
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="relative w-full sm:max-w-xs">
       <Search
@@ -22,19 +24,25 @@ export function PluginSearchField({
         aria-hidden
       />
       <Input
+        ref={inputRef}
         type="search"
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="ps-9 pe-9"
+        // The browser's own clear button would sit beside ours.
+        className="ps-9 pe-9 [&::-webkit-search-cancel-button]:appearance-none"
       />
       {query ? (
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          onClick={() => onQueryChange("")}
+          onClick={() => {
+            onQueryChange("");
+            // This button unmounts once the field is empty; keep focus in the field.
+            inputRef.current?.focus();
+          }}
           aria-label={t("web.admin.plugins.list.clearSearch")}
           className="absolute end-1 top-1/2 -translate-y-1/2"
         >
@@ -74,7 +82,7 @@ export function FilterChips<T extends string>({
             aria-pressed={selected}
             onClick={() => onChange(chip.value)}
             className={cn(
-              "focus-visible:ring-ring inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors focus-visible:ring-2 focus-visible:outline-none",
+              "focus-visible:ring-ring inline-flex h-7.5 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] transition-colors focus-visible:ring-2 focus-visible:outline-none",
               selected
                 ? "bg-foreground text-background border-foreground"
                 : "text-muted-foreground hover:text-foreground border-border",
@@ -83,7 +91,10 @@ export function FilterChips<T extends string>({
             {chip.label}
             {chip.count !== undefined ? (
               <span
-                className={cn("text-[11px] tabular-nums", !selected && "text-muted-foreground")}
+                className={cn(
+                  "text-[0.6875rem] tabular-nums",
+                  !selected && "text-muted-foreground",
+                )}
               >
                 {chip.count}
               </span>

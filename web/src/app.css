@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The lint rules' test strings are class names, not UI; scanning them ships their CSS. */
+@source not "../eslint-rules";
 /* animate-in/animate-out and their fade-/zoom-/slide- modifiers, used by the
    radix overlay primitives in components/ui. Radix keeps a closing overlay
    mounted until its exit animation ends. The enter/exit keyframes are
@@ -59,9 +61,15 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   /* Text in the primary color. An admin accent sets --primary-text to a
-     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts); fills,
-     borders, and rings keep the accent itself. */
+     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts), and
+     --primary-mark to one that borders, rings, outlines, and icon fills and
+     strokes show at 3:1. Filled surfaces (bg-primary) keep the accent itself. */
   --text-color-primary: var(--primary-text, var(--primary));
+  --border-color-primary: var(--primary-mark, var(--primary));
+  --ring-color-primary: var(--primary-mark, var(--primary));
+  --outline-color-primary: var(--primary-mark, var(--primary));
+  --fill-primary: var(--primary-mark, var(--primary));
+  --stroke-primary: var(--primary-mark, var(--primary));
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -229,10 +237,11 @@
     opacity: 1;
   }
 }
+/* --slide-up-from sets the start offset for one element (PlayingNextScreen). */
 @keyframes slide-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--slide-up-from, 8px));
   }
   to {
     opacity: 1;
@@ -484,6 +493,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .player-breathe {
     animation: none !important;
   }
+}
+
+/* A controller sends no keys, so after a click the browser leaves the ring off
+   anything a menu or dialog focuses itself (see gamepadInput.ts). */
+:root[data-controller] :focus:not(:focus-visible, [tabindex="-1"][role="dialog"], main) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* Forced colors (Windows High Contrast) drops box-shadows and background
@@ -780,10 +796,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      element's way is already at its start. Firefox and WebKit draw the "…"
      correctly with the page's alignment, so they keep it: scroll-state
      support stands in for Chromium here, and an engine that gains it later
-     would still show the "…". */
+     would still show the "…". A clamped name with `align-with-page` has the
+     same alignment and takes the same rule. */
   @supports (container-type: scroll-state) {
-    :dir(ltr) > .bidi-text[data-clamp-cut]:dir(rtl),
-    :dir(rtl) > .bidi-text[data-clamp-cut]:dir(ltr) {
+    :dir(ltr) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(rtl),
+    :dir(rtl) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(ltr) {
       text-align: start;
     }
   }
@@ -822,23 +839,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   html[data-text-scale="large"] {
     font-size: 112.5%;
-    --ui-text-scale-factor: 1.12;
+    --ui-text-scale-factor: 1.125;
   }
   html[data-text-scale="x-large"] {
     font-size: 125%;
-    --ui-text-scale-factor: 1.24;
+    --ui-text-scale-factor: 1.25;
   }
+  /* Bolder moves every weight up a step. Tailwind's weight utilities read its
+     --font-weight-* theme variables, so redefining them here reaches every
+     form of the class: `font-medium`, `focus:font-medium`, `md:font-semibold`,
+     `file:font-medium`. Component CSS (here, player-hud.css,
+     setup-wizard.css) sets weights through the same variables rather than
+     fixed numbers. 800 is the UI font's heaviest weight and stays put. */
   html[data-text-weight="strong"] {
     --font-weight-ui: 520;
-    --font-weight-medium-ui: 600;
-    --font-weight-semibold-ui: 700;
-    --font-weight-bold-ui: 800;
+    --font-weight-normal: 520;
+    --font-weight-medium: 600;
+    --font-weight-semibold: 700;
+    --font-weight-bold: 800;
   }
   html[data-text-weight="default"] {
     --font-weight-ui: 400;
-    --font-weight-medium-ui: 500;
-    --font-weight-semibold-ui: 600;
-    --font-weight-bold-ui: 700;
   }
   /* Every token here pushes toward --contrast-boost, never toward white
      directly. Hard-coded white raises contrast on a dark page and destroys it
@@ -886,90 +907,46 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      here than at rest: a brand accent on hover can drop to under 3:1, as can
      destructive red on a ghost button's hover background. So a muted control
      has to show its state some other way, such as a background or the
-     underline below. */
-  html[data-high-contrast="true"] .text-muted-foreground {
-    color: var(--muted-foreground) !important;
+     underline below. It stays out of forced colors: the system palette
+     already replaces muted text there, and on the selected controls that opt
+     out of forcing (the forced-colors block above) it would override their
+     HighlightText. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .text-muted-foreground {
+      color: var(--muted-foreground) !important;
+    }
   }
   /* `hover:text-primary` can't be seen here: the rule above holds muted text
      at its colour, and foreground text sits within a shade of the default
      --primary (a brand accent may differ). Underline it instead, behind the
      pointer gate the `hover` variant uses at the top of this file. The line
      takes the foreground colour: in the link's own colour, a dark accent
-     would hide it under a title that keeps its own colour. */
-  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover {
+     would hide it under a title that keeps its own colour. A muted link's
+     `hover:text-foreground` is held the same way, so it gets the underline
+     too, unless it already shows a hover background (sidebar items, season
+     pills). */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover,
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    a.text-muted-foreground.hover\:text-foreground:not([class*="hover:bg-"]):hover {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
   }
-  html[data-high-contrast="true"] .border-border,
-  html[data-high-contrast="true"] .border-border\/50,
-  html[data-high-contrast="true"] .border-border\/60,
-  html[data-high-contrast="true"] .border-border\/70,
-  html[data-high-contrast="true"] .border-border\/80 {
-    border-color: var(--border) !important;
+  /* Muted destructive buttons are mostly icon-only removes, where an
+     underline has nothing to draw under, so they fill instead. */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    button.text-muted-foreground.hover\:text-destructive:enabled:hover {
+    background-color: var(--surface-hover);
   }
-  html[data-text-weight="strong"] .font-normal {
-    font-weight: var(--font-weight-ui, 520) !important;
-  }
-  html[data-text-weight="strong"] .font-medium {
-    font-weight: var(--font-weight-medium-ui, 600) !important;
-  }
-  html[data-text-weight="strong"] .font-semibold {
-    font-weight: var(--font-weight-semibold-ui, 700) !important;
-  }
-  html[data-text-weight="strong"] .font-bold {
-    font-weight: var(--font-weight-bold-ui, 800) !important;
-  }
-  html[data-text-scale="large"] .text-\[8px\],
-  html[data-text-scale="x-large"] .text-\[8px\] {
-    font-size: calc(8px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[9px\],
-  html[data-text-scale="x-large"] .text-\[9px\] {
-    font-size: calc(9px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[10px\],
-  html[data-text-scale="x-large"] .text-\[10px\] {
-    font-size: calc(10px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[11px\],
-  html[data-text-scale="x-large"] .text-\[11px\] {
-    font-size: calc(11px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[12px\],
-  html[data-text-scale="x-large"] .text-\[12px\] {
-    font-size: calc(12px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[13px\],
-  html[data-text-scale="x-large"] .text-\[13px\] {
-    font-size: calc(13px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[14px\],
-  html[data-text-scale="x-large"] .text-\[14px\] {
-    font-size: calc(14px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[15px\],
-  html[data-text-scale="x-large"] .text-\[15px\] {
-    font-size: calc(15px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[17px\],
-  html[data-text-scale="x-large"] .text-\[17px\] {
-    font-size: calc(17px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[20px\],
-  html[data-text-scale="x-large"] .text-\[20px\] {
-    font-size: calc(20px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[28px\],
-  html[data-text-scale="x-large"] .text-\[28px\] {
-    font-size: calc(28px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[32px\],
-  html[data-text-scale="x-large"] .text-\[32px\] {
-    font-size: calc(32px * var(--ui-text-scale-factor)) !important;
-  }
-  html[data-text-scale="large"] .text-\[38px\],
-  html[data-text-scale="x-large"] .text-\[38px\] {
-    font-size: calc(38px * var(--ui-text-scale-factor)) !important;
+  /* Out of forced colors for the same reason as muted text: it would
+     override the selected controls' Highlight border. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .border-border,
+    html[data-high-contrast="true"] .border-border\/50,
+    html[data-high-contrast="true"] .border-border\/60,
+    html[data-high-contrast="true"] .border-border\/70,
+    html[data-high-contrast="true"] .border-border\/80 {
+      border-color: var(--border) !important;
+    }
   }
   /* Buttons are activatable, so they get the activatable cursor. Declared in
      `base` rather than as a utility, so an explicit `cursor-*` class — a
@@ -999,6 +976,24 @@ html[data-navigation-direction]::view-transition-new(main-content) {
         var(--background)
       );
     min-height: 100dvh;
+  }
+  /* A browser minimum font size raises a button label's line height but not
+     rem, so Button's fixed heights stop fitting it. This floor (one line, plus
+     the borders on bordered variants) grows a text button only when its label
+     no longer fits: at normal settings it is shorter than every size. It lives
+     in the base layer so a caller's min-h-* still wins over it. The 44px touch
+     targets (TOUCH_TARGETS, the admin page header, the item detail stream
+     buttons) win too, so they fold the floor in with max(2.75rem, 1lh + 2px).
+     Icon sizes are left alone. Only Button carries both data-variant and
+     data-size; data-slot is not used because a Radix trigger rendered asChild
+     replaces it. */
+  [data-variant][data-size]:not([data-size^="icon"]) {
+    min-height: 1lh;
+  }
+  [data-variant][data-size]:is([data-variant="outline"], [data-variant="glass"]):not(
+      [data-size^="icon"]
+    ) {
+    min-height: calc(1lh + 2px);
   }
 }
 
@@ -1398,8 +1393,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* An empty star's outline is a control boundary, so it needs 3:1 against
      the pill: 3.7:1 on Cinema Dark, 5.6:1 in high contrast. It stays dimmer
-     than a filled star, which also differs in colour and fill. The removal
-     preview below dims every star on purpose while the pointer is on it. */
+     than a filled star, which also differs in colour and fill. */
   .star-rating-star {
     color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
   }
@@ -1459,11 +1453,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 
   /* Hovering the star that is already set previews removal: clicking it
-     clears the rating, so dim the stars rather than show the same fill. */
+     clears the rating, so the set stars lose their fill and keep only their
+     yellow outline. Every star the user can still pick keeps its 3:1
+     outline, which dimming the whole pill would not. This ties the preview
+     fill rule above on specificity, so it has to stay after it. */
   :where(:root[data-fine-pointer="true"])
     .star-rating:not([data-suppress-preview]):has(.star-rating-star[data-clears]:hover)
-    .star-rating-star {
-    opacity: 0.45;
+    .star-rating-star
+    svg {
+    fill: none;
   }
 
   /* Less-transparent glass for small chips that sit over busy cover art
@@ -1615,21 +1613,45 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* ── Media Card ──────────────────────────────────────────── */
   /* Hover effect for poster/backdrop cards.
-     Scale is applied to the image inside the overflow-hidden
-     .media-card-image container so it stays visually contained
-     and doesn't overlap adjacent carousels.
+     Scale and brightness are applied to the artwork image inside the
+     overflow-hidden .media-card-image container so zoom stays visually
+     contained and the filter does not brighten or thicken overlay badge
+     or caption text.
      Usage: <div class="media-card">
               <div class="media-card-image"><img … /></div>
               <div>Title</div>
             </div>                                              */
   .media-card {
-    transition:
-      transform var(--duration-normal) var(--ease-gentle),
-      filter var(--duration-fast) var(--ease-default);
+    transition: transform var(--duration-normal) var(--ease-gentle);
   }
-  .media-card:hover {
-    filter: brightness(1.1);
+  /* Moving into the menu ends card hover. Keep its anchor still so the
+     menu can't flip sides and put the pointer back over the card. */
+  .media-card:is(:hover, :has(.media-card-action-trigger[data-state="open"])) {
     transform: translateY(-4px);
+  }
+
+  /* Carousel card widths by poster size, for heights that derive from them
+     (sectionRowHeight). Keep in step with carouselCardWidthClasses(). */
+  :root {
+    --carousel-card-w-compact: 120px;
+    --carousel-card-w-standard: 140px;
+    --carousel-card-w-large: 170px;
+    --carousel-card-w-wide: 260px;
+  }
+  @media (width >= 40rem) {
+    :root {
+      --carousel-card-w-compact: 140px;
+      --carousel-card-w-standard: 160px;
+      --carousel-card-w-large: 195px;
+      --carousel-card-w-wide: 315px;
+    }
+  }
+  @media (width >= 64rem) {
+    :root {
+      --carousel-card-w-compact: 160px;
+      --carousel-card-w-standard: 185px;
+      --carousel-card-w-large: 220px;
+    }
   }
 
   /* Home/library pages can contain hundreds of cards across off-screen rows.
@@ -1756,13 +1778,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       inset 0 1px 0 rgb(255 255 255 / 0.05),
       0 24px 40px -26px rgb(0 0 0 / 0.8);
   }
-  .media-card-image img {
+  .media-card-image img:not([data-card-overlays] img) {
     transition:
       transform var(--duration-normal) var(--ease-gentle),
+      filter var(--duration-normal) var(--ease-gentle),
       opacity var(--duration-normal) var(--ease-default);
   }
-  .media-card:hover .media-card-image img {
+  .media-card:hover .media-card-image img:not([data-card-overlays] img) {
     transform: scale(1.06);
+    filter: brightness(1.1);
   }
 
   /* Default artwork for a poster, cover or still with no image (DefaultArtwork):
@@ -1839,7 +1863,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.25rem 0.6rem;
     border-radius: 9999px;
     font-size: 0.7rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -1861,7 +1885,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.78rem 1.4rem;
     border-radius: 9999px;
     font-size: 0.84rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold, 700);
     letter-spacing: 0.01em;
     transition: all var(--duration-fast) var(--ease-default);
   }
@@ -1932,7 +1956,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.375rem 1rem;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     color: var(--muted-foreground);
     transition: all var(--duration-fast) var(--ease-default);
     cursor: pointer;
@@ -1994,7 +2018,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
        center it. sm+ overrides back to space-between once the eyebrow shows. */
     justify-content: center;
     gap: 1.5rem;
-    padding: 0.9rem 1rem;
+    --marquee-pad-x: 1rem;
+    padding: 0.9rem var(--marquee-pad-x);
     border-bottom: 1px solid transparent;
     background: color-mix(in srgb, var(--background) 82%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.15);
@@ -2003,7 +2028,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     transition:
       background var(--duration-normal) var(--ease-default),
       backdrop-filter var(--duration-normal) var(--ease-default),
-      border-color var(--duration-normal) var(--ease-default);
+      border-color var(--duration-normal) var(--ease-default),
+      padding-inline-end var(--duration-normal) var(--ease-default);
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
@@ -2027,18 +2053,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   @media (min-width: 640px) {
     .library-marquee-header {
       justify-content: space-between;
-      padding: 1rem 1.5rem;
+      --marquee-pad-x: 1.5rem;
+      padding: 1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
-      padding: 1.1rem 2.5rem;
+      --marquee-pad-x: 2.5rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1280px) {
     .library-marquee-header {
-      padding: 1.1rem 3rem;
+      --marquee-pad-x: 3rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
+  }
+  /* The two-column A–Z rail (LetterBar) starts high enough to reach the tab
+     strip, so the header keeps the rail's width free at its end, the same
+     3.5rem the library grid reserves beside it. */
+  .library-marquee-header:has(~ * [data-letter-bar-columns="2"]) {
+    padding-inline-end: calc(var(--marquee-pad-x) + 3.5rem);
   }
 
   /* Small-caps tracked eyebrow label used above hero content
@@ -2046,7 +2081,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .hero-eyebrow {
     font-family: var(--font-body);
     font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1;
     letter-spacing: 0.22em;
     text-transform: uppercase;
@@ -2078,7 +2113,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     gap: 0 0.1rem;
     font-family: var(--font-body);
     font-size: 0.82rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--foreground) 78%, transparent);
   }
@@ -2100,7 +2135,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     gap: 0.75rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     letter-spacing: 0.12em;
     color: color-mix(in srgb, #fff 68%, transparent);
     text-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
@@ -2176,7 +2211,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.5rem 1rem;
     border-radius: 9999px;
     font-size: 0.78rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     letter-spacing: 0.01em;
     color: color-mix(in srgb, var(--foreground) 62%, transparent);
     background: transparent;
@@ -2375,6 +2410,47 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     }
   }
 
+  /* ── Insights refresh ───────────────────────────────────── */
+  /* A region of an Insights tab that still shows the previous result while a
+     new sort, search, or filter loads. The content stays opaque, so its
+     contrast never changes; a sweep along the top edge shows the load, and
+     fades in after 150 ms so a quick response never flickers. */
+  .insight-refreshing {
+    position: relative;
+  }
+  /* Its links mix the new filters with the old result's window, so they wait
+     for the new result. insightRefreshProps blocks Enter on them too. */
+  .insight-refreshing a {
+    pointer-events: none;
+  }
+  .insight-refreshing::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: -0.625rem;
+    height: 2px;
+    border-radius: 9999px;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--primary) 50%, transparent) 40%,
+      var(--primary) 50%,
+      color-mix(in srgb, var(--primary) 50%, transparent) 60%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation:
+      fade-in 200ms ease-out 150ms both,
+      scan-accent-sweep 1.6s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .insight-refreshing::before {
+      background: var(--primary);
+      animation: fade-in 200ms ease-out 150ms both;
+    }
+  }
+
   .auth-shell {
     min-height: 100dvh;
     position: relative;
@@ -2439,12 +2515,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      The 12-column layout needs both Tailwind's lg (64rem) and 1024px. Rem in a
      media query follows the browser's default font size. With a larger
-     default, lg is past 1024px, and widgets' own lg: layouts (the Health
+     default, lg is past 1024px, and widgets' own wide layouts (the Health
      Strip's six columns) only fit their row from there. With a smaller one,
      lg comes before 1024px, where the fixed 240px sidebar and the widgets'
      px-sized text leave too little room for 12 columns. DashboardGrid's
-     resize handle and Now Playing's FIXED_ROWS_QUERY use the same pair, so the
-     handle shows exactly where spans and rows apply. */
+     resize handle, Now Playing's FIXED_ROWS_QUERY and the Health Strip's six
+     columns use the same pair, so the handle shows exactly where spans and
+     rows apply. */
   .admin-widget-grid {
     display: grid;
     grid-template-columns: 1fr;
@@ -2555,6 +2632,10 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     .admin-shell .page-header [data-slot="button"] {
       min-height: 2.75rem;
     }
+
+    .admin-shell .page-header [data-slot="button"]:not([data-size^="icon"]) {
+      min-height: max(2.75rem, calc(1lh + 2px));
+    }
   }
 
   /* ── Section Header ──────────────────────────────────────── */
@@ -2567,7 +2648,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     align-items: center;
     gap: 0.5rem;
     font-size: 1.25rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     color: var(--foreground);
     padding-bottom: 0.75rem;
   }
@@ -2582,7 +2663,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 2px 8px;
     border-radius: 6px;
     font-size: 0.625rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold, 700);
     background: rgba(255, 60, 60, 0.12);
     color: #fca5a5;
     border: 1px solid rgba(255, 60, 60, 0.2);
@@ -2684,6 +2765,49 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     }
   }
 
+  /* Pages scroll the document, so moving between a short page and a long one
+     added or dropped the scrollbar and shifted the whole layout sideways.
+     Reserve its space while either shell is mounted. The full-screen players
+     cover the page, so they get the whole window. Radix's scroll lock measures
+     the scrollbar as the window width minus the document width, which the
+     reserved gutter now always is, and would add that much body margin when a
+     dialog or sheet opens; the gutter already holds the page in place, so drop
+     the margin. */
+  :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed)) {
+    scrollbar-gutter: stable;
+  }
+  /* The audiobook player opens over a page that may still scroll, and the
+     page's scrollbar would show beside it. */
+  :root:has(.audiobook-player) {
+    overflow: hidden;
+  }
+  /* Nothing on the page can paint over that space, a dialog's dimmed backdrop
+     included; only the root's own colour shows there. Dim it along with the
+     page: the shared overlays are black at 50%, two of them stack to 75%, and
+     an overlay of its own strength says so in `data-page-dim`. */
+  :root:is([data-admin-shell], [data-app-shell]) {
+    background-color: color-mix(in srgb, var(--background), black var(--page-dim, 0%));
+    transition: background-color var(--duration-fast) var(--ease-default);
+  }
+  :root:has([data-slot$="-overlay"][data-state="open"]) {
+    --page-dim: 50%;
+  }
+  :root:has([data-page-dim="70"][data-state="open"]) {
+    --page-dim: 70%;
+  }
+  :root:has(
+    [data-slot$="-overlay"][data-state="open"] ~ [data-slot$="-overlay"][data-state="open"]
+  ) {
+    --page-dim: 75%;
+  }
+  /* Safari before 18.2 reserves no gutter, so there the margin has to stay. */
+  @supports (scrollbar-gutter: stable) {
+    :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
+      body[data-scroll-locked] {
+      margin-right: 0 !important;
+    }
+  }
+
   .impersonation-banner {
     --impersonation-accent: oklch(0.82 0.14 78);
     --impersonation-accent-glow: oklch(0.82 0.14 78 / 0.55);
@@ -2727,10 +2851,16 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      `.follows-sidebar-collapse` gives the same hold to other chrome mounted
      above the routes that is placed from `--app-sidebar-offset`, such as the
-     background watch bar. The hold is the distance the element itself moves
-     when the offset snaps: the sidebar's full 196px for chrome pinned to its
-     edge, as the banner is. Chrome centred between the sidebar and the far
-     edge moves half that, so it sets `--sidebar-follow-shift: 98px`. */
+     background watch bar and the audiobook mini bar. The hold is the distance
+     the element itself moves when the offset snaps: the sidebar's full 196px
+     for chrome pinned to its edge, as the banner and the mini bar are. Chrome
+     centred between the sidebar and the far edge moves half that, so it sets
+     `--sidebar-follow-shift: 98px`.
+
+     Leaving a title's page while the rail is hover-expanded doesn't move the
+     sidebar at all: it is already 260px wide. AppSidebar sets
+     `data-sidebar-overlay-expanded` then, and the expand hold is skipped so
+     this chrome snaps with the offset instead of sliding over the sidebar. */
   /* While the banner holds its previous offset it is translated right, so its
      right edge sits briefly past the viewport. Layout already clips its own
      subtree this way; the banner is mounted above it, so the app root needs the
@@ -2753,7 +2883,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       transform: translateX(calc(var(--sidebar-follow-shift, 196px) * var(--dir-sign)));
       transition: none;
     }
-    :root:not([data-sidebar-collapsed="true"])[data-sidebar-visual-collapsed="true"]
+    :root:not([data-sidebar-collapsed="true"])[data-sidebar-visual-collapsed="true"]:not(
+        [data-sidebar-overlay-expanded="true"]
+      )
       :is(.impersonation-banner, .follows-sidebar-collapse) {
       transform: translateX(calc(var(--sidebar-follow-shift, 196px) * -1 * var(--dir-sign)));
       transition: none;
@@ -2868,5 +3000,55 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   :lang(ar),
   [data-cursive] {
     letter-spacing: normal !important;
+  }
+}
+
+/* A full-bleed row runs to the window's edge, which stops short of the
+   scrollbar's reserved space on a page that doesn't scroll. Soften the last
+   few pixels so a card isn't cut off beside an empty strip. The row's end
+   padding is wider than this, so its last card is never faded. The stops
+   ease in and out, as a straight ramp shows a line where it starts. */
+@media (min-width: 64rem) {
+  .row-edge-fade {
+    mask-image: linear-gradient(
+      calc(-90deg * var(--dir-sign)),
+      transparent,
+      rgb(0 0 0 / 2%) 0.1562rem,
+      rgb(0 0 0 / 10%) 0.3125rem,
+      rgb(0 0 0 / 28%) 0.4688rem,
+      rgb(0 0 0 / 50%) 0.625rem,
+      rgb(0 0 0 / 72%) 0.7812rem,
+      rgb(0 0 0 / 90%) 0.9375rem,
+      rgb(0 0 0 / 98%) 1.094rem,
+      black 1.25rem
+    );
+  }
+}
+
+/* The desktop activity button floats in the top corner (Layout): 1.25rem from
+   the edge and 2.25rem wide. While it shows, a header whose controls end in
+   that corner keeps 1.125rem between them and the button. PageHeader
+   has `clear-activity-button`; put it on any other such row. A row that already ends short of
+   the window's edge says how far in `--activity-inset`; the default is the
+   layout's `--page-gutter`. Those measure from `100vw`, which counts the
+   scrollbar, so they take off 1rem for it. Unlayered, so it beats the row's own padding. */
+@media (min-width: 64rem) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header {
+    transition: padding-inline-end var(--duration-normal) var(--ease-default);
+  }
+  :root[data-activity-button]
+    :is(.clear-activity-button, .first-row-clears-activity-button > :first-child .carousel-header) {
+    padding-inline-end: max(0px, 4.625rem - var(--activity-inset, var(--page-gutter, 0px)));
+  }
+  /* The two-column A–Z rail already keeps more room than this free. */
+  :root[data-activity-button] .library-marquee-header:not(:has(~ * [data-letter-bar-columns="2"])) {
+    padding-inline-end: 4.625rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header {
+    transition: none;
   }
 }

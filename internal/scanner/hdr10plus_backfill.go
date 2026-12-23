@@ -42,13 +42,13 @@ const (
 // errHDR10PlusStorageStalled ends a pass whose frame reads keep timing out.
 var errHDR10PlusStorageStalled = errors.New("media storage is not responding")
 
-// hdr10PlusStatTimeout bounds the on-disk check after a frame read.
+// hdr10PlusStatTimeout bounds each on-disk check of a file.
 const hdr10PlusStatTimeout = 5 * time.Second
 
-// hdr10PlusStatSlots caps on-disk checks in flight, stuck ones included. It
-// leaves room above the worker count so one stuck check doesn't end a pass on
-// storage that is otherwise answering; truly stalled storage still ends it
-// through the timed-out streak.
+// hdr10PlusStatSlots caps on-disk checks in flight, stuck ones included, for
+// each of the two checks a file gets. It leaves room above the worker count so
+// one stuck check doesn't end a pass on storage that is otherwise answering;
+// truly stalled storage still ends it through the timed-out streak.
 const hdr10PlusStatSlots = 4 * hdr10PlusBackfillWorkers
 
 var (
@@ -79,7 +79,8 @@ type HDR10PlusBackfillResult struct {
 	// mark the whole library that way. A file whose read decoded no frame
 	// records only when that happened, so it is not read again for a day.
 	Unreadable int `json:"unreadable"`
-	// TimedOut files did not answer within the frame read timeout.
+	// TimedOut files did not answer the frame read, or the check after it, in
+	// time.
 	TimedOut int `json:"timed_out"`
 }
 
@@ -110,10 +111,11 @@ type HDR10PlusBackfiller struct {
 	// replace them.
 	readFrame func(ctx context.Context, ffprobePath, filePath, streamSpecifier string) (firstVideoFrame, error)
 	statFile  func(path string) (fs.FileInfo, error)
-	// statSlots caps on-disk checks still blocked in the kernel; see
-	// statFileBounded.
-	statSlots   chan struct{}
-	statTimeout time.Duration
+	// preReadSlots and statSlots cap the on-disk checks still blocked in the
+	// kernel, before and after the read; see statFileBounded.
+	preReadSlots chan struct{}
+	statSlots    chan struct{}
+	statTimeout  time.Duration
 }
 
 // NewHDR10PlusBackfiller returns a backfiller over repo's database that reads
@@ -123,14 +125,15 @@ func NewHDR10PlusBackfiller(repo *FileRepository, ffprobePath string) *HDR10Plus
 		return nil
 	}
 	return &HDR10PlusBackfiller{
-		pool:        repo.pool,
-		ffprobePath: ffprobePath,
-		workers:     hdr10PlusBackfillWorkers,
-		batch:       hdr10PlusBackfillBatchSize,
-		readFrame:   probeFirstVideoFrame,
-		statFile:    os.Stat,
-		statSlots:   make(chan struct{}, hdr10PlusStatSlots),
-		statTimeout: hdr10PlusStatTimeout,
+		pool:         repo.pool,
+		ffprobePath:  ffprobePath,
+		workers:      hdr10PlusBackfillWorkers,
+		batch:        hdr10PlusBackfillBatchSize,
+		readFrame:    probeFirstVideoFrame,
+		statFile:     os.Stat,
+		preReadSlots: make(chan struct{}, hdr10PlusStatSlots),
+		statSlots:    make(chan struct{}, hdr10PlusStatSlots),
+		statTimeout:  hdr10PlusStatTimeout,
 	}
 }
 
@@ -212,8 +215,8 @@ func (b *HDR10PlusBackfiller) Run(ctx context.Context, progress func(HDR10PlusBa
 					result.TimedOut++
 				}
 				if consecutiveTimeouts >= hdr10PlusBackfillMaxTimeouts {
-					return fmt.Errorf("%w: %d HDR10+ frame reads in a row timed out after %s",
-						errHDR10PlusStorageStalled, consecutiveTimeouts, frameSideDataProbeTimeout)
+					return fmt.Errorf("%w: %d files in a row did not answer in time",
+						errHDR10PlusStorageStalled, consecutiveTimeouts)
 				}
 				return nil
 			})
@@ -289,6 +292,21 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	// Checked before the read too: a file that is gone, such as one on an
+	// unmounted share, or that changed since its scan would otherwise start
+	// an ffprobe on every pass. Only an answer counts. Storage that hangs or
+	// is slow to wake is left to the read, which waits longer, and these checks
+	// have slots of their own, so the ones a hung share strands take none from
+	// the check after the read.
+	info, err := b.statFileBounded(ctx, b.preReadSlots, c.path)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return 0, ctxErr
+	}
+	if !errors.Is(err, errHDR10PlusStatBusy) && !errors.Is(err, errHDR10PlusStatTimeout) {
+		if outcome, current := onDiskOutcome(ctx, c, info, err); !current {
+			return outcome, nil
+		}
+	}
 	frame, err := b.readFrame(ctx, b.ffprobePath, c.path, hdr10PlusPrimaryVideoStream)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return 0, ctxErr
@@ -306,11 +324,9 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 		}
 		return hdr10PlusOutcomeUnreadable, nil
 	}
-	// The frame describes the file on disk, which a scan has not reprobed if
-	// it changed since the row was written. Such a file is settled by that
-	// scan, not by writing its new status onto the old row. A row stored
-	// without an mtime can only be checked on size.
-	info, err := b.statFileBounded(ctx, c.path)
+	// The frame describes the file on disk, which may have changed during the
+	// read.
+	info, err = b.statFileBounded(ctx, b.statSlots, c.path)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return 0, ctxErr
 	}
@@ -324,13 +340,8 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 			"component", "scanner", "file_id", c.id, "path", c.path, "timeout", b.statTimeout)
 		return hdr10PlusOutcomeTimedOut, nil
 	}
-	if err != nil {
-		slog.DebugContext(ctx, "scanner: HDR10+ backfill could not stat the file",
-			"component", "scanner", "file_id", c.id, "path", c.path, "error", err)
-		return hdr10PlusOutcomeUnreadable, nil
-	}
-	if info.Size() != c.size || (c.modifiedAt != nil && !sameFileModifiedAt(c.modifiedAt, info.ModTime())) {
-		return hdr10PlusOutcomeChanged, nil
+	if outcome, current := onDiskOutcome(ctx, c, info, err); !current {
+		return outcome, nil
 	}
 	hdr10Plus := mediaprobe.HasHDR10Plus(frame.SideData)
 	outcome := hdr10PlusOutcomeNotHDR10Plus
@@ -364,7 +375,7 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 		  AND file_size = $2
 		  AND date_trunc('microseconds', file_modified_at) IS NOT DISTINCT FROM $3::timestamptz
 		  AND video_tracks->0 = $4::jsonb`,
-		c.id, c.size, c.normalizedModifiedAt(), c.trackJSON, hdr10Plus, mediaprobe.RangeTypeWithHDR10Plus(c.track), mediaprobe.RecordedFrameColorRange(frame.ColorRange))
+		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.trackJSON, hdr10Plus, mediaprobe.RangeTypeWithHDR10Plus(c.track), mediaprobe.RecordedFrameColorRange(frame.ColorRange))
 	if err != nil {
 		return 0, fmt.Errorf("recording HDR10+ status for file %d: %w", c.id, err)
 	}
@@ -372,6 +383,23 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 		return hdr10PlusOutcomeChanged, nil
 	}
 	return outcome, nil
+}
+
+// onDiskOutcome reports whether info and err, a finished check of c's file,
+// show the revision its row describes, and the file's outcome when they do not.
+// A scan has not reprobed a file that changed since the row was written. Such a
+// file is settled by that scan, not by writing its new status onto the old row.
+// A row stored without an mtime can only be checked on size.
+func onDiskOutcome(ctx context.Context, c hdr10PlusCandidate, info fs.FileInfo, err error) (outcome hdr10PlusOutcome, current bool) {
+	if err != nil {
+		slog.DebugContext(ctx, "scanner: HDR10+ backfill could not stat the file",
+			"component", "scanner", "file_id", c.id, "path", c.path, "error", err)
+		return hdr10PlusOutcomeUnreadable, false
+	}
+	if info.Size() != c.size || (c.modifiedAt != nil && !sameFileModifiedAt(c.modifiedAt, info.ModTime())) {
+		return hdr10PlusOutcomeChanged, false
+	}
+	return 0, true
 }
 
 // recordNoFrame records that a file's read decoded no frame, so passes in the
@@ -393,7 +421,7 @@ func (b *HDR10PlusBackfiller) recordNoFrame(ctx context.Context, c hdr10PlusCand
 			file_size = EXCLUDED.file_size,
 			file_modified_at = EXCLUDED.file_modified_at,
 			read_at = EXCLUDED.read_at`,
-		c.id, c.size, c.normalizedModifiedAt(), c.trackJSON)
+		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.trackJSON)
 	if err != nil {
 		return 0, fmt.Errorf("recording HDR10+ frame read failure for file %d: %w", c.id, err)
 	}
@@ -406,11 +434,11 @@ func (b *HDR10PlusBackfiller) recordNoFrame(ctx context.Context, c hdr10PlusCand
 // statFileBounded runs statFile off the worker's goroutine, bounded by ctx and
 // statTimeout, because a stat on a stalled network mount can block in the
 // kernel indefinitely. A blocked syscall cannot be canceled, so the goroutine
-// of a timed-out check lingers until the kernel returns; statSlots caps how
-// many can, and a check holds its slot until its syscall returns. When every
-// slot is taken the check is skipped rather than queued behind the stall.
-func (b *HDR10PlusBackfiller) statFileBounded(ctx context.Context, path string) (fs.FileInfo, error) {
-	slots, stat, timeout := b.statSlots, b.statFile, b.statTimeout
+// of a timed-out check lingers until the kernel returns; slots caps how many
+// can, and a check holds its slot until its syscall returns. When every slot is
+// taken the check is skipped rather than queued behind the stall.
+func (b *HDR10PlusBackfiller) statFileBounded(ctx context.Context, slots chan struct{}, path string) (fs.FileInfo, error) {
+	stat, timeout := b.statFile, b.statTimeout
 	select {
 	case slots <- struct{}{}:
 	default:
@@ -449,11 +477,12 @@ func logHDR10PlusUnreadable(ctx context.Context, result HDR10PlusBackfillResult)
 	}
 }
 
-// normalizedModifiedAt is the stored mtime in the form row comparisons use.
-func (c hdr10PlusCandidate) normalizedModifiedAt() *time.Time {
-	if c.modifiedAt == nil {
+// normalizedStoredModifiedAt is a stored mtime in the form the backfills'
+// row comparisons use.
+func normalizedStoredModifiedAt(modifiedAt *time.Time) *time.Time {
+	if modifiedAt == nil {
 		return nil
 	}
-	normalized := models.NormalizeFileModifiedAt(*c.modifiedAt)
+	normalized := models.NormalizeFileModifiedAt(*modifiedAt)
 	return &normalized
 }

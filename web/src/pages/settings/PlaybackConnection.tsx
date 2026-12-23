@@ -12,6 +12,7 @@ import {
   networkInformation,
   ProbeNotSaved,
   ProbeRateLimited,
+  readPlaybackConnection,
   testConnectionSpeed,
 } from "@/player/bandwidth-probe";
 
@@ -56,7 +57,7 @@ function usePlaybackConnection() {
   });
   const connection = useQuery({
     queryKey: CONNECTION_QUERY_KEY,
-    queryFn: ({ signal }) => v2("GET /api/v2/playback/connection", { signal }),
+    queryFn: ({ signal }) => readPlaybackConnection(signal),
     enabled: capabilities.data?.features.includes("buffering_quality_v1") === true,
     staleTime: 0,
   });
@@ -106,7 +107,7 @@ export function LearnedLimitRow() {
         )}
       />
       {failed && (
-        <p className="text-muted-foreground text-[13px] leading-relaxed" role="status">
+        <p className="text-muted-foreground text-[0.8125rem] leading-relaxed" role="status">
           {t("web.settings.playbackConnection.resetFailed")}
         </p>
       )}
@@ -247,12 +248,12 @@ export function PlaybackConnection({ ignoresLearnedLimit = false }) {
         }
       />
       {message && (
-        <p className="text-muted-foreground text-[13px] leading-relaxed" role="status">
+        <p className="text-muted-foreground text-[0.8125rem] leading-relaxed" role="status">
           {message.text}
         </p>
       )}
       {budget !== undefined && !note && (
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
+        <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
           {t("web.settings.playbackConnection.autoBudget", {
             rate: formatConnectionRateKbps(budget),
           })}

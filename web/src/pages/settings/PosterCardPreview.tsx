@@ -2,7 +2,6 @@ import { Eye, Heart } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { RequestDownloadBar } from "@/components/overlays/RequestDownloadBar";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useT, type MessageKey } from "@/i18n";
@@ -95,7 +94,7 @@ export function PosterCardPreviewView({
     >
       <figcaption className="mb-3 flex items-baseline justify-between gap-3">
         <span className="text-sm font-semibold">{t("web.settings.interface.preview.title")}</span>
-        <span className="text-muted-foreground text-[13px]">
+        <span className="text-muted-foreground text-[0.8125rem]">
           {t("web.settings.interface.preview.caption")}
         </span>
       </figcaption>
@@ -128,14 +127,12 @@ export function PosterCardPreviewView({
                 )}
               >
                 {downloadPercent !== null ? <RequestDownloadBar percent={downloadPercent} /> : null}
-                {overlayPrefs ? (
-                  <CardOverlays
-                    data={data}
-                    prefs={overlayPrefs}
-                    hasProgressBar={downloadPercent !== null}
-                  />
-                ) : null}
-                <CardWatchStatus userState={OVERLAY_PREVIEW_WATCH_STATES[variant]} />
+                <CardOverlays
+                  data={overlayPrefs ? data : null}
+                  prefs={overlayPrefs}
+                  userState={OVERLAY_PREVIEW_WATCH_STATES[variant]}
+                  hasProgressBar={downloadPercent !== null}
+                />
                 {hasShortcuts ? (
                   <div
                     aria-hidden="true"
@@ -169,7 +166,7 @@ export function PosterCardPreviewView({
         })}
       </div>
       {hasShortcuts ? (
-        <p className="text-muted-foreground mt-3 text-[13px] leading-relaxed">
+        <p className="text-muted-foreground mt-3 text-[0.8125rem] leading-relaxed">
           {t("web.settings.interface.preview.shortcutsHint")}
         </p>
       ) : null}

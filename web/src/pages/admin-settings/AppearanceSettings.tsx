@@ -9,6 +9,7 @@ import {
 } from "@/components/overlays/OverlayPreviewCard";
 import { OverlayPreviewVariantToggle } from "@/components/overlays/OverlayPreviewVariantToggle";
 import { BadgeImagesControl } from "@/components/overlays/settings/BadgeImagesControl";
+import { CustomOverlaysManager } from "./CustomOverlaysManager";
 import { OverlayImageLibrary } from "@/components/overlays/settings/OverlayImageLibrary";
 import { OverlayLookControls } from "@/components/overlays/settings/OverlayLookControls";
 import { Button } from "@/components/ui/button";
@@ -103,7 +104,8 @@ export default function AppearanceSettings() {
   const branding = useBranding();
   const restartKeys = useRestartKeys();
   const shownRatingSources = useShownRatingSources();
-  const { images, imageUploadsAvailable, supportsStyles } = useOverlayPrefs();
+  const { images, imageUploadsAvailable, supportsStyles, supportsCustomOverlays } =
+    useOverlayPrefs();
   // Poster size is each profile's own choice with no server default, so the
   // preview draws at the administrator's. Admin pages sit outside the
   // provider that resolves it for the app, so it is read here.
@@ -168,7 +170,7 @@ export default function AppearanceSettings() {
           {!assetStorageAvailable && (
             <div className="mt-3 flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <p className="text-muted-foreground text-[13px] leading-relaxed">
+              <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
                 {s3Configured
                   ? t("web.admin.settings.appearance.logos.restartForUploads")
                   : t("web.admin.settings.appearance.logos.storageNeeded", {
@@ -299,7 +301,7 @@ export default function AppearanceSettings() {
               type="button"
               onClick={() => setConfirmRestoreOverlaysOpen(true)}
               disabled={overlayDefaultsAreBuiltIn}
-              className="text-muted-foreground hover:text-destructive inline-flex items-center gap-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40"
+              className="text-muted-foreground hover:text-destructive -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               {t("web.admin.settings.appearance.overlays.restoreDefaults")}
@@ -326,7 +328,7 @@ export default function AppearanceSettings() {
               <p className="text-sm font-medium">
                 {t("web.admin.settings.appearance.overlays.style.label")}
               </p>
-              <p className="text-muted-foreground text-[13px] leading-relaxed">
+              <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
                 {t("web.admin.settings.appearance.overlays.style.description")}
               </p>
               <OverlayLookControls
@@ -381,7 +383,7 @@ export default function AppearanceSettings() {
                             }
                           >
                             <SelectTrigger
-                              className="w-[140px]"
+                              className="min-w-[140px]"
                               aria-label={t("web.admin.settings.appearance.overlays.position", {
                                 label: def.label,
                               })}
@@ -447,6 +449,12 @@ export default function AppearanceSettings() {
         {supportsStyles ? (
           <FieldGroup label={t("web.admin.settings.appearance.badgeImages.group")}>
             <OverlayImageLibrary images={images} uploadsAvailable={imageUploadsAvailable} />
+          </FieldGroup>
+        ) : null}
+
+        {supportsCustomOverlays ? (
+          <FieldGroup label={t("web.admin.settings.appearance.customOverlays.group")}>
+            <CustomOverlaysManager />
           </FieldGroup>
         ) : null}
 

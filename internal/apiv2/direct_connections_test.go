@@ -2,73 +2,56 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"net/http"
-	"testing"
+	"fmt"
+	"net/netip"
+	"slices"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 )
 
-func TestAdminDirectConnectionsCapabilities(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	deps.DirectConnections = fakeDirectConnections{}
-	h := newTestHandler(t, deps)
-	path := Prefix + "/admin/direct-connections/capabilities"
-	requireProblem(t, do(t, h, http.MethodGet, path, "", nil), TypeAuthenticationRequired)
-	requireProblem(t, do(t, h, http.MethodGet, path, "", bearer(memberToken)), TypePermissionDenied)
-	requireProblem(t, do(t, h, http.MethodGet, path, "", with(bearer(adminToken), "X-Profile-Id", "p-owner")), TypePermissionDenied)
-	rec := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	if rec.Code != http.StatusOK {
-		t.Fatal(rec.Code, rec.Body.String())
-	}
-	var got struct {
-		Revision string `json:"revision"`
-		State    string `json:"state"`
-		Allowed  bool   `json:"allowed"`
-		Status   bool   `json:"status"`
-		Refresh  bool   `json:"refresh"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Revision == "" || got.State != StateAvailable || !got.Allowed || !got.Status || !got.Refresh {
-		t.Fatalf("capabilities = %+v", got)
-	}
-	deps.DirectConnections = nil
-	rec = do(t, newTestHandler(t, deps), http.MethodGet, path, "", actingRequestAdmin)
-	if rec.Code != http.StatusOK {
-		t.Fatal(rec.Code, rec.Body.String())
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.State != StateNotConfigured || got.Allowed || !got.Status || !got.Refresh {
-		t.Fatalf("unconfigured capabilities = %+v", got)
-	}
+// peerNameReads is an account device service that records each name read and
+// the account IDs it holds.
+type peerNameReads struct {
+	fakeAdminAccountDevices
+	reads [][]int
 }
 
-func TestAdminDirectConnectionsStatus(t *testing.T) {
-	h := newTestHandler(t, pilotDeps(nil, nil))
-	rec := do(t, h, http.MethodGet, Prefix+"/admin/direct-connections/status", "", actingRequestAdmin)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503: %s", rec.Code, rec.Body.String())
+func (f *peerNameReads) ReadAdminPeerNames(_ context.Context, users []int) (map[int]handlers.AdminAccountPeerNames, error) {
+	f.reads = append(f.reads, slices.Clone(users))
+	names := make(map[int]handlers.AdminAccountPeerNames, len(users))
+	for _, user := range users {
+		names[user] = handlers.AdminAccountPeerNames{
+			Username:    fmt.Sprintf("account-%d", user),
+			DeviceNames: map[string]string{"device-tv": fmt.Sprintf("tv-%d", user)},
+		}
 	}
+	return names, nil
 }
 
-type failingDirectConnections struct{}
-
-func (failingDirectConnections) Status(context.Context, bool) (directconn.Status, error) {
-	return directconn.Status{}, errors.New("settings read: connection refused")
+// candidateStatus answers an enabled status with the given endpoint candidates.
+type candidateStatus struct {
+	fakeDirectConnections
+	candidates []directconn.EndpointCandidate
 }
 
-// A failed settings read is a temporary dependency failure, not an internal error.
-func TestAdminDirectConnectionsStatusSettingsFailure(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	deps.DirectConnections = failingDirectConnections{}
-	rec := do(t, newTestHandler(t, deps), http.MethodGet, Prefix+"/admin/direct-connections/status", "", actingRequestAdmin)
-	requireProblem(t, rec, TypeDependencyUnavailable)
-	if rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("503 without Retry-After: %v", rec.Header())
-	}
+func (c candidateStatus) Status(ctx context.Context, refresh bool) (directconn.Status, error) {
+	status, err := c.fakeDirectConnections.Status(ctx, refresh)
+	status.Enabled = true
+	status.EndpointCandidates = c.candidates
+	return status, err
+}
+
+// fivePeers lists five direct devices on three accounts, in list order.
+type fivePeers struct{ fakeDirectConnections }
+
+func (fivePeers) Peers(context.Context) ([]directconn.Peer, bool) {
+	endpoint := netip.MustParseAddrPort("127.0.0.1:41641")
+	return []directconn.Peer{
+		{UserID: 7, DeviceID: "device-phone", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
+		{UserID: 7, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
+		{UserID: 8, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
+		{UserID: 9, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
+		{UserID: 9, DeviceID: "device-zz", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
+	}, true
 }

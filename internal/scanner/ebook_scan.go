@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
@@ -46,9 +47,14 @@ func ebookScanWorkers() int {
 	return audiobookScanWorkers()
 }
 
-func (s *Scanner) ScanEbookFolder(ctx context.Context, folder *models.MediaFolder) error {
+// ScanEbookFolder scans every root of an ebook library. The returned
+// ScanResult counts files, as it does for other libraries: New are the files
+// this scan added, Updated the indexed files it rewrote, Unchanged the files it
+// skipped, and Missing the files it newly marked missing. Library ingest reads
+// it to decide whether the scan changed the catalog.
+func (s *Scanner) ScanEbookFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
 	if s == nil || folder == nil {
-		return fmt.Errorf("ScanEbookFolder: nil scanner or folder")
+		return nil, errors.New("ScanEbookFolder: nil scanner or folder")
 	}
 	return s.scanEbookPaths(ctx, folder, folder.Paths, true)
 }
@@ -105,7 +111,7 @@ func collectEbookRootScans(ctx context.Context, folderID int, roots, libraryRoot
 			rules, ignored, scan.rootErr = scanRootIgnoreRules(cleanRoot, libraryRoots)
 		}
 		if scan.rootErr == nil && !ignored {
-			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, nil, fspath.ReadDir); err != nil {
+			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, nil, fspath.ReadDirBatched); err != nil {
 				return nil, err
 			}
 		}
@@ -140,10 +146,24 @@ func splitEbookReconcileRoots(scans []ebookRootScan) (reconcileRoots []string, s
 	return reconcileRoots, sawFiles
 }
 
-func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool) error {
+// scanEbookPaths scans roots of an ebook library and returns what it changed,
+// as ScanEbookFolder describes.
+func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool) (*ScanResult, error) {
 	if s == nil || folder == nil {
-		return fmt.Errorf("scanEbookPaths: nil scanner or folder")
+		return nil, errors.New("scanEbookPaths: nil scanner or folder")
 	}
+	result := &ScanResult{}
+	if err := s.scanEbookPathsInto(ctx, folder, roots, fullScan, result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// scanEbookPathsInto runs the scan for scanEbookPaths, adding its counts to
+// result.
+//
+//nolint:funlen // scanEbookPaths' body, already over the limit, moved behind the function that returns the result
+func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool, result *ScanResult) error {
 	ctx = withScopedScan(ctx, fullScan)
 	warning, err := s.scanWarningBeforeWalk(ctx, folder.ID, fullScan)
 	if err != nil {
@@ -166,7 +186,7 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 	}
 
 	if len(candidates) == 0 {
-		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning)
+		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
 	}
 
 	workers := ebookScanWorkers()
@@ -187,8 +207,10 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 		cancelMu  sync.Mutex
 		failures  scanFailures
 		cancelErr error
+		files     bookFileCounts
 	)
 	start := time.Now()
+	defer files.addTo(result, &skipped)
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -198,7 +220,7 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, groupLocks, candidate.skipState); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, &files, groupLocks, candidate.skipState); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -282,7 +304,7 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 	for _, p := range candidates {
 		seenPaths[p] = true
 	}
-	return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning)
+	return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result)
 }
 
 // ebookCleanupGuardRepo is the slice of catalog.FolderRepository the
@@ -333,7 +355,7 @@ func (s *Scanner) emptyCleanupDecision(
 		return false, false, nil
 	}
 	wholeScanEmpty := len(seenPaths) == 0
-	probes := rootcheck.ProbeManyWithTimeout(ctx, roots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, roots)
 	needsConfirmation := false
 	for i, root := range roots {
 		if !wholeScanEmpty {
@@ -399,7 +421,7 @@ func (s *Scanner) emptyCleanupDecision(
 // reconcileEbookScan applies the post-walk safety policy and then performs
 // missing-file reconciliation for the roots that walked cleanly. inventoryAt is
 // the database time the scan took before walking (scanInventoryTime).
-func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, inventoryAt time.Time, seenPaths map[string]bool, fullScan bool, warning catalog.ScanWarning) error {
+func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, inventoryAt time.Time, seenPaths map[string]bool, fullScan bool, warning catalog.ScanWarning, result *ScanResult) error {
 	if folder != nil {
 		defer s.reconcileMissingEbookEnrichment(ctx, folder.ID)
 	}
@@ -449,7 +471,7 @@ func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFo
 		return s.setPartialWalkWarning(ctx, folder.ID, walkFailures, true)
 	}
 
-	if err := s.reconcileMissingEbookFiles(ctx, folder, reconcileRoots, inventoryAt, seenPaths, protectedRoots, confirmedCleanup); err != nil {
+	if err := s.reconcileMissingEbookFiles(ctx, folder, reconcileRoots, inventoryAt, seenPaths, protectedRoots, confirmedCleanup, fullScan, result); err != nil {
 		return err
 	}
 	if walkFailures > 0 {
@@ -471,7 +493,9 @@ func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFo
 // later. The folder trash is optionally emptied, and library memberships are
 // reconciled so items with no remaining files are removed (renames therefore
 // converge on the newly indexed path instead of leaving a stale duplicate item).
-func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models.MediaFolder, roots []string, inventoryAt time.Time, seenPaths map[string]bool, protectedRoots []string, confirmedCleanup bool) error {
+// It adds the files it newly marked missing and the rows its sweep removed to
+// result.
+func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models.MediaFolder, roots []string, inventoryAt time.Time, seenPaths map[string]bool, protectedRoots []string, confirmedCleanup, fullScan bool, result *ScanResult) error {
 	if s.fileRepo == nil || s.libraryRepo == nil || len(roots) == 0 {
 		return nil
 	}
@@ -510,14 +534,23 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 					)
 					continue
 				}
+				result.Missing++
 			}
 			missing++
 		}
 	}
 
-	// The folder-wide sweep must retain the same protection as the marking
-	// pass, including rows already marked missing before this failed walk.
-	trashed, removedMemberships, deletedItems, err := s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	var trashed, removedMemberships, deletedItems int
+	if librarykind.IsEbook(folder.Type) {
+		trashed, removedMemberships, deletedItems, err = s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{
+			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
+		})
+	} else {
+		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	}
+	result.FilesDeleted += trashed
+	result.MembershipsRemoved += removedMemberships
+	result.ItemsDeleted += deletedItems
 	if trashed > 0 {
 		slog.InfoContext(ctx, "ebook scan: emptied trash", "component", "scanner", "folder_id", folder.ID, "deleted", trashed)
 	}
@@ -545,11 +578,9 @@ func reportEbookScanProgress(ctx context.Context, folderID int, total, processed
 	})
 }
 
-func (s *Scanner) reconcileEbookFile(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, groupLocks *ebookGroupLocks) error {
-	return s.reconcileEbookFileWithSkipState(ctx, folder, filePath, skipped, groupLocks, nil)
-}
-
-func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {
+// reconcileEbookFileWithSkipState indexes one ebook file, or skips it when it
+// is unchanged. A non-nil files counts the file when its row is written.
+func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -612,15 +643,41 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 
 	groupKey := ebookContentGroupKey(&parsed, filePath)
-	unlock := groupLocks.lock(groupKey)
-	defer unlock()
+	group := groupLocks.mutex(groupKey)
+	group.Lock()
+	defer group.Unlock()
 
-	contentID, curated, err := s.upsertEbookMediaItem(ctx, folder.ID, filePath, &parsed, groupKey)
+	var probes *ebookMoveProbes
+	if groupLocks == nil {
+		probes = new(ebookMoveProbes)
+	} else {
+		probes = &groupLocks.moveProbes
+	}
+	file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, groupKey)
+	contentID, ambiguous, err := s.relinkMovedEbook(ctx, folder, file, group, probes)
+	if err != nil {
+		return fmt.Errorf("relink moved ebook: %w", err)
+	}
+	moved := contentID != ""
+	var curated bool
+	if moved {
+		files.wrote(false)
+		curated, err = updateExistingEbookMediaItem(ctx, s.itemRepo, s.itemRepo, contentID, &parsed)
+	} else {
+		itemKey := groupKey
+		if ambiguous {
+			// A sibling format must not pick one of the ambiguous items.
+			itemKey = ""
+		}
+		contentID, curated, err = s.upsertEbookMediaItem(ctx, folder.ID, filePath, &parsed, itemKey)
+	}
 	if err != nil {
 		return fmt.Errorf("upsert ebook item: %w", err)
 	}
-	if err := s.upsertEbookMediaFile(ctx, folder, contentID, filePath, size, modifiedAt, &parsed, groupKey); err != nil {
-		return fmt.Errorf("upsert ebook file: %w", err)
+	if !moved { // relinkMovedEbook wrote the row of a moved file
+		if err := s.upsertEbookMediaFile(ctx, folder, contentID, filePath, size, modifiedAt, &parsed, groupKey, files); err != nil {
+			return fmt.Errorf("upsert ebook file: %w", err)
+		}
 	}
 	if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, contentID, filePath, &parsed); err != nil {
 		slog.WarnContext(ctx, "ebook scan: local cover upload failed", "component", "scanner",
@@ -636,8 +693,10 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if err := s.upsertEbookSeries(ctx, contentID, &parsed, curated); err != nil {
 		return fmt.Errorf("upsert ebook series: %w", err)
 	}
-	if err := insertEbookLibraryMembership(ctx, s.fileRepo.Pool(), contentID, folder.ID); err != nil {
-		return fmt.Errorf("upsert ebook library membership: %w", err)
+	if !moved {
+		if err := insertEbookLibraryMembership(ctx, s.fileRepo.Pool(), contentID, folder.ID); err != nil {
+			return fmt.Errorf("upsert ebook library membership: %w", err)
+		}
 	}
 	if parsed.ISBN != "" {
 		if err := insertEbookISBNProviderID(ctx, s.fileRepo.Pool(), contentID, parsed.ISBN); err != nil {
@@ -981,12 +1040,45 @@ func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, 
 // matching sibling-format lookups again.
 const ebookGroupKeyVersion = 2
 
-func (s *Scanner) upsertEbookMediaFile(ctx context.Context, folder *models.MediaFolder, contentID string, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string) error {
+// upsertEbookMediaFile writes the book's file row and counts it in files, as
+// added when the write inserted it. The upsert runs in a statement of its own
+// and leaves created_at alone on a row it updates, so only an inserted row
+// carries the same created_at and updated_at.
+func (s *Scanner) upsertEbookMediaFile(ctx context.Context, folder *models.MediaFolder, contentID string, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string, files *bookFileCounts) error {
 	mf := buildEbookMediaFile(folder, contentID, filePath, size, modifiedAt, book, groupKey)
-	if _, err := s.fileRepo.Upsert(ctx, mf); err != nil {
+	stored, err := s.fileRepo.Upsert(ctx, mf)
+	if err != nil {
 		return fmt.Errorf("upsert media file %s: %w", filePath, err)
 	}
+	files.wrote(stored != nil && stored.CreatedAt.Equal(stored.UpdatedAt))
 	return nil
+}
+
+// bookFileCounts counts the files an ebook or manga scan wrote, in
+// ScanResult's units: added files had no row before the write, updated files
+// had one. Workers update it concurrently; a nil receiver counts nothing.
+type bookFileCounts struct {
+	added, updated atomic.Int64
+}
+
+// wrote records one written file, added when its row is new.
+func (c *bookFileCounts) wrote(added bool) {
+	if c == nil {
+		return
+	}
+	if added {
+		c.added.Add(1)
+	} else {
+		c.updated.Add(1)
+	}
+}
+
+// addTo adds the written files, and the skipped count as unchanged files, to
+// result.
+func (c *bookFileCounts) addTo(result *ScanResult, skipped *int64) {
+	result.New += int(c.added.Load())
+	result.Updated += int(c.updated.Load())
+	result.Unchanged += int(atomic.LoadInt64(skipped))
 }
 
 func buildEbookMediaFile(folder *models.MediaFolder, contentID string, filePath string, size int64, modifiedAt time.Time, book *parsedEbook, groupKey string) models.MediaFile {
@@ -1178,8 +1270,9 @@ func normalizeEbookIdentityPart(value string) string {
 }
 
 type ebookGroupLocks struct {
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	mu         sync.Mutex
+	locks      map[string]*sync.Mutex
+	moveProbes ebookMoveProbes
 }
 
 func newEbookGroupLocks() *ebookGroupLocks {
@@ -1187,8 +1280,14 @@ func newEbookGroupLocks() *ebookGroupLocks {
 }
 
 func (l *ebookGroupLocks) lock(key string) func() {
+	group := l.mutex(key)
+	group.Lock()
+	return group.Unlock
+}
+
+func (l *ebookGroupLocks) mutex(key string) *sync.Mutex {
 	if l == nil || strings.TrimSpace(key) == "" {
-		return func() {}
+		return new(sync.Mutex)
 	}
 	l.mu.Lock()
 	groupLock := l.locks[key]
@@ -1198,8 +1297,7 @@ func (l *ebookGroupLocks) lock(key string) func() {
 	}
 	l.mu.Unlock()
 
-	groupLock.Lock()
-	return groupLock.Unlock
+	return groupLock
 }
 
 // localEbookPosterPrefix mirrors the storage layout produced by

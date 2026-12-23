@@ -1,4 +1,5 @@
 import { memo, useRef } from "react";
+import { LineTitle, TitleLineParts } from "@/components/TitleLine";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
@@ -7,7 +8,6 @@ import MediaCardArtwork, {
 } from "@/components/MediaCardArtwork";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { overlayDataFromSectionItem, type CardOverlayPrefs } from "@/lib/overlays";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
@@ -19,6 +19,7 @@ import {
   upcomingBadgeLabel,
 } from "@/lib/upcomingEventPresentation";
 import type { SectionItem } from "@/api/types";
+import { cn } from "@/lib/utils";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
@@ -56,7 +57,8 @@ export default memo(function SectionItemCard({
   useAppLanguage();
   const itemHref = buildItemHref({ contentId: item.content_id, libraryId });
   const upcomingEvent = item.upcoming_event;
-  const subtitle = upcomingEvent ? formatUpcomingSubtitle(upcomingEvent) : "";
+  const bookBadge = bookBadgeLabel(t, item.badges);
+  const subtitle = upcomingEvent ? formatUpcomingSubtitle(upcomingEvent, t) : "";
   const airDateLabel = upcomingEvent ? formatUpcomingDate(upcomingEvent.air_date) : "";
   const airTimeLabel = upcomingEvent ? formatUpcomingTime(upcomingEvent.air_time) : null;
   const episodeLabels = !upcomingEvent ? buildEpisodeCardLabels(item) : null;
@@ -64,6 +66,7 @@ export default memo(function SectionItemCard({
     item.type === "episode" && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
+  const headingType = headingHref === itemHref ? item.type : "series";
   const cardRef = useRef<HTMLDivElement>(null);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
 
@@ -73,6 +76,7 @@ export default memo(function SectionItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn="intent"
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >
@@ -91,11 +95,12 @@ export default memo(function SectionItemCard({
                 {t("web.home.sectionRow.ambiguous")}
               </span>
             )}
-            {item.status === "matched" && overlayPrefs && (
-              <CardOverlays data={overlayDataFromSectionItem(item)} prefs={overlayPrefs} />
-            )}
-            {item.status === "matched" && !upcomingEvent && (
-              <CardWatchStatus userState={item.user_state} />
+            {item.status === "matched" && (
+              <CardOverlays
+                data={overlayPrefs ? overlayDataFromSectionItem(item) : null}
+                prefs={overlayPrefs}
+                userState={!upcomingEvent ? item.user_state : undefined}
+              />
             )}
             {upcomingEvent && upcomingEvent.badges.length > 0 && (
               // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
@@ -134,14 +139,19 @@ export default memo(function SectionItemCard({
         />
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={headingHref} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <ViewTransitionLink
+          to={headingHref}
+          itemType={headingType}
+          dir="auto"
+          className={MEDIA_CARD_TITLE_CLASS}
+        >
           {displayTitle}
         </ViewTransitionLink>
         {upcomingEvent ? (
-          <ViewTransitionLink to={itemHref} className="block hover:underline">
+          <ViewTransitionLink to={itemHref} itemType={item.type} className="block hover:underline">
             {subtitle && (
-              <div className="text-muted-foreground mt-1 truncate text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
-                {subtitle}
+              <div className="text-muted-foreground mt-1 flex flex-wrap overflow-hidden text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
+                <TitleLineParts>{subtitle}</TitleLineParts>
               </div>
             )}
             <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[0.6875rem] font-medium">
@@ -152,7 +162,7 @@ export default memo(function SectionItemCard({
             </div>
           </ViewTransitionLink>
         ) : episodeLabels ? (
-          <ViewTransitionLink to={itemHref} className="block hover:underline">
+          <ViewTransitionLink to={itemHref} itemType={item.type} className="block hover:underline">
             {episodeLabels.episodeTitle ? (
               <div
                 dir="auto"
@@ -168,13 +178,19 @@ export default memo(function SectionItemCard({
         ) : item.item_source === "next_in_series" && item.series_title ? (
           <ViewTransitionLink
             to={itemHref}
-            className={MEDIA_CARD_META_CLASS}
+            itemType={item.type}
+            className={cn(MEDIA_CARD_META_CLASS, "flex flex-wrap overflow-hidden")}
             data-cursive={hasArabicScript(item.series_title) || undefined}
           >
-            {[bookBadgeLabel(t, item.badges), item.series_title].filter(Boolean).join(" · ")}
+            <TitleLineParts>
+              {[
+                bookBadge ? `${bookBadge} · ` : null,
+                <LineTitle key="series">{item.series_title}</LineTitle>,
+              ]}
+            </TitleLineParts>
           </ViewTransitionLink>
         ) : (
-          <ViewTransitionLink to={itemHref} className={MEDIA_CARD_META_CLASS}>
+          <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- a space, not text */}
             {item.year ? numberText(item.year) : null}{" "}
             {item.type === "series" ? t("web.home.sectionRow.seriesType") : null}

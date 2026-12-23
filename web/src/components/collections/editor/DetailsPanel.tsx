@@ -19,6 +19,8 @@ import {
 import type { CollectionDraft } from "@/lib/collections/scope";
 import { useT } from "@/i18n";
 
+import { ToggleRow } from "../fields/ToggleRow";
+
 function ShowOnlyField({
   value,
   onChange,
@@ -33,7 +35,7 @@ function ShowOnlyField({
     onChange(displayFiltersToQueryDefinition(nextWatch, nextMedia));
   return (
     <fieldset className="grid gap-2" aria-describedby={`${id}-help`}>
-      <legend className="mb-2 text-[14.5px] font-semibold">
+      <legend className="mb-2 text-[0.90625rem] font-semibold">
         {t("web.collections.copy.fieldShowOnly")}
       </legend>
       <div className="grid grid-cols-2 gap-2">
@@ -68,18 +70,22 @@ function ShowOnlyField({
           </SelectContent>
         </Select>
       </div>
-      <p id={`${id}-help`} className="text-muted-foreground text-[12.5px] leading-snug">
+      <p id={`${id}-help`} className="text-muted-foreground text-[0.78125rem] leading-snug">
         {t("web.collections.details.showOnlyHelp")}
       </p>
     </fieldset>
   );
 }
 
-/** Name and description; and Show only on a personal Manual collection or Synced list. */
+/**
+ * Name and description; Show only on a personal Manual collection or Synced
+ * list; and Hide watched titles on a server collection.
+ */
 export function DetailsPanel({
   draft,
   onChange,
   showOnly,
+  hideWatched = false,
   nameNote,
   nameError,
 }: {
@@ -87,6 +93,8 @@ export function DetailsPanel({
   onChange: (update: (draft: CollectionDraft) => CollectionDraft) => void;
   /** Personal Manual collections and Synced lists filter what they show while browsing. */
   showOnly: boolean;
+  /** Server collections can hide, from each profile, the titles it has watched. */
+  hideWatched?: boolean;
   /** A line under Name, as in "Kept your name". */
   nameNote?: string;
   /** Why the last save refused this name, as in "Another collection in Movies already has this name". */
@@ -104,7 +112,7 @@ export function DetailsPanel({
       className="surface-panel grid content-start gap-4 rounded-[22px] p-5 sm:p-6"
     >
       <div className="grid gap-2">
-        <label htmlFor={`${id}-name`} className="text-[14.5px] font-semibold">
+        <label htmlFor={`${id}-name`} className="text-[0.90625rem] font-semibold">
           {t("web.collections.copy.fieldName")}
         </label>
         <Input
@@ -119,18 +127,22 @@ export function DetailsPanel({
           }}
         />
         {nameError ? (
-          <p id={`${id}-name-error`} role="alert" className="text-destructive text-[12.5px]">
+          <p id={`${id}-name-error`} role="alert" className="text-destructive text-[0.78125rem]">
             {nameError}
           </p>
         ) : null}
         {nameNote ? (
-          <p id={`${id}-name-note`} role="status" className="text-muted-foreground text-[12.5px]">
+          <p
+            id={`${id}-name-note`}
+            role="status"
+            className="text-muted-foreground text-[0.78125rem]"
+          >
             {nameNote}
           </p>
         ) : null}
       </div>
       <div className="grid gap-2">
-        <label htmlFor={`${id}-description`} className="text-[14.5px] font-semibold">
+        <label htmlFor={`${id}-description`} className="text-[0.90625rem] font-semibold">
           {t("web.collections.details.descriptionLabel", {
             field: t("web.collections.copy.fieldDescription"),
             muted: (chunks) => <span className="text-muted-foreground font-normal">{chunks}</span>,
@@ -150,6 +162,20 @@ export function DetailsPanel({
         <ShowOnlyField
           value={draft.showOnly}
           onChange={(next) => onChange((current) => ({ ...current, showOnly: next }))}
+        />
+      ) : null}
+      {hideWatched && draft.server ? (
+        <ToggleRow
+          label={t("web.collections.details.hideWatched")}
+          help={t("web.collections.details.hideWatchedHelp")}
+          checked={draft.server.hideWatched ?? false}
+          onCheckedChange={(on) =>
+            onChange((current) =>
+              current.server
+                ? { ...current, server: { ...current.server, hideWatched: on } }
+                : current,
+            )
+          }
         />
       ) : null}
     </section>

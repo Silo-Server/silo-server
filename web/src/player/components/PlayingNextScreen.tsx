@@ -1,6 +1,11 @@
+import { ClampedText } from "@/components/ClampedText";
 import "@/styles/player-hud.css";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { MotionConfig, motion } from "framer-motion";
+import {
+  AIR_DATE_TITLE_SEPARATOR,
+  airDateWithTitle,
+  episodeAirDateLabel,
+} from "@/lib/episodeCardLabels";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Play, Shuffle, X } from "lucide-react";
 import { isStillWatchingGated } from "../stillWatching";
 import type { EpisodeRef, PlaybackStartTrigger } from "../types";
@@ -12,6 +17,7 @@ import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/e
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { codeNumber, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { LineTitle, TitleLineParts } from "@/components/TitleLine";
 import WatchProgressBar from "@/components/WatchProgressBar";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { parseCalendarDate, preferredDateLocale } from "@/lib/datetime";
@@ -19,6 +25,7 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
 import { hasMachineTranslation } from "@/pages/ItemDetail/components/machineTranslation";
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 
 /** Decorative separator between values; not text, so not translated. */
 const SEPARATOR = "\u00b7";
@@ -26,6 +33,8 @@ const SEPARATOR = "\u00b7";
 interface PlayingNextScreenProps {
   seriesId?: string;
   seriesTitle?: string;
+  /** The series' episode labels: "air_date" names episodes by their air date. */
+  episodeLabels?: string;
   nextEpisode?: EpisodeRef;
   continueWatchingItems: ContinueWatchingItem[];
   videoEnded: boolean;
@@ -38,7 +47,8 @@ interface PlayingNextScreenProps {
    * scope this labels, and the viewer can pick another or stop shuffling.
    */
   shuffle?: {
-    scopeLabel: string;
+    /** The shuffled title, or its parent and it; each in a `LineTitle`. */
+    scopeLabel: ReactNode;
     onStop: () => void;
     onReshuffle: () => void;
   };
@@ -46,19 +56,14 @@ interface PlayingNextScreenProps {
 
 const COUNTDOWN_SECONDS = 10;
 
-// `reducedMotion="user"` drops the slide-up offsets under
-// `prefers-reduced-motion` and keeps the fades.
-export function PlayingNextScreen(props: PlayingNextScreenProps) {
-  return (
-    <MotionConfig reducedMotion="user">
-      <PlayingNextContent {...props} />
-    </MotionConfig>
-  );
-}
-
-function PlayingNextContent({
+// Mount entrances use CSS keyframes: `animate-fade-in` sets the base animation
+// so the arbitrary delay, duration, and fill-mode utilities override it, and
+// `motion-safe:[animation-name:slide-up]` adds the vertical slide only when
+// motion is allowed (leaving fades intact under reduced motion).
+export function PlayingNextScreen({
   seriesId,
   seriesTitle,
+  episodeLabels,
   nextEpisode,
   continueWatchingItems,
   videoEnded,
@@ -134,7 +139,9 @@ function PlayingNextContent({
   // -- Keyboard shortcuts --
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // Every key a remote sends as Back, so Backspace closes the screen
+      // instead of the page-level Back key leaving it.
+      if (isRemoteBack(e)) {
         e.preventDefault();
         onClose();
       } else if (e.key === "Enter" && onPlayNow) {
@@ -175,12 +182,7 @@ function PlayingNextContent({
     : t("upNext.endOfPlayback");
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="hud fixed inset-0 z-50 flex flex-col text-white"
-    >
+    <div className="hud animate-fade-in fixed inset-0 z-50 flex flex-col text-white [animation-duration:500ms] [animation-fill-mode:both]">
       {/* Atmospheric blurred background */}
       <div className="absolute inset-0 -z-10 overflow-hidden">
         {episodeStillUrl ? (
@@ -200,18 +202,15 @@ function PlayingNextContent({
       </div>
 
       {/* Close button */}
-      <motion.button
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
+      <button
         onClick={onClose}
         type="button"
-        className="hud-glass-btn absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-10 sm:end-8 sm:top-6 rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-8"
+        className="hud-glass-btn animate-fade-in absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-10 [animation-delay:300ms] [animation-fill-mode:both] sm:end-8 sm:top-6 rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-8"
         title={t("web.player.upNext.closeTitle")}
         aria-label={t("web.ui.close")}
       >
         <X />
-      </motion.button>
+      </button>
 
       {/* Main content. `my-auto` on the inner block centers vertically when it
           fits and falls back to top-aligned + scrollable when content is too
@@ -219,17 +218,14 @@ function PlayingNextContent({
       {/* Wide screens: the finishing episode (VideoPlayer's mini player) holds
           the start side, and this column is the one compact "up next" panel. */}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 md:px-8 lg:items-start lg:ps-[calc(var(--postroll-video-width)+6rem)] lg:pe-14">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.15 }}
-          className="my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center lg:max-w-[34rem] lg:items-start"
-        >
+        <div className="animate-fade-in my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center [--slide-up-from:20px] [animation-delay:150ms] [animation-duration:500ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:max-w-[34rem] lg:items-start">
           {shuffle && (
             <div className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[var(--hud-paper)] ring-1 ring-white/10 backdrop-blur-sm">
               <Shuffle className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {t("upNext.shuffling", { scope: shuffle.scopeLabel })}
+              <span className="flex min-w-0 overflow-hidden">
+                <TitleLineParts>
+                  {t("upNext.shuffling", { scope: shuffle.scopeLabel })}
+                </TitleLineParts>
               </span>
             </div>
           )}
@@ -286,10 +282,11 @@ function PlayingNextContent({
                 {nextEpisode.episodeNumber > 0 && (
                   <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 lg:justify-start">
                     <span className="text-sm font-medium text-[var(--hud-ash)] tabular-nums">
-                      {t("web.player.episode.code", {
-                        season: codeNumber(nextEpisode.seasonNumber),
-                        episode: codeNumber(nextEpisode.episodeNumber),
-                      })}
+                      {episodeAirDateLabel(episodeLabels, nextEpisode.airDate) ??
+                        t("web.player.episode.code", {
+                          season: codeNumber(nextEpisode.seasonNumber),
+                          episode: codeNumber(nextEpisode.episodeNumber),
+                        })}
                     </span>
                     <span
                       aria-hidden="true"
@@ -316,12 +313,19 @@ function PlayingNextContent({
                   )}
                 </div>
                 {nextEpisode.overview && !hideOverview && (
-                  <p
-                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                  // Centered like the lines above it on a phone. Chrome centers a cut
+                  // line without its "…" and then draws the "…" after it, up to half
+                  // its width past the edge, where the clamp would hide it. While the
+                  // text is centered, the padding gives the "…" that room, and the
+                  // negative margin and wider cap keep the lines as wide as before. A
+                  // long unbroken word, such as a link, wraps rather than widening the
+                  // box past the screen. Cut text that runs the other way aligns to its
+                  // own start (app.css).
+                  <ClampedText
+                    text={nextEpisode.overview}
                     title={nextEpisode.overview}
-                  >
-                    {nextEpisode.overview}
-                  </p>
+                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed wrap-anywhere text-[var(--hud-ash)] max-lg:-mx-[0.5em] max-lg:max-w-[calc(var(--container-xl)+1em)] max-lg:px-[0.5em]"
+                  />
                 )}
                 {nextEpisode.overview &&
                   !hideOverview &&
@@ -331,12 +335,7 @@ function PlayingNextContent({
               </div>
 
               {/* Actions: Play Now, then what happens if the viewer does nothing. */}
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.3 }}
-                className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 lg:justify-start"
-              >
+              <div className="animate-fade-in mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 [--slide-up-from:10px] [animation-delay:300ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:justify-start">
                 <button
                   onClick={() => onPlayNow?.("viewer")}
                   type="button"
@@ -405,7 +404,7 @@ function PlayingNextContent({
                     ? t("web.player.upNext.startsIn", { count: COUNTDOWN_SECONDS })
                     : ""}
                 </span>
-              </motion.div>
+              </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 text-sm text-[var(--hud-ash)] lg:justify-start">
                 <button
@@ -450,12 +449,12 @@ function PlayingNextContent({
           {/* On Deck follows the next item in the same column, so the screen
               reads as one group rather than a header and a footer. */}
           {onDeckItems.length > 0 && <OnDeckCarousel items={onDeckItems} onPlayItem={onPlayItem} />}
-        </motion.div>
+        </div>
       </div>
 
       {/* Bottom spacer */}
       <div className="h-3 shrink-0 sm:h-4" />
-    </motion.div>
+    </div>
   );
 }
 
@@ -474,12 +473,7 @@ function OnDeckCarousel({
   });
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.45 }}
-      className="mt-10 w-full shrink-0 pb-3 sm:mt-12"
-    >
+    <div className="animate-fade-in mt-10 w-full shrink-0 pb-3 [--slide-up-from:16px] [animation-delay:450ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] sm:mt-12">
       <div className="mb-2 flex items-center justify-between sm:mb-3">
         <h3 className="text-xs font-semibold tracking-[0.12em] text-[var(--hud-ash)] uppercase">
           {t("upNext.onDeck")}
@@ -520,11 +514,31 @@ function OnDeckCarousel({
               season: String(detail.season_number),
               episode: String(detail.episode_number),
             };
+            const titledEpisode = detail.series_title && detail.title ? detail.title : null;
+            const airDateLabel = episodeAirDateLabel(detail.episode_labels, detail.air_date);
             const episodeMeta = !hasEpisodeNumber
               ? null
-              : detail.series_title && detail.title
-                ? t("web.player.episode.codeWithTitle", { ...episodeCode, title: detail.title })
-                : t("web.player.episode.code", episodeCode);
+              : airDateLabel
+                ? airDateWithTitle(airDateLabel, titledEpisode)
+                : titledEpisode
+                  ? t("web.player.episode.codeWithTitle", { ...episodeCode, title: titledEpisode })
+                  : t("web.player.episode.code", episodeCode);
+            // The same line with the title in its own box; `episodeMeta` stays
+            // the plain text for the tooltip.
+            const episodeLine =
+              // An array, not a fragment: TitleLineParts doesn't look inside
+              // a fragment, so the date would lose its own non-shrinking box.
+              hasEpisodeNumber && titledEpisode && airDateLabel
+                ? [
+                    `${airDateLabel}${AIR_DATE_TITLE_SEPARATOR}`,
+                    <LineTitle key="title">{titledEpisode}</LineTitle>,
+                  ]
+                : hasEpisodeNumber && titledEpisode
+                  ? t("web.player.episode.codeWithTitle", {
+                      ...episodeCode,
+                      title: <LineTitle>{titledEpisode}</LineTitle>,
+                    })
+                  : episodeMeta;
             const thumbnailUrl = detail.backdrop_url ?? detail.poster_url;
             const progressPercent =
               item.progress.duration_seconds > 0
@@ -571,12 +585,19 @@ function OnDeckCarousel({
                     )}
                   </div>
                   <div className="mt-1.5 space-y-0.5">
-                    <div className="truncate text-sm font-semibold" title={title}>
+                    <div
+                      dir="auto"
+                      className="bidi-text truncate text-sm font-semibold"
+                      title={title}
+                    >
                       {title}
                     </div>
                     {episodeMeta && (
-                      <div className="truncate text-xs text-[var(--hud-ash)]" title={episodeMeta}>
-                        {episodeMeta}
+                      <div
+                        className="flex flex-wrap overflow-hidden text-xs text-[var(--hud-ash)]"
+                        title={episodeMeta}
+                      >
+                        <TitleLineParts>{episodeLine}</TitleLineParts>
                       </div>
                     )}
                     {timeLeft > 0 && (
@@ -594,6 +615,6 @@ function OnDeckCarousel({
           })}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

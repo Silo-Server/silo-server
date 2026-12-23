@@ -8,6 +8,7 @@ export interface NativeOriginalSupport {
   containers: string[];
   videoCodecs: string[];
   audioCodecs: string[];
+  h264High10?: boolean;
 }
 
 export type OriginalPlaybackRoute =
@@ -46,10 +47,13 @@ export function engineTransferForPlan(plan: PlanV3): EngineTransfer | null {
       return "pq";
     case "hlg":
       return "hlg";
-    case "dolby_vision":
-      switch (plan.source.dv_bl_compat_id) {
+    case "dolby_vision": {
+      const source = plan.source;
+      if (!source.dv_base_layer_proven || lower(source.video_codec) !== "hevc") return null;
+      if (source.dolby_vision_profile === 7) return source.dv_bl_compat_id === 6 ? "pq" : null;
+      if (source.dolby_vision_profile !== 8 || source.dv_enhancement_layer !== "none") return null;
+      switch (source.dv_bl_compat_id) {
         case 1:
-        case 6:
           return "pq";
         case 4:
           return "hlg";
@@ -58,6 +62,7 @@ export function engineTransferForPlan(plan: PlanV3): EngineTransfer | null {
         default:
           return null;
       }
+    }
     default:
       return null;
   }
@@ -166,22 +171,31 @@ export function resolveOriginalPlaybackRoute(input: {
   const defaultOrdinal = containerDefaultAudioOrdinal(audioTracks);
   const audioOrdinal = plan.selected_tracks.audio?.index ?? defaultOrdinal;
   const transfer = engineTransferForPlan(plan);
+  const high10 = videoCodec === "h264" && plan.source.bit_depth === 10;
 
-  // An HDR original the plan validated for this display plays natively, in
-  // HDR; the engine would tone-map it down to SDR.
+  // Native Dolby Vision is independent of base-layer compatibility (notably
+  // Profile 5). A promised native presentation must never fall through to
+  // an engine which discards its RPU.
   const claims = plan.claims.video;
+  const managed = plan.decision_reason === "client_managed_dynamic_range";
   const nativeRange =
-    transfer === "sdr" ||
-    (transfer === "hlg" && claims.hlg) ||
-    (transfer === "pq" && (claims.hdr10 || claims.hdr10_plus || claims.dolby_vision));
+    !managed &&
+    (claims.dolby_vision ||
+      transfer === "sdr" ||
+      (transfer === "hlg" && claims.hlg) ||
+      (transfer === "pq" && (claims.hdr10 || claims.hdr10_plus)));
   const nativePlays =
     native.containers.includes(container) &&
     native.videoCodecs.includes(videoCodec) &&
+    (!high10 || native.h264High10) &&
     nativeRange &&
     (audioCodec === "" || native.audioCodecs.includes(audioCodec)) &&
     audioOrdinal === defaultOrdinal;
   if (nativePlays) return { kind: "native" };
 
+  if (claims.dolby_vision) {
+    return unsupported("The selected tracks cannot play with native Dolby Vision.");
+  }
   if (!engine) return unsupported("The browser cannot play this file as it is.");
   if (!engine.containers.includes(container)) {
     return unsupported(`The browser engine cannot read ${container || "this"} containers.`);
@@ -194,6 +208,9 @@ export function resolveOriginalPlaybackRoute(input: {
   }
   if (transfer === null) {
     return unsupported("The browser engine cannot present this dynamic range.");
+  }
+  if ((high10 || transfer !== "sdr") && !engine.hdrVideoCodecs.includes(videoCodec)) {
+    return unsupported("The browser decoder cannot handle this video profile.");
   }
   if (transfer !== "sdr" && !engine.hdr) {
     return unsupported("HDR needs a working WebGPU presenter, which this browser does not have.");
@@ -213,6 +230,8 @@ export function resolveOriginalPlaybackRoute(input: {
         width: plan.source.width ?? 0,
         height: plan.source.height ?? 0,
         transfer,
+        transferUnknown: lower(plan.source.dynamic_range) === "hdr_unknown",
+        output: transfer !== "sdr" && engine.hdrOutput ? "hdr" : "sdr",
         stripDolbyVision: lower(plan.source.dynamic_range) === "dolby_vision",
       },
       audio:

@@ -6,7 +6,9 @@ import eslintConfigPrettier from "eslint-config-prettier";
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import formatjs from "eslint-plugin-formatjs";
 import noAdminMessage from "./eslint-rules/no-admin-message-outside-admin.js";
+import noMediabunnyInternals from "./eslint-rules/no-mediabunny-internals.js";
 import noPhysicalDirection from "./eslint-rules/no-physical-direction.js";
+import textSizeInRem from "./eslint-rules/text-size-in-rem.js";
 
 // Requests infer their shape through the generated v2 contract.
 const CONTRACT_SYNTAX = [
@@ -39,6 +41,13 @@ const PLAIN_TEXT_IMPORT = {
     "Components use useT()/useServerText(), which re-render on a language change; t() and serverText() are for plain code.",
 };
 
+// The engine reads Mediabunny only through its public API; the no-mediabunny-internals
+// rule below covers private members and casts.
+const MEDIABUNNY_SUBPATH_IMPORT = {
+  group: ["mediabunny/*"],
+  message: "Import from mediabunny itself; its subpaths are internal.",
+};
+
 const I18N_TEXT_PROPS =
   "{label,title,subtitle,description,help,placeholder,currentNote,alt,tooltip,unit," +
   "hint,detail,message,caption,eyebrow,heading,summary,note,empty," +
@@ -48,6 +57,12 @@ const I18N_TEXT_PROPS =
 // formatting layer itself; tests render literal text on purpose.
 const I18N_CONVERTED = ["src/**/*.{ts,tsx}"];
 const I18N_UNCHECKED = ["src/i18n/**", "src/locales/**", "src/test/**", "src/test-setup.ts"];
+
+// Repository rules. One object, so every config block that enables a rule
+// registers the same plugin.
+const silo = {
+  rules: { "no-physical-direction": noPhysicalDirection, "text-size-in-rem": textSizeInRem },
+};
 
 // Files that draw physical geometry, where left means left in every language:
 // media timelines measured with clientX, chart plots, badges placed on poster
@@ -184,21 +199,36 @@ export default tseslint.config(
     files: ["**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": ["error", ...CONTRACT_SYNTAX],
-      "no-restricted-imports": ["error", { paths: [REACT_INTL_IMPORT] }],
+      "no-restricted-imports": [
+        "error",
+        { paths: [REACT_INTL_IMPORT], patterns: [MEDIABUNNY_SUBPATH_IMPORT] },
+      ],
     },
   },
   {
     files: ["**/*.tsx"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [REACT_INTL_IMPORT, PLAIN_TEXT_IMPORT] }],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [REACT_INTL_IMPORT, PLAIN_TEXT_IMPORT],
+          patterns: [MEDIABUNNY_SUBPATH_IMPORT],
+        },
+      ],
     },
   },
   {
     files: ["src/**/*.{ts,tsx}"],
     // Tests assert whatever classes the source uses.
     ignores: [...PHYSICAL_DIRECTION, "**/*.test.*", "**/*.test-support.*"],
-    plugins: { silo: { rules: { "no-physical-direction": noPhysicalDirection } } },
+    plugins: { silo },
     rules: { "silo/no-physical-direction": "error" },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.*", "**/*.test-support.*"],
+    plugins: { silo },
+    rules: { "silo/text-size-in-rem": "error" },
   },
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -206,6 +236,11 @@ export default tseslint.config(
     ignores: [...ADMIN_TEXT_PATHS, "src/i18n/**", "**/*.test.*", "**/*.test-support.*"],
     plugins: { "silo-admin-text": { rules: { "no-admin-message": noAdminMessage } } },
     rules: { "silo-admin-text/no-admin-message": "error" },
+  },
+  {
+    files: ["src/player/engine/**/*.{ts,tsx}"],
+    plugins: { "silo-mediabunny": { rules: { "no-mediabunny-internals": noMediabunnyInternals } } },
+    rules: { "silo-mediabunny/no-mediabunny-internals": "error" },
   },
   {
     files: ["src/i18n/**"],

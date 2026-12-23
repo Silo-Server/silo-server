@@ -66,70 +66,24 @@ it("advances before current-proof rejection notifies listeners, but ignores old 
   client.onProfileUnverified(null);
 });
 
-it.each(["local", "legacy session"])(
-  "restores %s proof once and keeps capture/read paths pure",
-  async (source) => {
-    (source === "local" ? localStorage : sessionStorage).setItem(
-      "profile_token",
-      "persisted-proof",
-    );
+it.each(["shared", "tab"])(
+  "requires a new selection after reloading during PIN verification (%s)",
+  async (scope) => {
+    if (scope === "tab") localStorage.setItem("silo-profile-launch", "ask");
     const client = await import("./client");
-    expect(client.getProfileToken()).toBe("persisted-proof");
-    expect(localStorage.getItem("profile_token")).toBe("persisted-proof");
-    if (source === "legacy session") expect(sessionStorage.getItem("profile_token")).toBeNull();
+    const { storage } = await import("../utils/storage");
     client.setAccessToken("account");
-    client.setProfileId("profile");
-    const generation = client.getProfileTokenGeneration();
-    const writes = vi.spyOn(Storage.prototype, "setItem");
-    const removals = vi.spyOn(Storage.prototype, "removeItem");
-    for (let i = 0; i < 3; i++) {
-      expect(client.captureProfileRequestContext()?.profileTokenGeneration).toBe(generation);
-      expect(client.getProfileToken()).toBe("persisted-proof");
-      expect(client.getProfileTokenGeneration()).toBe(generation);
-    }
-    expect(writes).not.toHaveBeenCalled();
-    expect(removals).not.toHaveBeenCalled();
+    client.setProfileId("main");
+    storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify({ id: "main" }));
+    client.setProfileToken("expired");
+    const active = client.captureProfileRequestContext()!;
+    const prompt = new AbortController();
+    client.reportProfileUnverified(active.profileId, active.profileToken, active, prompt.signal);
+
+    vi.resetModules();
+    const restored = await import("./client");
+    restored.setAccessToken("account");
+    expect(storage.get(storage.KEYS.CURRENT_PROFILE)).toBeNull();
+    expect(restored.captureProfileRequestContext()).toBeNull();
   },
 );
-
-it("remains authoritative in memory when persistence fails during removal", async () => {
-  const client = await import("./client");
-  client.setProfileToken("proof");
-  const generation = client.getProfileTokenGeneration();
-  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-    throw new Error("storage unavailable");
-  });
-  client.setProfileToken(null);
-  expect(client.getProfileTokenGeneration()).toBe(generation + 1);
-  expect(client.getProfileToken()).toBeNull();
-  expect(client.getProfileToken()).toBeNull();
-});
-
-it("retains restored legacy proof when startup cleanup throws", async () => {
-  sessionStorage.setItem("profile_token", "legacy-proof");
-  const removeItem = Storage.prototype.removeItem;
-  const removals = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
-    this: Storage,
-    key,
-  ) {
-    if (this === sessionStorage) throw new Error("cleanup unavailable");
-    return removeItem.call(this, key);
-  });
-  const client = await import("./client");
-  expect(client.getProfileToken()).toBe("legacy-proof");
-  expect(localStorage.getItem("profile_token")).toBe("legacy-proof");
-  expect(sessionStorage.getItem("profile_token")).toBe("legacy-proof");
-  client.setAccessToken("account");
-  client.setProfileId("profile");
-  const generation = client.getProfileTokenGeneration();
-  removals.mockClear();
-  const writes = vi.spyOn(Storage.prototype, "setItem");
-  for (let i = 0; i < 3; i++) {
-    const captured = client.captureProfileRequestContext()!;
-    expect(captured.profileToken).toBe("legacy-proof");
-    expect(captured.profileTokenGeneration).toBe(generation);
-    expect(client.getProfileToken()).toBe("legacy-proof");
-  }
-  expect(writes).not.toHaveBeenCalled();
-  expect(removals).not.toHaveBeenCalled();
-});

@@ -11,16 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 
-import {
-  adminFormForConfigSchema,
-  formValuesFromConfig,
-  humanizeConfigKey,
-} from "./configSchemaAdminForm";
+import { adminFormForConfigSchema, formValuesFromConfig } from "./configSchemaAdminForm";
+import { SavedSecretsList } from "./SavedSecrets";
 import { SchemaForm } from "./SchemaForm";
 import {
   buildSchemaValues,
-  isSecretField,
   parseFieldTypes,
+  withSavedSecrets,
   type BuildSchemaValuesOptions,
 } from "./schemaFormUtils";
 
@@ -86,18 +83,15 @@ export function PluginConfigForm({
   const allFieldsManaged =
     fields.length > 0 && fields.every((field) => managedFields.includes(field.key));
 
-  const descriptor = useMemo<PluginAdminForm>(() => {
-    const base = inferredDescriptor ?? { fields };
-    const configured = new Set(configuredSecrets);
-    return {
-      ...base,
-      fields: base.fields.map((field) =>
-        configured.has(field.key) && isSecretField(field)
-          ? { ...field, placeholder: t("web.admin.plugins.configForm.savedSecretPlaceholder") }
-          : field,
+  const descriptor = useMemo<PluginAdminForm>(
+    () =>
+      withSavedSecrets(
+        inferredDescriptor ?? { fields },
+        configuredSecrets,
+        t("web.admin.plugins.configForm.savedSecretPlaceholder"),
       ),
-    };
-  }, [configuredSecrets, fields, inferredDescriptor, t]);
+    [configuredSecrets, fields, inferredDescriptor, t],
+  );
   const fieldTypes = useMemo(() => parseFieldTypes(schema.json_schema), [schema.json_schema]);
   function stagedValue(draft: PluginConfigValue) {
     const result = buildSchemaValues(descriptor, draft, fieldTypes, SAVE_OPTIONS);
@@ -199,38 +193,13 @@ export function PluginConfigForm({
         lockedKeys={lockedKeys}
       />
 
-      {configuredSecrets.length > 0 ? (
-        <div className="space-y-2 rounded-md border border-dashed p-2.5">
-          {configuredSecrets.map((key) => {
-            const field = fields.find((candidate) => candidate.key === key);
-            const clearing = !managedFields.includes(key) && clearSecrets.has(key);
-            const required = field?.required === true;
-            return (
-              <div key={key} className="flex items-center justify-between gap-3 text-xs">
-                <span className={clearing ? "text-destructive" : "text-muted-foreground"}>
-                  {t("web.admin.plugins.configForm.savedSecretStatus", {
-                    label: field?.label || humanizeConfigKey(key),
-                    state: clearing ? "cleared" : "saved",
-                    required: required ? "yes" : "no",
-                  })}
-                </span>
-                {!required && !managedFields.includes(key) ? (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => toggleClearSecret(key)}
-                  >
-                    {clearing
-                      ? t("web.admin.plugins.configForm.keepSecret")
-                      : t("web.admin.plugins.configForm.clearSecret")}
-                  </Button>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
+      <SavedSecretsList
+        fields={fields}
+        savedSecrets={configuredSecrets}
+        clearing={clearSecrets}
+        locked={managedFields}
+        onToggle={toggleClearSecret}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         {onTest ? (

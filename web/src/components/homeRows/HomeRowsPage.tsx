@@ -180,6 +180,8 @@ export function HomeRowsPage({
       !event.currentTarget.contains(event.target as Node)
     )
       return;
+    // Claimed, so the page-level Back key doesn't also leave the page.
+    event.preventDefault();
     selection.onExit();
   }
 
@@ -192,7 +194,7 @@ export function HomeRowsPage({
       size={narrow ? "lg" : "sm"}
       disabled={addRow.disabled}
       onClick={addRow.onClick}
-      className={cn(narrow && "h-12 rounded-[14px] text-[15px]")}
+      className={cn(narrow && "h-12 rounded-[14px] text-[0.9375rem]")}
     >
       <Plus /> {t("web.home.rows.page.addRow")}
     </Button>
@@ -233,7 +235,7 @@ export function HomeRowsPage({
           summary={summary}
         />
       ) : summary ? (
-        <p className="text-muted-foreground text-[13px]">{summary}</p>
+        <p className="text-muted-foreground text-[0.8125rem]">{summary}</p>
       ) : null}
       {page.kind === "library" ? <LibraryPageNote libraryName={label} /> : null}
       {adapter.conflict ? (

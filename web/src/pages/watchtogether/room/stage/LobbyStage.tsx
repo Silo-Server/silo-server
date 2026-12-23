@@ -1,3 +1,4 @@
+import { formatTime } from "@/player/utils/formatTime";
 import { Check, Play, Vote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -26,7 +27,7 @@ export function LobbyEmptyStage({
   const host = hostMember(room)?.display_name ?? t("watchParty.theHost");
   return (
     <div className="surface-panel-subtle flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/10 px-6 py-10 text-center">
-      <p className="text-muted-foreground text-[11px] font-semibold tracking-[0.18em] uppercase">
+      <p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
         {t("web.watchTogether.lobby.roomOpen")}
       </p>
       <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -53,6 +54,8 @@ export function LobbyStagedStage({
   isHost,
   busy,
   onStart,
+  onResume,
+  showLegacyControls = true,
   onChange,
   onSetReady,
   onCopyInvite,
@@ -62,6 +65,8 @@ export function LobbyStagedStage({
   isHost: boolean;
   busy: boolean;
   onStart: () => void;
+  onResume?: () => void;
+  showLegacyControls?: boolean;
   onChange: () => void;
   onSetReady: (ready: boolean) => void;
   onCopyInvite: () => void;
@@ -69,6 +74,7 @@ export function LobbyStagedStage({
 }) {
   const t = useT();
   const contentId = room.selected_content_id!;
+  const resume = onResume ? (room.resume_position_seconds ?? 0) : 0;
   const { ready, total } = guestReadyCount(room);
   const host = hostMember(room)?.display_name ?? t("watchParty.theHost");
   const self = selfMember(room);
@@ -101,16 +107,28 @@ export function LobbyStagedStage({
       >
         {isHost ? (
           <>
-            <Button type="button" onClick={onStart} disabled={busy} className="gap-2">
+            <Button
+              type="button"
+              onClick={resume > 0 ? onResume : onStart}
+              disabled={busy}
+              className="gap-2"
+            >
               <Play className="size-3.5" />
-              {total > 0
-                ? t("web.watchTogether.lobby.startEveryone", {
-                    ready: ready,
-                    total,
-                    total_text: total,
-                  })
-                : t("web.watchTogether.lobby.startAlone")}
+              {resume > 0
+                ? t("watchParty.next.resume", { time: formatTime(resume) })
+                : total > 0
+                  ? t("web.watchTogether.lobby.startEveryone", {
+                      ready: ready,
+                      total,
+                      total_text: total,
+                    })
+                  : t("web.watchTogether.lobby.startAlone")}
             </Button>
+            {resume > 0 ? (
+              <Button type="button" variant="outline" disabled={busy} onClick={onStart}>
+                {t("watchParty.next.restart")}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" onClick={onChange} disabled={busy}>
               {t("web.watchTogether.common.change")}
             </Button>
@@ -138,6 +156,7 @@ export function LobbyStagedStage({
         isHost={isHost}
         onCopyInvite={onCopyInvite}
         onSetPolicy={onSetPolicy}
+        showLegacyControls={showLegacyControls}
       />
     </div>
   );
@@ -176,7 +195,7 @@ export function LobbySuggestions({
       aria-label={t("web.watchTogether.lobby.suggestions")}
     >
       <div className="flex items-baseline justify-between gap-3 px-2 pb-2">
-        <h3 className="text-muted-foreground text-[11px] font-semibold tracking-[0.18em] uppercase">
+        <h3 className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
           {t("web.watchTogether.lobby.suggestionsCount", { count: suggestions.length })}
         </h3>
         <span className="text-muted-foreground text-xs">

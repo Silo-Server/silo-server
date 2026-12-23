@@ -1,6 +1,7 @@
 package watchstate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,8 +23,9 @@ import (
 //
 // Merge rules: a progress row is taken when this server has none for the
 // item or the backup's is newer; a play is added unless the profile already
-// has a play of the item at the same second; a history hide keeps the later
-// cut-off. Nothing is deleted.
+// has a play of the item at the same second, where a partial play does not
+// stand in for a completed one; a history hide keeps the later cut-off.
+// Nothing is deleted.
 type BackupData struct{}
 
 func (BackupData) ID() string { return userdata.WatchHistory }
@@ -53,6 +55,9 @@ type watchProgressEntry struct {
 	LastHDR        *bool   `json:"last_hdr"`
 	LastCodecVideo *string `json:"last_codec_video"`
 	LastEditionKey *string `json:"last_edition_key"`
+	// LastFilePosition is the point inside LastFileID for a multipart item
+	// (see userstore.WatchProgress). It is restored only with that file.
+	LastFilePosition *float64 `json:"last_file_position_seconds,omitempty"`
 }
 
 type watchPlayEntry struct {
@@ -86,12 +91,68 @@ func (e watchHiddenEntry) removedBefore() pgtype.Timestamptz {
 	return e.RemovedBefore
 }
 
+// watchHistoryWriter writes a watchHistoryDocument one entry at a time, byte
+// for byte as json.Marshal writes the whole. Years of imported plays decode
+// to several times their JSON, so an export never holds them as entries.
+type watchHistoryWriter struct {
+	buf      bytes.Buffer
+	enc      *json.Encoder
+	maxBytes int
+	count    int
+	// lists is how many lists were begun, and entries how many entries the
+	// current one has.
+	lists, entries int
+}
+
+func newWatchHistoryWriter(maxBytes int) *watchHistoryWriter {
+	w := &watchHistoryWriter{maxBytes: maxBytes}
+	w.enc = json.NewEncoder(&w.buf)
+	return w
+}
+
+// list begins the document's next list; every list of the document is
+// begun, in its fields' order.
+func (w *watchHistoryWriter) list(name string) {
+	if w.lists == 0 {
+		w.buf.WriteByte('{')
+	} else {
+		w.buf.WriteString("],")
+	}
+	w.buf.WriteString(`"` + name + `":[`)
+	w.lists++
+	w.entries = 0
+}
+
+// add writes an entry to the current list, refusing one that takes the
+// document over its limit.
+func (w *watchHistoryWriter) add(entry any) error {
+	if w.entries > 0 {
+		w.buf.WriteByte(',')
+	}
+	if err := w.enc.Encode(entry); err != nil {
+		return err
+	}
+	w.buf.Truncate(w.buf.Len() - 1) // Encode ends each value with a newline
+	w.entries++
+	w.count++
+	if w.maxBytes > 0 && w.buf.Len() > w.maxBytes {
+		return userdata.ErrTooLarge
+	}
+	return nil
+}
+
+func (w *watchHistoryWriter) finish() json.RawMessage {
+	w.buf.WriteString("]}")
+	return w.buf.Bytes()
+}
+
 func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, keep userdata.Keep) (userdata.Export, error) {
-	doc := watchHistoryDocument{Progress: []watchProgressEntry{}, History: []watchPlayEntry{}, Hidden: []watchHiddenEntry{}}
+	doc := newWatchHistoryWriter(keep.MaxBytes)
 	items := map[string]bool{}
+	doc.list("progress")
 	rows, err := tx.Query(ctx, `
 		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, hide_from_continue,
-			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
 	if err != nil {
 		return userdata.Export{}, fmt.Errorf("reading watch progress: %w", err)
@@ -99,20 +160,24 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 	for rows.Next() {
 		var e watchProgressEntry
 		if err := rows.Scan(&e.Item, &e.Position, &e.Duration, &e.Completed, &e.UpdatedAt, &e.EventAt, &e.HideFromContinue,
-			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey); err != nil {
+			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey, &e.LastFilePosition); err != nil {
 			rows.Close()
 			return userdata.Export{}, err
 		}
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Progress = append(doc.Progress, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("history")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, watched_at, duration_seconds, completed, source, watch_identity::text
 		FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY watched_at, id`, owner.UserID, owner.ProfileID)
@@ -137,13 +202,17 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.History = append(doc.History, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("hidden")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, hidden_before, updated_at, COALESCE(removed_before, hidden_before)
 		FROM user_history_hidden_items WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
@@ -159,17 +228,15 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Hidden = append(doc.Hidden, e)
+		if err := doc.add(e); err != nil {
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return userdata.Export{}, err
-	}
-	out := userdata.Export{Data: data, Count: len(doc.Progress) + len(doc.History) + len(doc.Hidden)}
+	out := userdata.Export{Data: doc.finish(), Count: doc.count, Items: make([]string, 0, len(items))}
 	for id := range items {
 		out.Items = append(out.Items, id)
 	}
@@ -197,8 +264,9 @@ func validWatchSource(source string) bool {
 // id is this server's own on the server that wrote the play; elsewhere it
 // is mapped to the installation here that is the same plugin with the
 // capability, or the play becomes an import, never pointing at another
-// installation or none. The source is not part of a play's identity (item
-// and second), so a re-run finds the play whatever its source became.
+// installation or none. The source is not part of a play's identity (item,
+// second, and whether it completed), so a re-run finds the play whatever its
+// source became.
 func importedSource(target userdata.Target, source string) string {
 	installation, capability, ok := userstore.ParsePluginWatchSource(source)
 	if !ok || target.SameServer {
@@ -242,14 +310,15 @@ func decodeWatchHistory(data json.RawMessage) (watchHistoryDocument, userdata.Su
 	}
 	// A play at the same second of the same item is the same play (the
 	// witness index keys plays this way): repeats collapse here, before
-	// anything plans or writes them.
+	// anything plans or writes them. A partial and a completed play in one
+	// second are two plays, as live history records them (playKey).
 	plays := map[string]bool{}
 	history := doc.History[:0]
 	for _, e := range doc.History {
 		if e.WatchedAt.IsZero() || !validWatchSource(e.Source) || (e.Duration != nil && *e.Duration < 0) {
 			return doc, sum, fmt.Errorf("a play of %q is not valid", e.Item)
 		}
-		key := e.Item + "\x00" + e.WatchedAt.UTC().Truncate(time.Second).Format(time.RFC3339)
+		key := playKey(e.Item, e.WatchedAt.UTC().Truncate(time.Second), e.Completed)
 		if plays[key] {
 			sum.Count--
 			continue
@@ -271,6 +340,13 @@ func decodeWatchHistory(data json.RawMessage) (watchHistoryDocument, userdata.Su
 		}
 	}
 	return doc, sum, nil
+}
+
+// playKey names a play for de-duplication: its item, its whole second, and
+// whether it completed. A partial stop and a mark played in the same second
+// are both kept, so the completion survives whichever the backup lists first.
+func playKey(item string, second time.Time, completed bool) string {
+	return fmt.Sprintf("%s\x00%s\x00%t", item, second.Format(time.RFC3339), completed)
 }
 
 func (BackupData) Validate(data json.RawMessage) (userdata.Summary, error) {
@@ -345,7 +421,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			continue
 		}
 		if !target.SameServer {
-			e.LastFileID = nil
+			e.LastFileID, e.LastFilePosition = nil, nil
 		}
 		prev, seen := newest[local]
 		if !seen {
@@ -364,6 +440,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			updated              = make([]time.Time, n)
 			events               = make([]*time.Time, n)
 			files                = make([]*int, n)
+			filePositions        = make([]*float64, n)
 			resolutions, codecs  = make([]*string, n), make([]*string, n)
 			editions             = make([]*string, n)
 			hdr                  = make([]*bool, n)
@@ -372,6 +449,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			e := newest[local]
 			positions[i], durations[i], completed[i], hide[i] = e.Position, e.Duration, e.Completed, e.HideFromContinue
 			updated[i], events[i], files[i] = e.UpdatedAt, e.EventAt, e.LastFileID
+			filePositions[i] = e.LastFilePosition
 			resolutions[i], codecs[i], editions[i], hdr[i] = e.LastResolution, e.LastCodecVideo, e.LastEditionKey, e.LastHDR
 		}
 		// One statement decides newer-wins against each row as committed:
@@ -379,17 +457,17 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 		// and a row created concurrently is merged instead of failing.
 		rows, err := tx.Query(ctx, `
 			INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key)
+				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds)
 			SELECT $1, $2, u.* FROM unnest($3::text[], $4::float8[], $5::float8[], $6::bool[], $7::timestamptz[], $8::timestamptz[],
-				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[]) AS u
+				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[], $15::float8[]) AS u
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds, completed = EXCLUDED.completed, updated_at = EXCLUDED.updated_at,
 				event_at = EXCLUDED.event_at, hide_from_continue = EXCLUDED.hide_from_continue, last_file_id = EXCLUDED.last_file_id,
 				last_resolution = EXCLUDED.last_resolution, last_hdr = EXCLUDED.last_hdr, last_codec_video = EXCLUDED.last_codec_video,
-				last_edition_key = EXCLUDED.last_edition_key
+				last_edition_key = EXCLUDED.last_edition_key, last_file_position_seconds = EXCLUDED.last_file_position_seconds
 			WHERE user_watch_progress.updated_at < EXCLUDED.updated_at
 			RETURNING (xmax = 0)`,
-			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions)
+			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions, filePositions)
 		if err != nil {
 			return fmt.Errorf("restoring progress: %w", err)
 		}
@@ -416,6 +494,17 @@ type importedPlay struct {
 	e    watchPlayEntry
 }
 
+// completedFirst orders a completed play before a partial one.
+func completedFirst(a, b importedPlay) int {
+	switch {
+	case a.e.Completed == b.e.Completed:
+		return 0
+	case a.e.Completed:
+		return -1
+	}
+	return 1
+}
+
 func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) error {
 	seen := map[string]bool{}
 	var plays []importedPlay
@@ -429,9 +518,10 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			continue
 		}
 		// A play at the same second of the same item is the same play: the
-		// witness index keys plays this way.
+		// witness index keys plays this way. A partial and a completed play
+		// in one second are two plays (playKey).
 		watchedAt := e.WatchedAt.UTC().Truncate(time.Second)
-		key := local + "\x00" + watchedAt.Format(time.RFC3339)
+		key := playKey(local, watchedAt, e.Completed)
 		if seen[key] {
 			res.Unchanged++
 			continue
@@ -440,11 +530,22 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 		plays = append(plays, importedPlay{item: local, at: watchedAt, e: e})
 	}
 	if len(plays) > maxImportedPlays {
-		slices.SortStableFunc(plays, func(a, b importedPlay) int { return b.at.Compare(a.at) })
+		// Newest first; within a second a completed play outranks a partial
+		// one, so the cap never keeps a partial play over its completion.
+		slices.SortStableFunc(plays, func(a, b importedPlay) int {
+			if c := b.at.Compare(a.at); c != 0 {
+				return c
+			}
+			return completedFirst(a, b)
+		})
 		res.LeftOut += len(plays) - maxImportedPlays
 		res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
 		plays = plays[:maxImportedPlays]
 	}
+	// Partial plays go in first: a partial play is skipped when its second
+	// already has any play, so a completed play inserted by an earlier batch
+	// would otherwise drop its partial pair at a batch boundary.
+	slices.SortStableFunc(plays, func(a, b importedPlay) int { return -completedFirst(a, b) })
 	for start := 0; start < len(plays); start += importBatch {
 		chunk := plays[start:min(start+importBatch, len(plays))]
 		n := len(chunk)
@@ -464,7 +565,9 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			WHERE NOT EXISTS (
 				SELECT 1 FROM user_watch_history h
 				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = u.item
-				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC'))`,
+				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC')
+				  -- A partial row in the second does not stand in for a completion.
+				  AND (h.completed OR NOT u.completed))`,
 			target.UserID, target.ProfileID, ids, items, watched, durations, completed, sources, identities)
 		if err != nil {
 			return fmt.Errorf("restoring plays: %w", err)
@@ -572,7 +675,8 @@ func laterCutoff(a, b pgtype.Timestamptz) pgtype.Timestamptz {
 
 // Pending counts what Import would do, by its rules, without writing: a
 // progress row where there is none or the backup's is newer, a play of an
-// item at a second the profile has none, a hide that would advance a
+// item at a second the profile has none (or only a partial one, for a
+// completed play), a hide that would advance a
 // cutoff. The three comparisons go to the server in one round trip, each
 // one query over the whole document, and only the entries that would
 // change are resolved.
@@ -681,22 +785,24 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 	seen := map[string]bool{}
 	var items []string
 	var times []time.Time
+	var completed []bool
 	for _, e := range entries {
 		at := e.WatchedAt.UTC().Truncate(time.Second)
-		key := e.Item + "\x00" + at.Format(time.RFC3339)
+		key := playKey(e.Item, at, e.Completed)
 		if seen[key] {
 			res.Unchanged++
 			continue
 		}
 		seen[key] = true
-		items, times = append(items, e.Item), append(times, at)
+		items, times, completed = append(items, e.Item), append(times, at), append(completed, e.Completed)
 	}
 	// The same test Import's insert makes, on the witness index.
-	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times}, sql: `
-		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[]) AS x(item, at)
+	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed}, sql: `
+		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[], $5::bool[]) AS x(item, at, completed)
 		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
 			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
-			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC'))`}
+			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
+			  AND (h.completed OR NOT x.completed))`}
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {

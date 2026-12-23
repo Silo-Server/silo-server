@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,118 +22,202 @@ type WatchHistoryEntry = userstore.WatchHistoryEntry
 // UpdateProgress stores the latest resume position, including backward seeks.
 // Completion is a watched latch, and completing clears the resume position.
 func UpdateProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
-	if skip {
-		return nil
-	}
-	now := nowUTC()
-	// Mirrors the Postgres pgstore UpdateProgress: `completed` is a one-way
-	// watched latch; position resets to 0 on completion so `position_seconds
-	// > 0` means "has a resume point". Position itself is last-write-wins —
-	// a deliberate backward seek is a legitimate resume point (the old MAX
-	// clamp made "rewind and stop" resume at the stale, later position).
-	// Rewatching a completed row still re-enters Continue Watching (stored
-	// position is 0, any heartbeat replaces it) while the watched flag
-	// survives.
-	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
-		FROM (SELECT 1) seed
-		LEFT JOIN hidden_history_items hhi
-		  ON hhi.profile_id = ?
-		 AND hhi.media_item_id = ?
-		WHERE true
-		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
-			position_seconds = CASE WHEN excluded.completed = 1 THEN 0
-				ELSE excluded.position_seconds END,
-			duration_seconds = excluded.duration_seconds,
-			completed = CASE WHEN excluded.completed = 1
-				THEN 1 ELSE watch_progress.completed END,
-			updated_at = excluded.updated_at,
-			event_at = excluded.updated_at
-	`
-	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, now, now, profileID, mediaItemID)
-	if err != nil {
-		return fmt.Errorf("updating progress: %w", err)
-	}
-	return nil
+	return SetProgress(db, profileID, mediaItemID, position, duration, thresholds)
 }
 
-// SetProgress stores the latest position after the min-resume threshold.
-// The completed flag stays a one-way watched
-// latch: only ClearProgress/ClearProgressBatch (mark unwatched) release it.
 func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds)
+	_, err := setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds, playbackOrder{}, nil, time.Time{})
+	return err
 }
 
-func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
-	if skip {
-		return nil
+// playbackOrder places a play's position among other writes. The zero value is
+// a change a person made or a sync write, which always applies.
+type playbackOrder struct {
+	sample *userstore.PlaybackSample
+	// always applies sample as it arrives, for a client whose reports carry no
+	// order. The row still remembers the session.
+	always bool
+	// stop marks sample as an explicit stop's. It yields only to another
+	// playback session that saved after this one last played.
+	stop bool
+	// late marks a sample that can arrive long after it was taken: a repeated
+	// pause or an expired session. It can't bring back a row the viewer cleared
+	// since, and it makes a stop's order also yield to a later write without a
+	// session.
+	late bool
+}
+
+// Explicit writes always apply, except a stop against another session that
+// played later. A legacy report cannot establish order against an existing
+// position. Only compare fractions when the saved date actually contains them.
+const resumeWriteAllowedSQL = `(? OR CASE
+ WHEN ? THEN NOT (COALESCE(watch_progress.resume_session_id <> ?, ?)
+  AND COALESCE(watch_progress.resume_at_ns, CAST(strftime('%s', watch_progress.updated_at) AS INTEGER) * 1000000000) > ?)
+ WHEN NOT ? THEN FALSE
+ WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
+ WHEN instr(watch_progress.updated_at, '.') > 0 THEN julianday(watch_progress.updated_at) < julianday(?)
+ ELSE julianday(watch_progress.updated_at) < julianday(?) END)`
+
+// resumeWriteAllowedArgs are the parameters of resumeWriteAllowedSQL.
+func resumeWriteAllowedArgs(order playbackOrder, at time.Time) []any {
+	var sessionID string
+	var playedNS int64
+	if order.sample != nil {
+		sessionID, playedNS = order.sample.SessionID, order.sample.AcceptedAt.UnixNano()
 	}
-	now := nowUTC()
+	return []any{
+		order.sample == nil || order.always, order.stop, sessionID, order.late, playedNS,
+		order.sample != nil && !order.sample.AcceptedAt.IsZero(),
+		at.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339),
+	}
+}
+
+// notClearedSQL keeps a late sample from bringing back a row the viewer cleared
+// since. A restored cutoff can lie ahead of the clock; it says nothing about what
+// the viewer did, so it is ignored.
+const notClearedSQL = `(COALESCE(hhi.hidden_before < ? OR hhi.hidden_before > ?, TRUE)
+ OR EXISTS (SELECT 1 FROM watch_progress WHERE profile_id = ? AND media_item_id = ?))`
+
+func notClearedArgs(order playbackOrder, profileID, mediaItemID string) []any {
+	var since *string
+	if order.late && order.sample != nil && !order.sample.AcceptedAt.IsZero() {
+		since = new(order.sample.AcceptedAt.UTC().Format(time.RFC3339))
+	}
+	return []any{since, time.Now().UTC().Format(time.RFC3339), profileID, mediaItemID}
+}
+
+// As in Postgres, the Unix epoch sorts a recovered legacy sample before
+// every stamped heartbeat, without changing the date shown to the viewer.
+func resumeOrderNS(at time.Time, sample *userstore.PlaybackSample) int64 {
+	if sample != nil && sample.AcceptedAt.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
+}
+
+// Keep the exact sample time separate from the whole-second visible timestamp.
+// For rows without a sample time, julianday handles fractional Jellyfin writes.
+func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, order playbackOrder, hints *userstore.VersionHints, at time.Time) (bool, error) {
+	raw := position
+	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
+	sample := order.sample
+	if skip || sample.Holds(raw, completed) {
+		return false, nil
+	}
+	var sessionID string
+	if sample != nil {
+		sessionID = sample.SessionID
+	}
+	if sample != nil && !order.stop && !sample.AcceptedAt.IsZero() {
+		at = sample.AcceptedAt
+	} else if at.IsZero() {
+		at = time.Now()
+	}
+	resumeNS := at.UnixNano()
+	if !order.always {
+		resumeNS = resumeOrderNS(at, sample)
+	}
+	if order.stop {
+		// A stop keeps the time its session last played, not when it arrived.
+		// The extra nanosecond keeps it apart from that session's own last
+		// heartbeat, which clear_replaced_resume_sample would take for an
+		// unstamped write.
+		resumeNS = sample.AcceptedAt.UnixNano() + 1
+	}
+	var fileID *int
+	var resolution, codec *string
+	var edition any
+	var hdr *bool
+	var filePosition *float64
+	if hints != nil {
+		fileID, resolution, hdr, codec, edition = &hints.FileID, &hints.Resolution, &hints.HDR, &hints.CodecVideo, nilIfBlank(hints.EditionKey)
+		if !completed {
+			filePosition = hints.FilePositionSeconds
+		}
+	}
+	stamp := at.UTC().Format(time.RFC3339)
 	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, resume_session_id,
+			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
 		FROM (SELECT 1) seed
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		WHERE true
+		WHERE ` + notClearedSQL + `
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = watch_progress.completed OR excluded.completed,
+			resume_at_ns = CASE WHEN ? AND watch_progress.resume_session_id = excluded.resume_session_id
+				THEN MAX(excluded.resume_at_ns, watch_progress.resume_at_ns + 1) ELSE excluded.resume_at_ns END,
+			resume_session_id = excluded.resume_session_id,
+			last_file_id = CASE WHEN ? THEN excluded.last_file_id ELSE watch_progress.last_file_id END,
+			last_resolution = CASE WHEN ? THEN excluded.last_resolution ELSE watch_progress.last_resolution END,
+			last_hdr = CASE WHEN ? THEN excluded.last_hdr ELSE watch_progress.last_hdr END,
+			last_codec_video = CASE WHEN ? THEN excluded.last_codec_video ELSE watch_progress.last_codec_video END,
+			last_edition_key = CASE WHEN ? THEN excluded.last_edition_key ELSE watch_progress.last_edition_key END,
+			last_file_position_seconds = excluded.last_file_position_seconds,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
-	`
-	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, now, now, profileID, mediaItemID)
-	if err != nil {
-		return fmt.Errorf("setting progress: %w", err)
+		WHERE ` + resumeWriteAllowedSQL
+	hasHints := hints != nil
+	args := []any{
+		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
+		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
 	}
-	return nil
+	args = append(args, notClearedArgs(order, profileID, mediaItemID)...)
+	args = append(args, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints)
+	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
+	if err != nil {
+		return false, fmt.Errorf("setting progress: %w", err)
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // SetProgressAt writes progress using an explicit timestamp and completion state.
 func SetProgressAt(db *sql.DB, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
-	if position < 0 {
-		position = 0
-	}
-	if duration < 0 {
-		duration = 0
-	}
-	if completed {
-		position = 0
-	}
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-	}
-	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
-	suppressed, err := historyIsHidden(db, profileID, mediaItemID, updatedAtText)
-	if err != nil {
-		return err
-	}
-	if suppressed {
-		return nil
-	}
-	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
-			position_seconds = excluded.position_seconds,
-			duration_seconds = excluded.duration_seconds,
-			completed = watch_progress.completed OR excluded.completed,
-			updated_at = excluded.updated_at,
-			event_at = excluded.updated_at
-	`
-	_, err = db.Exec(query, profileID, mediaItemID, position, duration, completed, updatedAtText)
-	if err != nil {
-		return fmt.Errorf("setting progress at time: %w", err)
-	}
-	return nil
+	return NewSQLiteUserStore(db).SetProgressAt(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
+}
+
+func (s *SQLiteUserStore) SetProgressAt(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
+	_, err := s.setDatedProgress(ctx, profileID, mediaItemID, position, duration, completed, updatedAt, false)
+	return err
 }
 
 func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+	return NewSQLiteUserStore(db).SetProgressIfNewer(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
+}
+
+func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+	return s.setDatedProgress(ctx, profileID, mediaItemID, position, duration, completed, updatedAt, true)
+}
+
+// Keep the device date for offline ordering. An event older than a clock
+// reading we already have cannot be in the future. This saves a round trip
+// per historical item in an import, even when the API clock runs ahead.
+func (s *SQLiteUserStore) setDatedProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time, onlyNewer bool) (bool, error) {
+	if floor := s.offlineClockFloor.Load(); floor != nil && !updatedAt.IsZero() && !updatedAt.After(*floor) {
+		return writeDatedProgress(s.db, onlyNewer, profileID, mediaItemID, position, duration, completed, updatedAt, updatedAt)
+	}
+	var applied bool
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		s.offlineClockFloor.Store(&at)
+		resumeAt := at
+		if updatedAt.IsZero() {
+			updatedAt = at
+		} else if updatedAt.Before(at) {
+			resumeAt = updatedAt
+		}
+		var err error
+		applied, err = writeDatedProgress(tx, onlyNewer, profileID, mediaItemID, position, duration, completed, updatedAt, resumeAt)
+		return err
+	})
+	return applied && err == nil, err
+}
+
+func writeDatedProgress(db preferenceSettingsExecutor, onlyNewer bool, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt, resumeAt time.Time) (bool, error) {
 	if position < 0 {
 		position = 0
 	}
@@ -141,9 +226,6 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 	}
 	if completed {
 		position = 0
-	}
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
 	}
 	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
 	suppressed, err := historyIsHidden(db, profileID, mediaItemID, updatedAtText)
@@ -156,18 +238,50 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 	// event_at is the LWW comparison key (the clamped client event time); the
 	// synced_seq cursor is stamped server-side by the watch_progress triggers.
 	res, err := db.Exec(`
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = watch_progress.completed OR excluded.completed,
 			updated_at = excluded.updated_at,
-			event_at = excluded.event_at
-		WHERE excluded.event_at > watch_progress.event_at
-	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText)
+			event_at = excluded.event_at,
+			resume_at_ns = excluded.resume_at_ns, resume_session_id = NULL, last_file_position_seconds = NULL
+		WHERE NOT ? OR excluded.event_at > watch_progress.event_at
+	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText, resumeAt.UnixNano(), onlyNewer)
 	if err != nil {
-		return false, fmt.Errorf("setting newer progress: %w", err)
+		return false, fmt.Errorf("setting dated progress: %w", err)
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
+// LatchCompletion checks the cutoff in the update itself, so a mark unwatched
+// that commits after SetProgressIfNewer's own check still wins. The update
+// trigger advances synced_seq. Postgres also leaves audiobooks out, because
+// Audiobookshelf clients can undo a completion without a cutoff; they never
+// write to this store. It leaves every multipart video out too. Without a
+// catalog this store recognizes one only by progress inside a part.
+func (s *SQLiteUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE watch_progress
+		SET completed = 1
+		WHERE profile_id = ?1 AND media_item_id = ?2
+		  AND completed = 0
+		  AND last_file_position_seconds IS NULL
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM hidden_history_items
+			WHERE profile_id = ?1
+			  AND media_item_id = ?2
+			  AND hidden_before >= ?3
+		  )
+	`, profileID, mediaItemID, completedAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return false, fmt.Errorf("latching completion: %w", err)
 	}
 	rows, err := res.RowsAffected()
 	if err != nil {
@@ -179,8 +293,8 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 // markWatchedProgressSQL upserts one completed progress row, honoring the
 // hidden-history watermark.
 const markWatchedProgressSQL = `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, 0, ?, 1, ` + visibleTimestampSQL + `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, updated_at)
+		SELECT ?, ?, 0, ?, 1, ?, ` + visibleTimestampSQL + `
 		FROM (SELECT 1) seed
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
@@ -190,6 +304,9 @@ const markWatchedProgressSQL = `
 			position_seconds = 0,
 			duration_seconds = excluded.duration_seconds,
 			completed = 1,
+			resume_at_ns = excluded.resume_at_ns,
+			resume_session_id = NULL,
+			last_file_position_seconds = NULL,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
 	`
@@ -199,13 +316,13 @@ const markWatchedProgressSQL = `
 // serves jellycompat's series mark-played, which supplies no durations and
 // previously ran through MarkProgressBatch without touching the column.
 const markWatchedBatchProgressSQL = `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, 0, ?, 1, ` + visibleTimestampSQL + `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, updated_at)
+		SELECT ?, ?, 0, ?, 1, ?, ` + visibleTimestampSQL + `
 		FROM (SELECT 1) seed
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		WHERE true
+		WHERE ` + notClearedSQL + `
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = 0,
 			duration_seconds = CASE
@@ -213,13 +330,16 @@ const markWatchedBatchProgressSQL = `
 				ELSE watch_progress.duration_seconds
 			END,
 			completed = 1,
+			resume_at_ns = excluded.resume_at_ns,
+			resume_session_id = NULL,
+			last_file_position_seconds = NULL,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
- WHERE NOT watch_progress.completed OR (watch_progress.position_seconds > 0 AND ?) OR EXISTS (
+ WHERE (NOT watch_progress.completed OR (watch_progress.position_seconds > 0 AND ?) OR EXISTS (
   SELECT 1 FROM hidden_history_items hhi
   WHERE hhi.profile_id = watch_progress.profile_id AND hhi.media_item_id = watch_progress.media_item_id
   AND watch_progress.updated_at <= hhi.hidden_before
- )
+ )) AND ` + resumeWriteAllowedSQL + `
  RETURNING media_item_id
 	`
 
@@ -253,9 +373,8 @@ const addVisibleHistorySQL = `
 // Unlike most of this package it honors ctx: cancellation safety is the whole
 // point of the transaction, and a caller that disconnects mid-mark must leave
 // the series untouched rather than half-watched.
-func MarkWatchedBatch(
+func (s *SQLiteUserStore) MarkWatchedBatch(
 	ctx context.Context,
-	db *sql.DB,
 	profileID string,
 	targets []userstore.MarkWatchedTarget,
 	entries []userstore.WatchHistoryEntry,
@@ -264,24 +383,24 @@ func MarkWatchedBatch(
 		return nil, nil
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin mark watched batch: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback after commit is a no-op
-
-	written, err := markWatchedBatchTx(ctx, tx, profileID, targets, entries)
+	var written []userstore.WatchHistoryEntry
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		var err error
+		written, err = markWatchedBatchTx(ctx, tx, profileID, targets, entries, at, playbackOrder{})
+		return err
+	})
 	if err != nil {
 		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit mark watched batch: %w", err)
 	}
 	return written, nil
 }
 
-func markWatchedBatchTx(ctx context.Context, tx *sql.Tx, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry) ([]userstore.WatchHistoryEntry, error) {
-	now := nowUTC()
+func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, writtenAt time.Time, order playbackOrder) ([]userstore.WatchHistoryEntry, error) {
+	resumeNS := writtenAt.UnixNano()
+	if !order.stop {
+		resumeNS = resumeOrderNS(writtenAt, order.sample)
+	}
+	now := writtenAt.UTC().Format(time.RFC3339)
 	seen := make(map[string]struct{}, len(targets))
 	marked := make(map[string]bool, len(targets))
 	for _, target := range targets {
@@ -299,8 +418,14 @@ func markWatchedBatchTx(ctx context.Context, tx *sql.Tx, profileID string, targe
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			profileID, mediaItemID, duration, now, now, profileID, mediaItemID, target.RecordRewatch,
+			slices.Concat([]any{profileID, mediaItemID, duration, resumeNS, now, now, profileID, mediaItemID},
+				notClearedArgs(order, profileID, mediaItemID), []any{target.RecordRewatch}, resumeWriteAllowedArgs(order, writtenAt))...,
 		).Scan(&markedID)
+		if order.sample != nil && errors.Is(err, sql.ErrNoRows) {
+			// A newer seek can keep its position while this play completes.
+			err = tx.QueryRowContext(ctx, `UPDATE watch_progress SET completed = 1
+				WHERE profile_id = ? AND media_item_id = ? AND completed = 0 RETURNING media_item_id`, profileID, mediaItemID).Scan(&markedID)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -350,16 +475,19 @@ func markWatchedBatchTx(ctx context.Context, tx *sql.Tx, profileID string, targe
 
 // MarkWatched creates or replaces progress with a completed entry.
 func MarkWatched(db *sql.DB, profileID, mediaItemID string, duration float64) error {
+	return NewSQLiteUserStore(db).MarkWatched(context.Background(), profileID, mediaItemID, duration)
+}
+
+func (s *SQLiteUserStore) MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error {
 	if duration < 0 {
 		duration = 0
 	}
 
-	now := nowUTC()
-	_, err := db.Exec(markWatchedProgressSQL, profileID, mediaItemID, duration, now, now, profileID, mediaItemID)
-	if err != nil {
-		return fmt.Errorf("marking watched: %w", err)
-	}
-	return nil
+	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		now := at.UTC().Format(time.RFC3339)
+		_, err := tx.ExecContext(ctx, markWatchedProgressSQL, profileID, mediaItemID, duration, at.UnixNano(), now, now, profileID, mediaItemID)
+		return err
+	})
 }
 
 // ClearProgress removes any saved resume or watched state for an item.
@@ -385,10 +513,18 @@ func ClearProgress(db *sql.DB, profileID, mediaItemID string) error {
 // stays whole-second, as the other native writes are, for the text comparison
 // against hidden_before.
 func ClearResumePosition(db *sql.DB, profileID, mediaItemID string, at time.Time) (bool, error) {
+	return NewSQLiteUserStore(db).ClearResumePosition(context.Background(), profileID, mediaItemID, at)
+}
+
+func clearResumePosition(db preferenceSettingsExecutor, profileID, mediaItemID string, at, stamp time.Time) (bool, error) {
 	atText := at.UTC().Format(time.RFC3339)
 	result, err := db.Exec(`
 		UPDATE watch_progress
 		SET position_seconds = 0,
+			-- A tie looks like an unstamped write to clear_replaced_resume_sample.
+			resume_at_ns = MAX(?4, COALESCE(resume_at_ns + 1, ?4)),
+			resume_session_id = NULL,
+			last_file_position_seconds = NULL,
 			updated_at = CASE
 				WHEN julianday(updated_at) >= julianday(?1)
 				  AND julianday(updated_at) >= julianday(COALESCE(event_at, updated_at)) THEN updated_at
@@ -408,7 +544,7 @@ func ClearResumePosition(db *sql.DB, profileID, mediaItemID string, at time.Time
 			  AND hhi.media_item_id = watch_progress.media_item_id
 			  AND watch_progress.updated_at <= hhi.hidden_before
 		  )`,
-		atText, profileID, mediaItemID,
+		atText, profileID, mediaItemID, stamp.UnixNano(),
 	)
 	if err != nil {
 		return false, fmt.Errorf("clearing resume position: %w", err)
@@ -432,12 +568,12 @@ func MarkProgressBatch(db *sql.DB, profileID string, mediaItemIDs []string, upda
 	}
 	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
 	targetValues := make([]string, len(mediaItemIDs))
-	args := make([]any, 0, len(mediaItemIDs)+4)
+	args := make([]any, 0, len(mediaItemIDs)+5)
 	for i, mediaItemID := range mediaItemIDs {
 		targetValues[i] = "(?)"
 		args = append(args, mediaItemID)
 	}
-	args = append(args, updatedAtText, updatedAtText, profileID, profileID)
+	args = append(args, updatedAtText, updatedAtText, profileID, profileID, updatedAt.UnixNano())
 	if _, err := db.Exec(`
 		WITH target(media_item_id) AS (
 			VALUES `+strings.Join(targetValues, ",")+`
@@ -451,13 +587,16 @@ func MarkProgressBatch(db *sql.DB, profileID string, mediaItemIDs []string, upda
 			  ON hhi.profile_id = ?
 			 AND hhi.media_item_id = t.media_item_id
 		)
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, media_item_id, 0, 0, 1, updated_at
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, resume_at_ns)
+		SELECT ?, media_item_id, 0, 0, 1, updated_at, ?
 		FROM visible
 		WHERE true
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			completed = 1,
 			position_seconds = 0,
+			resume_at_ns = excluded.resume_at_ns,
+			resume_session_id = NULL,
+			last_file_position_seconds = NULL,
 			updated_at = excluded.updated_at
 		WHERE watch_progress.completed != 1
 		   OR watch_progress.updated_at < excluded.updated_at
@@ -493,7 +632,7 @@ func ClearProgressBatch(db *sql.DB, profileID string, mediaItemIDs []string, upd
 	// position_seconds = 0) to avoid pointless writes.
 	if _, err := db.Exec(`
 		UPDATE watch_progress
-		SET completed = 0, position_seconds = 0, updated_at = ?
+		SET completed = 0, position_seconds = 0, last_file_position_seconds = NULL, updated_at = ?
 		WHERE profile_id = ?
 		  AND media_item_id IN (`+strings.Join(placeholders, ",")+`)
 		  AND (completed = 1 OR position_seconds <> 0)`,
@@ -504,18 +643,11 @@ func ClearProgressBatch(db *sql.DB, profileID string, mediaItemIDs []string, upd
 	return nil
 }
 
-// UpdateProgressHints writes version hint columns for an existing progress row.
-func UpdateProgressHints(db *sql.DB, profileID, mediaItemID string, hints userstore.VersionHints) error {
-	_, err := updatePlaybackProgressHints(db, profileID, mediaItemID, hints)
-	return err
-}
-
-// updatePlaybackProgressHints reports whether a hint changed. Heartbeats and
-// stops repeat the hints of the file being played, so an unchanged write
-// matches no row: the stamp trigger restamps synced_seq on every update, which
-// would resend an unchanged row to every offline-sync device.
-func updatePlaybackProgressHints(db preferenceSettingsExecutor, profileID, mediaItemID string, hints userstore.VersionHints) (bool, error) {
-	result, err := db.Exec(`
+// UpdateProgressHints writes the version hints of an existing progress row. It
+// matches no row when no hint changed: the stamp trigger restamps synced_seq on
+// every update, which would resend an unchanged row to every offline-sync device.
+func UpdateProgressHints(ctx context.Context, db *sql.DB, profileID, mediaItemID string, hints userstore.VersionHints) error {
+	_, err := db.ExecContext(ctx, `
 		UPDATE watch_progress
 		SET last_file_id = ?1, last_resolution = ?2, last_hdr = ?3, last_codec_video = ?4, last_edition_key = ?5
 		WHERE profile_id = ?6 AND media_item_id = ?7
@@ -525,17 +657,16 @@ func updatePlaybackProgressHints(db preferenceSettingsExecutor, profileID, media
 		profileID, mediaItemID,
 	)
 	if err != nil {
-		return false, fmt.Errorf("updating progress hints: %w", err)
+		return fmt.Errorf("updating progress hints: %w", err)
 	}
-	affected, err := result.RowsAffected()
-	return affected > 0, err
+	return nil
 }
 
 // GetProgress returns progress for a specific item, or nil if not found.
 func GetProgress(db *sql.DB, profileID, mediaItemID string) (*WatchProgress, error) {
 	query := `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM watch_progress
 		WHERE profile_id = ? AND media_item_id = ?
 		  AND NOT EXISTS (
@@ -550,7 +681,7 @@ func GetProgress(db *sql.DB, profileID, mediaItemID string) (*WatchProgress, err
 	err := db.QueryRow(query, profileID, mediaItemID).Scan(
 		&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds,
 		&wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt,
-		&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey,
+		&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -578,7 +709,7 @@ const progressVisibleFrom = `
 // append the status predicate, any window predicate, ORDER BY, and LIMIT.
 const progressListSelect = `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key` + progressVisibleFrom
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds` + progressVisibleFrom
 
 // progressStatusPredicate is the `AND ...` clause for a status filter; empty
 // for "all" or "".
@@ -600,7 +731,7 @@ func progressStatusPredicate(status string) string {
 // Valid status values: "in_progress", "completed", "all" (or empty string for all).
 func ListProgress(db *sql.DB, profileID string, status string, limit, offset int) ([]WatchProgress, error) {
 	query := progressListSelect + progressStatusPredicate(status) + `
-		ORDER BY updated_at DESC
+		ORDER BY updated_at DESC, media_item_id
 		LIMIT ? OFFSET ?`
 	return queryProgressRows(db, query, profileID, limit, offset)
 }
@@ -678,7 +809,7 @@ func queryProgressRows(db *sql.DB, query string, args ...any) ([]WatchProgress, 
 		if err := rows.Scan(
 			&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds,
 			&wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt,
-			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey,
+			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
 		); err != nil {
 			return nil, fmt.Errorf("scanning progress row: %w", err)
 		}
@@ -699,7 +830,7 @@ func ListProgressSince(db *sql.DB, profileID string, cursor int64, limit int) ([
 	}
 	rows, err := db.Query(`
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, synced_seq,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM watch_progress
 		WHERE profile_id = ? AND synced_seq IS NOT NULL AND synced_seq > ?
 		  AND NOT EXISTS (
@@ -724,7 +855,7 @@ func ListProgressSince(db *sql.DB, profileID string, cursor int64, limit int) ([
 		var seq int64
 		if err := rows.Scan(
 			&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt, &seq,
-			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey,
+			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
 		); err != nil {
 			return nil, cursor, fmt.Errorf("scanning progress since row: %w", err)
 		}
@@ -740,6 +871,10 @@ func ListProgressSince(db *sql.DB, profileID string, cursor int64, limit int) ([
 }
 
 func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
+	return (watchedBatchReader{db: db}).ListProgressByMediaItems(context.Background(), profileID, mediaItemIDs)
+}
+
+func (s watchedBatchReader) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
 	result := make(map[string]WatchProgress, len(mediaItemIDs))
 	if len(mediaItemIDs) == 0 {
 		return result, nil
@@ -753,9 +888,9 @@ func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []strin
 		args = append(args, mediaItemID)
 	}
 
-	rows, err := db.Query(
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM watch_progress
 		WHERE profile_id = ? AND media_item_id IN (`+strings.Join(placeholders, ",")+`)
 		  AND NOT EXISTS (
@@ -777,7 +912,7 @@ func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []strin
 		if err := rows.Scan(
 			&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds,
 			&wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt,
-			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey,
+			&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
 		); err != nil {
 			return nil, fmt.Errorf("scanning progress row: %w", err)
 		}
@@ -887,6 +1022,8 @@ func AddHistoryIfMissing(db *sql.DB, entry WatchHistoryEntry) (bool, error) {
 	}
 	// One SQLite write statement holds the writer lock for the visibility
 	// check, duplicate check, and insert, including across pooled connections.
+	// A row in the same second is the same play, except that a partial row
+	// does not hide a completion, as on Postgres.
 	result, err := db.Exec(`
 
         INSERT INTO watch_history (id, profile_id, media_item_id, watched_at, duration_seconds, completed, source, watch_identity)
@@ -897,9 +1034,10 @@ func AddHistoryIfMissing(db *sql.DB, entry WatchHistoryEntry) (bool, error) {
         ) AND NOT EXISTS (
             SELECT 1 FROM watch_history
             WHERE profile_id = ? AND media_item_id = ? AND watched_at = ?
+              AND (completed OR NOT ?)
         )`,
 		entry.ID, entry.ProfileID, entry.MediaItemID, entry.WatchedAt, entry.DurationSeconds, entry.Completed, entry.Source, string(identityJSON),
-		entry.ProfileID, entry.MediaItemID, entry.WatchedAt, entry.ProfileID, entry.MediaItemID, entry.WatchedAt)
+		entry.ProfileID, entry.MediaItemID, entry.WatchedAt, entry.ProfileID, entry.MediaItemID, entry.WatchedAt, entry.Completed)
 	if err != nil {
 		return false, fmt.Errorf("adding missing history: %w", err)
 	}
@@ -1183,7 +1321,7 @@ func removeHistoryItems(ctx context.Context, tx *sql.Tx, profileID string, media
 // clearWatchedState raises the watched-state cutoff and deletes the progress
 // rows. The plays stay listed in history; at or before the cutoff they no
 // longer count as watched, and an import of one is skipped.
-func clearWatchedState(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
+func clearWatchedState(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
 	mediaItemIDs = compactText(mediaItemIDs)
 	if len(mediaItemIDs) == 0 {
 		return nil
@@ -1199,7 +1337,7 @@ func clearWatchedState(ctx context.Context, tx *sql.Tx, profileID string, mediaI
 // the listing cutoff: a legacy NULL becomes the old hidden_before it stood
 // for, and a new row stores the empty string, which sorts before every
 // timestamp.
-func raiseHistoryCutoffs(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string, at time.Time, removal bool) error {
+func raiseHistoryCutoffs(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string, at time.Time, removal bool) error {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
@@ -1251,7 +1389,7 @@ func raiseHistoryCutoffs(ctx context.Context, tx *sql.Tx, profileID string, medi
 	return nil
 }
 
-func deleteClearedProgress(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string) error {
+func deleteClearedProgress(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string) error {
 	ids, _ := json.Marshal(mediaItemIDs)
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM watch_progress
@@ -1285,7 +1423,7 @@ func DeleteHistoryBySource(db *sql.DB, profileID string, mediaItemIDs []string, 
 	return nil
 }
 
-func historyIsHidden(db *sql.DB, profileID, mediaItemID, watchedAt string) (bool, error) {
+func historyIsHidden(db preferenceSettingsExecutor, profileID, mediaItemID, watchedAt string) (bool, error) {
 	var exists bool
 	if err := db.QueryRow(`
 		SELECT EXISTS(

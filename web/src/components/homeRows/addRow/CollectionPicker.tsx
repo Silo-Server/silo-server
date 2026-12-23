@@ -57,7 +57,7 @@ export function CollectionPicker({
         {missing ? (
           <p
             role="status"
-            className="border-warning/40 bg-warning/10 border-b px-4 py-2.5 text-[13px]"
+            className="border-warning/40 bg-warning/10 border-b px-4 py-2.5 text-[0.8125rem]"
           >
             {t("web.home.addRow.collection.missing")}
           </p>
@@ -124,7 +124,8 @@ function CollectionRadio({
       {onPage ? (
         <span
           aria-hidden
-          className="bg-background/70 ring-border inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-xs font-semibold ring-1 ring-inset"
+          // A minimum, not a fixed height, so it grows with Text Size (as in KindCard).
+          className="bg-background/70 ring-border inline-flex min-h-[22px] items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
         >
           <Check className="text-success size-3" />
           {t("web.home.addRow.onPage", { page: pageLabel })}

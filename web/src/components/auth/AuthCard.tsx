@@ -22,11 +22,11 @@ export function AuthCard({
     <div className="auth-shell">
       <AuthBackground />
       <AuthLanguagePicker />
-      <Card className="auth-card glass panel-border w-full max-w-sm border-0">
+      <Card className="auth-card glass panel-border w-full max-w-sm min-w-0 border-0 wrap-anywhere">
         <CardHeader>
           {eyebrow && (
             <p
-              className="text-muted-foreground font-mono text-[11px] font-semibold tracking-[0.1em] uppercase"
+              className="text-muted-foreground font-mono text-[0.6875rem] font-semibold tracking-[0.1em] uppercase"
               data-cursive={hasArabicScript(eyebrow) || undefined}
             >
               {eyebrow}

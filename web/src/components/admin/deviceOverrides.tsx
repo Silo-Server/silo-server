@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button";
 import { RegistrySettingControl } from "@/components/settings/RegistrySettingControl";
 import {
   ALL_DEVICE_SETTING_KEYS,
-  controlKindFor,
   defaultValueToString,
+  deviceSettingKeysForRevision,
   formatSettingValue,
   getSettingDefinition,
   isStructuredSetting,
@@ -30,8 +30,15 @@ import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { useT, type Translate } from "@/i18n";
 import type { PlatformKind } from "./devicePlatformLabels";
 import { getInitial } from "@/lib/text";
+import {
+  detectSettingConflicts,
+  getSettingAnomaly,
+  type SettingAnomaly,
+  type SettingAnomalyKind,
+} from "./deviceOverrideAnomalies";
 
 export { platformKindLabel, platformLabel, type PlatformKind } from "./devicePlatformLabels";
+export { detectSettingConflicts, getSettingAnomaly, type SettingAnomaly, type SettingAnomalyKind };
 
 export const UNKNOWN_PROFILE_ID = "unknown-profile";
 
@@ -127,154 +134,6 @@ export function PlatformTile({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Per-override anomaly detection
-//
-// We want to point the admin at *specific* overrides that look suspect,
-// not just say "this device is anomalous, good luck." These checks run
-// off the override values themselves (no extra network calls), so the
-// signal is bounded but immediate:
-//
-//   • extreme  — for sliders, value is ≥40% of the way across the full
-//     [min,max] range away from the default. Catches things like a -3500ms
-//     audio sync or a 50%-from-center subtitle offset that suggest someone
-//     was working around a problem and forgot to revert.
-//   • conflict — pairwise inconsistencies between settings on the same
-//     device, e.g. HDR disabled while DV Profile-7 fallback is enabled.
-//     Needs the whole settings list to evaluate, hence the Map output.
-//   • stale    — when the device itself is dormant, every override on it
-//     is suspect. Caller passes the device-level signal in.
-//
-// We deliberately do NOT flag "override value matches the manifest
-// default" as an anomaly. The fallback chain is device → profile →
-// manifest, and we only have the manifest layer in scope here — so a row
-// that matches the manifest default may still be doing real work against
-// the profile default. The iOS/tvOS clients also write current state on
-// registration and treat the explicit value as authoritative regardless
-// of the manifest's idea of a default; flagging those rows as redundant
-// produced confusing false positives.
-// ─────────────────────────────────────────────────────────────────────
-
-export type SettingAnomalyKind = "extreme" | "conflict" | "stale";
-
-export interface SettingAnomaly {
-  kind: SettingAnomalyKind;
-  /** Short, human-readable explanation rendered inline under the row. */
-  reason: string;
-}
-
-/**
- * Compute pairwise conflict anomalies across all overrides on the active
- * profile. Returns a `key → anomaly` map; rows whose key is absent have
- * no conflict (they may still be flagged as redundant/extreme/stale by
- * {@link getSettingAnomaly}).
- */
-export function detectSettingConflicts(
-  settings: readonly AdminDeviceSetting[],
-  t: Translate,
-): Map<string, SettingAnomaly> {
-  const out = new Map<string, SettingAnomaly>();
-  const byKey = new Map(settings.map((s) => [s.key, s.value]));
-
-  // HDR disabled but Profile-7 → HDR10 fallback is on. The fallback only
-  // matters when HDR is in play, so this is almost certainly a misconfig.
-  if (
-    byKey.get("player.hdr_enabled") === "false" &&
-    byKey.get("player.dv_profile7_hdr10_fallback") === "true"
-  ) {
-    out.set("player.dv_profile7_hdr10_fallback", {
-      kind: "conflict",
-      reason: t("web.admin.common.deviceOverrides.conflict.dvFallbackWithoutHdr"),
-    });
-    out.set("player.hdr_enabled", {
-      kind: "conflict",
-      reason: t("web.admin.common.deviceOverrides.conflict.hdrWithDvFallback"),
-    });
-  }
-
-  // Auto-skip credits without auto-play next is a degenerate setup —
-  // skipping credits goes to a black screen instead of the next episode.
-  if (
-    byKey.get("playback.auto_skip_credits") === "true" &&
-    byKey.get("playback.auto_play_next") === "false"
-  ) {
-    out.set("playback.auto_skip_credits", {
-      kind: "conflict",
-      reason: t("web.admin.common.deviceOverrides.conflict.skipCreditsWithoutAutoPlay"),
-    });
-  }
-
-  return out;
-}
-
-/**
- * Compute the anomaly (if any) for a single override row, using only the
- * setting itself plus a couple of out-of-band signals (device dormancy,
- * pre-computed conflict map). Returns null when nothing is suspect.
- */
-export function getSettingAnomaly(
-  setting: AdminDeviceSetting,
-  isOverride: boolean,
-  t: Translate,
-  options: {
-    /** Days the device has been dormant; flagged when > 30. */
-    deviceStaleDays?: number | null;
-    /** Pairwise conflict map from {@link detectSettingConflicts}. */
-    conflicts?: Map<string, SettingAnomaly>;
-  } = {},
-): SettingAnomaly | null {
-  // Don't flag synthesized default rows — they aren't an override yet, so
-  // there's nothing for the admin to act on.
-  if (!isOverride) return null;
-
-  // Conflicts trump everything else — pairwise mistakes are the most
-  // actionable signal we have.
-  const conflict = options.conflicts?.get(setting.key);
-  if (conflict) return conflict;
-
-  const definition = getSettingDefinition(setting.key);
-
-  // Extreme: slider value is far from the default. We use a fraction of
-  // the [min,max] range so each slider's threshold scales with its own
-  // sensitivity rather than picking arbitrary unit thresholds per key.
-  if (
-    definition &&
-    controlKindFor(definition) === "slider" &&
-    definition.minimum !== undefined &&
-    definition.maximum !== undefined
-  ) {
-    const v = Number(setting.value);
-    const def = Number(definition.defaultValue ?? 0);
-    if (Number.isFinite(v) && Number.isFinite(def)) {
-      const range = Math.abs(definition.maximum - definition.minimum);
-      const distance = Math.abs(v - def);
-      if (range > 0 && distance / range >= 0.4) {
-        const unit = definition.unit ? ` ${definition.unit}` : "";
-        return {
-          kind: "extreme",
-          reason: t("web.admin.common.deviceOverrides.anomaly.extreme", {
-            value: `${v}${unit}`,
-            default_value: `${def}${unit}`,
-          }),
-        };
-      }
-    }
-  }
-
-  // Stale: device itself is dormant. Every override on it is suspect.
-  if (options.deviceStaleDays != null && options.deviceStaleDays > 30) {
-    return {
-      kind: "stale",
-      reason: t("web.admin.common.deviceOverrides.anomaly.stale", {
-        count: options.deviceStaleDays,
-        count_text: options.deviceStaleDays,
-      }),
-    };
-  }
-
-  return null;
-}
-
 export interface DeviceOverrideRowProps {
   setting: AdminDeviceSetting;
   disabled: boolean;
@@ -298,10 +157,9 @@ export interface DeviceOverrideRowProps {
   /**
    * Open the editor for a JSON-shaped setting. The parent decides which
    * editor to render based on `setting.key` (e.g. a custom dialog for
-   * `subtitle_appearance`) — `isOverride` lets the editor decide whether
-   * to surface a "Reset" affordance.
+   * `subtitle_appearance`).
    */
-  onEditJson: (setting: AdminDeviceSetting, isOverride: boolean) => void;
+  onEditJson: (setting: AdminDeviceSetting) => void;
   onReset: (setting: AdminDeviceSetting) => void;
 }
 
@@ -338,7 +196,7 @@ export function DeviceOverrideRow({
     >
       <div className="min-w-0 space-y-0.5">
         <div className="flex items-center gap-2">
-          <span className="text-foreground text-[13.5px] leading-tight font-medium">
+          <span className="text-foreground text-[0.84375rem] leading-tight font-medium">
             {definition ? settingLabel(definition) : setting.key}
           </span>
           {isOverride ? (
@@ -349,7 +207,7 @@ export function DeviceOverrideRow({
             />
           ) : (
             <span
-              className="text-muted-foreground border-border/50 rounded-full border px-1.5 py-px text-[9.5px] font-medium tracking-[0.05em] uppercase"
+              className="text-muted-foreground border-border/50 rounded-full border px-1.5 py-px text-[0.59375rem] font-medium tracking-[0.05em] uppercase"
               title={t("web.admin.common.deviceOverrides.override.notSetTitle", {
                 source: inherited
                   ? inheritedSourceText(t, inherited)
@@ -363,7 +221,7 @@ export function DeviceOverrideRow({
           )}
           {anomaly && (
             <span
-              className="text-destructive-label border-destructive/30 bg-destructive/10 inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9.5px] font-medium tracking-[0.05em] uppercase"
+              className="text-destructive-label border-destructive/30 bg-destructive/10 inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[0.59375rem] font-medium tracking-[0.05em] uppercase"
               title={anomaly.reason}
             >
               <AlertTriangle className="h-2.5 w-2.5" />
@@ -371,15 +229,15 @@ export function DeviceOverrideRow({
             </span>
           )}
         </div>
-        <div className="text-muted-foreground/80 font-mono text-[11px] leading-tight">
+        <div className="text-muted-foreground/80 font-mono text-[0.6875rem] leading-tight">
           {setting.key}
         </div>
         {definition?.description && (
-          <p className="text-muted-foreground pt-1 text-[12.5px] leading-relaxed">
+          <p className="text-muted-foreground pt-1 text-[0.78125rem] leading-relaxed">
             {settingDescription(definition)}
           </p>
         )}
-        <div className="text-muted-foreground pt-0.5 text-[11.5px]">
+        <div className="text-muted-foreground pt-0.5 text-[0.71875rem]">
           <span className="text-foreground/80">
             {formatSettingValue(setting.key, setting.value)}
           </span>
@@ -401,7 +259,7 @@ export function DeviceOverrideRow({
               )}
         </div>
         {anomaly && (
-          <div className="text-destructive-label flex items-start gap-1.5 pt-1.5 text-[11.5px] leading-relaxed">
+          <div className="text-destructive-label flex items-start gap-1.5 pt-1.5 text-[0.71875rem] leading-relaxed">
             <AlertTriangle className="mt-[1px] h-3 w-3 shrink-0" />
             <span>{anomaly.reason}</span>
           </div>
@@ -410,10 +268,17 @@ export function DeviceOverrideRow({
 
       <div className="flex flex-col items-stretch gap-2 md:min-w-[220px] md:items-end">
         {isJsonOnly || !definition ? (
-          <Button variant="outline" size="sm" onClick={() => onEditJson(setting, isOverride)}>
-            {setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
-              ? t("web.admin.common.deviceOverrides.edit.customize")
-              : t("web.admin.common.deviceOverrides.edit.json")}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onEditJson(setting)}
+          >
+            {setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS
+              ? t("web.settings.device.changeBrightness")
+              : setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+                ? t("web.admin.common.deviceOverrides.edit.customize")
+                : t("web.admin.common.deviceOverrides.edit.json")}
           </Button>
         ) : (
           <RegistrySettingControl
@@ -427,13 +292,13 @@ export function DeviceOverrideRow({
           <button
             type="button"
             onClick={() => onReset(setting)}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 self-end text-[11.5px] transition-colors"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 self-end text-[0.71875rem] transition-colors"
           >
             <RotateCcw className="h-3 w-3" />
             {t("web.admin.common.deviceOverrides.reset")}
           </button>
         ) : (
-          <span className="text-muted-foreground self-end text-[11px] italic">
+          <span className="text-muted-foreground self-end text-[0.6875rem] italic">
             {t("web.admin.common.deviceOverrides.changeToOverride")}
           </span>
         )}
@@ -487,6 +352,7 @@ export interface DeviceProfileTabsProps {
    * mutation handler has the right (userId, deviceId) keys to call.
    */
   showAllSettings?: boolean;
+  manifestRevision: number | undefined;
   /**
    * Every value the device's owner stores, at any scope. Rows the device does
    * not override show what they resolve to from these — the profile's own
@@ -506,11 +372,12 @@ export interface DeviceProfileTabsProps {
   deviceStaleDays?: number | null;
   onResetProfile: (profileId: string, profileName: string) => void;
   /** Forwarded to {@link DeviceOverrideRow.onEditJson}. */
-  onEditJson: (setting: AdminDeviceSetting, isOverride: boolean) => void;
+  onEditJson: (setting: AdminDeviceSetting) => void;
   onResetSetting: (setting: AdminDeviceSetting) => void;
   onChangeSetting: (setting: AdminDeviceSetting, value: string) => void;
   updatePending: boolean;
   resetPending?: boolean;
+  isEditPending: (setting: AdminDeviceSetting) => boolean;
 }
 
 interface RenderedRow {
@@ -529,11 +396,12 @@ interface RenderedRow {
  */
 export function deviceSettingKeysForPlatform(
   devicePlatform: string | undefined,
+  manifestRevision: number | undefined,
   storedKeys: Iterable<string> = [],
 ): SettingKey[] {
   const platform = manifestPlatformFor(devicePlatform);
   const stored = new Set(storedKeys);
-  return ALL_DEVICE_SETTING_KEYS.filter(
+  return deviceSettingKeysForRevision(manifestRevision).filter(
     (key) => stored.has(key) || settingAppliesToPlatform(key, platform),
   );
 }
@@ -541,6 +409,7 @@ export function deviceSettingKeysForPlatform(
 function buildRenderedRows(
   profile: DeviceProfileTabEntry,
   showAllSettings: boolean,
+  manifestRevision: number | undefined,
   device?: DeviceProfileTabsProps["device"],
   storedSettings: readonly AdminUserSettingEntry[] = [],
 ): RenderedRow[] {
@@ -552,36 +421,36 @@ function buildRenderedRows(
   if (!showAllSettings || !device) return overridden;
 
   const seen = new Set(overridden.map((r) => r.setting.key));
-  const offered = new Set<string>(deviceSettingKeysForPlatform(device.devicePlatform));
+  const offered = deviceSettingKeysForPlatform(device.devicePlatform, manifestRevision);
   const profileAllEntries = storedSettings.filter(
     (entry) => entry.profile_id === profile.profileId,
   );
   const profileEntries = profileAllEntries.filter((entry) => entry.scope === "profile");
-  const synthetics: RenderedRow[] = ALL_DEVICE_SETTING_KEYS.filter(
-    (key) => !seen.has(key) && offered.has(key),
-  ).map((key) => {
-    const inherited = deviceInheritedValue(
-      key,
-      profile.profileName,
-      profileEntries,
-      profileAllEntries,
-    );
-    return {
-      isOverride: false,
-      inherited,
-      setting: {
-        user_id: device.userId,
-        profile_id: profile.profileId,
-        profile_name: profile.profileName,
-        device_id: device.deviceId,
-        device_name: device.deviceName,
-        device_platform: device.devicePlatform,
-        key: key as string,
-        value: inherited.raw,
-        updated_at: "",
-      },
-    };
-  });
+  const synthetics: RenderedRow[] = offered
+    .filter((key) => !seen.has(key))
+    .map((key) => {
+      const inherited = deviceInheritedValue(
+        key,
+        profile.profileName,
+        profileEntries,
+        profileAllEntries,
+      );
+      return {
+        isOverride: false,
+        inherited,
+        setting: {
+          user_id: device.userId,
+          profile_id: profile.profileId,
+          profile_name: profile.profileName,
+          device_id: device.deviceId,
+          device_name: device.deviceName,
+          device_platform: device.devicePlatform,
+          key: key as string,
+          value: inherited.raw,
+          updated_at: "",
+        },
+      };
+    });
 
   // Render in canonical manifest order so the layout is stable as overrides
   // are added or removed (rather than "overrides bubble to top, defaults
@@ -600,6 +469,7 @@ export function DeviceProfileTabs({
   profiles,
   initialProfileId,
   showAllSettings = false,
+  manifestRevision,
   storedSettings,
   device,
   deviceStaleDays = null,
@@ -609,6 +479,7 @@ export function DeviceProfileTabs({
   onChangeSetting,
   updatePending,
   resetPending = false,
+  isEditPending,
 }: DeviceProfileTabsProps) {
   const t = useT();
   const [activeId, setActiveId] = useState<string | null>(initialProfileId ?? null);
@@ -618,8 +489,11 @@ export function DeviceProfileTabs({
     [activeId, profiles],
   );
   const rows = useMemo(
-    () => (active ? buildRenderedRows(active, showAllSettings, device, storedSettings) : []),
-    [active, device, showAllSettings, storedSettings],
+    () =>
+      active
+        ? buildRenderedRows(active, showAllSettings, manifestRevision, device, storedSettings)
+        : [],
+    [active, device, showAllSettings, manifestRevision, storedSettings],
   );
   // Conflicts depend on the active profile's settings as a whole. Memoize
   // by the active profile's reference + a content hash via the rendered
@@ -680,18 +554,18 @@ export function DeviceProfileTabs({
               }
             >
               <span
-                className="border-border/60 bg-surface-raised/70 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
+                className="border-border/60 bg-surface-raised/70 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[0.625rem] font-semibold"
                 style={{ color: tabAccent }}
                 aria-hidden
               >
                 {initial}
               </span>
-              <span dir="auto" className="max-w-[120px] truncate text-[12.5px] font-medium">
+              <span dir="auto" className="max-w-[120px] truncate text-[0.78125rem] font-medium">
                 {profile.profileName || t("web.admin.common.deviceOverrides.tabs.unnamed")}
               </span>
               <span
                 className={cn(
-                  "rounded-full border px-1.5 py-0.5 text-[10.5px] tabular-nums transition-colors",
+                  "rounded-full border px-1.5 py-0.5 text-[0.65625rem] tabular-nums transition-colors",
                   isActive
                     ? "border-border/70 bg-background/70 text-foreground"
                     : "border-border/40 bg-background/30 text-muted-foreground",
@@ -718,7 +592,7 @@ export function DeviceProfileTabs({
           backgroundImage: `linear-gradient(calc(90deg * var(--dir-sign)), color-mix(in oklab, ${accent} 8%, transparent), transparent 70%)`,
         }}
       >
-        <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-[11px]">
+        <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-[0.6875rem]">
           <span
             aria-hidden
             className="inline-block h-1.5 w-1.5 rounded-full"
@@ -746,7 +620,7 @@ export function DeviceProfileTabs({
             <>
               <span className="text-muted-foreground/40">{DOT}</span>
               <span
-                className="text-destructive-label bg-destructive/10 inline-flex items-center gap-1 rounded px-1.5 py-px text-[10px] font-medium tracking-[0.04em] uppercase"
+                className="text-destructive-label bg-destructive/10 inline-flex items-center gap-1 rounded px-1.5 py-px text-[0.625rem] font-medium tracking-[0.04em] uppercase"
                 title={t("web.admin.common.deviceOverrides.summary.suspectTitle")}
               >
                 <AlertTriangle className="h-2.5 w-2.5" />
@@ -764,7 +638,7 @@ export function DeviceProfileTabs({
           // device with no override yet has no row to read it from.
           onClick={() => onResetProfile(active.profileId, active.profileName)}
           disabled={resetPending || overrideCount === 0}
-          className="text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground inline-flex items-center gap-1 text-[11.5px] transition-colors disabled:opacity-40"
+          className="text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground inline-flex items-center gap-1 text-[0.71875rem] transition-colors disabled:opacity-40"
         >
           <RotateCcw className="h-3 w-3" />
           {t("web.admin.common.deviceOverrides.summary.resetAll")}
@@ -780,7 +654,7 @@ export function DeviceProfileTabs({
               isOverride={isOverride}
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
-              disabled={updatePending}
+              disabled={updatePending || isEditPending(setting)}
               onChange={onChangeSetting}
               onEditJson={onEditJson}
               onReset={onResetSetting}

@@ -2,10 +2,10 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,10 +15,17 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/procgroup"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 const directorySyncUnsupportedGOOS = "windows"
+
+// prepareFileNice is the nice value of a download's FFmpeg. Its encoder uses
+// every core, and at normal priority it more than doubled how long a live
+// software transcode took to start. Library analysis runs at 19, so a download
+// somebody asked for still goes ahead of that.
+const prepareFileNice = 10
 
 // PrepareTarget describes the concrete encode target for a prepared download
 // artifact (remux or transcode-to-file).
@@ -136,31 +143,34 @@ func bitrateLimitAbove(a, b int) bool {
 func DownloadScaleResolution(file *models.MediaFile, classLabel string) string {
 	source := SourceDescriptorFromFileV3(file, 0)
 	class := resolutionHeightV3(classLabel)
-	if class <= 0 {
-		if classLabel == "" {
-			return evenFrameLabel(source)
-		}
+	if class <= 0 && classLabel != "" {
 		return classLabel
 	}
-	width, height := FitLadderBox(source.Width, source.Height, class)
+	width, height := downloadFrame(source, class)
 	switch {
 	case height == 0:
-		return heightLabel(class)
+		return classLabel
 	case width == source.Width && height == source.Height:
-		return evenFrameLabel(source)
+		return ""
 	default:
 		return heightLabel(height)
 	}
 }
 
-// evenFrameLabel is the scale an encode that keeps the source frame still
-// needs: none for an even frame, and the even height at or below an odd one,
-// since 4:2:0 output needs even dimensions and scale=-2 evens the width.
-func evenFrameLabel(source SourceDescriptorV3) string {
-	if source.Height <= 0 || source.Height%2 == 0 && source.Width%2 == 0 {
-		return ""
+// Prepared files store the class, not the decoder limits. Use the same
+// even height for planning and encoding, and check the wider of the two
+// widths the supported scalers can produce at that height.
+func downloadFrame(source SourceDescriptorV3, class int) (int, int) {
+	width, height := source.Width, source.Height
+	if class > 0 {
+		width, height = FitLadderBox(width, height, class)
 	}
-	return heightLabel(source.Height &^ 1)
+	width, height = encodedFrame(source.Width, source.Height, width, height)
+	if width <= 0 || height <= 0 {
+		return width, height
+	}
+	height = fitScaledHeight(source.Width, source.Height, width, height)
+	return MaxScaledWidth(source.Width, source.Height, height), height
 }
 
 // downloadLadderClass returns the tallest ladder class, at or below the one
@@ -171,6 +181,7 @@ func evenFrameLabel(source SourceDescriptorV3) string {
 // the source's own. fits is false when even the smallest class is too large
 // for the decoder: the ladder does not go below it.
 func downloadLadderClass(source SourceDescriptorV3, decoder downloadDecoder, capKbps int, codec string, maxHeight int) (class int, fits bool) {
+	source.FrameRate = PlausibleFrameRate(source.FrameRate)
 	budget := capKbps
 	if decoder.maxBitrateKbps > 0 {
 		budget = min(budget, decoder.maxBitrateKbps)
@@ -186,8 +197,7 @@ func downloadLadderClass(source SourceDescriptorV3, decoder downloadDecoder, cap
 	for _, class := range ladderClassesFrom(top) {
 		// The decoder must take the frame the encoder writes, which evens an
 		// odd source size.
-		width, height := FitLadderBox(source.Width, source.Height, class.Height)
-		width, height = encodedFrame(source.Width, source.Height, width, height)
+		width, height := downloadFrame(source, class.Height)
 		if width == 0 {
 			// An unknown width is checked as the full class box.
 			width, height = class.Width, max(height, class.Height)
@@ -195,7 +205,7 @@ func downloadLadderClass(source SourceDescriptorV3, decoder downloadDecoder, cap
 		if decoder.maxWidth > 0 && width > decoder.maxWidth || decoder.maxHeight > 0 && height > decoder.maxHeight {
 			continue
 		}
-		if decoder.maxLevel > 0 && h264LevelFor(width, height, source.FrameRate, encodeKbps) > decoder.maxLevel {
+		if decoder.maxLevel > 0 && !h264LevelAtMost(h264LevelFor(width, height, source.FrameRate, encodeKbps), decoder.maxLevel) {
 			continue
 		}
 		return class.Height, true
@@ -211,6 +221,14 @@ type h264Level struct {
 }
 
 var h264Levels = []h264Level{
+	{10, 99, 1_485, 80, 218},
+	{9, 99, 1_485, 160, 437}, // High profile signals level 1b as 9.
+	{11, 396, 3_000, 240, 625},
+	{12, 396, 6_000, 480, 1_250},
+	{13, 396, 11_880, 960, 2_500},
+	{20, 396, 11_880, 2_500, 2_500},
+	{21, 792, 19_800, 5_000, 5_000},
+	{22, 1_620, 20_250, 5_000, 5_000},
 	{30, 1_620, 40_500, 12_500, 12_500},
 	{31, 3_600, 108_000, 17_500, 17_500},
 	{32, 5_120, 216_000, 25_000, 25_000},
@@ -220,25 +238,66 @@ var h264Levels = []h264Level{
 	{50, 22_080, 589_824, 168_750, 168_750},
 	{51, 36_864, 983_040, 300_000, 300_000},
 	{52, 36_864, 2_073_600, 300_000, 300_000},
+	{60, 139_264, 4_177_920, 300_000, 300_000},
+	{61, 139_264, 8_355_840, 600_000, 600_000},
+	{62, 139_264, 16_711_680, 1_000_000, 1_000_000},
+}
+
+// maxPlausibleFrameRate is the highest stored rate the planner believes.
+// Container timing can yield rates in the thousands.
+const maxPlausibleFrameRate = 240
+
+// PlausibleFrameRate returns frameRate, or 0 (unknown) when it cannot be a
+// video's rate.
+func PlausibleFrameRate(frameRate float64) float64 {
+	if frameRate > 0 && frameRate <= maxPlausibleFrameRate {
+		return frameRate
+	}
+	return 0
 }
 
 // h264LevelFor is the lowest H.264 level (as level_idc, 41 for 4.1) that
 // holds a width x height stream at frameRate and kbps with the encoder's
-// buffer of twice the rate, which is what libx264 picks when no level is
-// forced. Unknown frame rates count as 30 fps.
+// buffer of twice the rate. Encoders may signal a higher level. Unknown
+// frame rates count as 30 fps. Return zero for unknown dimensions or
+// for an output that exceeds the level table.
 func h264LevelFor(width, height int, frameRate float64, kbps int) int {
+	if width <= 0 || height <= 0 {
+		return 0
+	}
 	if frameRate <= 0 {
 		frameRate = 30
 	}
-	frameMBs := ((width + 15) / 16) * ((height + 15) / 16)
-	mbPerSecond := int(math.Ceil(float64(frameMBs) * frameRate))
+	cols, rows := (width-1)/16+1, (height-1)/16+1
+	// Reject impossible dimensions before multiplying macroblock counts.
+	maxSideSquared := 8 * h264Levels[len(h264Levels)-1].maxFrameMBs
+	if cols > maxSideSquared/cols || rows > maxSideSquared/rows {
+		return 0
+	}
+	frameMBs := cols * rows
+	mbPerSecond := float64(frameMBs) * frameRate
 	for _, level := range h264Levels {
-		if frameMBs <= level.maxFrameMBs && mbPerSecond <= level.maxMBPerSecond &&
-			kbps <= level.maxHighKbps && 2*kbps <= level.maxHighCPB {
+		// Each side must fit sqrt(8 * MaxFS). Only level 1.1 can run
+		// out of decoded picture buffer before four frames reach MaxFS.
+		if cols*cols > 8*level.maxFrameMBs || rows*rows > 8*level.maxFrameMBs ||
+			(level.idc == 11 && 4*frameMBs > 900) {
+			continue
+		}
+		if frameMBs <= level.maxFrameMBs && mbPerSecond <= float64(level.maxMBPerSecond) &&
+			kbps <= level.maxHighKbps && kbps <= level.maxHighCPB/2 {
 			return level.idc
 		}
 	}
-	return 60
+	return 0
+}
+
+// h264LevelAtMost reports whether a known H.264 encode fits a level ceiling.
+// High profile signals level 1b as 9, between level 1 (10) and 1.1 (11).
+func h264LevelAtMost(level, limit int) bool {
+	if limit == 9 || limit == 10 {
+		return level == 10 || level == 9 && limit == 9
+	}
+	return level > 0 && level <= limit
 }
 
 // H264LevelFor is h264LevelFor for callers outside this package.
@@ -251,6 +310,25 @@ func H264LevelFor(width, height int, frameRate float64, kbps int) int {
 // or 0 when the source's rate is unknown.
 func EncodeEquivalentKbps(sourceKbps int, sourceCodec, targetCodec string) int {
 	return sourceEquivalentKbps(SourceDescriptorV3{BitrateKbps: sourceKbps, VideoCodec: sourceCodec}, targetCodec)
+}
+
+// Level 1b follows level 1 despite its smaller identifier. Prefer the
+// highest recognized level. For an unrecognized positive limit, stop
+// at the preceding level in the table.
+func h264DecoderLevelV3(levels []int) int {
+	fallback := 0
+	for _, level := range slices.Backward(h264Levels) {
+		if slices.Contains(levels, level.idc) {
+			return level.idc
+		}
+		if fallback == 0 && containsAtLeastV3(levels, level.idc) {
+			fallback = level.idc
+		}
+	}
+	if fallback == 0 && containsAtLeastV3(levels, 1) {
+		return 10
+	}
+	return fallback
 }
 
 // h264LevelBitrateKbps is the highest cap whose rate and doubled buffer fit
@@ -331,12 +409,9 @@ func strictDownloadDecoders(caps ClientCapabilities, codec string, frameRate flo
 			}
 			bound := downloadDecoder{maxWidth: decoder.MaxWidth, maxHeight: decoder.MaxHeight, maxBitrateKbps: decoder.MaxBitrateKbps}
 			if checkLists && codec == transcodeCodecH264 && len(decoder.Levels) > 0 {
-				bound.maxLevel = slices.Max(decoder.Levels)
+				bound.maxLevel = h264DecoderLevelV3(decoder.Levels)
 				// The level also bounds the rate and buffer the encode may use.
-				if levelKbps := h264LevelBitrateKbps(bound.maxLevel); levelKbps > 0 &&
-					(bound.maxBitrateKbps == 0 || levelKbps < bound.maxBitrateKbps) {
-					bound.maxBitrateKbps = levelKbps
-				}
+				bound.maxBitrateKbps = minPositiveV3(bound.maxBitrateKbps, h264LevelBitrateKbps(bound.maxLevel))
 			}
 			decoders = append(decoders, bound)
 		}
@@ -372,6 +447,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	// exactly the process-exit boundary.
 	hwDevice, releaseHWDevice := AcquireHWDevice(opts.HWDevice, opts.HWAccel)
 	opts.HWDevice = hwDevice
+	opts.preparedFileEncode = !strings.EqualFold(opts.TargetCodecVideo, codecCopyV3)
 	defer releaseHWDevice()
 	var encoderErr error
 	opts, encoderErr = resolveHEVCTranscodeEncoder(ctx, opts)
@@ -383,6 +459,19 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	}
 	if opts.HWAccel == transcodeHWNone {
 		releaseHWDevice()
+	}
+	if opts, encoderErr = resolveNVENCOverlayCUDAContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
+	if opts, encoderErr = resolveGPUTextSubtitleContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
+	opts = resolveBitmapSubtitleFit(opts)
+	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
+	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		return fmt.Errorf("prepare-file: %w", err)
@@ -407,6 +496,15 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			logs.setHWAccel(runOpts.HWAccel)
 			cmd.Stderr = io.MultiWriter(stderr, logs)
 		}
+		if slices.Contains(args, "-hwaccel") {
+			// Stops a GPU decode FFmpeg's AV1 decoder can't run, as a
+			// playback start does (see stopOnHardwareDecodeUnavailable), so
+			// the CPU-decode retry below runs without reading the whole input
+			// first. It goes after the tail buffer so the exit classifies
+			// with the line.
+			stop := &ffmpegStderrWriter{ctx: ctx, cmd: cmd, sessionID: runOpts.SessionID}
+			cmd.Stderr = io.MultiWriter(cmd.Stderr, stop)
+		}
 		if runOpts.PrepareProgressSink != nil {
 			// Copied video keeps the source's own timing, which the probed
 			// average rate can misstate, so a remux reads out_time alone.
@@ -419,7 +517,15 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		cmd.WaitDelay = 3 * time.Second
 
 		logs.event("ffmpeg process starting", "")
-		err := cmd.Run()
+		release := trackEncoder(runOpts, func() {})
+		err := cmd.Start()
+		if err == nil {
+			if niceErr := procgroup.Renice(cmd, prepareFileNice); niceErr != nil {
+				slog.DebugContext(ctx, "prepared encode keeps normal priority", "component", "playback", "error", niceErr)
+			}
+			err = cmd.Wait()
+		}
+		release()
 		logs.flush()
 		if err != nil {
 			info, statErr := os.Stat(partPath)
@@ -428,7 +534,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			logs.event("ffmpeg process exit error", formatWaitError(err))
 			retained := stderr.String()
 			if tail := truncateStderr(retained); tail != "" {
-				return classifyFFmpegFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, err, tail), retained)
+				return classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, err, tail), runOpts, retained)
 			}
 			return fmt.Errorf("%w: %w", ErrTranscodeFailed, err)
 		}
@@ -436,44 +542,54 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		return nil
 	}
 
-	err := runOnce(opts)
-	if err != nil && ctx.Err() == nil && opts.ToneMapMode != tonemap.ModeHardware {
-		// Mirror the transport startup retry: a VideoToolbox encode the
-		// hardware cannot perform (e.g. at the artifact's dimensions) retries
-		// once in software. A frozen hardware tone-map recipe cannot take this
-		// shortcut: changing only HWAccel would drop its conversion graph while
-		// still tagging the unconverted output as SDR.
+	// retry answers a failed first attempt, mirroring the transport startup
+	// retry. A VideoToolbox encode the hardware cannot perform (e.g. at the
+	// artifact's dimensions) retries once in software. A frozen hardware
+	// tone-map recipe cannot take that shortcut: changing only HWAccel would
+	// drop its conversion graph while still tagging the unconverted output as
+	// SDR (StartupRetryHWAccel keeps its backend). A failed overlay_cuda
+	// composite is the one retry such a recipe takes: it keeps the executor
+	// and moves only the subtitle to the CPU.
+	retry := func(err error) error {
 		if retryAccel := StartupRetryHWAccel(opts); retryAccel != opts.HWAccel {
 			slog.WarnContext(ctx, "prepared encode failed; retrying with software encoding",
 				"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
 			logs.event("retrying with software encoding", "")
 			retryOpts := opts
 			retryOpts.HWAccel = retryAccel
-			err = runOnce(retryOpts)
-		} else if decodeRetry := NewSoftwareDecodeRetryPipeline(opts, err); decodeRetry.Enabled() {
-			// The hardware decoder rejected the source, so the same command
-			// fails again. Decode on the CPU with the hardware encoder, then
-			// fall back to software, as a playback start does.
-			slog.WarnContext(ctx, "prepared encode failed in the hardware decoder; retrying with CPU decoding",
-				"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
-			logs.event("retrying with CPU decoding", "")
-			for {
-				err = runOnce(decodeRetry.Current())
-				// Only an attempt that died while starting says the hardware
-				// path is unusable. One that had written output got past
-				// encoder startup, and its failure (a full disk, say) would
-				// fail a software encode too.
-				if err == nil || ctx.Err() != nil || wroteOutput || !decodeRetry.AdvanceAfterFailure("") {
-					break
-				}
-				if decodeRetry.Current().HWAccel == transcodeHWNone {
-					// A software encode occupies no GPU; don't count it
-					// against the device for the rest of the encode.
-					releaseHWDevice()
-				}
-				logs.event("retrying with software encoding", "")
-			}
+			return runOnce(retryOpts)
 		}
+		decodeRetry := NewSoftwareDecodeRetryPipeline(opts, err)
+		if !decodeRetry.Enabled() {
+			return err
+		}
+		// The hardware decoder rejected the source, or the GPU subtitle
+		// composite failed, so the same command fails again. Take the safer
+		// path, then fall back to software, as a playback start does.
+		slog.WarnContext(ctx, "prepared encode failed in the hardware decoder; retrying with CPU decoding",
+			"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
+		logs.event("retrying with CPU decoding", "")
+		for {
+			err = runOnce(decodeRetry.Current())
+			// Only an attempt that died while starting says the hardware
+			// path is unusable. One that had written output got past
+			// encoder startup, and its failure (a full disk, say) would
+			// fail a software encode too.
+			if err == nil || ctx.Err() != nil || wroteOutput || !decodeRetry.AdvanceAfterFailure("") {
+				return err
+			}
+			if decodeRetry.Current().HWAccel == transcodeHWNone {
+				// A software encode occupies no GPU; don't count it
+				// against the device for the rest of the encode.
+				releaseHWDevice()
+			}
+			logs.event("retrying with software encoding", "")
+		}
+	}
+
+	err := runOnce(opts)
+	if err != nil && ctx.Err() == nil && (opts.ToneMapMode != tonemap.ModeHardware || errors.Is(err, ErrGPUCompositeFailed)) {
+		err = retry(err)
 	}
 	if err != nil {
 		return err
@@ -520,10 +636,16 @@ func syncPreparedDirectory(path string) error {
 // segment-boundary keyframes.
 func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = normalizeTranscodeOpts(opts)
-	isVideoCopy := opts.TargetCodecVideo == "copy"
-	isAudioCopy := opts.TargetCodecAudio == "copy"
+	isVideoCopy := opts.TargetCodecVideo == codecCopyV3
+	if !isVideoCopy {
+		opts.preparedFileEncode = true
+	}
+	opts = resolveNVENCOverlayCUDA(opts)
+	opts = resolveGPUTextSubtitle(opts)
+	opts = resolveSDRCapabilities(opts)
+	isAudioCopy := opts.TargetCodecAudio == codecCopyV3
 	if opts.PreparedTracks != nil {
-		isAudioCopy = opts.PreparedTracks.allAudioCopied()
+		isAudioCopy = opts.PreparedTracks.AllAudioCopied()
 	}
 
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
@@ -541,6 +663,9 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 		"-analyzeduration", "3000000",
 		"-probesize", "5000000",
 	)
+	if !fspath.IsRelayed(opts.InputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", opts.InputPath)
 	args = append(args, "-map_metadata", "-1", "-map_chapters", "-1")
 	if opts.PreparedTracks != nil {
@@ -552,7 +677,6 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	if isVideoCopy {
 		args = append(args, "-c:v", "copy")
 	} else {
-		opts.preparedFileEncode = true
 		args = appendVideoArgs(args, opts)
 		if strings.EqualFold(opts.TargetCodecVideo, transcodeCodecHEVC) {
 			// Apple players only open HEVC in MP4 under the hvc1 sample entry;

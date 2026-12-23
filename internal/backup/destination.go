@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
@@ -59,10 +57,10 @@ type Destination interface {
 }
 
 // partSizedPutter is a blob store that streams an object in parts of a
-// chosen size (blobstore.S3). A store wrapper that does not forward it
-// leaves Put on PutStream and the store's default part size.
+// chosen size, several at once (blobstore.S3). A store wrapper that does
+// not forward it leaves Put on PutStream and the store's default part size.
 type partSizedPutter interface {
-	PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error
+	PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error
 }
 
 // partSizer is a destination whose uploads take a multipart part size. A
@@ -109,7 +107,7 @@ func (d StoreDestination) Put(ctx context.Context, key string, r io.Reader) erro
 	dir, local := d.localRoot()
 	if !local {
 		if sized, ok := d.Store.(partSizedPutter); ok && d.PartSize > 0 {
-			return sized.PutStreamParts(ctx, key, r, "application/octet-stream", d.PartSize)
+			return sized.PutStreamParts(ctx, key, r, "application/octet-stream", d.PartSize, uploadConcurrency(d.PartSize))
 		}
 		return d.Store.PutStream(ctx, key, r, "application/octet-stream")
 	}
@@ -235,16 +233,24 @@ func deleteBackupFolder(ctx context.Context, d Destination, prefix string) error
 
 func (d StoreDestination) Probe(ctx context.Context) error { return d.Store.Probe(ctx) }
 
+// FreeBytes is the space a local destination can take, as the preflights
+// that add freeSpaceMargin to their need see it: free space less the part of
+// the store's free-space reserve that margin does not already cover. A
+// backup that fits then also fits above the reserve, where its writes stop.
 func (d StoreDestination) FreeBytes(context.Context) (uint64, bool, error) {
 	root, ok := d.localRoot()
 	if !ok {
 		return 0, false, nil
 	}
-	var st unix.Statfs_t
-	if err := unix.Statfs(root, &st); err != nil {
+	available, reserve, sized, err := blobstore.FreeSpace(root)
+	if err != nil {
 		return 0, true, fmt.Errorf("reading free space at the backup destination: %w", err)
 	}
-	return blockBytes(st.Bavail, st.Bsize), true, nil
+	if !sized {
+		return 0, false, nil
+	}
+	uncovered := max(reserve-freeSpaceMargin, 0)
+	return uint64(max(available-uncovered, 0)), true, nil
 }
 
 // blockBytes is blocks times a Statfs block size, whose type differs by

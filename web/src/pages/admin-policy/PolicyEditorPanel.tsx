@@ -209,7 +209,7 @@ export function PolicyEditorPanel({ documentId, domains }: PolicyEditorPanelProp
 
   if (!document) {
     return (
-      <div className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm">
+      <div className="border-destructive/40 bg-destructive/10 text-destructive-label rounded-lg border px-3 py-2 text-sm">
         {t("web.admin.access.policy.editor.loadFailed")}
       </div>
     );
@@ -597,7 +597,7 @@ const PolicyEditorState = memo(function PolicyEditorState({
           </p>
         )}
         {visibleIssues.length > 0 && (
-          <div className="border-destructive/40 bg-destructive/10 text-destructive mt-4 rounded-lg border px-3 py-2">
+          <div className="border-destructive/40 bg-destructive/10 text-destructive-label mt-4 rounded-lg border px-3 py-2">
             <h3 className="text-sm font-semibold">
               {t("web.admin.access.policy.editor.compileIssues")}
             </h3>

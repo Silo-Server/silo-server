@@ -41,6 +41,9 @@ type ReadOptions struct {
 	// fetches a large chunk for every small read, reading every cue takes
 	// minutes and starves any stream reading the same file.
 	SlowRead time.Duration
+	// early, when set, takes a result that is good as it is while the read
+	// goes on for at most wait to improve it. The read no longer touches it.
+	early func(res *Result, err error, wait time.Duration)
 }
 
 const (
@@ -68,7 +71,43 @@ const (
 	// channels, and copies of Packet structs retained while gathering output.
 	cueMetadataBytes    = 1024
 	packetMetadataBytes = 512
+	// readBytesFactor, maxPacketReadOverhead, minPacketReadBytes and
+	// maxPacketReadBytes bound the cumulative raw source bytes one ReadPackets
+	// call may read from storage, regardless of how much packet data it keeps.
+	//
+	// Each kept cue reserves 1.5 KiB of metadata plus its payload while probing
+	// ~4 KiB (up to ~16 KiB once per cluster near its start), so legitimate
+	// tracks fit comfortably within min(4*MaxBytes, MaxBytes+128 MiB):
+	//   - 16 MiB window or kept text track -> 64 MiB read limit
+	//   - 64 MiB burn-in ASS track         -> 192 MiB read limit
+	//   - 128 MiB kept PGS track           -> 256 MiB read limit
+	//   - 256 MiB default read             -> 384 MiB read limit
+	//
+	// Crafted cues pointing at large non-subtitle blocks, padded BlockGroups,
+	// or huge scanned clusters hit this cap and fail with ErrTooLarge instead
+	// of reading gigabytes while holding one of the process's packet-read slots.
+	readBytesFactor       = 4
+	maxPacketReadOverhead = 128 << 20
+	minPacketReadBytes    = 1 << 20
+	maxPacketReadBytes    = 384 << 20
 )
+
+// packetReadLimit returns the cumulative raw source bytes ReadPackets may read
+// for a call whose memory limit is maxBytes (0 means DefaultMaxBytes).
+func packetReadLimit(maxBytes int64) int64 {
+	mem := maxBytes
+	if mem <= 0 {
+		mem = DefaultMaxBytes
+	}
+	limit := int64(maxPacketReadBytes)
+	if mem <= maxPacketReadBytes/readBytesFactor {
+		limit = mem * readBytesFactor
+	}
+	if mem <= maxPacketReadBytes-maxPacketReadOverhead {
+		limit = min(limit, mem+maxPacketReadOverhead)
+	}
+	return max(limit, minPacketReadBytes)
+}
 
 // budget counts the bytes a read may still hold.
 type budget struct {
@@ -162,7 +201,9 @@ var packetReads = struct {
 
 // runPacketRead lets the caller cancel without releasing the operation's
 // slot or key while any of its packet workers still hold buffers or a file.
-func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result, error)) (*Result, error) {
+// The caller also stops waiting, with what read passed to early, once the wait
+// given there is over: a read stalled in the kernel can't hold up a result.
+func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(*Result, error, time.Duration)) (*Result, error)) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -179,9 +220,19 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 		err error
 	}
 	done := make(chan result, 1)
+	expired := make(chan result, 1)
 	go func() {
-		var out result
+		var (
+			out   result
+			timer *time.Timer
+		)
+		early := func(res *Result, err error, wait time.Duration) {
+			timer = time.AfterFunc(wait, func() { expired <- result{res, err} })
+		}
 		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
 			if r := recover(); r != nil {
 				out = result{err: fmt.Errorf("embeddedsub: packet read panicked: %v", r)}
 			}
@@ -190,10 +241,12 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 			packetReads.Unlock()
 			done <- out
 		}()
-		out.res, out.err = read()
+		out.res, out.err = read(early)
 	}()
 	select {
 	case out := <-done:
+		return out.res, out.err
+	case out := <-expired:
 		return out.res, out.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -220,6 +273,13 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 // within the lookback (see ReadOptions.Lookback): a sign that shows for
 // minutes may be missed.
 //
+// A window of a PGS track that opens on a display set placing objects an
+// earlier one defined also gets the packets back to the last epoch start or
+// acquisition point, so a decoder can draw it. That lead-in is best effort:
+// one further back than MaxPGSLeadIn, or one the read has no time or memory
+// left for, is left out. Reads still running then finish in the background, as
+// they do when ctx ends.
+//
 // When ctx ends ReadPackets returns at once; reads already issued finish in
 // the background and keep their slot until every worker exits. At most eight
 // packet operations run process-wide, with one per file version/track/window;
@@ -237,7 +297,8 @@ func ReadPackets(ctx context.Context, path string, idx *Index, number uint64, fr
 		return nil, err
 	}
 	key := packetReadKey{source: cacheKey{path: path, size: idx.Size, mtime: idx.ModTime.UnixNano()}, number: number, from: from, to: to}
-	return runPacketRead(ctx, key, func() (*Result, error) {
+	return runPacketRead(ctx, key, func(early func(*Result, error, time.Duration)) (*Result, error) {
+		opts.early = early
 		return readPackets(ctx, path, idx, t, from, to, opts)
 	})
 }
@@ -265,11 +326,23 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		src = idle
 	}
 	r := newFileReader(ctx, src, concurrency)
+	r.limitRead(packetReadLimit(opts.MaxBytes))
 	r.giveWayWhenSlow(opts.SlowRead)
 	if opts.Background.background() {
 		r.background(opts.Background, BackgroundConcurrency)
 	}
 	b := newBudget(opts.MaxBytes)
+	finish := func(res *Result) {
+		read := r.stats()
+		res.Stats.Reads, res.Stats.Bytes = read.Reads, read.Bytes
+		res.Stats.Wall = time.Since(start)
+	}
+	if early := opts.early; early != nil {
+		opts.early = func(res *Result, err error, wait time.Duration) {
+			finish(res)
+			early(res, err, wait)
+		}
+	}
 	var res *Result
 	switch idx.Container {
 	case ContainerMatroska:
@@ -280,9 +353,7 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		return nil, ErrNotSupportedContainer
 	}
 	if res != nil {
-		read := r.stats()
-		res.Stats.Reads, res.Stats.Bytes = read.Reads, read.Bytes
-		res.Stats.Wall = time.Since(start)
+		finish(res)
 	}
 	return res, err
 }
@@ -295,7 +366,7 @@ func (t *Track) readable(opts ReadOptions) error {
 	case t.Completeness == CompletenessNone:
 		return ErrNoCues
 	case t.Completeness == CompletenessIncomplete && !opts.AllowIncomplete:
-		return fmt.Errorf("%w: %d cues, %d frames", ErrIncompleteCues, len(t.Cues), t.FrameCount)
+		return fmt.Errorf("%w: %d cues, %d frames", ErrIncompleteCues, t.Cues.Len(), t.FrameCount)
 	}
 	return nil
 }
@@ -410,6 +481,31 @@ func runJobs[T any](ctx context.Context, n, concurrency int, fn func(int) T) ([]
 	}
 	if err := panicked.Load(); err != nil {
 		return nil, *err
+	}
+	return results, nil
+}
+
+// runPacketJobs runs fn for each of n jobs like runJobs, canceling remaining
+// jobs on the first fatal jobResult.err so an exceeded read or memory budget
+// stops issuing disk reads and releases its packet-read slot promptly.
+func runPacketJobs(ctx context.Context, n, concurrency int, fn func(context.Context, int) jobResult) ([]jobResult, error) {
+	jobCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	results, err := runJobs(jobCtx, n, concurrency, func(j int) jobResult {
+		jr := fn(jobCtx, j)
+		if jr.err != nil {
+			cancel(jr.err)
+		}
+		return jr
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if cause := context.Cause(jobCtx); cause != nil {
+			return nil, cause
+		}
+		return nil, err
 	}
 	return results, nil
 }

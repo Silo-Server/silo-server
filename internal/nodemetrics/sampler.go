@@ -23,6 +23,20 @@ import (
 // that the sampling itself is not the load.
 const DefaultInterval = 5 * time.Second
 
+// A pass costs a query for the library roots, a few hundred procfs reads and,
+// on an NVIDIA host, an nvidia-smi process, which is most of what an idle
+// server would do. So with Options.RestUnread sampling slows to idleInterval
+// once nothing has read a sample for demandWindow, which covers any usual
+// Prometheus scrape interval. The next reader waits for a new sample (Fresh):
+// freshWindow to measure rates over, plus the pass, and no longer than
+// freshTimeout.
+const (
+	idleInterval = time.Minute
+	demandWindow = 5 * time.Minute
+	freshWindow  = 500 * time.Millisecond
+	freshTimeout = 2 * time.Second
+)
+
 // Options configures a Sampler. Every provider is optional: a nil provider
 // means that dimension simply is not reported, which is the correct behavior
 // for a proxy node with no scratch dir or a host with no GPU.
@@ -62,6 +76,9 @@ type Options struct {
 	DeviceIdentities func() []DeviceIdentity
 	// Interval overrides DefaultInterval.
 	Interval time.Duration
+	// RestUnread slows sampling to once a minute while nothing reads the
+	// samples through Fresh. For a process whose readers can wait a moment.
+	RestUnread bool
 	// Now overrides the clock. Tests inject one instead of sleeping.
 	Now func() time.Time
 }
@@ -73,7 +90,16 @@ type Options struct {
 // either atomic (the published snapshot) or explicitly guarded (the disk
 // entries, which detached probe goroutines also write).
 type Sampler struct {
-	interval            time.Duration
+	interval time.Duration
+	// restUnread is Options.RestUnread, and rest whether the loop waits
+	// idleInterval after the pass in flight. readAt is when Fresh was last
+	// called, in Unix nanoseconds; resume ends a rest.
+	restUnread bool
+	rest       bool
+	readAt     atomic.Int64
+	resume     chan struct{}
+	// published holds a channel that closes when the next sample is out.
+	published           atomic.Pointer[chan struct{}]
 	instanceID          string
 	cpuSource           ResourceSource
 	memorySource        ResourceSource
@@ -93,6 +119,9 @@ type Sampler struct {
 	sessions     func() map[string]int
 	identities   func() []DeviceIdentity
 	ffmpegPIDs   func() []int
+	// bootTicks reads the boot clock child start times count on; a seam so
+	// tests can drive it beside their fake /proc.
+	bootTicks func() (uint64, bool)
 
 	// Path seams. Production values point at the real filesystem; tests point
 	// them at a fake /proc tree.
@@ -117,6 +146,21 @@ type Sampler struct {
 	prevGPU       map[fdinfoClient]engineCounters
 	prevGPUAt     time.Time
 	prevCgroupCPU cgroupCPUSample
+	// cpuShare is what this pass's System.CPUPct was divided by, set by
+	// cpuStats; prevCPUShare is the previous pass's. The process and child CPU
+	// shares in attribution reuse it so the three percentages are comparable.
+	cpuShare     cpuShareBasis
+	prevCPUShare cpuShareBasis
+	// prevAttrAt is when the process and child CPU baselines below were read;
+	// zero means there is none. Process and children share it so both shares
+	// describe the same window.
+	prevAttrAt     time.Time
+	prevProcTicks  uint64
+	prevChildTicks map[childKey]uint64
+	// prevBoot is the boot clock reading taken with prevAttrAt; a child whose
+	// start time is after it was born inside the current window.
+	prevBoot   uint64
+	prevBootOK bool
 	// droppedRoots is how many configured media roots the last pass left
 	// unsampled because of the maxSampledDisks cap; see noteDroppedRoots.
 	droppedRoots int
@@ -167,6 +211,8 @@ func NewSampler(opts Options) *Sampler {
 	}
 	s := &Sampler{
 		interval:     interval,
+		restUnread:   opts.RestUnread,
+		resume:       make(chan struct{}, 1),
 		instanceID:   uuid.NewString(),
 		now:          now,
 		goos:         runtime.GOOS,
@@ -175,6 +221,7 @@ func NewSampler(opts Options) *Sampler {
 		sessions:     opts.DeviceSessions,
 		identities:   opts.DeviceIdentities,
 		ffmpegPIDs:   ffmpegPIDs,
+		bootTicks:    bootClockTicks,
 		procDir:      procDir,
 		hostProcDir:  hostProcDir,
 		// Each cgroup read is tried at this process's own cgroup before the
@@ -191,6 +238,7 @@ func NewSampler(opts Options) *Sampler {
 		nvidiaBreaker:     &sourceBreaker{name: "nvidia-smi"},
 	}
 	s.snapshot.Store(&Snapshot{})
+	s.published.Store(new(make(chan struct{})))
 	return s
 }
 
@@ -208,7 +256,8 @@ func NewFixedSamplerForTest(snapshot Snapshot) *Sampler {
 
 // Snapshot returns the most recent sample. It never blocks, never fails, and
 // never does I/O — it is safe to call from an HTTP handler on the request path,
-// which is the whole reason the sampling loop exists.
+// which is the whole reason the sampling loop exists. A sampler that rests
+// while unread can answer with a sample idleInterval old; see Fresh.
 func (s *Sampler) Snapshot() Snapshot {
 	if s == nil {
 		return Snapshot{}
@@ -217,6 +266,37 @@ func (s *Sampler) Snapshot() Snapshot {
 		return *snapshot
 	}
 	return Snapshot{}
+}
+
+// Fresh returns the most recent sample, except that the first reader after a
+// quiet spell waits for a new one, up to freshTimeout. Readers that arrive
+// together share it. On a timeout, or once ctx ends, they get the old sample
+// with the time it was taken. It never does I/O itself and otherwise does not
+// block.
+func (s *Sampler) Fresh(ctx context.Context) Snapshot {
+	if s == nil {
+		return Snapshot{}
+	}
+	s.readAt.Store(time.Now().UnixNano())
+	ctx, cancel := context.WithTimeout(ctx, freshTimeout)
+	defer cancel()
+	for {
+		// Read before the snapshot, so a sample that replaces it is not missed.
+		published := *s.published.Load()
+		snapshot := s.Snapshot()
+		if !snapshot.resting {
+			return snapshot
+		}
+		select {
+		case s.resume <- struct{}{}:
+		default: // Another reader has asked.
+		}
+		select {
+		case <-published:
+		case <-ctx.Done():
+			return s.Snapshot()
+		}
+	}
 }
 
 // Start samples in the background until ctx is canceled. It returns
@@ -230,23 +310,59 @@ func (s *Sampler) Start(ctx context.Context) {
 		return
 	}
 	registerCollector(s)
+	s.readAt.Store(time.Now().UnixNano()) // A start counts as a read.
 	go func() {
-		ticker := time.NewTicker(s.interval)
-		defer ticker.Stop()
 		s.sample(ctx)
+		// The second sample always follows the first at the normal interval:
+		// CPU and network rates need two.
+		timer := time.NewTimer(s.interval)
+		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				s.sample(ctx)
+			case <-timer.C:
+			case <-s.resume:
+				if !s.Snapshot().resting {
+					continue // The sample asked for is already out.
+				}
+			}
+			rested := s.rest
+			s.rest = s.restUnread && time.Since(time.Unix(0, s.readAt.Load())) >= demandWindow
+			if rested && !s.rest {
+				// Also when the timer fired first, at the moment of the read.
+				s.rebaseline(ctx)
+			}
+			s.sample(ctx)
+			if s.rest {
+				timer.Reset(max(s.interval, idleInterval))
+			} else {
+				timer.Reset(s.interval)
 			}
 		}
 	}()
 }
 
+// rebaseline starts the window the next sample's rates cover. CPU, network and
+// GPU engine use are measured since the previous reading, so without this the
+// first sample after a rest would average over the whole rest. It also starts
+// the disk probes, whose results a sample reports from the pass before.
+func (s *Sampler) rebaseline(ctx context.Context) {
+	if s.goos != "linux" {
+		return
+	}
+	s.sampleSystem(ctx, s.now())
+	s.sampleAttribution()
+	s.fdinfoDeltas()
+	select {
+	case <-ctx.Done():
+	case <-time.After(freshWindow):
+	}
+}
+
 // sample takes one reading and publishes it.
 func (s *Sampler) sample(ctx context.Context) {
+	defer func() { close(*s.published.Swap(new(make(chan struct{})))) }()
 	if s.goos != "linux" {
 		s.snapshot.Store(&Snapshot{})
 		return
@@ -255,13 +371,18 @@ func (s *Sampler) sample(ctx context.Context) {
 	started := time.Now()
 	s.cgroupCPUDetails = nil
 	s.cgroupMemoryDetails = nil
+	system := s.sampleSystem(ctx, now)
+	// Attribution runs before the GPU pass, which can wait on nvidia-smi, so its
+	// process CPU window ends as close as possible to the one System.CPUPct used.
+	attribution := s.sampleAttribution()
 	snapshot := Snapshot{
-		Available: true,
-		SampledAt: now,
-		System:    s.sampleSystem(ctx, now),
-		GPU:       s.sampleGPU(ctx, now),
+		Available:   true,
+		SampledAt:   now,
+		System:      system,
+		GPU:         s.sampleGPU(ctx),
+		Attribution: attribution,
+		resting:     s.rest,
 	}
-	snapshot.Attribution = s.sampleAttribution()
 	snapshot.Attribution.SampleDurationSeconds = time.Since(started).Seconds()
 	s.snapshot.Store(&snapshot)
 }
@@ -309,6 +430,7 @@ func (s *Sampler) cpuStats(now time.Time) (busyPct, cores int) {
 	var available bool
 	busyPct, available = cpuBusyPercent(s.prevCPU, host)
 	s.cpuSource = s.procSource("stat", available)
+	s.cpuShare = cpuShareBasis{}
 	if host.valid {
 		s.prevCPU = host
 	}
@@ -337,8 +459,10 @@ func (s *Sampler) cpuStats(now time.Time) (busyPct, cores int) {
 		// process beyond what the machine already does, and treating it as a cap
 		// moves the measurement to a domain that answers a different question.
 		s.prevCgroupCPU = cgroupCPUSample{}
+		s.cpuShare = cpuShareBasis{source: s.cpuSource.Source, capacity: float64(cores), machine: float64(cores), available: available}
 		return busyPct, cores
 	}
+	machine := float64(cores)
 	cores = cgroupQuotaCores(quota, hostCores)
 	if !sample.valid {
 		return busyPct, cores
@@ -350,11 +474,13 @@ func (s *Sampler) cpuStats(now time.Time) (busyPct, cores int) {
 	// population's CPU time by another's capacity.
 	//
 	// Once the cgroup can be read it is the only honest source, so its answer
-	// stands even when this pass cannot derive one (the first sample, or a
-	// counter reset). Falling back to the host figure would silently mix two
-	// different machines' busyness across intervals.
+	// stands even when this pass cannot derive one (the first sample, a counter
+	// reset, or a reading from a different cgroup than the last). Falling back
+	// to the host figure would silently mix two different machines' busyness
+	// across intervals.
 	cgroupPct, available := cgroupCPUPercent(s.prevCgroupCPU, sample, quota)
 	s.cpuSource = ResourceSource{Scope: scopeCgroup, Source: "cgroup_" + s.cgroupCPUDetails.Version, Available: available}
+	s.cpuShare = cpuShareBasis{source: s.cpuSource.Source, capacity: quota, machine: machine, available: available}
 	s.prevCgroupCPU = sample
 	return cgroupPct, cores
 }
@@ -424,7 +550,7 @@ func (s *Sampler) noteDroppedRoots(dropped int) {
 // Devices are keyed by normalized PCI address wherever one is known, because
 // that is the only identifier all three views share — /dev/dri paths are an
 // enumeration order and CUDA indices are an nvidia-smi ordering.
-func (s *Sampler) sampleGPU(ctx context.Context, now time.Time) []GPUStats {
+func (s *Sampler) sampleGPU(ctx context.Context) []GPUStats {
 	sessions := map[string]int{}
 	if s.sessions != nil {
 		sessions = s.sessions()
@@ -476,12 +602,8 @@ func (s *Sampler) sampleGPU(ctx context.Context, now time.Time) []GPUStats {
 	}
 
 	// 2. DRM fdinfo deltas for our own ffmpeg children.
-	clients := readFdinfoCounters(s.procDir, s.ffmpegPIDs())
-	elapsedNS := int64(0)
-	if !s.prevGPUAt.IsZero() {
-		elapsedNS = now.Sub(s.prevGPUAt).Nanoseconds()
-	}
-	for pdev, delta := range deviceEngineDeltas(s.prevGPU, clients) {
+	deltas, elapsedNS := s.fdinfoDeltas()
+	for pdev, delta := range deltas {
 		entry := upsert(pdev)
 		if path, ok := pathByPCI[pdev]; ok {
 			entry.Device = path
@@ -496,11 +618,6 @@ func (s *Sampler) sampleGPU(ctx context.Context, now time.Time) []GPUStats {
 		}
 		entry.Source = SourceFdinfo
 	}
-	// Clients that vanished (their transcode exited) drop out of the baseline
-	// with their counters, so the next client on that device is not measured
-	// against a stale origin.
-	s.prevGPU = clients
-	s.prevGPUAt = now
 
 	// 3. nvidia-smi enrichment: the only signal for NVIDIA, and whole-GPU
 	// (other tenants included) where it applies.
@@ -520,23 +637,7 @@ func (s *Sampler) sampleGPU(ctx context.Context, now time.Time) []GPUStats {
 		// the device is displayed by its render path, so both have to resolve to
 		// this entry.
 		alias(key, cudaName, gpu.UUID)
-		entry.Vendor = vendorNVIDIA
-		// Each column is carried only when the driver actually reported it: a
-		// successful row can still answer "[N/A]" for engines or memory it
-		// cannot see, and publishing those as zero would show an unobservable
-		// video engine as idle and unsupported VRAM as 0 bytes.
-		entry.TotalBusyPct = gpu.GPUUtil
-		entry.VRAMUsedMB = gpu.MemUsedMB
-		entry.VRAMTotalMB = gpu.MemTotalMB
-		if entry.Source == SourceFdinfo {
-			entry.Source = SourceFdinfoNVIDIASMI
-		} else {
-			entry.Source = SourceNVIDIASMI
-			// fdinfo is unimplemented by the proprietary driver, so the video
-			// engines only have an nvidia-smi reading — which stays unset when
-			// the driver answered "[N/A]" for both of them.
-			entry.VideoBusyPct = gpu.videoUtil()
-		}
+		applyNVIDIA(entry, gpu)
 	}
 
 	// 4. Workloads this process knows it started, on devices nothing above
@@ -572,6 +673,49 @@ func (s *Sampler) sampleGPU(ctx context.Context, now time.Time) []GPUStats {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Device < out[j].Device })
 	return out
+}
+
+// applyNVIDIA adds one nvidia-smi row's readings to its device entry.
+func applyNVIDIA(entry *GPUStats, gpu nvidiaGPU) {
+	entry.Vendor = vendorNVIDIA
+	// Each column is carried only when the driver actually reported it: a
+	// successful row can still answer "[N/A]" for engines or memory it
+	// cannot see, and publishing those as zero would show an unobservable
+	// video engine as idle and unsupported VRAM as 0 bytes.
+	entry.TotalBusyPct = gpu.GPUUtil
+	entry.VRAMUsedMB = gpu.MemUsedMB
+	entry.VRAMTotalMB = gpu.MemTotalMB
+	if entry.Source == SourceFdinfo {
+		entry.Source = SourceFdinfoNVIDIASMI
+	} else {
+		entry.Source = SourceNVIDIASMI
+		// fdinfo is unimplemented by the proprietary driver, so the video
+		// engines only have an nvidia-smi reading — which stays unset when
+		// the driver answered "[N/A]" for both of them.
+		entry.VideoBusyPct = gpu.videoUtil()
+	}
+}
+
+// fdinfoDeltas reads our ffmpeg children's DRM engine counters and returns
+// each device's engine time since the previous read, with the nanoseconds
+// between the two reads (0 before there is a previous one). The window is timed
+// at the counter reads, not the pass start: the system and attribution passes
+// before this take a varying time, and the counters keep running meanwhile.
+func (s *Sampler) fdinfoDeltas() (map[string]engineCounters, int64) {
+	pids := s.ffmpegPIDs()
+	readAt := s.now()
+	clients := readFdinfoCounters(s.procDir, pids)
+	elapsedNS := int64(0)
+	if !s.prevGPUAt.IsZero() {
+		elapsedNS = readAt.Sub(s.prevGPUAt).Nanoseconds()
+	}
+	deltas := deviceEngineDeltas(s.prevGPU, clients)
+	// Clients that vanished (their transcode exited) drop out of the baseline
+	// with their counters, so the next client on that device is not measured
+	// against a stale origin.
+	s.prevGPU = clients
+	s.prevGPUAt = readAt
+	return deltas, elapsedNS
 }
 
 // deviceSessions totals the balancer's workload counts for one device.

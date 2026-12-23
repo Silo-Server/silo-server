@@ -1,5 +1,6 @@
 import { useState } from "react";
 import DefaultArtwork from "@/components/DefaultArtwork";
+import { TitleLineParts } from "@/components/TitleLine";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import {
@@ -25,14 +26,16 @@ export default function CalendarEventCard({ event }: { event: CalendarEvent }) {
     event.type === "movie"
       ? `/item/${event.content_id}`
       : `/item/${event.series_id ?? event.content_id}`;
+  const itemType = event.type === "movie" ? "movie" : event.series_id ? "series" : undefined;
 
-  const subtitle = formatUpcomingSubtitle(event);
+  const subtitle = formatUpcomingSubtitle(event, t);
   const airTime = formatUpcomingTime(event.air_time, event.air_at);
 
   return (
     <div className="media-card group/card">
       <ViewTransitionLink
         to={href}
+        itemType={itemType}
         aria-label={event.title}
         className="block overflow-hidden rounded-xl"
       >
@@ -57,7 +60,7 @@ export default function CalendarEventCard({ event }: { event: CalendarEvent }) {
               <img
                 src={event.poster_url}
                 alt={event.title}
-                className={`h-full w-full object-cover transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
+                className={`h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
                 loading="lazy"
                 onLoad={() => setLoaded(true)}
                 onError={() => setFailedUrl(event.poster_url ?? null)}
@@ -75,7 +78,7 @@ export default function CalendarEventCard({ event }: { event: CalendarEvent }) {
               {event.badges.map((badge) => (
                 <span
                   key={badge}
-                  className={`rounded-full border px-2 py-0.5 text-[10px] leading-none font-semibold tracking-wide uppercase backdrop-blur-sm ${upcomingBadgeClass(badge)}`}
+                  className={`rounded-full border px-2 py-0.5 text-[0.625rem] leading-none font-semibold tracking-wide uppercase backdrop-blur-sm ${upcomingBadgeClass(badge)}`}
                 >
                   {upcomingBadgeLabel(badge)}
                 </span>
@@ -95,20 +98,20 @@ export default function CalendarEventCard({ event }: { event: CalendarEvent }) {
           )}
         </div>
       </ViewTransitionLink>
-      <ViewTransitionLink to={href} className="block px-1 pt-3">
+      <ViewTransitionLink to={href} itemType={itemType} className="block px-1 pt-3">
         <div
           dir="auto"
-          className={`bidi-text truncate text-[14px] font-semibold tracking-tight ${watched ? "text-muted-foreground" : ""}`}
+          className={`bidi-text truncate text-[0.875rem] font-semibold tracking-tight ${watched ? "text-muted-foreground" : ""}`}
         >
           {event.title}
         </div>
         {subtitle ? (
-          <div className="text-muted-foreground mt-1 truncate text-[11px] font-medium tracking-[0.14em] uppercase">
-            {subtitle}
+          <div className="text-muted-foreground mt-1 flex flex-wrap overflow-hidden text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
+            <TitleLineParts>{subtitle}</TitleLineParts>
           </div>
         ) : null}
         {airTime ? (
-          <div className="text-muted-foreground mt-0.5 text-[11px] font-medium">{airTime}</div>
+          <div className="text-muted-foreground mt-0.5 text-[0.6875rem] font-medium">{airTime}</div>
         ) : null}
       </ViewTransitionLink>
     </div>
