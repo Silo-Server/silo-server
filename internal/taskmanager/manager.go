@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 // Run lease timing: a lease that misses five renewals is stale.
@@ -755,7 +757,7 @@ func (m *TaskManager) recordRun(ctx context.Context, leaseID int64, result Execu
 }
 
 func (m *TaskManager) reconcileLoop(ctx context.Context) {
-	ticker := time.NewTicker(m.reconcileInterval)
+	ticker := pace.NewTicker(m.reconcileInterval)
 	defer ticker.Stop()
 	for {
 		select {

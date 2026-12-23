@@ -47,7 +47,7 @@ func TestArchiveCacheKeepsDotIdentitiesInsideItsRoot(t *testing.T) {
 				name string
 				data []byte
 			}{{"manifest.json", manifestBytes}, {"plugin", binaryData}} {
-				if err := writeArchiveEntry(writer, entry.name, entry.data); err != nil {
+				if err := writeArchiveEntry(writer, entry.name, bytes.NewReader(entry.data)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -87,14 +87,14 @@ func TestPluginPathReplacementRejectsDifferentPlugin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive, err := buildBinaryPluginArchive(manifestBytes, data)
+	archive, err := buildBinaryPluginArchive(manifestBytes, binaryOf(data))
 	if err != nil {
 		t.Fatal(err)
 	}
 	store := newRecordingInstallationStore()
 	installer := NewInstaller(store, InstallerOptions{BaseDir: t.TempDir()})
 	existing := &Installation{ID: 7, PluginID: "silo.example", Version: "1.2.2", InstallPath: "unused/plugin"}
-	_, binaryErr := installer.prepareBinary(existing, data, manifest.Checksum, manifest, nil, nil, unsignedSignature, false)
+	_, binaryErr := installer.prepareBinary(existing, binaryOf(data), manifest.Checksum, manifest, nil, nil, unsignedSignature, false)
 	_, archiveErr := installer.prepareArchive(existing, archive, InstallArchiveRequest{})
 	// The identity is checked before any asset is decompressed, so an archive
 	// for another plugin is refused without reading its assets.

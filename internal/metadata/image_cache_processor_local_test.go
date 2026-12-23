@@ -285,7 +285,7 @@ func TestReadLocalImageFileRefusesDirectorySwappedAfterResolution(t *testing.T) 
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	data, err := readLocalImageFile(posterPath, handle, rel)
+	data, err := readLocalImageFileContext(t.Context(), posterPath, handle, rel)
 	if err == nil || strings.Contains(string(data), "outside") {
 		t.Fatalf("read %q (err %v) through a swapped directory, want an error", data, err)
 	}
@@ -350,7 +350,7 @@ func TestReadConfinedLocalImageRefusesRootSwappedAfterOpening(t *testing.T) {
 		}
 		swapRoot(t, root, outside)
 
-		data, err := readLocalImageFile(posterPath, handle, rel)
+		data, err := readLocalImageFileContext(t.Context(), posterPath, handle, rel)
 		if err == nil || strings.Contains(string(data), "outside") {
 			t.Fatalf("read %q (err %v) after the root was swapped, want an error", data, err)
 		}
@@ -375,7 +375,7 @@ func TestReadConfinedLocalImageReportsUnopenableRoot(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
 
-	_, err := readConfinedLocalImage(posterPath, []string{root})
+	_, err := readConfinedLocalImageContext(t.Context(), posterPath, []string{root})
 	if err == nil || !strings.Contains(err.Error(), "local image forbidden") {
 		t.Fatalf("err = %v, want the forbidden failure", err)
 	}
@@ -437,7 +437,7 @@ func TestReadLocalImageFileSurvivesInodeOnlyChange(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		data, err := readLocalImageFile(path, root, "poster.jpg")
+		data, err := readLocalImageFileContext(t.Context(), path, root, "poster.jpg")
 		if err != nil || string(data) != "poster-bytes" {
 			t.Fatalf("read %q, %v; want the poster after an inode-only change", data, err)
 		}
@@ -481,7 +481,7 @@ func TestReadLocalImageFileSurvivesInodeOnlyChange(t *testing.T) {
 					_ = f.Close()
 				}
 			})
-			data, err := readLocalImageFile(path, root, "poster.jpg")
+			data, err := readLocalImageFileContext(t.Context(), path, root, "poster.jpg")
 			release.Stop()
 			if waited.Load() {
 				t.Fatal("the open waited on the swapped-in leaf")
@@ -538,4 +538,30 @@ func TestDrainUntilIdleReplaysRefusedLocalArtworkUntilDone(t *testing.T) {
 			t.Fatalf("after drain %d the replay was asked %d times, want %d", drain+1, jobs.calls, wantCalls)
 		}
 	}
+}
+
+// dueJobs always has a due job, and has replayed.
+type dueJobs struct{ replayingJobs }
+
+func (*dueJobs) HasDrainWork(context.Context, time.Time) (bool, error) { return true, nil }
+
+// A job left in the queue when caching was turned off is no reason to run: a
+// drain leaves it there, and would record an empty run every minute. The replay
+// of refused artwork still has to run.
+func TestHasDrainWorkWithCachingOff(t *testing.T) {
+	p := NewImageCacheProcessorWithTargets(&dueJobs{}, &fakeByteImageCacher{}, nil, ImageCacheProcessorTargets{})
+	p.SetEnabled(false)
+	expect := func(step string, want bool) {
+		t.Helper()
+		if got, err := p.HasDrainWork(t.Context()); err != nil || got != want {
+			t.Fatalf("%s: HasDrainWork = %v, %v; want %v", step, got, err, want)
+		}
+	}
+	expect("caching off, replay not done", true)
+	if _, err := p.DrainUntilIdle(t.Context(), "w1", 10, 1, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	expect("caching off, replay done", false)
+	p.SetEnabled(true)
+	expect("caching on again", true)
 }

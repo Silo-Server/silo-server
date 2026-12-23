@@ -64,7 +64,9 @@ func TestDiscoveryScopesEnforceProjectionAndOwnerAuthority(t *testing.T) {
 
 type fixedResourceSampler nodemetrics.Snapshot
 
-func (s fixedResourceSampler) Snapshot() nodemetrics.Snapshot { return nodemetrics.Snapshot(s) }
+func (s fixedResourceSampler) Fresh(context.Context) nodemetrics.Snapshot {
+	return nodemetrics.Snapshot(s)
+}
 
 // A monitoring key reads the same operations as an administrator, minus the
 // deployment layout (mount paths, raw preparation failures, and node

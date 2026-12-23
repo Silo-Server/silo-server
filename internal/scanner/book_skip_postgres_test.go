@@ -179,9 +179,9 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			var skipped int64
 			var err error
 			if kind == "ebooks" {
-				err = s.reconcileEbookFile(ctx, folder, paths[0], &skipped, newEbookGroupLocks())
+				err = s.reconcileEbookFileWithSkipState(ctx, folder, paths[0], &skipped, nil, newEbookGroupLocks(), nil)
 			} else {
-				err = s.reconcileAudiobookFolder(ctx, folder, paths[0], nil, nil, time.Time{}, &skipped, nil, nil)
+				_, err = s.reconcileAudiobookFolder(ctx, folder, paths[0], nil, nil, time.Time{}, false, &skipped, nil, nil)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -352,7 +352,7 @@ func TestAudiobookRuntimeTakesLongestCopyPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			if err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
+			if _, err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			if err := tx.Commit(ctx); err != nil {
@@ -514,7 +514,7 @@ VALUES ($1,$2,$3,$4,$4,4,$5)`, id, folder.ID, path, root, seconds); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Rollback(context.Background()) }()
-	if err := s.upsertAudiobookPresentationTx(ctx, first, folder, id, roots[0], canonicalTestPath(t, roots[0]), books[0], time.Time{}); err != nil {
+	if _, err := s.upsertAudiobookPresentationTx(ctx, first, folder, id, roots[0], canonicalTestPath(t, roots[0]), books[0], time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := pool.Begin(ctx)
@@ -525,7 +525,7 @@ VALUES ($1,$2,$3,$4,$4,4,$5)`, id, folder.ID, path, root, seconds); err != nil {
 	done := make(chan error, 1)
 	secondRoot := canonicalTestPath(t, roots[1])
 	go func() {
-		err := s.upsertAudiobookPresentationTx(ctx, second, folder, id, roots[1], secondRoot, books[1], time.Time{})
+		_, err := s.upsertAudiobookPresentationTx(ctx, second, folder, id, roots[1], secondRoot, books[1], time.Time{})
 		if err == nil {
 			err = second.Commit(ctx)
 		}

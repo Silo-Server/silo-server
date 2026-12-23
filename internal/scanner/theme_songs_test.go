@@ -201,3 +201,10 @@ func TestThemeDiscoveryLeavesOfflineRootsUnreadDB(t *testing.T) {
 		t.Fatalf("cached themes = %v, want the offline owners' themes kept", cached)
 	}
 }
+
+// discoverThemeSongs follows the local conventions theme.<audio-extension> and
+// theme-music/<audio-file>. It never imports these files into media_files.
+func discoverThemeSongs(ctx context.Context, directory string, roots []string, ffprobe string, cached map[string]themesongs.File) ([]themesongs.File, error) {
+	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
+	return d.discover(ctx, directory, cached)
+}

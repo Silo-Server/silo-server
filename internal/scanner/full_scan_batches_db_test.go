@@ -115,8 +115,6 @@ func (l *batchedScanLibrary) snapshot(step string) []string {
 				'confidence', identity_confidence, 'identity', identity_json,
 				'multi_start', multi_episode_start, 'multi_end', multi_episode_end)::text
 			FROM media_files WHERE media_folder_id = $1`,
-		`SELECT 'root ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
-			FROM scanned_media_roots t WHERE media_folder_id = $1`,
 		`SELECT 'group ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
 			FROM scanned_media_groups t WHERE media_folder_id = $1`,
 		`SELECT 'location ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
@@ -249,10 +247,6 @@ func checkBatchedFirstScan(t *testing.T, pair batchedScanPair) {
 		filepath.Join(batched.root, "Alpha (2019) [tvdb-81189]")); n != 1 {
 		t.Fatalf("%s: the first folder walked is not the split show's primary location", step)
 	}
-	if n := batched.count(step, `SELECT observed_file_count FROM scanned_media_roots
-		WHERE media_folder_id = $1 AND root_path = $2`, filepath.Join(batched.root, "Beta")); n != 3 {
-		t.Fatalf("%s: Beta's root counts %d files, want 3", step, n)
-	}
 }
 
 // A rescan reads each batch's cataloged rows by path. A row it failed to find
@@ -293,9 +287,9 @@ func checkBatchedDeletedFolder(t *testing.T, pair batchedScanPair) {
 	if missing, present := batched.missingUnder(step, ""); missing != 3 || present != 5 {
 		t.Fatalf("%s: library has %d missing and %d present files, want 3 and 5", step, missing, present)
 	}
-	if n := batched.count(step, `SELECT count(*) FROM scanned_media_roots
-		WHERE media_folder_id = $1 AND root_path = $2`, filepath.Join(batched.root, "Beta")); n != 0 {
-		t.Fatalf("%s: the deleted folder's root snapshot was not pruned", step)
+	if n := batched.count(step, `SELECT count(*) FROM observed_media_locations
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, filepath.Join(batched.root, "Beta")); n != 0 {
+		t.Fatalf("%s: the deleted folder's location was not pruned", step)
 	}
 }
 

@@ -5,12 +5,15 @@ for episodes) exists while its item or episode has a present file in that
 library. Catalog reads hide anything without one, so removing a membership is
 how a title with no playable file leaves the library. That includes listings
 that name no library, for an administrator too: catalog browse, search, Home
-rows, the unmatched-items list, upcoming episodes, people, and collection
-members. Counts follow the same rule: collection item counts, a person's
-credit counts, and the admin dashboard totals count titles in a library, and
-the dashboard's file and storage totals count present files only. Only a read
-by ID still opens such an item (or a person credited only on it) for a viewer
-whose library access is unrestricted. The scanner marks a vanished file
+rows, the unmatched-items list, upcoming episodes, people, collection
+members, and favorites, watchlist and not-interested pages, with either user
+store. Literary-work matching neither offers nor links an edition in no
+library, and scheduled ebook enrichment neither counts nor claims one. Counts
+follow the same rule: collection item counts, a person's credit counts, and
+the admin dashboard totals count titles in a library, and the dashboard's file
+and storage totals count present files only. Only a read by ID still opens
+such an item (or a person credited only on it) for a viewer whose library
+access is unrestricted. The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.
 
@@ -27,20 +30,41 @@ The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by
 default) is how long a removal stays reversible. A replacement file, or the
 same file returning, within the grace restores the title as it was:
 
-- **Item hold.** Reconciliation does not delete an orphaned movie, series, or
-  audiobook while any of its files was marked missing within the grace
-  (`LibraryItemRepository.WithRemovalGrace`). The item is hidden, but its
-  collections, manual metadata, artwork, progress, and root claim survive, so a
-  replacement file relinks to it without a new match. A reconciliation after
-  the grace deletes it. A zero grace deletes at once. Ebook and manga items are
-  deleted at once regardless: chapter and series listings read child tables
-  (such as `manga_chapters`) that only an item delete clears. Audiobook
-  listings (Audiobookshelf lists and the progress they hydrate, a book's
-  related rows, work pages) also require a library membership, so a held
-  audiobook stays out of its author and series lists. A monitored rename of a book folder can scan the old
-  path first; the hold keeps the book until the new path's scan matches it by
-  its author, narrator, year, duration, and title tags. An untagged book gets a
-  new item.
+- **Item hold.** Reconciliation does not delete an orphaned movie, series,
+  audiobook, or ebook while any of its files was marked missing within the
+  grace (`LibraryItemRepository.WithRemovalGrace`). The item is hidden, but its
+  collections, manual metadata, artwork, progress, reader settings and
+  annotations, and root claim survive, so a replacement file relinks to it
+  without a new match. A reconciliation after the grace deletes it. A zero
+  grace deletes at once. Manga chapters are deleted at once regardless: a
+  series' chapter list reads `manga_chapters`, which only an item delete
+  clears. A chapter whose scan stopped before it wrote that link is told
+  apart by its file's manga library, and is deleted at once too. Book listings
+  (Audiobookshelf lists and the progress they hydrate, a book's series and
+  author rows, work pages, Continue Reading) also require a library
+  membership, so a held book stays out of its author and series lists.
+  A monitored rename of an audiobook folder can scan the old path first; the
+  hold keeps the book until the new path's scan matches it by its author,
+  narrator, year, duration, and title tags. An untagged book gets a new item.
+  An ebook can also return at a new path in the same library. The scan reuses
+  its original file row and item when exactly one old file matches its
+  format, size, and identity (ISBN or normalized title and authors) and its
+  path is gone from a reachable, nonempty library root. Copies still on disk
+  are ineligible. An unreadable directory or unresolved symlink makes the
+  check inconclusive. Below the library root, an empty directory proves
+  absence only when its modification time is later than the file row's
+  creation time. Moving the file row preserves reader progress,
+  settings, annotations, and the added date in either scan order.
+
+  If several old files could have moved, or there are too many matches to
+  probe, the scanner creates a separate item and skips grouping the new file
+  with any existing format. The file keeps its group key for later imports.
+  A different format normally follows ordinary ebook grouping and gets a new
+  file row, so progress stays on the original file. A rename that changes a
+  filename-derived title or folder-derived author changes the title-and-author
+  identity. A case-only rename on case-insensitive storage leaves the old
+  spelling readable. In either case the scanner makes a new file row and the
+  reader state attached to the old file does not move.
 - **Added date.** Deleting a membership holds its `first_seen_at` (and an
   episode's `first_seen_scan_run_id`) on the title's missing file rows in that
   library (`media_files.held_*`). Inserting the membership again, or moving

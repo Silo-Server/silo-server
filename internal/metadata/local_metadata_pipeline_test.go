@@ -248,9 +248,8 @@ type localEpisodeStubProvider struct {
 	episodes []EpisodeResult
 }
 
-func (p *localEpisodeStubProvider) Slug() string       { return "nfo" }
-func (p *localEpisodeStubProvider) Name() string       { return "NFO Files" }
-func (p *localEpisodeStubProvider) ForTypes() []string { return []string{"series"} }
+func (p *localEpisodeStubProvider) Slug() string { return "nfo" }
+func (p *localEpisodeStubProvider) Name() string { return "NFO Files" }
 func (p *localEpisodeStubProvider) IdentityHints(context.Context, SearchQuery) map[string]string {
 	return copyMap(p.hints)
 }
@@ -281,7 +280,7 @@ func TestRefreshScheduledTargetEpisode_SkipsLocalFilesOfAnotherShow(t *testing.T
 				entry.providers = []Provider{local, remote}
 				h.service.chainCache[level] = entry
 			}
-			if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetEpisode, episodeID); err != nil {
+			if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
 				t.Fatalf("RefreshScheduledTarget episode: %v", err)
 			}
 			episode, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 5, 3)

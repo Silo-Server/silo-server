@@ -95,6 +95,8 @@ func (f *fakeStore) CreateWebhookDelivery(_ context.Context, in ChangeIngest) (W
 	f.deliveries = append(f.deliveries, delivery)
 	return delivery, nil
 }
+func (f *fakeStore) HasDueWebhookDeliveries(context.Context) (bool, error) { return true, nil }
+
 func (f *fakeStore) ClaimWebhookDeliveries(_ context.Context, workerID string, limit int) ([]WebhookDelivery, error) {
 	if limit > len(f.retried) {
 		limit = len(f.retried)

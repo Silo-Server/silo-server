@@ -189,6 +189,17 @@ func (a AttemptError) Cause() Reason {
 	return ReasonFailed
 }
 
+// Crashed reports whether ffmpeg died of a signal it raised itself, such as a
+// segmentation fault in a GPU driver, rather than being stopped from outside.
+func (a AttemptError) Crashed() bool {
+	if a.Reason != ReasonExit || a.Err == nil {
+		return false
+	}
+	message := a.Err.Error()
+	return strings.Contains(message, "signal: ") &&
+		!containsAny(message, []string{"signal: killed", "signal: terminated", "signal: interrupt"})
+}
+
 func containsAny(s string, substrings []string) bool {
 	for _, substring := range substrings {
 		if strings.Contains(s, substring) {

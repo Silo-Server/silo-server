@@ -300,6 +300,12 @@ present; responses carry `Cache-Control: no-store`. Loopback binding trusts ever
 process in the network namespace; it does not isolate tenants sharing a host or
 pod.
 
+Heap profile sampling runs only while the listener is on. Go keeps a record of
+every distinct sampled stack for the life of the process, so a process that
+serves no profiles samples nothing. `GODEBUG=memprofilerate=N` changes the rate,
+one sample per `N` bytes allocated. Go reads it at startup, so set it in the
+process environment, not in `.env`.
+
 Captures are bounded per process:
 
 | Profile | Bound |
@@ -373,7 +379,11 @@ claiming coverage. No second waiter or reaper is installed.
 
 `internal/nodemetrics` samples CPU, memory, disk, network and GPU in every
 serving process every five seconds and keeps only the current sample; trends and
-alerts belong to Prometheus. The sample feeds the admin Nodes page, each node's
+alerts belong to Prometheus. After five minutes without a reader, the API
+process samples once a minute. The next read or scrape waits for a new sample,
+whose rates cover half a second, and concurrent readers share it. After two
+seconds they get the old sample with the time it was taken. Proxy and transcode
+nodes keep the five-second pace. The sample feeds the admin Nodes page, each node's
 `/api/v1/health` and `/status`, `GET /api/v2/admin/system/resources`, and
 `streamapp_node_*` gauges. Proxy and transcode nodes serve `/metrics` on their
 application listener; the API process serves it only on `SILO_METRICS_LISTEN`.

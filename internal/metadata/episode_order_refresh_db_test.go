@@ -603,7 +603,7 @@ func TestDefaultOrderArtworkPluginDoesNotNumberDB(t *testing.T) {
 			check("full")
 			cacheSeriesChains(t, pool, f, fx.series, art, tvdb)
 			season, _ := contentid.ForSeason(fx.series, 1)
-			if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, season); err != nil {
+			if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, season, 0, ""); err != nil {
 				t.Fatal(err)
 			}
 			check("season")
@@ -799,7 +799,7 @@ func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLock
 		ProviderIDs: map[string]string{"tmdb": "m5" + fx.tvdbID}})
 	cacheSeriesChains(t, pool, f, fx.series, tvdb, tmdb)
 	s1ID, _ := contentid.ForSeason(fx.series, 1)
-	if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, s1ID); err != nil {
+	if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, s1ID, 0, ""); err != nil {
 		t.Fatalf("season 1 refresh: %v", err)
 	}
 	checkUnlisted(1, 5, true, "TMDB S1E5 from a season refresh")
@@ -813,7 +813,7 @@ func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLock
 	}
 	tmdb.episodes["fr"] = append(tmdb.episodes["fr"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 7, Title: "Episode 7 FR", AirDate: "2099-12-30",
 		ProviderIDs: map[string]string{"tmdb": "m7" + fx.tvdbID}})
-	if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, s1ID); err != nil {
+	if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, s1ID, 0, ""); err != nil {
 		t.Fatalf("season 1 refresh in two languages: %v", err)
 	}
 	checkUnlisted(1, 7, true, "TMDB S1E7 a French season refresh created")

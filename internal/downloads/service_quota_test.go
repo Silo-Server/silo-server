@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -24,10 +22,10 @@ func (stubQuotaPreparer) PrepareFile(_ context.Context, _ string, _ playback.Tra
 }
 
 // TestConcurrentArtifactCreatesCannotBypassQuotaDB is the C5 regression test:
-// parallel creates against a concurrent cap of 1 must produce exactly one
-// download row and one artifact job. Before the per-user quota lock, the
-// check-then-insert pair raced — every worker observed free quota before any
-// row existed, bypassing the cap and stacking encode jobs.
+// parallel creates on two servers against a concurrent cap of 1 must produce
+// exactly one download row and one artifact job. Before the per-user quota
+// lock, the check-then-insert pair raced — every worker observed free quota
+// before any row existed, bypassing the cap and stacking encode jobs.
 func TestConcurrentArtifactCreatesCannotBypassQuotaDB(t *testing.T) {
 	ctx := context.Background()
 	f := seedManagedFixture(t)
@@ -63,21 +61,8 @@ func TestConcurrentArtifactCreatesCannotBypassQuotaDB(t *testing.T) {
 		_, _ = f.pool.Exec(ctx, `DELETE FROM media_files WHERE id = ANY($1)`, fileIDs)
 	})
 
-	limiter := NewQuantityLimiter(f.repo, 1, 0, 0)
-	svc := NewService(f.repo, nil, limiter, nil, nil, nil, nil, nil, nil, &config.DownloadConfig{Enabled: true})
-	svc.SetArtifactManager(NewArtifactManager(
-		NewArtifactRepository(f.pool), f.repo, nil, stubQuotaPreparer{}, "quota-race-test",
-		func() *config.Config { return nil }, nil,
-	))
-
-	decision := QualityDecision{
-		RequestedQuality:  Quality5Mbps,
-		EffectiveQuality:  Quality5Mbps,
-		DeliveryFormat:    FormatTranscode,
-		TargetBitrateKbps: 5000,
-		RequiresArtifact:  true,
-		PrepareTarget:     playback.PrepareTarget{Container: "mp4", CodecVideo: "h264", CodecAudio: "aac", TargetBitrateKbps: 5000},
-	}
+	servers := []*Service{quotaTestService(serverPool(t, f, 4, nil), 1), quotaTestService(serverPool(t, f, 4, nil), 1)}
+	decision := preparedDecision(Quality5Mbps, 5000)
 
 	start := make(chan struct{})
 	errs := make([]error, workers)
@@ -87,7 +72,7 @@ func TestConcurrentArtifactCreatesCannotBypassQuotaDB(t *testing.T) {
 		go func(w int) {
 			defer wg.Done()
 			<-start
-			download, err := svc.createArtifactDownload(ctx, f.userID, CreateRequest{Quality: Quality5Mbps},
+			download, err := servers[w%len(servers)].createArtifactDownload(ctx, f.userID, CreateRequest{Quality: Quality5Mbps},
 				&models.MediaFile{ID: fileIDs[w], ContentID: contentIDs[w], FileSize: 4096}, decision)
 			if err == nil && download.Status != StatusPreparing {
 				err = fmt.Errorf("download status = %q, want preparing", download.Status)
@@ -306,27 +291,10 @@ func replaceWhileTheLockIsHeld(t *testing.T, status string, change func(ctx cont
 		t.Fatal(err)
 	}
 
-	// The request runs on its own pool, named so the test can see it poll
-	// for the lock.
-	appName := "dl-replace-race-" + existingID
-	cfg := f.pool.Config()
-	cfg.ConnConfig.RuntimeParams["application_name"] = appName
-	reqPool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reqPool.Close)
-	reqRepo := NewRepository(reqPool)
-	svc := NewService(reqRepo, nil, NewQuantityLimiter(reqRepo, 1, 0, 0), nil, nil, nil, nil, nil, nil, &config.DownloadConfig{Enabled: true})
-	svc.SetArtifactManager(NewArtifactManager(
-		NewArtifactRepository(reqPool), reqRepo, nil, stubQuotaPreparer{}, "replacement-race-test",
-		func() *config.Config { return nil }, nil,
-	))
-	decision := QualityDecision{
-		RequestedQuality: Quality5Mbps, EffectiveQuality: Quality5Mbps, DeliveryFormat: FormatTranscode,
-		TargetBitrateKbps: 5000, RequiresArtifact: true,
-		PrepareTarget: playback.PrepareTarget{Container: "mp4", CodecVideo: "h264", CodecAudio: "aac", TargetBitrateKbps: 5000},
-	}
+	// The request runs on another server, whose tries for the lock are seen.
+	tried := make(chan struct{})
+	svc := quotaTestService(serverPool(t, f, 4, sync.OnceFunc(func() { close(tried) })), 1)
+	decision := preparedDecision(Quality5Mbps, 5000)
 	req := CreateRequest{ContentID: f.contentID, ProfileID: f.profileA, DeviceID: f.deviceA,
 		ExpectedEntries: map[string]ManagedCreateExpectation{ep1: {ID: existingID, Revision: 1}}}
 	item := managedItem{file: &models.MediaFile{ID: ep1File, ContentID: f.contentID, EpisodeID: ep1, FileSize: 1024}, contentID: f.contentID, episodeID: ep1}
@@ -345,22 +313,12 @@ func replaceWhileTheLockIsHeld(t *testing.T, status string, change func(ctx cont
 		done <- err
 	}()
 	// The request has read the entry once it tries for the lock.
-	for {
-		var polling bool
-		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE application_name = $1 AND query LIKE '%pg_try_advisory_xact_lock%')`, appName).Scan(&polling); err != nil {
-			t.Fatal(err)
-		}
-		if polling {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("request finished without waiting for the lock: %v", err)
-		case <-ctx.Done():
-			t.Fatal("request never tried for the quota lock")
-		case <-time.After(5 * time.Millisecond):
-		}
+	select {
+	case <-tried:
+	case err := <-done:
+		t.Fatalf("request finished without waiting for the lock: %v", err)
+	case <-ctx.Done():
+		t.Fatal("request never tried for the quota lock")
 	}
 	change(ctx, f, existingID, ep2, ep2File)
 	if err := lock.Rollback(ctx); err != nil {

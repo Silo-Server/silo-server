@@ -743,11 +743,6 @@ func (provider *scanCostProvider) Name() string {
 	return "Scan cost provider"
 }
 
-func (provider *scanCostProvider) ForTypes() []string {
-	provider.calls.Add(1)
-	return []string{"movie", "series"}
-}
-
 func (provider *scanCostProvider) find(kind string, ids map[string]string) (scanCostTitle, bool) {
 	for _, title := range provider.titles {
 		if title.kind != kind {
@@ -1267,12 +1262,16 @@ func scanCostCheckFirst(t testing.TB, config *pgxpool.Config, folder *models.Med
 		return
 	}
 	defer pool.Close()
-	files, err := scanner.NewFileRepository(pool).GetByFolder(t.Context(), folder.ID)
-	if err != nil {
-		t.Errorf("scan-cost pass-one files: %v", err)
-	} else {
-		scanCostCheckProbeState(t, tree, files)
+	var files []*models.MediaFile
+	for _, root := range folder.Paths {
+		inRoot, err := scanner.NewFileRepository(pool).GetByFolderAndPathPrefix(t.Context(), folder.ID, root)
+		if err != nil {
+			t.Errorf("scan-cost pass-one files: %v", err)
+			return
+		}
+		files = append(files, inRoot...)
 	}
+	scanCostCheckProbeState(t, tree, files)
 	scanCostCheckMatches(t, t.Context(), pool, folder.ID, tree)
 }
 
@@ -1310,7 +1309,7 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			// legitimate: the inventory lock, its held checks before and after the deferred missing
 			// pass and its release, which let scoped scans skip sightings while no full scan runs, and
 			// the unfinished-departure check before the trash sweep.
-			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 99},
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
 			folderReads: 4,
 		}
 	}
@@ -1328,7 +1327,7 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 		// legitimate: the inventory lock, its held checks before and after the deferred missing
 		// pass and its release, which let scoped scans skip sightings while no full scan runs, and
 		// the unfinished-departure check before the trash sweep.
-		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 99},
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
 		folderReads: 4,
 	}
 }
@@ -1343,20 +1342,19 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
 			writes:      map[string]scanCostTuples{},
-			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 59},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 56},
 			folderReads: 4,
 		}
 	}
-	// The scope is one season: its group, locations and root lie above it, so the
-	// scan writes none of them, and the ancestor series root's snapshot is not
-	// written either: a complete scan writes only the roots at or under its scope.
+	// The scope is one season: its group and locations lie above it, so the
+	// scan writes none of them.
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 88},
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 87},
 		folderReads: 4,
 	}
 }
@@ -1397,13 +1395,12 @@ func scanCostCheckNoop(t testing.TB, label string, pass scanCostPass, files int,
 	scanCostCheckValue(t, label+" drain statements", tracer.statements["drain"], pass.polls*statementsPerPoll)
 }
 
-// scanCostSnapshotTables are the four scanner snapshot tables with the columns
+// scanCostSnapshotTables are the three scanner snapshot tables with the columns
 // that name their rows, in primary-key order.
 var scanCostSnapshotTables = []struct{ name, order string }{
 	{"media_group_locations", "group_key_version, content_group_key, observed_root_path"},
 	{"observed_media_locations", "observed_root_path"},
 	{"scanned_media_groups", "group_key_version, content_group_key"},
-	{"scanned_media_roots", "root_path"},
 }
 
 // scanCostRowVersion is one stored row as the heap holds it: where, which
@@ -1431,7 +1428,7 @@ func (row scanCostRowVersion) changes(other scanCostRowVersion) []string {
 	return parts
 }
 
-// scanCostSnapshotRows reads every row of folderID in the four snapshot tables,
+// scanCostSnapshotRows reads every row of folderID in the three snapshot tables,
 // with the identity of its heap tuple, on a pool of its own that closes before it
 // returns.
 func scanCostSnapshotRows(t testing.TB, config *pgxpool.Config, folderID int) map[string][]scanCostRowVersion {
@@ -1537,7 +1534,7 @@ func scanCostGate(t *testing.T, kind string) {
 // selective subtree ingest, on owned movie and series databases. Each no-op
 // pass pins outcomes, probes, provider calls, per-table writes, and per-phase
 // statements, including concurrent drain polls, and requires every row the
-// folder holds in the four scan snapshot tables to be the same heap tuple
+// folder holds in the three scan snapshot tables to be the same heap tuple
 // afterwards (same place, writer, lock mark and content), which the tuple
 // counters do not show for a row lock. Completed directory scans flush the TV
 // queue's quiet window when the matcher supports it; otherwise the series first

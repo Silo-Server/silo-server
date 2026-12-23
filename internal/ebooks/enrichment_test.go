@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -161,7 +162,7 @@ func TestEnrichWithProvidersRejectsLostLeaseBeforePersistence(t *testing.T) {
 	}
 }
 
-func TestCollectEbookMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
+func TestFindEbookRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
 	providers := []metadata.Provider{
 		&fakeEbookMetadataProvider{
 			slug:    "wrong",
@@ -186,15 +187,15 @@ func TestCollectEbookMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T
 		},
 	}
 
-	accumulator, _, _, authorMismatch := collectEbookMetadata(context.Background(), enrichmentItemRow{
+	found := findEbook(context.Background(), enrichmentItemRow{
 		ContentID: "shared", Title: "Shared Title", Author: "Right Author",
 	}, providers, nil)
 
-	if !authorMismatch {
+	if !found.AuthorMismatch {
 		t.Fatal("a provider with a contradictory author did not fail the item closed")
 	}
-	if accumulator.Overview != "" || accumulator.HasMetadata {
-		t.Fatalf("contradictory provider metadata was merged before validation: %+v", accumulator)
+	if found.Metadata.Overview != "" || found.Metadata.HasMetadata {
+		t.Fatalf("contradictory provider metadata was merged before validation: %+v", found.Metadata)
 	}
 }
 
@@ -223,7 +224,7 @@ func TestEnrichWithProvidersRetriesProviderErrorBeforeAuthorMismatch(t *testing.
 	}
 }
 
-func TestMergeEbookAuthorCreditsPreservesOtherPeopleKinds(t *testing.T) {
+func TestMergeAuthorsPreservesOtherPeopleKinds(t *testing.T) {
 	existing := []models.ItemPerson{
 		{Person: models.Person{ID: 10, Name: "Old Author"}, Kind: models.PersonKindAuthor, SortOrder: 0},
 		{Person: models.Person{ID: 20, Name: "Manual Writer"}, Kind: models.PersonKindWriter, SortOrder: 1, Character: "essay"},
@@ -233,7 +234,7 @@ func TestMergeEbookAuthorCreditsPreservesOtherPeopleKinds(t *testing.T) {
 		{Person: models.Person{ID: 40, Name: "Provider Author"}, Kind: models.PersonKindAuthor},
 	}
 
-	got := mergeEbookAuthorCredits(existing, authors)
+	got := bookenrich.MergeAuthors(existing, authors)
 
 	if len(got) != 2 {
 		t.Fatalf("merged people len = %d, want 2: %+v", len(got), got)
@@ -539,7 +540,8 @@ func TestPersistReturnsProviderIDFailure(t *testing.T) {
 	e := &Enricher{providerIDs: &fakeEbookProviderIDRepository{replaceErr: replaceErr}}
 	ctx := withEnrichmentClaimCheck(context.Background(), func(context.Context) error { return nil })
 
-	err := e.persist(ctx, "ebook-1", map[string]string{"isbn": "9780306406157"}, &metadata.MetadataResult{
+	err := e.persist(ctx, "ebook-1", &metadata.MetadataResult{
+		ProviderIDs: map[string]string{"isbn": "9780306406157"},
 		HasMetadata: true,
 		Overview:    "remote overview",
 	})
@@ -584,9 +586,8 @@ type fakeEbookMetadataProvider struct {
 	result    *metadata.MetadataResult
 }
 
-func (f *fakeEbookMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) Name() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) ForTypes() []string { return []string{"ebook"} }
+func (f *fakeEbookMetadataProvider) Slug() string { return f.slug }
+func (f *fakeEbookMetadataProvider) Name() string { return f.slug }
 func (f *fakeEbookMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }
@@ -721,10 +722,10 @@ func TestEbookWithoutAnAuthorNeedsTheWholeTitle(t *testing.T) {
 				results: []metadata.SearchResult{{Name: tc.candidate, ProviderIDs: map[string]string{"openlibrary": "1"}}},
 			}}
 			// The admitted provider IDs are what GetMetadata fetches by.
-			_, ids, _, _ := collectEbookMetadata(context.Background(), enrichmentItemRow{
+			found := findEbook(context.Background(), enrichmentItemRow{
 				ContentID: "c1", Title: "Raw Stream", Author: tc.author,
 			}, providers, nil)
-			if matched := ids["openlibrary"] == "1"; matched != tc.matched {
+			if matched := found.Metadata.ProviderIDs["openlibrary"] == "1"; matched != tc.matched {
 				t.Fatalf("%q for \"Raw Stream\" (author %q): matched = %v, want %v", tc.candidate, tc.author, matched, tc.matched)
 			}
 		})
@@ -747,8 +748,8 @@ func TestEbookWithoutAnAuthorMatchesTheSearchedTitle(t *testing.T) {
 				slug:    "openlibrary",
 				results: []metadata.SearchResult{{Name: tc.candidate, ProviderIDs: map[string]string{"openlibrary": "1"}}},
 			}}
-			_, ids, _, _ := collectEbookMetadata(context.Background(), enrichmentItemRow{ContentID: "c1", Title: "Dune (2019)"}, providers, nil)
-			if matched := ids["openlibrary"] == "1"; matched != tc.matched {
+			found := findEbook(context.Background(), enrichmentItemRow{ContentID: "c1", Title: "Dune (2019)"}, providers, nil)
+			if matched := found.Metadata.ProviderIDs["openlibrary"] == "1"; matched != tc.matched {
 				t.Fatalf("%q for \"Dune (2019)\": matched = %v, want %v", tc.candidate, matched, tc.matched)
 			}
 		})

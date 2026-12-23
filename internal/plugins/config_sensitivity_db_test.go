@@ -79,7 +79,7 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			archive, err := buildBinaryPluginArchive(data, binary)
+			archive, err := buildBinaryPluginArchive(data, binaryOf(binary))
 			if err != nil {
 				t.Fatal(err)
 			}

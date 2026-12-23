@@ -23,9 +23,8 @@ type fakeMangaMetadataProvider struct {
 	getErr    error
 }
 
-func (f *fakeMangaMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeMangaMetadataProvider) Name() string       { return f.slug }
-func (f *fakeMangaMetadataProvider) ForTypes() []string { return []string{"manga"} }
+func (f *fakeMangaMetadataProvider) Slug() string { return f.slug }
+func (f *fakeMangaMetadataProvider) Name() string { return f.slug }
 func (f *fakeMangaMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }
@@ -50,7 +49,21 @@ func TestMangaEnrichmentBackoffPreservesRetryableFailures(t *testing.T) {
 	}
 }
 
-func TestCollectMangaMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
+// The scanner stamps every series with a manga_series ID. Counted as a match, it
+// would skip the search, and no new series would ever find its metadata.
+func TestFindMangaSearchesUntilAProviderMatched(t *testing.T) {
+	for stored, wantSearch := range map[string]bool{"manga_series": true, "mangadex": false} {
+		provider := &fakeMangaMetadataProvider{slug: "anilist",
+			results: []metadata.SearchResult{{Name: "Raw Stream", ProviderIDs: map[string]string{"anilist": "1"}}}}
+		found := findManga(t.Context(), enrichmentItemRow{ContentID: "c1", Title: "Raw Stream", Author: "Someone",
+			ProviderIDs: map[string]string{stored: "7"}}, []metadata.Provider{provider}, nil)
+		if searched := found.Metadata.ProviderIDs["anilist"] == "1"; searched != wantSearch {
+			t.Errorf("series with a stored %s ID: searched = %v, want %v", stored, searched, wantSearch)
+		}
+	}
+}
+
+func TestFindMangaRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
 	providers := []metadata.Provider{
 		&fakeMangaMetadataProvider{
 			slug:    "anilist",
@@ -75,15 +88,15 @@ func TestCollectMangaMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T
 		},
 	}
 
-	accumulator, _, _, authorMismatch := collectMangaMetadata(context.Background(), enrichmentItemRow{
+	found := findManga(context.Background(), enrichmentItemRow{
 		ContentID: "shared", Title: "Shared Title", Author: "Right Author",
 	}, providers, nil)
 
-	if !authorMismatch {
+	if !found.AuthorMismatch {
 		t.Fatal("a provider with a contradictory author did not fail the item closed")
 	}
-	if accumulator.Overview != "" || accumulator.HasMetadata {
-		t.Fatalf("contradictory provider metadata was merged before validation: %+v", accumulator)
+	if found.Metadata.Overview != "" || found.Metadata.HasMetadata {
+		t.Fatalf("contradictory provider metadata was merged before validation: %+v", found.Metadata)
 	}
 }
 
@@ -134,10 +147,10 @@ func TestMangaWithoutAnAuthorNeedsTheWholeTitle(t *testing.T) {
 				results: []metadata.SearchResult{{Name: tc.candidate, ProviderIDs: map[string]string{"mangadex": "1"}}},
 			}}
 			// The admitted provider IDs are what GetMetadata fetches by.
-			_, ids, _, _ := collectMangaMetadata(context.Background(), enrichmentItemRow{
+			found := findManga(context.Background(), enrichmentItemRow{
 				ContentID: "c1", Title: tc.title, Author: tc.author,
 			}, providers, nil)
-			if matched := ids["mangadex"] == "1"; matched != tc.matched {
+			if matched := found.Metadata.ProviderIDs["mangadex"] == "1"; matched != tc.matched {
 				t.Fatalf("%q for %q (author %q): matched = %v, want %v", tc.candidate, tc.title, tc.author, matched, tc.matched)
 			}
 		})

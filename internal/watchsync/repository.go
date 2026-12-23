@@ -1271,6 +1271,34 @@ func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID s
 	return duration, nil
 }
 
+// GetMediaDurations returns GetMediaDuration for many items in one read. An
+// item without a present file is absent.
+func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, COALESCE(MAX(duration), 0)
+		FROM media_files
+		WHERE content_id = ANY($1) AND missing_since IS NULL
+		GROUP BY content_id
+	`, mediaItemIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get media durations: %w", err)
+	}
+	defer rows.Close()
+	durations := make(map[string]float64, len(mediaItemIDs))
+	for rows.Next() {
+		var mediaItemID string
+		var duration float64
+		if err := rows.Scan(&mediaItemID, &duration); err != nil {
+			return nil, fmt.Errorf("scan media duration: %w", err)
+		}
+		durations[mediaItemID] = duration
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate media durations: %w", err)
+	}
+	return durations, nil
+}
+
 func (r *PostgresRepository) GetListMediaItems(ctx context.Context, mediaItemIDs []string) (map[string]LocalFavorite, error) {
 	result := make(map[string]LocalFavorite, len(mediaItemIDs))
 	if len(mediaItemIDs) == 0 {

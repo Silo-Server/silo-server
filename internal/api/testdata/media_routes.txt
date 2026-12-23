@@ -206,6 +206,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media
@@ -1081,6 +1082,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media
@@ -1488,6 +1491,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media
@@ -2363,6 +2367,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media
