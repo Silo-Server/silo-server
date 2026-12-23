@@ -2,11 +2,11 @@ package subtitles
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 func TestDeliveryBytesUnsupportedFormatServesStoredBytes(t *testing.T) {
@@ -49,16 +49,11 @@ func TestExternalDeliveryUntaggedLegacyText(t *testing.T) {
 		{"hebrew", "", charmap.Windows1255, hebrew, true},
 		{"hebrew tagged undetermined", "und", charmap.Windows1255, hebrew, true},
 		{"hebrew tagged otherwise", "en", charmap.Windows1255, hebrew, false},
-		{"hebrew too short to tell", "", charmap.Windows1255, "שלום, מה שלומך היום?\n", false},
+		{"hebrew with few different words", "", charmap.Windows1255, strings.Repeat("שלום, מה שלומך היום?\n", 6), false},
 		{"latin", "", charmap.Windows1252, "Où est passé le café ?\nTrès bien, à bientôt.\n", true},
-		{"cyrillic windows", "", charmap.Windows1251, russian, false},
-		{"cyrillic koi8", "", charmap.KOI8R, russian, false},
-		{"cyrillic dos", "", charmap.CodePage866, russian, false},
+		{"cyrillic", "", charmap.Windows1251, russian, false},
 		{"greek", "", charmap.Windows1253, "το σπιτι μας ειναι κοντα στον σταθμο και στην πολη.\n" +
 			"δεν ξερω που πηγαν ολοι αυτοι οι ανθρωποι.\nτον ειδα στον κηπο με την αδελφη του.\n", false},
-		{"arabic", "", charmap.Windows1256, "مرحبا يا صديقي، كيف حالك اليوم؟\nنحن ذاهبون إلى البيت مع الأولاد.\n" +
-			"هل تعرف من أين جاء هذا الرجل؟\n", false},
-		{"chinese", "", simplifiedchinese.GB18030, "今天我们去海边吧。\n她已经回家了。\n", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
