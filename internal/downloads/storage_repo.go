@@ -3,6 +3,7 @@ package downloads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -50,24 +51,30 @@ func (r *ArtifactRepository) ListExpirable(ctx context.Context, nodeID int, cuto
 // and nothing used it within grace. A node-local file's locator moves to the
 // remote cleanup queue in the same transaction. It returns false when the row
 // changed first: a create linked it, recovery requeued it, or another replica
-// expired it.
+// expired it. A server file's row keeps an unowned lease for
+// expiredPathClaimGrace, set on a, so that a new request for it is not encoded
+// to the same path while the caller removes the old file. ReleaseExpiredPath
+// ends it early.
 func (r *ArtifactRepository) ExpireReady(ctx context.Context, a *Artifact, grace time.Duration) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("beginning artifact expiry: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	tag, err := tx.Exec(ctx,
-		`UPDATE download_artifacts a SET `+expireArtifactAssignment+`
+	var heldUntil *time.Time
+	err = tx.QueryRow(ctx,
+		`UPDATE download_artifacts a SET `+expireLocatorAssignment+`,
+		     lease_expires_at = CASE WHEN a.origin_artifact_id = '' THEN now() + make_interval(secs => $5) END
 		 WHERE a.id = $1 AND `+unusedReadyArtifactPredicate+`
-		   AND a.origin_node_id = $3 AND a.origin_artifact_id = $4`,
-		a.ID, grace.Seconds(), a.OriginNodeID, a.OriginArtifactID,
-	)
+		   AND a.origin_node_id = $3 AND a.origin_artifact_id = $4
+		 RETURNING a.lease_expires_at`,
+		a.ID, grace.Seconds(), a.OriginNodeID, a.OriginArtifactID, expiredPathClaimGrace.Seconds(),
+	).Scan(&heldUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("expiring artifact: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return false, nil
 	}
 	if a.OriginArtifactID != "" {
 		if err := enqueueRemoteArtifactCleanup(ctx, tx, a); err != nil {
@@ -77,7 +84,23 @@ func (r *ArtifactRepository) ExpireReady(ctx context.Context, a *Artifact, grace
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("committing artifact expiry: %w", err)
 	}
+	a.LeaseExpiresAt = heldUntil
 	return true, nil
+}
+
+// expiredPathClaimGrace outlasts the time a removal of an expired server file
+// may take.
+const expiredPathClaimGrace = storageDirTimeout + 10*time.Second
+
+// ReleaseExpiredPath ends the hold ExpireReady put on a once its file is gone,
+// whether or not the row has been queued again since.
+func (r *ArtifactRepository) ReleaseExpiredPath(ctx context.Context, a *Artifact) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE download_artifacts SET lease_expires_at = NULL
+		 WHERE id = $1 AND lease_owner IS NULL AND lease_expires_at = $2`, a.ID, a.LeaseExpiresAt); err != nil {
+		return fmt.Errorf("releasing expired artifact path: %w", err)
+	}
+	return nil
 }
 
 // RequeueExpiredWithWaiters requeues expired artifacts that a preparing

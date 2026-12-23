@@ -1,3 +1,8 @@
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# Clean-up deletes the output of a new encode of the file it just expired.
+./internal/downloads TestExpiredPathIsNotClaimedUntilItsFileIsRemovedDB
+# Clean-up and queue recovery stop for as long as an encode runs, or take the
+# job from an encode that is still running.
+./internal/downloads TestMaintenanceRunsBesideALongEncodeDB

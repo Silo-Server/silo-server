@@ -4,14 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
@@ -511,5 +517,132 @@ func TestStaleAbandonedPreparationsAreRetiredNotClaimedDB(t *testing.T) {
 		if got := status(id); got != want {
 			t.Fatalf("job %s after the preparation run = %q, want %q", id, got, want)
 		}
+	}
+}
+
+// heldPreparer holds its encode until release closes.
+type heldPreparer struct {
+	started func()
+	release chan struct{}
+}
+
+func (p heldPreparer) PrepareFile(ctx context.Context, _ string, _ playback.TranscodeOpts, out string) (PreparedArtifact, error) {
+	p.started()
+	select {
+	case <-p.release:
+		return PreparedArtifact{OutputPath: out, FileSize: 1}, nil
+	case <-ctx.Done():
+		return PreparedArtifact{}, ctx.Err()
+	}
+}
+
+type oneFileResolver struct {
+	FileResolver
+	file *models.MediaFile
+}
+
+func (r oneFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
+	return r.file, nil
+}
+
+// One long encode fills the pool. Maintenance must not wait for it to end, and
+// must not take the job from it when its lease lapsed, as it does when a
+// database outage outlasts the heartbeats.
+func TestMaintenanceRunsBesideALongEncodeDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	dir := t.TempDir()
+	seed := func(hash, set string) string {
+		t.Helper()
+		a := newArtifact(t, fileID, hash)
+		a.OutputPath = filepath.Join(dir, a.ID+".mp4")
+		if _, _, err := repo.EnsureQueued(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), `UPDATE download_artifacts SET `+set+` WHERE id = $1`, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	long := seed("hash-busy-long", `created_at = '1990-01-01'`)
+	linkRecoveryDownload(t, pool, fileID, long, StatusPreparing)
+	stranded := seed("hash-busy-stranded", `status = 'ready'`)
+	linkRecoveryDownload(t, pool, fileID, stranded, StatusPreparing)
+	unused := seed("hash-busy-unused", `status = 'ready', last_used_at = '1990-01-01'`)
+	for _, id := range []string{stranded, unused} {
+		if err := os.WriteFile(filepath.Join(dir, id+".mp4"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		pool := newDownloadsTestPool(t)
+		statuses := func(id string) (job, download string) {
+			t.Helper()
+			if err := pool.QueryRow(t.Context(), `SELECT a.status, COALESCE(d.status, '') FROM download_artifacts a
+				LEFT JOIN downloads d ON d.artifact_id = a.id WHERE a.id = $1`, id).Scan(&job, &download); err != nil {
+				t.Fatal(err)
+			}
+			return job, download
+		}
+		started := make(chan struct{})
+		encode := heldPreparer{started: sync.OnceFunc(func() { close(started) }), release: make(chan struct{})}
+		cfg := &config.Config{Download: config.DownloadConfig{ArtifactDir: dir, MaxConcurrentPrepares: 1}}
+		m := NewArtifactManager(NewArtifactRepository(pool), NewRepository(pool), oneFileResolver{file: &models.MediaFile{ID: fileID}},
+			encode, "api-test", func() *config.Config { return cfg }, nil)
+		drained := make(chan error, 1)
+		go func() { drained <- m.drain(t.Context()) }()
+		<-started
+		if _, err := pool.Exec(t.Context(), `UPDATE download_artifacts
+			SET attempts = max_attempts, lease_expires_at = now() - interval '1 second' WHERE id = $1`, long); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(busyMaintenanceInterval + time.Second) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+
+		if _, download := statuses(stranded); download != StatusReady {
+			t.Errorf("download of a finished file is %q during the encode, want ready", download)
+		}
+		if job, _ := statuses(unused); job != ArtifactExpired {
+			t.Errorf("file unused past the cache period is %q during the encode, want expired", job)
+		}
+		if _, err := os.Stat(filepath.Join(dir, unused+".mp4")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expired file is still on disk during the encode: %v", err)
+		}
+		close(encode.release)
+		if err := <-drained; err != nil {
+			t.Fatal(err)
+		}
+		if job, download := statuses(long); job != ArtifactReady || download != StatusReady {
+			t.Errorf("long encode finished as job %q, download %q, want both ready", job, download)
+		}
+	})
+}
+
+// Clean-up marks a server file expired before it removes it. A request in
+// between must not start encoding to the path that is about to be removed.
+func TestExpiredPathIsNotClaimedUntilItsFileIsRemovedDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	a, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "hash-expired-path"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'ready', last_used_at = now() - interval '1 day' WHERE id = $1`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if expired, err := repo.ExpireReady(ctx, a, time.Minute); err != nil || !expired {
+		t.Fatalf("ExpireReady = (%v, %v), want expired", expired, err)
+	}
+	if err := repo.Requeue(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if claimed := claimRunnable(t, repo, pool); claimed[a.ID] {
+		t.Fatal("claimed the job while its old file was still to be removed")
+	}
+	if err := repo.ReleaseExpiredPath(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if claimed := claimRunnable(t, repo, pool); !claimed[a.ID] {
+		t.Fatal("job not claimable after its old file was removed")
 	}
 }

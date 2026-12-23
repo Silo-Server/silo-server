@@ -645,7 +645,7 @@ func (m *ArtifactManager) RunOnce(ctx context.Context) error {
 }
 
 func (m *ArtifactManager) recoverQueueState(ctx context.Context) {
-	reclaimed, err := m.repo.ReclaimExpiredLeases(ctx)
+	reclaimed, err := m.repo.ReclaimExpiredLeases(ctx, m.localAttemptIDs())
 	if err != nil {
 		slog.WarnContext(ctx, "download artifact lease reclaim failed", "component", "downloads", "error", err)
 	} else {
@@ -903,23 +903,65 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 }
 
 // drain claims and encodes jobs through a bounded worker pool until the queue is
-// empty or the context is canceled.
+// empty or the context is canceled, with queue recovery and storage maintenance
+// running beside it.
 func (m *ArtifactManager) drain(ctx context.Context) error {
-	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
-		func(ctx context.Context, running []string) (*Artifact, error) {
-			m.failExhaustedJobs(ctx, running)
-			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
-			if err == nil {
-				m.notifyPreparationChanged(ctx, job.ID)
+	return repeatDuring(ctx, busyMaintenanceInterval, m.maintainWhileBusy, func() error {
+		return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
+			func(ctx context.Context, running []string) (*Artifact, error) {
+				m.failExhaustedJobs(ctx, running)
+				job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
+				if err == nil {
+					m.notifyPreparationChanged(ctx, job.ID)
+				}
+				return job, err
+			},
+			m.encodeOne)
+	})
+}
+
+// busyMaintenanceInterval is the preparation task's own interval, which the
+// task manager turns away while a pass is running.
+const busyMaintenanceInterval = 30 * time.Second
+
+// maintainWhileBusy does what RunOnce and Cleanup do around a drain, which can
+// last as long as the queue has work. Each sweep keeps its own interval. The
+// hourly hygiene sweep is left to Cleanup: it only deletes rows and files
+// nothing has used for a day, and it does not fence them against a new request.
+func (m *ArtifactManager) maintainWhileBusy(ctx context.Context) {
+	m.recoverQueueState(ctx)
+	m.refreshStorageFull(ctx)
+	m.recoverReadyArtifacts(ctx)
+	m.cleanupRemoteOrphans(ctx)
+	m.maintainStorage(ctx, false, "")
+}
+
+// repeatDuring runs work and, until it returns, calls repeat each time interval
+// has passed since the last call ended. It returns once a call in progress has
+// ended too.
+func repeatDuring(ctx context.Context, interval time.Duration, repeat func(context.Context), work func() error) error {
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-time.After(interval):
+				repeat(ctx)
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
 			}
-			return job, err
-		},
-		m.encodeOne)
+		}
+	})
+	defer wg.Wait()
+	defer close(done)
+	return work()
 }
 
 // failExhaustedJobs fails jobs whose worker stopped during their last allowed
-// attempt, with the downloads waiting on them. recoverQueueState does the same,
-// but only between passes, and a pass lasts as long as the queue has work.
+// attempt, with the downloads waiting on them, before each claim.
+// recoverQueueState does the same for a full pool, which claims nothing.
 func (m *ArtifactManager) failExhaustedJobs(ctx context.Context, running []string) {
 	ids, linked, err := m.repo.FailExhaustedLeases(ctx, running)
 	if err != nil {
