@@ -119,6 +119,8 @@ describe("MarkerEditor", () => {
     const client = renderEditor({ versions: [hd], defaultFileId: hd.file_id });
 
     expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    // Typed and undone, so not an edit.
+    await userEvent.type(screen.getByLabelText("Intro start"), "1{Backspace}");
     await act(() => client.refetchQueries());
     expect(reads).toBe(2);
 

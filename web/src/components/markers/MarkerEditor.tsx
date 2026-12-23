@@ -313,13 +313,14 @@ function MarkerEditorForm({
   const fieldsFor = (kind: MarkerKind): MarkerFields => ({ ...stored[kind], ...edits[kind] });
   const [error, setError] = useState<string | null>(null);
 
-  const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
-    setEdits((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
-    setError(null);
-  };
-
-  const clearKind = (kind: MarkerKind) => {
-    setEdits((prev) => ({ ...prev, [kind]: { start: "", end: "" } }));
+  const edit = (kind: MarkerKind, typed: Partial<MarkerFields>) => {
+    setEdits((prev) => {
+      const next = { ...prev[kind], ...typed };
+      // A field put back to its stored value is no longer an edit.
+      if (next.start === stored[kind].start) delete next.start;
+      if (next.end === stored[kind].end) delete next.end;
+      return { ...prev, [kind]: next };
+    });
     setError(null);
   };
 
@@ -374,20 +375,20 @@ function MarkerEditorForm({
                 aria-label={t("web.markers.dialog.startLabel", { kind: label })}
                 placeholder={t("web.markers.dialog.startPlaceholder")}
                 value={fields.start}
-                onChange={(e) => setField(kind, "start", e.target.value)}
+                onChange={(e) => edit(kind, { start: e.target.value })}
               />
               <Input
                 aria-label={t("web.markers.dialog.endLabel", { kind: label })}
                 placeholder={t("web.markers.dialog.endPlaceholder")}
                 value={fields.end}
-                onChange={(e) => setField(kind, "end", e.target.value)}
+                onChange={(e) => edit(kind, { end: e.target.value })}
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 aria-label={t("web.markers.dialog.clearLabel", { kind: label })}
-                onClick={() => clearKind(kind)}
+                onClick={() => edit(kind, { start: "", end: "" })}
               >
                 <Trash2 className="size-4" />
               </Button>
