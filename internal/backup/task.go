@@ -175,8 +175,8 @@ type ScheduleManager interface {
 }
 
 // SyncSchedule points the backup task's trigger at backup.time. The setting
-// is the one place the time is edited; main calls this at startup, on every
-// settings change and every ten minutes, on each server. A trigger already at
+// is the one place the time is edited; main calls this at startup, on each
+// settings event and every ten minutes, on each server. A trigger already at
 // that time is left armed. A backup.time it cannot read leaves
 // the trigger as it is: moving it to the default would run every nightly
 // backup at that time until the next sync.

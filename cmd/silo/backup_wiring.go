@@ -209,8 +209,8 @@ const (
 // retry with backoff so a temporary read error cannot leave the trigger stale.
 func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.ScheduleManager, bus cache.EventBus, watcher *nodeconfig.Watcher) {
 	request := keepSynced(ctx, func() error {
-		// A database that stops answering must not hold up later syncs or
-		// shutdown.
+		// A settings read the database never answers must not hold up later
+		// syncs or shutdown.
 		readCtx, cancel := context.WithTimeout(ctx, backupScheduleReadTimeout)
 		defer cancel()
 		err := svc.SyncSchedule(readCtx, mgr)

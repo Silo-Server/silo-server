@@ -487,11 +487,14 @@ directly, never by acquiring the lock again.
 
 The `backup` task runs daily at `backup.time` (server local time) and on
 "Back up now". `ShouldRun` reads `backup.enabled`, so turning backups off stops
-only scheduled runs. The setting owns the time: each server points the task's
-trigger at it at startup, on every settings change, and every ten minutes in
-case it missed one, so an edit to the task schedule itself does not stick.
-Task history records each run with its id, status, size, duration, missing
-blobs, and what rotation removed.
+only scheduled runs. The setting owns the time: each server syncs the task's
+trigger with `backup.time` at startup, when it receives a settings event, and
+ten minutes after its last successful sync. The ten-minute sync covers missed
+events; without Redis there are no events at all, so that sync is what applies
+a new time, even on the server that saved it. An edit to the task's own
+schedule does not stick, because the next sync replaces it. Task history
+records each run with its id, status, size, duration, missing blobs, and what
+rotation removed.
 
 | Key | Default | Rule |
 |---|---|---|
