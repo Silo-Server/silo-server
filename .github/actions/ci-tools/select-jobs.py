@@ -69,8 +69,9 @@ WEB_APIV2_TYPES_PREFIXES = (
 )
 
 
-# Only these can break the macOS node, which links no cgo: module versions,
-# files a build constraint selects, and the packages with a node build.
+# Paths that can break the macOS node build: module versions, files a build
+# constraint selects, and the packages with a node build. The contracts job also
+# builds it when new code uses a platform API or cgo.
 DARWIN_BUILD = re.compile(
     r"go\.(mod|sum)\Z|Makefile\Z|web/embed\w*\.go\Z"
     r"|internal/(nodeinstall|nodebuild|imageutil)/"

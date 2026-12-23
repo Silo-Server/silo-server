@@ -168,7 +168,7 @@ jobs:
               echo "$name=true" >> "$GITHUB_OUTPUT"
             fi
           }
-          changed scripts .github scripts omnibus docker '*.sh' '*.bash'
+          changed scripts .github .githooks scripts omnibus Makefile '*.sh' '*.bash'
           changed observability deploy/observability Makefile
           changed omnibus omnibus
       - name: Check action SHA pins
@@ -235,8 +235,8 @@ jobs:
           trap 'printf "\n::%s::\n" "$marker"' EXIT
           make verify-prometheus-rules
 
-  # go test runs vet's correctness checks on every package it builds, and lint
-  # runs all of them on the changed packages, so there is no separate vet job.
+  # There is no separate vet job: go test runs a subset of vet on every package
+  # it builds, and lint runs all of vet on the packages with changed files.
   go-lint:
     name: Go lint (${{ matrix.shard }}/${{ strategy.job-total }})
     strategy:
@@ -413,7 +413,6 @@ jobs:
           GOMEMLIMIT: '10GiB'
           LINT_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || format('origin/{0}', github.event.repository.default_branch) }}
           LINT_BASE_MODE: ${{ github.event_name == 'pull_request' && 'pr-merge' || github.event_name == 'push' && 'revision' || 'merge-base' }}
-          LINT_CHANGED_TARGET_REF: ${{ format('origin/{0}', github.event.repository.default_branch) }}
           LINT_CHANGED_FULL_TREE: ${{ github.event_name == 'push' && '1' || '0' }}
           LINT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk lint
@@ -457,11 +456,22 @@ jobs:
           CONTRACT_BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
 
-      # The image build compiles this binary on every push to main. On a pull
-      # request it runs only when the diff can break the macOS node build.
+      # Linux never compiles the macOS node, and the image build on main needs
+      # it. A pull request can break it through the paths the selector knows, or
+      # through new code anywhere that uses a platform API or cgo.
       - name: Build the macOS node
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && github.event_name == 'pull_request' && needs.select.outputs.darwin != 'false' }}
-        run: make build-node-darwin NODE_DARWIN_OUT=/dev/null
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          DARWIN_PATHS_CHANGED: ${{ needs.select.outputs.darwin }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git diff "origin/$BASE_REF...HEAD" -- '*.go' ':!*_test.go' > "$RUNNER_TEMP/go.diff"
+          if [[ "$DARWIN_PATHS_CHANGED" == false ]] && ! grep -qE '^\+.*(\b(syscall|unix)\.|import "C"|h2non/bimg)' "$RUNNER_TEMP/go.diff"; then
+            echo "Nothing in this diff can break the macOS node build."
+            exit 0
+          fi
+          make build-node-darwin NODE_DARWIN_OUT=/dev/null
 
   go-test:
     name: Go test (${{ matrix.shard }}/${{ strategy.job-total }})

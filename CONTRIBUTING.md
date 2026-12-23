@@ -277,9 +277,9 @@ step to an existing job before you add a job, and run a check only when its
 inputs change.
 
 - `Go test` has two shards: `internal/apiv2` with the packages that import it,
-  and everything else. `go test` also runs vet's correctness checks.
+  and everything else.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
-  with changed Go files. Pushes to `main` analyze the whole tree to fill the
+  with changed Go files. It includes `go vet`; `go test` runs a subset of vet. Pushes to `main` analyze the whole tree to fill the
   cache pull requests start from.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
   module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to

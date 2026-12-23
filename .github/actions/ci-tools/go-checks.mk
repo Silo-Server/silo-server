@@ -12,7 +12,7 @@ contracts: modules generated api-compat
 
 modules:
 	go mod tidy -diff
-	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "::error::gofmt is required on:"; echo "$$unformatted"; exit 1; fi
+	@unformatted="$$(gofmt -l .)" || exit 1; if [ -n "$$unformatted" ]; then echo "::error::gofmt is required on:"; echo "$$unformatted"; exit 1; fi
 	$(MAKE) -f Makefile verify-fork-pins
 	$(MAKE) -f Makefile verify-migrations BASE_REF="origin/$${CONTRACT_BASE_REF}"
 

@@ -312,7 +312,6 @@ linters:
         text: applies the device's direct_only rule
         linters:
           - forbidigo
-      # Allow repeated strings in test files
       # Allow unchecked errors in test cleanup/defer
       - path: _test\.go
         text: "Error return value is not checked"

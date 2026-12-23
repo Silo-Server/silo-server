@@ -48,6 +48,9 @@ case "$base_mode" in
 		;;
 esac
 
+# Findings on changed lines cannot show that the linter refuses its own config.
+git diff --quiet "$base" -- .golangci.yml || golangci-lint linters >/dev/null
+
 # Untracked files join the diff through a throwaway index, so the patch covers
 # them without touching the real one.
 index=$(git rev-parse --git-path index)
