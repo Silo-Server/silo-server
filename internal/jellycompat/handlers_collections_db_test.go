@@ -164,8 +164,9 @@ func TestBoxSetChildrenPageVisibleMembersDB(t *testing.T) {
 }
 
 // A folder exclusion reaches the listings a server builds from its resolver: a
-// smart collection in its own order and in a default one. A series library
-// lists its episodes, and a movie that ended up there.
+// smart collection in its own order, by the date each title entered the
+// library, and in a default one. It finds a named episode through its member
+// series. A series library lists its episodes, and a movie that ended up there.
 func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 	pool, suffix := jellyfin12CompatPool(t)
 	ctx := context.Background()
@@ -190,6 +191,11 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 		jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path) VALUES ($1, $2, $3, $3, '', '', '')`, prefix+item.title, item.kind, item.title)
 		jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, prefix+item.title, item.library)
 	}
+	// The catalog dates reverse the order the movies entered their libraries.
+	for i, title := range []string{"B Movie", "C Misfiled"} {
+		jellyfin12Exec(t, pool, `UPDATE media_items SET created_at = '2024-01-01'::timestamptz + $2 * interval '1 day' WHERE content_id = $1`, prefix+title, i)
+		jellyfin12Exec(t, pool, `UPDATE media_item_libraries SET first_seen_at = '2024-01-01'::timestamptz - $2 * interval '1 day' WHERE content_id = $1`, prefix+title, i)
+	}
 	series, episode := prefix+"A Series", prefix+"episode"
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path) VALUES ($1, $2, 1, 1, 'Pilot', '', 0, '')`, episode, series)
 	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, shows)
@@ -210,18 +216,20 @@ func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
 	smart := func(name, defaultSort string) string {
 		c, err := collections.Create(ctx, catalog.CreateLibraryCollectionInput{
 			LibraryID: movies, Slug: prefix + name, Title: name, CollectionType: "smart", Visibility: "visible", SortConfig: []byte(defaultSort),
-			QueryDefinition: fmt.Appendf(nil, `{"media_scope":"video","library_ids":[%d,%d],"sort":{"field":"title","order":"asc"}}`, movies, shows),
+			QueryDefinition: fmt.Appendf(nil, `{"media_scope":"video","library_ids":[%d,%d],"sort":{"field":"added_at","order":"desc"}}`, movies, shows),
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return codec.EncodeStringID(EncodedIDCollection, c.ID)
 	}
+	own := smart("own", `{}`)
 	for name, tc := range map[string]struct {
 		query string
 		want  []string
 	}{
-		"own order":      {"ParentId=" + smart("own", `{}`), []string{"B Movie", "C Misfiled"}},
+		"own order":      {"ParentId=" + own, []string{"B Movie", "C Misfiled"}},
+		"named episode":  {"Recursive=true&ParentId=" + own + "&Ids=" + codec.EncodeStringID(EncodedIDItem, episode), []string{"Pilot"}},
 		"default order":  {"ParentId=" + smart("default", `{"field":"title","order":"desc"}`), []string{"C Misfiled", "B Movie"}},
 		"series library": {"Recursive=true&ParentId=" + codec.EncodeIntID(EncodedIDLibrary, int64(shows)), []string{"C Misfiled", "Pilot"}},
 	} {

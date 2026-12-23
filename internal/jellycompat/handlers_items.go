@@ -240,8 +240,9 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	if query.isNotFolder {
 		query.excludeFolders()
 		// Looking for movies in a library that has none reads every movie in
-		// the catalog. A series library can hold one, so check.
-		if query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" &&
+		// the catalog, unless Ids name the titles. A series library can hold
+		// one, so check.
+		if !query.hasIDs && query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" &&
 			!h.libraryMayHoldMovies(r.Context(), query.parentLibraryID) {
 			query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
 		}
