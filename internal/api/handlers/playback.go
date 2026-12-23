@@ -1560,6 +1560,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		AdaptationReasons:      adaptationReasons,
 		ReportingNode:          reportingNode,
 		StreamLocation:         session.StreamLocation,
+		MediaTransport:         session.MediaTransport,
 		CompatOrigin:           session.IsJellyfinCompat,
 		RoutingExecution:       session.RoutingExecution,
 		RoutingExecutionNodeID: session.RoutingExecutionNodeID,
@@ -1708,23 +1709,27 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 	return result
 }
 
-// recordCommittedSubtitle gives a native play's entry the subtitle its
-// attempt's last replan committed. History keeps the subtitle recorded
-// latest, and a copy that missed a replan on another server, or whose own
-// replan failed, still holds an older one.
-func (h *PlaybackHandler) recordCommittedSubtitle(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
+// recordCommittedPlan gives a native play's entry the subtitle and media
+// transport its attempt's last replan committed. History keeps the ones
+// recorded latest, and a copy that missed a replan on another server, or whose
+// own replan failed, still holds older ones. A copy rebuilt from a stream
+// token has no transport at all.
+func (h *PlaybackHandler) recordCommittedPlan(ctx context.Context, session *playback.Session, entry *AdminPlaybackHistoryEntry) {
 	// Only a native play's session ID, a UUID, can name an attempt.
 	if h.PlanStoreV3 == nil || session.IsJellyfinCompat || lifecycleIDParam(session.ID) == nil {
 		return
 	}
 	record, err := h.PlanStoreV3.GetAttempt(ctx, session.ID)
 	if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history subtitle", "component", "api", "session", session.ID, "error", err)
+		slog.WarnContext(ctx, "failed to read the attempt for a session's admin history", "component", "api", "session", session.ID, "error", err)
 	}
 	if err != nil || record == nil || record.UserID != session.UserID || record.ProfileID != session.ProfileID || record.CurrentPlanID == "" {
 		return
 	}
 	entry.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
+	if transport := record.CurrentPlan.MediaTransport; transport != "" {
+		entry.MediaTransport = transport
+	}
 }
 
 // recordAdminStopHistory records a session's end in the admin log; see
@@ -1751,7 +1756,7 @@ func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.
 	// The sweep reads the route facts from the same row as the subtitle.
 	entry.RouteFactsAt = subtitleAt
 	if subtitleAt.IsZero() {
-		h.recordCommittedSubtitle(ctx, session, entry)
+		h.recordCommittedPlan(ctx, session, entry)
 	}
 	// An end goes through the session's lifecycle, which announces it;
 	// a teardown the client can recover from records its stretch only.
@@ -2194,6 +2199,7 @@ func fillEmptySessionFacts(session, live *playback.Session) {
 	fill(&session.ReportingNode, live.ReportingNode)
 	fill(&session.PlanID, live.PlanID)
 	fill(&session.StreamLocation, live.StreamLocation)
+	fill(&session.MediaTransport, live.MediaTransport)
 	fill(&session.RoutingExecution, live.RoutingExecution)
 	if session.RoutingExecutionNodeID == 0 {
 		session.RoutingExecutionNodeID = live.RoutingExecutionNodeID
@@ -2614,8 +2620,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
 	}
 	manifest, err := transcodeSession.BuildPlaybackManifestContext(r.Context(), "segment/", rawQuery)
-	if errors.Is(err, playback.ErrManifestQueryTooLong) {
-		writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
+	if writeManifestQueryTooLong(w, err) {
 		return
 	}
 	if errors.Is(err, playback.ErrSubtitleRenditionNotFound) {
@@ -2845,6 +2850,16 @@ func (h *PlaybackHandler) apiManifestURL(card playback.RecipeCard, requireMediaA
 	return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
 }
 
+// writeManifestQueryTooLong answers a playlist request refused with
+// playback.ErrManifestQueryTooLong, and reports whether err was that.
+func writeManifestQueryTooLong(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, playback.ErrManifestQueryTooLong) {
+		return false
+	}
+	writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
+	return true
+}
+
 func writeTranscodeNodeUnavailable(w http.ResponseWriter) {
 	http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 }
@@ -2980,6 +2995,9 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 
 	if isPlaylist && resp.StatusCode == http.StatusOK {
 		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
+		if writeManifestQueryTooLong(w, err) {
+			return nil
+		}
 		if err != nil {
 			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "api", "error", err, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
 			writeTranscodeNodeUnavailable(w)
@@ -3021,19 +3039,25 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 
 // writeTokenReinjectedNodeManifest answers a relayed node playlist with the
 // client's stream token appended to every URI (relayToTranscodeNode), carried
-// once through EXT-X-DEFINE when the token's claims negotiated it.
+// once through EXT-X-DEFINE when the token's claims negotiated it. A playlist
+// too large to read or rewrite is refused as the node itself refuses one.
 func writeTokenReinjectedNodeManifest(w http.ResponseWriter, r *http.Request, resp *http.Response, token string, substitute bool, targetURL, sessionID string) {
-	body, readErr := io.ReadAll(resp.Body)
-	if readErr != nil {
-		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), readErr, slog.LevelError), "read transcode node manifest", "component", "api", "error", readErr, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
-		writeTranscodeNodeUnavailable(w)
-		return
+	appendToken := playback.AppendManifestQueryParam
+	if substitute {
+		appendToken = playback.AppendManifestQueryParamWithSubstitution
 	}
 	var rewritten []byte
-	if substitute {
-		rewritten = playback.AppendManifestQueryParamWithSubstitution(body, streamTokenParam, token)
-	} else {
-		rewritten = playback.AppendManifestQueryParam(body, streamTokenParam, token)
+	body, err := playback.ReadRelayedManifest(resp)
+	if err == nil {
+		rewritten, err = appendToken(body, streamTokenParam, token)
+	}
+	if writeManifestQueryTooLong(w, err) {
+		return
+	}
+	if err != nil {
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "api", "error", err, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
+		writeTranscodeNodeUnavailable(w)
+		return
 	}
 	playback.WarnIfPlaylistOversized(r.Context(), "api", sessionID, rewritten)
 	for k, vv := range resp.Header {

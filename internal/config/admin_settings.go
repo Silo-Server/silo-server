@@ -176,11 +176,11 @@ func PlaybackTranscodePreset(raw string) string {
 }
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
-// address-only stream grant: a static video stream that carries no credential
+// address-only stream grant: a static video or subtitle stream without a credential
 // is served as the owner of a live PlaybackInfo negotiation made from the same
 // client address. Anyone sharing that address (household or carrier NAT, a VPN
 // exit, a proxy that collapses clients to one address) who knows the item and
-// source IDs can then stream the file. The Jellyfin API reads it live on each
+// source IDs can then stream the file or read its subtitles. The Jellyfin API reads it live on each
 // request that reaches that grant.
 const JellyfinCompatAddressStreamGrantSettingKey = "jellyfin_compat.address_stream_grant_enabled"
 
@@ -280,6 +280,10 @@ const (
 	// BackupEnabledSettingKey turns the nightly backup on. "Back up now" works
 	// either way.
 	BackupEnabledSettingKey = "backup.enabled"
+	// BackupBeforeUpgradeSettingKey takes a database backup before startup
+	// migrations. It is read before the new release's settings exist, from
+	// the rows the previous release left.
+	BackupBeforeUpgradeSettingKey = "backup.before_upgrade"
 	// BackupTimeSettingKey is the server-local HH:MM the nightly backup starts.
 	BackupTimeSettingKey = "backup.time"
 	// BackupKeepSettingKey is how many nightly and manual backups rotation
@@ -696,6 +700,7 @@ var adminSettingDefaults = map[string]string{
 	PlaybackBandwidthProbeMaxAgeDaysSettingKey: strconv.Itoa(DefaultBandwidthProbeMaxAgeDays),
 
 	BackupEnabledSettingKey:                  "true",
+	BackupBeforeUpgradeSettingKey:            "true",
 	BackupTimeSettingKey:                     DefaultBackupTime,
 	BackupKeepSettingKey:                     strconv.Itoa(DefaultBackupKeep),
 	BackupIncludeIntroFingerprintsSettingKey: "false",
@@ -864,7 +869,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
-		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
+		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
 

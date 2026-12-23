@@ -760,6 +760,11 @@ or sets `client_playback_context.output.sink_type` to `cast`. For an attempt tha
 lists the feature, a long playlist names the reference once. Without it, a Cast
 playlist repeats the reference on each segment URI. The Android Cast sender reads
 it from the query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+A manifest request answers `400 malformed_request` when its query is longer than
+16 KiB, or when repeating it on every URI would make the playlist larger than
+128 MiB. Retrying the same request can't succeed. The longest title a complete
+playlist lists, about 27.8 hours, has room for a query of 2.6 KB, and shorter
+titles for proportionally more.
 When a media proxy serves a signed HLS URL directly, it uses
 `/stream/transcode/{token}/master.m3u8` even for Cast.
 
