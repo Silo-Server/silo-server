@@ -56,6 +56,7 @@ import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
 import { ShellGlow } from "@/components/ShellGlow";
+import { cn } from "@/lib/utils";
 import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
 
@@ -565,7 +566,13 @@ export default function Layout({ children }: LayoutProps) {
         {/* Desktop admin activity indicator (top-right below any impersonation
             banner, hidden on mobile) */}
         {showAdminActivity && (
-          <div className="fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
+          <div
+            className={cn(
+              "fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden lg:block",
+              // Level with the room's own bar, which is shorter than a page header.
+              isWatchPartyRoomRoute && "top-[calc(0.5rem+var(--impersonation-banner-height))]",
+            )}
+          >
             <AdminActivityIndicator onVisibleChange={publishActivityButton} />
           </div>
         )}
