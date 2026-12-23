@@ -12,9 +12,9 @@ import {
   MonitorSmartphone,
   PanelTop,
   Play,
+  Plug,
   Server,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Subtitles,
   Users,
@@ -456,7 +456,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
       {
         path: "connect-apps",
         label: "web.settings.connectApps.title",
-        icon: Smartphone,
+        icon: Plug,
         description: "web.settings.nav.connectApps.description",
         keywords: [
           "jellyfin",
