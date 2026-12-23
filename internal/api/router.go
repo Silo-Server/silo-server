@@ -3750,6 +3750,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.WatchlistRequests = requestFront.Requests
 		}
 		v2deps.RequestSystem = requestFront.Portal
+		v2deps.RequestRules = requestFront.Rules
 		v2deps.RequestSystemSettings = deps.RequestSystem.Settings()
 		v2deps.RequestPermissions = deps.RequestSystem.Permissions()
 	}

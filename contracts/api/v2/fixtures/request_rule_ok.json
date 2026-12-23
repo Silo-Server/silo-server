@@ -1,0 +1,15 @@
+{
+  "id": "501",
+  "media_type": "series",
+  "name": "Anime",
+  "enabled": true,
+  "conditions": {
+    "anime": true
+  },
+  "values": {
+    "server": "anime",
+    "tags": [
+      "3"
+    ]
+  }
+}

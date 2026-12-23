@@ -11,6 +11,7 @@ import {
   RequestTestApp,
   requestServer,
 } from "@/components/requests/requestSystem.test-support";
+import { useAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
 import { RequestPluginSettingsGroup } from "./RequestPluginSettingsGroup";
 
 const entry = (key: string, title: string) => ({
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -120,5 +122,106 @@ describe("The settings of a request plugin", () => {
     expect(screen.getByLabelText("Address")).toHaveValue("");
     expect(screen.queryByText("Folder")).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("shows what the plugin takes once the server has asked it about new settings", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let ready = false;
+    requestServer({
+      [`POST ${CONFIG}/test`]: () => json(found),
+      [`PUT ${CONFIG}`]: () => new Response(null, { status: 204 }),
+      "GET /admin/request-system": () =>
+        json({ active: null, available: [], ready }, 200, { ETag: '"1"' }),
+    });
+    function Ready() {
+      return <p>{useAdminRequestSystem().data?.ready ? "Takes requests" : "Not yet"}</p>;
+    }
+    render(
+      <RequestTestApp>
+        <RequestPluginSettingsGroup installation={installation} />
+        <Ready />
+      </RequestTestApp>,
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("button", { name: /One/ }));
+    await screen.findByText("Folder A");
+    await user.click(screen.getByRole("button", { name: "Save config" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText("Not yet")).toBeInTheDocument();
+    ready = true;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(await screen.findByText("Takes requests")).toBeInTheDocument();
+  });
+
+  it("adds, renames and removes the servers there can be several of, each on its own", async () => {
+    const more = { ...entry("more", "More servers"), repeatable: true, name_field: "url" };
+    const with_ = (...urls: string[]) =>
+      ({
+        ...installation,
+        global_config_schema: [more],
+        global_configs: urls.map((url) => ({
+          key: `more/${url}`,
+          value: { url, folder: "/a" },
+          configured_secrets: ["api_key"],
+        })),
+      }) as unknown as PluginInstallation;
+    const server = requestServer({
+      [`POST ${CONFIG}/test`]: () => json(found),
+      [`POST ${CONFIG}/entries`]: () => json({ key: "more/new2" }, 201),
+      [`PUT ${CONFIG}`]: () => new Response(null, { status: 204 }),
+      [`DELETE ${CONFIG}/entries/more/one`]: () => new Response(null, { status: 204 }),
+    });
+    const page = (shown: PluginInstallation) => (
+      <RequestTestApp>
+        <RequestPluginSettingsGroup installation={shown} />
+      </RequestTestApp>
+    );
+    const { rerender } = render(page(with_("one", "two")));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /More servers.*one.*two/ }));
+
+    // A new one can be given up without a trace.
+    await user.click(screen.getByRole("button", { name: "Add to More servers" }));
+    await waitFor(() => expect(screen.getByLabelText("Address")).toHaveFocus());
+    await user.keyboard("x");
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add to More servers" })).toHaveFocus(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add to More servers" }));
+    await user.type(await screen.findByLabelText("Address"), "three");
+    await user.type(screen.getByLabelText("API key"), "key");
+    await user.click(screen.getByRole("button", { name: "Check connection" }));
+    await user.click(await screen.findByRole("button", { name: "Save config" }));
+    await waitFor(() => expect(screen.queryByLabelText("Address")).toBeNull());
+    expect(server.sent(`POST ${CONFIG}/test`).at(-1)).toMatchObject({ key: "more/new" });
+    expect(server.sent(`POST ${CONFIG}/entries`)).toEqual([
+      { schema_key: "more", value: expect.objectContaining({ url: "three", api_key: "key" }) },
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "two" }));
+    await screen.findByText("Folder A");
+    await user.click(screen.getByRole("button", { name: "Save config" }));
+    await waitFor(() =>
+      expect(server.sent(`PUT ${CONFIG}`)).toEqual([
+        { key: "more/two", value: { url: "two", folder: "/a" }, clear_secrets: [] },
+      ]),
+    );
+
+    // One more server elsewhere takes nothing back of what is being edited.
+    await user.type(screen.getByLabelText("Address"), ".local");
+    rerender(page(with_("one", "three", "two")));
+    expect(screen.getByLabelText("Address")).toHaveValue("two.local");
+
+    await user.click(screen.getByRole("button", { name: "one" }));
+    await user.click((await screen.findAllByRole("button", { name: "Remove" }))[0]!);
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove one?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(server.sent(`DELETE ${CONFIG}/entries/more/one`)).toHaveLength(1));
+    rerender(page(with_("two")));
+    expect(screen.queryByRole("button", { name: "one" })).toBeNull();
   });
 });

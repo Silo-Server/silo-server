@@ -45,6 +45,8 @@ export function rulePreset(
   id: RulePresetId,
   mediaType: RequestRouteMediaType,
   language: string,
+  /** False where the Anime rule does not also set Sonarr's series type. */
+  setsSeriesType = true,
 ): RulePreset {
   const values = { media_type: mediaType };
   switch (id) {
@@ -53,7 +55,10 @@ export function rulePreset(
         id,
         name: t("web.admin.settings.requests.presets.anime.name"),
         ruleName: englishText("web.admin.settings.requests.presets.anime.name"),
-        description: t("web.admin.settings.requests.presets.anime.description", values),
+        description: t("web.admin.settings.requests.presets.anime.description", {
+          // The movie text is about anime alone; the series one adds the series type.
+          media_type: setsSeriesType ? mediaType : "movie",
+        }),
         conditions: { anime: true },
         noun: t("web.admin.settings.requests.presets.anime.noun", values),
         matches: t("web.admin.settings.requests.presets.anime.matches", values),

@@ -546,6 +546,14 @@ export const adminKeys = {
   requestUserLimit: (userId: number) => ["admin", "requests", "users", userId, "limit"] as const,
   /** Which request system runs, and the plugins that could. */
   requestSystem: () => ["admin", "requests", "system"] as const,
+  // An administrator's rules for the request plugin that runs.
+  requestRuleLists: () => ["admin", "requests", "rules", "list"] as const,
+  requestRules: (system: string) => ["admin", "requests", "rules", "list", system] as const,
+  // Outside requestsRoot: nothing may replace a rule while it is being edited.
+  requestRule: (id: string) => ["admin", "requestRule", id] as const,
+  requestRulePreviews: () => ["admin", "requests", "rules", "preview"] as const,
+  requestRulePreview: (mediaType: string, tmdbId: number, requesterUserId?: number) =>
+    ["admin", "requests", "rules", "preview", mediaType, tmdbId, requesterUserId ?? null] as const,
   /** Everything read about one system's permissions. */
   requestPermissionsRoot: (system: string) => ["admin", "requests", "permissions", system] as const,
   requestPermissions: (system: string, what: string, scope: string) =>

@@ -16,6 +16,7 @@ import {
   hasUnknownRequiredField,
   initialValues,
   missingFields,
+  sameQuestions,
   submittedValues,
   visibleFields,
   type RequestFieldValue,
@@ -23,7 +24,8 @@ import {
   type RequestInputField,
 } from "@/lib/requestForm";
 import { actionText } from "@/lib/requestSystem";
-import { REQUEST_FIELD_ATTRIBUTE, RequestFormFields } from "./RequestFormFields";
+import { useFocusRequestField } from "./useFocusRequestField";
+import { RequestFormFields } from "./RequestFormFields";
 
 export interface RequestActionDialogProps {
   target: RequestActionTarget;
@@ -36,13 +38,6 @@ export interface RequestActionDialogProps {
   submit: (values: RequestFormValues) => Promise<RequestActionOutcome>;
   /** The action is over: it was carried out, or its request has changed. */
   onSettled: (outcome: RequestActionOutcome) => void;
-}
-
-/** Whether two readings of a form ask the same, whatever they suggest as answers. */
-function sameQuestions(before: RequestSystemForm, after: RequestSystemForm): boolean {
-  const questions = (form: RequestSystemForm) =>
-    JSON.stringify(form.fields.map(({ default: _suggested, ...question }) => question));
-  return questions(before) === questions(after);
 }
 
 interface Notice {
@@ -73,6 +68,7 @@ export function RequestActionDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"form" | "submit" | null>(null);
+  const focusField = useFocusRequestField(formRef, busy === "submit");
   // The read of the form under way; a newer one replaces it.
   const reading = useRef<AbortController | null>(null);
   // The text a field had when the form was last read, to skip a read that changes nothing.
@@ -103,14 +99,7 @@ export function RequestActionDialog({
     setErrors(next);
     setNotice(elsewhere.length > 0 ? { tone: "error", text: elsewhere.join(" ") } : null);
     const first = fields.find((field) => next[field.id]);
-    if (!first) return;
-    // After the errors are drawn, so a screen reader reads the field with its error.
-    requestAnimationFrame(() => {
-      const box = [
-        ...(formRef.current?.querySelectorAll(`[${REQUEST_FIELD_ATTRIBUTE}]`) ?? []),
-      ].find((one) => one.getAttribute(REQUEST_FIELD_ATTRIBUTE) === first.id);
-      box?.querySelector<HTMLElement>("button:not(:disabled), textarea")?.focus();
-    });
+    if (first) focusField(first.id);
   }
 
   async function readAgain(current: RequestFormValues, because?: Notice) {

@@ -1,6 +1,8 @@
 package apiv2
 
 import (
+	publicconfig "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/config"
+
 	"context"
 	"errors"
 	"maps"
@@ -20,6 +22,8 @@ import (
 type AdminPluginConfigurationService interface {
 	SetAdminPluginConfig(context.Context, int, handlers.PluginConfigInput) error
 	TestAdminPluginConfig(context.Context, int, handlers.PluginConfigInput) (handlers.PluginConnectionCheckResult, error)
+	AddAdminPluginConfigEntry(ctx context.Context, id int, schemaKey string, value map[string]any) (key string, err error)
+	RemoveAdminPluginConfigEntry(ctx context.Context, id int, key string) error
 	SetAdminPluginAuthBinding(context.Context, int, handlers.PluginAuthBindingInput) error
 	SetAdminPluginTaskBinding(context.Context, int, string, handlers.PluginTaskBindingInput) (restartRequired bool, err error)
 }
@@ -33,7 +37,7 @@ type AdminPluginConfigurationService interface {
 // connection test keeps a stored secret only while the rest of the entry is
 // unchanged and no secret in it is entered.
 type AdminPluginConfigWrite struct {
-	Key          string          `json:"key" minLength:"1" maxLength:"256" doc:"The manifest global_config_schema key"`
+	Key          string          `json:"key" minLength:"1" maxLength:"256" doc:"The manifest global_config_schema key, with /<id> behind it for an entry of a repeatable one. Check an entry that is not saved yet under any unused id, such as server/new"`
 	Value        PluginJSONValue `json:"value" doc:"The entry's fields, merged over the stored entry. A declared non-secret top-level field sent as null or a blank string is removed so the plugin default applies; blank secret fields preserve the stored secret. A connection test reuses a stored secret only while the rest of the entry is unchanged and no secret in it is entered (a secret object or list sent in it counts as entered); otherwise it also leaves out stored top-level fields the schema does not declare"`
 	ClearSecrets []string        `json:"clear_secrets,omitempty" maxItems:"64" doc:"Secret fields to remove; each must be a manifest-declared secret of this key"`
 }
@@ -41,6 +45,26 @@ type AdminPluginConfigInput struct {
 	ID      ID `path:"id" pattern:"^[1-9][0-9]*$"`
 	RawBody []byte
 	Body    AdminPluginConfigWrite
+}
+
+// AdminPluginConfigEntryInput adds an entry of a repeatable schema.
+type AdminPluginConfigEntryInput struct {
+	ID      ID `path:"id" pattern:"^[1-9][0-9]*$"`
+	RawBody []byte
+	Body    struct {
+		SchemaKey string          `json:"schema_key" minLength:"1" maxLength:"64" doc:"The key of a repeatable global_config_schema" example:"server"`
+		Value     PluginJSONValue `json:"value" doc:"The entry's fields"`
+	}
+}
+type AdminPluginConfigEntryOutput struct {
+	Body struct {
+		Key string `json:"key" doc:"The new entry's key, which never changes" example:"server/k3v9x2m4q7ab"`
+	}
+}
+type AdminPluginConfigEntryRemoveInput struct {
+	ID        ID     `path:"id" pattern:"^[1-9][0-9]*$"`
+	SchemaKey string `path:"schema_key" minLength:"1" maxLength:"64"`
+	EntryID   string `path:"entry_id" minLength:"1" maxLength:"32"`
 }
 type AdminPluginConnectionCheck struct {
 	Success bool   `json:"success"`
@@ -125,6 +149,8 @@ func adminPluginMutationProblem(err error) error {
 	switch {
 	case errors.Is(err, plugins.ErrInstallationNotFound):
 		return NewProblem(TypeNotFound, "Plugin installation not found.")
+	case errors.Is(err, plugins.ErrConfigEntryNotFound):
+		return NewProblem(TypeNotFound, "This entry is not there any more.")
 	case errors.Is(err, plugins.ErrInstallationChanged):
 		return NewProblem(TypeConflict, "Another install or update replaced this plugin while its package downloaded, so Silo didn't install it. Check the installed version and try again.")
 	case errors.Is(err, plugins.ErrPluginAlreadyInstalled):
@@ -222,6 +248,12 @@ func registerAdminPluginConfiguration(reg *Registry) {
 		}
 		return &AdminPluginConnectionCheckOutput{Body: adminPluginConnectionCheckOf(result)}, nil
 	})
+	add := op("POST", "config/entries", "addAdminPluginConfigEntry", "Add an entry of a repeatable global configuration schema, then stop the running plugin so it rebinds. An entry with check_before_save is first checked as in updateAdminPluginInstallationConfig, which also edits it later.", RetrySafetyNonRetryable)
+	add.DefaultStatus = http.StatusCreated
+	Register(reg, add, reg.addAdminPluginConfigEntry)
+	remove := op("DELETE", "config/entries/{schema_key}/{entry_id}", "removeAdminPluginConfigEntry", "Remove an entry of a repeatable global configuration schema, then stop the running plugin so it rebinds. With check_before_save the plugin is asked first, and a refusal is 422.", RetrySafetyNaturalIdempotent)
+	remove.DefaultStatus = http.StatusNoContent
+	Register(reg, remove, reg.removeAdminPluginConfigEntry)
 	auth := op("PUT", "auth-binding", "updateAdminPluginAuthBinding", "Replace the auth provider binding for one capability. Sign-in providers rebuild on every node without a restart. Enabling a binding while another one is enabled is 409 provider_already_enabled. Turning off the last OIDC or LDAP binding people can sign in with while auth.local_password_login is off is 409 sign_in_provider_required. The whole row is assigned, so repeating the request converges on one stored binding.", RetrySafetyNaturalIdempotent)
 	auth.DefaultStatus = http.StatusNoContent
 	Register(reg, auth, func(ctx context.Context, in *AdminPluginAuthBindingInput) (*AdminPluginAuthBindingOutput, error) {
@@ -266,4 +298,38 @@ func registerAdminPluginConfiguration(reg *Registry) {
 		}
 		return &AdminPluginTaskBindingOutput{Body: AdminPluginTaskBindingResult{RestartRequired: restartRequired}}, nil
 	})
+}
+
+func (reg *Registry) addAdminPluginConfigEntry(ctx context.Context, in *AdminPluginConfigEntryInput) (*AdminPluginConfigEntryOutput, error) {
+	if reg.deps.AdminPluginConfiguration == nil {
+		return nil, unavailable("plugin configuration")
+	}
+	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		return nil, p
+	}
+	id, p := adminPluginInstallationID(in.ID)
+	if p != nil {
+		return nil, p
+	}
+	key, err := reg.deps.AdminPluginConfiguration.AddAdminPluginConfigEntry(ctx, id, in.Body.SchemaKey, map[string]any(in.Body.Value))
+	if err != nil {
+		return nil, adminPluginMutationProblem(err)
+	}
+	out := new(AdminPluginConfigEntryOutput)
+	out.Body.Key = key
+	return out, nil
+}
+
+func (reg *Registry) removeAdminPluginConfigEntry(ctx context.Context, in *AdminPluginConfigEntryRemoveInput) (*struct{}, error) {
+	if reg.deps.AdminPluginConfiguration == nil {
+		return nil, unavailable("plugin configuration")
+	}
+	id, p := adminPluginInstallationID(in.ID)
+	if p != nil {
+		return nil, p
+	}
+	if err := reg.deps.AdminPluginConfiguration.RemoveAdminPluginConfigEntry(ctx, id, publicconfig.EntryKey(in.SchemaKey, in.EntryID)); err != nil {
+		return nil, adminPluginMutationProblem(err)
+	}
+	return nil, nil
 }

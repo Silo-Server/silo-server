@@ -2,7 +2,6 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 
 import type { DiscoverBrandCard } from "@/api/types";
-import type { RequestRouteMediaType } from "@/api/v2/adminRequests";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,7 +56,7 @@ export interface ConditionLookups {
   brandsHint?: string;
 }
 
-function kindLabel(t: Translate, kind: ConditionKind, mediaType: RequestRouteMediaType): string {
+function kindLabel(t: Translate, kind: ConditionKind, mediaType: string): string {
   switch (kind) {
     case "anime":
       return t("web.admin.settings.requests.conditions.kind.anime");
@@ -151,7 +150,7 @@ function ListValues({
   onChange,
 }: {
   row: ListConditionRow;
-  mediaType: RequestRouteMediaType;
+  mediaType: string;
   lookups: ConditionLookups;
   onChange: (values: string[]) => void;
 }) {
@@ -161,16 +160,17 @@ function ListValues({
       .filter((brand) => brand.tmdb_id)
       .map((brand) => [String(brand.tmdb_id), brand.display_name]),
   );
+  const genresOf = mediaType === "series" ? "series" : "movie";
   let options: Choice[] = [];
   let labelOf: (value: string) => string = (value) => value;
   let addLabel = t("web.admin.settings.requests.conditions.add");
   switch (row.kind) {
     case "genre":
-      options = tmdbGenresFor(mediaType).map((genre) => ({
+      options = tmdbGenresFor(genresOf).map((genre) => ({
         value: String(genre.id),
         label: genre.name,
       }));
-      labelOf = (value) => tmdbGenreName(Number(value), mediaType);
+      labelOf = (value) => tmdbGenreName(Number(value), genresOf);
       addLabel = t("web.admin.settings.requests.conditions.addGenre");
       break;
     case "language":
@@ -353,7 +353,7 @@ function ConditionLine({
   onRemove,
 }: {
   row: ConditionRow;
-  mediaType: RequestRouteMediaType;
+  mediaType: string;
   lookups: ConditionLookups;
   /** Modes another row of the same kind already uses. */
   takenModes: readonly string[];
@@ -481,7 +481,7 @@ function ConditionLine({
 }
 
 /** Names for the summary: accounts, and the media type's networks or studios. */
-function conditionNames(lookups: ConditionLookups, mediaType: RequestRouteMediaType): RoutingNames {
+function conditionNames(lookups: ConditionLookups, mediaType: string): RoutingNames {
   const brands = new Map(
     lookups.brands.flatMap((brand) =>
       brand.tmdb_id ? [[brand.tmdb_id, brand.display_name] as const] : [],
@@ -493,13 +493,18 @@ function conditionNames(lookups: ConditionLookups, mediaType: RequestRouteMediaT
   };
 }
 
-const MENU_KINDS: readonly ConditionKind[] = [
+/** The kinds the menu offers, in its order. Keywords, by ID only, come after them. */
+const OFFERED_KINDS: readonly ConditionKind[] = [
   "anime",
   "genre",
   "language",
   "country",
   "year",
   "rating",
+  "status",
+  "network",
+  "studio",
+  "requester",
 ];
 
 /**
@@ -508,12 +513,15 @@ const MENU_KINDS: readonly ConditionKind[] = [
  */
 export function RuleConditionsEditor({
   mediaType,
+  kinds,
   rows,
   onChange,
   lookups,
   errors,
 }: {
-  mediaType: RequestRouteMediaType;
+  mediaType: string;
+  /** The kinds of condition the rule can have; without it, those of a routing rule. */
+  kinds?: readonly string[];
   rows: readonly ConditionRow[];
   onChange: (rows: ConditionRow[]) => void;
   lookups: ConditionLookups;
@@ -522,17 +530,18 @@ export function RuleConditionsEditor({
 }) {
   const t = useT();
   const headingId = useId();
-  const brandKind: ConditionKind = mediaType === "series" ? "network" : "studio";
   // A server without the status condition refuses it in a save and ignores
   // it in a rule another server saved, so it is offered only where the server
   // says it takes it. A saved status row still shows.
   const statusSupported = useAdminRequestCapabilities().data?.routing_series_status ?? false;
-  const menu: ConditionKind[] = [
-    ...MENU_KINDS,
-    ...(mediaType === "series" && statusSupported ? (["status"] as const) : []),
-    brandKind,
-    "requester",
-  ];
+  const menu = kinds
+    ? OFFERED_KINDS.filter((kind) => kinds.includes(kind))
+    : OFFERED_KINDS.filter(
+        (kind) =>
+          (kind !== "status" || (mediaType === "series" && statusSupported)) &&
+          kind !== (mediaType === "series" ? "studio" : "network"),
+      );
+  const keywords = kinds?.includes("keyword") ?? true;
   // The rule in words, as the list shows it: "When a movie is Action or
   // Documentary and came out in 1970–1979".
   const conditions = rowsToConditions(rows);
@@ -622,16 +631,20 @@ export function RuleConditionsEditor({
               {kindLabel(t, kind, mediaType)}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
-            {t("web.admin.settings.requests.conditions.advanced")}
-          </DropdownMenuLabel>
-          <DropdownMenuItem
-            disabled={newRow("keyword", rows) === null}
-            onSelect={() => add("keyword")}
-          >
-            {kindLabel(t, "keyword", mediaType)}
-          </DropdownMenuItem>
+          {keywords ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                {t("web.admin.settings.requests.conditions.advanced")}
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                disabled={newRow("keyword", rows) === null}
+                onSelect={() => add("keyword")}
+              >
+                {kindLabel(t, "keyword", mediaType)}
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
     </section>

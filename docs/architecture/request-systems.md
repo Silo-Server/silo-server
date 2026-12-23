@@ -17,6 +17,7 @@ The built-in system is planned for deprecation. By-hand requests on a server wit
 | Blocked profiles and content-rating limits | Request display: phase, label, and progress |
 | Record storage, backups, and listings | When a request finishes, needs attention, or ends |
 | Library contents | What to notify users about, and when |
+| Which administrator rules a request matches | What a rule can set, and what follows from it |
 
 A plugin can apply stricter rules than Silo, never looser ones. Because plugins run as trusted code ([plugin trust](plugin-trust.md)), these host checks guard against bugs rather than hostile plugins.
 
@@ -26,6 +27,8 @@ A plugin can apply stricter rules than Silo, never looser ones. Because plugins 
 | --- | --- |
 | `internal/requestsystem` | Records, atomic commits, actions, and due work |
 | `internal/requestsystem/permissions` | Permission catalog and effective grant resolution |
+| `internal/requestsystem/rules` | The administrator's rules for a plugin |
+| `internal/requests/conditions` | Rule conditions and matching, shared with the built-in router |
 | `internal/requestsystem/portal` | Pre-call access checks, read APIs, active system state, and background runner |
 | `internal/requestsystem/library` | Library facts and change detection |
 | `internal/requestsystem/events` | Durable outbox for plugin events |
@@ -86,6 +89,20 @@ Silo re-evaluates permissions on every commit, so policy changes affect waiting 
 - Renaming a permission preserves its settings because storage is keyed by permission key.
 - Settings are keyed by plugin ID rather than installation ID, so they survive uninstall and reinstall.
 
+## Rules
+
+Administrators can create rules such as "send anime to its own server" for any plugin whose `request_system` descriptor sets `supports_rules`. Silo owns the rule list, its per-media-type order, the conditions, and the matching, so plugins do not have to build their own. A plugin only defines what a rule can set (`RuleForm`) and describes what its rules do (`DescribeRules`). Silo knows nothing about servers, versions, or folders: it stores each rule's values under the plugin's field IDs and passes them back.
+
+Rules use the same JSON condition format as built-in [routing rules](media-requests.md#routing) (`internal/requests/conditions`). Silo looks up movies and series itself. For any other media type, Silo knows only the year, the content rating, and the requester, so rules for other types accept only those conditions.
+
+Each `Act` call that can lead to an order carries every matching enabled rule in order, and the plugin decides how they combine. The settings page tells administrators that the first matching rule that sets an option decides it, so a plugin that combines them differently should say so in its form. For a new request, the requester is the person acting. For an action on an existing record, the requester is the person who originally made the request regardless of who acts, evaluated against the current rules, so approvals and retries use the latest rules. Canceling and declining place no orders, so those calls carry no rules.
+
+When a request is created, Silo stores the title facts used for rule matching (genres, language, year, rating, and so on) in `title_facts`. Approvals and retries match against that copy, even if TMDB has changed or dropped the title since. For a movie or series request without a stored copy, Silo looks the title up when an enabled rule exists for its media type. If that lookup fails, the action fails with a temporary error, because skipping a rule could send the title to the wrong server. A repeated `submission_id` still returns its original answer even if rules have changed since.
+
+Before storing a rule, Silo asks the plugin for its form with `before_save` set; any value the form does not declare, does not offer, or rejects is reported on that field, and nothing is stored. An update that leaves the values as saved skips this, so a rule can be renamed or turned off while a server it names is down. If the plugin does not answer within five seconds, the rule list still loads without plugin descriptions. If the plugin stops declaring a media type (for example, because its last server was removed), the rules for that type stay in the list with `requestable` set to false. They can still be turned on or off, reordered, and deleted, and they apply again once the plugin declares that type.
+
+Like records, rules are keyed by plugin and capability ID, so they survive uninstall and are included in full backups. The plugin's own settings do not survive it, so rules that name something kept there, such as an extra server, have to be pointed at it again after a reinstall. On restore, a rule stays turned off if either side has it disabled.
+
 ## Reads never wait for the plugin
 
 Title badges and request lists are served from stored records. If the plugin goes down, existing requests remain readable and new actions return an error saying the request system is unavailable. Plugins can also page through their own stored records with `ListRecords` (up to 100 per page, newest first, including private `data`); it never returns another plugin's records.
@@ -97,6 +114,8 @@ A title's `requestable` flag means Silo allows another request, not that any cho
 ## Plugin settings
 
 The plugin declares its settings as `global_config_schema` entries. Silo renders them on **Settings > Requests** and on the plugin's page, loads live choices through the plugin's connection check, stores the secrets, and saves an entry only after the plugin checks it. A request plugin does not need its own page.
+
+An entry declared `repeatable`, such as one per extra server, can be added up to 50 times. Each instance is stored as its own entry under `<key>/<id>`, using a permanent ID generated by Silo, so checks, secrets, destination fields, and environment-managed fields work the same way as on any other entry. Editing an entry that was already removed fails instead of recreating it. If the entry uses `check_before_save`, Silo also asks the plugin before removing it.
 
 ## Multiple servers
 

@@ -11,6 +11,7 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
+	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/events"
 )
@@ -104,13 +105,15 @@ func TestRetryCreatesOnlyForItsRequesterDB(t *testing.T) {
 	}
 }
 
-// Asking again for a title the plugin found keeps what Silo was told of it: a
-// request without its rating is hidden from everyone with a rating limit.
-func TestAskingAgainKeepsTheRatingDB(t *testing.T) {
+// Asking again for a title keeps what Silo knew of it: a request without its
+// rating is hidden from everyone with a rating limit, and one without its facts
+// could follow other rules.
+func TestAskingAgainKeepsWhatIsKnownDB(t *testing.T) {
 	w := newWorld(t)
 	who, album := w.person(basic()), request(waiting)
 	album.Title = &pluginv1.RequestTitle{MediaType: "music", ExternalIds: map[string]string{"house": "a"}, Name: "Album"}
-	told := requestsystem.Source{ImageURL: "https://covers.example.test/1", ContentRating: "PG"}
+	told := requestsystem.Source{ImageURL: "https://covers.example.test/1", ContentRating: "PG",
+		Facts: &conditions.Facts{Year: 1984, GenreIDs: []int{16}, ContentRating: new("PG")}}
 	start, err := w.store.StartAction(t.Context(), w.owner, action(who, create, album, uuid.NewString()), told, lease)
 	if err != nil {
 		t.Fatal(err)

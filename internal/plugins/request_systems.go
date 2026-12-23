@@ -20,6 +20,8 @@ type RequestSystem struct {
 	Description    string
 	// UsesRequesterEmail says the plugin matches people by email address.
 	UsesRequesterEmail bool
+	// SupportsRules says administrators can make rules for the plugin.
+	SupportsRules bool
 }
 
 // ErrRequestSystemUnavailable means no enabled installation provides the
@@ -65,6 +67,7 @@ func (s *Service) RequestSystems(ctx context.Context) ([]RequestSystem, error) {
 				InstallationID: installation.ID, PluginID: installation.PluginID, CapabilityID: record.ID,
 				DisplayName: descriptor.GetDisplayName(), Description: descriptor.GetDescription(),
 				UsesRequesterEmail: descriptor.GetRequestSystem().GetUsesRequesterEmail(),
+				SupportsRules:      descriptor.GetRequestSystem().GetSupportsRules(),
 			})
 			break // a manifest declares one
 		}

@@ -123,6 +123,8 @@ type AdminPluginConfigSchema struct {
 	AdminForm         *AdminPluginForm `json:"admin_form,omitempty"`
 	CheckBeforeSave   bool             `json:"check_before_save,omitempty" doc:"On a global configuration entry: saving runs the plugin's check first and stores nothing when it fails."`
 	DestinationFields []string         `json:"destination_fields,omitempty" doc:"On a global configuration entry: the fields that decide where its secrets are sent. A stored secret has to be entered again when one changes."`
+	Repeatable        bool             `json:"repeatable,omitempty" doc:"On a global configuration entry: there can be any number of these. Add one with addAdminPluginConfigEntry. global_configs lists each under its own key, this key with /<id> behind it."`
+	NameField         string           `json:"name_field,omitempty" doc:"On a repeatable entry: the field that names it in a list."`
 }
 type AdminPluginCapability struct {
 	EnvManaged    []string                  `json:"env_managed,omitempty" doc:"On an installed sign-in capability: the binding fields owned by the deployment. May appear before a binding exists."`
@@ -339,7 +341,7 @@ func adminPluginConfigSchemasOf(views []plugins.ConfigSchemaView) ([]AdminPlugin
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, AdminPluginConfigSchema{Key: v.Key, Title: v.Title, Description: v.Description, JSONSchema: v.JSONSchema, Required: v.Required, AdminForm: form, CheckBeforeSave: v.CheckBeforeSave, DestinationFields: v.DestinationFields})
+		out = append(out, AdminPluginConfigSchema{Key: v.Key, Title: v.Title, Description: v.Description, JSONSchema: v.JSONSchema, Required: v.Required, AdminForm: form, CheckBeforeSave: v.CheckBeforeSave, DestinationFields: v.DestinationFields, Repeatable: v.Repeatable, NameField: v.NameField})
 	}
 	return out, nil
 }

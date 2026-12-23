@@ -108,6 +108,7 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	later := proto.CloneOf(act)
 	later.Title.Name, later.TitleSeasons = "Renamed", []*pluginv1.RequestTitleSeason{{Number: 9}}
 	later.TitleFacts = &pluginv1.RequestTitleFacts{OriginalLanguage: "ja"}
+	later.Rules = []*pluginv1.RequestRule{{Id: "made since"}}
 	if got, err := other.Answered(t.Context(), w.owner, later, requestsystem.Source{}); err != nil || !proto.Equal(got, want) {
 		t.Fatalf("its answer = %v, %v; want %v", got, err, want)
 	}

@@ -1,0 +1,33 @@
+{
+  "facts": {
+    "genre_ids": [],
+    "keyword_ids": [],
+    "original_language": "ja",
+    "origin_countries": [
+      "JP"
+    ],
+    "year": 2008,
+    "network_ids": [],
+    "company_ids": [],
+    "anime": false,
+    "content_rating": "TV-14",
+    "series_status": "ended"
+  },
+  "rules": [
+    {
+      "rule_id": "501",
+      "name": "Anime",
+      "enabled": true,
+      "unmet_conditions": [
+        "anime"
+      ]
+    }
+  ],
+  "described": true,
+  "outcomes": [
+    {
+      "label": "Standard",
+      "detail": "Sonarr"
+    }
+  ]
+}

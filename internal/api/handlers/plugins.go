@@ -573,6 +573,30 @@ func (h *PluginHandler) SetAdminPluginConfig(ctx context.Context, id int, in Plu
 	return h.service.SetGlobalConfigWithClears(ctx, id, in.Key, in.Value, in.ClearSecrets)
 }
 
+// AddAdminPluginConfigEntry adds an entry of a repeatable schema and returns
+// its key. Errors as SetAdminPluginConfig.
+func (h *PluginHandler) AddAdminPluginConfigEntry(ctx context.Context, id int, schemaKey string, value map[string]any) (string, error) {
+	if h == nil || h.service == nil {
+		return "", apiError(http.StatusServiceUnavailable, "unavailable", "Plugin service not configured")
+	}
+	if err := h.pluginMutationTarget(ctx, id); err != nil {
+		return "", err
+	}
+	return h.service.AddGlobalConfigEntry(ctx, id, schemaKey, value)
+}
+
+// RemoveAdminPluginConfigEntry removes such an entry. Errors as
+// SetAdminPluginConfig, and plugins.ErrConfigEntryNotFound.
+func (h *PluginHandler) RemoveAdminPluginConfigEntry(ctx context.Context, id int, key string) error {
+	if h == nil || h.service == nil {
+		return apiError(http.StatusServiceUnavailable, "unavailable", "Plugin service not configured")
+	}
+	if err := h.pluginMutationTarget(ctx, id); err != nil {
+		return err
+	}
+	return h.service.RemoveGlobalConfigEntry(ctx, id, key)
+}
+
 // TestAdminPluginConfig probes one prospective configuration by starting a
 // temporary plugin instance and running its connection check. Errors:
 // plugins.ErrInstallationNotFound, ErrPluginBuiltinInstallation; a failed

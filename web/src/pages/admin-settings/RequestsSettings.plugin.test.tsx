@@ -60,6 +60,8 @@ function serve(system: object, extraRoutes: Parameters<typeof requestServer>[0] 
         tagged("catalog"),
       ),
     [`GET ${PERMISSIONS}/settings/server`]: () => json({ settings: [] }, 200, tagged("server-1")),
+    "GET /admin/request-system/rules": () =>
+      json({ supported: false, described: false, media_types: [], rules: [] }),
     ...extraRoutes,
   });
 }

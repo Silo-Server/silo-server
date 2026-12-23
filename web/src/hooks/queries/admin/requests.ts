@@ -626,7 +626,7 @@ function problemMessage(err: unknown, fallback: string): string {
  * its fields passes `inline`; anyone else (a toggle, a reorder) would
  * otherwise fail without a word.
  */
-function routeMutationError(err: unknown, fallback: string, inline = false) {
+export function routeMutationError(err: unknown, fallback: string, inline = false) {
   if (inline && isValidationFailure(err)) return;
   toast.error(problemMessage(err, fallback));
 }

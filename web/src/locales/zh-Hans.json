@@ -55122,6 +55122,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "添加"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "添加到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -55138,6 +55154,18 @@
     {
       "type": 0,
       "value": "保留已保存的密钥"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "新条目"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "未添加"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -61142,6 +61170,12 @@
     {
       "type": 0,
       "value": "已删除规则"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "无法保存规则"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -73813,6 +73847,20 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "当作品"
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    },
+    {
+      "type": 0,
+      "value": "时"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -75367,6 +75415,154 @@
     {
       "type": 0,
       "value": "去向"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "设置内容"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "与其匹配的请求将遵循你的其他规则和上方的设置。"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "规则从上到下依次运行。设置了某个选项的第一条匹配规则决定该选项，没有任何规则设置的选项则遵循上方的设置。更改会自动保存。"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "选择此规则匹配哪些请求，以及它设置哪些内容。"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "所有电影都遵循上方的设置。如果某些电影需要不同的设置（如动漫或儿童作品），请添加规则。"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "所有剧集都遵循上方的设置。如果某些剧集需要不同的设置（如动漫或儿童作品），请添加规则。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "所有请求都遵循上方的设置。如果某些请求需要不同的设置，请添加规则。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "此规则使用了此版本Silo尚不支持的选项，因此无法在此处保存。"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "未响应，因此无法显示此规则设置的内容。"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "规则"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载规则。"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "目前不处理此类请求。在它开始处理之前，这些规则不会生效。"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "的规则"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "未响应，因此无法显示此作品的结果。"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": "——匹配"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "测试某个作品匹配哪些已保存的规则，以及对它的请求将如何处理。"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "未响应。仅显示这些规则匹配的内容。"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

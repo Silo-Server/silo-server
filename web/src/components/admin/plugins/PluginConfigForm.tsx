@@ -117,7 +117,10 @@ export function PluginConfigForm({
   const editableClears = (keys: Set<string>) =>
     Array.from(keys).filter((key) => !managedFields.includes(key));
 
-  const savedValues = useMemo(() => formValuesFromConfig(fields, value), [fields, value]);
+  // By content: reading the plugin again, such as after another of its settings
+  // was added, must not take back what is being edited here.
+  const savedText = JSON.stringify(formValuesFromConfig(fields, value));
+  const savedValues = useMemo(() => JSON.parse(savedText) as PluginConfigValue, [savedText]);
   const [values, setValues] = useState<PluginConfigValue>(savedValues);
   const [testResult, setTestResult] = useState<PluginConfigCheckResponse | null>(null);
   const [clearSecrets, setClearSecrets] = useState<Set<string>>(new Set());
@@ -141,7 +144,9 @@ export function PluginConfigForm({
   );
   const waitingForChoices = needsChoices && choices === undefined;
   const hiddenKeys = waitingForChoices
-    ? fields.filter((field) => !connectionKeys.has(field.key)).map((field) => field.key)
+    ? fields
+        .map((field) => field.key)
+        .filter((key) => !connectionKeys.has(key) && key !== schema.name_field)
     : undefined;
   // Counts connections: an answer about an earlier one is dropped.
   const connection = useRef(0);

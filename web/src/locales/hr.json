@@ -67691,6 +67691,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Dodaj u "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -67707,6 +67723,18 @@
     {
       "type": 0,
       "value": "Zadrži spremljenu tajnu"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Novo"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Ništa nije dodano"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -75109,6 +75137,12 @@
     {
       "type": 0,
       "value": "Pravilo je izbrisano"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Spremanje pravila nije uspjelo"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -88238,6 +88272,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kada naslov "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -89832,6 +89876,170 @@
     {
       "type": 0,
       "value": "Kamo idu"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Što postavlja"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Zahtjevi koje obuhvaća slijedit će vaša ostala pravila i gornje postavke."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Pravila se izvode odozgo prema dolje. Opciju određuje prvo odgovarajuće pravilo koje je postavlja, a sve što nijedno pravilo ne postavlja slijedi gornje postavke. Promjene se spremaju automatski."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Odaberite koje zahtjeve ovo pravilo obuhvaća i što postavlja."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaki film slijedi gornje postavke. Dodajte pravilo ako nekim filmovima trebaju drukčije postavke, npr. za anime ili naslove za djecu."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaka serija slijedi gornje postavke. Dodajte pravilo ako nekim serijama trebaju drukčije postavke, npr. za anime ili naslove za djecu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Svaki zahtjev slijedi gornje postavke. Dodajte pravilo ako nekima trebaju drukčije postavke."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Ovo pravilo koristi opciju koju ova verzija Sila još ne podržava pa ga ovdje nije moguće spremiti."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio pa nije moguće prikazati što ovo pravilo postavlja."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Pravila"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati pravila."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " trenutačno ne obrađuje zahtjeve ove vrste. Ova se pravila neće koristiti dok ih dodatak ne počne obrađivati."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Pravila za "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio pa nije moguće prikazati rezultat za ovaj naslov."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — odgovara"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Provjerite koja spremljena pravila odgovaraju naslovu i kako bi se obradio zahtjev za njega."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nije odgovorio. Prikazano je samo što ova pravila obuhvaćaju."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

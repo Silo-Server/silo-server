@@ -1,0 +1,29 @@
+{
+  "form": {
+    "title": "",
+    "submit_label": "",
+    "fields": [
+      {
+        "id": "server",
+        "type": "select",
+        "label": "Server",
+        "required": false,
+        "default": "later",
+        "options": [
+          {
+            "value": "later",
+            "label": "Leave to later rules"
+          },
+          {
+            "value": "anime",
+            "label": "Anime Sonarr"
+          }
+        ],
+        "reloads": true
+      }
+    ]
+  },
+  "field_errors": {
+    "server": "This server was removed."
+  }
+}

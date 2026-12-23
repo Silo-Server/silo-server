@@ -174,8 +174,15 @@ func (s *InstallationStore) guardReplacementCredentials(ctx context.Context, tx 
 	if previous == nil {
 		return s.guardReplacementWithoutManifest(ctx, tx, installation.ID)
 	}
-	for _, schema := range previous.GetGlobalConfigSchema() {
-		key := schema.GetKey()
+	saved, err := tx.Query(ctx, `SELECT config_key FROM plugin_runtime_configs WHERE plugin_installation_id = $1 ORDER BY config_key`, installation.ID)
+	if err != nil {
+		return err
+	}
+	keys, err := pgx.CollectRows(saved, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
 		protected := GlobalConfigSecretPaths(candidate, key)
 		paths := removedCredentialPaths(previous, key, protected)
 		if len(paths) == 0 {

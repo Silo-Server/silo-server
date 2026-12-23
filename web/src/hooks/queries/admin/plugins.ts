@@ -29,7 +29,7 @@ import type {
 } from "@/api/types";
 import { uploadAdminPlugin } from "@/api/v2/adminPluginUpload";
 import type { ChunkedUploadProgress } from "@/api/v2/adminPluginUpload";
-import { adminKeys } from "../keys";
+import { adminKeys, requestKeys } from "../keys";
 import { refreshRatingChoice } from "../ratingsSurfaceRefresh";
 import { refreshAuthProviders } from "../authProviders";
 
@@ -916,29 +916,35 @@ function mutationFailureMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export function useSavePluginConfig() {
+/** The server asks the plugin that runs requests what it takes now within five seconds of a change. */
+const REQUEST_SYSTEM_FOLLOWS_MS = 7_000;
+
+// What can be requested, with which permissions, and what rules can do follow
+// the settings of the plugin that runs requests.
+function refreshRequests(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
+  void queryClient.invalidateQueries({ queryKey: requestKeys.all });
+}
+
+/** Changes one of a plugin's settings for the profile that asked, and reads the plugins again. */
+function usePluginConfigChange<T extends object>(
+  change: (intent: PluginInstallationIntent<T>) => Promise<unknown>,
+) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: async ({
-      id,
-      body,
-      profileContext,
-    }: PluginInstallationIntent<SavePluginConfigRequest>) => {
-      if (!isCapturedProfileAuthorityActive(profileContext))
+    mutationFn: async (intent: PluginInstallationIntent<T>) => {
+      if (!isCapturedProfileAuthorityActive(intent.profileContext))
         throw new StaleApiRequestContextError();
-      await v2("PUT /api/v2/admin/plugins/installations/{id}/config", {
-        path: { id: String(id) },
-        body,
-        profileContext,
-        retryAuthentication: false,
-      });
-      if (!isCapturedProfileAuthorityActive(profileContext))
+      await change(intent);
+      if (!isCapturedProfileAuthorityActive(intent.profileContext))
         throw new StaleApiRequestContextError();
     },
     retry: false,
     onSuccess: async (_result, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
       toast.success(t("web.admin.plugins.hooks.plugins.config.saved"));
+      refreshRequests(queryClient);
+      setTimeout(() => refreshRequests(queryClient), REQUEST_SYSTEM_FOLLOWS_MS);
       await invalidatePluginQueries(queryClient);
     },
     onError: (error, intent) => {
@@ -950,16 +956,51 @@ export function useSavePluginConfig() {
   });
   return {
     ...mutation,
-    mutate: (input: { id: number; body: SavePluginConfigRequest }) => {
+    mutate: (input: { id: number; body: T }) => {
       try {
         mutation.mutate(captureInstallationIntent(input.id, input.body));
       } catch {
         toast.error(t("web.admin.plugins.hooks.plugins.config.selectProfile"));
       }
     },
-    mutateAsync: (input: { id: number; body: SavePluginConfigRequest }) =>
+    mutateAsync: (input: { id: number; body: T }) =>
       mutation.mutateAsync(captureInstallationIntent(input.id, input.body)),
   };
+}
+
+export function useSavePluginConfig() {
+  return usePluginConfigChange<SavePluginConfigRequest>(({ id, body, profileContext }) =>
+    v2("PUT /api/v2/admin/plugins/installations/{id}/config", {
+      path: { id: String(id) },
+      body,
+      profileContext,
+      retryAuthentication: false,
+    }),
+  );
+}
+
+/** Adds an entry to a setting there can be several of. */
+export function useAddPluginConfigEntry() {
+  return usePluginConfigChange<{ schema_key: string; value: Record<string, unknown> }>(
+    ({ id, body, profileContext }) =>
+      v2("POST /api/v2/admin/plugins/installations/{id}/config/entries", {
+        path: { id: String(id) },
+        body,
+        profileContext,
+        retryAuthentication: false,
+      }),
+  );
+}
+
+export function useRemovePluginConfigEntry() {
+  return usePluginConfigChange<{ schema_key: string; entry_id: string }>(
+    ({ id, body, profileContext }) =>
+      v2("DELETE /api/v2/admin/plugins/installations/{id}/config/entries/{schema_key}/{entry_id}", {
+        path: { id: String(id), ...body },
+        profileContext,
+        retryAuthentication: false,
+      }),
+  );
 }
 
 export function useTestPluginConfig() {

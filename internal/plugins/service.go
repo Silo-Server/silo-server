@@ -81,6 +81,7 @@ type serviceConfigStore interface {
 		value map[string]any,
 		expectedUpdatedAt *time.Time,
 	) (bool, error)
+	DeleteGlobalConfig(ctx context.Context, installationID int, key string, expectedUpdatedAt time.Time) (bool, error)
 }
 
 type Service struct {

@@ -16266,6 +16266,93 @@
       "body_file": "replace_profile_section_overrides_null_not_clearable.json"
     },
     {
+      "name": "request_rule_form",
+      "operation_id": "getRequestRuleForm",
+      "scenario": "What a rule can set, with a server that was removed since.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/request-system/rules/form",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"media_type\":\"series\",\"values\":{\"server\":\"gone\"}}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestRuleForm",
+      "body_file": "request_rule_form.json"
+    },
+    {
+      "name": "request_rule_ok",
+      "operation_id": "getRequestRule",
+      "scenario": "One rule, with the tag an edit sends back.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/request-system/rules/501",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"6bb6a703a00e4425a64b2dfb.yk2z6nwk6zgo\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestRule",
+      "body_file": "request_rule_ok.json"
+    },
+    {
+      "name": "request_rules_ok",
+      "operation_id": "listRequestRules",
+      "scenario": "The rules of the active request plugin, and what rules can be made for.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/request-system/rules",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestRuleList",
+      "body_file": "request_rules_ok.json"
+    },
+    {
+      "name": "request_rules_preview",
+      "operation_id": "previewRequestRules",
+      "scenario": "A title no rule applies to goes where the plugin sends everything else.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/request-system/rules/preview",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"media_type\":\"series\",\"tmdb_id\":1396}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminRequestRulePreview",
+      "body_file": "request_rules_preview.json"
+    },
+    {
       "name": "request_status_ok",
       "operation_id": "getRequestStatus",
       "scenario": "Profile-scoped lifecycle response with synthetic provider state.",

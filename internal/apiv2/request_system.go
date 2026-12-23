@@ -571,24 +571,28 @@ func firstLanguage(header string) string {
 	return tag
 }
 
+func requestSystemFormOf(form *pluginv1.RequestForm) RequestSystemForm {
+	out := RequestSystemForm{Title: form.GetTitle(), SubmitLabel: form.GetSubmitLabel(), Fields: []RequestSystemField{}}
+	for _, field := range form.GetFields() {
+		f := RequestSystemField{
+			ID: field.GetId(), Type: field.GetType(), Label: field.GetLabel(), Help: field.GetHelp(), Required: field.GetRequired(), Reloads: field.GetReloads(),
+		}
+		if field.GetDefaultValue() != nil {
+			f.Default = field.GetDefaultValue().AsInterface()
+		}
+		for _, option := range field.GetOptions() {
+			f.Options = append(f.Options, RequestSystemFieldOption{Value: option.GetValue(), Label: option.GetLabel(), DisabledReason: option.GetDisabledReason()})
+		}
+		out.Fields = append(out.Fields, f)
+	}
+	return out
+}
+
 func requestActionResultOf(response *pluginv1.RequestActionResponse) RequestSystemActionResult {
 	switch {
 	case response.GetForm() != nil:
-		form := response.GetForm()
-		out := RequestSystemForm{Title: form.GetTitle(), SubmitLabel: form.GetSubmitLabel(), Fields: []RequestSystemField{}}
-		for _, field := range form.GetFields() {
-			f := RequestSystemField{
-				ID: field.GetId(), Type: field.GetType(), Label: field.GetLabel(), Help: field.GetHelp(), Required: field.GetRequired(), Reloads: field.GetReloads(),
-			}
-			if field.GetDefaultValue() != nil {
-				f.Default = field.GetDefaultValue().AsInterface()
-			}
-			for _, option := range field.GetOptions() {
-				f.Options = append(f.Options, RequestSystemFieldOption{Value: option.GetValue(), Label: option.GetLabel(), DisabledReason: option.GetDisabledReason()})
-			}
-			out.Fields = append(out.Fields, f)
-		}
-		return RequestSystemActionResult{Result: "form", Form: &out}
+		form := requestSystemFormOf(response.GetForm())
+		return RequestSystemActionResult{Result: "form", Form: &form}
 	case response.GetInvalid() != nil:
 		return RequestSystemActionResult{Result: "invalid", FieldErrors: response.GetInvalid().GetFieldErrors()}
 	case response.GetRefused() != nil:

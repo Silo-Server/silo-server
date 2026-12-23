@@ -46,6 +46,20 @@ func (s *Service) SetGlobalConfigWithClears(
 	value map[string]any,
 	clearSecrets []string,
 ) error {
+	return s.saveGlobalConfig(ctx, installationID, key, value, clearSecrets, false)
+}
+
+// saveGlobalConfig stores one entry. create allows the first save of an entry
+// of a repeatable schema; without it an edit could bring back one that someone
+// else removed.
+func (s *Service) saveGlobalConfig(
+	ctx context.Context,
+	installationID int,
+	key string,
+	value map[string]any,
+	clearSecrets []string,
+	create bool,
+) error {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return &ConfigValidationError{Message: "config key is required"}
@@ -71,6 +85,9 @@ func (s *Service) SetGlobalConfigWithClears(
 		stored, expectedUpdatedAt, err := s.storedGlobalConfigEntry(ctx, installationID, key, len(secretPaths) > 0)
 		if err != nil {
 			return err
+		}
+		if expectedUpdatedAt == nil && !create && globalConfigSchema(manifest, key).GetRepeatable() {
+			return ErrConfigEntryNotFound
 		}
 		merged := mergeConfigOverStored(stored, value, secretPaths)
 		removeGlobalConfigClears(manifest, key, merged, value, clearSet)

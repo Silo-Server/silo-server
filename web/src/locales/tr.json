@@ -60511,6 +60511,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Ekle"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ayarına ekle"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60527,6 +60543,18 @@
     {
       "type": 0,
       "value": "Kayıtlı gizli değeri koru"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Yeni"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Hiçbiri eklenmedi"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67234,6 +67262,12 @@
     {
       "type": 0,
       "value": "Kural silindi"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Kural kaydedilemedi"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -79986,6 +80020,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Bir içerik şu koşulları karşıladığında: "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -81548,6 +81592,154 @@
     {
       "type": 0,
       "value": "Gidecekleri yer"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Ne ayarlanır"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Bu kuralın eşleştiği istekler diğer kurallarınızı ve yukarıdaki ayarları izleyecek."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Kurallar yukarıdan aşağıya doğru çalışır. Bir seçeneği ayarlayan ilk eşleşen kural o seçeneği belirler; hiçbir kuralın ayarlamadığı seçenekler yukarıdaki ayarları izler. Değişiklikler otomatik olarak kaydedilir."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Bu kuralın hangi isteklerle eşleşeceğini ve neyi ayarlayacağını seçin."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Her film yukarıdaki ayarları izler. Anime veya çocuk içerikleri gibi bazı filmler farklı ayarlar gerektiriyorsa bir kural ekleyin."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Her dizi yukarıdaki ayarları izler. Anime veya çocuk içerikleri gibi bazı diziler farklı ayarlar gerektiriyorsa bir kural ekleyin."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Her istek yukarıdaki ayarları izler. Bazı istekler farklı ayarlar gerektiriyorsa bir kural ekleyin."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Bu kural, Silo’nun bu sürümünün henüz desteklemediği bir seçenek kullandığından burada kaydedilemez."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " yanıt vermediğinden bu kuralın neyi ayarladığı gösterilemiyor."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Kurallar"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kurallar yüklenemedi."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " eklentisi şu anda bu türdeki istekleri işlemiyor. Eklenti bunları işleyene kadar bu kurallar kullanılmaz."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": " için kurallar"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " yanıt vermediğinden bu içeriğin sonucu gösterilemiyor."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — eşleşiyor"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Bir içeriğin hangi kayıtlı kurallarla eşleştiğini ve bu içerik için bir isteğin nasıl işleneceğini test edin."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " yanıt vermedi. Yalnızca bu kuralların neyle eşleştiği gösteriliyor."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

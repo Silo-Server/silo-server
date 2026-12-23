@@ -61011,6 +61011,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lägg till"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lägg till i "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -61027,6 +61043,18 @@
     {
       "type": 0,
       "value": "Behåll sparad hemlighet"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Ny"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Inga tillagda"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67706,6 +67734,12 @@
     {
       "type": 0,
       "value": "Regel raderad"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara regeln"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80494,6 +80528,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "När en titel "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -82060,6 +82104,154 @@
     {
       "type": 0,
       "value": "Vart de skickas"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Vad regeln ställer in"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Förfrågningar som regeln matchar följer dina andra regler och inställningarna ovan."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Reglerna körs uppifrån och ned. Den första matchande regeln som ställer in ett alternativ avgör det, och allt som ingen regel ställer in följer inställningarna ovan. Ändringar sparas automatiskt."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Välj vilka förfrågningar regeln matchar och vad den ställer in."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje film följer inställningarna ovan. Lägg till en regel om vissa filmer behöver andra inställningar, till exempel anime eller barntitlar."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje serie följer inställningarna ovan. Lägg till en regel om vissa serier behöver andra inställningar, till exempel anime eller barntitlar."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje förfrågan följer inställningarna ovan. Lägg till en regel om vissa behöver andra inställningar."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Den här regeln använder ett alternativ som den här versionen av Silo inte stöder än, så den kan inte sparas här."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte, så det går inte att visa vad regeln ställer in."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regler"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in reglerna."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hanterar inte förfrågningar av den här typen just nu. De här reglerna används inte förrän pluginet gör det."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regler för "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte, så det går inte att visa resultatet för den här titeln."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – matchar"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testa vilka sparade regler en titel matchar och hur en förfrågan om den skulle hanteras."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte. Bara det som reglerna matchar visas."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

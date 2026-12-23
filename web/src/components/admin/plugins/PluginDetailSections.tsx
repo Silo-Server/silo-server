@@ -26,6 +26,7 @@ import {
 import { describeTrigger, pluginTaskPath, pluginTaskTrigger } from "@/lib/taskTrigger";
 
 import { configTitle } from "./configSchemaAdminForm";
+import { PluginConfigEntries } from "./PluginConfigEntries";
 import { PluginConfigEntry } from "./PluginConfigEntry";
 import { PluginMarkdown } from "./PluginMarkdown";
 
@@ -110,7 +111,11 @@ export function PluginSettingsPanels({
               ) : null
             }
           >
-            <PluginConfigEntry installation={installation} schema={schema} />
+            {schema.repeatable ? (
+              <PluginConfigEntries installation={installation} schema={schema} />
+            ) : (
+              <PluginConfigEntry installation={installation} schema={schema} />
+            )}
           </DetailPanel>
         );
       })}

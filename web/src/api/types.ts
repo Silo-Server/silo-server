@@ -4023,6 +4023,10 @@ export interface PluginConfigSchema {
   check_before_save?: boolean;
   /** The fields that decide where the entry's secrets are sent. */
   destination_fields?: string[];
+  /** There can be any number of these; each is saved under this key with /<id> behind it. */
+  repeatable?: boolean;
+  /** The field a repeatable entry is called by. */
+  name_field?: string;
 }
 
 export interface ConnectionCheckResponse {

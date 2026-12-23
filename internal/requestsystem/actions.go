@@ -15,6 +15,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 )
 
 // ActionLifetime is how long an action's result is kept for a repeated key.
@@ -59,7 +61,7 @@ type action struct {
 
 const actionKindPrefix = "REQUEST_ACTION_KIND_"
 
-const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, image_url, content_rating, kind, record_id, record_revision, title_keys, fingerprint,
+const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, image_url, content_rating, title_facts, kind, record_id, record_revision, title_keys, fingerprint,
 	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
 
 const actionByKey = `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`
@@ -85,7 +87,7 @@ func lockAction(ctx context.Context, tx pgx.Tx, where string, args ...any) (*act
 	// The clock, not the transaction's start: the row may have been waited for.
 	err := tx.QueryRow(ctx, `
 		SELECT `+actionColumns+` FROM request_system_actions WHERE `+where+` FOR UPDATE`, args...).
-		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &out.source.ImageURL, &out.source.ContentRating, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
+		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &out.source.ImageURL, &out.source.ContentRating, &out.source.Facts, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
 			&out.leased, &out.expired, &out.commitDigest, &out.committedIDs, &out.response)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrActionClosed
@@ -139,6 +141,8 @@ type Source struct {
 	// of any other type.
 	ImageURL      string
 	ContentRating string
+	// Facts are what rules match the title on, as it was when it was requested.
+	Facts *conditions.Facts
 	// AskedIDs are the external IDs the client named such a title by, without
 	// the ones the plugin knew beside them. They are not kept.
 	AskedIDs map[string]string `db:"-"`
@@ -275,7 +279,8 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 	// Everything that makes this action a different one. The viewer's name,
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
-	same.ActToken, same.TitleSeasons, same.TitleFacts = "", nil, nil // looked up, like the title's name
+	// Looked up, like the title's name.
+	same.ActToken, same.TitleSeasons, same.TitleFacts, same.Rules = "", nil, nil, nil
 	// A title's name and other IDs come from lookups that can change or fail.
 	asked := source.AskedIDs
 	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" && LooksUp(same.GetTitle().GetMediaType()) {
@@ -297,15 +302,15 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *action, lease time.Duration) (ActionStart, error) {
 	if next.kind != kindCreate {
 		// A new request made by asking again is for the same title, so it has
-		// the same picture and rating.
+		// the same picture, rating and facts.
 		//
 		// An older client does not say which revision it showed; the current
 		// one is the closest. Nobody saw a later one than there is.
 		var current int64
 		err := tx.QueryRow(ctx, `
-			SELECT revision, title_keys, poster_path, image_url, content_rating FROM request_system_records
+			SELECT revision, title_keys, poster_path, image_url, content_rating, title_facts FROM request_system_records
 			WHERE plugin_id = $1 AND capability_id = $2 AND id = $3`, owner.PluginID, owner.CapabilityID, next.recordID).
-			Scan(&current, &next.titleKeys, &next.source.PosterPath, &next.source.ImageURL, &next.source.ContentRating)
+			Scan(&current, &next.titleKeys, &next.source.PosterPath, &next.source.ImageURL, &next.source.ContentRating, &next.source.Facts)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return ActionStart{}, fmt.Errorf("reading the record of an action: %w", err)
 		}
@@ -316,15 +321,15 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	token := rand.Text()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO request_system_actions (plugin_id, capability_id, idempotency_key, user_id, profile_id, kind, record_id,
-			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path, image_url, content_rating)
+			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path, image_url, content_rating, title_facts)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15, $16, $17
+			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15, $16, $17, $18
 		WHERE $9::text[] IS NOT NULL
 		ON CONFLICT (plugin_id, capability_id, user_id, profile_id, idempotency_key) DO NOTHING`,
 		owner.PluginID, owner.CapabilityID, key, next.person.AccountID, next.person.ProfileID,
 		strings.ToLower(strings.TrimPrefix(next.kind.String(), actionKindPrefix)), next.recordID, next.recordRevision,
 		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.source.AppKeyID, next.source.PosterPath,
-		next.source.ImageURL, next.source.ContentRating)
+		next.source.ImageURL, next.source.ContentRating, next.source.Facts)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return ActionStart{}, ErrPersonNotFound
 	}

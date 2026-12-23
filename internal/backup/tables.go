@@ -95,7 +95,7 @@ var restoredDataTables = strings.Fields(`
 	watch_party_host_options watch_together_dismissals watch_together_history
 	watchlist_title_aliases watchlist_titles
 	request_system_records request_system_keys request_system_usage request_system_settings
-	request_permission_systems request_permission_scopes request_permission_settings
+	request_permission_systems request_permission_scopes request_permission_settings request_system_rules
 	plugin_auth_group_mappings plugin_auth_group_rules`)
 
 // serverStateTables describe the running server rather than its data.

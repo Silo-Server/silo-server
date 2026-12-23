@@ -400,6 +400,10 @@ func requestSystemFixtureCases() []fixtureCase {
 			method: http.MethodPut, status: http.StatusPreconditionRequired, path: requestSystemPath, headers: actingRequestAdmin,
 			body: `{"active":null,"share_requester_email":false}`, schema: "Problem"},
 	}
+	for _, c := range requestRuleFixtureCases() {
+		c.headers = actingRequestAdmin
+		cases = append(cases, c)
+	}
 	for i := range cases {
 		c := &cases[i]
 		if c.method == "" {

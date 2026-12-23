@@ -60899,6 +60899,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Hinzufügen"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Zu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hinzufügen"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60915,6 +60935,18 @@
     {
       "type": 0,
       "value": "Gespeicherten geheimen Wert behalten"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Neu"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Keine hinzugefügt"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67602,6 +67634,12 @@
     {
       "type": 0,
       "value": "Regel gelöscht"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Regel konnte nicht gespeichert werden"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80450,6 +80488,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Wenn ein Titel "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -82024,6 +82072,154 @@
     {
       "type": 0,
       "value": "Wohin sie gehen"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Was sie festlegt"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Anfragen, auf die sie zutrifft, folgen dann deinen anderen Regeln und den Einstellungen oben."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Regeln werden von oben nach unten angewendet. Die erste passende Regel, die eine Option festlegt, entscheidet darüber, und alles, was keine Regel festlegt, folgt den Einstellungen oben. Änderungen werden automatisch gespeichert."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Wähle, auf welche Anfragen diese Regel zutrifft und was sie festlegt."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jeder Film folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche Filme andere Einstellungen brauchen, etwa Anime oder Kindertitel."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jede Serie folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche Serien andere Einstellungen brauchen, etwa Anime oder Kindertitel."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jede Anfrage folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche andere Einstellungen brauchen."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Diese Regel verwendet eine Option, die diese Version von Silo noch nicht unterstützt, daher kann sie hier nicht gespeichert werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet, daher kann nicht angezeigt werden, was diese Regel festlegt."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regeln"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Regeln konnten nicht geladen werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " bearbeitet derzeit keine Anfragen dieser Art. Diese Regeln werden erst verwendet, sobald sich das ändert."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regeln für "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet, daher kann das Ergebnis für diesen Titel nicht angezeigt werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – trifft zu"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Teste, auf welche gespeicherten Regeln ein Titel zutrifft und wie eine Anfrage dafür behandelt würde."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet. Es wird nur angezeigt, worauf diese Regeln zutreffen."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

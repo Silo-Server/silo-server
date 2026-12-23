@@ -66759,6 +66759,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ ţö "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -66775,6 +66795,18 @@
     {
       "type": 0,
       "value": "⟦Ķééþ šåṽéđ šéçŕéţ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "⟦Ñöñé åđđéđ~~~~⟧"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -73982,6 +74014,12 @@
     {
       "type": 0,
       "value": "⟦Ŕûļé đéļéţéđ~~~~~⟧"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö šåṽé ŕûļé~~~~~~~~⟧"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -87702,6 +87740,20 @@
       "value": "~~~~~⟧"
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ å ţîţļé "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 0,
@@ -89524,6 +89576,186 @@
     {
       "type": 0,
       "value": "⟦Ŵĥéŕé ţĥéý ĝö~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥåţ îţ šéţš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš îţ ɱåţçĥéš ŵîļļ ƒöļļöŵ ýöûŕ öţĥéŕ ŕûļéš åñđ ţĥé šéţţîñĝš åƀöṽé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš ŕûñ ƒŕöɱ ţöþ ţö ƀöţţöɱ. Ţĥé ƒîŕšţ ɱåţçĥîñĝ ŕûļé ţĥåţ šéţš åñ öþţîöñ đéçîđéš îţ, åñđ åñýţĥîñĝ ñö ŕûļé šéţš ƒöļļöŵš ţĥé šéţţîñĝš åƀöṽé. Çĥåñĝéš šåṽé åûţöɱåţîçåļļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ŵĥîçĥ ŕéǫûéšţš ţĥîš ŕûļé ɱåţçĥéš åñđ ŵĥåţ îţ šéţš.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Éṽéŕý ɱöṽîé ƒöļļöŵš ţĥé šéţţîñĝš åƀöṽé. Åđđ å ŕûļé îƒ šöɱé ɱöṽîéš ñééđ đîƒƒéŕéñţ šéţţîñĝš, ļîķé åñîɱé öŕ ķîđš' ţîţļéš."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Éṽéŕý šéŕîéš ƒöļļöŵš ţĥé šéţţîñĝš åƀöṽé. Åđđ å ŕûļé îƒ šöɱé šéŕîéš ñééđ đîƒƒéŕéñţ šéţţîñĝš, ļîķé åñîɱé öŕ ķîđš' ţîţļéš."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Éṽéŕý ŕéǫûéšţ ƒöļļöŵš ţĥé šéţţîñĝš åƀöṽé. Åđđ å ŕûļé îƒ šöɱé ñééđ đîƒƒéŕéñţ šéţţîñĝš."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕûļé ûšéš åñ öþţîöñ ţĥîš ṽéŕšîöñ öƒ Šîļö đöéšñ'ţ šûþþöŕţ ýéţ, šö îţ çåñ'ţ ƀé šåṽéđ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " đîđñ'ţ ŕéšþöñđ, šö ŵĥåţ ţĥîš ŕûļé šéţš çåñ'ţ ƀé šĥöŵñ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " đöéšñ'ţ ĥåñđļé ŕéǫûéšţš öƒ ţĥîš ţýþé ŕîĝĥţ ñöŵ. Ţĥéšé ŕûļéš ŵöñ'ţ ƀé ûšéđ ûñţîļ îţ đöéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " đîđñ'ţ ŕéšþöñđ, šö ţĥé ŕéšûļţ ƒöŕ ţĥîš ţîţļé çåñ'ţ ƀé šĥöŵñ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — ɱåţçĥéš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "⟦Ţéšţ ŵĥîçĥ šåṽéđ ŕûļéš å ţîţļé ɱåţçĥéš åñđ ĥöŵ å ŕéǫûéšţ ƒöŕ îţ ŵöûļđ ƀé ĥåñđļéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " đîđñ'ţ ŕéšþöñđ. Öñļý ŵĥåţ ţĥéšé ŕûļéš ɱåţçĥ îš šĥöŵñ.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

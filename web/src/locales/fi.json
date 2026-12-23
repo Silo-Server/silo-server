@@ -61123,6 +61123,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lisää"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lisää asetukseen "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -61139,6 +61155,18 @@
     {
       "type": 0,
       "value": "Säilytä tallennettu salaisuus"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Uusi"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Ei lisättyjä"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67842,6 +67870,12 @@
     {
       "type": 0,
       "value": "Sääntö poistettu"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Säännön tallentaminen epäonnistui"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80658,6 +80692,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kun nimike "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -82224,6 +82268,158 @@
     {
       "type": 0,
       "value": "Minne ne ohjataan"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mitä sääntö asettaa"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Säännön kattamat pyynnöt noudattavat muita sääntöjäsi ja yllä olevia asetuksia."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Säännöt käydään läpi ylhäältä alas. Ensimmäinen täsmäävä sääntö, joka asettaa vaihtoehdon, ratkaisee sen, ja kaikki, mitä mikään sääntö ei aseta, noudattaa yllä olevia asetuksia. Muutokset tallentuvat automaattisesti."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Valitse, mitä pyyntöjä tämä sääntö koskee ja mitä se asettaa."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen elokuva noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin elokuvat tarvitsevat eri asetukset, kuten anime- tai lastenelokuvat."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen sarja noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin sarjat tarvitsevat eri asetukset, kuten anime- tai lastensarjat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen pyyntö noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin pyynnöt tarvitsevat eri asetukset."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Tämä sääntö käyttää vaihtoehtoa, jota tämä Silon versio ei vielä tue, joten sääntöä ei voi tallentaa tässä."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut, joten säännön asettamia arvoja ei voi näyttää."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Säännöt"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Sääntöjen lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Laajennus "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei tällä hetkellä käsittele tämäntyyppisiä pyyntöjä. Näitä sääntöjä ei käytetä, ennen kuin se käsittelee niitä."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Säännöt: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut, joten tämän nimikkeen tulosta ei voi näyttää."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — vastaa"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testaa, mitä tallennettuja sääntöjä nimike vastaa ja miten sitä koskeva pyyntö käsiteltäisiin."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut. Näytetään vain, mitä nämä säännöt kattavat."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

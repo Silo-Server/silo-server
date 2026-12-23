@@ -147,3 +147,16 @@ export function isConfigured(installation: PluginInstallation, key: string): boo
   const saved = savedEntry(installation, key);
   return Object.keys(saved?.value ?? {}).length > 0 || Boolean(saved?.configured_secrets?.length);
 }
+
+/** What is saved of a setting there can be several of, each with the name it goes by. */
+export function repeatedEntries(installation: PluginInstallation, schema: PluginConfigSchema) {
+  return (installation.global_configs ?? [])
+    .filter((entry) => entry.key.startsWith(`${schema.key}/`))
+    .map((entry) => {
+      const name = schema.name_field ? entry.value?.[schema.name_field] : undefined;
+      return {
+        key: entry.key,
+        name: typeof name === "string" && name.trim() ? name.trim() : configTitle(schema),
+      };
+    });
+}

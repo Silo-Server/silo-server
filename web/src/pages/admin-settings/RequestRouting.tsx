@@ -1,11 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
-import type { DiscoverBrandCard, RequestIntegration } from "@/api/types";
+import type { RequestIntegration } from "@/api/types";
 import type { RequestRoute, RequestRouteMediaType } from "@/api/v2/adminRequests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAdminUsers } from "@/hooks/queries/admin/users";
-import { useDiscoverNetworks, useDiscoverStudios } from "@/hooks/queries/useRequests";
 import { useT, type MessageKey } from "@/i18n";
 import { useRequestRouting, useUpdateRequestRouting } from "@/hooks/queries/admin/requests";
 
@@ -15,16 +13,8 @@ import type { RoutingScope } from "./RequestRuleEditor";
 import { RequestRoutingList } from "./RequestRoutingList";
 import { RoutingModeChoice, StandardRoutingSummary } from "./RequestRoutingMode";
 import { adminLanguage } from "./requestRoutingPresets";
+import { useRuleLookups } from "./useRuleLookups";
 import { serverServesMediaType, type RequestRouterInstallation } from "./requestServerModel";
-
-/** TMDB ID → name. Networks and studios get one map each: their IDs overlap. */
-function brandMap(brands: readonly DiscoverBrandCard[] | undefined): Map<number, string> {
-  return new Map(
-    (brands ?? [])
-      .filter((brand) => brand.tmdb_id)
-      .map((brand) => [brand.tmdb_id!, brand.display_name]),
-  );
-}
 
 const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey }[] = [
   { value: "movie", label: "web.admin.settings.requests.routing.movies" },
@@ -66,27 +56,11 @@ export function RequestRoutingGroup({
   const [tab, setTab] = useState<RequestRouteMediaType>("movie");
   const routing = useRequestRouting();
   const switchRouting = useUpdateRequestRouting();
-  const users = useAdminUsers();
-  // The curated networks and studios come from the requesters' discover API,
-  // which answers only while requests are on (and refuses with a 409 when
-  // they are off, which asking again does not change).
-  const brandsReadable = requestsEnabled === true;
-  const networks = useDiscoverNetworks({ enabled: brandsReadable, retry: false });
-  const studios = useDiscoverStudios({ enabled: brandsReadable, retry: false });
+  const { names, lookupsFor } = useRuleLookups(requestsEnabled);
   const language = adminLanguage(typeof navigator === "undefined" ? undefined : navigator.language);
-
-  const names = useMemo(
-    () => ({
-      users: new Map((users.data ?? []).map((user) => [user.id, user.username])),
-      networks: brandMap(networks.data),
-      studios: brandMap(studios.data),
-    }),
-    [users.data, networks.data, studios.data],
-  );
 
   function scopeFor(mediaType: RequestRouteMediaType): RoutingScope {
     const ofType = routes.filter((route) => route.media_type === mediaType);
-    const brands = mediaType === "series" ? networks : studios;
     return {
       mediaType,
       rules: ofType.filter((route) => !route.is_fallback).sort((a, b) => a.position - b.position),
@@ -94,16 +68,7 @@ export function RequestRoutingGroup({
       servers: allServers.filter((server) => serverServesMediaType(server, mediaType)),
       allServers,
       installations,
-      lookups: {
-        users: users.data ?? [],
-        brands: brands.data ?? [],
-        brandsHint:
-          requestsEnabled === false
-            ? t("web.admin.settings.requests.routing.brandsNeedRequests")
-            : brands.isError
-              ? t("web.admin.settings.requests.routing.brandsFailed", { media_type: mediaType })
-              : undefined,
-      },
+      lookups: lookupsFor(mediaType),
       names,
       forceDual,
       language,

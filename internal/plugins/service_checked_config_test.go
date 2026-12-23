@@ -26,7 +26,7 @@ func (f *fakeConfigurationChecksClient) TestConfiguration(_ context.Context, in 
 
 // checkedConfig is an installed plugin whose "connection" entry is checked
 // before it is saved, and sends its key to url.
-func checkedConfig(t *testing.T, stored map[string]any, answer *pluginv1.TestConfigurationResponse) (*Service, *fakeConfigurationChecksClient, *fakeServiceConfigStore) {
+func checkedConfig(t *testing.T, stored map[string]any, answer *pluginv1.TestConfigurationResponse, change ...func(*pluginv1.ConfigSchema)) (*Service, *fakeConfigurationChecksClient, *fakeServiceConfigStore) {
 	t.Helper()
 	metadata, err := structpb.NewStruct(map[string]any{sdkmanifest.ConfigurationCheckKey: true})
 	if err != nil {
@@ -42,6 +42,9 @@ func checkedConfig(t *testing.T, stored map[string]any, answer *pluginv1.TestCon
 		{Key: "api_key", Control: pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD, Secret: true},
 		{Key: "folder", Control: pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_SELECT, DynamicOptions: true},
 	}}
+	for _, apply := range change {
+		apply(schema)
+	}
 	rpc := &fakeConfigurationChecksClient{resp: answer}
 	service, store := connectionConfigService(t, manifest, stored)
 	service.host = &fakeServiceHost{startResult: &fakePluginClient{manifest: manifest, configurationChecks: pluginhost.NewConfigurationChecksClient(rpc)}}

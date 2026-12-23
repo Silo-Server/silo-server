@@ -15,8 +15,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/rules"
 )
 
 const (
@@ -51,10 +53,14 @@ type desk struct {
 	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
 	ceiling      string                              // the only rating the viewer may see
 	rating       string                              // of every record
+	kept         *conditions.Facts                   // with every record
 	ratings      map[string]string                   // of some records, by ID
 	finds        []*pluginv1.RequestTitleMatch       // what the plugin finds
 	looked       []*pluginv1.FindRequestTitlesRequest
 	source       requestsystem.Source // of the last action
+	rules        []rules.Rule
+	facts        *conditions.Facts // of any movie or series; nil when it cannot be looked up
+	factsRead    int
 }
 
 func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
@@ -79,6 +85,16 @@ func (f finder) FindTitles(_ context.Context, req *pluginv1.FindRequestTitlesReq
 	f.desk.looked = append(f.desk.looked, req)
 	return &pluginv1.FindRequestTitlesResponse{Titles: f.desk.finds, NextPageToken: "2"}, nil
 }
+func (d *desk) List(_ context.Context, _ requestsystem.Owner, mediaType string) ([]rules.Rule, error) {
+	return slices.DeleteFunc(slices.Clone(d.rules), func(rule rules.Rule) bool { return mediaType != "" && rule.MediaType != mediaType }), nil
+}
+func (d *desk) TitleFacts(context.Context, mediarequests.MediaType, int) (conditions.Facts, error) {
+	d.factsRead++
+	if d.facts == nil {
+		return conditions.Facts{}, mediarequests.ErrTitleUnavailable
+	}
+	return *d.facts, nil
+}
 func (d *desk) CheckRequestAccess(context.Context, mediarequests.Viewer) error { return d.refuse }
 func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequests.MediaType, int) error {
 	return errors.Join(d.refuse, d.above)
@@ -99,7 +115,7 @@ func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error
 func (d *desk) Sources(_ context.Context, _ requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error) {
 	out := map[string]requestsystem.Source{}
 	for _, id := range ids {
-		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: cmp.Or(d.ratings[id], d.rating)}
+		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: cmp.Or(d.ratings[id], d.rating), Facts: d.kept}
 	}
 	return out, nil
 }
@@ -109,7 +125,7 @@ func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, medi
 	}
 	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"},
 		Seasons: []tmdb.SeasonSummary{{Number: 0, Name: "Specials"}, {Number: 1, Name: "Season 1", EpisodeCount: 8, AirDate: "2026-01-02"}},
-		Facts:   mediarequests.RoutingFacts{Anime: true, OriginalLanguage: "ja", GenreIDs: []int{16}, ContentRating: new("TV-14")}}, nil
+		Facts:   mediarequests.RoutingFacts{Anime: true, OriginalLanguage: "ja", GenreIDs: []int{16}, ContentRating: new("TV-14"), SeriesStatus: new("ended")}}, nil
 }
 func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error) {
 	var out []*pluginv1.RequestGrant
@@ -204,7 +220,7 @@ func newDesk() (*desk, *portal.Service) {
 			{Id: "vote", Kind: other, Permission: "vote"}, {Id: "upgrade", Kind: other, Permission: "request.4k"}, {Id: "unguarded", Kind: other},
 		},
 	}}
-	return d, portal.New(d, d, d, d, d, func() {})
+	return d, portal.New(d, d, d, d, d, d, func() {})
 }
 
 func viewer(account int, profile string) portal.Viewer {

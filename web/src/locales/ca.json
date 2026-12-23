@@ -67685,6 +67685,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Afegeix"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Afegeix a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -67701,6 +67717,18 @@
     {
       "type": 0,
       "value": "Conserva el secret desat"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Nova entrada"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "No n’hi ha cap"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -75107,6 +75135,12 @@
     {
       "type": 0,
       "value": "S’ha eliminat la regla"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut desar la regla"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -88228,6 +88262,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Quan un títol "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -89822,6 +89866,154 @@
     {
       "type": 0,
       "value": "On van"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Què estableix"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Les sol·licituds que coincideixin amb aquesta regla seguiran les altres regles i els paràmetres de més amunt."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Les regles s’apliquen de dalt a baix. La primera regla coincident que estableix una opció és la que la decideix, i tot el que cap regla no estableix segueix els paràmetres de més amunt. Els canvis es desen automàticament."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Tria amb quines sol·licituds coincideix aquesta regla i què estableix."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Totes les pel·lícules segueixen els paràmetres de més amunt. Afegeix una regla si algunes pel·lícules necessiten uns paràmetres diferents, com ara l’anime o els títols infantils."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Totes les sèries segueixen els paràmetres de més amunt. Afegeix una regla si algunes sèries necessiten uns paràmetres diferents, com ara l’anime o els títols infantils."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Totes les sol·licituds segueixen els paràmetres de més amunt. Afegeix una regla si algunes necessiten uns paràmetres diferents."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Aquesta regla utilitza una opció que aquesta versió de Silo encara no admet, així que no es pot desar aquí."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " no ha respost, així que no es pot mostrar què estableix aquesta regla."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regles"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar les regles."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ara mateix no gestiona sol·licituds d’aquest tipus. Aquestes regles no s’utilitzaran fins que ho faci."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regles per a "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " no ha respost, així que no es pot mostrar el resultat per a aquest títol."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — coincideix"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Comprova amb quines regles desades coincideix un títol i com es gestionaria una sol·licitud d’aquest títol."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " no ha respost. Només es mostra amb què coincideixen aquestes regles."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

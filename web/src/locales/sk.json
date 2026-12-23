@@ -74407,6 +74407,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Pridať"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Pridať do nastavenia "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -74423,6 +74439,18 @@
     {
       "type": 0,
       "value": "Ponechať uložený tajný údaj"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Nová položka"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nič nepridané"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -82668,6 +82696,12 @@
     {
       "type": 0,
       "value": "Pravidlo bolo odstránené"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa uložiť pravidlo"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -96050,6 +96084,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Keď titul "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -97672,6 +97716,170 @@
     {
       "type": 0,
       "value": "Kam idú"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Čo nastavuje"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Žiadosti, ktorým toto pravidlo zodpovedá, sa budú riadiť vašimi ostatnými pravidlami a nastaveniami vyššie."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Pravidlá sa vykonávajú zhora nadol. O každej možnosti rozhoduje prvé zodpovedajúce pravidlo, ktoré ju nastavuje, a všetko, čo nenastavuje žiadne pravidlo, sa riadi nastaveniami vyššie. Zmeny sa ukladajú automaticky."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Vyberte, ktorým žiadostiam toto pravidlo zodpovedá a čo nastavuje."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Každý film sa riadi nastaveniami vyššie. Ak niektoré filmy potrebujú iné nastavenia, napríklad anime alebo tituly pre deti, pridajte pravidlo."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Každý seriál sa riadi nastaveniami vyššie. Ak niektoré seriály potrebujú iné nastavenia, napríklad anime alebo tituly pre deti, pridajte pravidlo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Každá žiadosť sa riadi nastaveniami vyššie. Ak niektoré potrebujú iné nastavenia, pridajte pravidlo."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Toto pravidlo používa možnosť, ktorú táto verzia aplikácie Silo zatiaľ nepodporuje, preto ho tu nie je možné uložiť."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Doplnok "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " neodpovedal, preto nie je možné zobraziť, čo toto pravidlo nastavuje."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Pravidlá"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Pravidlá sa nepodarilo načítať."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Doplnok "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " momentálne nespracúva žiadosti tohto typu. Tieto pravidlá sa nepoužijú, kým ich doplnok nezačne spracúvať."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Pravidlá pre typ "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Doplnok "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " neodpovedal, preto nie je možné zobraziť výsledok pre tento titul."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – zodpovedá"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Otestujte, ktorým uloženým pravidlám titul zodpovedá a ako by sa spracovala žiadosť oň."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Doplnok "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " neodpovedal. Zobrazuje sa iba to, čomu tieto pravidlá zodpovedajú."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

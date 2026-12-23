@@ -54686,6 +54686,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Tambahkan"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Tambahkan ke "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -54702,6 +54718,18 @@
     {
       "type": 0,
       "value": "Pertahankan rahasia tersimpan"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Baru"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Belum ada yang ditambahkan"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -60670,6 +60698,12 @@
     {
       "type": 0,
       "value": "Aturan dihapus"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menyimpan aturan"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -73181,6 +73215,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Jika judul "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -74719,6 +74763,158 @@
     {
       "type": 0,
       "value": "Tujuan"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Yang diatur"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Permintaan yang cocok dengan aturan ini akan mengikuti aturan Anda yang lain dan pengaturan di atas."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Aturan dijalankan dari atas ke bawah. Aturan pertama yang cocok dan mengatur suatu opsi akan menentukan opsi tersebut, dan apa pun yang tidak diatur oleh aturan mana pun mengikuti pengaturan di atas. Perubahan disimpan otomatis."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Pilih permintaan yang cocok dengan aturan ini dan apa yang diatur oleh aturan ini."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap film mengikuti pengaturan di atas. Tambahkan aturan jika beberapa film memerlukan pengaturan berbeda, seperti anime atau judul anak-anak."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap serial mengikuti pengaturan di atas. Tambahkan aturan jika beberapa serial memerlukan pengaturan berbeda, seperti anime atau judul anak-anak."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap permintaan mengikuti pengaturan di atas. Tambahkan aturan jika beberapa permintaan memerlukan pengaturan berbeda."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Aturan ini menggunakan opsi yang belum didukung oleh versi Silo ini, sehingga tidak dapat disimpan di sini."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons, sehingga apa yang diatur oleh aturan ini tidak dapat ditampilkan."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Aturan"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Aturan tidak dapat dimuat."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " saat ini tidak menangani permintaan jenis ini. Aturan ini tidak akan digunakan sampai plugin itu menanganinya."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Aturan untuk "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons, sehingga hasil untuk judul ini tidak dapat ditampilkan."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — cocok"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Uji aturan tersimpan mana yang cocok dengan suatu judul dan bagaimana permintaan untuk judul itu akan ditangani."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons. Hanya hal yang dicocokkan oleh aturan ini yang ditampilkan."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

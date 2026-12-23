@@ -10,6 +10,12 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
+// repeated is a schema an administrator can add several entries of.
+func repeated(key, schema string) *pluginv1.ConfigSchema {
+	return &pluginv1.ConfigSchema{Key: key, JsonSchema: schema, Repeatable: true, NameField: "token",
+		AdminForm: &pluginv1.AdminFormDescriptor{Fields: []*pluginv1.AdminFormField{{Key: "token", Label: "Token", Control: pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT, Required: true}}}}
+}
+
 func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 	pool := builtinGuardTestPool(t)
 	ctx := t.Context()
@@ -23,7 +29,7 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 		t.Helper()
 		previous := packageErrorTestManifest(installation.PluginID, installation.Version)
 		previous.HttpRoutes = []*pluginv1.HttpRouteDescriptor{{Path: "/admin/", Method: "GET", Access: "admin"}}
-		previous.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: privateSchema}}
+		previous.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: privateSchema}, repeated("more", privateSchema)}
 		data, err := protojson.Marshal(previous)
 		if err != nil {
 			t.Fatal(err)
@@ -48,9 +54,11 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 		name, refusal string
 		localManifest bool
 		archived      bool
+		repeated      bool
 		saved         map[string]any
 		nextSchema    string
 	}{
+		{name: "one of several entries loses protection", archived: true, repeated: true, saved: map[string]any{"token": credential}, nextSchema: publicSchema, refusal: `saved credential at "token"`},
 		{name: "old credential loses protection", localManifest: true, saved: map[string]any{"token": credential}, nextSchema: publicSchema, refusal: `saved credential at "token"`},
 		{name: "old credential keeps protection", localManifest: true, saved: map[string]any{"token": credential}, nextSchema: privateSchema},
 		{name: "archived trailing slash keeps protection", archived: true, saved: map[string]any{"token": credential}, nextSchema: privateSchema},
@@ -67,11 +75,15 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 			if tc.localManifest || tc.archived {
 				seedManifest(t, installation, tc.archived)
 			}
-			if err := configs.PutGlobalConfig(ctx, id, "app", tc.saved); err != nil {
+			entry, next := "app", &pluginv1.ConfigSchema{Key: "app", JsonSchema: tc.nextSchema}
+			if tc.repeated {
+				entry, next = "more/a1", repeated("more", tc.nextSchema)
+			}
+			if err := configs.PutGlobalConfig(ctx, id, entry, tc.saved); err != nil {
 				t.Fatal(err)
 			}
 			candidate := packageErrorTestManifest(installation.PluginID, "1.0.0")
-			candidate.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: tc.nextSchema}}
+			candidate.GlobalConfigSchema = []*pluginv1.ConfigSchema{next}
 			binary := []byte("replacement fixture")
 			candidate.Checksum = sha256Hex(binary)
 			data, err := protojson.Marshal(candidate)

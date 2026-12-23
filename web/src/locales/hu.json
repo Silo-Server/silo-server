@@ -60883,6 +60883,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Hozzáadás"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Hozzáadás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60899,6 +60915,18 @@
     {
       "type": 0,
       "value": "Mentett titok megtartása"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Új"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nincs hozzáadva"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67566,6 +67594,12 @@
     {
       "type": 0,
       "value": "Szabály törölve"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a szabályt"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80394,6 +80428,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Ha egy cím "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -81964,6 +82008,170 @@
     {
       "type": 0,
       "value": "Hová kerülnek"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mit állít be"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "A szabálynak megfelelő kérésekre a többi szabály és a fenti beállítások vonatkoznak majd."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "A szabályok fentről lefelé futnak. Egy lehetőségről az első olyan egyező szabály dönt, amely beállítja, és amit egyik szabály sem állít be, arra a fenti beállítások vonatkoznak. A módosítások automatikusan mentődnek."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely kérésekre vonatkozzon ez a szabály, és mit állítson be."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden film a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes filmekhez más beállítások kellenek, például animékhez vagy gyerekeknek szóló címekhez."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden sorozat a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes sorozatokhoz más beállítások kellenek, például animékhez vagy gyerekeknek szóló címekhez."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Minden kérés a fenti beállításokat követi. Adjon hozzá egy szabályt, ha egyes kérésekhez más beállítások kellenek."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Ez a szabály olyan lehetőséget használ, amelyet a Silo jelen verziója még nem támogat, ezért itt nem menthető."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "), ezért nem jeleníthető meg, mit állít be ez a szabály."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Szabályok"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szabályokat."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " bővítmény jelenleg nem kezel ilyen típusú kéréseket. Ezeket a szabályokat a rendszer addig nem használja, amíg a bővítmény nem kezeli az ilyen kéréseket."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Szabályok: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "), ezért nem jeleníthető meg az eredmény ennél a címnél."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – egyezik"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Tesztelje, mely mentett szabályoknak felel meg egy cím, és hogyan kezelné a rendszer az arra vonatkozó kérést."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Nem érkezett válasz a bővítménytől ("
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "). Csak az jelenik meg, hogy ezek a szabályok mire vonatkoznak."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

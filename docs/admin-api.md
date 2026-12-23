@@ -4338,6 +4338,15 @@ it, the response is 422 with an error at `body.value.<field>` for each field to 
 nothing is stored. The test returns the same `field_errors` and includes `options`: the plugin's
 choices for the entry's `dynamic_options` fields, which a failed check may also return.
 
+A schema entry with `repeatable` set can have up to 50 stored instances, each under its own key:
+`<schema_key>/<entry_id>`, where the server generates the ID. `POST .../config/entries` with
+`schema_key` and `value` checks and stores a new entry, returning 201 with its `key`.
+`PUT .../config` updates an existing entry under that key, and returns 404 if the entry has been
+removed. `DELETE .../config/entries/{schema_key}/{entry_id}` removes an entry. When
+`check_before_save` is set, the server checks with the plugin first using empty values, and the
+plugin can reject the removal with 422. Entries provided by the environment cannot be removed. To
+test an unsaved entry, send any unused ID, such as `server/new`.
+
 `POST /api/v2/admin/plugins/installations/{id}/config/test` probes one prospective entry:
 the server starts a temporary plugin instance with the merged configuration, runs the
 plugin's connection check under a 20 s timeout, and stops the instance. Nothing is stored.

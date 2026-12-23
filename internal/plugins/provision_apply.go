@@ -478,20 +478,25 @@ func (w *ProvisionWriter) planConfigValues(ctx context.Context, q provisionConfi
 }
 
 func (w *ProvisionWriter) validateRetainedConfig(ctx context.Context, q provisionConfigQuery, item preparedProvision, id int) error {
-	keys := make(map[string]struct{})
+	keys, repeatable := make(map[string]struct{}), []string{}
 	for _, manifest := range []*pluginv1.PluginManifest{item.pkg.previousManifest, item.pkg.Manifest} {
 		for _, schema := range manifest.GetGlobalConfigSchema() {
-			if _, submitted := item.config[schema.GetKey()]; !submitted {
+			if schema.GetRepeatable() {
+				repeatable = append(repeatable, schema.GetKey())
+			} else if _, submitted := item.config[schema.GetKey()]; !submitted {
 				keys[schema.GetKey()] = struct{}{}
 			}
 		}
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 && len(repeatable) == 0 {
 		return nil
 	}
 
+	submitted := append([]string{}, slices.Collect(maps.Keys(item.config))...) // never NULL, which would match nothing
 	rows, err := q.Query(ctx, `SELECT config_key, config_value FROM plugin_runtime_configs
-		WHERE plugin_installation_id = $1 AND config_key = ANY($2::text[]) ORDER BY config_key`, id, slices.Collect(maps.Keys(keys)))
+		WHERE plugin_installation_id = $1 AND (config_key = ANY($2::text[])
+			OR strpos(config_key, '/') > 0 AND split_part(config_key, '/', 1) = ANY($3::text[]) AND config_key <> ALL($4::text[]))
+		ORDER BY config_key`, id, slices.Collect(maps.Keys(keys)), repeatable, submitted)
 	if err != nil {
 		return err
 	}

@@ -60687,6 +60687,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "जोड़ें"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में जोड़ें"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60703,6 +60719,18 @@
     {
       "type": 0,
       "value": "सेव किया गया सीक्रेट रखें"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "नया"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "कोई नहीं जोड़ा गया"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67414,6 +67442,12 @@
     {
       "type": 0,
       "value": "नियम मिटाया गया"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "नियम सेव नहीं किया जा सका"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80234,6 +80268,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "जब कोई टाइटल "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -81828,6 +81872,170 @@
     {
       "type": 0,
       "value": "वे कहाँ जाते हैं"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "नियम क्या सेट करता है"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "इससे मेल खाने वाले अनुरोध आपके दूसरे नियमों और ऊपर दी गई सेटिंग के हिसाब से चलेंगे।"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "नियम ऊपर से नीचे के क्रम में चलते हैं। किसी विकल्प को सेट करने वाला पहला मेल खाता नियम ही उसे तय करता है, और जिसे कोई भी नियम सेट नहीं करता, वह ऊपर दी गई सेटिंग के हिसाब से चलता है। बदलाव अपने-आप सेव हो जाते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "चुनें कि यह नियम किन अनुरोधों से मेल खाता है और क्या सेट करता है।"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर फ़िल्म ऊपर दी गई सेटिंग के हिसाब से चलती है। अगर कुछ फ़िल्मों के लिए अलग सेटिंग चाहिए, जैसे ऐनिमे या बच्चों के टाइटल, तो कोई नियम जोड़ें।"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर सीरीज़ ऊपर दी गई सेटिंग के हिसाब से चलती है। अगर कुछ सीरीज़ के लिए अलग सेटिंग चाहिए, जैसे ऐनिमे या बच्चों के टाइटल, तो कोई नियम जोड़ें।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "हर अनुरोध ऊपर दी गई सेटिंग के हिसाब से चलता है। अगर कुछ अनुरोधों के लिए अलग सेटिंग चाहिए, तो कोई नियम जोड़ें।"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "यह नियम ऐसे विकल्प का इस्तेमाल करता है, जिसे Silo का यह वर्शन अभी सपोर्ट नहीं करता, इसलिए इसे यहाँ सेव नहीं किया जा सकता।"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया, इसलिए यह नहीं दिखाया जा सकता कि यह नियम क्या सेट करता है।"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "नियम"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "नियम लोड नहीं हो सके।"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " अभी इस प्रकार के अनुरोध नहीं संभालता। जब तक यह इन्हें संभालना शुरू नहीं करता, तब तक इन नियमों का इस्तेमाल नहीं होगा।"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": " के लिए नियम"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया, इसलिए इस टाइटल का नतीजा नहीं दिखाया जा सकता।"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — मेल खाता है"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "जाँचें कि कोई टाइटल सेव किए गए किन नियमों से मेल खाता है और उसके अनुरोध को कैसे हैंडल किया जाएगा।"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ने जवाब नहीं दिया। सिर्फ़ यह दिखाया गया है कि ये नियम किनसे मेल खाते हैं।"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
