@@ -246,7 +246,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
   const username =
     session.username ||
     t("web.admin.dashboard.widgets.nowPlaying.userFallback", { id: session.user_id });
-  const profile = session.profile_name?.trim() || session.profile_id?.trim();
+  const profile = session.profile_name?.trim() || session.profile_id;
   const elapsed = formatRelativeTime(session.started_at, {
     rounding: "floor",
     justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
@@ -333,17 +333,20 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
           <PlaybackRouteBadges session={session} showNetwork={!isSiloDirectSession(session)} />
         </div>
 
-        {/* Let the profile wrap when it cannot fit beside the account link. */}
-        <div className="mt-auto flex items-baseline gap-1.5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+        {/* User and profile. One line at every width, so the card never grows
+            taller: the grid gives a short name its full width and splits what
+            is left, long names truncate, and the times keep their full width.
+            The narrowest cards drop the avatar to leave room for both. */}
+        <div className="mt-auto flex items-center gap-1.5">
+          <div className="grid min-w-0 auto-cols-[minmax(0,auto)] grid-flow-col items-center justify-start gap-1.5">
             <Link
               to={`/admin/users/${session.user_id}`}
               title={username}
-              className="group flex max-w-full min-w-0 items-center gap-1"
+              className="group flex h-5.5 min-w-0 items-center gap-1.5"
             >
               <div
                 aria-hidden="true"
-                className="text-primary-foreground hidden h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-bold @min-[23rem]/stream:flex"
+                className="text-primary-foreground hidden h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-bold @min-[20rem]/stream:flex"
                 style={{ background: `var(--primary)` }}
               >
                 {getInitial(username)}
@@ -356,15 +359,13 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
               </span>
             </Link>
             {profile && (
-              <div className="max-w-full min-w-0">
-                <SessionProfilePill
-                  label={
-                    <span dir="auto" title={profile} className="truncate">
-                      {profile}
-                    </span>
-                  }
-                />
-              </div>
+              <SessionProfilePill
+                label={
+                  <span dir="auto" title={profile} className="truncate leading-3">
+                    {profile}
+                  </span>
+                }
+              />
             )}
           </div>
           <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
