@@ -182,19 +182,10 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 
 	def = ApplySmartCollectionItemLimit(def)
-	if req.Source == CatalogSourceLibraryCollection && display != "" {
-		filter, err := displayFilterDefinition(display)
-		if err != nil {
-			return nil, err
-		}
-		if merged, ok := withDisplayRules(def, filter); ok {
-			// The members the viewer sees are then one plain query, read like
-			// any other smart collection's but with the viewer's watch state.
-			if err := r.requireQueryStore(ctx, merged, access); err != nil {
-				return nil, err
-			}
-			def, baseAccess, display = merged, access, ""
-		}
+	if merged, ok, err := r.libraryDisplayQuery(ctx, req, def, display, access); err != nil {
+		return nil, err
+	} else if ok {
+		def, baseAccess, display = merged, access, ""
 	}
 	if !catalogRequestHasOverlay(req) && strings.TrimSpace(display) == "" {
 		after := req.After
@@ -232,6 +223,25 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 
 	return resolveCollectionExecutorCursor(ctx, executor, req, overlay, access)
+}
+
+// libraryDisplayQuery is the one query that lists what the viewer in access
+// sees of an uncapped server collection, def less what display hides. The
+// caller reads it like any smart collection's, but with the viewer's watch
+// state. It reports false when the members have to be picked first.
+func (r *CatalogResolver) libraryDisplayQuery(ctx context.Context, req CatalogRequest, def QueryDefinition, display string, access AccessFilter) (QueryDefinition, bool, error) {
+	if req.Source != CatalogSourceLibraryCollection || display == "" {
+		return def, false, nil
+	}
+	filter, err := displayFilterDefinition(display)
+	if err != nil {
+		return def, false, err
+	}
+	merged, ok := withDisplayRules(def, filter)
+	if !ok {
+		return def, false, nil
+	}
+	return merged, true, r.requireQueryStore(ctx, merged, access)
 }
 
 // The inner SELECT is evaluated by PostgreSQL; it never transfers or retains

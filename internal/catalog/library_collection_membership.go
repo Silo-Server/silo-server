@@ -224,11 +224,12 @@ func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display s
 // not list def's members less those display hides: def picks its members with a
 // limit, or either matches any one of several groups.
 func withDisplayRules(def, display QueryDefinition) (QueryDefinition, bool) {
-	matchesAll := func(d QueryDefinition) bool { return len(d.Groups) < 2 || d.Match == "all" }
+	const all = "all"
+	matchesAll := func(d QueryDefinition) bool { return len(d.Groups) < 2 || d.Match == all }
 	if (def.Limit != nil && *def.Limit < DefaultSmartCollectionItemLimit) || !matchesAll(def) || !matchesAll(display) {
 		return def, false
 	}
-	def.Match, def.Limit = "all", nil
+	def.Match, def.Limit = all, nil
 	def.Groups = slices.Concat(def.Groups, display.Groups)
 	return def, true
 }
