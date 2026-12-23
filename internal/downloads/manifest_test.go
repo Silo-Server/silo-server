@@ -122,7 +122,7 @@ func TestServeDownloadedSubtitleTimingAndRevalidation(t *testing.T) {
 	if rr.Code != http.StatusOK || rr.Body.String() != "1\n00:00:01,500 --> 00:00:02,500\nHello\n" {
 		t.Fatalf("GET = %d %q", rr.Code, rr.Body.String())
 	}
-	if etag != `"downloaded-7-3-utf8"` || rr.Header().Get("Cache-Control") != "private, no-cache" {
+	if etag != `"downloaded-7-3-utf8-2"` || rr.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("headers = %v", rr.Header())
 	}
 
@@ -147,7 +147,7 @@ func TestServeDownloadedSubtitleTimingAndRevalidation(t *testing.T) {
 	if err := serveDownloadedSubtitle(rr, req, &changed, []byte(stored)); err != nil {
 		t.Fatal(err)
 	}
-	if rr.Code != http.StatusOK || rr.Body.String() != stored || rr.Header().Get("ETag") != `"downloaded-7-4-utf8"` {
+	if rr.Code != http.StatusOK || rr.Body.String() != stored || rr.Header().Get("ETag") != `"downloaded-7-4-utf8-2"` {
 		t.Fatalf("stale validator = %d %q %q", rr.Code, rr.Header().Get("ETag"), rr.Body.String())
 	}
 }
