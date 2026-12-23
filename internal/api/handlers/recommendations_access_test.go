@@ -11,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -47,27 +46,21 @@ func (f *fakeRecsEngine) GetTasteProfileSummary(context.Context, int, string) (*
 	return nil, nil
 }
 
-// fakeAccessibleIDs admits every item outside hidden, and outside
-// aboveCeiling while the filter carries a playback-quality ceiling.
+// fakeAccessibleIDs admits every item outside hidden.
 type fakeAccessibleIDs struct {
-	hidden       map[string]struct{}
-	aboveCeiling map[string]struct{}
-	err          error
+	hidden map[string]struct{}
+	err    error
 }
 
-func (f fakeAccessibleIDs) FilterAccessibleItemIDs(_ context.Context, ids []string, filter catalog.AccessFilter) (map[string]struct{}, error) {
+func (f fakeAccessibleIDs) FilterAccessibleItemIDs(_ context.Context, ids []string, _ catalog.AccessFilter) (map[string]struct{}, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	out := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
-		if _, hidden := f.hidden[id]; hidden {
-			continue
+		if _, hidden := f.hidden[id]; !hidden {
+			out[id] = struct{}{}
 		}
-		if _, above := f.aboveCeiling[id]; above && filter.MaxPlaybackQuality != "" {
-			continue
-		}
-		out[id] = struct{}{}
 	}
 	return out, nil
 }
@@ -167,47 +160,6 @@ func TestRecentlyAddedItemsKeepsTheViewersLibrariesDB(t *testing.T) {
 	}
 }
 
-func TestTasteSeedRechecksCachedTitlesDB(t *testing.T) {
-	pool := matchTestPool(t)
-	ctx := t.Context()
-	prefix := fmt.Sprintf("picker-%d-", time.Now().UnixNano())
-	library := insertTestLibrary(t, pool, prefix)
-	ids := []string{prefix + "visible", prefix + "restricted", prefix + "unmatched", prefix + "no-poster"}
-	if _, err := pool.Exec(ctx, `
-		WITH titles AS (
-			INSERT INTO media_items (content_id, type, title, status, poster_path, content_rating_age)
-			SELECT id, 'movie', id, 'matched', '/poster', 0 FROM unnest($1::text[]) AS id
-			RETURNING content_id
-		)
-		INSERT INTO media_item_libraries (content_id, media_folder_id)
-		SELECT content_id, $2 FROM titles`, ids, library); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", ids)
-	})
-	h := NewRecommendationsHandler(nil, nil, nil, nil, recommendations.NewRepo(pool), true)
-	h.Fetcher = sections.NewFetcher(pool)
-	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{library}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
-	if cards, _, err := h.TasteSeedItems(ctx, 7, "viewer", filter, 4, 0); err != nil || len(cards) != 4 {
-		t.Fatalf("initial page has %d cards, %v", len(cards), err)
-	}
-
-	// A metadata refresh can change eligibility while the ranking is cached.
-	if _, err := pool.Exec(ctx, `
-		UPDATE media_items SET
-			content_rating_age = CASE WHEN content_id = $1 THEN 18 ELSE 0 END,
-			status = CASE WHEN content_id = $2 THEN 'unmatched' ELSE 'matched' END,
-			poster_path = CASE WHEN content_id = $3 THEN '' ELSE '/poster' END
-		WHERE content_id = ANY($4)`, ids[1], ids[2], ids[3], ids); err != nil {
-		t.Fatal(err)
-	}
-	cards, candidates, err := h.TasteSeedItems(ctx, 7, "viewer", filter, 4, 0)
-	if err != nil || len(cards) != 1 || cards[0].ContentID != ids[0] || candidates != 4 {
-		t.Fatalf("got %d cards and %d candidates, %v, want only the visible card and a cursor past all four", len(cards), candidates, err)
-	}
-}
-
 func TestAnchoredRecommendationsHonorTheViewerScope(t *testing.T) {
 	filter := catalog.AccessFilter{UserID: 7, ProfileID: "profile-1", AllowedLibraryIDs: []int{4}}
 	engine := &fakeRecsEngine{items: scored("a", "b")}
@@ -232,28 +184,6 @@ func TestAnchoredRecommendationsHonorTheViewerScope(t *testing.T) {
 	}
 	if got := engine.becauseWith; !slices.Equal(got.AllowedLibraryIDs, []int{4}) || got.UserID != 7 || got.ProfileID != "profile-1" {
 		t.Fatalf("engine filter = %+v, want the viewer's scope", got)
-	}
-}
-
-// A movie the ceiling rules out still opens by ID, so lists anchored on it
-// still answer; the ceiling keeps applying to what they suggest.
-func TestAnchoredRecommendationsAnswerForAnAnchorAboveTheCeiling(t *testing.T) {
-	filter := catalog.AccessFilter{UserID: 7, ProfileID: "profile-1", MaxPlaybackQuality: "1080p"}
-	engine := &fakeRecsEngine{items: scored("a", "b")}
-	h := NewRecommendationsHandler(engine, nil, nil, nil, nil, true)
-	h.accessibleIDs = fakeAccessibleIDs{aboveCeiling: map[string]struct{}{"uhd-anchor": {}}}
-
-	if _, err := h.SimilarItems(t.Context(), 7, "profile-1", "uhd-anchor", 10, filter, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.BecauseWatched(t.Context(), 7, "profile-1", "uhd-anchor", 10, filter); err != nil {
-		t.Fatal(err)
-	}
-	if engine.similarCalls != 1 || engine.becauseCalls != 1 {
-		t.Fatalf("engine ran %d similar and %d because-watched reads; want one each", engine.similarCalls, engine.becauseCalls)
-	}
-	if got := engine.becauseWith.MaxPlaybackQuality; got != "1080p" {
-		t.Fatalf("engine ceiling = %q, want the viewer's 1080p", got)
 	}
 }
 

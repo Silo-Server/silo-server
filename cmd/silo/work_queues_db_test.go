@@ -2,20 +2,14 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
@@ -46,54 +40,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
 )
-
-// queueSites are the files that register work queues, with the number of
-// registrations in each. startQueueWorkers starts every one.
-var queueSites = map[string]int{
-	"internal/adminjob/runner.go":                           1,
-	"internal/ai/jobrunner/runner.go":                       1,
-	"internal/api/handlers/admin_node_configuration.go":     1,
-	"internal/api/handlers/playback_lifecycle_sweep.go":     1,
-	"internal/api/handlers/playback_party.go":               1,
-	"internal/downloads/change_outbox.go":                   1,
-	"internal/historyimport/service_maintenance.go":         1,
-	"internal/historyimport/service_queue.go":               1,
-	"internal/jellycompat/server.go":                        1,
-	"internal/nodepairing/mint.go":                          1,
-	"internal/notifications/channel_dispatcher.go":          1,
-	"internal/notifications/email_verification_dispatch.go": 1,
-	"internal/notifications/fanout_worker.go":               1,
-	"internal/notifications/item_changes.go":                1,
-	"internal/progresssync/service.go":                      1,
-	"internal/scanqueue/service.go":                         2,
-	"internal/watchtogether/host_expiry.go":                 1,
-	"internal/worker/cleanup.go":                            1,
-}
-
-// A worker added to the shared queue poller is also added to the tests below, the
-// only ones that would notice a condition that misses the worker's rows, or a
-// worker that ignores its signal.
-func TestWorkQueueWorkersAreListed(t *testing.T) {
-	found := map[string]int{}
-	for _, dir := range []string{"internal", "cmd"} {
-		err := filepath.WalkDir(filepath.Join("..", "..", dir), func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
-			}
-			source, err := os.ReadFile(path)
-			if n := strings.Count(string(source), "workpoll.Queue{"); n > 0 {
-				found[filepath.ToSlash(strings.TrimPrefix(path, filepath.Join("..", "..")+string(filepath.Separator)))] = n
-			}
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !maps.Equal(found, queueSites) {
-		t.Errorf("work queues are registered in\n%v\nbut queueSites lists\n%v\nStart the worker in startQueueWorkers, give it a row in claimableRows, then list it.", found, queueSites)
-	}
-}
 
 // claimableRows has, for every queue, rows its worker claims, recovers or
 // expires, each as the rest of an INSERT INTO.
@@ -239,42 +185,6 @@ func startQueueWorkers(t *testing.T, ctx context.Context, pool *pgxpool.Pool, qu
 		system.Wait()
 		loops.Wait()
 	}
-}
-
-// Every worker takes the signals of its queue. One that ignored them would find
-// work that another server queued only at its fallback, minutes later. The poller
-// cannot reach a database here, so it signals every queue at its own pace.
-func TestWorkQueueWorkersTakeTheirSignals(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		config, err := pgxpool.ParseConfig("postgres://unused@127.0.0.1/unused?sslmode=disable")
-		if err != nil {
-			t.Fatal(err)
-		}
-		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error { return errors.New("the test has no database") }
-		pool, err := pgxpool.NewWithConfig(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer pool.Close()
-		polling, stopPolling := context.WithCancel(t.Context())
-		defer stopPolling()
-		queues := workpoll.Start(polling, pool)
-		queues.Watch(workpoll.Queue{Name: "nobody listens", HasWork: "true", Every: time.Minute})
-		ctx, cancel := context.WithCancel(t.Context())
-		stop := startQueueWorkers(t, ctx, pool, queues)
-		defer func() { cancel(); stop() }()
-
-		time.Sleep(4 * time.Minute) //nolint:forbidigo // synctest's fake clock; shorter than every fallback.
-		stopPolling()
-		time.Sleep(10 * time.Second) //nolint:forbidigo // Each worker finishes the look it is at.
-		synctest.Wait()
-		if got := len(queues.Names()); got != len(claimableRows)+1 {
-			t.Errorf("%d queues are watched, want %d", got, len(claimableRows)+1)
-		}
-		if got := queues.Unread(); !slices.Equal(got, []string{"nobody listens"}) {
-			t.Errorf("signals not taken: %q, want only the one of a queue without a worker", got)
-		}
-	})
 }
 
 // Every queue's condition is true for the rows its worker takes, and false

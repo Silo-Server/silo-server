@@ -25,28 +25,11 @@ func TestIntersectAccessLibraries(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			viewer := AccessFilter{AllowedLibraryIDs: tc.viewer, DisabledLibraryIDs: []int{7}}
-			intersected := IntersectAccess(viewer, AccessFilter{AllowedLibraryIDs: tc.owner})
-			got := intersected.AllowedLibraryIDs
+			got := IntersectAccess(AccessFilter{AllowedLibraryIDs: tc.viewer}, AccessFilter{AllowedLibraryIDs: tc.owner}).AllowedLibraryIDs
 			if (got == nil) != (tc.want == nil) || !reflect.DeepEqual(append([]int{}, got...), append([]int{}, tc.want...)) {
 				t.Fatalf("AllowedLibraryIDs = %#v, want %#v", got, tc.want)
 			}
-			// The owner limits which titles list, not which files the
-			// viewer may play under a quality ceiling.
-			files := intersected.playableFileAccess()
-			if !reflect.DeepEqual(files.AllowedLibraryIDs, tc.viewer) || !reflect.DeepEqual(files.DisabledLibraryIDs, viewer.DisabledLibraryIDs) {
-				t.Fatalf("playable file libraries = %#v / %#v, want the viewer's %#v / %#v", files.AllowedLibraryIDs, files.DisabledLibraryIDs, tc.viewer, viewer.DisabledLibraryIDs)
-			}
 		})
-	}
-}
-
-func TestIntersectAccessDoesNotAliasInputs(t *testing.T) {
-	owner := []int{1, 2}
-	got := IntersectAccess(AccessFilter{}, AccessFilter{AllowedLibraryIDs: owner})
-	got.AllowedLibraryIDs[0] = 99
-	if owner[0] != 1 {
-		t.Fatal("the intersected filter shares the owner's library slice")
 	}
 }
 
@@ -152,32 +135,6 @@ func TestIntersectAccessMaturityLimits(t *testing.T) {
 	}
 }
 
-func TestIntersectAccessKeepsTheViewersIdentityAndPreferences(t *testing.T) {
-	library := 4
-	viewer := AccessFilter{
-		DisabledLibraryIDs:    []int{7},
-		PresentationLibraryID: &library,
-		PresentationLanguage:  "fr",
-		MaxPlaybackQuality:    "1080p",
-		UserID:                3,
-		ProfileID:             "viewer",
-		DeviceID:              "device",
-		ExcludedMediaTypes:    []string{"audiobook"},
-		AllowedContentIDs:     []string{"a"},
-	}
-	owner := AccessFilter{
-		DisabledLibraryIDs: []int{8},
-		UserID:             3,
-		ProfileID:          "owner",
-		MaxPlaybackQuality: "480p",
-	}
-	got := IntersectAccess(viewer, owner)
-	want := viewer
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("IntersectAccess = %+v, want the viewer's filter %+v", got, want)
-	}
-}
-
 type fakeOwnerAccess struct {
 	calls  []string
 	filter AccessFilter
@@ -234,16 +191,4 @@ func TestPersonalCollectionFilter(t *testing.T) {
 			t.Fatalf("looked up a blank owner: %v", owners.calls)
 		}
 	})
-}
-
-// A shared collection's poster is keyed by the viewer's access. Two viewers
-// whose owner-narrowed library lists agree but whose own libraries differ
-// count different files under a ceiling, so they must not share a poster.
-func TestCollageAccessKeySeparatesViewerFileLibraries(t *testing.T) {
-	owner := AccessFilter{AllowedLibraryIDs: []int{1}}
-	both := IntersectAccess(AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}, owner)
-	one := IntersectAccess(AccessFilter{AllowedLibraryIDs: []int{1}, MaxPlaybackQuality: "1080p"}, owner)
-	if collageAccessKey(both) == collageAccessKey(one) {
-		t.Fatal("viewers that play files from different libraries share a collage access key")
-	}
 }

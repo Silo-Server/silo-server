@@ -771,9 +771,8 @@ func maxPlaceholder(sql string) int {
 // $2) makes pgx reject the Exec with "mismatched param and argument count"
 // under the default QueryExecModeCacheStatement, aborting the whole merge
 // transaction. Every merge step binds $1 (source) and optionally $2
-// (canonical); TestMergeStepPlaceholdersAreBounded enforces that contract, so
-// the default branch is unreachable for the defined steps and fails loud if a
-// future step violates it.
+// (canonical), so the default branch is unreachable for the defined steps and
+// fails loud if a future step binds more.
 func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 	switch n := maxPlaceholder(sql); n {
 	case 1:

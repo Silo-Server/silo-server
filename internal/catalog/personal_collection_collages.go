@@ -229,17 +229,12 @@ func (p *PersonalCollectionCollages) serveSmart(ctx context.Context, userID int,
 	return p.smartCollageSet(userID).serve(ctx, smart, collageAccessKey(access))
 }
 
-// refreshSmartLater runs refreshSmart off the request. Refreshes of one
+// refreshSmartLater reads smart collection c's first matches the viewer
+// described by access can see, builds their collage unless it is stored, and
+// records it as the collage that viewer sees, off the request. Refreshes of one
 // collection for one viewer and definition share a run.
 func (p *PersonalCollectionCollages) refreshSmartLater(userID int, c PersonalCollectionDefinition, access AccessFilter) {
 	p.smartCollageSet(userID).refreshLater(p.smartCollection(c, access), collageAccessKey(access))
-}
-
-// refreshSmart reads smart collection c's first matches the viewer described
-// by access can see, builds their collage unless it is stored, and records it
-// as the collage that viewer sees.
-func (p *PersonalCollectionCollages) refreshSmart(ctx context.Context, userID int, c PersonalCollectionDefinition, access AccessFilter) error {
-	return p.smartCollageSet(userID).refresh(ctx, p.smartCollection(c, access), collageAccessKey(access))
 }
 
 func (p *PersonalCollectionCollages) smartCollageSet(userID int) smartCollageSet {

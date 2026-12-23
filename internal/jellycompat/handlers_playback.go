@@ -1019,12 +1019,6 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 	return available, byNode, probeErr
 }
 
-// applyCompatToneMapAvailability suppresses unsafe HDR video transcodes from a
-// media source when no enabled validated executor can run them.
-func (h *PlaybackHandler) applyCompatToneMapAvailability(ctx context.Context, source PlaybackMediaSource, capabilities tonemap.ProbeResult) PlaybackMediaSource {
-	return applyCompatToneMapAvailabilityWithPolicy(source, capabilities, h.toneMapPolicy(ctx))
-}
-
 func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabilities tonemap.ProbeResult, policy tonemap.Policy) PlaybackMediaSource {
 	if !source.SupportsTranscoding || compatHLSCopiesVideo(source) {
 		return source

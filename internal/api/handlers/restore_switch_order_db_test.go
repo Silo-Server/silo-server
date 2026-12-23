@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -142,6 +143,35 @@ func (f *switchWriteFixture) blockedByEither(t *testing.T, holders []uint32, ret
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("nothing waited on %v", holders)
+		}
+		select {
+		case err := <-returned:
+			t.Fatalf("a party returned before it waited: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// blockedBy waits until a backend of the fixture's pool (its
+// application_name, so never another test's) waits on a lock the backend
+// holder holds, and answers its pid; a party that answers on
+// returned first fails the test at once with its answer.
+func (f *switchWriteFixture) blockedBy(t *testing.T, holder uint32, returned <-chan error) uint32 {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var pid uint32
+		err := f.pool.QueryRow(t.Context(), `SELECT pid FROM pg_stat_activity
+			WHERE datname = current_database() AND application_name = current_setting('application_name')
+				AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, holder).Scan(&pid)
+		if err == nil {
+			return pid
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing waited on backend %d", holder)
 		}
 		select {
 		case err := <-returned:
