@@ -82,7 +82,7 @@ func TestFetchPackageResourceTimesOutStalledBody(t *testing.T) {
 	})
 	client := newPackageFetchClient(shortPackageFetchTimeouts)
 	_, err := fetchWithDeadline(t, func() ([]byte, error) {
-		return fetchPackageResourceWithIdle(context.Background(), client, server.URL, "the plugin", 100*time.Millisecond, 0)
+		return fetchPackageResourceWithIdle(context.Background(), client, server.URL, "the plugin", 100*time.Millisecond, 1<<20)
 	})
 	requirePackageError(t, err, "download of the plugin was interrupted")
 	requireTransient(t, err, true)
@@ -109,12 +109,12 @@ func TestPackageDownloadsAreCapped(t *testing.T) {
 			_, err := (&CatalogService{httpClient: client}).fetchChecksumForBinary(ctx, url, url)
 			return err
 		}},
-		{"plugin binary", 256<<20 + 1, true, "exceeds the 256 MiB size limit", func(ctx context.Context, client *http.Client, url string) error {
+		{"plugin binary", 256<<20 + 1, true, "exceeds the 256 MiB limit", func(ctx context.Context, client *http.Client, url string) error {
 			_, err := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir(), HTTPClient: client}).
 				InstallBinary(ctx, InstallBinaryRequest{BinaryURL: url, Checksum: sha256Hex(nil)})
 			return err
 		}},
-		{"plugin archive", 256<<20 + 1, true, "exceeds the 256 MiB size limit", func(ctx context.Context, client *http.Client, url string) error {
+		{"plugin archive", 256<<20 + 1, true, "exceeds the 256 MiB limit", func(ctx context.Context, client *http.Client, url string) error {
 			_, err := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir(), HTTPClient: client}).
 				InstallRemote(ctx, InstallArchiveRequest{ArchiveURL: url})
 			return err

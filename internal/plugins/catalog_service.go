@@ -411,7 +411,7 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 		return nil, withdrawnCatalogRelease(pluginID, version)
 	}
 	if historical {
-		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version, maxCatalogMetadataBytes)
+		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version)
 		if err != nil {
 			return nil, err
 		}
@@ -440,12 +440,12 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 	return target, nil
 }
 
-func (s *CatalogService) fetchOfficialDescriptor(ctx context.Context, repository *Repository, pluginID, version string, limit int64) (CatalogPackage, error) {
+func (s *CatalogService) fetchOfficialDescriptor(ctx context.Context, repository *Repository, pluginID, version string) (CatalogPackage, error) {
 	descriptorURL, err := resolveRepositoryURL(repository.URL, "releases/"+pluginID+"/"+version+".json")
 	if err != nil {
 		return CatalogPackage{}, err
 	}
-	data, err := s.fetchCatalogMetadata(ctx, descriptorURL, "the official plugin release", limit)
+	data, err := s.fetchCatalogMetadata(ctx, descriptorURL, "the official plugin release", maxCatalogMetadataBytes)
 	if err != nil {
 		return CatalogPackage{}, err
 	}
@@ -497,17 +497,12 @@ const maxCatalogMetadataBytes = 4 << 20
 // fetchRepositoryIndex reads a catalog index. subject names the catalog for
 // the admin in the PackageError a failure returns.
 func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL, subject string) (*RepositoryIndex, error) {
-	return s.fetchRepositoryIndexLimited(ctx, repositoryURL, subject, maxCatalogMetadataBytes)
-}
-
-func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
 	cached, hasCached := s.indexCache.get(repositoryURL)
 	var validator packageResourceValidator
-	// A cached index over this call's limit must not come back through a 304.
-	if hasCached && (limit <= 0 || int64(len(cached.raw)) <= limit) {
+	if hasCached {
 		validator = cached.validator
 	}
-	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, validator)
+	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, maxCatalogMetadataBytes, validator)
 	if err != nil {
 		return nil, sizeLimitError(err, subject)
 	}

@@ -215,13 +215,13 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 			writePluginArchive(t, path, future)
 		}},
 		// With the manifest and binary, one entry over the limit of 4096.
-		{name: "too many entries", want: "too large once unpacked", write: func(t *testing.T, path string) {
+		{name: "too many entries", want: "too large when unpacked", write: func(t *testing.T, path string) {
 			writeTestPluginZip(t, path, nil, append(numberedAssets(4095), testBinaryEntry)...)
 		}},
-		{name: "entry unpacks too large", want: "too large once unpacked", write: func(t *testing.T, path string) {
+		{name: "entry unpacks too large", want: "too large when unpacked", write: func(t *testing.T, path string) {
 			writeTestPluginZip(t, path, nil, testBinaryEntry, testZipEntry{name: "a", unpacks: 256<<20 + 1})
 		}},
-		{name: "archive unpacks too large", want: "too large once unpacked", write: func(t *testing.T, path string) {
+		{name: "archive unpacks too large", want: "too large when unpacked", write: func(t *testing.T, path string) {
 			writeTestPluginZip(t, path, nil, testBinaryEntry, testZipEntry{name: "a", unpacks: 256 << 20}, testZipEntry{name: "b", unpacks: 256 << 20})
 		}},
 		// Extraction writes each entry to its cleaned path, so a second entry

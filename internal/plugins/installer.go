@@ -959,7 +959,7 @@ func openInstallArchive(data []byte, req InstallArchiveRequest) (*zip.Reader, []
 		return nil, nil, nil, packageError(fmt.Errorf("open plugin archive: %w", err), "The plugin archive couldn't be read.")
 	}
 	if err := checkPluginArchiveLimits(reader.File); err != nil {
-		return nil, nil, nil, packageError(err, "The plugin package is too large once unpacked. Silo accepts at most %d files, %d MiB per file, and %d MiB in total.",
+		return nil, nil, nil, packageError(err, "The plugin archive has too many entries or is too large when unpacked. Silo accepts at most %d entries (files and folders), %d MiB per file, and %d MiB in total.",
 			maxPluginArchiveEntries, maxPluginArchiveEntryBytes>>20, maxPluginArchiveTotalBytes>>20)
 	}
 	_, manifestBytes, manifest, err := readPluginArchive(reader)

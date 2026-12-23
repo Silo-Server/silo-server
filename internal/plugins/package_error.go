@@ -75,7 +75,7 @@ func fetchPackageResource(ctx context.Context, client *http.Client, rawURL, subj
 // maxPluginDownloadBytes, and is err otherwise.
 func pluginDownloadError(err error, subject string) error {
 	if errors.Is(err, errPackageResourceTooLarge) {
-		return packageError(err, "The download of %s exceeds the %d MiB size limit.", subject, maxPluginDownloadBytes>>20)
+		return packageError(err, "Silo couldn't download %s because it exceeds the %d MiB limit.", subject, maxPluginDownloadBytes>>20)
 	}
 	return err
 }
@@ -199,7 +199,7 @@ func (s packageStoreWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// fetchPackageResourceWithIdle fetches rawURL; maxBytes > 0 caps the body.
+// fetchPackageResourceWithIdle fetches rawURL, refusing a body over maxBytes.
 func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64) ([]byte, error) {
 	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, packageResourceValidator{})
 	if err != nil {
@@ -271,16 +271,12 @@ func fetchPackageBody(ctx context.Context, client *http.Client, rawURL, subject 
 		}
 		return packageResourceFetchResult{}, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
 	}
-	if maxBytes > 0 && resp.ContentLength > maxBytes {
+	if resp.ContentLength > maxBytes {
 		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
 	body := newIdleTimeoutReader(resp.Body, readIdle, cancel)
 	defer body.stop()
-	var reader io.Reader = body
-	if maxBytes > 0 {
-		reader = io.LimitReader(body, maxBytes+1)
-	}
-	size, err := io.Copy(packageStoreWriter{into}, reader)
+	size, err := io.Copy(packageStoreWriter{into}, io.LimitReader(body, maxBytes+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return packageResourceFetchResult{}, fmt.Errorf("read %q: %w", rawURL, ctx.Err())
@@ -293,7 +289,7 @@ func fetchPackageBody(ctx context.Context, client *http.Client, rawURL, subject 
 		}
 		return packageResourceFetchResult{}, transientPackageError(fmt.Errorf("read %q: %w", rawURL, err), "The download of %s was interrupted. Try again.", subject)
 	}
-	if maxBytes > 0 && size > maxBytes {
+	if size > maxBytes {
 		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
 	return packageResourceFetchResult{validator: answered, noStore: hasNoStore(resp.Header)}, nil
