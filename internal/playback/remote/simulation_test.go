@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -137,6 +138,8 @@ var (
 	simTicks  = []int64{40, 100, 300, 500, 700, 1000, 2000, 3000, 5000, 8000, 14900, 15000, 20000, 30000, 45000, 90000}
 	simStages = []string{commandOffer, commandStart, commandRestore}
 )
+
+func simFile(content string) string { return strconv.Itoa(1 + slices.Index(simTitles, content)) }
 
 func breachf(kind, format string, args ...any) { panic(simBreach{kind, fmt.Sprintf(format, args...)}) }
 
@@ -293,7 +296,7 @@ func (s *sim) check() {
 
 func (s *sim) open(c *simScreen, content string, pos float64) {
 	s.stop(c)
-	c.p = &simPlay{id: uuid.NewString(), session: uuid.NewString(), login: c.name, content: content, file: content, saved: true, shown: true, pos: pos, at: s.now}
+	c.p = &simPlay{id: uuid.NewString(), session: uuid.NewString(), login: c.name, content: content, file: simFile(content), saved: true, shown: true, pos: pos, at: s.now}
 	s.plays[c.p.session] = c.p
 }
 func (s *sim) stop(c *simScreen) {
@@ -454,6 +457,9 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		if err := r.operate(self, req, s.now); err != nil {
 			return err
 		}
+		if req.Action == actionLaunch {
+			return nil
+		}
 		if p := s.plays[req.SessionID]; p == nil || p.stopped {
 			return ErrConflict
 		}
@@ -478,7 +484,7 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		s.moves[req.ID] = req.SessionID
 	case transport(req.Action):
 		s.controls = append(s.controls, named)
-	case req.Action != actionAdd:
+	case req.Action != actionAdd && req.Action != actionLaunch:
 		s.stops = append(s.stops, named)
 	}
 }
@@ -565,6 +571,11 @@ func (s *sim) request(c *simScreen, e simEvent) {
 		if s.room.Devices[id].SessionID != "" || s.room.busy(id) {
 			known = append(known, id)
 		}
+	}
+	if len(idle) > 0 && e.d%9 == 8 {
+		title := simTitles[e.b%4]
+		s.operate(c, OperationRequest{ID: uuid.NewString(), Action: actionLaunch, TargetIDs: []string{idle[e.d%len(idle)]}, ContentID: title, FileID: simFile(title), Position: new(float64(e.d % 3000))})
+		return
 	}
 	if len(playing) == 0 {
 		return
