@@ -275,8 +275,8 @@ func unknownKey(env appkeys.Envelope, purpose appkeys.Purpose) error {
 }
 
 // Introduce enrolls the device key in an introduce signed by the account's
-// person key, and opens its session. An admin account's key is stored
-// waiting for approval instead, and no session opens.
+// person key, and opens its session. An administrator needs a separately
+// authorized passkey proof or the key waits for approval without a session.
 func (a *AppKeySignIn) Introduce(ctx context.Context, req KeyRequest) (*KeySignInResult, error) {
 	if err := req.Envelope.CheckShape(appkeys.PurposeIntroduce); err != nil {
 		return nil, err
@@ -327,13 +327,26 @@ func (a *AppKeySignIn) Introduce(ctx context.Context, req KeyRequest) (*KeySignI
 		if !(KeyBinding{IdentityID: locked.IdentityID, ProviderBound: locked.ProviderBound}).same(binding) {
 			return errKeyBindingChanged
 		}
+		approved, err := passkeyApproves(ctx, tx, payload, user.ID, &locked.ID, *payload.DeviceKey)
+		if err != nil {
+			return err
+		}
 		status := models.DeviceKeyStatusActive
+		values := keyAdded{}
 		if user.Role == models.RoleAdmin {
-			status = models.DeviceKeyStatusPending
-			if err := checkPendingKeyRoom(ctx, tx, user.ID); err != nil {
-				return err
+			if approved {
+				if err := payload.CheckClaims(req.ServerID, a.now()); err != nil {
+					return err
+				}
+				values["approval_method"] = "passkey"
+			} else {
+				status = models.DeviceKeyStatusPending
+				if err := checkPendingKeyRoom(ctx, tx, user.ID); err != nil {
+					return err
+				}
 			}
 		}
+		values[auditFieldDeviceKeyStatus] = status
 		key, err := insertDeviceKeyTx(ctx, tx, NewDeviceKey{
 			UserID: user.ID, PublicKey: *payload.DeviceKey, Kind: models.DeviceKeyKindDevice,
 			Name: payload.DeviceName, Platform: payload.DevicePlatform, Status: status,
@@ -344,7 +357,7 @@ func (a *AppKeySignIn) Introduce(ctx context.Context, req KeyRequest) (*KeySignI
 			return err
 		}
 		audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionDeviceKeyIntroduced, user.ID, http.StatusOK,
-			keyAdded{auditFieldDeviceKeyStatus: status}.withDevice(key))
+			values.withDevice(key))
 		if err != nil {
 			return err
 		}
@@ -384,8 +397,8 @@ func holdForApproval(ctx context.Context, tx pgx.Tx, key *models.AppDeviceKey, o
 // SignIn opens a session with an enrolled device key. A waiting key answers
 // approval_required, no more often than appkeys.PendingRetryInterval and for
 // at most appkeys.PendingKeyLifetime; a denied one ErrAppKeyDenied. Those
-// checks run before the provider check, so a waiting or denied key never
-// reaches the provider.
+// checks run before the provider check. Only a waiting key with a verified
+// passkey approval can proceed to the provider and open a session.
 func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInResult, error) {
 	if err := req.Envelope.CheckShape(appkeys.PurposeSignIn); err != nil {
 		return nil, err
@@ -405,17 +418,28 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 	if err != nil {
 		return nil, err
 	}
-	if err := keyStatusAllows(ctx, a.pool, device); err != nil {
+	// Provider rechecks run before taking the account lock. Do not send a
+	// pending device there unless its passkey can actually authorize it.
+	approved := false
+	if device.Status != models.DeviceKeyStatusDenied && payload.PasskeyApproval != nil {
+		approved, err = passkeyApproves(ctx, a.pool, payload, device.UserID, device.PersonKeyID, public)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := keyStatusAllows(ctx, a.pool, device, approved); err != nil {
 		return nil, err
 	}
 	var expiry time.Time
-	if device.Status == models.DeviceKeyStatusActive {
+	checkedProvider := device.Status == models.DeviceKeyStatusActive || approved
+	if checkedProvider {
 		if expiry, err = a.service.keyProviderExpiry(ctx, device.UserID, bindingOfDeviceKey(device)); err != nil && !errors.Is(err, errKeyIdentityGone) {
 			return nil, err
 		}
 	}
 	gone := false
 	var ended []string
+	var audit *auditmutation.Entry
 	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge, DeviceID: device.ID}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, device.UserID)
@@ -444,13 +468,36 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 			return errKeyBindingChanged
 		}
 		out.User = user
-		if err := keyStatusAllows(ctx, tx, key); err != nil {
+		// Revocation, a denial or a role change during the provider check
+		// must win over the earlier read.
+		if approved && key.Status == models.DeviceKeyStatusPending {
+			approved, err = passkeyApproves(ctx, tx, payload, user.ID, key.PersonKeyID, public)
+			if err != nil {
+				return err
+			}
+			approved = approved && user.Role == models.RoleAdmin
+		}
+		if err := keyStatusAllows(ctx, tx, key, approved); err != nil {
 			return err
 		}
 		if key.Status == models.DeviceKeyStatusPending {
-			return holdForApproval(ctx, tx, key, out)
+			if !approved {
+				return holdForApproval(ctx, tx, key, out)
+			}
+			if err := payload.CheckClaims(req.ServerID, a.now()); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET status = $2 WHERE id = $1`, key.ID, models.DeviceKeyStatusActive); err != nil {
+				return fmt.Errorf("approving device with passkey: %w", err)
+			}
+			key.Status = models.DeviceKeyStatusActive
+			audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionDeviceKeyApproved, user.ID, http.StatusOK,
+				keyAdded{"approval_method": "passkey"}.withDevice(key))
+			if err != nil {
+				return err
+			}
 		}
-		if device.Status != models.DeviceKeyStatusActive {
+		if !checkedProvider {
 			// Approved since it was read: its provider check hasn't run.
 			// The device asks again on a fresh challenge.
 			return &KeyRetryError{RetryAfter: time.Second}
@@ -472,6 +519,7 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 		withdrawEndedSessions(ctx, a.withdrawer, device.UserID, ended)
 		return nil, ErrKeySignatureInvalid
 	}
+	auditmutation.CommitMutation(ctx, audit)
 	return a.signedIn(ctx, out), nil
 }
 
@@ -487,7 +535,7 @@ func sweptPendingKey(key *models.AppDeviceKey) bool {
 // keyStatusAllows refuses a denied key, and a waiting key past its lifetime
 // or trying again sooner than the retry interval. Both times are measured on
 // the database's clock, the one that recorded the key's attempts.
-func keyStatusAllows(ctx context.Context, db rowQuerier, key *models.AppDeviceKey) error {
+func keyStatusAllows(ctx context.Context, db rowQuerier, key *models.AppDeviceKey, approved bool) error {
 	switch key.Status {
 	case models.DeviceKeyStatusDenied:
 		return ErrAppKeyDenied
@@ -504,7 +552,7 @@ func keyStatusAllows(ctx context.Context, db rowQuerier, key *models.AppDeviceKe
 	if now.Sub(key.CreatedAt) >= appkeys.PendingKeyLifetime {
 		return ErrAppKeyDenied
 	}
-	if key.LastAttemptAt != nil {
+	if !approved && key.LastAttemptAt != nil {
 		if wait := appkeys.PendingRetryInterval - now.Sub(*key.LastAttemptAt); wait > 0 {
 			return &KeyRetryError{RetryAfter: time.Duration(math.Ceil(wait.Seconds())) * time.Second}
 		}

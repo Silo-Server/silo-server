@@ -408,13 +408,12 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     if (mimeTypes.some(testMediaType)) {
       codecsAudio.push(name);
     }
-    if (
-      mimeTypes
-        .filter((mime) => mime.startsWith("audio/mp4") || mime.startsWith("video/mp4"))
-        .some(testMediaType)
-    ) {
-      progressiveCodecsAudio.push(name);
-    }
+    const inMP4 = mimeTypes.filter(
+      (mime) => mime.startsWith("audio/mp4") || mime.startsWith("video/mp4"),
+    );
+    // Only MP4 files ask this. The streaming lists keep their own MP3 answer.
+    if (name === "mp3") inMP4.push('video/mp4; codecs="mp3"');
+    if (inMP4.some(testMediaType)) progressiveCodecsAudio.push(name);
   }
 
   // HDR detection (best effort). Wrap matchMedia so it keeps its Window

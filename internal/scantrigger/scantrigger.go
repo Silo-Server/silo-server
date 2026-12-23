@@ -54,7 +54,6 @@ type FolderRepository interface {
 }
 
 type Queuer interface {
-	EnqueueScan(ctx context.Context, folderID int, mode, path, trigger string) (bool, error)
 	EnqueueScans(ctx context.Context, targets []Target) error
 }
 
@@ -604,10 +603,6 @@ func MatchFolderForPath(targetPath string, folders []*models.MediaFolder) (*mode
 		return nil, "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "No library matches the given path", Reason: ReasonNoLibraryMatch}
 	}
 	return bestFolder, bestRoot, nil
-}
-
-func ClassifyPath(targetPath, matchedRoot string) (string, error) {
-	return ClassifyLibraryPath(targetPath, matchedRoot, "")
 }
 
 func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, error) {

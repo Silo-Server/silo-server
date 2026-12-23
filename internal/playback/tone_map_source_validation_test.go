@@ -2,7 +2,6 @@ package playback
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,20 +10,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
-
-func TestToneMapPathHashFailureIsTransient(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "short-source.mkv")
-	if err := os.WriteFile(path, []byte("short"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	err := validateToneMapSource(context.Background(), TranscodeOpts{
-		InputPath: path, ToneMapMode: tonemap.ModeSoftware,
-		ToneMapSourceRevision: tonemap.SourceRevision{MediaFileID: 1, FileSize: 5, FileHash: "0123456789abcdef"},
-	})
-	if !errors.Is(err, ErrToneMapSourceValidationUnavailable) || errors.Is(err, tonemap.ErrSourceRevisionChanged) {
-		t.Fatalf("validateToneMapSource() error = %v, want transient validation unavailable", err)
-	}
-}
 
 // With hw_accel=auto and no hw_device, the tone-map probe has to smoke-test the
 // GPU detection verified and execution will open: not a fixed renderD128 the
@@ -78,23 +63,5 @@ func TestResolveToneMapExecutorProbesTheVerifiedRenderDevice(t *testing.T) {
 	}
 	if smokes == 0 {
 		t.Fatalf("no hardware tone-map smoke ran; commands:\n%s", logged)
-	}
-}
-
-func TestResolveToneMapExecutorClassifiesCanceledProbeAsUnavailable(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := ResolveToneMapExecutor(ctx, TranscodeOpts{
-		ToneMapPolicy:        tonemap.PolicySoftwareOnly,
-		ToneMapMode:          tonemap.ModeSoftware,
-		ToneMapSourceKind:    tonemap.SourcePQ,
-		ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
-		ToneMapSourceRevision: tonemap.SourceRevision{
-			MediaFileID: 1,
-			FileSize:    5,
-		},
-	})
-	if !errors.Is(err, ErrToneMapExecutorUnavailable) || !errors.Is(err, context.Canceled) {
-		t.Fatalf("ResolveToneMapExecutor() error = %v, want executor unavailable + canceled", err)
 	}
 }

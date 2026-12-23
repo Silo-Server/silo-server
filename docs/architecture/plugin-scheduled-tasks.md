@@ -176,9 +176,10 @@ task manager claims it through `taskmanager.FiringClaims`
 `20261118193342_add_task_firing_claim_due_at` and
 `20261106153043_add_task_firing_claim_expiry`). The server that records the claim
 runs the firing; every other server skips it and rearms its triggers from now,
-as after a skipped preflight. Manual runs (Run now) never claim. Core tasks do
-not claim; those that must not run on two servers at once take an advisory
-lock of their own.
+as after a skipped preflight. Manual runs (Run now) never claim. Of the core
+tasks, only Sync Watch Providers claims its firings, because every server would
+otherwise sync the same connections. Other core tasks do not claim; those that
+must not run on two servers at once take an advisory lock of their own.
 
 A claim is a row keyed by task and slot, inserted under a transaction-scoped
 advisory lock on the task, unless the task already has a claim at that slot or
@@ -197,14 +198,17 @@ its timer was armed for (the wake-up time for a startup trigger):
 
 Invariants:
 
-- Of the servers that fire one scheduled firing of a plugin task, at most one
-  runs it, whether they fire together or seconds apart. Usually that is
-  exactly one. A worker checks its schedule and availability before it
-  claims. A server that stops after claiming can still miss that firing.
-  The lock serializes
-  claims of one task; the row, which outlives the transaction, is what a
-  later server finds. An advisory lock alone would let a server that fires
-  after the winner's run finished run it again.
+- Of the servers that fire one scheduled firing of a task that claims, at most
+  one runs it, whether they fire together or seconds apart. Usually that is
+  exactly one. A worker checks its schedule and availability before it claims.
+  A server that stops after claiming can still miss that firing: its claim
+  outlives it, so the task waits for its next firing. When an interval task's
+  interrupted run is already due again at a restart inside the claim's window,
+  even on a one-server install, its rerun loses the claim and the next firing
+  is a full interval after the restart. The lock serializes claims of one
+  task; the row, which outlives the transaction, is what a later server finds.
+  An advisory lock alone would let a server that fires after the winner's run
+  finished run it again.
 - Daily and weekly slots name the scheduled instant nearest the time the
   timer was armed for, so a late timer, a start spread or a server's clock a
   few seconds off still names the same firing.

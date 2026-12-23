@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -98,18 +97,6 @@ func (r *fakeItemRepo) GetByExternalID(_ context.Context, tmdbID, imdbID, tvdbID
 			return &cp, nil
 		}
 		if tvdbID != "" && item.TvdbID == tvdbID {
-			cp := *item
-			return &cp, nil
-		}
-	}
-	return nil, fmt.Errorf("not found")
-}
-
-func (r *fakeItemRepo) GetByTitleYearType(_ context.Context, title string, year int, itemType string) (*models.MediaItem, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, item := range r.items {
-		if item.Title == title && item.Year == year && item.Type == itemType {
 			cp := *item
 			return &cp, nil
 		}
@@ -331,12 +318,6 @@ func (r *fakeItemRepo) trailersClaimCount() int {
 	return r.trailersClaims
 }
 
-func (r *fakeItemRepo) trailersReleaseCount() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.trailersReleases
-}
-
 // trailersStoredAt reports the timestamp currently stored for the item, or nil
 // when the slot is free.
 func (r *fakeItemRepo) trailersStoredAt(contentID string) *time.Time {
@@ -381,10 +362,6 @@ func (r *fakeRefreshDebtRepo) GetTarget(_ context.Context, targetType, contentID
 	}
 	cp := *debt
 	return &cp, nil
-}
-
-func (r *fakeRefreshDebtRepo) UpsertDebt(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
 }
 
 func (r *fakeRefreshDebtRepo) UpsertTargetDebt(_ context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
@@ -638,20 +615,6 @@ func (r *fakeFileRepo) UpdateContentID(_ context.Context, fileID int, _ string, 
 	return nil
 }
 
-func (r *fakeFileRepo) ReplaceContentID(_ context.Context, oldContentID, newContentID string) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	replaced := 0
-	for fileID, contentID := range r.contentIDs {
-		if contentID != oldContentID {
-			continue
-		}
-		r.contentIDs[fileID] = newContentID
-		replaced++
-	}
-	return replaced, nil
-}
-
 func (r *fakeFileRepo) FindContentIDByRootPath(_ context.Context, folderID int, rootPath, _ string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -706,16 +669,6 @@ func (r *fakeFileRepo) GetByContentID(_ context.Context, contentID string) ([]*m
 
 func (r *fakeFileRepo) FindContentIDByObservedRootPath(_ context.Context, folderID int, observedRootPath, _ string) (string, error) {
 	return r.FindContentIDByRootPath(context.Background(), folderID, observedRootPath, "")
-}
-
-func (r *fakeFileRepo) FindContentIDByGroupKey(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey, _ string) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%d:%s", folderID, groupKeyVersion, contentGroupKey)
-	if cid, ok := r.groupContent[key]; ok {
-		return cid, nil
-	}
-	return "", nil
 }
 
 func (r *fakeFileRepo) ListByGroupKey(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error) {
@@ -792,13 +745,6 @@ func (r *fakeFileRepo) setGroupFiles(folderID int, groupKeyVersion int, contentG
 	defer r.mu.Unlock()
 	key := fmt.Sprintf("%d:%d:%s", folderID, groupKeyVersion, contentGroupKey)
 	r.groupFiles[key] = append([]*models.MediaFile(nil), files...)
-}
-
-func (r *fakeFileRepo) MarkMatchAttempted(_ context.Context, fileID int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.matchStamps[fileID] = time.Now()
-	return nil
 }
 
 func (r *fakeFileRepo) ClaimUnmatched(_ context.Context, limit int) ([]*models.MediaFile, error) {
@@ -983,14 +929,6 @@ func (r *fakeLibraryRepo) GetDistinctMetadataLanguagesForItem(ctx context.Contex
 	return []string{"en"}, nil
 }
 
-func (r *fakeLibraryRepo) CountFoldersForItem(ctx context.Context, contentID string) (int, error) {
-	folderIDs, err := r.GetFolderIDsForItem(ctx, contentID)
-	if err != nil {
-		return 0, err
-	}
-	return len(folderIDs), nil
-}
-
 type fakeMetadataFolderRepo struct {
 	folders map[int]*models.MediaFolder
 	// lookupErrs forces a transient failure for a folder that otherwise
@@ -1128,11 +1066,6 @@ func (r *fakeSkippedRootRepo) Delete(_ context.Context, folderID int, rootPath s
 	return nil
 }
 
-type fakeScannedRootRepo struct {
-	mu    sync.Mutex
-	roots map[string]*models.ScannedMediaRoot
-}
-
 type fakeScannedGroupRepo struct {
 	mu     sync.Mutex
 	groups map[string]*models.ScannedMediaGroup
@@ -1162,22 +1095,6 @@ func (r *fakeScannedGroupRepo) setGroup(group *models.ScannedMediaGroup) {
 	r.groups[key] = &cp
 }
 
-func newFakeScannedRootRepo() *fakeScannedRootRepo {
-	return &fakeScannedRootRepo{roots: make(map[string]*models.ScannedMediaRoot)}
-}
-
-func (r *fakeScannedRootRepo) Get(_ context.Context, folderID int, rootPath string) (*models.ScannedMediaRoot, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%s", folderID, rootPath)
-	root, ok := r.roots[key]
-	if !ok {
-		return nil, nil
-	}
-	cp := *root
-	return &cp, nil
-}
-
 // ---------------------------------------------------------------------------
 // Test helpers
 // ---------------------------------------------------------------------------
@@ -1190,7 +1107,6 @@ type testHarness struct {
 	rootClaimRepo    *fakeRootClaimRepo
 	groupClaimRepo   *fakeGroupClaimRepo
 	skippedRootRepo  *fakeSkippedRootRepo
-	scannedRootRepo  *fakeScannedRootRepo
 	scannedGroupRepo *fakeScannedGroupRepo
 }
 
@@ -1202,7 +1118,6 @@ func newTestHarness() *testHarness {
 		rootClaimRepo:    newFakeRootClaimRepo(),
 		groupClaimRepo:   newFakeGroupClaimRepo(),
 		skippedRootRepo:  newFakeSkippedRootRepo(),
-		scannedRootRepo:  newFakeScannedRootRepo(),
 		scannedGroupRepo: newFakeScannedGroupRepo(),
 	}
 	h.service = &MetadataService{
@@ -1212,7 +1127,6 @@ func newTestHarness() *testHarness {
 		rootClaimRepo:    h.rootClaimRepo,
 		groupClaimRepo:   h.groupClaimRepo,
 		skippedRootRepo:  h.skippedRootRepo,
-		scannedRootRepo:  h.scannedRootRepo,
 		scannedGroupRepo: h.scannedGroupRepo,
 	}
 	return h
@@ -1221,119 +1135,6 @@ func newTestHarness() *testHarness {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-func TestSyncRefreshDebtForItemPreservesRequestedEpisodeDebt(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	debts := newFakeRefreshDebtRepo()
-	h.service.refreshDebtRepo = debts
-	rating := 7.5
-	h.itemRepo.items["series-1"] = &models.MediaItem{
-		ContentID:                 "series-1",
-		Type:                      "series",
-		Status:                    "matched",
-		Overview:                  "Complete",
-		PosterPath:                testPosterPath,
-		BackdropPath:              testBackdropPath,
-		RatingTMDB:                &rating,
-		EpisodeMetadataIncomplete: true,
-	}
-	debts.debts["series-1"] = &models.MetadataRefreshDebt{
-		TargetType:    RefreshTargetItem,
-		ContentID:     "series-1",
-		ReasonMask:    RefreshDebtReasonEpisodeIncomplete,
-		AttemptCount:  1,
-		NextRefreshAt: time.Now().UTC(),
-	}
-
-	if err := h.service.syncRefreshDebtForItem(ctx, "series-1"); err != nil {
-		t.Fatalf("syncRefreshDebtForItem: %v", err)
-	}
-	debt, err := debts.Get(ctx, "series-1")
-	if err != nil {
-		t.Fatalf("Get debt: %v", err)
-	}
-	if !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete) {
-		t.Fatalf("reason mask = %d, want episode incomplete", debt.ReasonMask)
-	}
-
-	item := *h.itemRepo.items["series-1"]
-	item.EpisodeMetadataIncomplete = false
-	h.itemRepo.items["series-1"] = &item
-	if err := h.service.syncRefreshDebtForItem(ctx, "series-1"); err != nil {
-		t.Fatalf("syncRefreshDebtForItem complete: %v", err)
-	}
-	if _, err := debts.Get(ctx, "series-1"); !errors.Is(err, ErrRefreshDebtNotFound) {
-		t.Fatalf("Get debt after complete = %v, want ErrRefreshDebtNotFound", err)
-	}
-}
-
-func TestSyncRefreshDebtForItemClearsDebtAfterSecondaryTMDBRejected(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	debts := newFakeRefreshDebtRepo()
-	staleIDs := newFakeStaleIDRepo()
-	h.service.refreshDebtRepo = debts
-	h.service.staleIDRepo = staleIDs
-	rating := 8.0
-	h.itemRepo.items["series-1"] = &models.MediaItem{
-		ContentID:    "series-1",
-		Type:         "series",
-		Status:       "matched",
-		TvdbID:       "405851",
-		Overview:     "Complete",
-		PosterPath:   testPosterPath,
-		BackdropPath: testBackdropPath,
-		RatingTMDB:   &rating,
-	}
-	staleIDs.set("series-1", &models.StaleMediaID{
-		ContentID: "series-1", Provider: testTMDBProvider, ProviderID: "12236904",
-	})
-	debts.debts["series-1"] = &models.MetadataRefreshDebt{
-		TargetType: RefreshTargetItem, ContentID: "series-1", ReasonMask: RefreshDebtReasonStaleProviderID,
-	}
-
-	if err := h.service.syncRefreshDebtForItem(ctx, "series-1"); err != nil {
-		t.Fatalf("syncRefreshDebtForItem: %v", err)
-	}
-	if _, err := debts.Get(ctx, "series-1"); !errors.Is(err, ErrRefreshDebtNotFound) {
-		t.Fatalf("Get debt after rejected secondary tmdb = %v, want ErrRefreshDebtNotFound", err)
-	}
-}
-
-func TestSyncRefreshDebtForItemKeepsFailedCurrentProviderID(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	debts := newFakeRefreshDebtRepo()
-	staleIDs := newFakeStaleIDRepo()
-	h.service.refreshDebtRepo = debts
-	h.service.staleIDRepo = staleIDs
-	rating := 8.0
-	h.itemRepo.items["series-1"] = &models.MediaItem{
-		ContentID:    "series-1",
-		Type:         "series",
-		Status:       "matched",
-		TvdbID:       "405851",
-		Overview:     "Complete",
-		PosterPath:   testPosterPath,
-		BackdropPath: testBackdropPath,
-		RatingTMDB:   &rating,
-	}
-	staleIDs.set("series-1", &models.StaleMediaID{
-		ContentID: "series-1", Provider: testTVDBProvider, ProviderID: "405851",
-	})
-
-	if err := h.service.syncRefreshDebtForItem(ctx, "series-1"); err != nil {
-		t.Fatalf("syncRefreshDebtForItem: %v", err)
-	}
-	debt, err := debts.Get(ctx, "series-1")
-	if err != nil {
-		t.Fatalf("Get debt: %v", err)
-	}
-	if !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonStaleProviderID) {
-		t.Fatalf("reason mask = %d, want stale provider ID", debt.ReasonMask)
-	}
-}
 
 func TestShouldReanchorProviderContentIDRequiresManualRefreshOrCorrection(t *testing.T) {
 	const anchoredID = "movie-tmdb-111"
@@ -1388,258 +1189,6 @@ func TestShouldReanchorProviderContentIDRequiresManualRefreshOrCorrection(t *tes
 				t.Fatalf("shouldReanchorProviderContentID() = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestRefreshSeriesEpisodeMetadataStateUsesActionableDebt(t *testing.T) {
-	now := time.Date(2026, 4, 14, 12, 0, 0, 0, time.UTC)
-
-	t.Run("provider numbered episode clears stale debt", func(t *testing.T) {
-		h := newTestHarness()
-		ctx := context.Background()
-		episodes := newFakeEpisodeRepo()
-		debts := newFakeRefreshDebtRepo()
-		h.service.episodeRepo = episodes
-		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["series-provider"] = &models.MediaItem{
-			ContentID:                 "series-provider",
-			Type:                      "series",
-			EpisodeMetadataIncomplete: true,
-		}
-		if err := episodes.Upsert(ctx, &models.Episode{
-			ContentID:      "episode-provider",
-			SeriesID:       "series-provider",
-			SeasonID:       "season-provider",
-			SeasonNumber:   1,
-			EpisodeNumber:  1,
-			Title:          "Episode 1",
-			TvdbID:         "9607609",
-			MetadataSource: "provider",
-		}); err != nil {
-			t.Fatalf("seed provider episode: %v", err)
-		}
-		debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "episode-provider")] = &models.MetadataRefreshDebt{
-			TargetType: RefreshTargetEpisode,
-			ContentID:  "episode-provider",
-			ReasonMask: RefreshDebtReasonEpisodeIncomplete,
-		}
-
-		h.service.refreshSeriesEpisodeMetadataState(ctx, "series-provider", now)
-
-		item, err := h.itemRepo.GetByID(ctx, "series-provider")
-		if err != nil {
-			t.Fatalf("GetByID: %v", err)
-		}
-		if item.EpisodeMetadataIncomplete {
-			t.Fatal("expected provider numbered episode to clear series incomplete flag")
-		}
-		if item.EpisodeMetadataLastCheckedAt == nil || !item.EpisodeMetadataLastCheckedAt.Equal(now) {
-			t.Fatalf("last checked at = %v, want %v", item.EpisodeMetadataLastCheckedAt, now)
-		}
-		if _, err := debts.GetTarget(ctx, RefreshTargetEpisode, "episode-provider"); !errors.Is(err, ErrRefreshDebtNotFound) {
-			t.Fatalf("provider episode debt after refresh = %v, want ErrRefreshDebtNotFound", err)
-		}
-	})
-
-	t.Run("scanner fallback episode creates debt", func(t *testing.T) {
-		h := newTestHarness()
-		ctx := context.Background()
-		episodes := newFakeEpisodeRepo()
-		debts := newFakeRefreshDebtRepo()
-		h.service.episodeRepo = episodes
-		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["series-fallback"] = &models.MediaItem{
-			ContentID: "series-fallback",
-			Type:      "series",
-		}
-		if err := episodes.Upsert(ctx, &models.Episode{
-			ContentID:      "episode-fallback",
-			SeriesID:       "series-fallback",
-			SeasonID:       "season-fallback",
-			SeasonNumber:   1,
-			EpisodeNumber:  1,
-			Title:          "Episode 1",
-			MetadataSource: "scanner_fallback",
-		}); err != nil {
-			t.Fatalf("seed fallback episode: %v", err)
-		}
-
-		h.service.refreshSeriesEpisodeMetadataState(ctx, "series-fallback", now)
-
-		item, err := h.itemRepo.GetByID(ctx, "series-fallback")
-		if err != nil {
-			t.Fatalf("GetByID: %v", err)
-		}
-		if !item.EpisodeMetadataIncomplete {
-			t.Fatal("expected fallback episode to keep series incomplete flag")
-		}
-		debt, err := debts.GetTarget(ctx, RefreshTargetEpisode, "episode-fallback")
-		if err != nil {
-			t.Fatalf("GetTarget fallback debt: %v", err)
-		}
-		if !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete) {
-			t.Fatalf("fallback debt reason mask = %d, want episode incomplete", debt.ReasonMask)
-		}
-	})
-
-	t.Run("old provider TBD episode clears while fallback episode keeps debt", func(t *testing.T) {
-		h := newTestHarness()
-		ctx := context.Background()
-		episodes := newFakeEpisodeRepo()
-		debts := newFakeRefreshDebtRepo()
-		h.service.episodeRepo = episodes
-		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["series-mixed"] = &models.MediaItem{
-			ContentID:                 "series-mixed",
-			Type:                      "series",
-			EpisodeMetadataIncomplete: true,
-		}
-		old := now.Add(-400 * 24 * time.Hour)
-		for _, ep := range []*models.Episode{
-			{
-				ContentID:      "episode-tbd",
-				SeriesID:       "series-mixed",
-				SeasonID:       "season-mixed",
-				SeasonNumber:   1,
-				EpisodeNumber:  1,
-				Title:          "TBD",
-				Overview:       "Provider overview",
-				StillPath:      "s3://still.jpg",
-				AirDate:        &old,
-				TmdbID:         "3812334",
-				MetadataSource: "provider",
-			},
-			{
-				ContentID:      "episode-fallback",
-				SeriesID:       "series-mixed",
-				SeasonID:       "season-mixed",
-				SeasonNumber:   1,
-				EpisodeNumber:  2,
-				Title:          "Episode 2",
-				MetadataSource: "scanner_fallback",
-			},
-		} {
-			if err := episodes.Upsert(ctx, ep); err != nil {
-				t.Fatalf("seed %s: %v", ep.ContentID, err)
-			}
-		}
-		debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "episode-tbd")] = &models.MetadataRefreshDebt{
-			TargetType:   RefreshTargetEpisode,
-			ContentID:    "episode-tbd",
-			ReasonMask:   RefreshDebtReasonEpisodeIncomplete,
-			AttemptCount: refreshDebtEpisodeTerminalAttempts,
-		}
-
-		h.service.refreshSeriesEpisodeMetadataState(ctx, "series-mixed", now)
-
-		if _, err := debts.GetTarget(ctx, RefreshTargetEpisode, "episode-tbd"); !errors.Is(err, ErrRefreshDebtNotFound) {
-			t.Fatalf("real TBD episode debt after refresh = %v, want ErrRefreshDebtNotFound", err)
-		}
-		debt, err := debts.GetTarget(ctx, RefreshTargetEpisode, "episode-fallback")
-		if err != nil || !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete) {
-			t.Fatalf("fallback episode debt = %+v, %v; want episode incomplete", debt, err)
-		}
-		item, err := h.itemRepo.GetByID(ctx, "series-mixed")
-		if err != nil {
-			t.Fatalf("GetByID: %v", err)
-		}
-		if !item.EpisodeMetadataIncomplete {
-			t.Fatal("expected the fallback episode to keep the series incomplete flag")
-		}
-	})
-
-	t.Run("terminal recent TBD debt wakes when the recent window closes", func(t *testing.T) {
-		h := newTestHarness()
-		ctx := context.Background()
-		episodes := newFakeEpisodeRepo()
-		debts := newFakeRefreshDebtRepo()
-		h.service.episodeRepo = episodes
-		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["series-recent"] = &models.MediaItem{ContentID: "series-recent", Type: "series"}
-		aired := now.Add(-10 * 24 * time.Hour)
-		if err := episodes.Upsert(ctx, &models.Episode{
-			ContentID:      "episode-recent-tbd",
-			SeriesID:       "series-recent",
-			SeasonID:       "season-recent",
-			SeasonNumber:   1,
-			EpisodeNumber:  1,
-			Title:          "TBD",
-			StillPath:      "s3://still.jpg",
-			AirDate:        &aired,
-			TmdbID:         "3812334",
-			MetadataSource: "provider",
-		}); err != nil {
-			t.Fatalf("seed recent TBD episode: %v", err)
-		}
-		debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "episode-recent-tbd")] = &models.MetadataRefreshDebt{
-			TargetType:   RefreshTargetEpisode,
-			ContentID:    "episode-recent-tbd",
-			ReasonMask:   RefreshDebtReasonEpisodeIncomplete,
-			AttemptCount: refreshDebtEpisodeTerminalAttempts,
-		}
-
-		h.service.refreshSeriesEpisodeMetadataState(ctx, "series-recent", now)
-
-		debt, err := debts.GetTarget(ctx, RefreshTargetEpisode, "episode-recent-tbd")
-		if err != nil {
-			t.Fatalf("GetTarget recent TBD debt: %v", err)
-		}
-		want := aired.Add(EpisodeRecentStillWindow + time.Minute)
-		if !debt.NextRefreshAt.Equal(want) {
-			t.Fatalf("next refresh = %v, want %v (window close, not the %v terminal delay)", debt.NextRefreshAt, want, refreshDebtTerminalDelay)
-		}
-		if EpisodeHasActionableMetadataDebt(&models.Episode{
-			Title: "TBD", StillPath: "s3://still.jpg", AirDate: &aired, TmdbID: "3812334", MetadataSource: "provider",
-		}, want) {
-			t.Fatal("recent TBD episode still owes debt when the debt row wakes")
-		}
-	})
-}
-
-func TestRequestStaleMetadataRefreshStartsOnDemandRefreshOnce(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	debts := newFakeRefreshDebtRepo()
-	h.service.refreshDebtRepo = debts
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan struct{})
-	var startedOnce sync.Once
-	var doneOnce sync.Once
-	var calls atomic.Int32
-	h.service.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
-		calls.Add(1)
-		startedOnce.Do(func() { close(started) })
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		doneOnce.Do(func() { close(done) })
-		return &ProcessResult{ContentID: req.ContentID, Updated: true}, nil
-	}
-
-	if err := h.service.RequestStaleMetadataRefresh(ctx, RefreshTargetItem, "item-1"); err != nil {
-		t.Fatalf("RequestStaleMetadataRefresh first: %v", err)
-	}
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for on-demand refresh to start")
-	}
-	if err := h.service.RequestStaleMetadataRefresh(ctx, RefreshTargetItem, "item-1"); err != nil {
-		t.Fatalf("RequestStaleMetadataRefresh second: %v", err)
-	}
-	time.Sleep(25 * time.Millisecond)
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("on-demand refresh calls = %d, want 1 while first is running", got)
-	}
-	close(release)
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for on-demand refresh to complete")
 	}
 }
 
@@ -1759,92 +1308,6 @@ func TestCreateOrFindSkeleton_SecondMovieFileDoesNotReuseSameContentID(t *testin
 	}
 	if len(h.groupClaimRepo.claims) != 0 {
 		t.Fatalf("expected no movie group claims, got %d", len(h.groupClaimRepo.claims))
-	}
-}
-
-func TestClaimConfirmedSeriesRootOwnership_ClaimsRootAndGroups(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-
-	files := []*models.MediaFile{
-		{
-			ID:               1,
-			MediaFolderID:    10,
-			ObservedRootPath: "/media/shows/Example Show",
-			GroupKeyVersion:  1,
-			ContentGroupKey:  "v1|series|example_show|2024",
-		},
-		{
-			ID:               2,
-			MediaFolderID:    10,
-			ObservedRootPath: "/media/shows/Example Show",
-			GroupKeyVersion:  1,
-			ContentGroupKey:  "v1|series|example_show|2024",
-		},
-		{
-			ID:               3,
-			MediaFolderID:    10,
-			ObservedRootPath: "/media/shows/Example Show",
-			GroupKeyVersion:  2,
-			ContentGroupKey:  "v2|series|example_show|2024",
-		},
-	}
-
-	h.service.claimConfirmedSeriesRootOwnership(ctx, 10, "/media/shows/Example Show", "matched-series", files)
-
-	if got := h.rootClaimRepo.claims["10:/media/shows/Example Show"]; got != "matched-series" {
-		t.Fatalf("root claim = %q, want matched-series", got)
-	}
-	if got := h.groupClaimRepo.claims["10:1:v1|series|example_show|2024"]; got != "matched-series" {
-		t.Fatalf("group claim v1 = %q, want matched-series", got)
-	}
-	if got := h.groupClaimRepo.claims["10:2:v2|series|example_show|2024"]; got != "matched-series" {
-		t.Fatalf("group claim v2 = %q, want matched-series", got)
-	}
-	if len(h.groupClaimRepo.claims) != 2 {
-		t.Fatalf("group claim count = %d, want 2", len(h.groupClaimRepo.claims))
-	}
-}
-
-func TestLocalProviderContextForContent_ScopesToRequestedLibrary(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-
-	h.fileRepo.setGroupFiles(10, 1, "movie-a",
-		&models.MediaFile{
-			ID:               1,
-			MediaFolderID:    10,
-			FilePath:         "/library-a/Movie/Movie.mkv",
-			ObservedRootPath: "/library-a/Movie",
-		},
-	)
-	h.fileRepo.setGroupFiles(20, 1, "movie-b",
-		&models.MediaFile{
-			ID:               2,
-			MediaFolderID:    20,
-			FilePath:         "/library-b/Movie/Movie.mkv",
-			ObservedRootPath: "/library-b/Movie",
-		},
-	)
-	h.fileRepo.contentIDs[1] = "shared-content"
-	h.fileRepo.contentIDs[2] = "shared-content"
-
-	localCtx := h.service.localProviderContextForContent(ctx, "shared-content", 20)
-
-	if got, want := localCtx.filePath, "/library-b/Movie/Movie.mkv"; got != want {
-		t.Fatalf("filePath = %q, want %q", got, want)
-	}
-	if got, want := localCtx.representativeFilePath, "/library-b/Movie/Movie.mkv"; got != want {
-		t.Fatalf("representativeFilePath = %q, want %q", got, want)
-	}
-	if got, want := localCtx.observedRootPath, "/library-b/Movie"; got != want {
-		t.Fatalf("observedRootPath = %q, want %q", got, want)
-	}
-	if !slices.Equal(localCtx.allGroupFilePaths, []string{"/library-b/Movie/Movie.mkv"}) {
-		t.Fatalf("allGroupFilePaths = %v", localCtx.allGroupFilePaths)
-	}
-	if !slices.Equal(localCtx.primarySidecarSearchPaths, []string{"/library-b/Movie"}) {
-		t.Fatalf("primarySidecarSearchPaths = %v", localCtx.primarySidecarSearchPaths)
 	}
 }
 

@@ -465,7 +465,7 @@ const ServerSettingsMutationLock = "silo:server_settings:mutation"
 //
 //nolint:goconst
 var adminSettingDefaults = map[string]string{
-	DirectConnectionsEnabledSettingKey:     "false",
+	DirectConnectionsEnabledSettingKey:     "true",
 	DirectConnectionsPortMappingSettingKey: "true",
 	DirectConnectionsSTUNServersSettingKey: "stun.cloudflare.com:3478,stun.l.google.com:19302",
 	"auth.access_token_expiry":             "8h",

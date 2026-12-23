@@ -63,7 +63,7 @@ func (h *RecommendationsHandler) watchTonight(ctx context.Context, userID int, p
 	// The reader and the filter below each leave out what the profile
 	// watched; read that once. Each Continue Watching page and Next Up leave
 	// out the series the profile dropped; read those once too.
-	ctx = recommendations.WithWatchedSetMemo(catalog.WithDroppedSeriesMemo(ctx))
+	ctx = recommendations.WithSignalMemo(catalog.WithDroppedSeriesMemo(ctx))
 
 	// Fan out: recommendation candidates + live CW/Next-Up in parallel.
 	var (

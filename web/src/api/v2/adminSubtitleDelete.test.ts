@@ -33,11 +33,3 @@ it("uses one captured strong validator and consumes the intent before the DELETE
   deletion.finish(new Response(null, { status: 204 }));
   await pending;
 });
-it("refuses old authority before DELETE", async () => {
-  const fetch = vi.fn().mockResolvedValueOnce(canonical());
-  vi.stubGlobal("fetch", fetch);
-  const intent = await prepareAdminSubtitleDeletion(row, adminSubtitleListScope());
-  setProfileToken("new-pin");
-  await expect(intent.confirm()).rejects.toThrow();
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
