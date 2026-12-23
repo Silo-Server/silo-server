@@ -1,10 +1,13 @@
 import type { EpisodeListItem } from "@/api/types";
-import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
+import {
+  episodeOwnTitle,
+  formatEpisodeLabel,
+  labelsEpisodesByAirDate,
+} from "@/lib/episodeCardLabels";
 import { formatDate } from "@/lib/datetime";
 import { episodeRangeEnd, formatEpisodeRangeCode } from "@/lib/episodeRange";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { t } from "@/i18n";
-import { episodeOwnTitle } from "../itemDetailLayout";
 
 type EpisodeIdentity = Pick<
   EpisodeListItem,

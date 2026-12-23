@@ -32,8 +32,7 @@ import { useServerText, useT, type MessageKey, type Translate } from "@/i18n";
 import { TASK_CATEGORY_LABELS, taskText } from "@/lib/taskText";
 import { TriggerFormRow } from "./AdminTaskTriggerForm";
 import { seasonDisplayName } from "@/lib/seasonLabels";
-import { episodeOwnTitle } from "./ItemDetail/itemDetailLayout";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { episodeOwnTitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
 
 const EM_DASH = "—";
 

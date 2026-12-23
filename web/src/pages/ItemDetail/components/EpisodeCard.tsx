@@ -13,10 +13,10 @@ import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/e
 import { overlayDataFromEpisodeListItem, type CardOverlayPrefs } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
-import { episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import EpisodeCardCaption from "./EpisodeCardCaption";
 import type { EpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
-import { episodeLinkLibraryId, episodeOwnTitle } from "../itemDetailLayout";
+import { episodeLinkLibraryId } from "../itemDetailLayout";
 import WatchProgressBar from "@/components/WatchProgressBar";
 
 export default function EpisodeCard({
