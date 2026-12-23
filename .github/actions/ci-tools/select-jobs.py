@@ -105,6 +105,10 @@ def classify(paths):
         if (not parts or path.startswith("/") or ".." in parts
                 or any(ord(char) < 32 for char in path)):
             return all_jobs("unrecognized path")
+        # dbpins refuses a misnamed list, Markdown included, so a pull request that adds one must run it.
+        if path.startswith("scripts/ci/db-contracts/") and path != "scripts/ci/db-contracts/README.md":
+            go = True
+            continue
         if (path == ".github/evidence.yml"
                 or (path.startswith((".github/ISSUE_TEMPLATE/", ".github/DISCUSSION_TEMPLATE/")) and path.endswith((".yml", ".yaml", ".md")))
                 or (path.endswith(".md") and path.startswith((".github/", "scripts/", "cmd/")))):
@@ -115,7 +119,6 @@ def classify(paths):
             web_apiv2_types = True
         if (path in GO_ONLY_CONTRACTS
                 or path in {"scripts/ci/db-pins.txt", "scripts/ci/db-contracts.txt"}
-                or (path.startswith("scripts/ci/db-contracts/") and path.endswith(".txt"))
                 or (path.startswith("internal/apiv2/") and path.endswith(".go"))
                 or (path.startswith("cmd/") and not path.startswith("cmd/settingsgen/"))):
             go = True
