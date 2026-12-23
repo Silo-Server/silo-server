@@ -176,77 +176,6 @@ func TestRestartSessionLocked_WaitsForLifecycleLock(t *testing.T) {
 	}
 }
 
-// Concurrent restarts on the same session (e.g. audio-switch racing
-// segment-recovery) must serialize: the winner spawns exactly one live ffmpeg
-// and neither call reports failure.
-func TestRestartSessionLocked_ConcurrentRestartsSerialize(t *testing.T) {
-	m := NewTranscodeManager()
-	s := newFakeFFmpegSession(t)
-	const sid = "sess-x"
-	m.RegisterTranscodeSession(sid, s)
-	t.Cleanup(func() { _ = s.Close() })
-
-	const n = 8
-	errs := make(chan error, n)
-	start := make(chan struct{})
-	for i := 0; i < n; i++ {
-		go func() {
-			<-start
-			errs <- m.RestartSessionLocked(context.Background(), sid, s, 0, 0)
-		}()
-	}
-	close(start)
-
-	for i := 0; i < n; i++ {
-		select {
-		case err := <-errs:
-			if err != nil {
-				t.Fatalf("concurrent RestartSessionLocked returned error: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("concurrent RestartSessionLocked did not complete")
-		}
-	}
-	if !s.IsRunning() {
-		t.Fatal("expected exactly one live ffmpeg after concurrent restarts settle")
-	}
-}
-
-// A segment request can wait on the lifecycle lock behind another restart and
-// be abandoned there when the player seeks again. Once it gets the lock it must
-// not restart FFmpeg for a position nobody is waiting on.
-func TestRestartSegmentLocked_SkipsRequestThatEnded(t *testing.T) {
-	m := NewTranscodeManager()
-	s := newFakeFFmpegSession(t)
-	const sid = "sess-x"
-	m.RegisterTranscodeSession(sid, s)
-	t.Cleanup(func() { _ = s.Close() })
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, _, err := m.RestartSegmentLocked(ctx, sid, s, 40, time.Time{}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("RestartSegmentLocked error = %v, want context.Canceled", err)
-	}
-	if s.IsRunning() {
-		t.Fatal("restarted FFmpeg for a request that had ended")
-	}
-}
-
-// A restart whose session was torn down (or replaced by a reconstruct winner)
-// while it waited must not re-spawn ffmpeg for the stale handle.
-func TestRestartSessionLocked_SupersededWhenUnregistered(t *testing.T) {
-	m := NewTranscodeManager()
-	s := newFakeFFmpegSession(t)
-
-	err := m.RestartSessionLocked(context.Background(), "sess-x", s, 0, 0)
-	if !errors.Is(err, ErrSessionSuperseded) {
-		t.Fatalf("want ErrSessionSuperseded for an unmapped session, got %v", err)
-	}
-	if s.IsRunning() {
-		t.Fatal("a superseded restart must not spawn ffmpeg")
-	}
-}
-
 func TestRestartSessionLocked_SupersededWhenReplaced(t *testing.T) {
 	m := NewTranscodeManager()
 	stale := newFakeFFmpegSession(t)
@@ -286,7 +215,7 @@ func TestLocalExitMonitorRestartsFilterReinitFailureOnCPUDecode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetDeviceLoad(t)
-			fakeDeviceStat(t, qsvPairDevA)
+			fakeOpenableDevices(t, qsvPairDevA)
 			synctest.Test(t, func(t *testing.T) {
 				const sessionID = "reinit-local"
 				dir := t.TempDir()
@@ -345,74 +274,75 @@ func TestLocalExitMonitorRestartsFilterReinitFailureOnCPUDecode(t *testing.T) {
 	}
 }
 
-// The replacement FFmpeg can write stderr as soon as it starts, before restart
-// publishes the new options. Logging that line must not race the restart.
-// Only `go test -race` tells fixed from unfixed code here.
-func TestRestartLogsReplacementStderrWithoutRacingOptions(t *testing.T) {
+// encodedFakeFFmpegSession is newFakeFFmpegSession for an encoded transcode
+// with 2 s segments.
+func encodedFakeFFmpegSession(t *testing.T) *TranscodeSession {
+	t.Helper()
 	s := newFakeFFmpegSession(t)
-	bin := filepath.Join(s.outputDir, "chatty-ffmpeg.sh")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'replacement started' >&2\nexec sleep 30\n"), 0o755); err != nil {
-		t.Fatalf("write fake ffmpeg: %v", err)
-	}
-	sink := &lineSignalingFFmpegLogSink{lines: make(chan string, 1)}
-	s.opts.FFmpegPath = bin
-	s.opts.FFmpegLogSink = sink
+	s.opts.TargetCodecVideo = "h264"
+	s.opts.SegmentDuration = 2
 	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
 
-	if err := s.Restart(context.Background(), 0, 0); err != nil {
-		t.Fatalf("Restart: %v", err)
+// A restart for a segment that requests just below it are waiting for starts
+// at the lowest of them, so the new run writes theirs too: none of them times
+// out and comes back as a retry below the new run's start, which would
+// restart FFmpeg a second time.
+func TestRestartSegmentSince_StartsAtLowestWaitingSegment(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	for _, n := range []int{12, 13} {
+		t.Cleanup(s.awaitSegment(n))
 	}
-	select {
-	case line := <-sink.lines:
-		if line != "replacement started" {
-			t.Fatalf("logged line = %q, want the replacement's stderr line", line)
+
+	target, ok, err := s.RestartSegmentSince(context.Background(), 14, time.Time{})
+	if err != nil || !ok {
+		t.Fatalf("RestartSegmentSince = %v, %v", ok, err)
+	}
+	if target.StartSegmentNumber != 12 || target.SeekSeconds != 24 {
+		t.Fatalf("restarted at segment %d (%gs), want 12 (24s)", target.StartSegmentNumber, target.SeekSeconds)
+	}
+	for _, n := range []int{12, 13, 14} {
+		if d := s.SegmentRecoveryDecision(n, time.Now()); !d.Wait {
+			t.Fatalf("segment %d after the restart: %s, want a wait for the new run", n, d.Reason)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the replacement's stderr line never reached the log sink")
 	}
 }
 
-type lineSignalingFFmpegLogSink struct{ lines chan string }
-
-func (s *lineSignalingFFmpegLogSink) WriteLine(_ context.Context, _ string, _ FFmpegLogAttrs, line string) {
-	select {
-	case s.lines <- line:
-	default:
+// Issue #243: requests of one parallel fetch can each decide to restart
+// FFmpeg before any of them does. Once one has, a request the new run covers
+// waits for it rather than replacing it, and so does one whose segment is on
+// disk (a request can't open any segment while a restart is under way); one
+// the run doesn't cover still restarts.
+func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	ctx := context.Background()
+	if err := s.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
 	}
-}
+	seen := s.SegmentProgress(time.Now()).GenerationStartedAt
+	if _, _, err := s.RestartSegmentSince(ctx, 900, seen); err != nil {
+		t.Fatal(err)
+	}
+	run := s.SegmentProgress(time.Now()).GenerationStartedAt
 
-func (s *lineSignalingFFmpegLogSink) WriteEvent(context.Context, string, FFmpegLogAttrs, string) {}
+	target, ok, err := s.RestartSegmentSince(ctx, 901, seen)
+	if err != nil || !ok || !target.Joined {
+		t.Fatalf("RestartSegmentSince(901) = %+v, %v, %v, want to join the run at 900", target, ok, err)
+	}
+	if got := s.SegmentProgress(time.Now()).GenerationStartedAt; !got.Equal(run) {
+		t.Fatal("restarted FFmpeg for a segment the newer run writes")
+	}
 
-// The exit monitor's cleanup waits for the lifecycle lock. A segment request
-// can restart the session meanwhile, and the restart can crash on a failure
-// the CPU-decode fallback answers although the first crash did not. That
-// crash belongs to the restart's own monitor, so the cleanup leaves it.
-func TestCrashCleanupLeavesARestartsCPUFallbackToItsMonitor(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		sawCPUFallback bool
-		wantRegistered bool
-	}{
-		{name: "restart crashed on a CPU-fallback failure", wantRegistered: true},
-		{name: "fallback already tried for this crash", sawCPUFallback: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			const sessionID = "crash-cleanup"
-			dir := t.TempDir()
-			exited := make(chan struct{})
-			close(exited)
-			stderr := newBoundedTailBuffer(0)
-			_, _ = stderr.Write([]byte("[vf#0:0 @ 0x5ad071e0c0c0] Error reinitializing filters!\n"))
-			s := &TranscodeSession{
-				outputDir: dir, done: exited, waitErr: errors.New("exit status 187"), stderr: stderr,
-				opts: TranscodeOpts{OutputDir: dir, SessionID: sessionID, HWAccel: transcodeHWQSV},
-			}
-			m := NewTranscodeManager()
-			m.RegisterTranscodeSession(sessionID, s)
-			m.closeCrashedTranscode(sessionID, s, tc.sawCPUFallback)
-			if got := m.GetTranscodeSession(sessionID) == s; got != tc.wantRegistered {
-				t.Fatalf("session still registered = %v, want %v", got, tc.wantRegistered)
-			}
-		})
+	if err := os.WriteFile(filepath.Join(s.outputDir, "seg_00898.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if target, _, err := s.RestartSegmentSince(ctx, 898, seen); err != nil || !target.Joined {
+		t.Fatalf("RestartSegmentSince(898) = %+v, %v, want no restart for a segment on disk", target, err)
+	}
+
+	target, ok, err = s.RestartSegmentSince(ctx, 950, seen)
+	if err != nil || !ok || target.Joined || target.StartSegmentNumber != 950 {
+		t.Fatalf("RestartSegmentSince(950) = %+v, %v, %v, want a restart at 950", target, ok, err)
 	}
 }

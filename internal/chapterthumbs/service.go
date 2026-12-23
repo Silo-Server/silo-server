@@ -182,6 +182,7 @@ type Service struct {
 	transcodePool      *nodepool.TranscodePool
 	remoteReservations *nodepool.Reservations
 	remoteExtractor    remoteFrameExtractor
+	mountRefusals      mountRefusals
 	// nodeKeys signs remote extraction requests; nil keeps extraction local.
 	nodeKeys nodeauth.Keyring
 	// sourceGrants grants a node each extraction's source; nil sends none.
@@ -549,7 +550,7 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 
 	for _, candidate := range selected {
 		chapter := updated.Chapters[candidate.offset]
-		frame, reason, err := s.extractChapterFrame(ctx, &updated, chapter, hdrPolicy)
+		frame, reason, err := s.extractChapterFrame(ctx, &updated, chapter, hdrPolicy, width)
 		if err != nil {
 			slog.WarnContext(ctx,
 				"chapter thumbnail extract failed", "component", "chapterthumbs",
@@ -743,6 +744,9 @@ var (
 	// frame is over mediasample's size limits; trying again only helps once
 	// the file changes.
 	ErrUndecodableFile = errors.New("file cannot be decoded")
+	// ErrHDRDisabled: the file requires HDR tone mapping, and
+	// playback.chapter_thumbnail_hdr_policy is set to disabled.
+	ErrHDRDisabled = errors.New("HDR thumbnail extraction is disabled")
 )
 
 // errNoTranscodeNode marks extractFrame failing before any request, because
@@ -759,6 +763,8 @@ func (s *Service) ExtractStill(ctx context.Context, file *models.MediaFile, seek
 		return data, nil
 	}
 	switch {
+	case errors.Is(err, ErrHDRDisabled):
+		return nil, err
 	case errors.Is(err, errNoTranscodeNode):
 		return nil, fmt.Errorf("%w: %w", ErrExtractionUnavailable, err)
 	case reason == reasonDecodeInvalidData:
@@ -774,38 +780,64 @@ func (s *Service) extractFrame(
 	seekSeconds float64,
 	hdrPolicy string,
 ) ([]byte, string, error) {
+	return s.extractFrameAtWidth(ctx, file, seekSeconds, hdrPolicy, 0)
+}
+
+func (s *Service) extractFrameAtWidth(
+	ctx context.Context,
+	file *models.MediaFile,
+	seekSeconds float64,
+	hdrPolicy string,
+	width int,
+) ([]byte, string, error) {
 	if err := checkFrameSize(file); err != nil {
 		return nil, reasonDecodeInvalidData, wrapReason(reasonDecodeInvalidData, err)
+	}
+	if needsTonemap(file) && hdrPolicy == chapterThumbnailHDRPolicyDisabled {
+		return nil, reasonHDRPolicyDisabled, wrapReason(reasonHDRPolicyDisabled, ErrHDRDisabled)
 	}
 	if s.extractFrameFunc != nil {
 		return s.extractFrameFunc(ctx, file, seekSeconds, hdrPolicy)
 	}
 	toneMap := needsTonemap(file) && hdrPolicy == chapterThumbnailHDRPolicyBestEffort
+	var toneMapSource tonemap.SourceKind
+	if toneMap {
+		toneMapSource = tonemap.SampledFrameSource(file)
+	}
 	allowSoftwareToneMap := toneMap && s.chapterThumbnailSoftwareToneMapEnabled(ctx)
+	bitDepth := primaryVideoBitDepth(file)
 	mode := s.chapterThumbnailExecutionMode(ctx)
 	if mode == chapterThumbnailExecutionLocal {
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	}
 
-	node, release, nodeReason := s.reserveRemoteNode(ctx)
+	node, release, nodeReason := s.reserveRemoteNode(ctx, file.FilePath, mode == chapterThumbnailExecutionPreferTranscode)
 	if node == nil {
 		if mode == chapterThumbnailExecutionPreferTranscode {
-			slog.InfoContext(ctx,
+			// A refusal already logged its warning for this file.
+			level := slog.LevelInfo
+			if nodeReason == chapterThumbnailNodeMountRefusedReason {
+				level = slog.LevelDebug
+			}
+			slog.Log(ctx, level,
 				"chapter thumbnail remote execution unavailable; falling back to local", "component", "chapterthumbs",
 				"file_path",
 				file.FilePath,
 				"reason",
 				nodeReason,
 			)
-			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 		}
 		return nil, nodeReason, wrapReason(nodeReason, fmt.Errorf("%w for chapter thumbnail extraction", errNoTranscodeNode))
 	}
 	defer release()
 
-	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, allowSoftwareToneMap)
+	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	if err == nil {
 		return data, "", nil
+	}
+	if mode == chapterThumbnailExecutionPreferTranscode && isMountRefusal(err) {
+		s.mountRefusals.note(node, file.FilePath, s.now())
 	}
 
 	if mode == chapterThumbnailExecutionPreferTranscode && IsInfrastructureRemoteFailure(reason) {
@@ -820,10 +852,18 @@ func (s *Service) extractFrame(
 			"error",
 			err,
 		)
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	}
 
 	return nil, reason, err
+}
+
+func primaryVideoBitDepth(file *models.MediaFile) int {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return 0
+	}
+	t := file.VideoTracks[0]
+	return models.NormalizeVideoBitDepth(t.BitDepth, t.PixelFormat, t.Profile)
 }
 
 // checkFrameSize refuses a file whose every video track with known
@@ -862,7 +902,10 @@ func (s *Service) extractFrameRemote(
 	file *models.MediaFile,
 	seekSeconds float64,
 	toneMap bool,
+	toneMapSource tonemap.SourceKind,
 	allowSoftwareToneMap bool,
+	width int,
+	bitDepth int,
 ) ([]byte, string, error) {
 	grant, err := nodesource.GrantFile(ctx, s.sourceGrants, node.ID, file)
 	if err != nil {
@@ -873,7 +916,10 @@ func (s *Service) extractFrameRemote(
 		SourceGrant:          grant,
 		SeekSeconds:          seekSeconds,
 		ToneMap:              toneMap,
+		ToneMapSource:        toneMapSource,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
+		Width:                width,
+		VideoBitDepth:        bitDepth,
 	})
 }
 
@@ -882,7 +928,10 @@ func (s *Service) extractFrameLocal(
 	inputPath string,
 	seekSeconds float64,
 	toneMap bool,
+	toneMapSource tonemap.SourceKind,
 	allowSoftwareToneMap bool,
+	width int,
+	bitDepth int,
 ) ([]byte, string, error) {
 	resolvedAccel, resolvedDevice := s.resolveHWConfig(ctx)
 	return ExtractFrame(ctx, FrameExtractOptions{
@@ -892,7 +941,10 @@ func (s *Service) extractFrameLocal(
 		HWAccel:              resolvedAccel,
 		HWDevice:             resolvedDevice,
 		ToneMap:              toneMap,
+		ToneMapSource:        toneMapSource,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
+		Width:                width,
+		VideoBitDepth:        bitDepth,
 		RunFunc:              s.runFFmpegFrameExtractFunc,
 	})
 }
@@ -991,7 +1043,13 @@ func (s *Service) chapterThumbnailNodeCapacity(ctx context.Context) int {
 	return capacity
 }
 
-func (s *Service) reserveRemoteNode(ctx context.Context) (*nodepool.Node, func(), string) {
+// reserveRemoteNode reserves a node for a frame of the file at path. With
+// skipRefused, it leaves out the nodes whose mount refused the file
+// (mountRefusals): the caller extracts the frame locally when none is left.
+// Without a local fallback a refused node is still asked, so the frame fails
+// with that node's answer for this file alone, and a mount fixed meanwhile
+// is used at once.
+func (s *Service) reserveRemoteNode(ctx context.Context, path string, skipRefused bool) (*nodepool.Node, func(), string) {
 	if s == nil || s.transcodePool == nil || s.remoteExtractor == nil {
 		return nil, func() {}, chapterThumbnailNodeUnavailableReason
 	}
@@ -999,13 +1057,20 @@ func (s *Service) reserveRemoteNode(ctx context.Context) (*nodepool.Node, func()
 		return nil, func() {}, chapterThumbnailNodeUnavailableReason
 	}
 
-	node, release, outcome := s.remoteReservations.Reserve(s.transcodePool.KeyedNodes(), s.chapterThumbnailNodeCapacity(ctx))
+	nodes, refused := s.transcodePool.KeyedNodes(), false
+	if skipRefused {
+		nodes, refused = s.mountRefusals.without(nodes, path, s.now())
+	}
+	node, release, outcome := s.remoteReservations.Reserve(nodes, s.chapterThumbnailNodeCapacity(ctx))
 	switch outcome {
 	case nodepool.Reserved:
 		return node, release, ""
 	case nodepool.CapacityExhausted:
 		return nil, release, chapterThumbnailNodeCapacityExhaustedReason
 	default:
+		if refused {
+			return nil, release, chapterThumbnailNodeMountRefusedReason
+		}
 		return nil, release, chapterThumbnailNodeUnavailableReason
 	}
 }
@@ -1599,9 +1664,9 @@ func classifyProbeError(err error) string {
 // (invalid data, a timeout, tone mapping, a node) keeps it, so the backoff it
 // sets doesn't change. When the retry fails too, the capture time's reason is
 // kept for the same reason, and the error carries both failures.
-func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFile, chapter models.MediaChapter, hdrPolicy string) ([]byte, string, error) {
+func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFile, chapter models.MediaChapter, hdrPolicy string, width int) ([]byte, string, error) {
 	capture := chapterCaptureTime(chapter)
-	frame, reason, err := s.extractFrame(ctx, file, capture, hdrPolicy)
+	frame, reason, err := s.extractFrameAtWidth(ctx, file, capture, hdrPolicy, width)
 	if err == nil || reason != reasonChapterExtractFailed || ctx.Err() != nil || !noFrameAtSeek(err) ||
 		capture <= chapter.StartSeconds || chapter.StartSeconds < 0 {
 		return frame, reason, err
@@ -1613,7 +1678,7 @@ func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFil
 		"capture_seconds", capture,
 		"start_seconds", chapter.StartSeconds,
 	)
-	retryFrame, _, retryErr := s.extractFrame(ctx, file, chapter.StartSeconds, hdrPolicy)
+	retryFrame, _, retryErr := s.extractFrameAtWidth(ctx, file, chapter.StartSeconds, hdrPolicy, width)
 	if retryErr != nil {
 		return nil, reason, fmt.Errorf("%w; at the chapter start: %w", err, retryErr)
 	}

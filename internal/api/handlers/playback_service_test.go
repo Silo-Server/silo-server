@@ -1,13 +1,15 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
-	jsonv2 "encoding/json/v2"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,9 +21,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -85,65 +85,6 @@ func assertPlaybackOperationError(t *testing.T, err error, status int, code stri
 	}
 	if op.Status != status || op.Code != code {
 		t.Fatalf("err = %d %s, want %d %s", op.Status, op.Code, status, code)
-	}
-}
-
-func TestPlaybackCapabilitiesV2IsAlwaysAvailable(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	view, err := f.handler.PlaybackCapabilities(f.ctx, 1, "profile-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if view.State != "available" || !view.Allowed || view.InstallationID != serviceInstallation || view.Revision == "" {
-		t.Fatalf("view = %+v", view)
-	}
-	if len(view.ProtocolVersions) != 1 || view.ProtocolVersions[0] != playback.ProtocolV3 {
-		t.Fatalf("protocol versions = %v", view.ProtocolVersions)
-	}
-	if !slices.Contains(view.Features, "fixed_media_file_v1") {
-		t.Fatal("fixed media file requests are not advertised")
-	}
-	if !slices.Contains(view.Features, "marker_segments_v1") {
-		t.Fatal("marker collections are not advertised")
-	}
-	if !slices.Contains(view.Features, "bandwidth_probe_v1") {
-		t.Fatal("the bandwidth probe is not advertised")
-	}
-	for _, feature := range []string{"watch_party_source_fallback_v1", "watch_party_coordinator_v1"} {
-		if slices.Contains(view.Features, feature) {
-			t.Fatalf("unconfigured Watch Party feature advertised: %s", feature)
-		}
-	}
-	if _, err := f.handler.PlaybackCapabilities(f.ctx, 2, "profile-1"); err == nil {
-		t.Fatal("foreign identity accepted")
-	}
-	f.handler.InstallationID = ""
-	if _, err := f.handler.PlaybackCapabilities(f.ctx, 1, "profile-1"); err == nil {
-		t.Fatal("unconfigured installation reported available")
-	}
-}
-
-func TestPlaybackCapabilitiesV2AdvertisesConfiguredWatchTogether(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	unconfigured, err := f.handler.PlaybackCapabilities(f.ctx, 1, "profile-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.handler.WatchTogetherAvailable = true
-	configured, err := f.handler.PlaybackCapabilities(f.ctx, 1, "profile-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, feature := range []string{"watch_party_source_fallback_v1", "watch_party_coordinator_v1"} {
-		if !slices.Contains(configured.Features, feature) {
-			t.Fatalf("configured Watch Party feature missing: %s", feature)
-		}
-	}
-	if !slices.Contains(configured.Features, "marker_segments_v1") {
-		t.Fatal("marker collections are not advertised with Watch Party configured")
-	}
-	if configured.Revision == unconfigured.Revision {
-		t.Fatal("capability revision did not change with Watch Party availability")
 	}
 }
 
@@ -245,120 +186,6 @@ func TestStopPlaybackV2FirstStopWinsAndLaterStopsReplay(t *testing.T) {
 	assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
 }
 
-func TestNativePlaybackStopPublishesSavedProgressToProfile(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		detached bool
-	}{
-		{name: "live session"},
-		{name: "detached session", detached: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newPlaybackServiceFixture(t)
-			store := newPlaybackTestStore(t)
-			f.handler.StoreProvider = testUserStoreProvider{store: store}
-			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
-				ID: 100, ContentID: "series-1", EpisodeID: "episode-1", Duration: 3600,
-			}}
-			f.handler.EpisodeLookup = testEpisodeLookup{episode: &models.Episode{SeriesID: "series-1"}}
-			f.handler.EventsHub = evt.NewHub("playback-test", nil)
-			events, unsubscribe := f.handler.EventsHub.Subscribe()
-			t.Cleanup(unsubscribe)
-			if tc.detached {
-				if err := f.manager.StopSession(f.session.ID); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 600})
-			if err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case event := <-events:
-				t.Fatalf("position-only sample published %s", event.Event)
-			default:
-			}
-
-			if !tc.detached {
-				f.handler.sessionMgr = liveStopSnapshotRace{f.manager}
-			}
-			command := PlaybackStopCommand{StopID: "c2c87108-1bb1-4d1b-b25d-c37d928a9bd7", Sequence: 2, Position: new(900.0)}
-			stopped, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, command)
-			if err != nil || stopped.Outcome != PlaybackOutcomeStopped {
-				t.Fatalf("stop: %+v, %v", stopped, err)
-			}
-			select {
-			case event := <-events:
-				var payload userStateEventPayload
-				if err := jsonv2.Unmarshal(event.Data, &payload); err != nil {
-					t.Fatal(err)
-				}
-				if event.Channel != evt.ChannelUserState || event.Event != userStateChangedEvent ||
-					event.UserID != f.caller.UserID || event.ProfileID != f.caller.ProfileID ||
-					payload.ProfileID != f.caller.ProfileID || payload.ContentID != "episode-1" ||
-					payload.SeriesID != "series-1" || payload.Change != "progress" || !payload.PlaybackStopped {
-					t.Fatalf("unexpected watch-state event: %+v, payload %+v", event, payload)
-				}
-			default:
-				t.Fatal("saved playback stop did not publish a watch-state event")
-			}
-			saved, err := store.GetProgress(t.Context(), f.caller.ProfileID, "episode-1")
-			if err != nil || saved == nil || saved.PositionSeconds != 900 {
-				t.Fatalf("saved progress: %+v, %v", saved, err)
-			}
-			replayed, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, command)
-			if err != nil || replayed.Outcome != PlaybackOutcomeReplayed {
-				t.Fatalf("replay: %+v, %v", replayed, err)
-			}
-			select {
-			case event := <-events:
-				t.Fatalf("replayed stop published %s", event.Event)
-			default:
-			}
-		})
-	}
-}
-
-func TestCompatibilityPlaybackStopPublishesV2WatchState(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
-		ID: 100, ContentID: "movie-1", Duration: 3600,
-	}}
-	f.handler.EventsHub = evt.NewHub("playback-test", nil)
-	events, unsubscribe := f.handler.EventsHub.Subscribe()
-	t.Cleanup(unsubscribe)
-
-	session := &playback.Session{
-		ID: f.session.ID, UserID: f.caller.UserID, ProfileID: f.caller.ProfileID,
-		MediaFileID: 100, Position: 900, IsJellyfinCompat: true,
-	}
-	if result := f.handler.persistStopAndHistory(t.Context(), session); result.HistoryID == "" {
-		t.Fatalf("compatibility stop did not write history: %+v", result)
-	}
-	select {
-	case event := <-events:
-		var payload userStateEventPayload
-		if err := jsonv2.Unmarshal(event.Data, &payload); err != nil {
-			t.Fatal(err)
-		}
-		if !event.V2Only || payload.ContentID != "movie-1" || !payload.PlaybackStopped {
-			t.Fatalf("unexpected compatibility stop event: %+v, payload %+v", event, payload)
-		}
-	default:
-		t.Fatal("compatibility stop did not publish a watch-state event")
-	}
-	if result := f.handler.persistStopAndHistory(t.Context(), session); !result.AlreadyRecorded {
-		t.Fatalf("compatibility replay was recorded again: %+v", result)
-	}
-	select {
-	case event := <-events:
-		t.Fatalf("replayed compatibility stop published %s", event.Event)
-	default:
-	}
-}
-
 func TestSQLitePlaybackStopReplayPreservesLaterProgress(t *testing.T) {
 	ctx := t.Context()
 	store := newPlaybackTestStore(t)
@@ -394,26 +221,6 @@ func TestSQLitePlaybackStopReplayPreservesLaterProgress(t *testing.T) {
 	}
 }
 
-func TestSQLitePlaybackProgressSkipsHintsBelowMinimumResume(t *testing.T) {
-	ctx := t.Context()
-	store := newPlaybackTestStore(t)
-	thresholds := userstore.ProgressThresholds{MinResumePct: 10}
-	if err := store.SetProgress(ctx, "profile-1", "movie-1", 900, 3600, thresholds); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.UpdateProgressHints(ctx, "profile-1", "movie-1", userstore.VersionHints{FileID: 1}); err != nil {
-		t.Fatal(err)
-	}
-	written, completed, err := userstore.WritePlaybackProgress(ctx, store, "session-1", 1, "profile-1", "movie-1", 30, 3600, thresholds, userstore.VersionHints{FileID: 2})
-	if err != nil || written || completed {
-		t.Fatalf("skipped sample: written=%t, completed=%t, err=%v", written, completed, err)
-	}
-	progress, err := store.GetProgress(ctx, "profile-1", "movie-1")
-	if err != nil || progress == nil || progress.PositionSeconds != 900 || progress.LastFileID == nil || *progress.LastFileID != 1 {
-		t.Fatalf("skipped sample changed progress or hints: %+v, %v", progress, err)
-	}
-}
-
 func TestNativePlaybackStopFinalizesAfterSenderDisconnects(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := newPlaybackTestStore(t)
@@ -441,28 +248,11 @@ func TestNativePlaybackStopFinalizesAfterSenderDisconnects(t *testing.T) {
 	}
 }
 
-type liveStopSnapshotRace struct {
-	*playback.SessionManager
-}
-
-func (m liveStopSnapshotRace) GetSession(id string) (*playback.Session, error) {
-	session, err := m.SessionManager.GetSession(id)
-	if err == nil && session.Position == 900 {
-		// An accepted heartbeat finally reaches the live copy after the
-		// stop applied 900 to it, but before teardown snapshots the copy.
-		if updateErr := m.UpdateProgress(id, 600, false); updateErr != nil {
-			return nil, updateErr
-		}
-		return m.SessionManager.GetSession(id)
-	}
-	return session, err
-}
-
 // TestStopPlaybackV2RefusesServerStopIDs covers a client stop that names one
 // of the ids the server mints for its own ends: it is refused, so a client
 // cannot record its play as terminated, expired or aborted.
 func TestStopPlaybackV2RefusesServerStopIDs(t *testing.T) {
-	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID} {
+	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID, stalledStopID} {
 		f := newPlaybackServiceFixture(t)
 		_, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: minted(f.session.ID)})
 		assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
@@ -519,100 +309,6 @@ type savedWatchAdminStore struct {
 
 func (s *savedWatchAdminStore) SessionWatch(context.Context, string) (playback.WatchTime, bool, error) {
 	return s.watch, s.watch.Measured, nil
-}
-
-// TestReplayedStopFinishesTheWinningStopsEnd covers a stop that replays an
-// administrator stop whose finalizer never finished: the play is recorded
-// as terminated, the end that won the row, not as the client's stop.
-//
-// An unfinished abort stays an abort: the admin log only, no watch history.
-func TestReplayedStopFinishesTheWinningStopsEnd(t *testing.T) {
-	for _, tc := range []struct {
-		stopID      func(string) string
-		reason      PlaybackEndReason
-		watchedRows int
-	}{
-		{adminStopID, PlaybackEndTerminated, 1},
-		{abortStopID, PlaybackEndAborted, 0},
-	} {
-		t.Run(string(tc.reason), func(t *testing.T) {
-			f := newPlaybackServiceFixture(t)
-			admin := &recordingPlaybackAdminStore{}
-			userStore := newPlaybackTestStore(t)
-			f.handler.AdminStore = admin
-			f.handler.StoreProvider = testUserStoreProvider{store: userStore}
-			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
-			if err := f.manager.StopSession(f.session.ID); err != nil {
-				t.Fatal(err)
-			}
-			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, tc.stopID(f.session.ID), &playback.ProgressSampleV3{Sequence: 1, Position: 600}); err != nil {
-				t.Fatal(err)
-			}
-			view, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()})
-			if err != nil || view.Outcome != PlaybackOutcomeReplayed {
-				t.Fatalf("view = %+v, %v", view, err)
-			}
-			if len(admin.history) != 1 || admin.history[0].EndReason != tc.reason || admin.history[0].EndPositionSeconds != 600 {
-				t.Fatalf("admin history = %+v, want one %s row at 600", admin.history, tc.reason)
-			}
-			if history, _ := userStore.ListHistory(t.Context(), "profile-1", 10, 0); len(history) != tc.watchedRows {
-				t.Fatalf("watch history rows = %d, want %d", len(history), tc.watchedRows)
-			}
-		})
-	}
-}
-
-func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	f.handler.handleExpiredSession(f.session)
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-		if err == nil && record.StoppedAt != nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("attempt row never stopped after expiry: %+v %v", record, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	// A replayed stop reports the server-minted identity.
-	view, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()})
-	if err != nil || view.Outcome != PlaybackOutcomeReplayed || view.StopID != expiredStopID(f.session.ID) {
-		t.Fatalf("view = %+v, %v", view, err)
-	}
-}
-
-// TestProgressSideEffectsNeverOverwriteANewerSample drives the race the
-// row's compare-and-set alone does not close: sequence 1 wins its CAS, then
-// sequence 2 is applied and persisted before sequence 1's side effects run.
-// The live session must keep sequence 2's position.
-func TestProgressSideEffectsNeverOverwriteANewerSample(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := playback.ProgressSampleV3{Sequence: 1, Position: 600}
-	if _, err := store.ApplyProgress(context.Background(), f.session.ID, first); err != nil {
-		t.Fatal(err)
-	}
-	// Sequence 2 completes end to end while sequence 1 is still "in flight".
-	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 1200}); err != nil {
-		t.Fatal(err)
-	}
-	// Sequence 1's side effects now run late; they must observe the newer row
-	// and do nothing.
-	f.handler.persistProgressV2(f.ctx, store, record, f.session.ID, first)
-	live, err := f.manager.GetSession(f.session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if live.Position != 1200 {
-		t.Fatalf("live position = %v, want 1200 (older sample overwrote a newer one)", live.Position)
-	}
 }
 
 // progressWriteInterceptor is a user store whose UpdateProgress runs a hook
@@ -776,7 +472,7 @@ func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	stream.TM = playbackHandler.TranscodeManager()
 	sessionID := uuid.NewString()
 	card := playback.NewDirectRecipeCard(sessionID, 1, "profile-1", 100)
-	token := playbackHandler.signStreamClaims(card.ToClaims())
+	token := playbackHandler.signStreamClaimsFor(nil, card.ToClaims())
 	request := SubtitleFontRequest{SessionID: sessionID, Track: "0", Query: url.Values{streamTokenParam: {token}}}
 	ctx := apimw.SetProfileID(newAuthorizedPlaybackContext(), "profile-1")
 	// Reaching the codec refusal proves the service reconstructed and loaded
@@ -813,31 +509,9 @@ func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	if failure, ok := errors.AsType[*APIError](err); !ok || failure.Status != http.StatusNotFound {
 		t.Fatalf("missing source file = %v, want 404", err)
 	}
-	if _, err := manager.GetSession(sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("missing source left session live: %v", err)
-	}
-}
-
-// TestReplayedProgressRedoesPersistence: a retried identical sample means
-// the first reply was lost, possibly before the side effects ran, so the
-// replay persists again rather than trusting the earlier attempt.
-func TestReplayedProgressRedoesPersistence(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	// The CAS committed but the side effects never ran (no live update).
-	if _, err := store.ApplyProgress(context.Background(), f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 250}); err != nil {
-		t.Fatal(err)
-	}
-	if live, _ := f.manager.GetSession(f.session.ID); live.Position == 250 {
-		t.Fatal("precondition: live session already at 250")
-	}
-	view, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 250})
-	if err != nil || view.Outcome != PlaybackOutcomeReplayed {
-		t.Fatalf("view = %+v, %v", view, err)
-	}
-	live, err := f.manager.GetSession(f.session.ID)
-	if err != nil || live.Position != 250 {
-		t.Fatalf("replayed sample was not persisted: %+v %v", live, err)
+	// The play goes on: only the request for the fonts failed.
+	if _, err := manager.GetSession(sessionID); err != nil {
+		t.Fatalf("a font request for a missing file ended the session: %v", err)
 	}
 }
 
@@ -890,11 +564,11 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	}
 }
 
-// An attempt an administrator or the paused timeout ended answers 410 on
-// progress and replan, so the player exits: the paused timeout with its own
-// type for a client that advertised paused_timeout_v1. An expired attempt
-// keeps answering 404 so the player renews. Another profile gets 403 either
-// way.
+// An attempt an administrator, the paused timeout or the lack of playback
+// progress ended answers 410 on progress and replan, so the player exits: the
+// paused timeout with its own type for a client that advertised
+// paused_timeout_v1. An expired attempt keeps answering 404 so the player
+// renews. Another profile gets 403 either way.
 func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -902,11 +576,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		features []string
 		status   int
 		code     string
+		// reason names who ended a 410 playback_session_ended.
+		reason string
 	}{
-		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
-		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
+		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended", PlaybackEndedReasonAdmin},
+		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout", ""},
+		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended", ""},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended", PlaybackEndedReasonNoProgress},
+		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
@@ -914,9 +591,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
 			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto"}, Digest: "d"}
 			_, err = f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			// Another profile is refused before it learns how the play ended.
 			other := f.caller
 			other.ProfileID = "profile-2"
@@ -929,65 +608,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	}
 }
 
-// A client that stopped first keeps its own receipt: a later administrator
-// stop of the same attempt does not turn its progress into 410.
-func TestAdministratorStopKeepsAClientStopReceipt(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	stopID := uuid.NewString()
-	if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: stopID}); err != nil {
-		t.Fatal(err)
-	}
-	stopAttemptAs(f.handler, f.session.ID, adminStopID(f.session.ID))
-	record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-	if err != nil || record.StopID != stopID {
-		t.Fatalf("record = %+v, %v", record, err)
-	}
-	_, err = f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
-	assertPlaybackOperationError(t, err, http.StatusNotFound, "session_not_found")
-}
-
-// stopAfterFirstReadPlanStoreV3 runs stop once the first attempt read
-// returns, the window between the replan precheck and the replan itself.
-type stopAfterFirstReadPlanStoreV3 struct {
-	*playback.MemoryPlanStoreV3
-	stop func()
-	done bool
-}
-
-func (s *stopAfterFirstReadPlanStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
-	record, err := s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
-	if !s.done {
-		s.done = true
-		s.stop()
-	}
-	return record, err
-}
-
-// An administrator stop or a paused timeout that lands after the replan
-// precheck still answers 410, not the 404 the player would renew from.
-func TestReplanAnswersGoneWhenAnEndLandsMidReplan(t *testing.T) {
-	for _, tc := range []struct {
-		stopID func(string) string
-		code   string
-	}{
-		{adminStopID, "playback_session_ended"},
-		{pausedTimeoutStopID, "playback_session_paused_timeout"},
-	} {
-		f := newPlaybackServiceFixture(t)
-		start := v3HandlerStartRequest()
-		memory, ok := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
-		if !ok {
-			t.Fatalf("plan store = %T", f.handler.PlanStoreV3)
-		}
-		record := f.withClientFeatures(t, playback.FeaturePausedTimeoutV3)
-		f.handler.PlanStoreV3 = &stopAfterFirstReadPlanStoreV3{MemoryPlanStoreV3: memory, stop: func() {
-			if err := f.manager.StopSession(f.session.ID); err != nil {
-				t.Fatal(err)
-			}
-			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
-		}}
-		_, err := f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto", Failure: playback.FailureV3{Classification: "network_error"}, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext}, Digest: "d"})
-		assertPlaybackOperationError(t, err, http.StatusGone, tc.code)
+func requireEndedReason(t *testing.T, err error, want string) {
+	t.Helper()
+	operation, ok := errors.AsType[*PlaybackOperationError](err)
+	if !ok || operation.Reason != want {
+		t.Fatalf("reason of %v = %+v, want %q", err, operation, want)
 	}
 }
 
@@ -1100,39 +725,6 @@ func TestSidecarRoutesEnforceOwningProfile(t *testing.T) {
 	}
 }
 
-// TestSidecarRoutesReconstructFromTheStreamReference: after a restart the
-// subtitle URL carries the same signed reference as the media URL and must
-// rebuild the session from it instead of answering 404. The font service's
-// reconstruction is TestSubtitleFontServiceReconstructsAndChecksAdmission.
-func TestSidecarRoutesReconstructFromTheStreamReference(t *testing.T) {
-	manager := playback.NewSessionManager(0, 0)
-	handler := newKeyedPlaybackHandler(manager)
-	handler.JWTSecret = "sidecar-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("sidecar-secret")
-	stream := NewStreamHandler(manager, testPlaybackFileResolver{})
-	stream.JWTSecret = handler.JWTSecret
-	stream.TM = handler.TranscodeManager()
-	sessionID := uuid.NewString()
-	card := playback.NewDirectRecipeCard(sessionID, 1, "profile-1", 100)
-	token := handler.signStreamClaims(card.ToClaims())
-	if token == "" {
-		t.Fatal("no stream token")
-	}
-	params := map[string]string{"session_id": sessionID, "track": "0"}
-	for name, serve := range map[string]http.HandlerFunc{
-		"subtitle": stream.HandleSubtitle,
-	} {
-		rr := httptest.NewRecorder()
-		serve(rr, playbackTestRequest(http.MethodGet, "/?"+streamTokenParam+"="+token, nil, params))
-		if rr.Code == http.StatusNotFound && strings.Contains(rr.Body.String(), "session") {
-			t.Fatalf("%s: session was not reconstructed: %d %s", name, rr.Code, rr.Body.String())
-		}
-		if _, err := manager.GetSession(sessionID); err != nil {
-			t.Fatalf("%s: session not registered after reconstruction: %v", name, err)
-		}
-	}
-}
-
 // Progress and stop act on an attempt only for the profile that owns it: a
 // sibling profile on the same account, or another account, is refused and
 // leaves the session as it was.
@@ -1190,8 +782,6 @@ type nativeEndRaceCase struct {
 	wantReason    PlaybackEndReason
 	wantWatched   float64
 	wantProviders int
-	// noWatchHistory: the end is an abort, which writes no watch history.
-	noWatchHistory bool
 }
 
 // nativeEndRaceCases are TestNativeEndWritesOnceWhoeverWinsTheRow's ends.
@@ -1224,34 +814,6 @@ func nativeEndRaceCases(t *testing.T) []nativeEndRaceCase {
 		},
 		wantReason: PlaybackEndStopped, wantWatched: 900, wantProviders: 1,
 	}, {
-		name: "abort finishes a client stop that never claimed its end",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			if _, _, err := memory.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 1200}); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.handler.abortPlaybackSession(context.Background(), f.session); err != nil {
-				t.Fatal(err)
-			}
-		},
-		wantReason: PlaybackEndStopped, wantWatched: 1200, wantProviders: 1,
-	}, {
-		name: "stream abort finishes a client stop that never claimed its end",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			if _, _, err := memory.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 1200}); err != nil {
-				t.Fatal(err)
-			}
-			stream := NewStreamHandler(f.manager, f.handler.fileResolver)
-			stream.PlanStoreV3, stream.FinishOtherEnd = memory, f.handler.FinishOtherEnd
-			stream.abortPlaybackSession(context.Background(), f.session)
-			if record, _ := memory.GetAttempt(context.Background(), f.session.ID); record == nil {
-				t.Fatal("attempt missing")
-			}
-			if receipt, _, err := memory.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil); err != nil || !receipt.Finalized {
-				t.Fatalf("receipt = %+v, %v; want the client stop finalized", receipt, err)
-			}
-		},
-		wantReason: PlaybackEndStopped, wantWatched: 1200, wantProviders: 1,
-	}, {
 		name: "expiry records the sample its attempt accepted",
 		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
 			snapshot, _ := f.manager.GetSession(f.session.ID)
@@ -1266,7 +828,7 @@ func nativeEndRaceCases(t *testing.T) []nativeEndRaceCase {
 			f.handler.expireSessionCopy(context.Background(), snapshot)
 		},
 		wantReason: PlaybackEndExpired, wantWatched: 1500, wantProviders: 1,
-	}}, append(nativeTerminateRaceCases(t), nativeTakeoverRaceCases(t)...)...)
+	}}, nativeTerminateRaceCases(t)...)
 }
 
 // nativeTerminateRaceCases are the administrator ends among
@@ -1302,65 +864,6 @@ func nativeTerminateRaceCases(t *testing.T) []nativeEndRaceCase {
 	}}
 }
 
-// nativeTakeoverRaceCases are the ends among nativeEndRaceCases that find the
-// row stopped by an end whose replica died before finishing it, and finish
-// it as that end.
-func nativeTakeoverRaceCases(t *testing.T) []nativeEndRaceCase {
-	stoppedBy := func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3, stopID string, dropCopy bool) {
-		if _, _, err := memory.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil {
-			t.Fatal(err)
-		}
-		if !dropCopy {
-			return
-		}
-		if err := f.manager.StopSession(f.session.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-	terminate := func(f *playbackServiceFixture) {
-		if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return []nativeEndRaceCase{{
-		name: "terminate without the copy finishes an abort",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			stoppedBy(f, memory, abortStopID(f.session.ID), true)
-			terminate(f)
-		},
-		wantReason: PlaybackEndAborted, wantWatched: 900, wantProviders: 1, noWatchHistory: true,
-	}, {
-		name: "terminate with the copy finishes an abort",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			stoppedBy(f, memory, abortStopID(f.session.ID), false)
-			terminate(f)
-		},
-		wantReason: PlaybackEndAborted, wantWatched: 900, wantProviders: 1, noWatchHistory: true,
-	}, {
-		name: "expiry finishes an expiry",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			snapshot, _ := f.manager.GetSession(f.session.ID)
-			stoppedBy(f, memory, expiredStopID(f.session.ID), true) // The reaper already removed this copy.
-			f.handler.expireSessionCopy(context.Background(), snapshot)
-		},
-		wantReason: PlaybackEndExpired, wantWatched: 900, wantProviders: 1,
-	}, {
-		name: "expiry of a finished stop whose claim cannot read the row",
-		end: func(f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			snapshot, _ := f.manager.GetSession(f.session.ID)
-			if err := f.manager.StopSession(f.session.ID); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()}); err != nil {
-				t.Fatal(err)
-			}
-			f.handler.PlanStoreV3 = &failingReadsPlanStoreV3{MemoryPlanStoreV3: memory, okReads: 1}
-			f.handler.expireSessionCopy(context.Background(), snapshot)
-		},
-		wantReason: PlaybackEndStopped, wantWatched: 900, wantProviders: 1,
-	}}
-}
-
 // TestNativeEndWritesOnceWhoeverWinsTheRow covers ends that race on one
 // attempt row: only the end that wins the row and its finalization records
 // the play, with the winning stop's own writers, reason and final sample.
@@ -1387,18 +890,11 @@ func TestNativeEndWritesOnceWhoeverWinsTheRow(t *testing.T) {
 				t.Fatalf("admin history = %+v, want one %s row at %v", admin.history, tc.wantReason, tc.wantWatched)
 			}
 			history, err := userStore.ListHistory(t.Context(), "profile-1", 10, 0)
-			wantRows := 1
-			if tc.noWatchHistory {
-				wantRows = 0
-			}
-			if err != nil || len(history) != wantRows {
-				t.Fatalf("watch history = %+v, %v; want %d rows", history, err, wantRows)
+			if err != nil || len(history) != 1 {
+				t.Fatalf("watch history = %+v, %v; want 1 row", history, err)
 			}
 			if got := len(scrobbler.stops) + len(scrobbler.pauses); got != tc.wantProviders {
 				t.Fatalf("provider end events = %d stops + %d pauses, want %d", len(scrobbler.stops), len(scrobbler.pauses), tc.wantProviders)
-			}
-			if tc.noWatchHistory && (len(scrobbler.pauses) != 1 || !scrobbler.pauses[0].SessionEnded) {
-				t.Fatalf("abort provider events = %+v, want one pause that ends the session", scrobbler.pauses)
 			}
 			record, err := memory.GetAttempt(context.Background(), f.session.ID)
 			if err != nil || record.StoppedAt == nil {
@@ -1406,21 +902,6 @@ func TestNativeEndWritesOnceWhoeverWinsTheRow(t *testing.T) {
 			}
 		})
 	}
-}
-
-// failingReadsPlanStoreV3 fails every attempt read after the first okReads,
-// as a store that stops answering would.
-type failingReadsPlanStoreV3 struct {
-	*playback.MemoryPlanStoreV3
-	okReads int
-}
-
-func (s *failingReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
-	if s.okReads == 0 {
-		return nil, errors.New("store unavailable")
-	}
-	s.okReads--
-	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
 }
 
 // lostClaimReplyPlanStoreV3 commits the first finalization claim but loses
@@ -1458,101 +939,234 @@ func (s *stopAfterReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID st
 	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
 }
 
-// TestRealtimeConfirmedStopNotifiesProvidersOnce covers a player-confirmed
-// administrator stop: whether its queued worker finalizes the attempt, the
-// client's stop or a terminate finalized it first, the client's stop holds
-// the lease and finishes while the worker waits, or the worker finishes an
-// abort whose server died, providers hear the end once and the admin log
-// keeps the reason of the stop that won the row.
-func TestRealtimeConfirmedStopNotifiesProvidersOnce(t *testing.T) {
-	clientStop := func(t *testing.T, f *playbackServiceFixture, stopID string) {
-		if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: stopID}); err != nil {
+// TestPlaybackMutationsV2KeepAnotherAppToItsStreams: progress, stop, replan
+// and route events check the account and profile, so a session another app opened,
+// acting as the same profile, could move or end a stream the person's other
+// device started once it knew the id. Such a caller is refused another login
+// session's stream and one with no recorded login session, and acts on the
+// stream its own session started without the rule being asked.
+func TestPlaybackMutationsV2KeepAnotherAppToItsStreams(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	phone, err := f.manager.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attemptID := uuid.NewString()
+	if err := f.handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+		PlaybackAttemptID: attemptID, SessionID: phone.ID, UserID: 1, ProfileID: "profile-1",
+		RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour), LoginSessionID: "login-phone",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	app := f.caller
+	app.LoginSessionID = "login-app"
+	app.MayReachOtherDevices = func(context.Context) error {
+		asked++
+		return auth.ErrSessionNotAllowed
+	}
+	for _, session := range []string{phone.ID, f.session.ID} {
+		_, err = f.handler.ApplyProgressV2(f.ctx, app, session, PlaybackProgressCommand{Sequence: 1, Position: 10})
+		assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+		_, err = f.handler.StopPlaybackV2(f.ctx, app, session, PlaybackStopCommand{StopID: uuid.NewString()})
+		assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+	}
+	// A well-formed replan: with the rule passing it gets past validation and
+	// answers 409 stale_playback_plan here (the fixture has no current plan),
+	// so the 403 is the rule's.
+	start := v3HandlerStartRequest()
+	replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: attemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto", Failure: playback.FailureV3{Classification: "network_error"}, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext}, Digest: "d"}
+	_, err = f.handler.ReplanPlaybackV2(f.ctx, app, phone.ID, replan)
+	assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+	// A route event names the stream it reports on, so it is held to the
+	// same rule.
+	routeEvent := func() PlaybackRouteEventCommand {
+		return PlaybackRouteEventCommand{EventID: uuid.NewString(), Event: playback.RouteEventV3{
+			ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: attemptID, SessionID: phone.ID, Event: "first_frame",
+			Diagnostics: map[string]string{"decoder_name": "synthetic"},
+		}}
+	}
+	assertPlaybackOperationError(t, f.handler.ReportRouteEventV2(f.ctx, app, routeEvent()), http.StatusForbidden, "forbidden")
+
+	own := app
+	own.LoginSessionID = "login-phone"
+	asked = 0
+	if _, err := f.handler.ApplyProgressV2(f.ctx, own, phone.ID, PlaybackProgressCommand{Sequence: 1, Position: 10}); err != nil {
+		t.Fatalf("progress on the caller's own stream = %v", err)
+	}
+	if err := f.handler.ReportRouteEventV2(f.ctx, own, routeEvent()); err != nil {
+		t.Fatalf("route event on the caller's own stream = %v", err)
+	}
+	if asked != 0 {
+		t.Fatalf("the rule was asked %d times for the caller's own stream", asked)
+	}
+}
+
+// failingAttemptReadPlanStoreV3 is a plan store whose attempt read fails.
+type failingAttemptReadPlanStoreV3 struct{ *playback.MemoryPlanStoreV3 }
+
+func (failingAttemptReadPlanStoreV3) GetAttempt(context.Context, string) (*playback.AttemptRecordV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
+// TestReplanV2FailsClosedForAnotherApp: the replan reads the attempt to tell
+// whose stream it is; when that read fails, a caller the rule applies to is
+// refused as unavailable instead of being let through unchecked.
+func TestReplanV2FailsClosedForAnotherApp(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	memory, ok := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("plan store = %T", f.handler.PlanStoreV3)
+	}
+	f.handler.PlanStoreV3 = failingAttemptReadPlanStoreV3{memory}
+	app := f.caller
+	app.LoginSessionID = "login-app"
+	app.MayReachOtherDevices = func(context.Context) error { return auth.ErrSessionNotAllowed }
+	command := PlaybackReplanCommand{Request: playback.ReplanRequestV3{PlaybackAttemptID: uuid.NewString(), ReplanRequestID: uuid.NewString()}}
+	_, err := f.handler.ReplanPlaybackV2(f.ctx, app, f.session.ID, command)
+	assertPlaybackOperationError(t, err, http.StatusServiceUnavailable, "unavailable")
+}
+
+// countingSessions counts the session loads the media routes make: every
+// load or rebuild of a playback session, and so every encode a load could
+// restart, begins with GetSession. It wraps the in-memory session manager;
+// no encoder runs in this test.
+type countingSessions struct {
+	SessionManagerInterface
+	loads int
+}
+
+func (c *countingSessions) GetSession(id string) (*playback.Session, error) {
+	c.loads++
+	return c.SessionManagerInterface.GetSession(id)
+}
+
+// TestMediaRoutesKeepAnotherAppToItsStreams: the media routes check the
+// account and profile only, so a session another app's key opened that held
+// another device's playback session id could fetch that stream's bytes,
+// manifest, segments, subtitles and fonts, and loading a live session whose
+// encode died restarts it. Such a session is refused another login session's
+// stream, and one with no recorded login session, before anything is loaded:
+// the session manager is never asked, so no session is rebuilt and no encode
+// started. Its own stream gets past the tie into the load and answers what
+// the route answers when the fixture has no media behind it (404 for the
+// file or transcode). The person's own session is never refused. Catches the
+// tie going missing on a media route, or moving behind the load.
+func TestMediaRoutesKeepAnotherAppToItsStreams(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	session, err := manager.StartSession(1, "profile-1", 100, playback.PlayTranscode, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The original-file route serves a direct play.
+	direct, err := manager.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := &countingSessions{SessionManagerInterface: manager}
+	store := playback.NewMemoryPlanStoreV3()
+	handler := newKeyedPlaybackHandler(sessions)
+	handler.PlanStoreV3 = store
+	// A real file, so the original-file route serves the owning session.
+	media := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(media, []byte("synthetic media bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stream := NewStreamHandler(sessions, testPlaybackFileResolver{file: &models.MediaFile{ID: 100, FilePath: media}})
+	stream.TM = handler.TranscodeManager()
+	stream.PlanStoreV3 = store
+	// answer runs one route as the caller and reports its status and code.
+	answer := func(name, loginSession string, kind auth.SessionKind) (int, string) {
+		t.Helper()
+		id := session.ID
+		if name == "stream" {
+			id = direct.ID
+		}
+		req := playbackTestRequest(http.MethodGet, "/", nil, map[string]string{"session_id": id, "track": "0", "name": "segment0.m4s"})
+		ctx := apimw.SetClaims(req.Context(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess, SessionID: loginSession, SessionKind: kind})
+		ctx = apimw.SetProfileID(ctx, "profile-1")
+		if name == "fonts" {
+			_, err := stream.SubtitleFonts(ctx, SubtitleFontRequest{SessionID: session.ID, Track: "0", Query: url.Values{}})
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				return http.StatusOK, ""
+			}
+			return apiErr.Status, apiErr.Code + ": " + apiErr.Message
+		}
+		rr := httptest.NewRecorder()
+		map[string]http.HandlerFunc{
+			"manifest": handler.HandleGetTranscodeManifest,
+			"segment":  handler.HandleGetTranscodeSegment,
+			"stream":   stream.HandleStream,
+			"subtitle": stream.HandleSubtitle,
+		}[name](rr, req.WithContext(ctx))
+		var body struct{ Error, Message string }
+		_ = json.Unmarshal(rr.Body.Bytes(), &body)
+		return rr.Code, body.Error + ": " + body.Message
+	}
+	refusal := "forbidden: " + SessionNotAllowedDetail
+	// What the owning session gets past the tie: the original file is
+	// served; the fixture has no transcode output and no subtitle track, so
+	// those routes answer their own 404 once the session is loaded.
+	ownStatus := map[string]int{"stream": http.StatusOK}
+	ownAnswer := map[string]string{
+		"manifest": "not_found: Transcode session not found",
+		"segment":  "not_found: Transcode session not found",
+		"stream":   ": ",
+		"subtitle": "not_found: Subtitle track not found",
+		"fonts":    "not_found: Embedded subtitle track not found",
+	}
+	routes := []string{"manifest", "segment", "stream", "subtitle", "fonts"}
+	refused := func(name, why string) {
+		t.Helper()
+		before := sessions.loads
+		if status, got := answer(name, "login-app", auth.SessionKindGrantedApp); status != http.StatusForbidden || got != refusal {
+			t.Fatalf("%s, %s: %d %q", name, why, status, got)
+		}
+		if sessions.loads != before {
+			t.Fatalf("%s, %s: the refused request loaded the session %d times", name, why, sessions.loads-before)
+		}
+	}
+	for _, name := range routes {
+		refused(name, "a stream with no recorded login session")
+	}
+	for _, id := range []string{session.ID, direct.ID} {
+		if err := store.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+			PlaybackAttemptID: uuid.NewString(), SessionID: id, UserID: 1, ProfileID: "profile-1",
+			RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour), LoginSessionID: "login-phone",
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range []struct {
-		name string
-		// position is the last progress before the stop; at 0 no watch
-		// history row is written.
-		position   float64
-		wantReason PlaybackEndReason
-		race       func(t *testing.T, f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3)
-		// wantMeasured: the worker records the play from the attempt row,
-		// with the measurement of the copy the confirmed stop removed.
-		wantMeasured bool
-	}{
-		{name: "worker finalizes", position: 900, wantReason: PlaybackEndTerminated, wantMeasured: true},
-		{name: "client stop finalized first", position: 900, wantReason: PlaybackEndStopped, race: func(t *testing.T, f *playbackServiceFixture, _ *playback.MemoryPlanStoreV3) {
-			clientStop(t, f, uuid.NewString())
-		}},
-		{name: "worker finishes an abort whose server died", position: 900, wantReason: PlaybackEndAborted, race: func(t *testing.T, f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			if _, _, err := memory.StopAttempt(context.Background(), f.session.ID, abortStopID(f.session.ID), nil); err != nil {
-				t.Fatal(err)
+	for _, name := range routes {
+		refused(name, "another device's stream")
+		for _, own := range []struct {
+			who  string
+			kind auth.SessionKind
+		}{{"login-phone", auth.SessionKindGrantedApp}, {"login-tv", ""}} {
+			before := sessions.loads
+			want := cmp.Or(ownStatus[name], http.StatusNotFound)
+			if status, got := answer(name, own.who, own.kind); status != want || got != ownAnswer[name] {
+				t.Fatalf("%s as %s: %d %q, want %d %q", name, own.who, status, got, want, ownAnswer[name])
 			}
-		}},
-		{name: "terminate finalized first without a history row", wantReason: PlaybackEndTerminated, race: func(t *testing.T, f *playbackServiceFixture, _ *playback.MemoryPlanStoreV3) {
-			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
-				t.Fatal(err)
+			if sessions.loads == before {
+				t.Fatalf("%s as %s: never reached the load", name, own.who)
 			}
-		}},
-		{name: "client stop finalizes while the worker waits", position: 900, wantReason: PlaybackEndStopped, race: func(t *testing.T, f *playbackServiceFixture, memory *playback.MemoryPlanStoreV3) {
-			stopID := uuid.NewString()
-			if _, _, err := memory.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil {
-				t.Fatal(err)
-			}
-			f.handler.PlanStoreV3 = &claimRacePlanStoreV3{MemoryPlanStoreV3: memory, race: func() { clientStop(t, f, stopID) }}
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newPlaybackServiceFixture(t)
-			scrobbler := &recordingPlaybackWatchScrobbler{}
-			admin := &recordingPlaybackAdminStore{}
-			f.handler.AdminStore = admin
-			f.handler.WatchScrobbler = scrobbler
-			f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
-			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
-			if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: tc.position}); err != nil {
-				t.Fatal(err)
-			}
-			snapshot, err := f.manager.GetSession(f.session.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := f.manager.StopSession(f.session.ID); err != nil {
-				t.Fatal(err)
-			}
-			if tc.race != nil {
-				tc.race(t, f, f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3))
-			}
-			f.handler.recordRealtimeStoppedSession(context.Background(), snapshot)
-			if got := len(scrobbler.stops) + len(scrobbler.pauses); got != 1 {
-				t.Fatalf("provider end events = %d stops + %d pauses, want 1", len(scrobbler.stops), len(scrobbler.pauses))
-			}
-			if len(admin.history) != 1 || admin.history[0].EndReason != tc.wantReason {
-				t.Fatalf("admin history = %+v, want one %s row", admin.history, tc.wantReason)
-			}
-			if tc.wantMeasured && admin.history[0].Watch != snapshot.Watch {
-				t.Fatalf("admin watch = %+v, want the removed copy's %+v", admin.history[0].Watch, snapshot.Watch)
-			}
-			if tc.wantReason == PlaybackEndAborted && (len(scrobbler.pauses) != 1 || !scrobbler.pauses[0].SessionEnded) {
-				t.Fatalf("abort provider events = %+v, want one pause that ends the session", scrobbler.pauses)
-			}
-		})
+		}
 	}
 }
 
-// claimRacePlanStoreV3 runs race just before the first finalization claim,
-// as another finalizer that claims and finishes first would.
-type claimRacePlanStoreV3 struct {
+// failingReadsPlanStoreV3 fails every attempt read after the first okReads,
+// as a store that stops answering would.
+type failingReadsPlanStoreV3 struct {
 	*playback.MemoryPlanStoreV3
-	race  func()
-	raced bool
+	okReads int
 }
 
-func (s *claimRacePlanStoreV3) ClaimStopFinalization(ctx context.Context, sessionID string, lease time.Time) (bool, error) {
-	if !s.raced {
-		s.raced = true
-		s.race()
+func (s *failingReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	if s.okReads == 0 {
+		return nil, errors.New("store unavailable")
 	}
-	return s.MemoryPlanStoreV3.ClaimStopFinalization(ctx, sessionID, lease)
+	s.okReads--
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
 }

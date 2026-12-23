@@ -21,8 +21,6 @@ func TestUpdateAdminAccountSignsOutOnlyForCredentialEnabledAndPromotionChanges(t
 		input       models.UpdateUserInput
 		wantRevoke  bool
 	}{
-		// The v2 group move reads the group inside the account transaction, so
-		// that case is covered by TestUpdateRequiresSessionRevocation.
 		{name: "permissions", input: models.UpdateUserInput{Permissions: &permissions}},
 		{name: "playback quality override", input: models.UpdateUserInput{MaxPlaybackQuality: models.SetValue(quality)}},
 		{name: "playback quality cleared", input: models.UpdateUserInput{MaxPlaybackQuality: models.ClearValue[string]()}},

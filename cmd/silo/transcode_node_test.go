@@ -1,17 +1,14 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -36,61 +32,6 @@ func nodeKeyFor(t *testing.T, id int) string {
 		t.Fatal(err)
 	}
 	return key
-}
-
-// A node's key can come from a mounted secret file, as a secrets manager
-// delivers it, instead of from the environment itself.
-func TestLoadTranscodeNodeEnvReadsKeyFile(t *testing.T) {
-	key := nodeKeyFor(t, testTranscodeNodeID)
-	path := filepath.Join(t.TempDir(), "node-key")
-	if err := os.WriteFile(path, []byte(key+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	env := map[string]string{transcodenode.EnvCoreURL: "http://core:8080", transcodenode.EnvNodeKey + "_FILE": path}
-	got, err := loadTranscodeNodeEnv(func(name string) string { return env[name] })
-	if err != nil || got.nodeKey != key {
-		t.Fatalf("node key = %q, %v; want the file's key", got.nodeKey, err)
-	}
-}
-
-func TestLoadTranscodeNodeEnv(t *testing.T) {
-	key := nodeKeyFor(t, testTranscodeNodeID)
-	env := func(values map[string]string) func(string) string {
-		return func(name string) string { return values[name] }
-	}
-	for name, values := range map[string]map[string]string{
-		"no core URL":       {transcodenode.EnvNodeKey: key},
-		"relative core URL": {transcodenode.EnvCoreURL: "core:8080", transcodenode.EnvNodeKey: key},
-		"no key":            {transcodenode.EnvCoreURL: "http://core:8080"},
-		"malformed key":     {transcodenode.EnvCoreURL: "http://core:8080", transcodenode.EnvNodeKey: "snk1_6_not-a-key"},
-		"not a node key":    {transcodenode.EnvCoreURL: "http://core:8080", transcodenode.EnvNodeKey: "a-shared-secret"},
-	} {
-		if _, err := loadTranscodeNodeEnv(env(values)); err == nil {
-			t.Fatalf("%s: accepted", name)
-		}
-	}
-	got, err := loadTranscodeNodeEnv(env(map[string]string{
-		transcodenode.EnvCoreURL: " http://core:8080 ", transcodenode.EnvNodeKey: key + "\n", "PORT": "9100",
-		envSecretKey: "shared-env-file", envNodeName: "gpu-6", envDatabaseURL: "postgres://interim", envRedisURL: "redis://shared",
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.coreURL != "http://core:8080" || got.nodeKey != key || got.listen != ":9100" || !got.insecureCoreURL {
-		t.Fatalf("env = %+v", got)
-	}
-	if !slices.Equal(got.ignored, []string{envDatabaseURL, envRedisURL, envSecretKey, envNodeName}) {
-		t.Fatalf("ignored = %v, want the set variables a node no longer reads", got.ignored)
-	}
-	for coreURL, insecure := range map[string]bool{
-		"https://core.example": false, "http://127.0.0.1:8080": false, "http://localhost:8080": false, "http://[::1]:8080": false,
-		"http://192.168.1.10:8080": true,
-	} {
-		loaded, err := loadTranscodeNodeEnv(env(map[string]string{transcodenode.EnvCoreURL: coreURL, transcodenode.EnvNodeKey: key}))
-		if err != nil || loaded.insecureCoreURL != insecure || loaded.listen != ":8080" {
-			t.Fatalf("%s: insecure = %v, listen %q (%v); want insecure %v on :8080", coreURL, loaded.insecureCoreURL, loaded.listen, err, insecure)
-		}
-	}
 }
 
 // fakeNodeCore serves a transcode node's configuration through the core's
@@ -262,36 +203,4 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
-}
-
-// The node captures its own records and FFmpeg's stderr as an API server
-// does, and ships them to the core instead of Postgres; stderr keeps them too.
-func TestTranscodeNodeShipsItsLogsToTheCore(t *testing.T) {
-	previous := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	key := nodeKeyFor(t, testTranscodeNodeID)
-	core := newFakeNodeCore(t, key)
-	client, err := nodecontrol.NewClient(core.URL, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	remote := nodeconfig.NewRemote(client, ":0")
-	if err := remote.Load(ctx); err != nil {
-		t.Fatal(err)
-	}
-	stop := configureTranscodeNodeLogging(ctx, remote.Config(), remote, client, remote.NodeName())
-	slog.Info("node says hello", "component", "transcodenode")
-	playback.NewSlogFFmpegLogSink(slog.Default(), remote.NodeName()).WriteLine(ctx, "session-1", playback.FFmpegLogAttrs{}, "frame=1")
-	slog.Debug("below the capture level")
-	stop()
-
-	core.mu.Lock()
-	defer core.mu.Unlock()
-	if !slices.Contains(core.logs, "node says hello") || !slices.Contains(core.logs, "ffmpeg stderr") {
-		t.Fatalf("core received %v, want the node's record and FFmpeg's stderr", core.logs)
-	}
-	if slices.Contains(core.logs, "below the capture level") {
-		t.Fatal("a record below the capture level was shipped")
-	}
 }

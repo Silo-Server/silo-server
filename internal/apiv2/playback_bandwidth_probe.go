@@ -63,6 +63,10 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 	op.Parameters = append(op.Parameters, &huma.Param{Name: playbackDeviceIDHeader, In: playbackParamHeader,
 		Description: "The client's stable device identifier. A device the server holds a direct enrollment for names itself here so the probe is measured, and receipted, on the path its media takes. Optional.",
 		Schema:      &huma.Schema{Type: huma.TypeString, MaxLength: new(128)}})
+	op.Parameters = append(op.Parameters, &huma.Param{Name: bandwidthprobe.GroupHeader, In: playbackParamHeader,
+		Description: "With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot.",
+		Schema:      &huma.Schema{Type: huma.TypeString, Format: "uuid"}})
+	headers[bandwidthprobe.GroupHeader] = &huma.Param{Description: "supported for a single download, or the group UUID for an accepted parallel download.", Schema: &huma.Schema{Type: huma.TypeString}}
 	op.Responses = responses
 	raw := RawOperation{Operation: Operation{Operation: op, Class: ClassAuthenticated}, Protocol: "bandwidth-probe",
 		Reason: "A throughput measurement needs an unbuffered, uncompressible byte stream the client can time and abandon mid-transfer."}
@@ -80,6 +84,11 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 		claims := claimsFrom(r.Context())
 		if claims == nil {
 			writeProblem(w, r, NewProblem(TypeAuthenticationRequired, "Authentication is required."))
+			return
+		}
+		group, valid := bandwidthprobe.Group(r.Header, size)
+		if !valid {
+			writeProblem(w, r, validationProblem("header."+bandwidthprobe.GroupHeader, codeInvalid, "Expected a nonzero UUID and at most 250000000 bytes per download."))
 			return
 		}
 		transport := r.URL.Query().Get(playbackMediaTransportParam)
@@ -115,13 +124,13 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 				return
 			}
 		}
-		admitted, window, wait := limiter.Acquire(claims.UserID, size, time.Now())
+		admitted, window, wait := limiter.Acquire(claims.UserID, size, group, time.Now())
 		if !admitted {
 			writeProblem(w, r, NewProblem(TypeRateLimited, "This account has reached its bandwidth probe limit on this server.").WithRetryAfter(max(1, int(wait.Round(time.Second)/time.Second))))
 			return
 		}
 		sent := &countingWriter{w: w}
-		defer func() { limiter.Release(claims.UserID, size-sent.n, window, time.Now()) }()
+		defer func() { limiter.Release(claims.UserID, size-sent.n, group, window, time.Now()) }()
 		streamtelemetry.Attach(r.Context(), streamtelemetry.Attachment{Subject: streamtelemetry.UserSubject(claims.UserID),
 			StartedAtSource: streamtelemetry.StartedAtSourceFirstSeen, TokenIssuedAtSource: streamtelemetry.TokenIssuedAtSourceNone})
 		if receipter, ok := reg.deps.Playback.(interface {
@@ -131,6 +140,7 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 				w.Header().Set(streamtoken.ConnectionReceiptHeader, receipt)
 			}
 		}
+		bandwidthprobe.SetGroupHeader(w.Header(), group)
 		w.Header().Set("Content-Type", playbackMediaBinary)
 		w.Header().Set(playbackContentLength, strconv.Itoa(size))
 		w.Header().Set(playbackCacheControlHeader, "no-store")
@@ -140,5 +150,5 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 	if reg.deps.ObserveBandwidthProbe != nil {
 		handler = reg.deps.ObserveBandwidthProbe(handler)
 	}
-	RegisterRaw(reg, raw, handler)
+	RegisterRaw(reg, withRawOrigins(raw, grantedPlayback), handler)
 }

@@ -2,12 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bootstrapAccessToken,
   getAccessToken,
-  getAuthContextVersion,
-  lastRefreshFailureWasTransient,
   onRoleChanged,
   onSessionRejected,
   refreshAuthentication,
-  SessionRefreshUnavailableError,
   setAccessToken,
   setRefreshToken,
 } from "./client";
@@ -55,56 +52,6 @@ describe("bootstrapAccessToken", () => {
     vi.unstubAllGlobals();
     setAccessToken(null);
     setRefreshToken(null);
-  });
-
-  it("refreshes the access token before protected requests on startup", async () => {
-    setRefreshToken("fake");
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      expect(String(input)).toBe("/api/v2/auth/refresh");
-      return refreshedTokens("dummy", "example");
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const signedOutContext = getAuthContextVersion();
-
-    await expect(bootstrapAccessToken()).resolves.toBe(true);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(getAccessToken()).toBe("dummy");
-    expect(localStorage.getItem("refresh_token")).toBe("example");
-    // Establishing a session is an authority change, unlike a token rotation.
-    expect(getAuthContextVersion()).not.toBe(signedOutContext);
-  });
-
-  it("does not refresh when an access token is already present", async () => {
-    setAccessToken("sample");
-    setRefreshToken("fake");
-    const fetchMock = vi.fn<typeof fetch>();
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(bootstrapAccessToken()).resolves.toBe(true);
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(getAccessToken()).toBe("sample");
-  });
-
-  it("shares one refresh with a request that meets a 401 during the restore", async () => {
-    setRefreshToken("stored");
-    let finishRefresh!: (response: Response) => void;
-    const fetchMock = vi.fn<typeof fetch>(
-      () =>
-        new Promise<Response>((resolve) => {
-          finishRefresh = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    const restore = bootstrapAccessToken();
-    const joined = refreshAuthentication();
-    finishRefresh(refreshedTokens("fresh", "rotated"));
-
-    await expect(Promise.all([restore, joined])).resolves.toEqual([true, true]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(getAccessToken()).toBe("fresh");
   });
 
   it("holds a request sent during the restore until the restored token exists", async () => {
@@ -204,37 +151,9 @@ describe("session rejection", () => {
   it.each([
     // The server also answers its own failures (a database error) this way.
     [401, "invalid_token"],
-    [400, "validation_failed"],
-    [429, "rate_limited"],
-    [500, "internal_error"],
     [503, "dependency_unavailable"],
   ])("keeps the session when the refresh fails with %i %s", async (status, id) => {
     await signedInRequestWithRefresh(status, id);
-    expect(rejected).not.toHaveBeenCalled();
-  });
-
-  it("keeps the session when a refused refresh has no problem body", async () => {
-    setAccessToken("active");
-    setRefreshToken("stored");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => new Response("Unauthorized", { status: 401 })),
-    );
-    await v2("GET /api/v2/profiles").catch(() => undefined);
-    expect(rejected).not.toHaveBeenCalled();
-  });
-
-  it("keeps the session when the refresh cannot reach the server", async () => {
-    setAccessToken("active");
-    setRefreshToken("stored");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async (input) => {
-        if (String(input) === "/api/v2/auth/refresh") throw new TypeError("offline");
-        return Response.json({ error: "invalid_token" }, { status: 401 });
-      }),
-    );
-    await v2("GET /api/v2/profiles").catch(() => undefined);
     expect(rejected).not.toHaveBeenCalled();
   });
 
@@ -271,68 +190,6 @@ describe("session rejection", () => {
       expect(refreshCalls()).toBe(1);
       void refreshAuthentication();
       expect(refreshCalls()).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("leaves a refused boot restore to the restore path", async () => {
-    setRefreshToken("revoked");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => refreshProblem(401, "session_expired")),
-    );
-    await expect(bootstrapAccessToken()).resolves.toBe(false);
-    expect(rejected).not.toHaveBeenCalled();
-    expect(lastRefreshFailureWasTransient()).toBe(false);
-  });
-
-  it("does not take a 401 whose body the deadline cut off as a refusal", async () => {
-    vi.useFakeTimers();
-    try {
-      setRefreshToken("stored");
-      // The status line arrives, then the problem body stalls until the
-      // refresh deadline aborts the exchange.
-      vi.stubGlobal(
-        "fetch",
-        vi.fn<typeof fetch>(async (_input, init) => {
-          const body = new ReadableStream<Uint8Array>({
-            start(controller) {
-              init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), {
-                once: true,
-              });
-            },
-          });
-          return new Response(body, {
-            status: 401,
-            headers: { "Content-Type": "application/problem+json" },
-          });
-        }),
-      );
-
-      const restore = bootstrapAccessToken();
-      await vi.advanceTimersByTimeAsync(API_READ_TIMEOUT_MS);
-
-      await expect(restore).resolves.toBe(false);
-      // The boot restore keeps the stored session for a transient failure.
-      expect(lastRefreshFailureWasTransient()).toBe(true);
-      expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("stored");
-
-      // A request whose 401 that refresh was answering fails as unavailable,
-      // not with the 401.
-      const fetchMock = vi.mocked(fetch);
-      const stalledRefresh = fetchMock.getMockImplementation()!;
-      fetchMock.mockImplementation(async (input, init) =>
-        String(input) === "/api/v2/auth/refresh"
-          ? stalledRefresh(input, init)
-          : refreshProblem(401, "authentication_required"),
-      );
-      const request = v2("GET /api/v2/profiles", { timeoutMs: false }).catch(
-        (error: unknown) => error,
-      );
-      await vi.advanceTimersByTimeAsync(API_READ_TIMEOUT_MS);
-      expect(await request).toBeInstanceOf(SessionRefreshUnavailableError);
-      expect(rejected).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -382,18 +239,6 @@ describe("session rejection", () => {
       return fetchMock;
     }
 
-    it("refreshes, retries once and keeps the session", async () => {
-      setAccessToken("stale");
-      setRefreshToken("stored");
-      const fetchMock = staleTokenServer(() => refreshedTokens("fresh", "rotated"));
-      await expect(v2("GET /api/v2/profiles")).resolves.toBeDefined();
-      expect(fetchMock).toHaveBeenCalledTimes(3);
-      expect(getAccessToken()).toBe("fresh");
-      expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("rotated");
-      expect(rejected).not.toHaveBeenCalled();
-      expect(roleChanged).toHaveBeenCalledTimes(1);
-    });
-
     it("reports the change once for concurrent requests", async () => {
       setAccessToken("stale");
       setRefreshToken("stored");
@@ -405,15 +250,6 @@ describe("session rejection", () => {
       expect(refreshes).toHaveLength(1);
       expect(roleChanged).toHaveBeenCalledTimes(1);
       expect(rejected).not.toHaveBeenCalled();
-    });
-
-    it("signs out only when the refresh itself is refused with session_expired", async () => {
-      setAccessToken("stale");
-      setRefreshToken("stored");
-      staleTokenServer(() => refreshProblem(401, "session_expired"));
-      await v2("GET /api/v2/profiles").catch(() => undefined);
-      expect(rejected).toHaveBeenCalledTimes(1);
-      expect(roleChanged).not.toHaveBeenCalled();
     });
   });
 

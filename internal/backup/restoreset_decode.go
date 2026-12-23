@@ -201,6 +201,9 @@ func (p *restoreSetParser) validateLibraries() error {
 		if l.EpisodeOrderProvider != "" && p.index.Version < restoreSetEpisodeOrder {
 			return errors.New("a library episode order is not part of this format version")
 		}
+		if l.TrickplayGenerate != nil && p.index.Version < restoreSetTrickplayGenerate {
+			return errors.New("a library's trickplay_generate is not part of this format version")
+		}
 		if err := p.requireReferenced(SectionLibraries, l.Poster); err != nil {
 			return err
 		}

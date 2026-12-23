@@ -311,6 +311,21 @@ plugin, including every one built before the flag existed, ignores the seasons
 and takes the whole series. The host reads the flag from the capability
 metadata stored at install, so checking it never launches the plugin.
 
+Season numbers are TMDB's, and download services number some series
+differently (often anime: one 24-episode TMDB season can be two 12-episode
+seasons on Sonarr). So the request also carries each requested season's TMDB
+first air date and episode count (`RequestDescriptor.season_details`), stored
+with the request when it is made (`media_requests.season_details`). A plugin
+matches the season as the first `episode_count` regular episodes, in airing
+order, that its service lists as airing on or after `first_air_date`. When
+fewer match, it uses the ones it finds; it falls back to the season number
+when the detail has no date or count, or when no episode matches. A season
+TMDB lists without an air date yet goes with neither. A request without
+routing facts (made while TMDB was unreachable, or before the facts were
+kept) gets its details when a routed submission reads TMDB for the facts.
+Other requests made before the details were kept carry none and are matched
+by number.
+
 A series in the library can be requested for the seasons it lacks (aired and
 incomplete, or not aired yet) when no download server takes series, in which
 case the library fulfills the request, or when every enabled download server
@@ -514,6 +529,20 @@ candidates in `last_reconciled_at` order, stamps each one when checked, even if
 it errors, and looks presence up in one batch per media type. The 30-day bound
 keeps an upgrade from completing, and notifying, a backlog of old failures.
 
+Before it checks a `queued` or `downloading` request, the pass deletes failed
+targets for qualities the request no longer wants, such as a failed 4K target
+after 4K was turned off. The wanted set comes from the same code as a
+submission's, with the same rule that an uncertain set keeps every failed target
+(see [Submission is claimed](#submission-is-claimed)). Otherwise the request
+would fail once its other targets completed. The settings, servers and routes are
+read again just before a delete, so a pass that started before 4K was turned back
+on keeps the target, and only targets the pass read are deleted, never one a Retry
+recorded meanwhile. Unlike a submission, the pass also keeps a failed target
+while a server for its quality is only disabled or has no installation, unless
+Advanced routes decide, and it always keeps one that failed because its server
+was deleted, so both can still be retried. A request that has already failed is
+left for a Retry. Turning 4K back on does not restore a deleted target.
+
 An in-flight request whose media is in the library still completes through its
 targets, so a download under way is not orphaned. The stalled-target backstop
 covers a router that never reports completion: once presence confirms the
@@ -629,6 +658,33 @@ polling otherwise. The TMDB client keeps a title's detail for two minutes, so
 title pages polling a download share one TMDB fetch per server however many are
 open.
 
+## Cast on the title detail
+
+The title detail's `cast` holds at most 24 people. A movie's is TMDB's cast in
+billing order. A series' is built from TMDB's aggregate credits, which cover
+every season: TMDB's plain series credits list only the latest season, which
+is empty or nearly so for a long-running series. The people in the most
+episodes come first, with billing order breaking ties, and each carries the
+character they played for the most episodes. Episode count is used because an
+aggregate entry's billing order comes from single seasons, so a guest billed
+first in one season would outrank a regular of many years. The cost is that a
+lead who misses episodes ranks below a regular who misses none. `order` is the
+position in the list, so a client that sorts by it keeps the sequence. A
+series whose aggregate credits are empty falls back to the plain credits.
+
+Aggregate credits are a TMDB request of their own
+(`/tv/{id}/aggregate_credits`), made only by the title detail and cached like
+other TMDB responses. They are not appended to the detail request: a series
+with thousands of credits would push that response past the client's 1 MB cap
+and fail the whole detail, and the other readers of a TMDB detail (request
+creation, routing facts, watchlist titles, the admin route preview) never show
+a cast. Silo finishes checking recommendations first. When the request has
+five seconds or less left, Silo uses cached cast or plain credits. The
+aggregate request has a 16 MiB cap and times out after five seconds.
+If it fails or times out, the server uses plain credits for a minute so
+download polls avoid repeating the failed lookup. If all callers cancel, the
+next caller can try again immediately.
+
 ## Re-requesting a failed title
 
 Creating a request deletes the requester's own failed requests for the same
@@ -668,6 +724,24 @@ cancels or removes while requests are turned off. Any other profile on an admin'
 such as a child profile, is a requester like any other: it reads, cancels and
 removes its own account's requests, including ones its household's other profiles made.
 
+## Home rows
+
+Two Home row kinds list requested titles that are in the library:
+`requested_by_you` (the viewing profile's own requests, account and profile
+both matching) and `recently_requested` (every account's). Both read the newest
+200 active requests that can be available (completed ones, and season requests
+past pending, so a backlog of pending requests can't push titles out), newest
+first, keep those whose state is `available` (the
+same `Request.State` the request pages show, so a season request counts once
+its seasons are in), and list each title once
+(`Service.AvailableRequestedContentIDs`). The section fetcher then applies the
+viewer's library access, rating ceiling and the row's limit, so a title the
+viewer cannot open never shows, and the row never names who asked. Neither row
+uses the shared section cache. The read never writes: a match by TVDB or IMDb
+ID leaves the TMDB ID backfill to the request pages and the reconcile pass.
+While requests are off, both rows are empty and the Add row gallery leaves
+them out.
+
 ## Admin queue
 
 The admin queue groups requests by what an admin does next, from status and
@@ -694,13 +768,14 @@ the stored row only, so it answers while requests are turned off. See
 Whether an account may request, whether its requests need approval, and how
 many it may make resolve in layers: the account's own settings, then its
 access group's (`request_group_limits`), then the server-wide request
-settings. A layer set to inherit defers to the next; admins are never capped
-by a group. An account is blocked in one of two places only: requests turned
-off server-wide, or the requests switch on the account or its access group
-(`requests_allowed`). The older `blocked` limit and approval modes on an
-account are still honored when an API client writes them, but the migration
-that added group limits moved existing ones onto the account's switch and no
-editor offers them.
+settings. A layer set to inherit defers to the next. Admin accounts skip
+their group and are never capped by a quota from any layer, so their usage is
+not counted; approval and blocking still apply to them. An account is blocked
+in one of two places only: requests turned off server-wide, or the requests
+switch on the account or its access group (`requests_allowed`). The older
+`blocked` limit and approval modes on an account are still honored when an API
+client writes them, but the migration that added group limits moved existing
+ones onto the account's switch and no editor offers them.
 
 A household manager can also block one profile from requests while the account
 and its other profiles keep them (`requests_allowed` on the v2 profile, stored

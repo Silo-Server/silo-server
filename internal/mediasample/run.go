@@ -36,9 +36,14 @@ type Runner struct {
 	// starts ffmpeg.
 	Exec ExecFunc
 	// Capabilities returns the binary's inventory when a run needs it, which
-	// only software tone mapping of images and sheets does so far. Nil means
-	// LoadCapabilities; tests replace it.
+	// HDR tone mapping of images and sheets does. Nil means LoadCapabilities;
+	// tests replace it.
 	Capabilities func(ctx context.Context, ffmpegPath string) (Capabilities, error)
+	// IsIntelVAAPI reports whether a VAAPI render device is an Intel GPU,
+	// which tone maps HDR images on OpenCL rather than downloading for
+	// software conversion. Nil defaults to tonemap.IsIntelDRMDevice; tests
+	// replace it so they do not depend on the host machine's GPUs.
+	IsIntelVAAPI func(device string) bool
 	// Fallback reports whether a run moves on to its next attempt after
 	// attempt failed with failure. Nil always moves on. A run never moves on
 	// once the caller's context has ended.
@@ -162,7 +167,7 @@ func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, to
 	}
 	var sheetsGraph string
 	if req.Sheets != nil {
-		graph, failure := r.prepareSheets(ctx, req, attempt, toneMap)
+		graph, failure := r.prepareSheets(ctx, req, attempt, hw, toneMap)
 		if failure != nil {
 			failure.Decoder = decoder
 			return Result{}, failure
@@ -281,7 +286,7 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 				return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonArgs, Err: err}
 			}
 			req.Sheets = &out
-			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.toneMap)
+			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.hw, a.toneMap)
 			if failure != nil {
 				failure.Decoder = a.decoder
 				return Result{}, failure

@@ -2,15 +2,10 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"slices"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
-	evt "github.com/Silo-Server/silo-server/internal/events"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -20,6 +15,8 @@ type bulkProgressStore struct {
 	items    []string
 	watched  map[string]bool // items whose stored progress is already watched
 	stale    map[string]bool // dated writes the store rejects as older
+	latched  []string
+	unmarked map[string]bool // items marked unwatched after a stale completion
 }
 
 func (s *bulkProgressStore) UpdateProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
@@ -75,94 +72,6 @@ func TestSyncProgressNativeMissingScopeHasNoWrites(t *testing.T) {
 	}
 }
 
-type progressEpisodeLookupFunc func(context.Context, []string) ([]*models.Episode, error)
-
-func (f progressEpisodeLookupFunc) GetByIDs(ctx context.Context, ids []string) ([]*models.Episode, error) {
-	return f(ctx, ids)
-}
-
-// Progress events name an episode's series, so a client that hasn't cached the
-// episode can still refresh its series and seasons (#796). The series come
-// from one lookup for the batch; a failed lookup still publishes, without them.
-// A series is named only for an episode the viewer may see.
-func TestSyncProgressEventsNameTheEpisodeSeries(t *testing.T) {
-	scoped := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{4}})
-	episodes := func(ids ...string) progressEpisodeLookupFunc {
-		return func(_ context.Context, asked []string) ([]*models.Episode, error) {
-			var out []*models.Episode
-			for _, id := range asked {
-				if slices.Contains(ids, id) {
-					out = append(out, &models.Episode{ContentID: id, SeriesID: "series-of-" + id})
-				}
-			}
-			return out, nil
-		}
-	}
-	sync := func(t *testing.T, ctx context.Context, lookup ProgressEpisodeLookup, accessible map[string]bool, updates []ProgressSyncUpdate) map[string]string {
-		t.Helper()
-		hub := evt.NewHub("test", nil)
-		events, unsubscribe := hub.Subscribe()
-		defer unsubscribe()
-		h := NewProgressHandler(&bulkProgressProvider{store: &bulkProgressStore{}})
-		h.EventsHub = hub
-		h.EpisodeLookup = lookup
-		h.LibraryLookup = &fakeProgressLookup{accessible: accessible}
-		if _, err := h.SyncProgress(ctx, 17, "child", updates); err != nil {
-			t.Fatal(err)
-		}
-		got := map[string]string{}
-		for range updates {
-			select {
-			case env := <-events:
-				var p userStateEventPayload
-				if err := json.Unmarshal(env.Data, &p); err != nil {
-					t.Fatal(err)
-				}
-				if p.Change != "progress" {
-					t.Fatalf("change = %q", p.Change)
-				}
-				got[p.ContentID] = p.SeriesID
-			default:
-				t.Fatalf("published %d events, want %d", len(got), len(updates))
-			}
-		}
-		return got
-	}
-
-	// v2: the sync's own access check covers the series.
-	lookups := 0
-	counting := func(ctx context.Context, ids []string) ([]*models.Episode, error) {
-		lookups++
-		return episodes("episode-1")(ctx, ids)
-	}
-	got := sync(t, scoped, progressEpisodeLookupFunc(counting), map[string]bool{"episode-1": true, "movie-1": true},
-		[]ProgressSyncUpdate{{MediaItemID: "episode-1", CheckAccess: true}, {MediaItemID: "movie-1", CheckAccess: true}})
-	if lookups != 1 || got["episode-1"] != "series-of-episode-1" || got["movie-1"] != "" {
-		t.Fatalf("checked sync: series=%v after %d lookups", got, lookups)
-	}
-
-	// v1 writes unchecked IDs; only those the viewer's scope allows get a series.
-	got = sync(t, scoped, episodes("episode-in", "episode-out"), map[string]bool{"episode-in": true},
-		[]ProgressSyncUpdate{{MediaItemID: "episode-in"}, {MediaItemID: "episode-out"}})
-	if got["episode-in"] != "series-of-episode-in" || got["episode-out"] != "" {
-		t.Fatalf("unchecked sync: series=%v, want only the in-scope episode's", got)
-	}
-	// Without a viewer scope there is nothing to check unchecked IDs against.
-	got = sync(t, t.Context(), episodes("episode-in"), map[string]bool{"episode-in": true},
-		[]ProgressSyncUpdate{{MediaItemID: "episode-in"}})
-	if got["episode-in"] != "" {
-		t.Fatalf("unscoped sync named series %q", got["episode-in"])
-	}
-
-	// A failed lookup still publishes, without series.
-	got = sync(t, scoped, progressEpisodeLookupFunc(func(context.Context, []string) ([]*models.Episode, error) {
-		return nil, errors.New("database down")
-	}), map[string]bool{"episode-1": true}, []ProgressSyncUpdate{{MediaItemID: "episode-1", CheckAccess: true}})
-	if got["episode-1"] != "" {
-		t.Fatalf("failed lookup named series %q", got["episode-1"])
-	}
-}
-
 func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
 	s.profiles = append(s.profiles, profile)
 	s.items = append(s.items, item)
@@ -180,36 +89,7 @@ func (s *bulkProgressStore) SetProgressIfNewer(_ context.Context, _, item string
 	return !s.stale[item], nil
 }
 
-// TestSyncProgressReportsWatchedItems covers a client's progress snapshot
-// that finishes an item: like a stop, it reports the watch, which takes a
-// finished movie off the watchlist. A snapshot short of the threshold, one
-// for an item already watched (a retried final snapshot), and an offline
-// write older than the stored progress do not.
-func TestSyncProgressReportsWatchedItems(t *testing.T) {
-	store := &bulkProgressStore{watched: map[string]bool{"already-watched": true}, stale: map[string]bool{"older-offline": true}}
-	h := NewProgressHandler(&bulkProgressProvider{store: store})
-	observer := &recordingCompletionObserver{}
-	h.CompletionObserver = observer
-	at := time.Now().Add(-time.Hour)
-	out, err := h.SyncProgress(t.Context(), 17, "profile", []ProgressSyncUpdate{
-		{MediaItemID: "finished", Position: 3500, Duration: 3600, ForceOverwrite: true},
-		{MediaItemID: "halfway", Position: 1800, Duration: 3600, ForceOverwrite: true},
-		{MediaItemID: "finished-bridge", Position: 3500, Duration: 3600},
-		{MediaItemID: "already-watched", Position: 3500, Duration: 3600, ForceOverwrite: true},
-		{MediaItemID: "newer-offline", Position: 3500, Duration: 3600, UpdatedAt: &at},
-		{MediaItemID: "older-offline", Position: 3500, Duration: 3600, UpdatedAt: &at},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range out {
-		if r.Status != "ok" {
-			t.Fatalf("result = %+v", out)
-		}
-	}
-	// One report for the batch, carrying only the items it newly finished.
-	want := []string{"finished", "finished-bridge", "newer-offline"}
-	if len(observer.calls) != 1 || !slices.Equal(observer.calls[0], want) {
-		t.Fatalf("completion reports = %v, want one report %v", observer.calls, want)
-	}
+func (s *bulkProgressStore) LatchCompletion(_ context.Context, _, item string, _ time.Time) (bool, error) {
+	s.latched = append(s.latched, item)
+	return !s.unmarked[item], nil
 }

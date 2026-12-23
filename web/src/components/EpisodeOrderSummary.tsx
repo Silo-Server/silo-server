@@ -2,7 +2,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { Info, Loader2 } from "lucide-react";
 import { episodeOrderSaveKey, useEpisodeOrder } from "@/hooks/queries/episodeOrder";
 import { useT } from "@/i18n";
-import { episodeOrderSummary } from "@/lib/episodeOrder";
+import { episodeOrderSummary } from "@/lib/seriesOrdering";
 
 /**
  * The series page note naming the show's episode order, with a link that
@@ -12,9 +12,11 @@ import { episodeOrderSummary } from "@/lib/episodeOrder";
 export default function EpisodeOrderSummary({
   contentId,
   onChange,
+  disabled,
 }: {
   contentId: string;
   onChange: () => void;
+  disabled?: boolean;
 }) {
   const t = useT();
   const { data } = useEpisodeOrder(contentId, false);
@@ -34,7 +36,8 @@ export default function EpisodeOrderSummary({
         <button
           type="button"
           onClick={onChange}
-          className="text-primary -my-1 rounded px-1 py-1 font-medium hover:underline"
+          disabled={disabled}
+          className="text-primary -my-1 rounded px-1 py-1 font-medium enabled:hover:underline disabled:opacity-50"
         >
           {t("web.item.episodeOrder.change")}
         </button>

@@ -221,6 +221,8 @@ func TestTitleAllowancesLiftProfileLimitsDB(t *testing.T) {
 
 	t.Run("copying a collection allows its movies and series once and then continues", f.checkCollectionCopy)
 
+	t.Run("server collections lift limits live and pause when hidden", f.checkServerCollections)
+
 	t.Run("a write after the manager's PIN changed is refused", func(t *testing.T) {
 		if _, err := f.pool.Exec(ctx, `UPDATE user_profiles SET pin_revision = pin_revision + 1 WHERE user_id = $1 AND id = 'parent'`, f.userID); err != nil {
 			t.Fatal(err)
@@ -242,13 +244,148 @@ func TestTitleAllowancesLiftProfileLimitsDB(t *testing.T) {
 		var left int
 		if err := f.pool.QueryRow(ctx, `
 			SELECT (SELECT count(*) FROM profile_title_allowances WHERE user_id = $1)
-			     + (SELECT count(*) FROM profile_collection_allowances WHERE user_id = $1)`, f.userID).Scan(&left); err != nil {
+			     + (SELECT count(*) FROM profile_collection_allowances WHERE user_id = $1)
+			     + (SELECT count(*) FROM profile_server_collection_allowances WHERE user_id = $1)`, f.userID).Scan(&left); err != nil {
 			t.Fatal(err)
 		}
 		if left != 0 {
 			t.Fatalf("%d allowance rows outlived their profile", left)
 		}
 	})
+}
+
+// checkServerCollections verifies live allowances for stored, synced, and
+// smart server collections: visible collections lift maturity limits for their
+// movies and series, hiding a collection pauses it immediately, removing the
+// last allowance on a smart collection prunes its materialized members, and a
+// remaining row cascades with its profile.
+func (f allowanceFixture) checkServerCollections(t *testing.T) {
+	ctx := context.Background()
+	repo := catalog.NewLibraryCollectionRepository(f.pool)
+	mustExec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, suffix := range []string{"srv-manual", "srv-synced", "srv-smart", "srv-hidden"} {
+		mustExec(`INSERT INTO media_items(content_id,type,title,status,genres,content_rating,content_rating_age)
+			VALUES($1,'movie',$1,'released','{}','R',18)`, f.id(suffix))
+		mustExec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, f.id(suffix), f.library)
+	}
+	createServer := func(name, kind, visibility string) string {
+		t.Helper()
+		c, err := repo.Create(ctx, catalog.CreateLibraryCollectionInput{
+			LibraryID: f.library, Slug: f.id("sc-" + name), Title: "Server " + name,
+			CollectionType: kind, Visibility: visibility,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = repo.Delete(context.Background(), c.ID) })
+		return c.ID
+	}
+	manualID := createServer("manual", "manual", "visible")
+	syncedID := createServer("synced", "mdblist", "visible")
+	smartID := createServer("smart", "smart", "visible")
+	hiddenID := createServer("hidden", "manual", "hidden")
+
+	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0),($1,$3,1)`,
+		manualID, f.id("srv-manual"), f.id("audiobook-live"))
+	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0)`,
+		syncedID, f.id("srv-synced"))
+	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0)`,
+		hiddenID, f.id("srv-hidden"))
+
+	for _, id := range []string{manualID, syncedID, hiddenID, smartID} {
+		if changed, err := f.allow.SetServerCollectionAllowance(ctx, f.manager(), "kid", id, true, nil); err != nil || !changed {
+			t.Fatalf("SetServerCollectionAllowance(%s) = %v, %v", id, changed, err)
+		}
+	}
+	mustExec(`INSERT INTO library_collection_smart_members(collection_id,media_item_id,rule_generation) VALUES($1,$2,0),($1,$3,0)`,
+		smartID, f.id("srv-smart"), f.id("audiobook-live"))
+	// Repeating an allowance is idempotent and changes no row.
+	if changed, err := f.allow.SetServerCollectionAllowance(ctx, f.manager(), "kid", manualID, true, nil); err != nil || changed {
+		t.Fatalf("repeating server collection allowance = %v, %v; want no change", changed, err)
+	}
+
+	kid, err := f.store.GetProfile(ctx, "kid")
+	if err != nil || kid == nil {
+		t.Fatalf("GetProfile(kid) = %v, %v", kid, err)
+	}
+	for _, suffix := range []string{"srv-manual", "srv-synced", "srv-smart"} {
+		if !slices.Contains(kid.AllowedTitleIDs, f.id(suffix)) {
+			t.Errorf("%s missing from AllowedTitleIDs %v", suffix, kid.AllowedTitleIDs)
+		}
+	}
+	for _, suffix := range []string{"srv-hidden", "audiobook-live"} {
+		if slices.Contains(kid.AllowedTitleIDs, f.id(suffix)) {
+			t.Errorf("%s must not appear in AllowedTitleIDs %v", suffix, kid.AllowedTitleIDs)
+		}
+	}
+
+	listed, err := f.allow.ListServerCollectionAllowances(ctx, f.userID, "kid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]userstore.CollectionAllowance{}
+	for _, row := range listed {
+		byID[row.CollectionID] = row
+	}
+	if !byID[manualID].Live || !byID[syncedID].Live || !byID[smartID].Live || byID[hiddenID].Live {
+		t.Fatalf("ListServerCollectionAllowances = %+v", byID)
+	}
+
+	f.checkServerCollectionAccountScope(t, manualID)
+
+	// Hiding a previously visible server collection pauses it immediately.
+	mustExec(`UPDATE library_collections SET visibility = 'hidden' WHERE id = $1`, syncedID)
+	kid, err = f.store.GetProfile(ctx, "kid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(kid.AllowedTitleIDs, f.id("srv-synced")) {
+		t.Fatalf("hidden server collection %s still allowed srv-synced", syncedID)
+	}
+
+	// Removing the last allowance on a smart server collection prunes its materialized members.
+	if changed, err := f.allow.SetServerCollectionAllowance(ctx, f.manager(), "kid", smartID, false, nil); err != nil || !changed {
+		t.Fatalf("removing smart server collection = %v, %v", changed, err)
+	}
+	var smartLeft int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_smart_members WHERE collection_id = $1`, smartID).Scan(&smartLeft); err != nil || smartLeft != 0 {
+		t.Fatalf("smart members left after last allowance removed = %d (%v), want 0", smartLeft, err)
+	}
+}
+
+// checkServerCollectionAccountScope verifies that revoking the account's
+// library access to an allowed server collection pauses it immediately and
+// stops its titles from passing.
+func (f allowanceFixture) checkServerCollectionAccountScope(t *testing.T, manualID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `UPDATE users SET library_ids = '{}'::integer[] WHERE id = $1`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = f.pool.Exec(context.Background(), `UPDATE users SET library_ids = NULL WHERE id = $1`, f.userID)
+	}()
+	kid, err := f.store.GetProfile(ctx, "kid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(kid.AllowedTitleIDs, f.id("srv-manual")) {
+		t.Fatalf("out-of-scope server collection %s still allowed srv-manual", manualID)
+	}
+	listedOut, err := f.allow.ListServerCollectionAllowances(ctx, f.userID, "kid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range listedOut {
+		if row.Live {
+			t.Fatalf("out-of-scope server collection %s still reported live=true", row.CollectionID)
+		}
+	}
 }
 
 // checkCollectionCopy copies the live collection's titles: only movies and

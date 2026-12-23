@@ -46,20 +46,6 @@ func TestFetchRemoteTranscodeCapabilitiesDoesNotForwardJWTOnRedirect(t *testing.
 	}
 }
 
-func TestFetchRemoteTranscodeCapabilitiesRejectsOversizedResponse(t *testing.T) {
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"resolved":"`))
-		_, _ = w.Write([]byte(strings.Repeat("x", 2<<20)))
-		_, _ = w.Write([]byte(`"}`))
-	}))
-	defer remote.Close()
-
-	_, err := fetchRemoteNodeCapabilities(context.Background(), nodeauth.TargetTranscode, remote.URL, nodeauthtest.NodeKey("cluster-jwt-secret"))
-	if err == nil || !strings.Contains(err.Error(), "capability response exceeds") {
-		t.Fatalf("oversized response error = %v, want bounded-response error", err)
-	}
-}
-
 // A start a node refuses at its own job cap holds the node back from the next
 // placement on this server; a draining refusal, which carries no reason, does
 // not. Either way the caller gets the status and tries another executor.

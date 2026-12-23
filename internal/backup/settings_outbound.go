@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
 
@@ -246,9 +247,17 @@ func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, li
 // so its default applies: they describe this server, whichever deployment
 // the backup came from, as a selective restore never writes them. Signing
 // keys a restore rotates (rotatedSettings) and the plugin provisioning hold
-// keep their new values. It returns how many settings it changed.
-func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string) (int, error) {
-	live, err := allSettingsAt(ctx, liveURL, carriedServerSpecific)
+// keep their new values, and so does the server identity with
+// keepBackupIdentity (deployment.takesBackupIdentity). It returns how many
+// settings it changed.
+func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string, keepBackupIdentity bool) (int, error) {
+	// One rule for both reads: a setting left out of the live read and kept
+	// in the restored one would be deleted below as one the live server
+	// does not have.
+	carried := func(key string) bool {
+		return carriedServerSpecific(key) && (!keepBackupIdentity || key != serveridentity.Key)
+	}
+	live, err := allSettingsAt(ctx, liveURL, carried)
 	if err != nil {
 		return 0, fmt.Errorf("reading the live server's settings: %w", err)
 	}
@@ -259,7 +268,7 @@ func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveUR
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	changed := 0
 	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		restored, err := allSettings(ctx, tx, carriedServerSpecific)
+		restored, err := allSettings(ctx, tx, carried)
 		if err != nil {
 			return err
 		}
@@ -298,7 +307,11 @@ func carriedServerSpecific(key string) bool {
 // ServerSpecificSettingKeys lists, sorted, the server-specific settings
 // liveURL holds that CarryServerSpecificSettings gives a restored database
 // and that supply a connection there (suppliesConnection). cipher (nil for
-// none) opens the encrypted ones.
+// none) opens the encrypted ones. The list is only used to leave settings
+// the live server supplies out of the reports of what a restore lost, so it
+// does not follow CarryServerSpecificSettings's keepBackupIdentity: it names
+// the server identity even where the restore keeps the backup's, which no
+// report lists.
 func (l PGLoader) ServerSpecificSettingKeys(ctx context.Context, liveURL string, cipher *secret.Cipher) ([]string, error) {
 	live, err := allSettingsAt(ctx, liveURL, carriedServerSpecific)
 	if err != nil {
@@ -368,14 +381,26 @@ func allSettings(ctx context.Context, q queryer, keep func(string) bool) (map[st
 }
 
 // carryServerSpecificSettings gives the restored database the live
-// server's own settings and says how many changed.
-func carryServerSpecificSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, out io.Writer) error {
-	changed, err := loader.CarryServerSpecificSettings(ctx, dbURL, liveURL)
+// server's own settings, less the server identity where dep takes the
+// backup's, and says how many changed and whose identity the restored
+// server answers with. keysKept says whether the restore kept app keys, the
+// only reason a device signs in by key after taking the backup's identity.
+func carryServerSpecificSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, dep deployment, keysKept bool, out io.Writer) error {
+	changed, err := loader.CarryServerSpecificSettings(ctx, dbURL, liveURL, dep.takesBackupIdentity)
 	if err != nil {
 		return fmt.Errorf("keeping this server's own settings: %w", err)
 	}
 	if changed > 0 {
 		_, _ = fmt.Fprintf(out, "Kept this server's own settings (its address, storage, keys, and infrastructure) in place of the backup's: %d changed.\n", changed)
+	}
+	switch {
+	case dep.same:
+	case dep.takesBackupIdentity && keysKept:
+		_, _ = fmt.Fprintln(out, identityTaken)
+	case dep.takesBackupIdentity:
+		_, _ = fmt.Fprintln(out, identityTakenNoKeys)
+	default:
+		_, _ = fmt.Fprintln(out, identityKept)
 	}
 	return nil
 }

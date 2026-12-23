@@ -799,8 +799,9 @@ func (s *InstallationStore) DeleteThen(ctx context.Context, id int, afterCommit 
 var errDeleteThenInTx = errors.New("plugins: DeleteThen with an after-commit callback needs a pool-backed store")
 
 // ErrInstallationBusy answers an uninstall that found the plugin's sign-in
-// identities held by another change on every bounded attempt: nothing was
-// changed, and repeating it in a moment succeeds.
+// identities held by another change on every bounded attempt, or its group
+// rules turned on after the caller released them: nothing was changed, and
+// repeating it in a moment succeeds.
 var ErrInstallationBusy = errors.New("the plugin's sign-in identities are being changed; try again")
 
 // sqlStateLockNotAvailable is Postgres's lock_not_available, what NOWAIT
@@ -871,6 +872,19 @@ func (s *InstallationStore) deleteOnce(ctx context.Context, id int) (*Installati
 		}
 		if ownership.Managed {
 			return &ManagedByEnvironmentError{Field: managedInstallationField}
+		}
+		// The caller released the provider's group rules first. A save
+		// that turned them on since would leave its accounts in their tiers
+		// once the cascade drops the mapping and identities. The save reads
+		// the installation row FOR SHARE, so the lock above orders it
+		// before or after this read.
+		var rulesInUse bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_group_mappings
+			WHERE plugin_installation_id = $1 AND state IN ('on', 'releasing'))`, id).Scan(&rulesInUse); err != nil {
+			return fmt.Errorf("reading the plugin's group rules: %w", err)
+		}
+		if rulesInUse {
+			return ErrInstallationBusy
 		}
 		guard, err := beginSignInGuard(ctx, tx)
 		if err != nil {

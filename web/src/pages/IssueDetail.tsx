@@ -214,7 +214,13 @@ function IssueReportView({ report }: { report: IssueReport }) {
       {!report.receipt && status.data?.state === "available" && status.data.comments_supported ? (
         <CommentForm
           pending={action.isPending}
-          onSubmit={(body, done) => run({ action: "comment", body }, done)}
+          sharedWithTracker={report.comments_shared_with_tracker}
+          onSubmit={(body, done) =>
+            run(
+              { action: "comment", body, sharingShown: report.comments_shared_with_tracker },
+              done,
+            )
+          }
         />
       ) : null}
 
@@ -315,9 +321,11 @@ function ActivityItem({ entry }: { entry: IssueActivityEntry }) {
 
 function CommentForm({
   pending,
+  sharedWithTracker,
   onSubmit,
 }: {
   pending: boolean;
+  sharedWithTracker: boolean;
   onSubmit: (body: string, done: () => void) => void;
 }) {
   const t = useT();
@@ -340,12 +348,19 @@ function CommentForm({
         value={body}
         disabled={pending}
         aria-invalid={tooLong || undefined}
-        placeholder={t("web.issues.detail.commentPlaceholder")}
+        // "Only you and the admins see comments" isn't true once they also
+        // go to the tracker; the notice below says where they go instead.
+        placeholder={sharedWithTracker ? undefined : t("web.issues.detail.commentPlaceholder")}
         onChange={(event) => setBody(event.target.value)}
       />
       {tooLong ? (
         <p className="text-destructive text-xs">
           {t("web.issues.report.noteTooLong", { max: ISSUE_DESCRIPTION_MAX })}
+        </p>
+      ) : null}
+      {sharedWithTracker ? (
+        <p className="text-muted-foreground text-xs">
+          {t("web.issues.detail.commentSharedWithTracker")}
         </p>
       ) : null}
       <Button type="submit" size="sm" disabled={pending || !trimmed || tooLong}>

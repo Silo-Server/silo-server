@@ -1,0 +1,60 @@
+{
+  "description": "Public key encoding, key IDs, token hashes, and public keys a verifier refuses.",
+  "protocol": "silo-sync-v2",
+  "cases": [
+    {
+      "type": "key",
+      "name": "person key",
+      "valid": true,
+      "private_key": "bv8bF3x4zNQS3Oap41eXLYw2neUc_AQFECKAhtb23xc",
+      "public_key": "FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0",
+      "kid": "pI6lqqa1gzi0VXBrLYp2rw"
+    },
+    {
+      "type": "key",
+      "name": "device key",
+      "valid": true,
+      "private_key": "dn74o5BTplYPoQw2SGLztWlK1sVe9IXybrY59ncx990",
+      "public_key": "3kRqaignRazPowajVz1PmDYmFBsAWw93OR2jwydCw_g",
+      "kid": "0aSFyHbIjehfRAnwKQJXGg"
+    },
+    {
+      "type": "key",
+      "name": "app device key",
+      "valid": true,
+      "private_key": "fLlYmqNw-xTrY653vS7JG444-FY0UvWTL0wHvTPDpbQ",
+      "public_key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
+      "kid": "1ZmTzgXwnz3Jio-gy9ZAqA"
+    },
+    {
+      "type": "token-hash",
+      "name": "device token",
+      "valid": true,
+      "token": "mbQJoNlX-lrKo5nBZJrJYgZN82mnqSd1_A5nt1bm-OI",
+      "token_hash": "16o3n6cUuWP4jNH9qk5nb_cVZW1hqlBrwx6W9bVJCMs"
+    },
+    {
+      "type": "token-hash",
+      "name": "inbox reader token",
+      "valid": true,
+      "token": "SoN7kUnU6-2nTxrVtcRXILMvUdsdW-eZrPDOntIPwMg",
+      "token_hash": "qf3RWYWpXg_Vhth1BvGJZ1KDrZfWt5wjbxZRQXCYh5E"
+    },
+    {
+      "type": "public-key",
+      "name": "refuse a truncated commitment",
+      "valid": false,
+      "reason": "a truncated commitment",
+      "error": "invalid_commitment",
+      "public_key": "jBrAquaRHQ6MtNKaRScPXa6fRPLsdxLCcy5D4JSyPQ"
+    },
+    {
+      "type": "public-key",
+      "name": "refuse a v1 uncompressed point",
+      "valid": false,
+      "reason": "a v1 uncompressed point",
+      "error": "invalid_commitment",
+      "public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+    }
+  ]
+}
