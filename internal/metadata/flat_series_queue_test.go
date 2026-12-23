@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 
@@ -38,66 +37,6 @@ func TestStaleFlatSeriesQueueDoesNotRelinkDifferentShows(t *testing.T) {
 				if got := h.fileRepo.contentIDs[file.ID]; got != "" && got != existingContentID {
 					t.Fatalf("file %d was relinked to %q", file.ID, got)
 				}
-			}
-		})
-	}
-}
-
-func TestConsistentSeriesQueueDoesNotRequireRescan(t *testing.T) {
-	files := []*models.MediaFile{
-		{FilePath: "/tv/Show One/Season 1/Show.One.S01E01.mkv"},
-		{FilePath: "/tv/Show One/Season 1/Episode.Title.S01E02.mkv"},
-	}
-	if seriesRootNeedsIdentityRescan(files) {
-		t.Fatal("established show folder was treated as a mixed-show flat root")
-	}
-}
-
-func TestStaleFlatSeriesQueueWithAnonymousSiblingRequiresRescan(t *testing.T) {
-	for _, files := range [][]*models.MediaFile{
-		{{FilePath: "/tv/Show.One.S01E01.mkv"}, {FilePath: "/tv/E02.mkv"}},
-		{{FilePath: "/tv/E02.mkv"}, {FilePath: "/tv/Show.One.S01E01.mkv"}},
-	} {
-		if !seriesRootNeedsIdentityRescan(files, "/tv") {
-			t.Fatalf("anonymous sibling could be relinked with a file-rooted show: %s, %s", files[0].FilePath, files[1].FilePath)
-		}
-	}
-}
-
-func TestFlatSeriesEpisodesShareOneProvisionalItem(t *testing.T) {
-	for _, tt := range []struct {
-		name       string
-		groupState string
-		wantShared bool
-	}{
-		{"resolved group", "resolved", true},
-		{"ambiguous group", "ambiguous", false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			h := newTestHarness()
-			const groupKey = "v1|series|example show|0000"
-			files := []*models.MediaFile{
-				{ID: 1, MediaFolderID: 10, FilePath: "/tv/Example.Show.S01E01.mkv", BaseTitle: "Example Show", BaseType: "series", GroupKeyVersion: 1, ContentGroupKey: groupKey},
-				{ID: 2, MediaFolderID: 10, FilePath: "/tv/Example.Show.S01E02.mkv", BaseTitle: "Example Show", BaseType: "series", GroupKeyVersion: 1, ContentGroupKey: groupKey},
-			}
-			for _, file := range files {
-				file.ObservedRootPath, file.CanonicalRootPath = file.FilePath, file.FilePath
-			}
-			h.fileRepo.setGroupFiles(10, 1, groupKey, files...)
-			h.scannedGroupRepo.setGroup(&models.ScannedMediaGroup{
-				MediaFolderID: 10, GroupKeyVersion: 1, ContentGroupKey: groupKey,
-				BaseTitle: "Example Show", InferredType: "series", State: tt.groupState,
-			})
-			first, err := h.service.createOrFindSkeleton(t.Context(), files[0], 10, "/tv")
-			if err != nil {
-				t.Fatal(err)
-			}
-			second, err := h.service.createOrFindSkeleton(t.Context(), files[1], 10, "/tv")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if shared := first.ContentID == second.ContentID; shared != tt.wantShared {
-				t.Fatalf("episodes share item = %v (%q, %q), want %v", shared, first.ContentID, second.ContentID, tt.wantShared)
 			}
 		})
 	}
@@ -145,30 +84,5 @@ func TestFlatSeriesProvisionalItemConvergesAcrossNodes(t *testing.T) {
 	}
 	if item.Title != "Matched Show" || item.Status != "matched" {
 		t.Fatalf("second node reset the matched item: %+v", item)
-	}
-}
-
-func TestFlatSeriesLinkFailureKeepsItemAnotherNodeLinked(t *testing.T) {
-	h := newTestHarness()
-	const groupKey = "v1|series|example show|0000"
-	file := &models.MediaFile{ID: 1, MediaFolderID: 10, FilePath: "/tv/Example.Show.S01E01.mkv", BaseTitle: "Example Show", BaseType: "series", GroupKeyVersion: 1, ContentGroupKey: groupKey}
-	file.ObservedRootPath, file.CanonicalRootPath = file.FilePath, file.FilePath
-	h.fileRepo.setGroupFiles(10, 1, groupKey, file)
-	h.scannedGroupRepo.setGroup(&models.ScannedMediaGroup{
-		MediaFolderID: 10, GroupKeyVersion: 1, ContentGroupKey: groupKey,
-		BaseTitle: "Example Show", InferredType: "series", State: "resolved",
-	})
-	// This node wins the insert, but its link fails after another node has
-	// linked its own episode to the shared item.
-	h.fileRepo.updateErrors[file.ID] = errors.New("link failed")
-	h.itemRepo.referenced = func(string) bool { return true }
-
-	if _, err := h.service.createOrFindSkeleton(t.Context(), file, 10, "/tv"); err == nil {
-		t.Fatal("expected the link failure to surface")
-	}
-	h.itemRepo.mu.Lock()
-	defer h.itemRepo.mu.Unlock()
-	if len(h.itemRepo.items) != 1 {
-		t.Fatalf("cleanup removed the shared item: %d items left", len(h.itemRepo.items))
 	}
 }

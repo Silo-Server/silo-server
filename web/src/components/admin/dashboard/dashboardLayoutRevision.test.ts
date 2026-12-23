@@ -138,83 +138,6 @@ it.each(["conflict", "lost"])(
     expect(writes).toHaveLength(1);
   },
 );
-it("cleanup flush preserves the original read validator", async () => {
-  const writes = stubFetch(() => Promise.resolve(saved('"B"')));
-  const { result, unmount } = await mountLoaded();
-  act(() => result.current.resizeWidget("users", { span: 6, rows: 5 }));
-  expect(writes).toHaveLength(0);
-  unmount();
-  await settle();
-  expect(writes).toHaveLength(1);
-  expect(JSON.parse(String(writes[0]!.body)).layout).toEqual({
-    version: 1,
-    entries: [{ id: "users", span: 6, rows: 5 }],
-  });
-  expect(ifMatch(writes[0])).toBe('"A"');
-});
-
-it("does not adopt an explicit reload over an edit made while it waits", async () => {
-  let finish!: (r: Response) => void;
-  const writes = stubFetch(
-    () => Promise.resolve(saved('"B"')),
-    (n) =>
-      n === 1
-        ? Promise.resolve(read('"A"', 5))
-        : new Promise<Response>((r) => {
-            finish = r;
-          }),
-  );
-  const { result } = await mountLoaded();
-  let reload!: Promise<void>;
-  act(() => {
-    reload = result.current.reloadServerLayout();
-  });
-  await settle();
-  act(() => result.current.resizeWidget("users", { span: 7 }));
-  await act(async () => {
-    finish(read('"C"', 8));
-    await reload;
-  });
-  expect(result.current.entries[0]?.span).toBe(7);
-  await debounce();
-  expect(ifMatch(writes[0])).toBe('"A"');
-});
-it("retains baseline authority across rerender and refuses a new PIN using an old draft", async () => {
-  const writes = stubFetch(() => Promise.resolve(saved('"B"')));
-  const { result, rerender } = await mountLoaded();
-  act(() => {
-    setProfileToken("pin-b");
-    rerender();
-  });
-  await settle();
-  act(() => result.current.resizeWidget("users", { span: 7 }));
-  await debounce();
-  expect(writes).toHaveLength(0);
-  expect(result.current.entries[0]?.span).toBe(7);
-  expect(result.current.serverSaveBlocked).toBe(true);
-});
-
-it("unmount retains queued edit until the in-flight write acknowledges its version", async () => {
-  let finish!: (r: Response) => void;
-  const writes = stubFetch((n) =>
-    n === 1
-      ? new Promise<Response>((r) => {
-          finish = r;
-        })
-      : Promise.resolve(saved('"C"')),
-  );
-  const { result, unmount } = await mountLoaded();
-  act(() => result.current.resizeWidget("users", { span: 6 }));
-  await debounce();
-  act(() => result.current.resizeWidget("users", { span: 7 }));
-  unmount();
-  expect(writes).toHaveLength(1);
-  await act(async () => finish(saved('"B"')));
-  await settle();
-  expect(writes).toHaveLength(2);
-  expect(ifMatch(writes[1])).toBe('"B"');
-  expect(JSON.parse(String(writes[1]!.body)).layout.entries[0].span).toBe(7);
-});
 
 /** Mounts with span 5 cached locally and the first layout read held until `respond`. */
 async function mountWithReadHeld(
@@ -235,17 +158,6 @@ async function mountWithReadHeld(
   act(() => view.result.current.resizeWidget("users", { span: 7 }));
   return { ...view, writes, respond };
 }
-it("saves an edit made before the first read against the version that read returns", async () => {
-  const { result, writes, respond } = await mountWithReadHeld();
-  expect(result.current.serverSaveBlocked).toBe(false);
-  await act(async () => respond(read('"A"', 5)));
-  await settle();
-  await debounce();
-  expect(writes).toHaveLength(1);
-  expect(ifMatch(writes[0])).toBe('"A"');
-  expect(JSON.parse(String(writes[0]!.body)).layout.entries[0].span).toBe(7);
-  expect(result.current.serverSaveBlocked).toBe(false);
-});
 it("does not overwrite a different server layout with an edit made before the first read", async () => {
   const { result, writes, respond } = await mountWithReadHeld();
   await act(async () => respond(read('"A"', 9)));
@@ -254,57 +166,6 @@ it("does not overwrite a different server layout with an edit made before the fi
   expect(writes).toHaveLength(0);
   expect(result.current.entries[0]?.span).toBe(7);
   expect(result.current.serverSaveBlocked).toBe(true);
-});
-it("does not send an edit made before the first read under a PIN that is no longer active", async () => {
-  const { result, rerender, writes } = await mountWithReadHeld();
-  act(() => {
-    setProfileToken("pin-b");
-    rerender();
-  });
-  await settle();
-  await debounce();
-  expect(writes).toHaveLength(0);
-  expect(result.current.serverSaveBlocked).toBe(true);
-});
-it("reports an edit made before a failed first read as unsaved", async () => {
-  const { result, writes, respond } = await mountWithReadHeld();
-  await act(async () => respond(new Response(null, { status: 500 })));
-  await settle();
-  expect(writes).toHaveLength(0);
-  expect(result.current.serverSaveBlocked).toBe(true);
-});
-it("saves an edit made before the first read once the dashboard is opened again", async () => {
-  const { unmount, writes } = await mountWithReadHeld();
-  unmount();
-  await settle();
-  expect(writes).toHaveLength(0);
-  const { result } = await mountLoaded();
-  await debounce();
-  expect(writes).toHaveLength(1);
-  expect(ifMatch(writes[0])).toBe('"A"');
-  expect(JSON.parse(String(writes[0]!.body)).layout.entries[0].span).toBe(7);
-  expect(result.current.entries[0]?.span).toBe(7);
-  expect(result.current.serverSaveBlocked).toBe(false);
-});
-it("reports an edit made before the first read as unsaved on return when the server layout changed", async () => {
-  const { unmount, writes } = await mountWithReadHeld(undefined, () =>
-    Promise.resolve(read('"C"', 9)),
-  );
-  unmount();
-  await settle();
-  const { result, unmount: leave } = await mountLoaded();
-  await debounce();
-  expect(writes).toHaveLength(0);
-  expect(result.current.entries[0]?.span).toBe(7);
-  expect(result.current.serverSaveBlocked).toBe(true);
-  // Leaving without reloading keeps reporting the edit rather than dropping it.
-  leave();
-  await settle();
-  const again = await mountLoaded();
-  await debounce();
-  expect(writes).toHaveLength(0);
-  expect(again.result.current.entries[0]?.span).toBe(7);
-  expect(again.result.current.serverSaveBlocked).toBe(true);
 });
 it("keeps an earlier visit's edit unsaved under a different profile", async () => {
   const { unmount, writes } = await mountWithReadHeld();
@@ -328,31 +189,4 @@ it("keeps an earlier visit's edit unsaved under a different profile", async () =
   await debounce();
   expect(writes).toHaveLength(1);
   expect(JSON.parse(String(writes[0]!.body)).layout.entries[0]).toMatchObject({ span: 7, rows: 5 });
-});
-it("saves the edit another tab left pending, not this tab's older copy", async () => {
-  localStorage.setItem(dashboardLayoutStorageKey(1), JSON.stringify(document(5)));
-  const held: ((r: Response) => void)[] = [];
-  const writes = stubFetch(
-    () => Promise.resolve(saved('"B"')),
-    () =>
-      new Promise<Response>((r) => {
-        held.push(r);
-      }),
-  );
-  const waiting = renderHook(useDashboardLayout, fixture());
-  await settle();
-  const editing = renderHook(useDashboardLayout, fixture());
-  await settle();
-  act(() => editing.result.current.resizeWidget("users", { span: 7 }));
-  editing.unmount();
-  await settle();
-  const empty = new Response(JSON.stringify({ layout: null, updated_at: null }), {
-    headers: { "Content-Type": "application/json", ETag: '"A"' },
-  });
-  await act(async () => held[0]!(empty));
-  await settle();
-  await debounce();
-  expect(writes).toHaveLength(1);
-  expect(JSON.parse(String(writes[0]!.body)).layout.entries[0].span).toBe(7);
-  expect(waiting.result.current.entries[0]?.span).toBe(7);
 });

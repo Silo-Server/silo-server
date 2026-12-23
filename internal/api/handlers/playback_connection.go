@@ -311,8 +311,10 @@ func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
 // that the client can copy the video, including HDR, audio and subtitle
 // constraints; a matching bitrate alone is insufficient.
 // The mounted file supplies the bitrate and track context. The requested
-// edition anchors discovery when playback is already on an alias. Carry an
-// audio refusal into the ordinary fallback search in the same pass.
+// edition anchors discovery when playback is already on an alias. A resume or
+// replan carries the original track choices (p.desired) even when the mounted
+// copy lacks them. Carry an audio refusal into the ordinary fallback search in
+// the same pass.
 func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p *planningV3) (*models.MediaFile, playback.StartRequestV3, int) {
 	p.audioLanguage = ""
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
@@ -350,6 +352,9 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			continue
 		}
 		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
+		if multipartSeekPastEnd(candidate, req.StartPosition) {
+			continue
+		}
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)
 		if descriptor.BitrateKbps <= 0 || descriptor.BitrateKbps > budget || !catalog.FileAllowedByAccess(candidate, filter) {
 			continue

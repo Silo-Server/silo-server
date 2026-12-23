@@ -23,6 +23,7 @@ import type { Profile } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress } from "@/hooks/queries/onboarding";
+import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
 import { useUpdateProfile } from "@/hooks/queries/profiles";
 import { settingValueFromString } from "@/hooks/queries/admin/users";
 import {
@@ -89,6 +90,7 @@ export function TourHost({ flow, resumeStep, onDone }: TourHostProps) {
   const syncProfileField = useProfileFieldSync();
 
   const step = steps[index];
+  usePrefetchTasteSeedItems(step?.kind === "handoff" && step.route === "/taste-seed");
 
   const finish = useCallback(
     async (opts: { skipped: boolean; route?: string }) => {
@@ -172,7 +174,10 @@ export function TourHost({ flow, resumeStep, onDone }: TourHostProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl">
+        <DialogPrimitive.Overlay
+          data-page-dim="70"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl"
+        >
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onOpenAutoFocus={(e) => {

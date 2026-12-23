@@ -41,7 +41,7 @@ const (
 	// make subtitleTracks allocate far more than the element's size.
 	maxTrackEntries = 1000
 	// maxIndexCues bounds the cue entries an index keeps across its
-	// subtitle tracks, 32 bytes each. Real files have a few thousand a
+	// subtitle tracks, 32 bytes each until they are packed. Real files have a few thousand a
 	// track; a crafted Cues element of tiny entries would otherwise expand
 	// to four times its size.
 	maxIndexCues = 1 << 20
@@ -139,7 +139,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 		parseFrameCounts(tags, frames)
 	}
 	if el.cues != nil {
-		cueBudget := newBudgetWithin(int64(maxIndexCues)*int64(unsafe.Sizeof(Cue{})), indexConstructionBytes)
+		cueBudget := newBudgetWithin(maxIndexCues*(int64(unsafe.Sizeof(Cue{}))+maxPackedCue), indexConstructionBytes)
 		defer cueBudget.release()
 		ok, err := collectCues(el.cues, idx.Tracks, layout.start, scale, cueBudget)
 		if err != nil {
@@ -148,7 +148,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 		if !ok {
 			// A malformed Cues element could hide entries; don't trust any.
 			for i := range idx.Tracks {
-				idx.Tracks[i].Cues = nil
+				idx.Tracks[i].Cues = CueList{}
 			}
 		}
 	}
@@ -157,7 +157,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 		if n, ok := frames[t.UID]; ok && t.UID != 0 {
 			t.FrameCount = n
 		}
-		t.Completeness = completeness(len(t.Cues), t.FrameCount)
+		t.Completeness = completeness(t.Cues.Len(), t.FrameCount)
 	}
 	return idx, nil
 }
@@ -614,9 +614,10 @@ func collectCues(cues []byte, tracks []Track, segStart, scale int64, b *budget) 
 			return false, err
 		}
 	}
-	for i := range tracks {
+	lists := make([][]Cue, len(tracks))
+	for i := range lists {
 		if counts[i] > 0 {
-			tracks[i].Cues = make([]Cue, 0, counts[i])
+			lists[i] = make([]Cue, 0, counts[i])
 		}
 	}
 	matroska.WalkCuePoints(cues, func(ticks uint64, hasTime bool, pos matroska.CueTrackPosition) {
@@ -639,19 +640,24 @@ func collectCues(cues []byte, tracks []Track, segStart, scale int64, b *budget) 
 				c.Duration = d
 			}
 		}
-		tracks[i].Cues = append(tracks[i].Cues, c)
+		lists[i] = append(lists[i], c)
 	})
 	for i := range tracks {
 		t := &tracks[i]
-		slices.SortFunc(t.Cues, compareCues)
-		t.Cues = slices.CompactFunc(t.Cues, sameBlock)
-		t.allCueDurations = len(t.Cues) > 0
-		for _, c := range t.Cues {
+		slices.SortFunc(lists[i], compareCues)
+		cues := slices.CompactFunc(lists[i], sameBlock)
+		var err error
+		if t.Cues, err = packCuesWithin(cues, b); err != nil {
+			return false, err
+		}
+		t.allCueDurations = len(cues) > 0
+		for _, c := range cues {
 			t.maxCueDuration = max(t.maxCueDuration, c.Duration)
 			if c.Duration <= 0 {
 				t.allCueDurations = false
 			}
 		}
+		lists[i] = nil // packed; the next track's packing needs the room
 	}
 	return true, nil
 }

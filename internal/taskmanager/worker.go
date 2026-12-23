@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
@@ -33,11 +34,19 @@ type taskWorker struct {
 	triggerGen    uint64
 	mu            sync.RWMutex
 	scheduleMu    sync.Mutex
+	// Protected by scheduleMu. A calendar timer can stay armed while
+	// registration is retried on subsequent registry syncs.
+	pendingRegistration time.Time
 	// schedule is the normalized configs setTriggers last installed,
 	// including any the trigger factory could not build, so ReloadSchedule
 	// can tell whether the saved schedule differs from the one the worker
 	// runs.
 	schedule []TriggerConfig
+	// Keep the source across skipped firings until the next schedule install.
+	unsavedInterval bool
+	// firstDefaultBase preserves the first interval's identity even when
+	// an overdue timer reports its next run as now. Cleared on rearm.
+	firstDefaultBase time.Time
 	// retired is closed when the task is unregistered; it ends the trigger
 	// loop, setTriggers no longer starts triggers and reserve refuses runs.
 	retired chan struct{}
@@ -152,7 +161,7 @@ func (w *taskWorker) infoLocked() TaskInfo {
 // start the interval fresh from now (e.g. when the user edits the schedule).
 // A newer local result that wasn't interrupted takes precedence over a
 // non-nil lastResult.
-func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerConfig) Trigger, lastResult *ExecutionResult, notify bool) {
+func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerConfig) Trigger, lastResult *ExecutionResult, unsaved, notify bool) {
 	w.mu.Lock()
 
 	for _, tr := range w.triggers {
@@ -162,6 +171,7 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggers = nil
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
+	w.unsavedInterval = unsaved && hasInterval(configs)
 	w.schedule = configs
 	if w.isRetired() || !w.manager.schedules(w.task) {
 		configs = nil
@@ -172,6 +182,10 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	if lastResult != nil && w.lastResult != nil && !w.lastResult.IsInterrupted() &&
 		w.lastResult.CompletedAt.After(lastResult.CompletedAt) {
 		lastResult = w.lastResult
+	}
+	w.firstDefaultBase = time.Time{}
+	if unsaved && lastResult != nil && w.lastResult == nil {
+		w.firstDefaultBase = lastResult.CompletedAt
 	}
 	spread := startSpread(w.task)
 	for _, cfg := range configs {
@@ -291,6 +305,11 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	var err error
 	workmetrics.Do(execCtx, func(ctx context.Context) { err = w.task.Execute(ctx, reporter) })
 	completedAt := time.Now()
+	// A run that ends only on the server stopping is interrupted, not a failure
+	// of the task; a task that returns its own error keeps it. Read before the
+	// cancel below, which would make every run look canceled. shuttingDown
+	// takes the manager's lock, so it is checked before w.mu.
+	interrupted := ctxerr.Abandoned(execCtx, err) && w.manager.shuttingDown()
 	// Stop the max runtime timer now, so it can't relabel a run that already
 	// returned while this goroutine waits for the worker lock.
 	cancel()
@@ -321,6 +340,10 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	case w.state == TaskStateCancelling:
 		result.Status = "cancelled"
 		metricOutcome = "canceled"
+	case interrupted:
+		result.Status = ExecutionStatusFailed
+		result.ErrorMessage = InterruptedExecutionMessage
+		metricOutcome = "canceled"
 	case err != nil:
 		result.Status = "failed"
 		result.ErrorMessage = err.Error()
@@ -344,6 +367,7 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 }
 
 func (w *taskWorker) rearmTriggersLocked(lastResult *ExecutionResult) {
+	w.firstDefaultBase = time.Time{}
 	if w.manager.stopped.Load() {
 		return
 	}

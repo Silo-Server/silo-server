@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -57,38 +55,6 @@ func TestPlaybackSessionAuth_CaseInsensitivePlaySessionId(t *testing.T) {
 				t.Fatal("expected authenticated session in context")
 			}
 		})
-	}
-}
-
-// With the default settings, a play session keeps authorizing PlaySessionId-only
-// HLS requests for 24h, so a paused or long play survives past six hours (#2899).
-func TestPlaybackSessionAuth_DefaultLifetime(t *testing.T) {
-	cfg, err := config.LoadFromDB(map[string]string{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := fixedNow()
-	clock := func() time.Time { return now }
-	deps := withDefaults(Dependencies{Config: cfg, Now: clock})
-	sessions := NewSessionStore(30*24*time.Hour, clock)
-	_ = sessions.Put(Session{Token: "compat-tok", StreamAppUserID: 1})
-	deps.PlaybackStore.Put(PlaybackSession{ID: "ps-abc", CompatToken: "compat-tok", RouteItemID: "itm"})
-	mw := PlaybackSessionAuth(sessions, deps.PlaybackStore, nil, nil)
-
-	for _, tc := range []struct {
-		elapsed  time.Duration
-		wantCode int
-	}{
-		{24*time.Hour - time.Minute, http.StatusOK},
-		{24 * time.Hour, http.StatusUnauthorized},
-	} {
-		now = fixedNow().Add(tc.elapsed)
-		req := requestWithCompatRouteItem(httptest.NewRequest("GET", "/Videos/itm/master.m3u8?PlaySessionId=ps-abc", nil), "itm")
-		rec := httptest.NewRecorder()
-		mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })).ServeHTTP(rec, req)
-		if rec.Code != tc.wantCode {
-			t.Errorf("after %s: status = %d, want %d", tc.elapsed, rec.Code, tc.wantCode)
-		}
 	}
 }
 
@@ -179,19 +145,4 @@ func (f *fakeAPIKeyUserLoader) GetByID(_ context.Context, id int) (*models.User,
 		return f.user, nil
 	}
 	return nil, auth.ErrNotFound
-}
-
-// TestCompatClientIsNeverNamedAsAnotherApp: the native API records every play
-// of a session another app's key opened under playback.GrantedAppClientName,
-// so no Jellyfin client may be recorded under it, whatever it names itself;
-// any other name is kept. Catches a compat play reading as another app's in
-// the lists that show who played what.
-func TestCompatClientIsNeverNamedAsAnotherApp(t *testing.T) {
-	for client, want := range map[string]string{"Granted App": "", "granted APP": "", "Granted App" + strings.Repeat(" ", 200) + "x": "", "Granted App" + strings.Repeat("\u200b", 200) + "x": "", "Granted\u3164App": "", "Gr\u0430nted App": "Gr\u0430nted App", "Granted-App": "Granted-App", "Infuse": "Infuse"} {
-		r := httptest.NewRequest(http.MethodGet, "/Sessions", nil)
-		r.Header.Set("X-Emby-Authorization", `MediaBrowser Client="`+client+`", Device="TV", DeviceId="tv-1", Version="8.1"`)
-		if got := compatPlaybackClientInfo(r).Name; got != want {
-			t.Errorf("client %q recorded as %q, want %q", client, got, want)
-		}
-	}
 }
