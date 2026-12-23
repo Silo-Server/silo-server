@@ -66,10 +66,7 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
 			service.openPrivate = func(map[string]string) blobstore.Store { return nil }
 			_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: PolicyFresh}, func(adminjob.StorageTransitionProgress) {})
-			failure, ok := errors.AsType[interface {
-				error
-				StorageTransitionFailureReason() string
-			}](err)
+			failure, ok := errors.AsType[*targetCheckError](err)
 			if !ok || failure.StorageTransitionFailureReason() != tc.want {
 				t.Fatalf("error %v carries no reason %q", err, tc.want)
 			}

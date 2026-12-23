@@ -13,20 +13,19 @@ import (
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
-// targetCheckError is a failed check of a transition's destination. Its text is
-// for logs; its reason is safe to show.
+// targetCheckError is a failed check of a transition's destination. Its text
+// is for the server log and the job's internal error; only its reason is safe
+// to show.
 type targetCheckError struct {
-	message string
-	reason  string
-	err     error
+	error
+	reason string
 }
 
-func newTargetCheckError(message string, target blobstore.Store, err error) error {
-	return &targetCheckError{message: message, reason: targetFailureReason(target, err), err: err}
+func newTargetCheckError(target blobstore.Store, err error) error {
+	return &targetCheckError{error: err, reason: targetFailureReason(target, err)}
 }
 
-func (e *targetCheckError) Error() string { return e.message + ": " + e.err.Error() }
-func (e *targetCheckError) Unwrap() error { return e.err }
+func (e *targetCheckError) Unwrap() error { return e.error }
 
 // StorageTransitionFailureReason is empty when the cause isn't one an
 // administrator can be told how to fix.
