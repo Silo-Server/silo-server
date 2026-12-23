@@ -108,17 +108,25 @@ func TestMarkerUpdateDropsCreditsOutsideCreditsWindow(t *testing.T) {
 
 // The write rechecks credits after the API accepted them, and a drop there is
 // silent. It must keep a long movie's manual credits, which start before the
-// last 15 minutes (issue #5798), and still drop the same range from a provider.
-func TestMarkerUpdateKeepsLongMovieCreditsOnlyWhenManual(t *testing.T) {
-	for source, want := range map[string]bool{models.MarkerSourceManual: true, models.MarkerSourcePlugin: false} {
-		state := markerMutationState{duration: 13691}
-		update := MarkerUpdate{CreditsStart: floatPtr(12038), CreditsEnd: floatPtr(13691), MarkersSource: source}
+// last 15 minutes (issue #5798), and still drop that range from a provider or
+// on an episode.
+func TestMarkerUpdateKeepsLongCreditsOnlyWhenManualOnAMovie(t *testing.T) {
+	for _, tc := range []struct {
+		source, episodeID string
+		want              bool
+	}{
+		{source: models.MarkerSourceManual, want: true},
+		{source: models.MarkerSourcePlugin},
+		{source: models.MarkerSourceManual, episodeID: "episode"},
+	} {
+		state := markerMutationState{duration: 13691, file: models.MediaFile{EpisodeID: tc.episodeID}}
+		update := MarkerUpdate{CreditsStart: floatPtr(12038), CreditsEnd: floatPtr(13691), MarkersSource: tc.source}
 		applied, err := applyMarkerUpdateToMutationState(&update, &state, time.Now())
 		if err != nil {
-			t.Fatalf("%s: apply: %v", source, err)
+			t.Fatalf("%+v: apply: %v", tc, err)
 		}
-		if applied.credits != want {
-			t.Errorf("%s credits written = %v, want %v", source, applied.credits, want)
+		if applied.credits != tc.want {
+			t.Errorf("%+v: credits written = %v", tc, applied.credits)
 		}
 	}
 }

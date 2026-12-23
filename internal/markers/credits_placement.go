@@ -12,6 +12,7 @@ import (
 // movies. Credits start in the file's tail window: the last TailSeconds, or
 // TailFraction of a shorter file. Local detection and every other marker
 // source share these bounds, since skipping credits at the end finishes the item.
+// Manual movie credits alone may go further (ManualCreditsLimitsForFile).
 const (
 	CreditsMinimumSeconds = 15.0
 
