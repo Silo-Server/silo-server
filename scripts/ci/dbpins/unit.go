@@ -97,10 +97,15 @@ func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPack
 // unitTests runs the tests that need no database.
 type unitTests struct {
 	packages []testPackage
+	// deferred packages run with the first ones compiled for their database
+	// tests.
+	deferred []testPackage
 	failed   bool
 }
 
-// runUnlisted tests the shard's packages that have no listed database test.
+// runUnlisted tests the shard's packages that have no listed database test. It
+// defers those that import internal/apiv2: its two large compiles overlap only
+// within one go command.
 func (u *unitTests) runUnlisted(ctx context.Context, module string, pins []pin, shard string) error {
 	packages, err := listPackages(ctx, module)
 	if err != nil {
@@ -111,54 +116,54 @@ func (u *unitTests) runUnlisted(ctx context.Context, module string, pins []pin, 
 	if err != nil {
 		return err
 	}
-	return u.run(ctx, unlisted, "")
-}
-
-// compile is a compileFunc that also tests the packages it compiles.
-func (u *unitTests) compile(ctx context.Context, binDir string, dirs []string) error {
-	packages := slices.DeleteFunc(slices.Clone(u.packages), func(p testPackage) bool { return !slices.Contains(dirs, p.dir) })
-	return u.run(ctx, packages, binDir)
-}
-
-// run tests the packages and, when binDir is set, keeps their binaries there.
-func (u *unitTests) run(ctx context.Context, packages []testPackage, binDir string) error {
-	for _, uncached := range []bool{false, true} {
-		args := []string{"test"}
-		if uncached {
-			args = append(args, "-count=1")
-		}
-		if binDir != "" {
-			args = append(args, "-ldflags=-s -w", "-o", binDir+string(os.PathSeparator))
-		}
-		flags := len(args)
-		for _, p := range packages {
-			if p.startsTools == uncached {
-				args = append(args, p.dir)
-			}
-		}
-		if len(args) == flags {
-			continue
-		}
-		cmd := exec.CommandContext(ctx, "go", args...)
-		cmd.Env = withoutDatabase(os.Environ())
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		configureProcessGroup(cmd)
-		cmd.WaitDelay = 5 * time.Second
-		err := cmd.Run()
-		if ctx.Err() != nil {
-			killProcessGroup(cmd)
-			return ctx.Err()
-		}
-		if err != nil {
-			var exitErr *exec.ExitError
-			if !errors.As(err, &exitErr) || exitErr.ExitCode() < 0 {
-				return fmt.Errorf("go test: %w", err)
-			}
-			u.failed = true
+	var cached, uncached []testPackage
+	for _, p := range unlisted {
+		switch {
+		case isAPIV2Group(p.dir):
+			u.deferred = append(u.deferred, p)
+		case p.startsTools:
+			uncached = append(uncached, p)
+		default:
+			cached = append(cached, p)
 		}
 	}
-	return nil
+	return errors.Join(u.run(ctx, cached), u.run(ctx, uncached, "-count=1"))
+}
+
+// compile is a compileFunc that also tests the packages it compiles. It reruns
+// cached results: the binaries have to be linked either way.
+func (u *unitTests) compile(ctx context.Context, binDir string, dirs []string) error {
+	packages := slices.DeleteFunc(slices.Clone(u.packages), func(p testPackage) bool { return !slices.Contains(dirs, p.dir) })
+	packages = append(packages, u.deferred...)
+	u.deferred = nil
+	return u.run(ctx, packages, "-count=1", "-ldflags=-s -w", "-o", binDir+string(os.PathSeparator))
+}
+
+func (u *unitTests) run(ctx context.Context, packages []testPackage, flags ...string) error {
+	if len(packages) == 0 {
+		return nil
+	}
+	args := append([]string{"test"}, flags...)
+	for _, p := range packages {
+		args = append(args, p.dir)
+	}
+	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // fixed go executable testing repository packages, no shell
+	cmd.Env = withoutDatabase(os.Environ())
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	configureProcessGroup(cmd)
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		killProcessGroup(cmd)
+		return ctx.Err()
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
+		u.failed = true
+		return nil
+	}
+	return err
 }
 
 func withoutDatabase(env []string) []string {
