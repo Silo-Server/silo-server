@@ -101,7 +101,7 @@ func inviteCodeProblem(err error) *Problem {
 		return NewProblem(TypeValidationFailed, "Invalid invite code configuration.")
 	case errors.Is(err, auth.ErrInviteCodeGroupNotFound):
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: inviteCodeGroupLocation, Code: codeInvalid, Detail: "no access group has this id"})
+			WithErrors(ProblemError{Location: inviteCodeGroupLocation, Code: codeInvalid, Detail: "Access group does not exist."})
 	case errors.Is(err, auth.ErrInviteCodeConflict):
 		return NewProblem(TypeConflict, "This code already exists with different configuration; reload the list.")
 	default:
