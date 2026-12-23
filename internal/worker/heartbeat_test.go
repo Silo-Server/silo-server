@@ -10,24 +10,37 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestHeartbeatStopDrainsInitialBeat(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started := make(chan struct{})
-		release := make(chan struct{})
-		config, err := pgxpool.ParseConfig("postgres://test@localhost/test")
-		if err != nil {
-			t.Fatal(err)
+// newUndialedPool returns a pool whose connection attempts run onConnect, if
+// set, and then fail before dialing.
+func newUndialedPool(t *testing.T, onConnect func()) *pgxpool.Pool {
+	t.Helper()
+	config, err := pgxpool.ParseConfig("postgres://test@localhost/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
+		if onConnect != nil {
+			onConnect()
 		}
-		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
+		return errors.New("test pool never dials")
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// Stop returns only once the beat in flight is over, so shutdown cannot remove
+// this node's row and then have that beat write it back (#5861).
+func TestHeartbeatStopDrainsBeatInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		pool := newUndialedPool(t, func() {
 			close(started)
 			<-release
-			return errors.New("test connection blocked before dial")
-		}
-		pool, err := pgxpool.NewWithConfig(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer pool.Close()
+		})
 		writer := NewHeartbeatWriter(pool, "test-node", "api", "")
 		writer.Start()
 		<-started
@@ -40,10 +53,9 @@ func TestHeartbeatStopDrainsInitialBeat(t *testing.T) {
 		synctest.Wait()
 		select {
 		case <-stopped:
-			t.Error("Stop returned before the initial heartbeat finished")
+			t.Error("Stop returned before the heartbeat in flight finished")
 		default:
 		}
-
 		close(release)
 		<-stopped
 	})

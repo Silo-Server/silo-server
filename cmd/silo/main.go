@@ -4907,14 +4907,6 @@ func main() {
 	}); err != nil {
 		slog.Error("playback cleanup did not finish before shutdown deadline", "error", err)
 	}
-	// Join the writers before saving watch time or deleting their shared rows.
-	if heartbeatWriter != nil {
-		heartbeatWriter.Stop()
-	}
-	if reconciler != nil {
-		reconciler.Stop()
-	}
-
 	// The cleanup steps below get their own deadline each: when a request
 	// never finishes, the HTTP drain above uses all of shutdownCtx, and they
 	// must still run (#5094).
@@ -4943,7 +4935,29 @@ func main() {
 
 	// 2b. Remove this node's heartbeat and sessions from shared state, after
 	// saving the sessions' watch time for whichever server rebuilds or stops
-	// them next.
+	// them next. Both writers stop first so neither puts a removed row back
+	// (#5861). The stale-session sweep cannot be canceled, so a stuck database
+	// or Redis uses up this step's deadline, not the whole shutdown.
+	cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+		run: func(ctx context.Context) error {
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				var writers sync.WaitGroup
+				if heartbeatWriter != nil {
+					writers.Go(heartbeatWriter.Stop)
+				}
+				if reconciler != nil {
+					writers.Go(reconciler.Stop)
+				}
+				writers.Wait()
+			}()
+			return waitForShutdownWork(ctx, []<-chan struct{}{stopped})
+		},
+		logErr: func(err error) {
+			slog.Error("heartbeat and session writers did not stop in time", "error", err)
+		},
+	})
 	if reconciler != nil {
 		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
 			run:    reconciler.SaveWatch,
