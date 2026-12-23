@@ -687,11 +687,13 @@ func (r *Repository) MarkLinkedDownloadsReady(ctx context.Context, artifactID st
 }
 
 // MarkLinkedDownloadsFailed flips every preparing download linked to a failed
-// artifact to failed, returning the affected rows for client notification.
+// artifact to failed, returning the affected rows for client notification. It
+// changes nothing once a new request has queued the artifact again.
 func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, errMsg string) ([]*Download, error) {
 	rows, err := r.pool.Query(ctx,
 		`UPDATE downloads SET status = 'failed', error_message = $2, updated_at = now()
 		 WHERE artifact_id = $1 AND status = 'preparing'
+		   AND EXISTS (SELECT 1 FROM download_artifacts a WHERE a.id = $1 AND a.status = 'failed')
 		 RETURNING `+downloadColumns,
 		artifactID, errMsg,
 	)
@@ -709,8 +711,8 @@ func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, 
 // reset by the requeue, so the caller's copy is stale either way. The row
 // lock waits for an in-flight requeue to commit, so either this read sees the
 // queued artifact or the requeue's linked-download reset sees this row. It is
-// FOR NO KEY UPDATE, not FOR SHARE, because the expired case below updates
-// the row: two confirms sharing the lock would each wait on the other. The
+// FOR NO KEY UPDATE, not FOR SHARE, because the expired or failed case below
+// updates the row: two confirms sharing the lock would each wait on the other. The
 // reset is fenced on the artifact so a concurrent create that relinked the
 // row elsewhere is left alone. A preparing row whose artifact is gone was
 // linked to a job an administrator canceled meanwhile; it fails as the
