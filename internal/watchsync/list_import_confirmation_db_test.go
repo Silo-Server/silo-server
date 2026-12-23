@@ -17,8 +17,16 @@ func TestListImportConfirmationDB(t *testing.T) {
 			t.Run("re-add before acknowledgment", func(t *testing.T) { testListingAcknowledgesReaddDB(t, kind, "acknowledgment") })
 			t.Run("listing after re-add", func(t *testing.T) { testListingAcknowledgesReaddDB(t, kind, "before import") })
 			t.Run("export with removals disabled", func(t *testing.T) { testExportRestoredMembershipDB(t, kind) })
+			t.Run("relist after tombstone", func(t *testing.T) { testListingAfterShadowWriteDB(t, kind, false, false) })
+			t.Run("re-add before tombstone write", func(t *testing.T) { testListingAfterShadowWriteDB(t, kind, false, true) })
 		})
 	}
+	t.Run("watchlist/listing after title handoff", func(t *testing.T) {
+		testListingAfterShadowWriteDB(t, ListKindWatchlist, true, false)
+	})
+	t.Run("watchlist/re-add before title handoff write", func(t *testing.T) {
+		testListingAfterShadowWriteDB(t, ListKindWatchlist, true, true)
+	})
 }
 
 type fetchedListHook struct {

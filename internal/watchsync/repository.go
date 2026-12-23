@@ -40,7 +40,7 @@ type Repository interface {
 	MarkHistoryExportStatus(ctx context.Context, id string, status string, lastError string) error
 	MarkHistoryExportSatisfiedByScrobble(ctx context.Context, connectionID string, historyID string) error
 	UpsertListItemStates(ctx context.Context, states []ListItemState) error
-	TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error)
+	TryHandOverListTitle(ctx context.Context, conn Connection, state ListItemState) (bool, string, error)
 	// AddListItemTitleIDs adds IDs to a title row's title IDs; see
 	// ListItemState.TitleIDs.
 	AddListItemTitleIDs(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, ids []string) error
@@ -1763,7 +1763,7 @@ const upsertedListItemPresent = `(EXCLUDED.local_present AND (
 // confirms the observed version. A local read alone cannot confirm a re-add.
 func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
 	for _, state := range states {
-		if _, err := r.upsertListItemState(ctx, state, false); err != nil {
+		if _, err := upsertListItemState(ctx, r.pool.QueryRow, state, false); err != nil {
 			return err
 		}
 	}
@@ -1772,17 +1772,37 @@ func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []
 
 // TryHandOverListTitle leaves the library item's row alone if a removal
 // changed it after reconciliation read it. The caller keeps the source row.
-func (r *PostgresRepository) TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error) {
+// It returns the new version only when the handoff updated the observed row.
+func (r *PostgresRepository) TryHandOverListTitle(ctx context.Context, conn Connection, state ListItemState) (bool, string, error) {
 	state.KeepRemoval = true
-	return r.upsertListItemState(ctx, state, true)
+	if state.RowVersion == "" {
+		version, err := upsertListItemState(ctx, r.pool.QueryRow, state, true)
+		return version != "", "", err
+	}
+	var moved bool
+	var nextVersion string
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		previousVersion, err := lockListItemState(ctx, tx, conn, state.ListKind, state.MediaItemID)
+		if err != nil {
+			return err
+		}
+		version, err := upsertListItemState(ctx, tx.QueryRow, state, true)
+		moved = version != ""
+		if previousVersion == state.RowVersion {
+			nextVersion = version
+		}
+		return err
+	})
+	return moved, nextVersion, err
 }
 
-func (r *PostgresRepository) upsertListItemState(ctx context.Context, state ListItemState, handoff bool) (bool, error) {
+func upsertListItemState(ctx context.Context, queryRow func(context.Context, string, ...any) pgx.Row, state ListItemState, handoff bool) (string, error) {
 	kind := state.ListKind
 	if kind == "" {
 		kind = ListKindFavorites
 	}
-	tag, err := r.pool.Exec(ctx, `
+	var version string
+	err := queryRow(ctx, `
 		INSERT INTO watch_provider_list_items (
 			connection_id, list_kind, media_item_id, provider_item_key, kind, title, year,
 			remote_present, local_present, last_seen_remote_at, last_seen_local_at,
@@ -1814,13 +1834,17 @@ func (r *PostgresRepository) upsertListItemState(ctx context.Context, state List
 			title_ids = `+mergeTitleIDsSQL("watch_provider_list_items.title_ids", "EXCLUDED.title_ids")+`,
 			updated_at = now()
 		WHERE NOT $19::boolean OR `+upsertedListItemPresent+`
+		RETURNING watch_provider_list_items.xmin::text
 	`, state.ConnectionID, string(kind), state.MediaItemID, state.ProviderItemKey, state.Kind, state.Title, state.Year,
 		state.RemotePresent, state.LocalPresent, state.LastSeenRemoteAt, state.LastSeenLocalAt,
-		state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs, state.KeepRemoval, state.RowVersion, handoff)
-	if err != nil {
-		return false, fmt.Errorf("upsert list item state: %w", err)
+		state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs, state.KeepRemoval, state.RowVersion, handoff).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
 	}
-	return tag.RowsAffected() != 0, nil
+	if err != nil {
+		return "", fmt.Errorf("upsert list item state: %w", err)
+	}
+	return version, nil
 }
 
 // mergeTitleIDsSQL is the union of two title ID arrays, sorted: a title keeps
@@ -2028,7 +2052,7 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 // local removal marker. It returns a new version only if the run still has
 // the previous version, so a listing later in the batch can acknowledge it.
 func (r *PostgresRepository) MarkListItemImportedRemoval(ctx context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error) {
-	if !removedLocally && (state.LocalPresent || state.LastRemovedLocalAt == nil) {
+	if !removedLocally && state.LastRemovedLocalAt == nil {
 		return "", r.MarkListItemRemoteRemoved(ctx, conn, state.ListKind, state.MediaItemID, removedAt)
 	}
 	var nextVersion string

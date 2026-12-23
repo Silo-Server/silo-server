@@ -22,7 +22,8 @@
 ./internal/watchsync TestListConfirmationDoesNotCrossRebindDB
 # Waiting syncs use the current connection settings when they contact the provider.
 ./internal/watchsync TestListConnectionChangesWhileWaitingDB
-# A listing fetched before a re-add cannot confirm it. An export-only provider can send restored items.
+# A listing confirms a re-add only when it observed it, including after a tombstone or title handoff.
+# An export-only provider can send restored items.
 ./internal/watchsync TestListImportConfirmationDB
 # Canceling a list lock wait cannot disrupt the holder or strand the lock.
 ./internal/watchsync TestListLockCanceledWaitDB

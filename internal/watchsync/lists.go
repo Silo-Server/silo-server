@@ -293,6 +293,16 @@ func (r ImportListResult) changedLocalList() bool {
 	return r.added > 0 || r.Removed > 0
 }
 
+type importListVersions map[string]string
+
+// advance carries forward a write the import proved it made against its own
+// snapshot. A concurrent change breaks the chain for the rest of the batch.
+func (versions importListVersions) advance(mediaItemID, previous, next string) {
+	if previous != "" && next != "" && versions[mediaItemID] == previous {
+		versions[mediaItemID] = next
+	}
+}
+
 // importList pulls the provider's list (favorites or watchlist) and mirrors it
 // into the local list, recording shadow state and reconciling remote removals.
 func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding) (ImportListResult, error) {
@@ -312,7 +322,7 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 	if err != nil {
 		return ImportListResult{}, err
 	}
-	observedVersions := make(map[string]string, len(states))
+	observedVersions := make(importListVersions, len(states))
 	for _, state := range states {
 		observedVersions[state.MediaItemID] = state.RowVersion
 	}
@@ -332,12 +342,12 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 	return result, err
 }
 
-func (s *Service) applyImportedList(ctx context.Context, conn Connection, store userstore.UserStore, b listBinding, caps Capabilities, batch FavoriteImportBatch, observedVersions map[string]string) (ImportListResult, error) {
+func (s *Service) applyImportedList(ctx context.Context, conn Connection, store userstore.UserStore, b listBinding, caps Capabilities, batch FavoriteImportBatch, observedVersions importListVersions) (ImportListResult, error) {
 	rows := batch.Rows
 	result := ImportListResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
 	// Reconciling first lets a promoted title's library item, which takes
 	// over the title's row, receive a removal in this batch.
-	if err := s.reconcileLocalListTitles(ctx, conn, b); err != nil {
+	if err := s.reconcileLocalListTitles(ctx, conn, b, observedVersions); err != nil {
 		return result, err
 	}
 	states, err := s.repo.ListListItemStates(ctx, conn.ID, b.kind)
@@ -545,7 +555,7 @@ func (s *Service) applyRemoteListTombstone(
 	b listBinding,
 	row RemoteFavorite,
 	existingByRemoteKey map[string][]ListItemState,
-	observedVersions map[string]string,
+	observedVersions importListVersions,
 	result *ImportListResult,
 ) ([]string, error) {
 	key := strings.TrimSpace(row.ProviderItemKey)
@@ -580,11 +590,7 @@ func (s *Service) applyRemoteListTombstone(
 			state.LocalPresent = false
 		}
 		if version != "" {
-			// Carry forward the version of this run's own write without
-			// accepting an intervening change to local intent.
-			if observedVersions[state.MediaItemID] == state.RowVersion {
-				observedVersions[state.MediaItemID] = version
-			}
+			observedVersions.advance(state.MediaItemID, state.RowVersion, version)
 			state.RowVersion = version
 		}
 		state.RemotePresent = false
@@ -797,7 +803,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 // dropped locally but still present remotely).
 func (s *Service) removePendingListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding) (int, error) {
 	if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
-		return s.reconcileLocalListTitles(ctx, conn, b)
+		return s.reconcileLocalListTitles(ctx, conn, b, nil)
 	}); err != nil {
 		return 0, err
 	}

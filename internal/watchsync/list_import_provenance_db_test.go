@@ -188,7 +188,7 @@ func testTitleHandoffKeepsReaddDB(t *testing.T) {
 		WithUserStoreProvider(staticStoreProvider{store: h.store})
 	svc.SetWatchlistTitles(importedTitleHandoff{itemID: id})
 	b := svc.watchlistBinding()
-	if err := svc.reconcileLocalListTitles(ctx, conn, b); err != nil {
+	if err := svc.reconcileLocalListTitles(ctx, conn, b, nil); err != nil {
 		t.Fatal(err)
 	}
 	if state := h.shadowState(t, conn.ID, kind, id); state.LastRemovedLocalAt == nil {

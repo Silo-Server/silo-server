@@ -600,16 +600,24 @@ func (r *serviceFakeRepo) upsertListItemStates(states []ListItemState, handoff b
 	return nil
 }
 
-func (r *serviceFakeRepo) TryHandOverListTitle(_ context.Context, state ListItemState) (bool, error) {
+func (r *serviceFakeRepo) TryHandOverListTitle(_ context.Context, _ Connection, state ListItemState) (bool, string, error) {
+	var matched bool
 	for _, current := range r.listItemStates {
-		if current.ConnectionID == state.ConnectionID && current.ListKind == state.ListKind && current.MediaItemID == state.MediaItemID &&
-			!current.LocalPresent && (state.RowVersion == "" || current.RowVersion != state.RowVersion) {
-			return false, nil
+		if current.ConnectionID == state.ConnectionID && current.ListKind == state.ListKind && current.MediaItemID == state.MediaItemID {
+			matched = state.RowVersion != "" && current.RowVersion == state.RowVersion
+			if !current.LocalPresent && !matched {
+				return false, "", nil
+			}
 		}
 	}
 	state.KeepRemoval = true
-	err := r.upsertListItemStates([]ListItemState{state}, true)
-	return err == nil, err
+	if err := r.upsertListItemStates([]ListItemState{state}, true); err != nil {
+		return false, "", err
+	}
+	if matched {
+		return true, strconv.Itoa(r.listItemVersion), nil
+	}
+	return true, "", nil
 }
 
 func (r *serviceFakeRepo) WatchlistTitlesSince(_ context.Context, connectionID string) (*time.Time, error) {
@@ -752,7 +760,7 @@ func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, conn Conn
 func (r *serviceFakeRepo) MarkListItemImportedRemoval(_ context.Context, conn Connection, state ListItemState, removedAt time.Time, removedLocally bool) (string, error) {
 	var matched bool
 	r.markListItem(conn.ID, state.ListKind, state.MediaItemID, func(s *ListItemState) {
-		matched = s.RowVersion == state.RowVersion
+		matched = (removedLocally || state.LastRemovedLocalAt != nil) && s.RowVersion == state.RowVersion
 		if removedLocally {
 			s.LocalPresent = false
 		}
