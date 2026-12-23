@@ -921,14 +921,16 @@ func (m *ArtifactManager) drain(ctx context.Context) error {
 // attempt, with the downloads waiting on them. recoverQueueState does the same,
 // but only between passes, and a pass lasts as long as the queue has work.
 func (m *ArtifactManager) failExhaustedJobs(ctx context.Context, running []string) {
-	ids, err := m.repo.FailExhaustedLeases(ctx, running)
+	ids, linked, err := m.repo.FailExhaustedLeases(ctx, running)
 	if err != nil {
 		slog.WarnContext(ctx, "failing download artifact jobs out of attempts failed", "component", "downloads", "error", err)
 		return
 	}
 	workmetrics.Recovered("downloads", int64(len(ids)))
+	for _, d := range linked {
+		m.publish(ctx, d)
+	}
 	for _, id := range ids {
-		m.failLinkedDownloads(ctx, id, exhaustedLeaseError)
 		m.notifyPreparationChanged(ctx, id)
 	}
 }

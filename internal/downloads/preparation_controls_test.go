@@ -414,7 +414,11 @@ func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
 		t.Fatalf("claimed %v, want only the job with an attempt left", claimed)
 	}
 
-	// A drain fails the job itself: queue recovery waits for the pass to end.
+	// A drain fails the job itself, because queue recovery waits for the pass
+	// to end, but never one its own worker is still encoding.
+	if ids, _, err := repo.FailExhaustedLeases(ctx, []string{exhausted}); err != nil || len(ids) != 0 {
+		t.Fatalf("failed %v (%v), want the caller's own job left alone", ids, err)
+	}
 	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
 	if err := m.drain(ctx); err != nil {
 		t.Fatal(err)

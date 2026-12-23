@@ -411,29 +411,50 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclai
 const exhaustedLeaseError = "exceeded max attempts after lease expiry"
 
 // FailExhaustedLeases fails jobs whose lease expired during their last allowed
-// attempt and returns their ids. ClaimNext never takes such a job, so a busy
-// drain calls this rather than leave it running until its queue empties.
-// running lists the jobs the caller still encodes; none of them is failed.
-func (r *ArtifactRepository) FailExhaustedLeases(ctx context.Context, running []string) ([]string, error) {
+// attempt, with the downloads waiting on them, and returns the job ids and the
+// changed downloads. ClaimNext never takes such a job, so a busy drain calls
+// this rather than leave it running until its queue empties. One transaction
+// covers both, so an error leaves the job for the next call and a restarted job
+// keeps its new download. running lists the jobs the caller still encodes; none
+// of them is failed.
+func (r *ArtifactRepository) FailExhaustedLeases(ctx context.Context, running []string) (ids []string, linked []*Download, err error) {
 	if running == nil {
 		running = []string{} // a NULL array would exclude every row
 	}
-	rows, err := r.pool.Query(ctx,
-		`UPDATE download_artifacts
-		 SET status = 'failed', lease_owner = NULL, lease_expires_at = NULL,
-		     error_message = '`+exhaustedLeaseError+`', completed_at = now()
-		 WHERE status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
-		   AND lease_expires_at < now() AND attempts >= max_attempts
-		   AND NOT (id = ANY($1::text[]))
-		 RETURNING id`, running)
+	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`UPDATE download_artifacts
+			 SET status = 'failed', lease_owner = NULL, lease_expires_at = NULL,
+			     error_message = '`+exhaustedLeaseError+`', completed_at = now()
+			 WHERE id IN (
+			     SELECT id FROM download_artifacts
+			     WHERE status IN `+runningArtifactStatuses+`
+			       AND lease_expires_at < now() AND attempts >= max_attempts
+			       AND NOT (id = ANY($1::text[]))
+			     FOR UPDATE SKIP LOCKED
+			 )
+			 RETURNING id`, running)
+		if err != nil {
+			return err
+		}
+		if ids, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(ids) == 0 {
+			return err
+		}
+		rows, err = tx.Query(ctx,
+			`UPDATE downloads SET status = 'failed', error_message = '`+exhaustedLeaseError+`', updated_at = now()
+			 WHERE artifact_id = ANY($1) AND status = 'preparing'
+			 RETURNING `+downloadColumns, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		linked, err = scanDownloads(rows)
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
+		return nil, nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
-	}
-	return ids, nil
+	return ids, linked, nil
 }
 
 // Requeue sends a failed or expired artifact back to queued for a fresh
