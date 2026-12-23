@@ -343,7 +343,10 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	var candidates []candidateV3
 	webManaged := f.clientManagedRange && webPlaybackV3(request)
 	add := func(c candidateV3, ok bool, subtitles ...candidateSubtitleV3) {
-		if webManaged && (c.video == candidateClientManagedV3 || p.preferNativeWebRemux(c)) {
+		switch {
+		case p.preferSingleAudio(c):
+			c.route = candidateSingleAudioV3
+		case webManaged && (c.video == candidateClientManagedV3 || p.preferNativeWebRemux(c)):
 			c.route = candidateWebHDRV3
 		}
 		for _, subtitle := range subtitles {

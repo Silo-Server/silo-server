@@ -59,7 +59,7 @@ func TestReplanWithoutSurroundConversionV3FallsBackToDirectPlayWhenRefused(t *te
 	} {
 		t.Run(refusal.reason, func(t *testing.T) {
 			handler, input, result := surroundFallbackFixtureV3(t)
-			fallback, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result, &refusal)
+			fallback, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result, &refusal)
 			if !ok || fallback.Plan == nil || fallback.Plan.Delivery != playback.DeliveryOriginalHTTPV3 {
 				t.Fatalf("fallback = %s (ok %v), want direct play", playback.ExplainPlannerResultV3(fallback), ok)
 			}
@@ -71,32 +71,32 @@ func TestReplanWithoutSurroundConversionV3LeavesOtherFailuresAlone(t *testing.T)
 	handler, input, result := surroundFallbackFixtureV3(t)
 	plannerInput := func() (playback.PlannerInputV3, bool) { return input, true }
 	mode := mediaAuthModeV3{}
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, nil); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, nil); ok {
 		t.Fatal("a successful start was replanned")
 	}
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "playback_attempt_reused"}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "playback_attempt_reused"}); ok {
 		t.Fatal("a reused attempt was replanned")
 	}
 	// The original route needs a stream too, so the stream limit refuses it as well.
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "stream_limit_reached"}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "stream_limit_reached"}); ok {
 		t.Fatal("a stream-limit refusal was replanned")
 	}
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "internal_error"}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: "internal_error"}); ok {
 		t.Fatal("an internal error outside route preparation was replanned")
 	}
 	// A stop that ended the session while its route was prepared is final.
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: terminalSessionExpiredV3, routePreparation: true}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: terminalSessionExpiredV3, routePreparation: true}); ok {
 		t.Fatal("a session that ended during route preparation was replanned")
 	}
 	// The attempt record is already saved, so its ID cannot start another route.
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: transcodeStartFailedReasonV3, routePreparation: true, attemptPersisted: true}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, result, &transportErrorV3{reason: transcodeStartFailedReasonV3, routePreparation: true, attemptPersisted: true}); ok {
 		t.Fatal("a failure after the attempt was persisted was replanned")
 	}
 	direct := result
 	plan := *result.Plan
 	plan.DecisionReason = "validated_original_playback"
 	direct.Plan = &plan
-	if _, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mode, plannerInput, direct, &transportErrorV3{reason: transcodeLimitReachedReasonV3}); ok {
+	if _, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mode, plannerInput, direct, &transportErrorV3{reason: transcodeLimitReachedReasonV3}); ok {
 		t.Fatal("a plan that is not a surround conversion was replanned")
 	}
 }
@@ -120,7 +120,7 @@ func TestReplanWithoutSurroundConversionV3SkipsTheOtherCodec(t *testing.T) {
 	presetLocalRegistryV3(handler, ac3Only)
 	input.Registry = ac3Only
 
-	fallback, ok := handler.replanWithoutSurroundConversionV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result, &transportErrorV3{reason: transcodeLimitReachedReasonV3})
+	fallback, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result, &transportErrorV3{reason: transcodeLimitReachedReasonV3})
 	if !ok || playback.IsSurroundBitstreamConversionV3(fallback.Plan) {
 		t.Fatalf("fallback ok=%v plan=%s, want the route the conversion improved on", ok, playback.ExplainPlannerResultV3(fallback))
 	}

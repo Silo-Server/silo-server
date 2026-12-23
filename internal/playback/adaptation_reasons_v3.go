@@ -109,16 +109,21 @@ func (p *candidatePlannerV3) qualityAdaptationReasonV3(quality QualityResultV3) 
 	case qualityReasonDeviceLimitV3:
 		return AdaptationResolutionLimit
 	case qualityReasonBandwidthLimitV3:
-		if p.input.Request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 {
-			return AdaptationBuffering
-		}
-		return AdaptationBandwidthLimit
+		return p.linkAdaptationReasonV3()
 	case decisionReasonBandwidthCapV3:
 		return p.capAdaptationReasonV3()
 	case qualityReasonFixedRungV3:
 		return AdaptationQualitySelected
 	}
 	return ""
+}
+
+// linkAdaptationReasonV3 names where the bandwidth estimate came from.
+func (p *candidatePlannerV3) linkAdaptationReasonV3() string {
+	if p.input.Request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 {
+		return AdaptationBuffering
+	}
+	return AdaptationBandwidthLimit
 }
 
 // capAdaptationReasonV3 names whose bitrate cap binds: the server's stream
@@ -183,6 +188,7 @@ func (p *candidatePlannerV3) videoAdaptationReasonsV3(result PlannerResultV3) []
 			reasons.add(AdaptationDeviceWorkaround, a.firefoxAAC != nil || hls && a.hlsQuirkConverts)
 		}
 		reasons.add(AdaptationDynamicRangeUnsupported, !f.originalRangeOK())
+		reasons.add(p.linkAdaptationReasonV3(), result.Plan.DecisionReason == decisionReasonSingleAudioV3)
 		p.originalBlockersV3(reasons)
 		p.attemptedOriginalV3(reasons)
 	}

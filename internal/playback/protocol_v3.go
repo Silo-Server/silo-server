@@ -1213,6 +1213,9 @@ type SourceDescriptorV3 struct {
 	// fileBitrateKbps is the whole file's rate, audio included, 0 when unknown.
 	// It is unexported for the same reason; see SentKbps.
 	fileBitrateKbps int
+	// singleAudioKbps is the file's rate with only the selected audio track, 0
+	// when unknown; see RemuxKbps.
+	singleAudioKbps int
 }
 
 type VideoClaimsV3 struct {

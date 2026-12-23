@@ -69,7 +69,11 @@ type PlannerInputV3 struct {
 	// LowerVersion names the version that serves lower qualities when the
 	// requested version is 4K and 4K transcoding is disabled. Nil when the
 	// item has no such version or the caller did not look for one.
-	LowerVersion    *LowerVersionV3
+	LowerVersion *LowerVersionV3
+	// SkipSingleAudio leaves out the remux that drops a file's other audio
+	// tracks, for a replan after that remux, or another optional one, was
+	// refused.
+	SkipSingleAudio bool
 	AudioTrackIndex int
 	Settings        PlannerSettingsV3
 	// Registry holds the transformations the local binary can execute.

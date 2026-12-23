@@ -2654,7 +2654,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	appendStartWarningsV3(&result, warnings)
 	response, statusErr := h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)
-	if fallback, ok := h.replanWithoutSurroundConversionV3(r.Context(), headerAuthenticatedMediaV3(req.ClientFeatures), func() (playback.PlannerInputV3, bool) {
+	if fallback, ok := h.replanWithoutOptionalRemuxV3(r.Context(), headerAuthenticatedMediaV3(req.ClientFeatures), func() (playback.PlannerInputV3, bool) {
 		return h.plannerInputV3(r.Context(), planning, req, effectiveFile, audioIndex), true
 	}, result, statusErr); ok {
 		appendStartWarningsV3(&fallback, warnings)
@@ -2853,8 +2853,8 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
-	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
-		// Neither a failed preparation nor a refused surround conversion has
+	if intent.partyRevision != 0 || playback.IsOptionalRemuxV3(result.Plan) {
+		// Neither a failed preparation nor a refused optional remux has
 		// actually played. Abort without history or a provider notice.
 		abort = func() {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
@@ -4402,15 +4402,22 @@ func (h *PlaybackHandler) progressiveRemuxRouteAvailableV3(ctx context.Context, 
 
 // identityStreamBitrateKbpsV3 estimates the bitrate a proxy will egress for an
 // identity delivery, so bandwidth-capped proxies don't admit more than they
-// can send. The plan's rates can be the video's alone, so a known file rate,
-// which counts every track, is the floor; for a remux that is an upper bound.
-// A plan just made knows that rate, but one replayed from its record has lost
-// it, so a commit passes the file. A preview passes nil.
+// can send. The plan's rates can be the video's alone, so the rate of the tracks
+// sent is the floor: all of them for the original file, one audio track for a
+// remux. A plan just made knows those rates, but one replayed from its record
+// has lost them, so a commit passes the file. A preview passes nil.
 func identityStreamBitrateKbpsV3(result playback.PlannerResultV3, file *models.MediaFile) int {
 	if result.Plan == nil {
 		return 0
 	}
-	sentKbps := max(result.Plan.Source.SentKbps(), playback.NormalizeBitrateKbps(fileBitrateKbps(file)))
+	source := result.Plan.Source
+	if file != nil {
+		source = playback.SourceDescriptorFromFileV3(file, plannedAudioTrackIndexV3(result, 0))
+	}
+	sentKbps := max(result.Plan.Source.BitrateKbps, source.SentKbps())
+	if result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 {
+		sentKbps = max(result.Plan.Source.BitrateKbps, source.RemuxKbps(result.TranscodeAudio))
+	}
 	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil {
 		return max(*effective, sentKbps)
 	}
@@ -7112,19 +7119,19 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	if !ok {
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "internal_error", message: "The live session manager does not support atomic replacement."}
 	}
-	// A surround conversion refused by admission or route preparation is
+	// An optional remux refused by admission or route preparation is
 	// replaced once by the route it improved on, and the replacement is
 	// rebuilt from admission. A seek reanchor replays its frozen recipe, so
 	// it reports the refusal instead.
-	surroundFallbackUsed := false
-	surroundFallback := func(refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
-		if seekReanchor || surroundFallbackUsed {
+	remuxFallbackUsed := false
+	remuxFallback := func(refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
+		if seekReanchor || remuxFallbackUsed {
 			return result, false
 		}
 		// The fallback is planned as planReplanV3 plans: the attempt's pinned
 		// renditions, and no plan at all when a selected downloaded subtitle
 		// cannot be listed, so the refusal stands rather than turn it off.
-		fallback, ok := h.replanWithoutSurroundConversionV3(r.Context(), mode, func() (playback.PlannerInputV3, bool) {
+		fallback, ok := h.replanWithoutOptionalRemuxV3(r.Context(), mode, func() (playback.PlannerInputV3, bool) {
 			additional, inventoryErr := h.listDownloadedSubtitlesV3(r.Context(), effectiveFile)
 			if inventoryErr != nil && selectsDownloadedSubtitleV3(effectiveFile, start) {
 				return playback.PlannerInputV3{}, false
@@ -7134,7 +7141,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return input, true
 		}, result, refusal)
 		if ok {
-			surroundFallbackUsed = true
+			remuxFallbackUsed = true
 			cancelReservation()
 			appendReplanDegradationWarningsV3(fallback.Plan, audioDegraded, subtitleDegraded, subtitleNotShown)
 		}
@@ -7145,7 +7152,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	var transportReused bool
 	for {
 		admissionErr := h.checkReplacementAdmissionV3(r.Context(), session, result)
-		if fallback, ok := surroundFallback(admissionErr); ok {
+		if fallback, ok := remuxFallback(admissionErr); ok {
 			result = fallback
 			continue
 		}
@@ -7207,7 +7214,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
-			if fallback, ok := surroundFallback(routePreparationErrorV3(transportErr)); ok {
+			if fallback, ok := remuxFallback(routePreparationErrorV3(transportErr)); ok {
 				result = fallback
 				continue
 			}

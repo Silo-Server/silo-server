@@ -31,6 +31,10 @@ const (
 	// its sink passes through (see surround_conversion_v3.go). It improves on
 	// the original file, so it comes first.
 	candidateSurroundBitstreamV3 candidateRouteV3 = iota
+	// candidateSingleAudioV3 is a remux that copies the video and the selected
+	// audio track of a file whose other audio tracks the link cannot also carry
+	// (see single_audio_v3.go). It spares the link, so it precedes the original.
+	candidateSingleAudioV3
 	candidateOriginalV3
 	// Rank the web player's preferred native remuxes before the managed
 	// original, and both before the remaining remuxes and any DV strip.
@@ -81,8 +85,8 @@ const (
 // candidatePreferenceV3 orders candidates; each rule breaks the ties the rules
 // before it leave.
 var candidatePreferenceV3 = []func(a, b candidateV3) int{
-	// A surround bitstream remux, then the original file, then a copy remux,
-	// then an encode.
+	// A surround bitstream remux, then a single-audio remux, then the original
+	// file, then a copy remux, then an encode.
 	func(a, b candidateV3) int { return cmp.Compare(a.route, b.route) },
 	// Dolby Vision conversions before the copy, the copy before the strip,
 	// HEVC before H.264.

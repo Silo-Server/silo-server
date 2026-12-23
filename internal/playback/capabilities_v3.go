@@ -92,6 +92,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.AudioChannels = track.Channels
 		source.AudioLayout = normalizeLayoutV3(track.Layout)
 	}
+	source.singleAudioKbps = singleAudioKbpsV3(source, file, audioIndex)
 	if source.DynamicRange == "" {
 		if file.HDR {
 			source.DynamicRange = DynamicRangeHDRUnknownV3
@@ -795,8 +796,9 @@ func SourceVideoKbps(fileKbps, videoTrackKbps int, audio []models.AudioTrack) in
 
 // SentKbps is the rate of the source sent as it is, with every track in the
 // file. BitrateKbps is the video's alone when it is known. A hard bitrate cap
-// and a node's egress budget count this, also for a copy remux, which sends at
-// most as much; automatic quality does not.
+// and a node's egress budget count this. Automatic quality plans the picture
+// for the video alone, then drops the other audio tracks when the whole file
+// does not fit (see single_audio_v3.go).
 func (s SourceDescriptorV3) SentKbps() int {
 	return max(s.BitrateKbps, s.fileBitrateKbps)
 }
