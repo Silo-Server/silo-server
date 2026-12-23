@@ -40,6 +40,7 @@ type Repository interface {
 	MarkHistoryExportStatus(ctx context.Context, id string, status string, lastError string) error
 	MarkHistoryExportSatisfiedByScrobble(ctx context.Context, connectionID string, historyID string) error
 	UpsertListItemStates(ctx context.Context, states []ListItemState) error
+	TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error)
 	// AddListItemTitleIDs adds IDs to a title row's title IDs; see
 	// ListItemState.TitleIDs.
 	AddListItemTitleIDs(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, ids []string) error
@@ -161,7 +162,7 @@ const listItemKeyHeldElsewhere = `EXISTS (
 const listItemStateColumns = `
 	id::text, connection_id::text, list_kind, media_item_id, provider_item_key, kind, title, year,
 	remote_present, local_present, last_seen_remote_at, last_seen_local_at,
-	last_exported_at, last_removed_remote_at, last_removed_local_at, last_error, created_at, updated_at, title_ids`
+	last_exported_at, last_removed_remote_at, last_removed_local_at, last_error, created_at, updated_at, title_ids, xmin::text`
 
 type PostgresRepository struct {
 	pool   *pgxpool.Pool
@@ -1748,57 +1749,72 @@ func (r *PostgresRepository) MarkHistoryExportSatisfiedByScrobble(ctx context.Co
 }
 
 // upsertedListItemPresent is whether an upserted row ends up on the local list.
-// See ListItemState.KeepRemoval, its $17.
+// KeepRemoval and the observed row version are $17 and $18.
 const upsertedListItemPresent = `(EXCLUDED.local_present AND (
 					watch_provider_list_items.local_present OR NOT $17::boolean
-					OR watch_provider_list_items.last_removed_local_at IS NOT DISTINCT FROM EXCLUDED.last_removed_local_at
+					OR watch_provider_list_items.xmin::text = $18
 				))`
 
 // UpsertListItemStates clears the removal time of a row it records as listed.
 // removedAtProvider relies on that.
 func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
 	for _, state := range states {
-		kind := state.ListKind
-		if kind == "" {
-			kind = ListKindFavorites
-		}
-		_, err := r.pool.Exec(ctx, `
-			INSERT INTO watch_provider_list_items (
-				connection_id, list_kind, media_item_id, provider_item_key, kind, title, year,
-				remote_present, local_present, last_seen_remote_at, last_seen_local_at,
-				last_exported_at, last_removed_remote_at, last_removed_local_at, last_error, title_ids
-			)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16::text[], '{}'))
-			ON CONFLICT (connection_id, list_kind, media_item_id) DO UPDATE SET
-				provider_item_key = CASE
-					WHEN EXCLUDED.provider_item_key <> '' THEN EXCLUDED.provider_item_key
-					ELSE watch_provider_list_items.provider_item_key
-				END,
-				kind = CASE WHEN EXCLUDED.kind <> '' THEN EXCLUDED.kind ELSE watch_provider_list_items.kind END,
-				title = CASE WHEN EXCLUDED.title <> '' THEN EXCLUDED.title ELSE watch_provider_list_items.title END,
-				year = CASE WHEN EXCLUDED.year <> 0 THEN EXCLUDED.year ELSE watch_provider_list_items.year END,
-				remote_present = watch_provider_list_items.remote_present OR EXCLUDED.remote_present,
-				local_present = `+upsertedListItemPresent+`,
-				last_seen_remote_at = COALESCE(EXCLUDED.last_seen_remote_at, watch_provider_list_items.last_seen_remote_at),
-				last_seen_local_at = COALESCE(EXCLUDED.last_seen_local_at, watch_provider_list_items.last_seen_local_at),
-				last_exported_at = COALESCE(EXCLUDED.last_exported_at, watch_provider_list_items.last_exported_at),
-				last_removed_remote_at = COALESCE(EXCLUDED.last_removed_remote_at, watch_provider_list_items.last_removed_remote_at),
-				last_removed_local_at = CASE
-					WHEN `+upsertedListItemPresent+` THEN NULL
-					WHEN $17::boolean THEN watch_provider_list_items.last_removed_local_at
-					ELSE COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at)
-				END,
-				last_error = EXCLUDED.last_error,
-				title_ids = `+mergeTitleIDsSQL("watch_provider_list_items.title_ids", "EXCLUDED.title_ids")+`,
-				updated_at = now()
-		`, state.ConnectionID, string(kind), state.MediaItemID, state.ProviderItemKey, state.Kind, state.Title, state.Year,
-			state.RemotePresent, state.LocalPresent, state.LastSeenRemoteAt, state.LastSeenLocalAt,
-			state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs, state.KeepRemoval)
-		if err != nil {
-			return fmt.Errorf("upsert list item state: %w", err)
+		if _, err := r.upsertListItemState(ctx, state, false); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// TryHandOverListTitle leaves the library item's row alone if a removal
+// changed it after reconciliation read it. The caller keeps the source row.
+func (r *PostgresRepository) TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error) {
+	state.KeepRemoval = true
+	return r.upsertListItemState(ctx, state, true)
+}
+
+func (r *PostgresRepository) upsertListItemState(ctx context.Context, state ListItemState, handoff bool) (bool, error) {
+	kind := state.ListKind
+	if kind == "" {
+		kind = ListKindFavorites
+	}
+	tag, err := r.pool.Exec(ctx, `
+		INSERT INTO watch_provider_list_items (
+			connection_id, list_kind, media_item_id, provider_item_key, kind, title, year,
+			remote_present, local_present, last_seen_remote_at, last_seen_local_at,
+			last_exported_at, last_removed_remote_at, last_removed_local_at, last_error, title_ids
+		)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16::text[], '{}'))
+		ON CONFLICT (connection_id, list_kind, media_item_id) DO UPDATE SET
+			provider_item_key = CASE
+				WHEN EXCLUDED.provider_item_key <> '' THEN EXCLUDED.provider_item_key
+				ELSE watch_provider_list_items.provider_item_key
+			END,
+			kind = CASE WHEN EXCLUDED.kind <> '' THEN EXCLUDED.kind ELSE watch_provider_list_items.kind END,
+			title = CASE WHEN EXCLUDED.title <> '' THEN EXCLUDED.title ELSE watch_provider_list_items.title END,
+			year = CASE WHEN EXCLUDED.year <> 0 THEN EXCLUDED.year ELSE watch_provider_list_items.year END,
+			remote_present = watch_provider_list_items.remote_present OR EXCLUDED.remote_present,
+			local_present = `+upsertedListItemPresent+`,
+			last_seen_remote_at = COALESCE(EXCLUDED.last_seen_remote_at, watch_provider_list_items.last_seen_remote_at),
+			last_seen_local_at = COALESCE(EXCLUDED.last_seen_local_at, watch_provider_list_items.last_seen_local_at),
+			last_exported_at = COALESCE(EXCLUDED.last_exported_at, watch_provider_list_items.last_exported_at),
+			last_removed_remote_at = COALESCE(EXCLUDED.last_removed_remote_at, watch_provider_list_items.last_removed_remote_at),
+			last_removed_local_at = CASE
+				WHEN `+upsertedListItemPresent+` THEN NULL
+				WHEN $17::boolean THEN watch_provider_list_items.last_removed_local_at
+				ELSE COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at)
+			END,
+			last_error = EXCLUDED.last_error,
+			title_ids = `+mergeTitleIDsSQL("watch_provider_list_items.title_ids", "EXCLUDED.title_ids")+`,
+			updated_at = now()
+		WHERE NOT $19::boolean OR `+upsertedListItemPresent+`
+	`, state.ConnectionID, string(kind), state.MediaItemID, state.ProviderItemKey, state.Kind, state.Title, state.Year,
+		state.RemotePresent, state.LocalPresent, state.LastSeenRemoteAt, state.LastSeenLocalAt,
+		state.LastExportedAt, state.LastRemovedRemoteAt, state.LastRemovedLocalAt, state.LastError, state.TitleIDs, state.KeepRemoval, state.RowVersion, handoff)
+	if err != nil {
+		return false, fmt.Errorf("upsert list item state: %w", err)
+	}
+	return tag.RowsAffected() != 0, nil
 }
 
 // mergeTitleIDsSQL is the union of two title ID arrays, sorted: a title keeps
@@ -1945,7 +1961,7 @@ func (r *PostgresRepository) MarkListItemExported(ctx context.Context, conn Conn
 	return r.updateListItemState(ctx, conn, kind, mediaItemID, `
 		remote_present = true,
 		last_removed_local_at = CASE
-			WHEN local_present THEN last_removed_local_at
+			WHEN local_present THEN NULL
 			ELSE GREATEST(last_removed_local_at, $4)
 		END,
 		last_exported_at = $4,
@@ -2657,6 +2673,7 @@ func scanListItemStates(rows pgx.Rows) ([]ListItemState, error) {
 			&state.CreatedAt,
 			&state.UpdatedAt,
 			&state.TitleIDs,
+			&state.RowVersion,
 		); err != nil {
 			return nil, fmt.Errorf("scan list item state: %w", err)
 		}

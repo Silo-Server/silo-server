@@ -567,20 +567,12 @@ func (s *Service) applyRemoteListTombstone(
 	now := s.now()
 	unlisted := make([]string, 0, len(states))
 	for _, state := range states {
-		if b.removalsEnabled(conn) && removedAtProvider(*state) {
-			if err := s.removeLocalListItem(ctx, store, conn, b, *state); err != nil {
-				return nil, err
-			}
-			// Counted once the local list changed, so a failed bookkeeping
-			// write below still reports the change.
-			result.Removed++
-			if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
-				return nil, err
-			}
-			state.LocalPresent = false
-		}
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
+		removed, err := s.applyImportedListRemoval(ctx, conn, store, b, *state, now, result)
+		if err != nil {
 			return nil, err
+		}
+		if removed {
+			state.LocalPresent = false
 		}
 		state.RemotePresent = false
 		unlisted = append(unlisted, state.MediaItemID)
@@ -634,20 +626,30 @@ func (s *Service) reconcileMissingRemoteListItems(ctx context.Context, conn Conn
 			}
 			continue
 		}
-		if b.removalsEnabled(conn) && removedAtProvider(state) {
-			if err := s.removeLocalListItem(ctx, store, conn, b, state); err != nil {
-				return err
-			}
-			result.Removed++
-			if err := s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
-				return err
-			}
-		}
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
+		if _, err := s.applyImportedListRemoval(ctx, conn, store, b, state, now, result); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) applyImportedListRemoval(ctx context.Context, conn Connection, store userstore.UserStore, b listBinding, state ListItemState, at time.Time, result *ImportListResult) (bool, error) {
+	remove := b.removalsEnabled(conn) && removedAtProvider(state)
+	if remove {
+		if err := s.removeLocalListItem(ctx, store, conn, b, state); err != nil {
+			return false, err
+		}
+		result.Removed++
+	}
+	// A store that cannot update the shadow with the local delete must
+	// acknowledge provider absence before marking a local removal.
+	if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, at); err != nil {
+		return false, err
+	}
+	if remove {
+		return true, s.repo.MarkListItemLocalRemoved(ctx, conn, b.kind, state.MediaItemID, at)
+	}
+	return false, nil
 }
 
 type ExportListResult struct {
@@ -807,6 +809,7 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 			if attempted[state.MediaItemID] {
 				continue
 			}
+			attempted[state.MediaItemID] = true
 			items = append(items, LocalFavorite{
 				MediaItemID:     state.MediaItemID,
 				ProviderItemKey: state.ProviderItemKey,
@@ -818,6 +821,13 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 		if len(items) == 0 {
 			return removed, nil
 		}
+		items, err := s.stillAbsentLocally(ctx, conn, b, items)
+		if err != nil {
+			return removed, err
+		}
+		if len(items) == 0 {
+			continue
+		}
 		result, ok, err := b.removeItems(ctx, cfg, conn, provider, items)
 		if !ok {
 			return removed, fmt.Errorf("provider %q does not implement %s removal", conn.Provider, b.kind)
@@ -827,9 +837,6 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 		if err := errors.Join(err, recordErr); err != nil {
 			// The other rows stay pending, so the next scheduled run retries them.
 			return removed, err
-		}
-		for _, item := range items {
-			attempted[item.MediaItemID] = true
 		}
 	}
 }

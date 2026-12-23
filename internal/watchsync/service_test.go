@@ -60,6 +60,7 @@ type serviceFakeRepo struct {
 	historyLookupLimit     int
 	historyPageSizes       []int
 	listItemStates         []ListItemState
+	listItemVersion        int
 	ratingStates           []RatingSyncState
 	droppedStates          []DroppedSyncState
 	listMedia              map[string]LocalFavorite
@@ -546,6 +547,8 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 		if state.ListKind == "" {
 			state.ListKind = ListKindFavorites
 		}
+		r.listItemVersion++
+		version := strconv.Itoa(r.listItemVersion)
 		replaced := false
 		for i := range r.listItemStates {
 			if r.listItemStates[i].ConnectionID == state.ConnectionID &&
@@ -564,15 +567,15 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				state.Year = cmp.Or(state.Year, old.Year)
 				state.TitleIDs = mergeTitleIDsForTest(old.TitleIDs, state.TitleIDs)
 				state.RemotePresent = state.RemotePresent || old.RemotePresent
-				sameRemoval := (old.LastRemovedLocalAt == nil) == (state.LastRemovedLocalAt == nil) &&
-					(old.LastRemovedLocalAt == nil || old.LastRemovedLocalAt.Equal(*state.LastRemovedLocalAt))
-				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameRemoval)
+				sameVersion := state.RowVersion != "" && old.RowVersion == state.RowVersion
+				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameVersion)
 				switch {
 				case state.LocalPresent:
 					state.LastRemovedLocalAt = nil
 				case state.KeepRemoval || state.LastRemovedLocalAt == nil:
 					state.LastRemovedLocalAt = old.LastRemovedLocalAt
 				}
+				state.RowVersion = version
 				r.listItemStates[i] = state
 				replaced = true
 				break
@@ -585,10 +588,23 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 			if state.CreatedAt.IsZero() {
 				state.CreatedAt = time.Now()
 			}
+			state.RowVersion = version
 			r.listItemStates = append(r.listItemStates, state)
 		}
 	}
 	return nil
+}
+
+func (r *serviceFakeRepo) TryHandOverListTitle(ctx context.Context, state ListItemState) (bool, error) {
+	for _, current := range r.listItemStates {
+		if current.ConnectionID == state.ConnectionID && current.ListKind == state.ListKind && current.MediaItemID == state.MediaItemID &&
+			!current.LocalPresent && (state.RowVersion == "" || current.RowVersion != state.RowVersion) {
+			return false, nil
+		}
+	}
+	state.KeepRemoval = true
+	err := r.UpsertListItemStates(ctx, []ListItemState{state})
+	return err == nil, err
 }
 
 func (r *serviceFakeRepo) WatchlistTitlesSince(_ context.Context, connectionID string) (*time.Time, error) {
@@ -667,6 +683,8 @@ func (r *serviceFakeRepo) markListItem(connectionID string, kind ListKind, media
 	for i := range r.listItemStates {
 		if r.listItemStates[i].ConnectionID == connectionID && r.listItemStates[i].ListKind == kind && r.listItemStates[i].MediaItemID == mediaItemID {
 			apply(&r.listItemStates[i])
+			r.listItemVersion++
+			r.listItemStates[i].RowVersion = strconv.Itoa(r.listItemVersion)
 		}
 	}
 }
@@ -675,7 +693,9 @@ func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, conn Connectio
 	// Mirror Postgres: successful transitions clear last_error.
 	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = true
-		if !s.LocalPresent && (s.LastRemovedLocalAt == nil || s.LastRemovedLocalAt.Before(exportedAt)) {
+		if s.LocalPresent {
+			s.LastRemovedLocalAt = nil
+		} else if s.LastRemovedLocalAt == nil || s.LastRemovedLocalAt.Before(exportedAt) {
 			s.LastRemovedLocalAt = &exportedAt
 		}
 		s.LastExportedAt = &exportedAt

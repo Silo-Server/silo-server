@@ -625,12 +625,19 @@ func (s *Service) handOverListTitle(ctx context.Context, b listBinding, state Li
 		RemotePresent: state.RemotePresent,
 		LocalPresent:  true,
 		TitleIDs:      state.keptTitleIDs(),
+		RowVersion:    existing.RowVersion,
 	}
 	if !tracked || (!existing.RemotePresent && state.RemotePresent) {
 		item.ProviderItemKey, item.Title, item.Year = state.ProviderItemKey, state.Title, state.Year
 	}
-	if err := s.repo.UpsertListItemStates(ctx, []ListItemState{item}); err != nil {
+	moved, err := s.repo.TryHandOverListTitle(ctx, item)
+	if err != nil {
 		return ListItemState{}, err
+	}
+	if !moved {
+		// Keep the title's provider listing for the next run. Continuing
+		// this import could treat that listing as a new library-item add.
+		return ListItemState{}, errors.New("watchlist item removed during title handoff")
 	}
 	item.RemotePresent = item.RemotePresent || existing.RemotePresent
 	item.ProviderItemKey = cmp.Or(item.ProviderItemKey, existing.ProviderItemKey)

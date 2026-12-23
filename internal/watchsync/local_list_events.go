@@ -221,17 +221,17 @@ func (s *Service) markAbsentListItems(ctx context.Context, conn Connection, b li
 	return s.undoReAddedListItems(ctx, conn, b, absent, at)
 }
 
-// removedListItems maps the items marked as removed to when they were. Read it
-// before the local list, for recordListedItems.
-func (s *Service) removedListItems(ctx context.Context, conn Connection, b listBinding) (map[string]time.Time, error) {
+// removedListItems reads the versions of absent rows before reading the local
+// list. A second removal of the same item will have a different row version.
+func (s *Service) removedListItems(ctx context.Context, conn Connection, b listBinding) (map[string]string, error) {
 	states, err := s.repo.ListListItemStates(ctx, conn.ID, b.kind)
 	if err != nil {
 		return nil, err
 	}
-	removed := make(map[string]time.Time)
+	removed := make(map[string]string)
 	for _, state := range states {
-		if !state.LocalPresent && state.LastRemovedLocalAt != nil {
-			removed[state.MediaItemID] = *state.LastRemovedLocalAt
+		if !state.LocalPresent {
+			removed[state.MediaItemID] = state.RowVersion
 		}
 	}
 	return removed, nil
@@ -239,14 +239,11 @@ func (s *Service) removedListItems(ctx context.Context, conn Connection, b listB
 
 // recordListedItems marks items a read of the local list found as listed. Such
 // an item was added back if it is in removed, which was read before the list.
-// Any other removal was recorded after that and stays. This compares stored
-// values, not clocks: a removal can commit long after the time it carries.
-func (s *Service) recordListedItems(ctx context.Context, states []ListItemState, removed map[string]time.Time) error {
+// A removal with a different row version stays.
+func (s *Service) recordListedItems(ctx context.Context, states []ListItemState, removed map[string]string) error {
 	for i := range states {
 		states[i].KeepRemoval = true
-		if removedAt, ok := removed[states[i].MediaItemID]; ok {
-			states[i].LastRemovedLocalAt = &removedAt
-		}
+		states[i].RowVersion = removed[states[i].MediaItemID]
 	}
 	return s.repo.UpsertListItemStates(ctx, states)
 }

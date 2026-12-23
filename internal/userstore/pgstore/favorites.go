@@ -57,8 +57,9 @@ func (s *PostgresUserStore) RemoveSyncedFavorite(ctx context.Context, profileID,
 	return s.removeFavorite(ctx, profileID, mediaItemID, &connectionID)
 }
 
-// removeFavorite deletes the item and records the removal on the profile's watch
-// provider connections: all of them, or only connectionID when it is set.
+// removeFavorite records a local removal on all connections. When connectionID
+// identifies the provider that removed the item, acknowledge its absence in
+// the same write as the local deletion.
 func (s *PostgresUserStore) removeFavorite(ctx context.Context, profileID, mediaItemID string, connectionID *string) (bool, error) {
 	var removed bool
 	err := s.pool.QueryRow(ctx, `
@@ -70,7 +71,9 @@ func (s *PostgresUserStore) removeFavorite(ctx context.Context, profileID, media
 		synced AS (
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = GREATEST(now(), w.last_exported_at),
+				remote_present = $4::uuid IS NULL AND w.remote_present,
+				last_removed_remote_at = CASE WHEN $4::uuid IS NOT NULL THEN now() ELSE w.last_removed_remote_at END,
+				last_removed_local_at = CASE WHEN $4::uuid IS NULL THEN GREATEST(now(), w.last_exported_at) END,
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d
@@ -319,8 +322,8 @@ func (s *PostgresUserStore) RemoveSyncedWatchlistEntry(ctx context.Context, prof
 	return s.removeFromWatchlist(ctx, profileID, mediaItemID, &connectionID)
 }
 
-// removeFromWatchlist deletes the item and records the removal on the profile's
-// watch provider connections: all of them, or only connectionID when it is set.
+// removeFromWatchlist handles provider acknowledgments in the same write as
+// the local deletion, as removeFavorite does.
 func (s *PostgresUserStore) removeFromWatchlist(ctx context.Context, profileID, mediaItemID string, connectionID *string) (bool, error) {
 	var removed bool
 	err := s.pool.QueryRow(ctx, `
@@ -332,7 +335,9 @@ func (s *PostgresUserStore) removeFromWatchlist(ctx context.Context, profileID, 
 		synced AS (
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = GREATEST(now(), w.last_exported_at),
+				remote_present = $4::uuid IS NULL AND w.remote_present,
+				last_removed_remote_at = CASE WHEN $4::uuid IS NOT NULL THEN now() ELSE w.last_removed_remote_at END,
+				last_removed_local_at = CASE WHEN $4::uuid IS NULL THEN GREATEST(now(), w.last_exported_at) END,
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d

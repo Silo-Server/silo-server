@@ -684,6 +684,7 @@
 ./internal/watchsync TestListConcurrentSignInDB
 ./internal/watchsync TestListSignInWaitsForCurrentReconciliationDB
 ./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
+./internal/watchsync TestListReviewRegressionsDB
 
 # A list export the run can't send leaves the pending set, so a sync ends
 # instead of reading the row forever, and a later sync still sends it.

@@ -29,7 +29,10 @@ type ListItemState struct {
 	// "imdb:tt0137523", "tvdb:121361") the title has held. Writes add to them.
 	TitleIDs []string
 	// KeepRemoval makes an upsert leave a row marked as removed that way,
-	// unless its removal is still the one in LastRemovedLocalAt. It is not
-	// stored.
+	// unless the row still has the observed RowVersion.
 	KeepRemoval bool
+	// RowVersion identifies the shadow row seen before reading local presence.
+	// PostgreSQL supplies it from xmin. Removal times also carry provider
+	// ordering information and may be identical for distinct removals.
+	RowVersion string
 }
