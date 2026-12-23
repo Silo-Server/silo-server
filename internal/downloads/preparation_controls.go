@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -354,13 +352,6 @@ func (m *ArtifactManager) trackLocalAttempt(id string, cancel context.CancelFunc
 		}
 		m.mu.Unlock()
 	}
-}
-
-// localAttemptIDs lists the jobs this replica is encoding.
-func (m *ArtifactManager) localAttemptIDs() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Collect(maps.Keys(m.localAttempts))
 }
 
 // removeCanceledLocalOutput deletes the local file of an attempt whose job

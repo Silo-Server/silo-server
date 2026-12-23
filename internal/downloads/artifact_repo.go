@@ -376,13 +376,8 @@ type reclaimedArtifact struct {
 
 // ReclaimExpiredLeases resets running rows whose lease has expired: back to
 // queued, or to failed when attempts are exhausted. This is the recovery sweep
-// that guarantees no crash can strand a job in `running` forever. running lists
-// the jobs the caller still encodes; none of them is reset, so a lease that
-// lapsed through a database outage does not discard their work.
-func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context, running []string) ([]reclaimedArtifact, error) {
-	if running == nil {
-		running = []string{} // a NULL array would exclude every row
-	}
+// that guarantees no crash can strand a job in `running` forever.
+func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclaimedArtifact, error) {
 	rows, err := r.pool.Query(ctx,
 		`UPDATE download_artifacts
 		 SET status = CASE WHEN attempts >= max_attempts THEN 'failed'
@@ -394,9 +389,7 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context, running [
 		     error_message = CASE WHEN attempts >= max_attempts THEN '`+exhaustedLeaseError+`' ELSE error_message END,
 		     completed_at = CASE WHEN attempts >= max_attempts THEN now() ELSE completed_at END
 		 WHERE status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()
-		   AND NOT (id = ANY($1::text[]))
 		 RETURNING id, status = 'failed'`,
-		running,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("reclaiming expired leases: %w", err)

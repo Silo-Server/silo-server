@@ -648,7 +648,7 @@ func (m *ArtifactManager) RunOnce(ctx context.Context) error {
 }
 
 func (m *ArtifactManager) recoverQueueState(ctx context.Context) {
-	reclaimed, err := m.repo.ReclaimExpiredLeases(ctx, m.localAttemptIDs())
+	reclaimed, err := m.repo.ReclaimExpiredLeases(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "download artifact lease reclaim failed", "component", "downloads", "error", err)
 	} else {
@@ -661,12 +661,17 @@ func (m *ArtifactManager) recoverQueueState(ctx context.Context) {
 	for _, rc := range reclaimed {
 		changed[rc.ID] = struct{}{}
 	}
+	m.repairQueue(ctx, changed)
+}
 
+// repairQueue settles downloads and jobs whose states no longer match, then
+// announces every job it changed along with those already in changed.
+func (m *ArtifactManager) repairQueue(ctx context.Context, changed map[string]struct{}) {
 	// Reconcile downloads stranded in 'preparing' against their artifact's
 	// terminal state: this closes the non-transactional window between an
 	// artifact's MarkReady and its MarkLinkedDownloadsReady, and fails the links
-	// of any artifact that reached 'failed' (including the rows just reclaimed to
-	// failed above) so a download can never sit 'preparing' forever.
+	// of any artifact that reached 'failed' (including the rows recoverQueueState
+	// just reclaimed to failed) so a download can never sit 'preparing' forever.
 	readyFlipped, failedFlipped, err := m.downloads.ReconcileLinkedDownloads(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "reconciling linked downloads failed", "component", "downloads", "error", err)
@@ -728,7 +733,7 @@ func (m *ArtifactManager) recoverReadyArtifacts(ctx context.Context) {
 				// exists: cleanup walks rows, so that file would never be removed.
 				if !errors.Is(statErr, os.ErrNotExist) {
 					slog.WarnContext(ctx, "checking download artifact output failed", "component", "downloads", "artifact_id", a.ID, "path", a.OutputPath, "error", statErr)
-					// These would fail every file after this one too.
+					// The files after this one would probably fail the same way.
 					dirStalled = ctx.Err() != nil || errors.Is(statErr, downloadstorage.ErrDirBusy) || errors.Is(statErr, downloadstorage.ErrDirTimeout)
 					continue
 				}
@@ -934,8 +939,11 @@ const busyMaintenanceInterval = 30 * time.Second
 // last as long as the queue has work. Each sweep keeps its own interval. The
 // hourly hygiene sweep is left to Cleanup: nothing waits for it, and it removes
 // a failed job without checking that a new request has not queued it again.
+// Expired leases are left to the claim, which takes such a job once a slot is
+// free: after a database outage the encode may still be running, here or on
+// another replica, and its next heartbeat renews the lease.
 func (m *ArtifactManager) maintainWhileBusy(ctx context.Context) {
-	m.recoverQueueState(ctx)
+	m.repairQueue(ctx, map[string]struct{}{})
 	m.refreshStorageFull(ctx)
 	m.recoverReadyArtifacts(ctx)
 	m.cleanupRemoteOrphans(ctx)
@@ -966,8 +974,8 @@ func repeatDuring(ctx context.Context, interval time.Duration, repeat func(conte
 }
 
 // failExhaustedJobs fails jobs whose worker stopped during their last allowed
-// attempt, with the downloads waiting on them, before each claim.
-// recoverQueueState does the same for a full pool, which claims nothing.
+// attempt, with the downloads waiting on them. recoverQueueState does the same,
+// but only between passes, and a pass lasts as long as the queue has work.
 func (m *ArtifactManager) failExhaustedJobs(ctx context.Context, running []string) {
 	ids, linked, err := m.repo.FailExhaustedLeases(ctx, running)
 	if err != nil {
