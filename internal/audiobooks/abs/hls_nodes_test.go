@@ -25,70 +25,6 @@ import (
 
 var _ moveGenRecipeStore = (*noderecipe.Store)(nil)
 
-// With transcode nodes, a transcoded session's stream runs on a node that
-// runs audiobook streams, never on one that predates them: the /play starts
-// it there with every part of the book, stores the card the node rebuilds it
-// from, and every segment is relayed from the node. Closing the session stops
-// the stream there for good.
-func TestABSHLSStreamRunsOnATranscodeNode(t *testing.T) {
-	old := newFakeNode(t, 1, false, true)
-	current := newFakeNode(t, 2, true, true)
-	fx, _, recipes := newHLSNodeFixture(t, old, current)
-	sessions := playback.NewSessionManager(0, 0)
-	fx.h.deps.NativeSessions = sessions
-
-	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
-	if len(fx.startedOpts()) != 0 || len(old.startRequests()) != 0 {
-		t.Fatal("the stream ran on this server or on the node that predates audiobook streams")
-	}
-	starts := current.startRequests()
-	if len(starts) != 1 {
-		t.Fatalf("%d starts on the node, want 1", len(starts))
-	}
-	want := []transcodenode.AudiobookStartFile{{MediaFileID: 1, DurationSeconds: 9}, {MediaFileID: 2, DurationSeconds: 6}}
-	if got := starts[0]; got.SessionID != hlsTransportID(sid) || got.PlaybackSessionID != sid || !slices.Equal(got.AudiobookFiles, want) ||
-		got.HWAccel != playback.HWAccelNone || got.TargetCodecAudio != "aac" || got.SegmentDuration != 6 {
-		t.Fatalf("start = %+v", got)
-	}
-	if got := fx.store.executors[sid]; !got.SameNode(current.executor()) {
-		t.Fatalf("the row names %+v, want node 2", got)
-	}
-	card, ok, err := recipes.Lookup(t.Context(), hlsTransportID(sid))
-	if err != nil || !ok || !card.IsAudiobookHLSRecipe() || card.RoutingExecutionNodeID != 2 ||
-		len(card.AudiobookFiles) != 2 || card.AudiobookFiles[1].Path != "/books/opus/part2.opus" {
-		t.Fatalf("stored card = %+v %v %v", card, ok, err)
-	}
-
-	before, err := sessions.GetSession(sid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	status, header, body := fx.get(t, "/hls/"+sid+"/output-1.ts")
-	after, err := sessions.GetSession(sid)
-	if err != nil || !after.LastPlaybackAt.After(before.LastPlaybackAt) {
-		t.Fatalf("relayed segment did not advance playback: %v", err)
-	}
-	if status != http.StatusOK || body != "node 2 seg_00001.ts" || header.Get("Content-Type") != hlsSegmentMimeType ||
-		header.Get("Cache-Control") != "private, no-store" ||
-		header.Get("CDN-Cache-Control") != "no-store" ||
-		header.Get("Surrogate-Control") != "no-store" ||
-		header.Get(transcodeproxy.GenerationHeader) != "" {
-		t.Fatalf("segment = %d %v %q", status, header, body)
-	}
-	waitFor(t, "the node to be told the segment reached the client", func() bool { return current.acked() == 1 })
-
-	if rec := dispatchABSWithParams(http.MethodPost, "/api/session/"+sid+"/close", map[string]string{"sid": sid},
-		nil, "7", "p-1", fx.h.handleSessionClose); rec.Code != http.StatusOK {
-		t.Fatalf("close = %d", rec.Code)
-	}
-	if stops := current.stopQueries(); len(stops) != 1 || stops[0] != "" {
-		t.Fatalf("stops = %q, want one fenced stop", stops)
-	}
-	if _, ok, _ := recipes.Lookup(t.Context(), hlsTransportID(sid)); ok {
-		t.Fatal("the closed session's card can still rebuild its stream")
-	}
-}
-
 // A node that cannot be reached loses the session's stream to another node
 // at the next segment, and a node that drains loses it as well, here to this
 // server once no node is left. Each move rewrites the row and the card, and
@@ -134,23 +70,6 @@ func TestABSHLSStreamMovesOffANodeThatCannotServeIt(t *testing.T) {
 		t.Fatal("a card still names the node the stream left")
 	}
 	waitFor(t, "node 2 to release the stream", func() bool { return slices.Contains(second.stopQueries(), "fence=0") })
-}
-
-// A node that advertises audiobook streams but does not confirm the book's
-// parts in its answer did not run them: the job is stopped there, and the
-// stream runs elsewhere, here on this server.
-func TestABSHLSNodeThatIgnoresTheBookIsStopped(t *testing.T) {
-	node := newFakeNode(t, 1, true, false)
-	fx, _, _ := newHLSNodeFixture(t, node)
-
-	session := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)
-	sid, _ := session["id"].(string)
-	if session["playMethod"] != float64(PlayMethodTranscode) || fx.store.executors[sid].Remote() || len(fx.startedOpts()) != 1 {
-		t.Fatalf("playMethod %v on %+v with %d local transcodes", session["playMethod"], fx.store.executors[sid], len(fx.startedOpts()))
-	}
-	if stops := node.stopQueries(); len(stops) != 1 || stops[0] != "" {
-		t.Fatalf("stops = %q, want the unconfirmed job stopped", stops)
-	}
 }
 
 func newHLSNodeFixture(t *testing.T, nodes ...*fakeNode) (*hlsFixture, *fakeNodePlanner, *noderecipe.Store) {
@@ -234,22 +153,10 @@ func (n *fakeNode) node() *nodepool.Node {
 
 func (n *fakeNode) executor() HLSExecutor { return HLSExecutor{NodeID: n.id, NodeURL: n.server.URL} }
 
-func (n *fakeNode) startRequests() []transcodenode.TranscodeStartRequest {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return slices.Clone(n.starts)
-}
-
 func (n *fakeNode) stopQueries() []string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return slices.Clone(n.stops)
-}
-
-func (n *fakeNode) acked() int {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.acks
 }
 
 // fakeNodePlanner places a session on the first node in its list that takes

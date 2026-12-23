@@ -23,8 +23,7 @@ const BROTLI_QUALITY_MAX = 11;
 const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
-// Exported for vite.config.test.ts.
-export function brotliQualityForAsset(fileName: string, byteLength: number): number {
+function brotliQualityForAsset(fileName: string, byteLength: number): number {
   if (
     fileName.endsWith(".js") &&
     byteLength >= BROTLI_FAST_JS_MIN_BYTES &&

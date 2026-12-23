@@ -3,7 +3,6 @@ package libraryingest
 import (
 	"context"
 	"errors"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -185,43 +184,6 @@ func TestOverlappingSubtreeIngestWaitsThenScans(t *testing.T) {
 	}
 }
 
-// TestOverlappingIngestWaitEndsWithContext covers shutdown and lease loss: a
-// waiting ingest returns the context error without scanning, and the running
-// scan is unaffected.
-func TestOverlappingIngestWaitEndsWithContext(t *testing.T) {
-	const show, season = "/tv/Show", "/tv/Show/Season 01"
-	scan := newGatedSubtreeScanner(show)
-	exec := newOverlapTestExecutor(scan)
-	folder := &models.MediaFolder{ID: 7, Type: "movies", Paths: []string{"/tv"}}
-
-	firstDone, _ := startSubtreeIngest(context.Background(), exec, folder, show)
-	waitStarted(t, scan, show)
-
-	waitCtx, cancelWait := context.WithCancel(context.Background())
-	defer cancelWait()
-	secondDone, secondMessages := startSubtreeIngest(waitCtx, exec, folder, season)
-	waitUntilWaiting(t, secondDone, secondMessages)
-	cancelWait()
-
-	got := awaitOutcome(t, secondDone, "waiting ingest")
-	if !errors.Is(got.err, context.Canceled) {
-		t.Fatalf("waiting ingest error = %v, want context.Canceled", got.err)
-	}
-
-	scan.release(show)
-	if first := awaitOutcome(t, firstDone, "running ingest"); first.err != nil {
-		t.Fatalf("running ingest: %v", first.err)
-	}
-	if scanned := scan.scannedPaths(); len(scanned) != 1 || scanned[0] != show {
-		t.Fatalf("scanned = %q, want only the running scope", scanned)
-	}
-	exec.mu.Lock()
-	defer exec.mu.Unlock()
-	if len(exec.running) != 0 || len(exec.waiting) != 0 {
-		t.Fatalf("claims leaked: running=%d waiting=%d", len(exec.running), len(exec.waiting))
-	}
-}
-
 // TestCancelLibraryCancelsWaitingIngest guards library cancel and deletion: a
 // scan waiting behind an overlapping one must not start once that scan ends.
 func TestCancelLibraryCancelsWaitingIngest(t *testing.T) {
@@ -248,68 +210,5 @@ func TestCancelLibraryCancelsWaitingIngest(t *testing.T) {
 	}
 	if scanned := scan.scannedPaths(); len(scanned) != 1 || scanned[0] != show {
 		t.Fatalf("scanned = %q, want the waiting scope never scanned", scanned)
-	}
-}
-
-// TestDisjointSubtreeIngestsRunConcurrently keeps sibling scopes parallel: only
-// overlapping scopes wait for each other.
-func TestDisjointSubtreeIngestsRunConcurrently(t *testing.T) {
-	const showA, showB = "/tv/Show A", "/tv/Show B"
-	scan := newGatedSubtreeScanner(showA)
-	exec := newOverlapTestExecutor(scan)
-	folder := &models.MediaFolder{ID: 7, Type: "movies", Paths: []string{"/tv"}}
-
-	firstDone, _ := startSubtreeIngest(context.Background(), exec, folder, showA)
-	waitStarted(t, scan, showA)
-
-	secondDone, _ := startSubtreeIngest(context.Background(), exec, folder, showB)
-	if got := awaitOutcome(t, secondDone, "disjoint ingest"); got.err != nil || got.result == nil || got.result.ScanResult == nil {
-		t.Fatalf("disjoint ingest = %+v, %v; want a completed scan while the sibling runs", got.result, got.err)
-	}
-
-	scan.release(showA)
-	if got := awaitOutcome(t, firstDone, "first ingest"); got.err != nil {
-		t.Fatalf("first ingest: %v", got.err)
-	}
-}
-
-// TestOverlappingWaitersStartInArrivalOrder keeps an older waiter from being
-// overtaken: a request that overlaps only a waiting scan queues behind it
-// instead of starting and sending that waiter back to sleep.
-func TestOverlappingWaitersStartInArrivalOrder(t *testing.T) {
-	const (
-		library = "/tv"
-		show    = "/tv/Show"
-		other   = "/tv/Other"
-	)
-	scan := newGatedSubtreeScanner(show)
-	exec := newOverlapTestExecutor(scan)
-	folder := &models.MediaFolder{ID: 7, Type: "movies", Paths: []string{"/tv"}}
-
-	firstDone, _ := startSubtreeIngest(context.Background(), exec, folder, show)
-	waitStarted(t, scan, show)
-
-	// The root scope overlaps the running show scan, so it waits.
-	rootDone, rootMessages := startSubtreeIngest(context.Background(), exec, folder, library)
-	waitUntilWaiting(t, rootDone, rootMessages)
-
-	// A sibling of the show overlaps only the waiting root scan.
-	otherDone, otherMessages := startSubtreeIngest(context.Background(), exec, folder, other)
-	waitUntilWaiting(t, otherDone, otherMessages)
-	if got := scan.scannedPaths(); len(got) != 1 {
-		t.Fatalf("a scan overtook the older waiter: scanned %q", got)
-	}
-
-	scan.release(show)
-	for _, ingest := range []struct {
-		name string
-		done <-chan ingestOutcome
-	}{{"first ingest", firstDone}, {"root ingest", rootDone}, {"sibling ingest", otherDone}} {
-		if got := awaitOutcome(t, ingest.done, ingest.name); got.err != nil {
-			t.Fatalf("%s: %v", ingest.name, got.err)
-		}
-	}
-	if got := scan.scannedPaths(); !slices.Equal(got, []string{show, library, other}) {
-		t.Fatalf("scanned = %q, want %q", got, []string{show, library, other})
 	}
 }

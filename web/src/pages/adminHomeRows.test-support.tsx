@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { expect, vi } from "vitest";
+import { vi } from "vitest";
 import AdminHomeRows from "./AdminHomeRows";
 
 /** A stored admin row as the fake `v2` answers it. */
@@ -113,11 +113,4 @@ export function renderAdminHomeRows(entry = "/admin/sections", client = newClien
     </MemoryRouter>,
   );
   return { client, unmount: view.unmount };
-}
-
-/** Waits until the page has its rows and capabilities, so Add row is enabled. */
-export async function waitForAddRow() {
-  const add = await screen.findByRole("button", { name: "Add row" });
-  await waitFor(() => expect(add).toBeEnabled());
-  return add;
 }

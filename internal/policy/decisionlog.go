@@ -98,15 +98,6 @@ type decisionLoggerConfig struct {
 	logger        *slog.Logger
 }
 
-// WithDecisionLogBufferSize configures the in-process queue length.
-func WithDecisionLogBufferSize(size int) DecisionLoggerOption {
-	return func(cfg *decisionLoggerConfig) {
-		if size > 0 {
-			cfg.bufferSize = size
-		}
-	}
-}
-
 // WithDecisionLogBatchSize configures the batch insert size.
 func WithDecisionLogBatchSize(size int) DecisionLoggerOption {
 	return func(cfg *decisionLoggerConfig) {
@@ -231,14 +222,6 @@ func (l *DecisionLogger) SetScopeSampleRate(n int) {
 		n = 1
 	}
 	l.scopeSampleRate.Store(int64(n))
-}
-
-// DroppedCount returns the number of entries dropped because the buffer was full.
-func (l *DecisionLogger) DroppedCount() uint64 {
-	if l == nil {
-		return 0
-	}
-	return l.dropped.Load()
 }
 
 // Log enqueues a fully prepared entry without blocking. If the queue is full,

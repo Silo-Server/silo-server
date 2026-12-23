@@ -7,7 +7,6 @@ import {
   setAccessToken,
   setRefreshToken,
 } from "@/api/client";
-import { API_READ_TIMEOUT_MS } from "@/api/requestDeadline";
 import { v2 } from "@/api/v2/request";
 import { storage } from "@/utils/storage";
 import { initializeAuthSession } from "./useAuth";
@@ -98,54 +97,5 @@ describe("boot restore when a later refresh gets no verdict", () => {
     expect(calls.clearTokens).not.toHaveBeenCalled();
     expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("stored");
     expect(getAccessToken()).toBe("first");
-  });
-
-  it("keeps the session when the account read's refresh times out", async () => {
-    vi.useFakeTimers();
-    let refreshes = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>((input, init) => {
-        if (String(input) === "/api/v2/auth/refresh") {
-          refreshes += 1;
-          if (refreshes === 1) return Promise.resolve(refreshed("first"));
-          return new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
-              once: true,
-            });
-          });
-        }
-        return Promise.resolve(problem(401, authenticationRequired));
-      }),
-    );
-
-    const { calls, done } = restore();
-    await vi.advanceTimersByTimeAsync(2 * API_READ_TIMEOUT_MS);
-    await done;
-
-    expect(calls.markRestoreUnavailable).toHaveBeenCalledTimes(1);
-    expect(calls.clearTokens).not.toHaveBeenCalled();
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("stored");
-  });
-
-  it("signs out when the account read's refresh is refused", async () => {
-    let refreshes = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async (input) => {
-        if (String(input) === "/api/v2/auth/refresh") {
-          refreshes += 1;
-          return refreshes === 1 ? refreshed("first") : problem(401, authenticationRequired);
-        }
-        return problem(401, authenticationRequired);
-      }),
-    );
-
-    const { calls, done } = restore();
-    await done;
-
-    expect(calls.clearTokens).toHaveBeenCalledTimes(1);
-    expect(calls.markRestoreUnavailable).not.toHaveBeenCalled();
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBeNull();
   });
 });

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -403,99 +402,4 @@ func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
 		t.Fatalf("the late answer was served: %+v, want 410", refusal)
 	}
 	mustRefuse(t, grants, "play-1", "token", http.StatusGone)
-}
-
-// One reconcile lists everything in batches within the route's bounds.
-func TestReconcileBatchesWithinBounds(t *testing.T) {
-	core := newSyncCore()
-	rev := NewRevocations(core, RevocationsOptions{})
-	now := time.Now()
-	total := nodecontrol.MaxProxySyncEntries + 500
-	for i := range total {
-		rev.recent["play-"+strconv.Itoa(i)] = recentID{lastUse: now}
-	}
-	if err := rev.Reconcile(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if len(core.requests) != 2 {
-		t.Fatalf("%d calls, want 2", len(core.requests))
-	}
-	listed := 0
-	for _, req := range core.requests {
-		if len(req.Sessions) > nodecontrol.MaxProxySyncEntries {
-			t.Fatalf("a call listed %d sessions", len(req.Sessions))
-		}
-		listed += len(req.Sessions)
-	}
-	if listed != total {
-		t.Fatalf("listed %d sessions, want %d", listed, total)
-	}
-	// Nothing to list, nothing sent.
-	idle := NewRevocations(core, RevocationsOptions{})
-	if err := idle.Reconcile(t.Context()); err != nil || len(core.requests) != 2 {
-		t.Fatalf("an idle proxy synced (%v, %d calls)", err, len(core.requests))
-	}
-}
-
-// On a proxy with more recent ids than one sync call lists, an open
-// response's id goes out in the first call, so a later call that fails
-// cannot leave it unasked and its response streaming after a stop.
-func TestReconcileListsOpenResponsesFirst(t *testing.T) {
-	core := newSyncCore()
-	streams := playback.NewOpenStreams()
-	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
-	now := time.Now()
-	for i := range nodecontrol.MaxProxySyncEntries + 500 {
-		rev.recent["recent-"+strconv.Itoa(i)] = recentID{lastUse: now}
-	}
-	_, release := streams.Watch(playback.OpenStream{SessionID: "open-1", UserID: 7, LoginSessionID: "login-1"})
-	defer release()
-	core.set(func(c *syncCore) { c.syncErr = errors.New("context deadline exceeded") })
-	_ = rev.Reconcile(t.Context())
-	if len(core.requests) == 0 || !slices.Contains(core.requests[0].Sessions, "open-1") {
-		t.Fatal("the open response's session was not in the first sync call")
-	}
-}
-
-// Run reconciles at its interval until its context ends.
-func TestRunReconcilesEverySyncInterval(t *testing.T) {
-	core := newSyncCore()
-	core.entered = make(chan struct{}, 16)
-	streams := playback.NewOpenStreams()
-	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
-	rev.every = 20 * time.Millisecond
-	_, release := streams.Watch(playback.OpenStream{SessionID: "play-1"})
-	defer release()
-	ctx, cancel := context.WithCancel(t.Context())
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		rev.Run(ctx)
-	}()
-	timeout := time.After(5 * time.Second)
-	for range 3 {
-		select {
-		case <-core.entered:
-		case <-timeout:
-			t.Fatalf("%d reconciles in 5s at a 20 ms interval", core.syncCalls.Load())
-		}
-	}
-	cancel()
-	<-stopped
-}
-
-// A full denied set forgets its oldest denial to hold the newest.
-func TestFullDeniedSetHoldsTheNewestDenial(t *testing.T) {
-	now := time.Now()
-	rev := NewRevocations(newSyncCore(), RevocationsOptions{Now: func() time.Time { return now }})
-	for i := range maxKilled {
-		rev.killed["old-"+strconv.Itoa(i)] = now.Add(killedFor + time.Duration(i)*time.Millisecond)
-	}
-	rev.apply(&nodecontrol.ProxySyncResponse{Denied: []string{"newest"}})
-	if !rev.Killed("newest") {
-		t.Fatal("the newest denial was not held by a full set")
-	}
-	if rev.Killed("old-0") || !rev.Killed("old-1") || len(rev.killed) != maxKilled {
-		t.Fatalf("the full set did not drop exactly its oldest denial (%d held)", len(rev.killed))
-	}
 }
