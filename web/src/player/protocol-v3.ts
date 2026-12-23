@@ -154,6 +154,7 @@ export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
  * onto the file's own audio tracks, so a non-default track needs no remux.
  */
 export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track_v1";
+export const CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3 = "native_mp4_default_audio_v1";
 
 /**
  * `original_http` validated claim: the client accepts HDR and Dolby Vision

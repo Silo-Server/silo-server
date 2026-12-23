@@ -9,6 +9,8 @@ export interface NativeOriginalSupport {
   videoCodecs: string[];
   audioCodecs: string[];
   h264High10?: boolean;
+  /** An MP4 starts on its default audio track even when that is not the first. */
+  mp4DefaultAudio?: boolean;
 }
 
 export type OriginalPlaybackRoute =
@@ -191,9 +193,10 @@ export function resolveOriginalPlaybackRoute(input: {
     nativeRange &&
     (audioCodec === "" || native.audioCodecs.includes(audioCodec)) &&
     // Chromium ignores the default flag in Matroska and WebM, and Firefox
-    // everywhere, so only a default track that is also the first is certain.
+    // everywhere, so elsewhere only a default track that is also the first is
+    // certain.
     audioOrdinal === defaultOrdinal &&
-    audioOrdinal === 0;
+    (audioOrdinal === 0 || (container === "mp4" && native.mp4DefaultAudio === true));
   if (nativePlays) return { kind: "native" };
 
   if (claims.dolby_vision) {

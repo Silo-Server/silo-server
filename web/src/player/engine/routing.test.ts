@@ -63,12 +63,12 @@ describe("resolveOriginalPlaybackRoute", () => {
     expect(resolveOriginalPlaybackRoute(input).kind).toBe("native");
   });
 
-  it("gives the media element only a default audio track that is also the first", () => {
-    const routeOf = (audioIndex: number, defaults: boolean[]) =>
+  it("gives the media element only an audio track it is certain to start on", () => {
+    const routeOf = (audioIndex: number, defaults: boolean[], container = "mkv") =>
       resolveOriginalPlaybackRoute({
-        plan: originalPlan({ audioIndex }),
+        plan: originalPlan({ audioIndex, source: { container } }),
         streamUrl: "/file",
-        native,
+        native: { ...native, mp4DefaultAudio: true },
         engine,
         audioTracks: defaults.map((isDefault, index) => ({ index, default: isDefault })),
       });
@@ -77,6 +77,9 @@ describe("resolveOriginalPlaybackRoute", () => {
       kind: "engine",
       source: { audio: { ordinal: 1 } },
     });
+    // This browser starts an MP4 on its default track.
+    expect(routeOf(1, [false, true], "mp4").kind).toBe("native");
+    expect(routeOf(0, [false, true], "mp4").kind).toBe("engine");
   });
 
   it("keeps a proven Dolby Vision base on the extended output without claiming native DV", () => {

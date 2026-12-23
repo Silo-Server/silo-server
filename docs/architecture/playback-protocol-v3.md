@@ -876,7 +876,10 @@ the server to remux the file. Without the claim, the server sends the
 original only when the selected track is the container default. For platform
 `web` it must also be the first audio track: Chromium ignores the default
 flag in Matroska and WebM, and Firefox in every container, and both play the
-first track. A claiming client that cannot honor the identity reports a
+first track. A browser that starts an MP4 on its default track, as Chromium
+does since version 115, adds `native_mp4_default_audio_v1` to the same list
+and also gets an MP4 whose default track comes later. A client that claims
+track selection but cannot honor the identity reports a
 typed playback failure so the bounded replan ladder can choose a packaged
 route.
 
@@ -928,7 +931,7 @@ same feature name. When only the native player accepts High 10, the web
 client adds `native_only_h264_high10_v1` to the original's validated claims.
 It adds `native_only_hevc_v1` when the media element decodes HEVC and
 WebCodecs does not, as in Firefox. Such an original must use a native
-container, native audio and a default audio track that is also the first.
+container, native audio and an audio track the browser starts on by itself.
 Otherwise the planner starts with a remux that copies the video. Servers that do not know the
 HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
 claim. Otherwise it limits all paths to 8 bits when any active H.264

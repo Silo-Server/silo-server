@@ -81,6 +81,9 @@ func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
 	video := detailedFixtureFileV3()
 	video.VideoTracks[0].VideoRange, video.VideoTracks[0].VideoRangeType = "SDR", "SDR"
 	selects := []string{ClaimClientSelectedAudioTrackV3}
+	mp4Default := []string{ClaimNativeMP4DefaultAudioV3}
+	mp4 := *video
+	mp4.Container = "mp4"
 	for name, tc := range map[string]struct {
 		file     *models.MediaFile
 		platform string
@@ -91,6 +94,8 @@ func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
 		"web, default":                 {video, "web", 1, nil, DeliveryRemuxProgressiveV3},
 		"web, first track":             {video, "web", 0, nil, DeliveryRemuxProgressiveV3},
 		"web, default, selects tracks": {video, "web", 1, selects, DeliveryOriginalHTTPV3},
+		"web, MP4 default claim":       {&mp4, "web", 1, mp4Default, DeliveryOriginalHTTPV3},
+		"web, MP4 default claim, MKV":  {video, "web", 1, mp4Default, DeliveryRemuxProgressiveV3},
 		"web audio-only, default":      {audioOnlyFixtureFileV3(), "web", 1, nil, DeliveryRemuxProgressiveV3},
 		"android, default":             {video, "android", 1, nil, DeliveryOriginalHTTPV3},
 	} {

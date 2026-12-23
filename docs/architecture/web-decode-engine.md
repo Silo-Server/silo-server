@@ -69,7 +69,8 @@ through a successful decode query alone.
    natively, the plan's dynamic range is SDR or HDR that the plan's
    `claims.video` validated for this display, and the selected audio track is
    both the container default (the first track flagged default, else the
-   first, as the server computes it) and the first audio track. Browsers
+   first, as the server computes it) and the first audio track. An MP4 in
+   Chromium 115 or later needs only the default. Other browsers and containers
    disagree about a default that comes later. WebKit picks an MP4's track by
    the user's language instead, so the player also enables the planned track
    through `audioTracks` where the browser has it

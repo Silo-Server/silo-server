@@ -180,6 +180,7 @@ const (
 	// original bytes. Packaged server deliveries remain output-gated.
 	ClaimClientManagedDynamicRangeV3 = "client_managed_dynamic_range_v1"
 	ClaimClientSelectedAudioTrackV3  = "client_selected_audio_track_v1"
+	ClaimNativeMP4DefaultAudioV3     = "native_mp4_default_audio_v1"
 	// ClaimClientDV8BaseLayerFallbackV3 is scoped to the original_http
 	// delivery. The executor decodes a single-layer Dolby Vision Profile 8
 	// stream through an ordinary HEVC decoder and presents its
