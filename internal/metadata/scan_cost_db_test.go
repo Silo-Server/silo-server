@@ -743,11 +743,6 @@ func (provider *scanCostProvider) Name() string {
 	return "Scan cost provider"
 }
 
-func (provider *scanCostProvider) ForTypes() []string {
-	provider.calls.Add(1)
-	return []string{"movie", "series"}
-}
-
 func (provider *scanCostProvider) find(kind string, ids map[string]string) (scanCostTitle, bool) {
 	for _, title := range provider.titles {
 		if title.kind != kind {
@@ -1267,12 +1262,16 @@ func scanCostCheckFirst(t testing.TB, config *pgxpool.Config, folder *models.Med
 		return
 	}
 	defer pool.Close()
-	files, err := scanner.NewFileRepository(pool).GetByFolder(t.Context(), folder.ID)
-	if err != nil {
-		t.Errorf("scan-cost pass-one files: %v", err)
-	} else {
-		scanCostCheckProbeState(t, tree, files)
+	var files []*models.MediaFile
+	for _, root := range folder.Paths {
+		inRoot, err := scanner.NewFileRepository(pool).GetByFolderAndPathPrefix(t.Context(), folder.ID, root)
+		if err != nil {
+			t.Errorf("scan-cost pass-one files: %v", err)
+			return
+		}
+		files = append(files, inRoot...)
 	}
+	scanCostCheckProbeState(t, tree, files)
 	scanCostCheckMatches(t, t.Context(), pool, folder.ID, tree)
 }
 

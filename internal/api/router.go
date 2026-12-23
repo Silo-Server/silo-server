@@ -187,6 +187,8 @@ type Dependencies struct {
 	ArtworkBackend  string           // resolved blob storage backend name
 	ArtworkDelivery ArtworkDelivery
 	ArtworkSigner   *artworkurl.Signer
+	// presetAvatars is built from FrontendFS by newChiRouter.
+	presetAvatars   *profileavatar.PresetImages
 	ArtworkResolver artworkurl.Resolver
 	ArtworkRepair   interface {
 		EnqueueArtworkRepair(context.Context, []string, int) (int, error)
@@ -589,6 +591,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			tmdbAPIKey = deps.Config.TMDBAPIKey
 		}
 		deps.TMDB = tmdb.NewClient(tmdbAPIKey, tmdb.RequestsPerSecond)
+	}
+
+	if deps.Config != nil {
+		cfg := deps.CurrentConfig()
+		deps.presetAvatars = profileavatar.NewPresetImages(deps.FrontendFS,
+			artworkurl.NewPresetAvatarSigner(cfg.Auth.JWTSecret, cfg.S3.MetadataPresignExpiry))
 	}
 
 	useBaseMiddleware(r, deps)
@@ -1454,6 +1462,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			DB:        deps.DB,
 			Users:     deps.UserStoreProvider,
 			Resolver:  avatarResolver,
+			Presets:   deps.presetAvatars,
 			LegacyTTL: 15 * time.Minute,
 		})
 		profileHandler.ArtworkStore = deps.Blobs.Assets
@@ -4482,6 +4491,7 @@ func v2Dependencies(
 		ArtworkBackend:         deps.ArtworkBackend,
 		ArtworkSigner:          deps.ArtworkSigner,
 		ArtworkRepair:          deps.ArtworkRepair,
+		PresetAvatars:          deps.presetAvatars,
 	}
 	if viewer != nil && deps.UserStoreProvider != nil {
 		// The same household rule v1 mounts on its profile-optional viewer

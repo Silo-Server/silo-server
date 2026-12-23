@@ -26,10 +26,8 @@ type stubTVDB struct {
 	year        int
 }
 
-func (p *stubTVDB) Slug() string       { return "tvdb" }
-func (p *stubTVDB) Name() string       { return "TheTVDB" }
-func (p *stubTVDB) ForTypes() []string { return []string{"series"} }
-
+func (p *stubTVDB) Slug() string { return "tvdb" }
+func (p *stubTVDB) Name() string { return "TheTVDB" }
 func (p *stubTVDB) Search(_ context.Context, _ metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return []metadata.SearchResult{{Name: p.title, Year: p.year, ProviderIDs: map[string]string{"tvdb": p.tvdb}, Provider: "tvdb"}}, nil
 }
@@ -261,7 +259,7 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	wantLinked("before complete refresh")
 
 	targetID := fmt.Sprintf(idPattern, show.tvdb)
-	req, err := h.resolver.ResolveWithMode(ctx, targetID, adminjob.ItemRefreshModeComplete)
+	req, err := h.resolver.ResolveScope(ctx, targetID, 0, adminjob.ItemRefreshModeComplete)
 	if err != nil {
 		t.Fatalf("resolve for complete refresh: %v", err)
 	}
@@ -373,10 +371,8 @@ type stubWrongMatch struct {
 	off            bool
 }
 
-func (p *stubWrongMatch) Slug() string       { return "tvdb" }
-func (p *stubWrongMatch) Name() string       { return "TheTVDB" }
-func (p *stubWrongMatch) ForTypes() []string { return []string{"series"} }
-
+func (p *stubWrongMatch) Slug() string { return "tvdb" }
+func (p *stubWrongMatch) Name() string { return "TheTVDB" }
 func (p *stubWrongMatch) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	if p.off {
 		return nil, nil
@@ -399,10 +395,8 @@ func (p *stubWrongMatch) GetMetadata(_ context.Context, req metadata.MetadataReq
 // and supplies little more than its title.
 type stubSpecialist struct{ sportarr string }
 
-func (p *stubSpecialist) Slug() string       { return "sportarr" }
-func (p *stubSpecialist) Name() string       { return "Sportarr" }
-func (p *stubSpecialist) ForTypes() []string { return []string{"series"} }
-
+func (p *stubSpecialist) Slug() string { return "sportarr" }
+func (p *stubSpecialist) Name() string { return "Sportarr" }
 func (p *stubSpecialist) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return []metadata.SearchResult{{Name: "Race Series", Year: 2019, Provider: "sportarr",
 		ProviderIDs: map[string]string{"sportarr": p.sportarr}}}, nil
@@ -443,7 +437,7 @@ func TestCompleteRefreshDropsAClearedMatchsValuesDB(t *testing.T) {
 	}
 	wrong.off = true
 
-	req, err := h.resolver.ResolveWithMode(ctx, seriesID, adminjob.ItemRefreshModeComplete)
+	req, err := h.resolver.ResolveScope(ctx, seriesID, 0, adminjob.ItemRefreshModeComplete)
 	if err != nil {
 		t.Fatalf("resolve for complete refresh: %v", err)
 	}

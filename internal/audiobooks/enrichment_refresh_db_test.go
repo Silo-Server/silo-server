@@ -279,7 +279,7 @@ func (f *refreshFixture) tryRefreshItem(t *testing.T, mode adminjob.ItemRefreshM
 
 func (f *refreshFixture) tryRefreshItemCtx(t *testing.T, ctx context.Context, mode adminjob.ItemRefreshMode, scope *access.MetadataCurationScope) (*adminjob.ItemRefreshResult, error) {
 	t.Helper()
-	req, err := f.resolver.ResolveWithMode(t.Context(), f.matchedID, mode)
+	req, err := f.resolver.ResolveScope(t.Context(), f.matchedID, 0, mode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,10 +548,8 @@ type refreshTestProvider struct {
 	searches int
 }
 
-func (p *refreshTestProvider) Slug() string       { return "audiobook-stub" }
-func (p *refreshTestProvider) Name() string       { return "Audiobook stub" }
-func (p *refreshTestProvider) ForTypes() []string { return []string{"audiobook"} }
-
+func (p *refreshTestProvider) Slug() string { return "audiobook-stub" }
+func (p *refreshTestProvider) Name() string { return "Audiobook stub" }
 func (p *refreshTestProvider) Search(_ context.Context, q metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	p.searches++
 	if !strings.EqualFold(q.Title, "The Martian") {

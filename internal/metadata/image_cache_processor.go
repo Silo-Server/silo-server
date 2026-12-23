@@ -244,21 +244,6 @@ func (p *ImageCacheProcessor) SetEnabled(enabled bool) {
 	p.enabled.Store(enabled)
 }
 
-func NewImageCacheProcessor(
-	jobs ImageCacheJobClaimer,
-	cacher ImageCacher,
-	resolver interface {
-		ResolveImageURL(ctx context.Context, path string, variant string) string
-	},
-	seasons SeasonArtworkUpdater,
-	episodes EpisodeStillUpdater,
-) *ImageCacheProcessor {
-	return NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{
-		Seasons:  seasons,
-		Episodes: episodes,
-	})
-}
-
 func NewImageCacheProcessorWithTargets(
 	jobs ImageCacheJobClaimer,
 	cacher ImageCacher,
@@ -493,14 +478,6 @@ func (p *ImageCacheProcessor) CacheTargetArtwork(ctx context.Context, targetCont
 		return ErrTargetArtworkPending
 	}
 	return nil
-}
-
-// processClaimedJobs processes claimed jobs with up to concurrency at once,
-// each also holding a slot of the process's artwork budget, which drains,
-// manual refreshes and discovery copies share (see imageWorkBudget).
-// claimStarted is when the claim that returned jobs began.
-func (p *ImageCacheProcessor) processClaimedJobs(ctx context.Context, workerID string, jobs []*models.MetadataImageCacheJob, concurrency int, claimStarted time.Time) ImageCacheRunStats {
-	return p.runClaimedJobs(ctx, workerID, jobs, concurrency, claimStarted, false)
 }
 
 // runClaimedJobs is processClaimedJobs for a manual refresh when interactive
@@ -1629,14 +1606,6 @@ func (p *ImageCacheProcessor) fetchLocalSource(ctx context.Context, job *models.
 	}, nil
 }
 
-// readConfinedLocalImage reads the sidecar image at localPath (a cleaned
-// logical path, without the file:// scheme or fingerprint) after confining it
-// to roots. Its error texts are the stable local failures
-// isStableProviderImageFailure matches.
-func readConfinedLocalImage(localPath string, roots []string) ([]byte, error) {
-	return readConfinedLocalImageContext(context.Background(), localPath, roots)
-}
-
 func readConfinedLocalImageContext(ctx context.Context, localPath string, roots []string) ([]byte, error) {
 	if !localImagePathWithinRoots(localPath, roots) {
 		return nil, localImageOutsideRootsError(localPath)
@@ -2113,20 +2082,6 @@ var testHookBeforeLocalImageOpen func(path string)
 // isStableProviderImageFailure parks, so the job retries.
 func errLocalImageChanged(path string) error {
 	return fmt.Errorf("local image read failed: file changed while it was opened: %s", path)
-}
-
-// readLocalImageFile reads rel inside root with the same guards as discovery.
-// path is the logical path, used for the leaf check and in error texts: Lstat
-// on it rejects symlinked leaves and non-regular files, the handle opened
-// through root must be a regular file of the same size and modification time,
-// and reads cap at MaxArtworkSourceBytes. ENOENT/EPERM map to the
-// stable-failure texts matched by isStableProviderImageFailure.
-//
-// Inode numbers are not compared: a network file system can renumber a file
-// between the Lstat and the open while nothing changed. The open does not
-// block, so a FIFO swapped in after the Lstat is refused, not waited on.
-func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) {
-	return readLocalImageFileContext(context.Background(), path, root, rel)
 }
 
 func readLocalImageFileContext(ctx context.Context, path string, root *os.Root, rel string) ([]byte, error) {

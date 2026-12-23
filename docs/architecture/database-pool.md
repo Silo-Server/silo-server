@@ -39,5 +39,12 @@ and the whole server stops answering until it is restarted. So:
 - A task that runs once at a time may hold one through `pglock.TryAcquire`.
 - Work that holds a lock for minutes takes a session outside the pool with
   `pglock.TryAcquireSession`, which costs one more connection while it runs.
+- The per-user download quota lock (`internal/downloads/quota_lock.go`) is held
+  for milliseconds, but many users can start at once and the work under it runs
+  through several repositories. It takes a session outside the pool as well,
+  with the limit above on how many are open: a server can use up to four
+  connections beyond `database.max_connections` for it. Each start pays for a
+  new connection, about 2 ms with a local PostgreSQL. Starts beyond the limit
+  wait in memory.
 - Pass the transaction or connection you already hold to the code you call.
   Asking the pool again from inside a transaction has the same problem.

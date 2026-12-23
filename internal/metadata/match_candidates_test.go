@@ -186,7 +186,7 @@ func TestApplyCandidateProviderIDConsensusPrefersOwningProviderDuringConflict(t 
 			results[0], results[1] = results[1], results[0]
 		}
 		t.Run(name, func(t *testing.T) {
-			candidates := NormalizeCandidates(results, "series")
+			candidates := NormalizeCandidatesForLanguage(results, "series", "")
 			if len(candidates) != 1 {
 				t.Fatalf("candidate count = %d, want 1", len(candidates))
 			}

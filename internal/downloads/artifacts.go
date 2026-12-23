@@ -324,7 +324,7 @@ func (m *ArtifactManager) Ensure(ctx context.Context, file *models.MediaFile, fo
 
 // ensureResolved persists a target whose executor policy and capability recipe
 // were already frozen. Keeping discovery separate lets quota-serialized callers
-// avoid holding a database lock transaction across remote probes.
+// avoid holding a database lock across remote probes.
 func (m *ArtifactManager) ensureResolved(ctx context.Context, file *models.MediaFile, format string, target playback.PrepareTarget) (*Artifact, error) {
 	a, err := m.newArtifact(file, format, target)
 	if err != nil {

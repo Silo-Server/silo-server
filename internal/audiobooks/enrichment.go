@@ -679,46 +679,6 @@ func (e *Enricher) maybeApplyCoverFallback(ctx context.Context, contentID string
 	}
 }
 
-// cacheRemotePoster stores provider-hosted audiobook posters in the same S3
-// image cache used by movie/TV metadata. Failures are non-fatal: keeping the
-// provider URL is better than dropping the poster.
-func (e *Enricher) cacheRemotePoster(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil || result.PosterPath == "" {
-		return
-	}
-	if !strings.HasPrefix(result.PosterPath, "http://") && !strings.HasPrefix(result.PosterPath, "https://") {
-		return
-	}
-
-	imageCacher, ok := e.imageCacher.(metadata.ImageCacher)
-	if !ok || imageCacher == nil {
-		return
-	}
-
-	cached, err := imageCacher.CacheImage(ctx, metadata.CacheImageRequest{
-		SourceURL:   result.PosterPath,
-		ProviderID:  audiobookMetadataImageProviderID,
-		ContentType: "audiobooks",
-		ContentID:   contentID,
-		ImageType:   metadata.ImagePoster,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "audiobook enrichment: poster cache failed, keeping provider URL", "component", "audiobooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-			"error", err,
-		)
-		return
-	}
-
-	if storedPath := metadata.CachedImageOriginalPath(cached); storedPath != "" {
-		result.PosterPath = storedPath
-	}
-	if cached.Thumbhash != "" {
-		result.PosterThumbhash = cached.Thumbhash
-	}
-}
-
 // persist writes the enriched metadata back to the database. With a database
 // wired, it first clears from result the fields an admin has locked and a
 // cover the book already has, so the remote artwork queued from result
