@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useT } from "@/i18n";
 import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
+import { useRequestAction } from "@/hooks/useRequestAction";
 import { useUnavailableEpisodeCards } from "../useUnavailableEpisodeCards";
 import { useEpisodeTargetLabel } from "../useEpisodeTargetLabel";
 import {
@@ -95,6 +96,7 @@ export default function EpisodeCarousel({
     season_number: season.season_number,
     pending_translation_language: pendingLanguage ?? detail.data?.pending_translation_language,
   });
+  const requestControls = useRequestAction();
   const extra = useUnavailableEpisodeCards(
     { ...season, series_id: seriesId },
     episodes,
@@ -102,6 +104,7 @@ export default function EpisodeCarousel({
     libraryId,
     episodeLabels,
     (key) => setBrowse({ key }),
+    requestControls,
   );
   // Keep the playable list separate for search, resume, and playback.
   const slides = extra.length
@@ -356,6 +359,7 @@ export default function EpisodeCarousel({
           </Button>
         </div>
       )}
+      {requestControls.dialog}
     </section>
   );
 }

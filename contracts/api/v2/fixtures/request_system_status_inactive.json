@@ -1,0 +1,13 @@
+{
+  "revision": "9196dc960e52ef1cb607932c2de568bf4fb557bca6d6b9f742d2c619a26a8165",
+  "state": "not_configured",
+  "allowed": false,
+  "active": false,
+  "name": "",
+  "vocabulary": 1,
+  "media_types": [],
+  "media_type_names": {},
+  "ready": false,
+  "approves": [],
+  "waiting": 0
+}

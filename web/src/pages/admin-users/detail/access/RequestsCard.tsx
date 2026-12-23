@@ -4,8 +4,11 @@ import { Link } from "react-router";
 import { ArrowUpRight, Info, TriangleAlert } from "lucide-react";
 
 import type { AdminUser, RequestUserLimit } from "@/api/types";
+import type { RequestPermissionSettings, RequestSystemRef } from "@/api/adminRequestSystem";
 import { isRequestEditorConflict } from "@/api/v2/adminRequests";
 import { RequestLimitFields } from "@/components/admin/RequestLimitFields";
+import { useMediaTypeText, usePermissionText } from "@/components/requests/permissionText";
+import { RequestPermissionFields } from "@/components/requests/RequestPermissionFields";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -14,6 +17,7 @@ import {
   useRequestUserLimit,
   useUpdateRequestUserLimit,
 } from "@/hooks/queries/admin/requests";
+import { useSaveRequestPermissions } from "@/hooks/queries/admin/requestSystem";
 import { useAdminUserCapabilities } from "@/hooks/queries/admin/users";
 import { useAdminUserRequestUsage } from "@/hooks/queries/admin/userActivity";
 import { useT, type MessageKey, type Translate } from "@/i18n";
@@ -37,8 +41,18 @@ import {
   type RequestQuota,
   type ResolvedRequestTerms,
 } from "@/lib/requestAccess";
+import {
+  changedPermissions,
+  formatPermissionLevel,
+  permissionDrafts,
+  permissionErrors,
+  permissionSettings,
+  type PermissionDrafts,
+  type PermissionRow,
+} from "@/lib/requestPermissions";
 
 import { useCardEditing } from "../cardEditing";
+import { permissionValueText, useAccountRequestPermissions } from "./accountRequestPermissions";
 import { EditableCard, type AccessCardProps } from "./EditableCard";
 import { ChoicePolicyEdit, PolicyValueRow } from "./PolicyRow";
 import {
@@ -51,7 +65,7 @@ import {
   type RowDraft,
   type ValueSource,
 } from "./policySources";
-import { useAccountCardDraft } from "./useAccountCardDraft";
+import { rebaseDraft, useAccountCardDraft } from "./useAccountCardDraft";
 
 /** The space before a trailing note; kept out of the JSX so it is not read as text. */
 const SPACE = " ";
@@ -91,6 +105,7 @@ function formatApprovalValue(t: Translate, autoApprove: boolean, inline = false)
 const CAN_REQUEST_ROW = "web.admin.users.detail.access.requests.canRequest";
 const APPROVAL_ROW = "web.admin.users.detail.access.requests.approval";
 const LIMIT_ROW = "web.admin.users.detail.access.requests.limit";
+const PERMISSIONS_ROW = "web.admin.users.detail.access.requests.permissions";
 
 /**
  * How requests resolve for an account: its own approval and limit, then its
@@ -139,10 +154,23 @@ function inheritedRequestText(source: RequestPolicySource, value: string): strin
   return inheritedFrom(source.kind === "group" ? "group" : "default", value);
 }
 
+/** What an account's own settings for one plugin's permissions were read as. */
+interface PermissionRecord {
+  system: RequestSystemRef;
+  rows: PermissionRow[];
+  saved: RequestPermissionSettings;
+}
+
+function sameSystem(a: RequestSystemRef, b: RequestSystemRef | undefined): boolean {
+  return a.plugin_id === b?.plugin_id && a.capability_id === b.capability_id;
+}
+
 interface RequestsDraft {
   requests: RowDraft<boolean>;
   /** Undefined while the account's limit is not loaded. */
   limit: RequestLimitDraft | undefined;
+  /** Undefined unless a plugin runs requests and its permissions are loaded. */
+  permissions: PermissionDrafts | undefined;
 }
 
 export function RequestsCard({
@@ -162,6 +190,14 @@ export function RequestsCard({
   const capabilities = useAdminUserCapabilities();
   const usage = useAdminUserRequestUsage(user.id, capabilities.data?.request_usage === true);
   const updateLimit = useUpdateRequestUserLimit();
+  const permissions = useAccountRequestPermissions(user, groupName, {
+    account: request.saved,
+    group: group?.limit,
+    server,
+  });
+  const savePermissions = useSaveRequestPermissions();
+  const permissionText = usePermissionText();
+  const mediaText = useMediaTypeText();
   const { active } = useCardEditing();
   // The limit record an edit started from (validator included); a save or a
   // reload replaces it. Starting an edit sets it again.
@@ -169,6 +205,29 @@ export function RequestsCard({
   const [legacyConflict, setLegacyConflict] = useState(false);
   const limitRecord = limitBase ?? accountLimit.data;
   const limitRecordDraft = limitRecord ? requestLimitDraft(limitRecord) : undefined;
+  // The same for the plugin's permissions, with the rows the edit shows. What
+  // was edited for one plugin means nothing once another runs requests.
+  const [permissionBase, setPermissionBase] = useState<PermissionRecord | undefined>(undefined);
+  const livePermissions: PermissionRecord | undefined =
+    permissions.system && permissions.rows && permissions.own
+      ? { system: permissions.system, rows: permissions.rows, saved: permissions.own }
+      : undefined;
+  const permissionRecord =
+    permissionBase && !sameSystem(permissionBase.system, permissions.system)
+      ? undefined
+      : (permissionBase ?? livePermissions);
+  const permissionRecordDrafts = permissionRecord
+    ? permissionDrafts(permissionRecord.rows, permissionRecord.saved.settings, "account")
+    : undefined;
+  const permissionsChanged = (d: RequestsDraft) =>
+    Boolean(
+      d.permissions &&
+      permissionRecordDrafts &&
+      changedPermissions(d.permissions, permissionRecordDrafts).length > 0,
+    );
+
+  const limitChanged = (d: RequestsDraft) =>
+    Boolean(d.limit && limitRecordDraft && requestLimitChanges(d.limit, limitRecordDraft) > 0);
 
   const draft = useAccountCardDraft<RequestsDraft, MessageKey>({
     id: "requests",
@@ -176,6 +235,10 @@ export function RequestsCard({
     toDraft: (account) => ({
       requests: rowDraft(account.requests_allowed),
       limit: accountLimit.data ? requestLimitDraft(accountLimit.data) : undefined,
+      permissions:
+        permissions.rows && permissions.own
+          ? permissionDrafts(permissions.rows, permissions.own.settings, "account")
+          : undefined,
     }),
     toBody: (d, base) => {
       const next = rowOverride(d.requests);
@@ -194,34 +257,67 @@ export function RequestsCard({
         const limitOnly = { ...d.limit, approval: limitRecordDraft.approval };
         if (requestLimitChanges(limitOnly, limitRecordDraft) > 0) rows.push(LIMIT_ROW);
       }
+      if (permissionsChanged(d)) rows.push(PERMISSIONS_ROW);
       return rows;
     },
     validate: (d) =>
-      d.limit && hasRequestLimitErrors(requestLimitErrors(d.limit))
+      (d.limit && hasRequestLimitErrors(requestLimitErrors(d.limit))) ||
+      (d.permissions &&
+        permissionsChanged(d) &&
+        Object.keys(permissionErrors(d.permissions)).length > 0)
         ? t("web.admin.users.detail.access.requests.fixLimit")
         : null,
     extra: {
       savedLabel: t("web.admin.users.detail.access.requests.savedPart"),
-      changed: (d) =>
-        Boolean(d.limit && limitRecordDraft && requestLimitChanges(d.limit, limitRecordDraft) > 0),
+      changed: (d) => limitChanged(d) || permissionsChanged(d),
       write: async (d) => {
-        if (!limitRecord || !d.limit) return;
-        const saved = await updateLimit.mutateAsync({
-          userId: user.id,
-          body: { ...limitRecord, ...requestLimitBody(d.limit) },
-        });
-        setLimitBase(saved);
+        if (limitRecord && d.limit && limitChanged(d)) {
+          const saved = await updateLimit.mutateAsync({
+            userId: user.id,
+            body: { ...limitRecord, ...requestLimitBody(d.limit) },
+          });
+          setLimitBase(saved);
+        }
+        if (permissionRecord && d.permissions && permissionsChanged(d)) {
+          const { system, rows, saved: before } = permissionRecord;
+          const saved = await savePermissions.mutateAsync({
+            system,
+            scope: { kind: "account", id: user.id },
+            save: {
+              settings: permissionSettings(rows, d.permissions, before.settings),
+              etag: before.etag,
+            },
+          });
+          setPermissionBase({ system, rows, saved });
+        }
       },
       reload: async () => {
-        const result = await accountLimit.refetch();
-        if (!result.data || result.isError) {
+        const [result, own] = await Promise.all([
+          accountLimit.refetch(),
+          permissionRecord ? permissions.refetchOwn() : undefined,
+        ]);
+        if (!result.data || result.isError || (own && (!own.data || own.isError))) {
           throw new Error(t("web.admin.users.detail.access.requests.reloadFailed"));
         }
         setLimitBase(result.data);
         const oldLimit = limitRecordDraft;
         const freshLimit = requestLimitDraft(result.data);
-        // The approval and the limit the admin left alone take the newer values.
-        return (d: RequestsDraft) => {
+        const oldPermissions = permissionRecordDrafts;
+        let freshPermissions = oldPermissions;
+        if (permissionRecord && own?.data) {
+          setPermissionBase({ ...permissionRecord, saved: own.data });
+          freshPermissions = permissionDrafts(permissionRecord.rows, own.data.settings, "account");
+        }
+        // The approval, the limit and each permission the admin left alone take
+        // the newer values.
+        return (current: RequestsDraft) => {
+          const d = {
+            ...current,
+            permissions:
+              current.permissions && oldPermissions && freshPermissions
+                ? rebaseDraft(current.permissions, oldPermissions, freshPermissions)
+                : freshPermissions,
+          };
           if (!d.limit || !oldLimit) return { ...d, limit: d.limit ?? freshLimit };
           const mine = d.limit;
           const limitKept =
@@ -244,6 +340,8 @@ export function RequestsCard({
 
   const d = draft.draft;
   const limitErrors = d?.limit ? requestLimitErrors(d.limit) : {};
+  const permissionsInvalid =
+    d?.permissions && permissionRecord ? permissionErrors(d.permissions) : {};
   const changed = new Set(draft.changed);
 
   async function resetLegacy() {
@@ -316,23 +414,25 @@ export function RequestsCard({
       </p>
     ) : null;
 
-  const loadError = request.loadFailed ? (
-    <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:px-5">
-      <span>{t("web.admin.users.detail.access.requests.loadFailed")}</span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          void accountLimit.refetch();
-          void settings.refetch();
-          if (request.groupId !== null) void groupLimit.refetch();
-        }}
-      >
-        {t("common.retry")}
-      </Button>
-    </div>
-  ) : null;
+  const loadError =
+    request.loadFailed || permissions.isError ? (
+      <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:px-5">
+        <span>{t("web.admin.users.detail.access.requests.loadFailed")}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void accountLimit.refetch();
+            void settings.refetch();
+            permissions.refetch();
+            if (request.groupId !== null) void groupLimit.refetch();
+          }}
+        >
+          {t("common.retry")}
+        </Button>
+      </div>
+    ) : null;
 
   // Custom starts from the inherited limit, else the server's global one.
   let customSeed = { maxRequests: "", windowDays: "" };
@@ -368,12 +468,18 @@ export function RequestsCard({
       }
       manageable={manageable}
       available={available}
-      canEdit={editor !== undefined && accountLimit.data !== undefined && server !== undefined}
-      invalid={hasRequestLimitErrors(limitErrors)}
+      canEdit={
+        editor !== undefined &&
+        accountLimit.data !== undefined &&
+        server !== undefined &&
+        (!permissions.system || permissions.rows !== undefined)
+      }
+      invalid={hasRequestLimitErrors(limitErrors) || Object.keys(permissionsInvalid).length > 0}
       state={{
         ...draft,
         start: () => {
           setLimitBase(accountLimit.data);
+          setPermissionBase(livePermissions);
           draft.start();
         },
       }}
@@ -432,6 +538,48 @@ export function RequestsCard({
                 />
               </div>
             ) : null)}
+          {d.permissions && permissionRecord ? (
+            <div
+              data-changed={changed.has(PERMISSIONS_ROW) ? "true" : undefined}
+              className="border-border/50 border-t px-4 py-3.5 sm:px-5"
+            >
+              <RequestPermissionFields
+                rows={permissionRecord.rows}
+                scope="account"
+                draft={d.permissions}
+                onChange={(key, row) =>
+                  draft.setDraft((prev) => ({
+                    ...prev,
+                    permissions: { ...prev.permissions, [key]: row },
+                  }))
+                }
+                errors={permissionsInvalid}
+                inheritLabel={
+                  group
+                    ? t("web.admin.users.detail.access.requests.useGroupDefault")
+                    : t("web.admin.users.detail.access.requests.useServerDefault")
+                }
+                inherited={(row) => {
+                  const { level, levelSource, quota, quotaSource } = permissions.inherited(row);
+                  const describe = (value: string, source: RequestPolicySource | undefined) =>
+                    permissions.admin
+                      ? t("web.admin.settings.requests.permissions.administrator", { value })
+                      : describeInheritedValue(value, source ?? { kind: "server" }, group);
+                  return {
+                    level: describe(formatPermissionLevel(level), levelSource),
+                    limit: describe(formatRequestQuota(quota), quotaSource),
+                  };
+                }}
+                fixed={(row) =>
+                  permissions.admin && !row.graded
+                    ? t("web.admin.settings.requests.permissions.alwaysApproves")
+                    : undefined
+                }
+                showLimits={!permissions.admin}
+                disabled={draft.saving}
+              />
+            </div>
+          ) : null}
         </>
       ) : (
         <>
@@ -492,6 +640,32 @@ export function RequestsCard({
                       : undefined
                   }
                 />
+                {/* The rows above already say what applies to every media type. */}
+                {(permissions.rows ?? [])
+                  .filter((row) => !row.basic || permissions.isSet(row))
+                  .map((row) => {
+                    const now = permissions.effective(row);
+                    const below = permissions.inherited(row);
+                    const source =
+                      now.levelSource?.kind === "account" || now.quotaSource?.kind === "account"
+                        ? ACCOUNT
+                        : (now.levelSource ?? { kind: "server" });
+                    return (
+                      <PolicyValueRow
+                        key={row.key}
+                        label={t("web.requests.permissions.rowLabel", {
+                          permission: permissionText(row.permission).name,
+                          media: mediaText(row.mediaType),
+                        })}
+                        value={permissionValueText(t, now)}
+                        source={requestSourceTag(source)}
+                        base={inheritedRequestText(
+                          below.levelSource ?? { kind: "server" },
+                          permissionValueText(t, below),
+                        )}
+                      />
+                    );
+                  })}
               </>
             ))}
         </>

@@ -215,7 +215,10 @@ type Settings struct {
 }
 
 type FeatureStatus struct {
-	RequestsEnabled bool `json:"requests_enabled"`
+	// FollowUnavailable reports that the active request system has no
+	// followers (v2 only).
+	FollowUnavailable bool `json:"-"`
+	RequestsEnabled   bool `json:"requests_enabled"`
 	// RatingRestrictionsEnforced advertises that discovery/search results are
 	// filtered by the profile's max content rating and that over-ceiling
 	// detail (404) and create (403) requests are rejected. Additive v1
@@ -255,6 +258,9 @@ type EffectivePolicy struct {
 	Used            int
 	Remaining       int
 	WindowStart     time.Time
+	// LimitElsewhere says another system takes the requests and holds them to
+	// its own limits, which can differ by media type. Used counts what it took.
+	LimitElsewhere bool
 }
 
 type Request struct {
@@ -565,6 +571,9 @@ type ListFilter struct {
 	// service sets it for a profile blocked from requests; no client input
 	// reaches it.
 	RequestedByProfileID string
+	// BuiltInOnly leaves out the requests a plugin runs. This service has no
+	// others; requestsystem/bridge, which adds a plugin's, reads it.
+	BuiltInOnly bool
 	// AvailableCandidates narrows the list to requests whose state can be
 	// available: completed ones, and season requests past pending, which
 	// turn available once their seasons are in (Request.State).

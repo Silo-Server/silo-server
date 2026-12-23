@@ -1,0 +1,33 @@
+{
+  "permissions": [
+    {
+      "key": "request.4k",
+      "shared": true,
+      "name": "Request in 4K",
+      "description": "Ask for the 4K version of a title.",
+      "media_types": [
+        "movie",
+        "series"
+      ]
+    },
+    {
+      "key": "dubbed",
+      "shared": false,
+      "name": "Dubbed versions",
+      "description": "",
+      "media_types": [
+        "movie"
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "permission": "dubbed",
+      "media_type": "movie",
+      "level": "approval",
+      "limit_mode": "inherit",
+      "max_requests": null,
+      "window_days": null
+    }
+  ]
+}

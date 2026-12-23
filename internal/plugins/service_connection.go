@@ -32,6 +32,23 @@ const (
 type ConnectionTestError struct {
 	Message string
 	Cause   error
+	// Fields says what to change in the tested entry, by top-level field.
+	Fields map[string]string
+	// Options are the menu choices the plugin found before it refused.
+	Options map[string][]ConfigOption
+}
+
+// ConfigOption is one choice a plugin offers for a dynamic_options field.
+type ConfigOption struct {
+	Value string
+	Label string
+}
+
+// stagedCheck is one edited global config entry to check. beforeSave tells
+// the plugin that the entry is stored when the check passes.
+type stagedCheck struct {
+	key        string
+	beforeSave bool
 }
 
 func (e *ConnectionTestError) Error() string {
@@ -53,10 +70,17 @@ func runPluginConnectionCheck(
 	client pluginClient,
 	manifest *pluginv1.PluginManifest,
 	configEntries []*pluginv1.ConfigEntry,
-) error {
+	staged stagedCheck,
+) (map[string][]ConfigOption, error) {
 	if sdkmanifest.SupportsConfigurationCheck(manifest) {
-		return runConfigurationCheck(ctx, client, configEntries)
+		return runConfigurationCheck(ctx, client, manifest, configEntries, staged)
 	}
+	return nil, runProviderConnectionCheck(ctx, client, manifest)
+}
+
+// runProviderConnectionCheck probes a metadata or marker provider that has no
+// check of its own.
+func runProviderConnectionCheck(ctx context.Context, client pluginClient, manifest *pluginv1.PluginManifest) error {
 	capability, err := connectionCheckCapability(manifest)
 	if err != nil {
 		return err
@@ -104,45 +128,74 @@ func runPluginConnectionCheck(
 // TestGlobalConfigWithClears tests the exact prospective configuration,
 // including explicit removals of saved secrets. This keeps a successful probe
 // from describing credentials the operator has already staged for deletion.
+// It returns the menu choices the plugin offers for the entry's fields; a
+// *ConnectionTestError carries them when the check fails.
 func (s *Service) TestGlobalConfigWithClears(
 	ctx context.Context,
 	installationID int,
 	key string,
 	value map[string]any,
 	clearSecrets []string,
-) error {
+) (map[string][]ConfigOption, error) {
 	if strings.TrimSpace(key) == "" {
-		return &ConnectionTestError{Message: "Config key is required"}
+		return nil, &ConnectionTestError{Message: "Config key is required"}
 	}
 	if s.host == nil {
-		return fmt.Errorf("plugin host not configured")
+		return nil, errPluginHostMissing
 	}
 
 	installation, manifest, err := s.ensureInstallationCache(ctx, installationID, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	value, err = s.prepareStagedGlobalConfig(ctx, installationID, manifest, key, value, clearSecrets, func(err error) error {
 		return &ConnectionTestError{Message: err.Error(), Cause: err}
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !sdkmanifest.SupportsConfigurationCheck(manifest) {
 		if _, err := connectionCheckCapability(manifest); err != nil {
-			return err
+			return nil, err
 		}
 	}
+	return s.checkGlobalConfig(ctx, installation, manifest, value, stagedCheck{key: key})
+}
 
-	configEntries, err := s.mergedGlobalConfigEntries(ctx, installationID, key, value)
+var errPluginHostMissing = errors.New("plugin host not configured")
+
+// checkBeforeSave runs the plugin's check on an entry exactly as it would be
+// stored.
+func (s *Service) checkBeforeSave(ctx context.Context, installationID int, key string, value map[string]any) error {
+	if s.host == nil {
+		return errPluginHostMissing
+	}
+	installation, manifest, err := s.ensureInstallationCache(ctx, installationID, false)
 	if err != nil {
 		return err
+	}
+	_, err = s.checkGlobalConfig(ctx, installation, manifest, value, stagedCheck{key: key, beforeSave: true})
+	return err
+}
+
+// checkGlobalConfig starts a temporary plugin instance with one entry
+// replaced by value and runs the plugin's check on it.
+func (s *Service) checkGlobalConfig(
+	ctx context.Context,
+	installation *Installation,
+	manifest *pluginv1.PluginManifest,
+	value map[string]any,
+	staged stagedCheck,
+) (map[string][]ConfigOption, error) {
+	configEntries, err := s.mergedGlobalConfigEntries(ctx, installation.ID, staged.key, value)
+	if err != nil {
+		return nil, err
 	}
 
 	binaryPath, err := s.localInstallPath(installation)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	testInstallationID := -int(s.testConfigSeq.Add(1))
 	client, err := s.host.Start(ctx, pluginhost.StartRequest{
@@ -152,7 +205,7 @@ func (s *Service) TestGlobalConfigWithClears(
 		Config:         configEntries,
 	})
 	if err != nil {
-		return &ConnectionTestError{
+		return nil, &ConnectionTestError{
 			Message: fmt.Sprintf("Failed to start the plugin with the test configuration: %v", err),
 			Cause:   err,
 		}
@@ -162,14 +215,14 @@ func (s *Service) TestGlobalConfigWithClears(
 		if stopErr := s.host.Stop(testInstallationID); stopErr != nil && !errors.Is(stopErr, pluginhost.ErrClientNotFound) {
 			slog.WarnContext(ctx,
 				"stopping temporary plugin connection check instance failed", "component", "plugins",
-				"installation_id", installationID,
+				"installation_id", installation.ID,
 				"test_installation_id", testInstallationID,
 				"error", stopErr,
 			)
 		}
 	}()
 
-	return runPluginConnectionCheck(ctx, client, manifest, configEntries)
+	return runPluginConnectionCheck(ctx, client, manifest, configEntries, staged)
 }
 
 // prepareStagedGlobalConfig applies one staged global config entry the way
@@ -182,7 +235,8 @@ func (s *Service) TestGlobalConfigWithClears(
 // any setting (a server URL, issuer, CA or anything else), only the secrets
 // the admin typed and the fields the schema declares reach the plugin, so a
 // test cannot send a saved credential to a destination it was never saved
-// for (issue #2796).
+// for (issue #2796). An entry that declares destination_fields says which
+// settings decide that, so changing any other keeps the stored secret in use.
 //
 // invalid wraps a rejected entry in the caller's error type.
 func (s *Service) prepareStagedGlobalConfig(
@@ -240,6 +294,9 @@ func stagedConfigChangesSettings(
 			return true
 		}
 	}
+	if destinations := globalConfigSchema(manifest, key).GetDestinationFields(); len(destinations) > 0 {
+		return configDestinationChanged(destinations, staged, stored)
+	}
 	stagedSettings, stagedOK := settingsForComparison(staged, secretPaths)
 	storedSettings, storedOK := settingsForComparison(stored, secretPaths)
 	if !stagedOK || !storedOK {
@@ -252,6 +309,21 @@ func stagedConfigChangesSettings(
 		}
 	}
 	return !reflect.DeepEqual(stagedSettings, storedSettings)
+}
+
+// configDestinationChanged reports whether an entry sends its secrets
+// somewhere other than the stored one does.
+func configDestinationChanged(destinations []string, staged, stored map[string]any) bool {
+	for _, field := range destinations {
+		next, saved := staged[field], stored[field]
+		if isClearedConfigValue(next) && isClearedConfigValue(saved) {
+			continue
+		}
+		if !reflect.DeepEqual(next, saved) {
+			return true
+		}
+	}
+	return false
 }
 
 func settingsForComparison(value map[string]any, secretPaths [][]string) (map[string]any, bool) {
@@ -517,43 +589,69 @@ func SupportsConnectionCheck(manifest *pluginv1.PluginManifest) bool {
 func runConfigurationCheck(
 	ctx context.Context,
 	client pluginClient,
+	manifest *pluginv1.PluginManifest,
 	configEntries []*pluginv1.ConfigEntry,
-) error {
+	staged stagedCheck,
+) (map[string][]ConfigOption, error) {
 	checkClient, err := client.ConfigurationChecks()
 	if err != nil {
 		if errors.Is(err, pluginhost.ErrCapabilityNotFound) {
-			return &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
+			return nil, &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
 		}
-		return &ConnectionTestError{
+		return nil, &ConnectionTestError{
 			Message: fmt.Sprintf("Failed to initialize the configuration check: %v", err),
 			Cause:   err,
 		}
 	}
 	if checkClient == nil {
-		return &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
+		return nil, &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
 	}
 
 	probeCtx, cancel := context.WithTimeout(ctx, pluginhost.DefaultConfigurationCheckTimeout)
 	defer cancel()
 
-	resp, err := checkClient.TestConfiguration(probeCtx, &pluginv1.TestConfigurationRequest{Config: configEntries})
+	resp, err := checkClient.TestConfiguration(probeCtx, &pluginv1.TestConfigurationRequest{
+		Config: configEntries, EditedKey: staged.key, BeforeSave: staged.beforeSave,
+	})
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
-			return &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
+			return nil, &ConnectionTestError{Message: connectionCheckUnsupportedMessage, Cause: ErrConnectionTestUnsupported}
 		}
-		return &ConnectionTestError{
+		return nil, &ConnectionTestError{
 			Message: "Connection check failed: " + status.Convert(err).Message(),
 			Cause:   err,
 		}
 	}
-	if !resp.GetOk() {
+	options, fields := declaredCheckAnswers(manifest, staged.key, resp)
+	if !resp.GetOk() || len(fields) > 0 {
 		message := strings.TrimSpace(resp.GetMessage())
 		if message == "" {
 			message = "Connection check failed"
 		}
-		return &ConnectionTestError{Message: message}
+		return nil, &ConnectionTestError{Message: message, Fields: fields, Options: options}
 	}
-	return nil
+	return options, nil
+}
+
+// declaredCheckAnswers keeps a check's menu choices and field errors for the
+// fields the edited entry declares.
+func declaredCheckAnswers(manifest *pluginv1.PluginManifest, key string, resp *pluginv1.TestConfigurationResponse) (map[string][]ConfigOption, map[string]string) {
+	options, fields := map[string][]ConfigOption{}, map[string]string{}
+	for _, field := range globalConfigSchema(manifest, key).GetAdminForm().GetFields() {
+		name := field.GetKey()
+		if message := strings.TrimSpace(resp.GetFieldErrors()[name]); message != "" {
+			fields[name] = message
+		}
+		offered, answered := resp.GetOptionsByField()[name]
+		if !answered || !field.GetDynamicOptions() {
+			continue
+		}
+		options[name] = make([]ConfigOption, 0, len(offered.GetOptions()))
+		for _, option := range offered.GetOptions() {
+			options[name] = append(options[name], ConfigOption{Value: option.GetValue(), Label: option.GetLabel()})
+		}
+	}
+	return options, fields
 }
 
 // connectionCheckCapability picks the capability a connection check probes: the

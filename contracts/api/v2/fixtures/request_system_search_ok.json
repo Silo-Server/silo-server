@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "media_type": "audiobook",
+      "external_ids": {
+        "asin": "B000000001"
+      },
+      "title": "Example Book",
+      "creator": "Example Author",
+      "year": 1999,
+      "description": "A book.",
+      "image_url": "https://covers.example.test/1.jpg",
+      "requestable": true,
+      "built_in_open": false,
+      "records": []
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjoicGFnZS0yIn0.lEHuj9lDylJl-UCW9sTvY3n9qz8uFDRUfeP3d_KeS2M",
+    "has_more": true
+  }
+}

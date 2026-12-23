@@ -6,6 +6,7 @@ import {
 } from "@/hooks/queries/catalogRead";
 import { useSeasonRequest } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import type { RequestActionControls } from "@/hooks/useRequestAction";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useT } from "@/i18n";
 import {
@@ -21,6 +22,7 @@ import {
   UpcomingEpisodeCard,
 } from "./components/UnavailableEpisodeCards";
 import type { UnavailableEpisodeCard } from "./seriesNavigation";
+import { usePluginSeasonRequest } from "./usePluginSeasonRequest";
 
 /** The selected season and its parent series. */
 export interface UnavailableEpisodesSeason {
@@ -63,6 +65,8 @@ function useLocalDay(enabled: boolean) {
  * so the request asks for this season; the server's request state for it
  * decides whether a card offers it. `episodeLabels` is the series' label mode:
  * "air_date" names the cards by date, as the playable cards are.
+ * `requestControls` carry a season request to a plugin that runs requests; the
+ * caller renders their dialog.
  */
 
 export function useUnavailableEpisodeCards(
@@ -72,6 +76,7 @@ export function useUnavailableEpisodeCards(
   libraryId?: number,
   episodeLabels?: string,
   revealCard?: (key: string) => void,
+  requestControls?: Pick<RequestActionControls, "request" | "isPending">,
 ): UnavailableEpisodeCard[] {
   const t = useT();
   const { profile } = useCurrentProfile();
@@ -118,10 +123,10 @@ export function useUnavailableEpisodeCards(
       onSeasonPosterFail: () => setFailedSeasonPoster(item.poster_url ?? null),
     });
 
-  const seasonRequest = useSeasonRequest(
-    item,
-    libraryId,
-    Boolean(profile?.id) && split.missing.length > 0,
+  const seasonRequest = usePluginSeasonRequest(
+    useSeasonRequest(item, libraryId, Boolean(profile?.id) && split.missing.length > 0),
+    item.season_number,
+    requestControls,
   );
   // The server never offers season 0 (specials), so the season is numbered.
   const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });

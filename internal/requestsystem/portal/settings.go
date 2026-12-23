@@ -1,0 +1,341 @@
+package portal
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
+
+	"github.com/Silo-Server/silo-server/internal/pluginhost"
+	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+var (
+	// ErrStaleSettings means the settings changed since they were read.
+	ErrStaleSettings = errors.New("the request system settings changed")
+	// ErrUnavailable means the chosen plugin is not installed, is turned off
+	// or did not answer.
+	ErrUnavailable = errors.New("the request system did not answer")
+)
+
+const notInstalled = "The request plugin is not installed or is turned off."
+
+// Plugins finds installed request systems. *plugins.Service implements it.
+type Plugins interface {
+	RequestSystems(ctx context.Context) ([]plugins.RequestSystem, error)
+	RequestSystemClient(ctx context.Context, pluginID, capabilityID string) (*pluginhost.RequestSystemClient, error)
+	SendSettings(ctx context.Context, installationID int) (bool, error)
+}
+
+// Declare records the permissions a plugin's description says exist, in the
+// transaction that saves the description. It grants none.
+type Declare func(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error
+
+// Settings are the administrator's choices.
+type Settings struct {
+	// Active is nil while the built-in request system runs.
+	Active     *requestsystem.Owner
+	ShareEmail bool
+	Revision   int64
+
+	mediaTypes []string
+	typeNames  map[string]string
+	ready      bool
+	problem    string
+}
+
+// Manager keeps which request system is active. It implements Systems.
+type Manager struct {
+	pool    *pgxpool.Pool
+	plugins Plugins
+	declare Declare
+
+	// The installation Changed last gave its settings on this server, and when
+	// those were saved.
+	sentTo int
+	sent   time.Time
+}
+
+// NewManager builds the manager.
+func NewManager(pool *pgxpool.Pool, installed Plugins, declare Declare) *Manager {
+	return &Manager{pool: pool, plugins: installed, declare: declare}
+}
+
+const settingsColumns = `plugin_id, capability_id, share_requester_email, revision, media_types, ready, problem,
+	coalesce((SELECT sy.media_type_names FROM request_permission_systems sy
+		WHERE sy.plugin_id = request_system_settings.plugin_id AND sy.capability_id = request_system_settings.capability_id), '{}')`
+
+func scanSettings(row pgx.Row) (*Settings, error) {
+	var out Settings
+	var plugin, capability *string
+	if err := row.Scan(&plugin, &capability, &out.ShareEmail, &out.Revision, &out.mediaTypes, &out.ready, &out.problem, &out.typeNames); err != nil {
+		return nil, fmt.Errorf("reading request system settings: %w", err)
+	}
+	if plugin != nil && capability != nil {
+		out.Active = &requestsystem.Owner{PluginID: *plugin, CapabilityID: *capability}
+	}
+	return &out, nil
+}
+
+// Settings returns the administrator's choices.
+func (m *Manager) Settings(ctx context.Context) (*Settings, error) {
+	return scanSettings(m.pool.QueryRow(ctx, `SELECT `+settingsColumns+` FROM request_system_settings WHERE id`))
+}
+
+// Active implements Systems. An active plugin that is gone or turned off
+// still is the active system: its requests stay readable, and nothing new is
+// taken until it is back.
+func (m *Manager) Active(ctx context.Context) (*System, error) {
+	settings, err := m.Settings(ctx)
+	if err != nil || settings.Active == nil {
+		return nil, err
+	}
+	out := &System{Owner: *settings.Active, MediaTypes: settings.mediaTypes, MediaTypeNames: settings.typeNames, Ready: settings.ready, Problem: settings.problem}
+	installed, err := m.find(ctx, out.Owner)
+	if errors.Is(err, ErrUnavailable) {
+		out.Ready, out.Problem = false, notInstalled
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out.Name, out.ShareEmail = installed.DisplayName, settings.ShareEmail && installed.UsesRequesterEmail
+	return out, nil
+}
+
+func (m *Manager) find(ctx context.Context, owner requestsystem.Owner) (*plugins.RequestSystem, error) {
+	installed, err := m.plugins.RequestSystems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, system := range installed {
+		if system.PluginID == owner.PluginID && system.CapabilityID == owner.CapabilityID {
+			return &system, nil
+		}
+	}
+	return nil, ErrUnavailable
+}
+
+// Plugin implements Systems.
+func (m *Manager) Plugin(ctx context.Context, owner requestsystem.Owner) (requestsystem.Plugin, error) {
+	client, err := m.client(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+func (m *Manager) client(ctx context.Context, owner requestsystem.Owner) (*pluginhost.RequestSystemClient, error) {
+	client, err := m.plugins.RequestSystemClient(ctx, owner.PluginID, owner.CapabilityID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return client, nil
+}
+
+func (m *Manager) describe(ctx context.Context, owner requestsystem.Owner) (*pluginv1.DescribeRequestSystemResponse, error) {
+	client, err := m.client(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	description, err := client.Describe(ctx)
+	if err == nil {
+		err = contract.ValidateDescription(description)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return description, nil
+}
+
+// Available is an installed request system an administrator can choose.
+type Available struct {
+	plugins.RequestSystem
+	Active bool
+}
+
+// Available lists the installed request systems.
+func (m *Manager) Available(ctx context.Context) ([]Available, error) {
+	settings, err := m.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	installed, err := m.plugins.RequestSystems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Available, len(installed))
+	for i, system := range installed {
+		out[i] = Available{RequestSystem: system, Active: settings.Active != nil &&
+			*settings.Active == requestsystem.Owner{PluginID: system.PluginID, CapabilityID: system.CapabilityID}}
+	}
+	return out, nil
+}
+
+// Update saves the administrator's choices when revision still is expected,
+// or always for -1. A plugin has to answer before it can be made active. The
+// requests of the system that was active stay where they are.
+func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
+	var plugin, capability *string
+	description := &pluginv1.DescribeRequestSystemResponse{}
+	asked, err := m.now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if active != nil {
+		if description, err = m.describe(ctx, *active); err != nil {
+			return nil, err
+		}
+		plugin, capability = &active.PluginID, &active.CapabilityID
+	}
+	var out *Settings
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		out, err = scanSettings(tx.QueryRow(ctx, `
+			UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
+				media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
+			WHERE id AND ($7::bigint = -1 OR revision = $7)
+			RETURNING `+settingsColumns,
+			plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrStaleSettings
+		}
+		if err != nil || active == nil {
+			return err
+		}
+		return m.declare(ctx, tx, *active, description)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
+	if types := description.GetMediaTypes(); types != nil {
+		return types
+	}
+	return []string{}
+}
+
+// UseInstalled makes the installed request system active on a server that has
+// none, so that installing one is enough. An administrator's choice, a server
+// the built-in system sends requests to, or a second plugin to choose from
+// leaves it to them. Requests nothing was sent for do not: the built-in system
+// finishes those.
+func (m *Manager) UseInstalled(ctx context.Context) error {
+	var untouched bool
+	if err := m.pool.QueryRow(ctx, `
+		SELECT plugin_id IS NULL AND revision = 1
+			AND NOT EXISTS (SELECT FROM request_integrations)
+		FROM request_system_settings WHERE id`).Scan(&untouched); err != nil {
+		return fmt.Errorf("looking for a chosen request system: %w", err)
+	}
+	if !untouched {
+		return nil
+	}
+	installed, err := m.plugins.RequestSystems(ctx)
+	if err != nil || len(installed) != 1 {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	owner := requestsystem.Owner{PluginID: installed[0].PluginID, CapabilityID: installed[0].CapabilityID}
+	// The administrator may choose meanwhile, which changes the revision.
+	if _, err := m.Update(ctx, &owner, false, 1); err != nil && !errors.Is(err, ErrStaleSettings) {
+		return err
+	}
+	return nil
+}
+
+// refreshTimeout bounds a background description.
+const refreshTimeout = 30 * time.Second
+
+// Refresh asks the active plugin what it offers now, with its latest settings.
+// One that does not answer keeps its last description: a restart must not turn
+// requests off. Only the runner calls it.
+func (m *Manager) Refresh(ctx context.Context) error {
+	settings, err := m.Settings(ctx)
+	if err != nil || settings.Active == nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	asked, err := m.now(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := m.Changed(ctx); err != nil {
+		return err
+	}
+	description, err := m.describe(ctx, *settings.Active)
+	if err != nil {
+		return err
+	}
+	// The administrator may have chosen another system meanwhile, and another
+	// server may have asked later and got its answer sooner. The revision is
+	// the administrator's, so a description does not change it.
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		saved, err := tx.Exec(ctx, `
+			UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = $6
+			WHERE id AND plugin_id = $1 AND capability_id = $2 AND (described_at IS NULL OR described_at <= $6)`,
+			settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked)
+		if err != nil {
+			return fmt.Errorf("saving the request system's description: %w", err)
+		}
+		if saved.RowsAffected() == 0 {
+			return nil
+		}
+		return m.declare(ctx, tx, *settings.Active, description)
+	})
+}
+
+// now is the database's time. A description counts from when the plugin was
+// asked, so a change of its settings meanwhile is still noticed.
+func (m *Manager) now(ctx context.Context) (time.Time, error) {
+	var at time.Time
+	if err := m.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
+		return at, fmt.Errorf("reading the time: %w", err)
+	}
+	return at, nil
+}
+
+// Changed reports whether the active plugin or its settings changed since it
+// last said what it offers. A plugin running on this server first gets the
+// settings that were saved on another one. Only the runner calls it.
+func (m *Manager) Changed(ctx context.Context) (bool, error) {
+	var installation int
+	var saved *time.Time
+	var changed bool
+	err := m.pool.QueryRow(ctx, `
+		SELECT i.id, max(c.updated_at), coalesce(greatest(i.updated_at, max(c.updated_at)) > s.described_at, false)
+		FROM request_system_settings s
+		JOIN plugin_installations i ON i.plugin_id = s.plugin_id AND i.enabled
+		LEFT JOIN plugin_runtime_configs c ON c.plugin_installation_id = i.id
+		WHERE s.id
+		GROUP BY i.id, s.id ORDER BY i.id LIMIT 1`).Scan(&installation, &saved, &changed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("looking for changed plugin settings: %w", err)
+	}
+	if saved == nil || (installation == m.sentTo && saved.Equal(m.sent)) {
+		return changed, nil
+	}
+	sent, err := m.plugins.SendSettings(ctx, installation)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if sent {
+		m.sentTo, m.sent = installation, *saved
+	}
+	return changed, nil
+}

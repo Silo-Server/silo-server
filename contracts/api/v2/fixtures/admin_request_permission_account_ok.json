@@ -1,0 +1,20 @@
+{
+  "settings": [
+    {
+      "permission": "request.4k",
+      "media_type": "movie",
+      "level": "off",
+      "limit_mode": "inherit",
+      "max_requests": null,
+      "window_days": null
+    },
+    {
+      "permission": "dubbed",
+      "media_type": "movie",
+      "level": "inherit",
+      "limit_mode": "custom",
+      "max_requests": 2,
+      "window_days": 30
+    }
+  ]
+}

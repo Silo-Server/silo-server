@@ -1,0 +1,5 @@
+{
+  "result": "refused",
+  "code": "already_requested",
+  "message": "Someone already requested this."
+}

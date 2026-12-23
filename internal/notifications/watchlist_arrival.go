@@ -38,9 +38,9 @@ type TitleFlags struct {
 	MediaType string `json:"media_type"`
 }
 
-// requestWaiters reports which profiles a title's open request will still
+// RequestWaiters reports which profiles a title's open request will still
 // tell it arrived. *requests.Repository implements it.
-type requestWaiters interface {
+type RequestWaiters interface {
 	AwaitingFulfillment(ctx context.Context, tx pgx.Tx, mediaType requests.MediaType, tmdbIDs []int, profiles []requests.Follower) (map[requests.Follower]bool, error)
 }
 
@@ -48,7 +48,7 @@ type requestWaiters interface {
 // it before Start. Without it a watchlisted title arriving notifies nobody
 // unless a request covers it. requestRepo may be nil on a server without
 // requests; prior request.fulfilled deliveries are still honored.
-func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals, requestRepo *requests.Repository) {
+func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals, requestRepo RequestWaiters) {
 	if s == nil || s.Fanout == nil || waiters == nil {
 		return
 	}

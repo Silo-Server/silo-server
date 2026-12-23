@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -70,6 +71,7 @@ type genericWebhookRequest struct {
 	Title     string `json:"title,omitempty"`
 	Year      int    `json:"year,omitempty"`
 	Reason    string `json:"reason,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
 
 // BuildGenericWebhookPayload renders a delivery as canonical Silo JSON. Pure
@@ -103,15 +105,16 @@ func BuildGenericWebhookPayload(row DeliveryRow, webhookID string, test bool) ([
 		}
 	}
 	switch row.Type {
-	case DeliveryTypeRequestFulfilled, DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined:
+	case DeliveryTypeRequestFulfilled, DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined, DeliveryTypeRequestUpdate:
 		flags := parseRequestFlags(row.ReasonFlags)
 		body.Request = &genericWebhookRequest{
-			ID:        flags.RequestID,
+			ID:        cmp.Or(flags.RequestID, flags.RecordID),
 			TMDBID:    flags.TMDBID,
 			MediaType: flags.MediaType,
 			Title:     flags.Title,
 			Year:      flags.Year,
 			Reason:    flags.Reason,
+			Message:   flags.Message,
 		}
 	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
 		flags := parseIssueFlags(row.ReasonFlags)

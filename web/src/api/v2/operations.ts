@@ -315,11 +315,23 @@ export const v2Operations = {
   "GET /api/v2/admin/request-groups/{group_id}/limit": "getAdminRequestGroupLimit",
   "GET /api/v2/admin/request-integrations": "listRequestIntegrations",
   "GET /api/v2/admin/request-integrations/{id}": "getRequestIntegration",
+  "GET /api/v2/admin/request-permissions/capabilities": "getAdminRequestPermissionCapabilities",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}":
+    "getAdminRequestPermissionCatalog",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/groups/{group_id}":
+    "getAdminRequestPermissionGroupSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/server":
+    "getAdminRequestPermissionServerSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}":
+    "getAdminRequestPermissionAccountSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}/profiles/{profile_id}":
+    "getAdminRequestPermissionProfileSettings",
   "GET /api/v2/admin/request-routes": "listRequestRoutes",
   "GET /api/v2/admin/request-routes/titles": "searchRequestRouteTitles",
   "GET /api/v2/admin/request-routes/{id}": "getRequestRoute",
   "GET /api/v2/admin/request-routing": "getRequestRouting",
   "GET /api/v2/admin/request-settings": "getAdminRequestSettings",
+  "GET /api/v2/admin/request-system": "getAdminRequestSystem",
   "GET /api/v2/admin/request-users/{user_id}/limit": "getAdminRequestUserLimit",
   "GET /api/v2/admin/request-users/{user_id}/usage": "getAdminRequestUserUsage",
   "GET /api/v2/admin/requests": "listAdminRequests",
@@ -642,6 +654,8 @@ export const v2Operations = {
   "GET /api/v2/profiles/{id}/allowed-collections": "listAllowedCollections",
   "GET /api/v2/profiles/{id}/allowed-server-collections": "listAllowedServerCollections",
   "GET /api/v2/profiles/{id}/allowed-titles": "listAllowedTitles",
+  "GET /api/v2/profiles/{id}/request-permissions/{plugin_id}/{capability_id}":
+    "getProfileRequestPermissions",
   "GET /api/v2/progress": "listProgress",
   "GET /api/v2/progress/capabilities": "getProgressCapabilities",
   "GET /api/v2/ratings": "listRatings",
@@ -659,6 +673,10 @@ export const v2Operations = {
   "GET /api/v2/recommendations/taste-seed/items": "listTasteSeedItems",
   "GET /api/v2/recommendations/watch-tonight": "getWatchTonight",
   "GET /api/v2/recommendations/watch-tonight/cards": "listWatchTonightCards",
+  "GET /api/v2/request-system/requests": "listRequestSystemRecords",
+  "GET /api/v2/request-system/requests/{id}": "getRequestSystemRecord",
+  "GET /api/v2/request-system/search": "searchRequestSystemTitles",
+  "GET /api/v2/request-system/status": "getRequestSystemStatus",
   "GET /api/v2/requests/detail/{media_type}/{tmdb_id}": "getRequestMediaDetail",
   "GET /api/v2/requests/discover": "listDiscoverSections",
   "GET /api/v2/requests/discover/browse/genre/{slug}": "browseDiscoverGenre",
@@ -1105,6 +1123,8 @@ export const v2Operations = {
   "POST /api/v2/profiles/{id}/allowed-titles/copy-collection": "allowCollectionTitles",
   "POST /api/v2/profiles/{id}/verify-pin": "verifyProfilePIN",
   "POST /api/v2/recommendations/taste-seed": "createTasteSeed",
+  "POST /api/v2/request-system/actions": "performRequestAction",
+  "POST /api/v2/request-system/titles": "queryRequestSystemTitles",
   "POST /api/v2/requests": "createRequest",
   "POST /api/v2/requests/{id}/cancel": "cancelRequest",
   "POST /api/v2/scan": "startLibraryScan",
@@ -1185,9 +1205,20 @@ export const v2Operations = {
   "PUT /api/v2/admin/request-discover/layout": "updateRequestDiscoverLayout",
   "PUT /api/v2/admin/request-groups/{group_id}/limit": "updateAdminRequestGroupLimit",
   "PUT /api/v2/admin/request-integrations/{id}": "updateRequestIntegration",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/groups/{group_id}":
+    "updateAdminRequestPermissionGroupSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/server":
+    "updateAdminRequestPermissionServerSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}":
+    "updateAdminRequestPermissionAccountSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}/profiles/{profile_id}":
+    "updateAdminRequestPermissionProfileSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/suggestions":
+    "acceptAdminRequestPermissionSuggestions",
   "PUT /api/v2/admin/request-routes/{id}": "updateRequestRoute",
   "PUT /api/v2/admin/request-routing": "updateRequestRouting",
   "PUT /api/v2/admin/request-settings": "updateAdminRequestSettings",
+  "PUT /api/v2/admin/request-system": "updateAdminRequestSystem",
   "PUT /api/v2/admin/request-users/{user_id}/limit": "updateAdminRequestUserLimit",
   "PUT /api/v2/admin/sections/defaults": "restoreAdminSections",
   "PUT /api/v2/admin/sections/order": "reorderAdminSections",
@@ -1262,6 +1293,8 @@ export const v2Operations = {
   "PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}": "allowServerCollection",
   "PUT /api/v2/profiles/{id}/allowed-titles/{item_id}": "allowTitle",
   "PUT /api/v2/profiles/{id}/avatar": "uploadProfileAvatar",
+  "PUT /api/v2/profiles/{id}/request-permissions/{plugin_id}/{capability_id}":
+    "updateProfileRequestPermissions",
   "PUT /api/v2/ratings/{item_id}": "setRating",
   "PUT /api/v2/requests/follows/{media_type}/{tmdb_id}": "followRequestMedia",
   "PUT /api/v2/settings/device/subtitle-appearance": "updateSubtitleAppearanceDeviceOverride",

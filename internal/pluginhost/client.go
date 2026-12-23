@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -93,6 +95,13 @@ type IssueTrackerClient struct {
 	timeout      time.Duration
 }
 
+// RequestSystemClient calls a request_system.v1 capability.
+type RequestSystemClient struct {
+	client       pluginv1.RequestSystemClient
+	capabilityID string
+	timeout      time.Duration
+}
+
 type AuthProviderClient struct {
 	client  pluginv1.AuthProviderClient
 	checks  pluginv1.AuthProviderChecksClient
@@ -123,6 +132,12 @@ type NetworkAccessProviderClient struct {
 type ConfigurationChecksClient struct {
 	client  pluginv1.ConfigurationChecksClient
 	timeout time.Duration
+}
+
+// NewConfigurationChecksClient wraps a configuration checks connection with
+// the default timeout for tests outside pluginhost.
+func NewConfigurationChecksClient(client pluginv1.ConfigurationChecksClient) *ConfigurationChecksClient {
+	return &ConfigurationChecksClient{client: client, timeout: DefaultConfigurationCheckTimeout}
 }
 
 // IngressToken identifies the process that answers these provider RPCs.
@@ -266,6 +281,18 @@ func (c *Client) IssueTracker(capabilityID string) (*IssueTrackerClient, error) 
 		timeout: DefaultIssueTrackerTimeout}, nil
 }
 
+func (c *Client) RequestSystem(capabilityID string) (*RequestSystemClient, error) {
+	if err := c.requireCapability(RequestSystemCapability, capabilityID); err != nil {
+		return nil, err
+	}
+	return NewRequestSystemClient(c.rpc.RequestSystem(), capabilityID), nil
+}
+
+// NewRequestSystemClient calls one capability through client.
+func NewRequestSystemClient(client pluginv1.RequestSystemClient, capabilityID string) *RequestSystemClient {
+	return &RequestSystemClient{client: client, capabilityID: capabilityID, timeout: DefaultControlTimeout}
+}
+
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
 	if err := c.requireCapability("auth_provider.v1", capabilityID); err != nil {
 		return nil, err
@@ -342,6 +369,17 @@ func (c *Client) markUnhealthy() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.unhealthy = true
+}
+
+// Configure gives the running plugin its settings again.
+func (c *Client) Configure(ctx context.Context, config []*pluginv1.ConfigEntry) error {
+	callCtx, cancel := ensureDeadline(ctx, DefaultControlTimeout)
+	defer cancel()
+	_, err := c.rpc.Runtime().Configure(callCtx, &pluginv1.ConfigureRequest{Config: config})
+	if status.Code(err) == codes.Unimplemented {
+		return nil // the same plugin starts without settings, too
+	}
+	return err
 }
 
 func (c *Client) requireCapability(capabilityType, capabilityID string) error {
@@ -516,6 +554,37 @@ func (c *IssueTrackerClient) CreateIssue(ctx context.Context, req *pluginv1.Crea
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.CreateIssue(callCtx, req)
+}
+
+// Describe reports what the plugin offers.
+func (c *RequestSystemClient) Describe(ctx context.Context) (*pluginv1.DescribeRequestSystemResponse, error) {
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Describe(callCtx, &pluginv1.DescribeRequestSystemRequest{CapabilityId: c.capabilityID})
+}
+
+// Act performs one action. The caller sets the deadline.
+func (c *RequestSystemClient) Act(ctx context.Context, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Act(callCtx, req)
+}
+
+// Handle delivers events. The caller sets the deadline.
+func (c *RequestSystemClient) Handle(ctx context.Context, events []*pluginv1.RequestEvent) (*pluginv1.HandleRequestEventsResponse, error) {
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Handle(callCtx, &pluginv1.HandleRequestEventsRequest{CapabilityId: c.capabilityID, Events: events})
+}
+
+// FindTitles searches for titles of a type Silo cannot look up, or looks one
+// up. The caller sets the deadline.
+func (c *RequestSystemClient) FindTitles(ctx context.Context, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.FindTitles(callCtx, req)
 }
 
 // FindIssue looks up the issue filed for a Silo issue, filing nothing.

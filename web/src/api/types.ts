@@ -2606,6 +2606,8 @@ export interface AutoscanScansResponse {
 }
 
 export interface RequestListParams {
+  /** Leaves out the requests a plugin runs. */
+  system?: "built_in";
   status?: MediaRequestStatus | "all";
   outcome?: MediaRequestOutcome | "all";
   limit?: number;
@@ -3147,6 +3149,8 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  /** request.* from a request plugin: its own words for what happened. */
+  message?: string;
   // issue.resolved / issue.dismissed / issue.reply: the report it is about.
   // title, the season and episode, and note are present only while the
   // recipient can still open the title.
@@ -4015,11 +4019,22 @@ export interface PluginConfigSchema {
   json_schema: string;
   required: boolean;
   admin_form?: PluginAdminForm;
+  /** Saving runs the plugin's check first and stores nothing when it fails. */
+  check_before_save?: boolean;
+  /** The fields that decide where the entry's secrets are sent. */
+  destination_fields?: string[];
 }
 
 export interface ConnectionCheckResponse {
   success: boolean;
   message: string;
+}
+
+/** A plugin's answer to a check of one configuration entry. */
+export interface PluginConfigCheckResponse extends ConnectionCheckResponse {
+  /** Choices for the entry's `dynamic_options` fields, also from a failed check. */
+  options?: Record<string, { value: string; label: string }[]>;
+  field_errors?: Record<string, string>;
 }
 
 export interface AdminSettingsConnectionCheckRequest {

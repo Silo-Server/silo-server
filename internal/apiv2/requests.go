@@ -282,6 +282,7 @@ type MediaRequestCreateInput struct {
 type MediaRequestListInput struct {
 	Status  string `query:"status" enum:"pending,approved,queued,downloading,completed" doc:"Only requests in this status" example:"pending"`
 	Outcome string `query:"outcome" enum:"active,declined,cancelled,failed" doc:"Only requests with this outcome" example:"active"` //nolint:misspell // the store's spelling
+	System  string `query:"system" enum:"built_in" doc:"built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out" example:"built_in"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"50" default:"50" doc:"Page size; default 50, maximum 50" example:"50"`
 	Cursor  string `query:"cursor" doc:"Opaque cursor from page.next_cursor" example:"eyJvIjo1MH0"`
 }
@@ -560,10 +561,14 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 	if p != nil {
 		return nil, p
 	}
+	filter := in.Status + "|" + in.Outcome
+	if in.System != "" {
+		filter += "|" + in.System
+	}
 	scope := CursorScope{
 		OperationID: opListMyRequests,
 		Security:    strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID,
-		Filter:      in.Status + "|" + in.Outcome,
+		Filter:      filter,
 		Sort:        "-created_at",
 		Tiebreaker:  "id",
 	}
@@ -578,10 +583,11 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 		}
 	}
 	rows, err := svc.ListMine(ctx, viewer, mediarequests.ListFilter{
-		Status:  mediarequests.Status(in.Status),
-		Outcome: mediarequests.Outcome(in.Outcome),
-		Limit:   in.Limit + 1,
-		Before:  before,
+		Status:      mediarequests.Status(in.Status),
+		Outcome:     mediarequests.Outcome(in.Outcome),
+		BuiltInOnly: in.System != "",
+		Limit:       in.Limit + 1,
+		Before:      before,
 	})
 	if err != nil {
 		return nil, requestProblem(err)

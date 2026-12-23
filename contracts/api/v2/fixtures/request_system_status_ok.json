@@ -1,0 +1,23 @@
+{
+  "revision": "34c3fe092a1a6c6473211834feac29fdeedd676a58afb536e9e71ab8e6f6ff10",
+  "state": "available",
+  "allowed": true,
+  "active": true,
+  "name": "Example Requests",
+  "plugin_id": "silo.requests.example",
+  "capability_id": "requests",
+  "vocabulary": 1,
+  "media_types": [
+    "movie",
+    "series",
+    "audiobook"
+  ],
+  "media_type_names": {
+    "audiobook": "Audiobooks"
+  },
+  "ready": true,
+  "approves": [
+    "movie"
+  ],
+  "waiting": 3
+}

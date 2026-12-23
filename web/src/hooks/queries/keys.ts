@@ -188,6 +188,16 @@ export const requestKeys = {
   detailAll: () => ["requests", "detail"] as const,
   mineAll: () => ["requests", "mine"] as const,
   searchAll: () => ["requests", "search"] as const,
+  // Requests run by a plugin. Under "requests", so every request action and a
+  // profile switch refresh or drop them with the rest.
+  systemStatus: () => ["requests", "system", "status"] as const,
+  systemTitle: (mediaType: string, tmdbID: number) =>
+    ["requests", "system", "title", mediaType, tmdbID] as const,
+  systemMore: (mediaType: string, tmdbID: number) =>
+    ["requests", "system", "more", mediaType, tmdbID] as const,
+  systemRecords: (view: string) => ["requests", "system", "records", view] as const,
+  profilePermissions: (profileID: string, system: string) =>
+    ["requests", "system", "profile-permissions", profileID, system] as const,
 };
 
 /** Issues. Profile-scoped: a profile switch drops everything under "issues". */
@@ -534,6 +544,12 @@ export const adminKeys = {
   requestIntegrationOptions: (integrationId: string) =>
     ["admin", "requestIntegrationOptions", integrationId] as const,
   requestUserLimit: (userId: number) => ["admin", "requests", "users", userId, "limit"] as const,
+  /** Which request system runs, and the plugins that could. */
+  requestSystem: () => ["admin", "requests", "system"] as const,
+  /** Everything read about one system's permissions. */
+  requestPermissionsRoot: (system: string) => ["admin", "requests", "permissions", system] as const,
+  requestPermissions: (system: string, what: string, scope: string) =>
+    ["admin", "requests", "permissions", system, what, scope] as const,
   // Scoped to the admin authority: the limit's validator names the profile
   // that read it, so another profile's cached copy would fail its save.
   requestGroupLimit: (groupId: number, scope: string) =>

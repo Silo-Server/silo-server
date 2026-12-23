@@ -1,5 +1,5 @@
 import { RequestAppAttribution } from "@/components/RequestAppAttribution";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { Film, Info, Library, RefreshCw, Tv } from "lucide-react";
 import BrandCarousel from "@/components/BrandCarousel";
@@ -9,6 +9,10 @@ import LibraryItemLink from "@/components/LibraryItemLink";
 import MediaCarousel from "@/components/MediaCarousel";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import RequestPosterCard from "@/components/RequestPosterCard";
+import { PluginRequests } from "@/components/requests/PluginRequests";
+import { RequestSystemOffline } from "@/components/requests/RequestSystemOffline";
+import { RequestSystemQueue } from "@/components/requests/RequestSystemQueue";
+import { WaitingRequestsText } from "@/components/requests/WaitingRequestsText";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import SearchBar from "@/components/SearchBar";
@@ -27,6 +31,7 @@ import {
   useRemoveFailedMediaRequest,
   useRequestDiscovery,
 } from "@/hooks/queries/useRequests";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
@@ -52,10 +57,10 @@ import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { cn } from "@/lib/utils";
 import { numberText, useT, type MessageKey } from "@/i18n";
 
-type RequestTab = "discover" | "yours";
+type RequestTab = "discover" | "yours" | "queue";
 type RequestGroupKey = "attention" | "on_the_way" | "in_library" | "cancelled";
 
-const REQUEST_TABS = ["discover", "yours"] as const;
+const REQUEST_TABS = ["discover", "yours", "queue"] as const;
 const PAGE_GUTTER = "px-4 sm:px-6 lg:px-10 xl:px-12";
 
 // Grouped by what happens next: problems first, then what is still coming,
@@ -105,8 +110,10 @@ function RequestsHub() {
   const t = useT();
   useDocumentTitle(t("web.requests.title"));
   const profileRequestsAllowed = useProfileRequestsAllowed();
-  if (!profileRequestsAllowed) return <BlockedProfileRequests />;
-  return <RequestsTabs />;
+  const system = useRequestSystemStatus();
+  // Someone who may not request can still be the one who approves.
+  if (!profileRequestsAllowed && !system.data?.approves.length) return <BlockedProfileRequests />;
+  return <RequestsTabs mayRequest={profileRequestsAllowed} />;
 }
 
 /**
@@ -117,36 +124,42 @@ function RequestsHub() {
  */
 function BlockedProfileRequests() {
   const t = useT();
-  const mine = useMyMediaRequests({ limit: 100 });
   return (
     <div className="pb-10">
       <FullBleedPageHeader
         title={t("web.requests.title")}
         subtitle={t("web.requests.hub.blockedIntro")}
       />
-      <YoursTab
-        requests={mine.data ?? []}
-        isLoading={mine.isLoading}
-        isError={mine.isError}
-        onRetry={() => void mine.refetch()}
-      />
+      <YoursTab />
     </div>
   );
 }
 
-function RequestsTabs() {
+function RequestsTabs({ mayRequest }: { mayRequest: boolean }) {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = normalizeRequestTab(searchParams.get("tab"));
-  const mine = useMyMediaRequests({ limit: 100 });
-  const totalMine = mine.data?.length ?? 0;
+  const system = useRequestSystemStatus();
+  const showQueue = (system.data?.approves.length ?? 0) > 0;
+  const waiting = system.data?.waiting ?? 0;
+  const requestedTab = normalizeRequestTab(searchParams.get("tab"));
+  // Keep a linked queue open until the status says whose it is.
+  const mayShow = {
+    discover: mayRequest,
+    yours: true,
+    queue: showQueue || system.isLoading,
+  };
+  const activeTab = mayShow[requestedTab] ? requestedTab : mayRequest ? "discover" : "yours";
+  // A plugin's requests load a page at a time, so their number isn't known.
+  const mine = useMyMediaRequests({ limit: 100 }, { enabled: system.data?.active !== true });
+  const totalMine = system.data?.active === false ? (mine.data?.length ?? 0) : 0;
 
   function setActiveTab(value: string) {
     const next = new URLSearchParams(searchParams);
-    if (normalizeRequestTab(value) === "discover") {
+    const tab = normalizeRequestTab(value);
+    if (tab === "discover") {
       next.delete("tab");
     } else {
-      next.set("tab", "yours");
+      next.set("tab", tab);
     }
     setSearchParams(next);
   }
@@ -155,24 +168,29 @@ function RequestsTabs() {
     <div className="pb-10">
       <FullBleedPageHeader
         title={t("web.requests.title")}
-        subtitle={t("web.requests.hub.intro")}
+        subtitle={t(mayRequest ? "web.requests.hub.intro" : "web.requests.hub.blockedIntro")}
         actions={
           // Search is the app's own search page, which lists titles to request.
-          <div className="w-[calc(100vw-2rem)] max-w-full sm:w-72">
-            <SearchBar
-              placeholder={t("web.requests.hub.search")}
-              buildSearchHref={(query) => requestSearchHref(query)}
-            />
-          </div>
+          mayRequest ? (
+            <div className="w-[calc(100vw-2rem)] max-w-full sm:w-72">
+              <SearchBar
+                placeholder={t("web.requests.hub.search")}
+                buildSearchHref={(query) => requestSearchHref(query)}
+              />
+            </div>
+          ) : undefined
         }
       />
+      <RequestSystemOffline status={system.data} className="mx-4 mb-4 sm:mx-6 lg:mx-10 xl:mx-12" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-6">
         <div className={PAGE_GUTTER}>
           <TabsList variant="line" className="border-border w-full justify-start border-b">
-            <TabsTrigger value="discover" className="flex-none px-3">
-              {t("web.requests.hub.discover")}
-            </TabsTrigger>
+            {mayRequest ? (
+              <TabsTrigger value="discover" className="flex-none px-3">
+                {t("web.requests.hub.discover")}
+              </TabsTrigger>
+            ) : null}
             <TabsTrigger value="yours" className="flex-none px-3">
               {t("web.requests.hub.yours")}
               {totalMine > 0 && (
@@ -181,6 +199,16 @@ function RequestsTabs() {
                 </span>
               )}
             </TabsTrigger>
+            {showQueue ? (
+              <TabsTrigger value="queue" className="flex-none px-3">
+                {t("web.requests.system.queue")}
+                {waiting > 0 ? (
+                  <span className="bg-primary text-primary-foreground ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] font-semibold tabular-nums">
+                    <WaitingRequestsText count={waiting} />
+                  </span>
+                ) : null}
+              </TabsTrigger>
+            ) : null}
           </TabsList>
         </div>
 
@@ -189,13 +217,13 @@ function RequestsTabs() {
         </TabsContent>
 
         <TabsContent value="yours">
-          <YoursTab
-            requests={mine.data ?? []}
-            isLoading={mine.isLoading}
-            isError={mine.isError}
-            onRetry={() => void mine.refetch()}
-            onBrowse={() => setActiveTab("discover")}
-          />
+          <YoursTab onBrowse={mayRequest ? () => setActiveTab("discover") : undefined} />
+        </TabsContent>
+
+        <TabsContent value="queue">
+          <div className={cn(PAGE_GUTTER, "max-w-5xl")}>
+            {showQueue ? <RequestSystemQueue linkTitles={mayRequest} /> : <RequestRowsSkeleton />}
+          </div>
         </TabsContent>
       </Tabs>
     </div>
@@ -304,19 +332,92 @@ function DiscoverRow({
   );
 }
 
-function YoursTab({
+/**
+ * The viewer's requests, from whichever system runs them. `onBrowse` opens
+ * Discover; it is absent when the profile may not discover or request.
+ */
+function YoursTab({ onBrowse }: { onBrowse?: () => void }) {
+  const t = useT();
+  const system = useRequestSystemStatus();
+  const plugin = system.data?.active === true;
+  const mine = useMyMediaRequests({ limit: 100 }, { enabled: !plugin });
+  const empty = (
+    <div className="flex flex-col items-center gap-3 py-16 text-center">
+      <p className="text-foreground text-sm font-medium">{t("web.requests.hub.empty")}</p>
+      {onBrowse ? (
+        <>
+          <p className="text-muted-foreground max-w-sm text-sm">
+            {t("web.requests.hub.emptyHint")}
+          </p>
+          <Button variant="outline" size="sm" onClick={onBrowse}>
+            {t("web.requests.hub.browseDiscover")}
+          </Button>
+        </>
+      ) : null}
+    </div>
+  );
+
+  if (plugin) {
+    return (
+      <div className={cn(PAGE_GUTTER, "max-w-5xl")}>
+        <PluginRequests
+          intro={t(
+            onBrowse ? "web.requests.system.yoursIntro" : "web.requests.system.yoursIntroProfile",
+          )}
+          linkTitles={onBrowse !== undefined}
+          empty={empty}
+          renderBuiltIn={(requests) => (
+            <RequestGroups requests={requests} linkTitles={onBrowse !== undefined} />
+          )}
+        />
+      </div>
+    );
+  }
+
+  let body: ReactNode;
+  // Until the status is read, the list could be the plugin's.
+  if (mine.isLoading || system.isLoading) {
+    body = <RequestRowsSkeleton />;
+  } else if (mine.isError) {
+    body = (
+      <div className="flex flex-col items-center gap-4 py-16 text-center">
+        <p className="text-muted-foreground text-sm">{t("web.requests.hub.loadFailed")}</p>
+        <button
+          type="button"
+          onClick={() => void mine.refetch()}
+          className="text-primary inline-flex items-center gap-2 text-sm font-medium hover:underline"
+        >
+          <RefreshCw className="h-4 w-4" />
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  } else if (!mine.data?.length) {
+    body = empty;
+  } else {
+    body = <RequestGroups requests={mine.data} linkTitles={onBrowse !== undefined} />;
+  }
+
+  return (
+    <div className={cn(PAGE_GUTTER, "max-w-5xl space-y-6")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-sm">
+          {onBrowse ? t("web.requests.hub.yoursIntro") : t("web.requests.hub.yoursIntroProfile")}
+        </p>
+        <StatusHelp />
+      </div>
+      {body}
+    </div>
+  );
+}
+
+/** Requests of the built-in system, grouped by what happens next, with their actions. */
+function RequestGroups({
   requests,
-  isLoading,
-  isError,
-  onRetry,
-  onBrowse,
+  linkTitles,
 }: {
   requests: MediaRequest[];
-  isLoading: boolean;
-  isError: boolean;
-  onRetry: () => void;
-  /** Opens Discover; absent when the profile may not discover or request. */
-  onBrowse?: () => void;
+  linkTitles: boolean;
 }) {
   const t = useT();
   const cancelRequest = useCancelMediaRequest();
@@ -327,41 +428,8 @@ function YoursTab({
   const removingID = removeRequest.isPending ? removeRequest.variables : undefined;
   const groups = useMemo(() => groupRequests(requests), [requests]);
 
-  let body;
-  if (isLoading) {
-    body = <RequestRowsSkeleton />;
-  } else if (isError) {
-    body = (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <p className="text-muted-foreground text-sm">{t("web.requests.hub.loadFailed")}</p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="text-primary inline-flex items-center gap-2 text-sm font-medium hover:underline"
-        >
-          <RefreshCw className="h-4 w-4" />
-          {t("common.retry")}
-        </button>
-      </div>
-    );
-  } else if (requests.length === 0) {
-    body = (
-      <div className="flex flex-col items-center gap-3 py-16 text-center">
-        <p className="text-foreground text-sm font-medium">{t("web.requests.hub.empty")}</p>
-        {onBrowse ? (
-          <>
-            <p className="text-muted-foreground max-w-sm text-sm">
-              {t("web.requests.hub.emptyHint")}
-            </p>
-            <Button variant="outline" size="sm" onClick={onBrowse}>
-              {t("web.requests.hub.browseDiscover")}
-            </Button>
-          </>
-        ) : null}
-      </div>
-    );
-  } else {
-    body = (
+  return (
+    <>
       <div className="space-y-8">
         {REQUEST_GROUPS.map(({ key, titleKey }) => {
           const items = groups[key];
@@ -380,7 +448,7 @@ function YoursTab({
                   <RequestRow
                     key={request.id}
                     request={request}
-                    linkTitle={onBrowse !== undefined}
+                    linkTitle={linkTitles}
                     // Every request on this tab is the account's own.
                     onCancel={
                       canCancelOwnRequest(request) ? () => setCancelTarget(request) : undefined
@@ -397,18 +465,6 @@ function YoursTab({
           );
         })}
       </div>
-    );
-  }
-
-  return (
-    <div className={cn(PAGE_GUTTER, "max-w-5xl space-y-6")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-sm">
-          {onBrowse ? t("web.requests.hub.yoursIntro") : t("web.requests.hub.yoursIntroProfile")}
-        </p>
-        <StatusHelp />
-      </div>
-      {body}
       <CancelRequestDialog
         title={cancelTarget?.title ?? ""}
         open={cancelTarget !== null}
@@ -435,7 +491,7 @@ function YoursTab({
         }}
         isPending={removeRequest.isPending}
       />
-    </div>
+    </>
   );
 }
 

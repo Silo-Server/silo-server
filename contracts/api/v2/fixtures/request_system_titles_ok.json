@@ -1,0 +1,63 @@
+{
+  "items": [
+    {
+      "media_type": "series",
+      "tmdb_id": 1396,
+      "requestable": true,
+      "built_in_open": false,
+      "records": [
+        {
+          "id": "rec-1",
+          "revision": 3,
+          "media_type": "series",
+          "tmdb_id": 1396,
+          "title": "Example Series",
+          "year": 2008,
+          "seasons": [
+            1,
+            2
+          ],
+          "phase": "working",
+          "label": "Downloading",
+          "detail": "1 of 2 seasons",
+          "approval": "granted",
+          "parts": [
+            {
+              "label": "Season 1",
+              "phase": "done",
+              "done": 7,
+              "total": 7
+            },
+            {
+              "label": "Season 2",
+              "phase": "working",
+              "done": 2,
+              "total": 13
+            }
+          ],
+          "actions": [
+            {
+              "id": "cancel",
+              "kind": "cancel",
+              "label": "Cancel request",
+              "style": "danger",
+              "confirm_text": "Cancel this request?"
+            }
+          ],
+          "mine": true,
+          "requester": "Owner",
+          "poster_path": "/example.jpg",
+          "created_at": "2026-03-04T05:06:07.000Z",
+          "updated_at": "2026-03-04T06:06:07.000Z"
+        }
+      ]
+    },
+    {
+      "media_type": "movie",
+      "tmdb_id": 550,
+      "requestable": true,
+      "built_in_open": false,
+      "records": []
+    }
+  ]
+}

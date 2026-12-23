@@ -12,6 +12,7 @@ import {
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
+import { usePluginTitle } from "@/hooks/queries/useRequestSystem";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
@@ -19,6 +20,7 @@ import MediaCardArtwork, {
   MEDIA_CARD_META_CLASS,
   MEDIA_CARD_TITLE_CLASS,
 } from "@/components/MediaCardArtwork";
+import { RequestPhaseBadge } from "@/components/requests/RequestPhaseBadge";
 import { RequestReasonBadge, RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { Button } from "@/components/ui/button";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -90,7 +92,9 @@ function DiscoverCard({
   isWatchlistPending,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
-  const requestable = item.request.requestable;
+  const plugin = usePluginTitle(item);
+  const record = plugin?.record;
+  const requestable = plugin ? plugin.requestable : item.request.requestable;
   const availableInLibrary = item.availability === "available" && !item.request.status;
   const state: RequestDisplayState | undefined = item.request.status
     ? requestDisplayState(item.request.status, undefined, item.request.state)
@@ -108,7 +112,9 @@ function DiscoverCard({
       fluid={fluid}
       dim={!requestable}
       badge={
-        state ? (
+        record ? (
+          <RequestPhaseBadge record={record} overlay className={BADGE_CLASS} />
+        ) : state ? (
           <RequestStatusBadge state={state} overlay className={BADGE_CLASS} />
         ) : !requestable ? (
           <RequestReasonBadge reason={item.request.reason} overlay className={BADGE_CLASS} />
@@ -278,17 +284,20 @@ function ExternalTitleCard({
 export function RequestAction({
   title,
   pending,
+  disabled = false,
   onRequest,
 }: {
   title: string;
   pending: boolean;
+  /** Another request is on its way first. */
+  disabled?: boolean;
   onRequest: () => void;
 }) {
   const t = useT();
   return (
     <button
       type="button"
-      disabled={pending}
+      disabled={pending || disabled}
       aria-label={
         pending
           ? t("web.requests.card.sendingFor", { title })

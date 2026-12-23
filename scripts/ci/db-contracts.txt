@@ -1283,6 +1283,82 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCollectionSourceDB
 
+# Requests stored for a request_system.v1 plugin: approval, limits, unique keys,
+# repeated actions, due claims, deletions, and isolation between plugins.
+./internal/requestsystem TestLimitRaceDB
+./internal/requestsystem TestTitleRaceDB
+./internal/requestsystem TestUniqueKeysFollowOpenRecordsDB
+./internal/requestsystem TestStaleRevisionDB
+./internal/requestsystem TestApprovalCannotBeBypassedDB
+./internal/requestsystem TestApprovalCoversWhatWasSeenDB
+./internal/requestsystem TestDeclineStandsDB
+./internal/requestsystem TestPermissionLostWhileWaitingDB
+./internal/requestsystem TestCreateBelongsToTheViewerDB
+./internal/requestsystem TestLimitSlotsDB
+./internal/requestsystem TestDeliveredAndEndedStayOverDB
+./internal/requestsystem TestCommitAndDeletionTakeTurnsDB
+./internal/requestsystem TestConcurrentWritersDoNotDeadlockDB
+./internal/requestsystem TestRepeatedKeyAfterACrashDB
+./internal/requestsystem TestRepeatedRequestForAFoundTitleDB
+./internal/requestsystem TestFinishActionKeepsTheFirstResultDB
+./internal/requestsystem TestConcurrentKeyRunsOnceDB
+./internal/requestsystem TestDueClaimsDB
+./internal/requestsystem TestDeletedPeopleTakeTheirRecordsDB
+./internal/requestsystem TestRecordsBelongToThePluginDB
+./internal/requestsystem TestFindRecordsPagesDB
+./internal/requestsystem TestActionsOfAProfileAreBoundedDB
+./internal/requestsystem TestListsAndTitlesDB
+./internal/requestsystem TestCommitTakesThePersonFromTheTokenAloneDB
+./internal/requestsystem TestWithdrawingKeepsTheSlotDB
+./internal/requestsystem TestRecordsRememberTheAppDB
+./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
+./internal/requestsystem TestAskingAgainKeepsTheRatingDB
+./internal/requestsystem TestTitleArrivesBeforeApprovalDB
+./internal/pluginhost TestRequestSystemAcrossServersDB
+./internal/requestsystem/assembly TestWaitersDB
+./internal/requestsystem/portal TestChoosingARequestSystemDB
+./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
+./internal/requestsystem/portal TestSettingsOfAnotherServerReachThePluginDB
+./internal/requestsystem/portal TestLaterDescriptionStandsDB
+./internal/requestsystem/portal TestAccountsDB
+./internal/requestsystem/portal TestInstalledRequestSystemStartsDB
+./internal/requestsystem/permissions TestScopesOverrideDB
+./internal/requestsystem/permissions TestProfileOnlyNarrowsDB
+./internal/requestsystem/permissions TestRequestFollowsExistingSettingsDB
+./internal/requestsystem/permissions TestApproversAndAdministratorsDB
+./internal/requestsystem/permissions TestApproversDB
+./internal/requestsystem/permissions TestSettingChangedWhileWaitingDB
+./internal/requestsystem/permissions TestLimitAcrossServersDB
+./internal/requestsystem/permissions TestEffectiveMatchesCommitDB
+./internal/requestsystem/permissions TestDeclarationsGrantNothingDB
+./internal/requestsystem/permissions TestReplaceSettingsDB
+./internal/requestsystem/permissions TestRequestRulesPerTypeDB
+./internal/requestsystem/permissions TestRequestRuleComparedDB
+./internal/backup TestRestoredRequestPermissionsDB
+./internal/requestsystem/events TestDeliverUntilAcknowledgedDB
+./internal/requestsystem/events TestOneServerDeliversDB
+./internal/requestsystem/events TestPluginDownForDaysDB
+./internal/requestsystem/events TestRemovalsWaitForAnInactivePluginDB
+./internal/requestsystem/events TestPersonRemovedDB
+./internal/requestsystem/events TestAccountDeletedDuringDeliveryDB
+./internal/requestsystem/library TestSweepTellsLossesAfterGraceDB
+./internal/requestsystem/library TestSweepFollowsLiveRequestsDB
+./internal/requestsystem/library TestForgottenTitleInADisabledLibraryIsNotGoneDB
+./internal/requestsystem/library TestUnreachableRootIsNotADeletionDB
+./internal/requestsystem/library TestSweepsTellOnceDB
+./internal/requestsystem/library TestFactsReportWhatIsThereDB
+./internal/requestsystem/library TestFactsForAPersonDB
+./internal/requestsystem/library TestFindForNamesAnItemWithAFileDB
+./internal/requestsystem/library TestFactsSettleDB
+./internal/requestsystem/library TestFactsQueriesDB
+./internal/requestsystem/library TestCompleteDB
+./internal/requestsystem/library TestOtherTypesDB
+./internal/requestsystem/library TestBookIsFoundByAnyFormOfItsISBNDB
+./internal/requestsystem/notices TestNoticeOncePerKeyDB
+./internal/requestsystem/notices TestNoticeAudienceDB
+./internal/requestsystem/notices TestAvailableNeedsAccessDB
+./internal/requestsystem/notices TestAvailableOfAnUntrackedTypeDB
+
 # Watch Party coordination, history import cancellation, external sign-in,
 # device sign-in, and resumable image cache cleanup.
 ./cmd/silo TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres

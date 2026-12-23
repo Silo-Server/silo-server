@@ -2699,6 +2699,18 @@
       "value": "⟦Åþþŕöṽé ŕéǫûéšţš~~~~~~~⟧"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ å ɱéđîå ţýþé ĥéŕé öñļý îƒ îţ đîƒƒéŕš ƒŕöɱ ţĥé ĝéñéŕåļ ŕéǫûéšţ šéţţîñĝš. Å ţýþé ŵîţĥ îţš öŵñ ļîɱîţ çöûñţš šéþåŕåţéļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţ ţîţļéš~~~~~~⟧"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -40052,10 +40064,58 @@
       "value": "đ~~~⟧"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "⟦Åççöûñţ~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçé~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçéš~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ åçţîṽé~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "⟦Öṽéŕŕîđéš~~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéŕ~~⟧"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñđ åñý đéṽîçé ţĥåţ ĥåš ûšéđ ţĥîš šéŕṽéŕ åñđ çĥåñĝé îţš þļåýƀåçķ šéţţîñĝš ƒöŕ éåçĥ þŕöƒîļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "⟦åñöɱåļý~~~⟧"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçéš~~~⟧"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -40068,6 +40128,20 @@
     {
       "type": 0,
       "value": "⟦Šéļéçţ å đéṽîçé~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ åçţîṽé "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -40110,6 +40184,12 @@
     {
       "type": 0,
       "value": "⟦Öþéñ ûšéŕ~~~~⟧"
+    }
+  ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçé šéţţîñĝš~~~~~~⟧"
     }
   ],
   "web.admin.devices.detail.updated": [
@@ -40156,6 +40236,66 @@
       "value": "⟦Ñö đéṽîçéš ɱåţçĥ ýöûŕ ƒîļţéŕš~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "⟦Åñý ţîɱé~~~~⟧"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "⟦Þåšţ 24 ĥöûŕš~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Þåšţ "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " đåý~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Þåšţ "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " đåýš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ţýþéš~~~~⟧"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -40186,6 +40326,54 @@
       "value": "⟦Ĥéåṽý çûšţöɱîžéŕš~~~~~~~⟧"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Öṽéŕ "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " đåý åĝö~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Öṽéŕ "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " đåýš åĝö~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçé ţýþé~~~~~⟧"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -40202,6 +40390,26 @@
     {
       "type": 0,
       "value": "⟦ñöñé~~⟧"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "⟦Åñý~~⟧"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " öŕ ɱöŕé~~~~⟧"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -40370,6 +40578,48 @@
       "value": "⟦ĴŠÖÑ~~⟧"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -40480,6 +40730,72 @@
             {
               "type": 0,
               "value": " đéṽîçéš~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ đéṽîçéš~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ɱöŕé đéṽîçéš~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ɱöŕé ûšéŕš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥîš ûšéŕ’š đéṽîçéš~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ûšéŕ~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ûšéŕš~~~⟧"
             }
           ]
         }
@@ -40654,6 +40970,70 @@
     {
       "type": 0,
       "value": "⟦Åñöɱåļý: öṽéŕŕîđé þåţţéŕñ đîṽéŕĝéš ƒŕöɱ þļåţƒöŕɱ þééŕš, öŕ đéṽîçé îš đöŕɱåñţ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " öṽéŕŕîđé~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " öṽéŕŕîđéš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -40882,6 +41262,24 @@
     {
       "type": 0,
       "value": "⟦Ûññåɱéđ đéṽîçé~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ đéṽîçéš~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîéŵ~~⟧"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ûšéŕ~~~⟧"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -66379,6 +66777,38 @@
       "value": "⟦Ķééþ šåṽéđ šéçŕéţ~~~~~~~⟧"
     }
   ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šéţ ûþ~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé~~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þļûĝîñ šţöþš ûšîñĝ ţĥéšé šéţţîñĝš ûñţîļ ýöû éñţéŕ ţĥéɱ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?~~~~⟧"
+    }
+  ],
   "web.admin.plugins.configForm.save": [
     {
       "type": 0,
@@ -88014,6 +88444,12 @@
     {
       "type": 0,
       "value": "⟦Åđɱîñîšţŕåţöŕš çåñ åļŵåýš åþþŕöṽé ŕéǫûéšţš.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ĝéñéŕåļ šéţţîñĝš~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.requests.permissions.description": [

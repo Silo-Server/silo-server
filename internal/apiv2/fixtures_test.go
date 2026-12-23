@@ -1827,6 +1827,8 @@ func fixtureCases() []fixtureCase {
 		method:   http.MethodPut, path: "/api/v2/auth/keys/passkey-approval", body: putApprovalBody,
 		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
+	cases = append(cases, adminRequestPermissionFixtureCases()...)
+	cases = append(cases, requestSystemFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	return cases
 }
@@ -2355,6 +2357,8 @@ func fixtureDeps() Dependencies {
 	deps.Recommendations = &fakeRecommendations{seedCandidates: 1, cardsHasMore: true}
 	deps.Requests = fixtureRequests()
 	deps.AdminRequests = fixtureAdminRequests()
+	deps.RequestPermissions = fixtureRequestPermissions()
+	deps.RequestSystem, deps.RequestSystemSettings = &fakeRequestSystem{}, fixtureRequestSystemSettings()
 	deps.AdminHistoryImports = fixtureAdminHistoryImports()
 	deps.AdminAPIKeys = fixtureAdminAPIKeys()
 	deps.ThemeSongs = &fakeThemeSongs{}

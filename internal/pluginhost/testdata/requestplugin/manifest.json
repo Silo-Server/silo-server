@@ -1,0 +1,21 @@
+{
+  "plugin_id": "silo.test.requests",
+  "version": "0.1.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "supported_platforms": [
+    {"os": "linux", "arch": "amd64"},
+    {"os": "linux", "arch": "arm64"},
+    {"os": "darwin", "arch": "amd64"},
+    {"os": "darwin", "arch": "arm64"}
+  ],
+  "capabilities": [
+    {
+      "type": "request_system.v1",
+      "id": "requests",
+      "display_name": "Request Fixture",
+      "description": "Test fixture that orders titles from an outside service.",
+      "request_system": {"revision": 1}
+    }
+  ]
+}

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Bell,
   BellOff,
   Bookmark,
   BookmarkCheck,
+  CircleAlert,
   CircleCheck,
   Clock,
   Hourglass,
@@ -17,7 +19,9 @@ import type { MediaRequest, RequestMediaDetail } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
+import { TitleRequests } from "@/components/requests/TitleRequests";
 import {
+  invalidateRequestSurfaces,
   useCancelMediaRequest,
   useCreateMediaRequest,
   useMediaRequest,
@@ -25,8 +29,14 @@ import {
   useRequestFeatureStatus,
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
+import {
+  useMoreToRequest,
+  usePluginTitle,
+  useRequestSystemStatus,
+} from "@/hooks/queries/useRequestSystem";
 import { useToggleWatchlistTitle } from "@/hooks/queries/watchlistTitles";
 import { useAuth } from "@/hooks/useAuth";
+import { useRequestAction } from "@/hooks/useRequestAction";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
@@ -37,6 +47,7 @@ import {
   requestInputFromMediaResult,
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
+import { isOpenRecord, knownPhase, recordText, type RequestPhase } from "@/lib/requestSystem";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
 import { useT } from "@/i18n";
 import ActionBar, {
@@ -54,6 +65,15 @@ const STATE_ICONS: Record<RequestDisplayState, LucideIcon> = {
   declined: Ban,
   cancelled: Ban,
   failed: Ban,
+};
+
+const PHASE_ICONS: Record<RequestPhase, LucideIcon> = {
+  waiting: Clock,
+  working: Hourglass,
+  done: CircleCheck,
+  attention: CircleAlert,
+  ended: Ban,
+  removed: Ban,
 };
 
 interface RequestActionBarProps {
@@ -81,7 +101,16 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const toggleFollow = useToggleRequestFollow();
   const toggleWatchlist = useToggleWatchlistTitle();
   const featureStatus = useRequestFeatureStatus();
-  const ownRequest = useOwnCancellableRequest(item);
+  const systemStatus = useRequestSystemStatus();
+  const controls = useRequestAction();
+  // While a plugin runs requests it says where the title stands, except for a
+  // request the built-in system still has open.
+  const title = usePluginTitle(item, { poll: true });
+  const plugin = title?.builtInOpen ? undefined : title;
+  const ownRequest = useOwnCancellableRequest(
+    item,
+    systemStatus.data?.active !== true || title?.builtInOpen === true,
+  );
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [pickSeasons, setPickSeasons] = useState(false);
   // A series TMDB lists seasons for is requested season by season.
@@ -91,26 +120,48 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const inLibrary =
     item.availability === "available" || state === "available" || Boolean(item.library_content_id);
   const following = item.request.following === true;
+  const openRecord = plugin?.record && isOpenRecord(plugin.record) ? plugin.record : undefined;
+  const requestable = plugin ? plugin.requestable : item.request.requestable;
+  useReadAgainWhenOver(openRecord !== undefined);
+  const moreToRequest = useMoreToRequest(
+    item,
+    plugin !== undefined && requestable && (openRecord !== undefined || inLibrary),
+  );
+  const target = {
+    type: "create",
+    mediaType: item.media_type,
+    tmdbID: item.tmdb_id,
+    title: item.title,
+  } as const;
+  const request = () =>
+    controls.request(target, () =>
+      seasonPicker ? setPickSeasons(true) : createRequest.mutate(requestInputFromMediaResult(item)),
+    );
   // Someone else's open request: the viewer can ask to hear when it lands
   // instead of requesting the title again.
   const canFollow =
+    !plugin &&
     state !== undefined &&
     state !== "available" &&
     item.request.reason === "already_requested" &&
     !item.request.requested_by_viewer;
 
   let primaryAction: ActionBarPrimaryAction;
-  if (item.request.requestable) {
+  if (openRecord) {
+    primaryAction = {
+      label: recordText(t, openRecord),
+      icon: PHASE_ICONS[knownPhase(openRecord.phase) ?? "waiting"],
+      disabled: true,
+    };
+  } else if (requestable && !(plugin && inLibrary)) {
     primaryAction = {
       label:
         item.media_type === "series"
           ? t("web.detail.request.requestSeries")
           : t("web.detail.request.requestMovie"),
       icon: Plus,
-      pending: createRequest.isPending,
-      onClick: seasonPicker
-        ? () => setPickSeasons(true)
-        : () => createRequest.mutate(requestInputFromMediaResult(item)),
+      pending: createRequest.isPending || controls.isPending(target),
+      onClick: request,
     };
   } else if (inLibrary) {
     primaryAction = libraryHref
@@ -120,6 +171,14 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           onClick: () => navigate(libraryHref),
         }
       : { label: t("web.detail.request.inLibrary"), icon: Library, disabled: true };
+  } else if (plugin && systemStatus.data?.ready === false) {
+    primaryAction = { label: t("web.requests.system.notReady"), icon: Ban, disabled: true };
+  } else if (plugin?.record) {
+    primaryAction = {
+      label: recordText(t, plugin.record),
+      icon: PHASE_ICONS[knownPhase(plugin.record.phase) ?? "ended"],
+      disabled: true,
+    };
   } else if (state) {
     primaryAction = {
       // The viewer's side of a pending request: they asked, nobody has answered.
@@ -141,7 +200,8 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     featureStatus.data?.watchlist_requests === true &&
     !inWatchlist &&
     !inLibrary &&
-    item.request.requestable;
+    !openRecord &&
+    requestable;
 
   const secondaryActions: ActionBarSecondaryAction[] = [];
   if (watchlistSupported) {
@@ -161,6 +221,15 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           inWatchlist,
           request: item.request,
         }),
+    });
+  }
+  if (moreToRequest) {
+    secondaryActions.push({
+      id: "request-more",
+      label: openRecord ? t("web.requests.system.another") : t("web.requests.request"),
+      icon: Plus,
+      pending: controls.isPending(target),
+      onClick: request,
     });
   }
   if (ownRequest) {
@@ -216,6 +285,8 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           })}
         </p>
       ) : null}
+      {plugin ? <TitleRequests records={plugin.records} controls={controls} /> : null}
+      {controls.dialog}
       {item.request.download ? (
         <RequestDownloadProgress download={item.request.download} className="mt-3 max-w-xs" />
       ) : null}
@@ -242,17 +313,35 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
 }
 
 /**
+ * Reads the page's details again once the title's last open request is over:
+ * they say whether the library has it now, and only the plugin's side polls.
+ */
+function useReadAgainWhenOver(open: boolean) {
+  const queryClient = useQueryClient();
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) invalidateRequestSurfaces(queryClient);
+    wasOpen.current = open;
+  }, [open, queryClient]);
+}
+
+/**
  * The viewer's own request for this title, while they can still cancel it.
  * The detail names the request when it is the account's own (or the viewer is
  * an admin), so that request is read directly and kept only if the account
  * made it; an account's active requests can run past one list page. A detail
  * without the ID falls back to the account's active requests. The title's
  * download progress comes from the detail, so another request downloading is
- * no reason to read the list again.
+ * no reason to read the list again. `builtIn` is false when a plugin has the
+ * title's requests, which carry their own cancel action.
  */
-function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | undefined {
+function useOwnCancellableRequest(
+  item: RequestMediaDetail,
+  builtIn: boolean,
+): MediaRequest | undefined {
   const { user } = useAuth();
-  const mayCancel = item.request.status === "pending" || item.request.status === "approved";
+  const mayCancel =
+    builtIn && (item.request.status === "pending" || item.request.status === "approved");
   const requestID = item.request.request_id;
   const named = useMediaRequest(requestID, { enabled: mayCancel });
   const mine = useMyMediaRequests(

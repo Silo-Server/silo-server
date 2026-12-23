@@ -707,6 +707,10 @@ export function notificationToast(
         : t("web.notifications.toast.requestArrived"),
     };
   }
+  if (notification.type === "request.update") {
+    const { title, message } = notification.reason_flags ?? {};
+    return { title: title || t("web.notifications.inbox.mediaRequest"), description: message };
+  }
   if (notification.type === "watchlist.available") {
     return {
       title: notification.series_title

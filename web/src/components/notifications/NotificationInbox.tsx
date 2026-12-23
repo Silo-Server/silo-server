@@ -65,6 +65,11 @@ function isDestinationDisabledNotice(notification: AppNotification): boolean {
   );
 }
 
+/** News of a request whose title may not be in the library yet. */
+function isRequestProgress(type: string): boolean {
+  return type === "request.approved" || type === "request.declined" || type === "request.update";
+}
+
 function notificationTitle(t: Translate, notification: AppNotification): string {
   if (notification.type === "episode.available") {
     return notification.series_title || t("web.notifications.inbox.newEpisode");
@@ -75,7 +80,7 @@ function notificationTitle(t: Translate, notification: AppNotification): string 
   if (notification.type === "watchlist.available") {
     return notification.series_title || t("web.notifications.inbox.watchlistAvailable");
   }
-  if (notification.type === "request.approved" || notification.type === "request.declined") {
+  if (isRequestProgress(notification.type)) {
     return notification.reason_flags?.title || t("web.notifications.inbox.mediaRequest");
   }
   if (isIssueNotification(notification.type)) {
@@ -98,6 +103,9 @@ function notificationDescription(t: Translate, notification: AppNotification): s
     const title = notification.episode_title;
     if (code && title) return t("web.notifications.inbox.episodeLine", { code, title });
     return code || title || t("web.notifications.inbox.newEpisode");
+  }
+  if (notification.type.startsWith("request.") && notification.reason_flags?.message) {
+    return notification.reason_flags.message;
   }
   if (notification.type === "request.fulfilled") {
     const mediaType = notification.reason_flags?.media_type;
@@ -164,8 +172,8 @@ function episodeRange(t: Translate, notifications: AppNotification[]): string {
 
 /**
  * Where a row leads. Episode and fulfilled-request rows open the catalog item;
- * approved and declined requests have no catalog item yet, so they open the
- * title's page from the TMDB id their payload carries. A webhook or
+ * other request rows have no catalog item yet, so they open the title's page
+ * from the TMDB id their payload carries. A webhook or
  * destination that stopped working opens notification settings, where it is fixed.
  */
 function notificationHref(notification: AppNotification): string | null {
@@ -177,7 +185,7 @@ function notificationHref(notification: AppNotification): string | null {
   }
   if (notification.episode_id) return `/item/${notification.episode_id}`;
   if (notification.series_id) return `/item/${notification.series_id}`;
-  if (notification.type === "request.approved" || notification.type === "request.declined") {
+  if (isRequestProgress(notification.type)) {
     const { media_type: mediaType, tmdb_id: tmdbID } = notification.reason_flags ?? {};
     if ((mediaType === "movie" || mediaType === "series") && tmdbID && tmdbID > 0) {
       return requestDetailHref(mediaType, tmdbID);

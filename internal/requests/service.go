@@ -104,6 +104,7 @@ type Service struct {
 	titleObserver     TitleObserver
 	discoverSnapshots DiscoverSnapshots
 	discoverRefresher DiscoverListRefresher
+	usageElsewhere    UsageElsewhere
 	Now               func() time.Time
 }
 
@@ -145,6 +146,16 @@ func (s *Service) SetUserRepository(users access.UserRepository) { s.users = use
 // SetProfileStores wires the profile loader so a profile's own requests block
 // applies on top of the account's switch. Without it no profile is blocked.
 func (s *Service) SetProfileStores(stores userstore.UserStoreProvider) { s.profiles = stores }
+
+// UsageElsewhere counts what an account requested in the last days from the
+// system that takes requests instead of this one. ok is false while this one
+// takes them.
+type UsageElsewhere func(ctx context.Context, userID, days int) (used int, ok bool, err error)
+
+// SetUsageElsewhere makes an account's usage follow the system that takes its
+// requests. Whether that system's limit leaves room for a title is for its
+// caller to say.
+func (s *Service) SetUsageElsewhere(count UsageElsewhere) { s.usageElsewhere = count }
 
 func (s *Service) SetRequesterIdentityResolver(r RequesterIdentityResolver) {
 	s.requesterIdentity = r
@@ -1884,17 +1895,24 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
-		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
+		policy.Used, policy.LimitElsewhere, err = s.requestsUsed(ctx, userID, policy)
 		if err != nil {
 			return EffectivePolicy{}, err
 		}
-		policy.Used = used
-		policy.Remaining = policy.MaxRequests - used
-		if policy.Remaining < 0 {
-			policy.Remaining = 0
-		}
+		policy.Remaining = max(0, policy.MaxRequests-policy.Used)
 	}
 	return policy, nil
+}
+
+// requestsUsed also reports whether another system took the requests.
+func (s *Service) requestsUsed(ctx context.Context, userID int, policy EffectivePolicy) (int, bool, error) {
+	if s.usageElsewhere != nil {
+		if used, ok, err := s.usageElsewhere(ctx, userID, policy.WindowDays); err != nil || ok {
+			return used, ok, err
+		}
+	}
+	used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
+	return used, false, err
 }
 
 func (s *Service) enrichPage(ctx context.Context, viewer Viewer, raw *tmdb.MediaPage) (*MediaPage, error) {
@@ -3617,7 +3635,7 @@ func requestStateFor(viewer Viewer, policy EffectivePolicy, available bool, req 
 		return RequestState{Requestable: false, Reason: "requests_disabled"}
 	case policy.Blocked:
 		return RequestState{Requestable: false, Reason: "blocked"}
-	case !policy.Unlimited && policy.Used >= policy.MaxRequests:
+	case !policy.Unlimited && !policy.LimitElsewhere && policy.Used >= policy.MaxRequests:
 		return RequestState{Requestable: false, Reason: "quota_exceeded"}
 	default:
 		return RequestState{Requestable: true}

@@ -35,6 +35,7 @@ const (
 var transactionalDeliveryTypes = []string{
 	DeliveryTypeRequestApproved,
 	DeliveryTypeRequestDeclined,
+	DeliveryTypeRequestUpdate,
 	DeliveryTypeIssueResolved,
 	DeliveryTypeIssueDismissed,
 	DeliveryTypeIssueReply,
