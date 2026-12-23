@@ -92991,7 +92991,7 @@
   "web.admin.settings.storage.failure.targetBucketNotFound": [
     {
       "type": 0,
-      "value": "\u200F\u202ECouldn’t find that bucket. Check the bucket name and the endpoint.\u202C"
+      "value": "\u200F\u202ECouldn’t find the S3 bucket. Check the bucket name and the endpoint.\u202C"
     }
   ],
   "web.admin.settings.storage.failure.targetCheck": [
@@ -93015,7 +93015,7 @@
   "web.admin.settings.storage.failure.targetStorageFull": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe disk with the new folder is almost full. Free up space or choose another disk, then try again.\u202C"
+      "value": "\u200F\u202EThere isn’t enough free space for the new folder. Free up space, raise any storage quota, or choose another disk, then try again.\u202C"
     }
   ],
   "web.admin.settings.storage.failure.targetUnreachable": [
