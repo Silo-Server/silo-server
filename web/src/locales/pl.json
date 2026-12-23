@@ -166833,6 +166833,18 @@
       "value": "Zdalny"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media są przesyłane przez bezpośrednie połączenie między urządzeniem a tym serwerem."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

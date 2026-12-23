@@ -142039,6 +142039,18 @@
       "value": "Etä"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media kulkee laitteen ja tämän palvelimen välistä suoraa yhteyttä pitkin."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

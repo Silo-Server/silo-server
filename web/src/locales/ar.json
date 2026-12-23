@@ -186322,6 +186322,18 @@
       "value": "بعيد"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "تنتقل الوسائط عبر اتصال مباشر بين الجهاز وهذا الخادم."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
