@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -187,12 +188,7 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	} else if ok {
 		def, baseAccess, display = merged, access, ""
 		if isEpisodeCatalogScope(def.MediaScope) && !catalogRequestHasOverlay(req) {
-			// As in displayedMembersExecutor: a source keeps a jump off
-			// episode_catalog_entries, which is slow for a mostly watched
-			// collection.
-			executor := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
-			executor.SourceWhere = cursorTruePredicate
-			return resolveCollectionExecutorCursor(ctx, executor, req, def, access)
+			return r.resolveMergedEpisodeCursor(ctx, req, def, access)
 		}
 	}
 	if !catalogRequestHasOverlay(req) && strings.TrimSpace(display) == "" {
@@ -231,6 +227,27 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 
 	return resolveCollectionExecutorCursor(ctx, executor, req, overlay, access)
+}
+
+// resolveMergedEpisodeCursor pages an episode collection's libraryDisplayQuery
+// as previewQuerySource would, with a source that keeps its jumps off
+// episode_catalog_entries, which is slow for a mostly watched collection.
+func (r *CatalogResolver) resolveMergedEpisodeCursor(ctx context.Context, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
+	snapshot := time.Now()
+	if req.SnapshotAt != nil {
+		snapshot = *req.SnapshotAt
+	}
+	executor := r.queryExecutorForScope(def.MediaScope, &snapshot)
+	executor.SourceWhere = cursorTruePredicate
+	if req.SnapshotAt != nil {
+		executor.SeekAnchors = r.seekAnchors
+	}
+	result, err := resolveCollectionExecutorCursor(ctx, executor, req, def, access)
+	if err != nil {
+		return nil, err
+	}
+	result.SnapshotAt = snapshot
+	return result, nil
 }
 
 // libraryDisplayQuery is the one query that lists what the viewer in access
