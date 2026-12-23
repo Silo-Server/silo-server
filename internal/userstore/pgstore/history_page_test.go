@@ -111,9 +111,9 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 		CREATE TEMP TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
-			SELECT 'heavy-' || n, 1, 'heavy', 'movie-' || n, '2026-01-01'::timestamptz - n * interval '1 minute', 60 FROM generate_series(1, 20000) n;
+			SELECT 'heavy-' || n, 1, 'heavy', 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 minute', 60 FROM generate_series(1, 20000) n;
 		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
-			SELECT 'light-' || p || '-' || n, 1, 'light-' || p, 'movie-' || n, '2026-01-01'::timestamptz - n * interval '1 minute', 60
+			SELECT 'light-' || p || '-' || n, 1, 'light-' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 minute', 60
 			FROM generate_series(1, 100) p, generate_series(1, 100) n;
 		ANALYZE user_watch_history; ANALYZE user_history_hidden_items;
 	`); err != nil {
@@ -136,8 +136,21 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	}
 	for _, statement := range capture.statements {
 		// Once to find where the page ends, and once to read it.
-		if raw, plan := explainGenericRollup(t, pool, statement); plan.historyRows() > 3*limit {
-			t.Errorf("generic plan read %.0f history rows for a page of %d\n%s", plan.historyRows(), limit, raw)
+		if raw, plan := explainGenericRollup(t, pool, statement); plan.historyRowsScanned() > 3*limit {
+			t.Errorf("generic plan read %.0f history rows for a page of %d\n%s", plan.historyRowsScanned(), limit, raw)
 		}
 	}
+}
+
+// historyRowsScanned counts the history rows a plan reads, those a filter then
+// drops included: a page that skips its way through newer plays reads them all.
+func (n rollupPlanNode) historyRowsScanned() float64 {
+	var rows float64
+	if n.Relation == "user_watch_history" {
+		rows = (n.Rows + n.FilterRows) * n.Loops
+	}
+	for _, child := range n.Children {
+		rows += child.historyRowsScanned()
+	}
+	return rows
 }
