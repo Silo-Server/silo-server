@@ -71,7 +71,8 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 ## Remote devices
 
 A server with Remote enabled advertises `remote_devices_v1`,
-`remote_sample_time_v1`, `playback_move_v1` and `playback_group_v1` in the
+`remote_sample_time_v1`, `playback_move_v1`, `playback_group_v1` and
+`playback_launch_v1` in the
 playback capability response for eligible viewers. Check for these features
 before polling. The
 existing local Remote protocol still controls a single TV independently.
@@ -129,6 +130,7 @@ an ID was reused with different inputs. Refresh on 404 or 409.
 
 | Action | Inputs and effect |
 | --- | --- |
+| `launch` | Start a title on one idle target that only has the app open. Send `content_id`, `file_id`, and optionally `position`, `audio_track_id`, `subtitle_track_id` or `subtitles_off`. There is no source, so omit `source_id` and `session_id`. Requires `playback_launch_v1`. |
 | `move` | One idle target. The source yields only after the target accepts. |
 | `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. Screens start one by one as they accept. |
 | `play`, `pause`, `seek` | Apply to the current group, also while other screens are joining it. Seek requires an absolute position, including zero. |
@@ -158,6 +160,18 @@ the same response. Only the receiver can acknowledge its commands.
    Followers use the leader's projected file position to correct drift.
    Each output keeps its own playback and admin lifecycle. The leader
    writes profile progress and the final stop closes the shared history.
+
+Every command names the device whose viewer asked for it in `requested_by` and
+`requested_by_name`. The ID stays the same for a device and profile. A phone
+can offer to always or never allow that device, and must keep the choice on the
+phone. Always answers `ready` at once, but only while the phone could play.
+Never answers `declined`. Both are missing from commands nobody asked for, such
+as a change to the next episode.
+
+A `launch` gets an `offer` and then a `start` with no other screen to match. The
+target plays the exact file or fails with `version_unsupported`. A newer
+`launch` from the same device replaces one the target has not answered. If the
+target already plays something, the request gets a 409.
 
 A phone has 30 seconds to answer an offer and a TV has 8. Starts and
 restores get 90 seconds. Other commands expire after 15 seconds. Read the

@@ -36,6 +36,9 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 			case commandStop:
 				out.Finishing = asked && op.Request.Action == actionStopAll && out.Writer
 			case commandStart, commandRestore:
+				if op.Request.Action == actionLaunch {
+					break // A viewing of its own, like any other start.
+				}
 				starts = append(starts, remotehistory.Start{AttemptID: cmd.PlaybackAttemptID, SourceSessionID: op.Request.SessionID})
 			}
 		}

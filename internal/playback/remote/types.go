@@ -44,13 +44,19 @@ type RemoteSyncRequest struct {
 
 type RemoteOperationRequest struct {
 	ID        string   `json:"id" format:"uuid"`
-	Action    string   `json:"action" enum:"move,add,remove,only,stop_all,play,pause,seek,save_group,delete_group"`
+	Action    string   `json:"action" enum:"launch,move,add,remove,only,stop_all,play,pause,seek,save_group,delete_group"`
 	SourceID  string   `json:"source_id,omitempty" maxLength:"36"`
 	SessionID string   `json:"session_id,omitempty" maxLength:"36"`
 	TargetIDs []string `json:"target_ids,omitempty" maxItems:"16" nullable:"false"`
 	Position  *float64 `json:"position,omitempty" minimum:"0" nullable:"false"`
 	Name      string   `json:"name,omitempty" maxLength:"80"`
 	GroupID   string   `json:"group_id,omitempty" maxLength:"36"`
+	// What a launch plays.
+	ContentID       string `json:"content_id,omitempty" maxLength:"512"`
+	FileID          string `json:"file_id,omitempty" maxLength:"20"`
+	AudioTrackID    string `json:"audio_track_id,omitempty" maxLength:"256"`
+	SubtitleTrackID string `json:"subtitle_track_id,omitempty" maxLength:"256"`
+	SubtitlesOff    bool   `json:"subtitles_off,omitempty"`
 }
 
 type RemoteResponseRequest struct {
@@ -99,11 +105,15 @@ type RemoteGroup struct {
 }
 
 type RemoteCommand struct {
-	OperationAction   string `json:"operation_action"`
-	ID                string `json:"id"`
-	OperationID       string `json:"operation_id"`
-	Action            string `json:"action"`
-	SourceName        string `json:"source_name,omitempty"`
+	OperationAction string `json:"operation_action"`
+	ID              string `json:"id"`
+	OperationID     string `json:"operation_id"`
+	Action          string `json:"action"`
+	SourceName      string `json:"source_name,omitempty"`
+	// RequestedBy is the device whose viewer asked for it, so that a phone can
+	// remember its answer. Missing when nobody asked, as between two episodes.
+	RequestedBy       string `json:"requested_by,omitempty"`
+	RequestedByName   string `json:"requested_by_name,omitempty"`
 	ExecuteAtMS       int64  `json:"execute_at_ms,omitempty"`
 	ExpiresAtMS       int64  `json:"expires_at_ms"`
 	PlaybackAttemptID string `json:"playback_attempt_id,omitempty"`

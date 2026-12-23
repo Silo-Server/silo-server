@@ -1846,6 +1846,7 @@
 
 # Remote playback across replicas, including interrupted moves and changes of writer.
 ./internal/playback/remote TestRemoteTransferAcrossReplicasDB
+./internal/playback/remote TestLaunchedTitlePlaysLikeAnyOtherDB
 ./internal/playback/remote TestCapacityBeforeLifecycleDB
 ./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
 ./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
