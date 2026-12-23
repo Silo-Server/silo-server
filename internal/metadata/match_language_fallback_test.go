@@ -144,15 +144,16 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 		},
 		{
 			// A series folder without a year needs its episode titles, which
-			// agree with these file names only in English.
+			// agree with these file names only in English. That holds even when
+			// both searches return the same series titles.
 			name: "English episode names", language: "ru",
 			hints: &MatchHints{Title: "Lantern Man", Type: "series", AllGroupFilePaths: []string{
 				"/tv/Lantern Man/Season 01/Lantern Man - S01E01 - First Flame.mkv",
 				"/tv/Lantern Man/Season 01/Lantern Man - S01E02 - The Long Night.mkv",
 				"/tv/Lantern Man/Season 01/Lantern Man - S01E03 - Last Spark.mkv",
 			}},
-			search: lanternMen("1"), wantOutcome: MatchOutcomeMatched,
-			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+			search:      func(_, title string) ([]SearchResult, error) { return lanternMen("1")("en", title) },
+			wantOutcome: MatchOutcomeMatched, wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
