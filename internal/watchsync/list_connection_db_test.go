@@ -3,6 +3,7 @@ package watchsync
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -212,43 +213,58 @@ func TestListConnectionChangesWhileWaitingDB(t *testing.T) {
 
 func TestListConfirmationDoesNotCrossRebindDB(t *testing.T) {
 	for _, change := range []ListChange{ListChangeAdded, ListChangeRemoved} {
-		t.Run(string(change), func(t *testing.T) {
-			r := newRemovalRace(t, false)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			conn, err := r.svc.persistConnection(ctx, r.conn.Provider, r.userID, r.profileID, TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: "old-account"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			item := LocalFavorite{MediaItemID: r.id, Kind: historyimport.KindMovie, TMDBID: "801", ProviderItemKey: "tmdb:801"}
-			if change == ListChangeRemoved {
-				at := time.Now().UTC().Add(-time.Hour)
-				r.account.listed["801"] = at
-				r.seedShadow(t, conn.ID, ListKindFavorites, r.id, item.ProviderItemKey, at)
-				r.remove(t)
-			}
-			r.account.beforeListItem = func(providerCtx context.Context, item LocalFavorite) error {
-				fresh, err := r.svc.persistConnection(providerCtx, conn.Provider, r.userID, r.profileID, TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: "new-account"})
-				if err != nil || fresh.ID != conn.ID || fresh.ProviderAccountID != "new-account" {
-					t.Fatalf("rebind did not complete on the same ID: %v", err)
+		for _, account := range []string{"new-account", "old-account"} {
+			t.Run(string(change)+"/"+account, func(t *testing.T) {
+				r := newRemovalRace(t, false)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				conn, err := r.svc.persistConnection(ctx, r.conn.Provider, r.userID, r.profileID, TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: "old-account"})
+				if err != nil {
+					t.Fatal(err)
 				}
-				// The adapter confirms the old request after the account
-				// changes and the caller is canceled.
-				cancel()
-				return nil
-			}
-			if err := r.svc.processLocalListEvent(ctx, LocalListEvent{
-				List: ListKindFavorites, Change: change, UserID: r.userID, ProfileID: r.profileID, Items: []LocalFavorite{item},
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if ctx.Err() == nil {
-				t.Fatal("the provider never reached the rebind")
-			}
-			st := r.shadowState(t, conn.ID, ListKindFavorites, r.id)
-			if st.RemotePresent != (change == ListChangeRemoved) || st.LastExportedAt != nil || st.LastRemovedRemoteAt != nil {
-				t.Errorf("confirmation from the previous account changed the shadow: %+v", st)
-			}
-		})
+				item := LocalFavorite{MediaItemID: r.id, Kind: historyimport.KindMovie, TMDBID: "801", ProviderItemKey: "tmdb:801"}
+				if change == ListChangeRemoved {
+					at := time.Now().UTC().Add(-time.Hour)
+					r.account.listed["801"] = at
+					r.seedShadow(t, conn.ID, ListKindFavorites, r.id, item.ProviderItemKey, at)
+					r.remove(t)
+				}
+				var want ListItemState
+				r.account.beforeListItem = func(providerCtx context.Context, item LocalFavorite) error {
+					fresh, err := r.svc.persistConnection(providerCtx, conn.Provider, r.userID, r.profileID, TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: "new-account"})
+					if err != nil || fresh.ID != conn.ID || fresh.ProviderAccountID != "new-account" {
+						t.Fatalf("rebind did not complete on the same ID: %v", err)
+					}
+					if account == "old-account" {
+						fresh, err = r.svc.persistConnection(providerCtx, conn.Provider, r.userID, r.profileID, TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: account})
+						if err != nil || fresh.ID != conn.ID || fresh.ProviderAccountID != account {
+							t.Fatalf("rebind back to the original account: %v", err)
+						}
+					}
+					if change == ListChangeRemoved {
+						r.seedShadow(t, fresh.ID, ListKindFavorites, r.id, item.ProviderItemKey, time.Now().UTC())
+					} else {
+						r.seedPendingExport(t, fresh, ListKindFavorites, r.id)
+					}
+					want = r.shadowState(t, fresh.ID, ListKindFavorites, r.id)
+					// The adapter confirms the old request after the account
+					// changes and the caller is canceled.
+					cancel()
+					return nil
+				}
+				if err := r.svc.processLocalListEvent(ctx, LocalListEvent{
+					List: ListKindFavorites, Change: change, UserID: r.userID, ProfileID: r.profileID, Items: []LocalFavorite{item},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if ctx.Err() == nil {
+					t.Fatal("the provider never reached the rebind")
+				}
+				st := r.shadowState(t, conn.ID, ListKindFavorites, r.id)
+				if !reflect.DeepEqual(st, want) {
+					t.Errorf("confirmation from the previous account changed the shadow: got %+v, want %+v", st, want)
+				}
+			})
+		}
 	}
 }

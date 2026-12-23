@@ -150,8 +150,15 @@ func (r *serviceFakeRepo) UpsertConnection(
 	if conn.ID == "" {
 		conn.ID = "conn-1"
 	}
+	key := connectionKey(conn.Provider, conn.UserID, conn.ProfileID)
+	if old, ok := r.connections[key]; ok {
+		conn.ListBindingGeneration = old.ListBindingGeneration
+		if old.ProviderAccountID != conn.ProviderAccountID {
+			conn.ListBindingGeneration++
+		}
+	}
 	conn = cloneConnectionForTest(conn)
-	r.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
+	r.connections[key] = conn
 	return cloneConnectionForTest(conn), nil
 }
 
@@ -685,7 +692,11 @@ func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connection
 	return nil
 }
 
-func (r *serviceFakeRepo) MarkListItemError(_ context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
+func (r *serviceFakeRepo) MarkListItemError(_ context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error {
+	return r.markListItemError(conn.ID, kind, mediaItemID, lastError)
+}
+
+func (r *serviceFakeRepo) markListItemError(connectionID string, kind ListKind, mediaItemID, lastError string) error {
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
 		if s.LocalPresent && !s.RemotePresent {
 			s.LastError = lastError
@@ -705,7 +716,7 @@ func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, connection
 
 func (r *serviceFakeRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
 	if listed {
-		return r.MarkListItemError(ctx, connectionID, kind, mediaItemID, reason)
+		return r.markListItemError(connectionID, kind, mediaItemID, reason)
 	}
 	return r.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
 }
@@ -777,6 +788,13 @@ func (r *serviceFakeRepo) WithRatingSyncLock(ctx context.Context, connectionID s
 }
 
 func (r *serviceFakeRepo) WithListSyncLock(ctx context.Context, _ string, _ ListKind, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+func (r *serviceFakeRepo) WithListBinding(ctx context.Context, conn Connection, fn func(context.Context) error) error {
+	if current, ok, _ := r.GetConnectionByID(ctx, conn.ID); ok && !sameListBinding(current, conn) {
+		return errListAccountChanged
+	}
 	return fn(ctx)
 }
 

@@ -547,7 +547,7 @@ func testExportErrorAfterRemovalDB(t *testing.T) {
 	r := newRemovalRace(t, false)
 	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", time.Now().UTC().Add(-time.Hour))
 	r.remove(t)
-	if err := r.repo.MarkListItemError(t.Context(), r.conn.ID, ListKindFavorites, r.id, "export failed"); err != nil {
+	if err := r.repo.MarkListItemError(t.Context(), r.conn, ListKindFavorites, r.id, "export failed"); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := r.repo.ListPendingListItemRemovals(t.Context(), r.conn.ID, ListKindFavorites, 10)

@@ -221,6 +221,11 @@ func (s *Service) listBindings() []listBinding {
 
 var errListAccountChanged = errors.New("watch provider list account changed")
 
+func sameListBinding(current, expected Connection) bool {
+	return current.ID == expected.ID && current.ProviderAccountID == expected.ProviderAccountID &&
+		current.ListBindingGeneration == expected.ListBindingGeneration
+}
+
 // prepareLockedListConnection reloads the configuration of the queued binding
 // before any provider call. A new binding must get its own sync or event.
 func (s *Service) prepareLockedListConnection(ctx context.Context, expected Connection, provider Provider, enabled func(Connection) bool) (Connection, ServerConfig, error) {
@@ -228,7 +233,7 @@ func (s *Service) prepareLockedListConnection(ctx context.Context, expected Conn
 	if err != nil {
 		return Connection{}, ServerConfig{}, err
 	}
-	if current.ProviderAccountID != expected.ProviderAccountID {
+	if !sameListBinding(current, expected) {
 		return Connection{}, ServerConfig{}, errListAccountChanged
 	}
 	ready := func(conn Connection) bool {
@@ -245,7 +250,7 @@ func (s *Service) prepareLockedListConnection(ctx context.Context, expected Conn
 	if err != nil {
 		return Connection{}, ServerConfig{}, err
 	}
-	if current.ProviderAccountID != expected.ProviderAccountID {
+	if !sameListBinding(current, expected) {
 		return Connection{}, ServerConfig{}, errListAccountChanged
 	}
 	if !ready(current) {
@@ -302,6 +307,16 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 	if !ok {
 		return ImportListResult{}, fmt.Errorf("provider %q does not implement %s import", conn.Provider, b.kind)
 	}
+	var result ImportListResult
+	err = s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		var err error
+		result, err = s.applyImportedList(ctx, conn, store, b, provider.Capabilities(), batch)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) applyImportedList(ctx context.Context, conn Connection, store userstore.UserStore, b listBinding, caps Capabilities, batch FavoriteImportBatch) (ImportListResult, error) {
 	rows := batch.Rows
 	result := ImportListResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
 	// Reconciling first lets a promoted title's library item, which takes
@@ -408,18 +423,25 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 			return result, err
 		}
 	}
+	return result, s.completeListImport(ctx, conn, store, b, caps, batch, orderedIDs, titlesSince, titlesWired)
+}
+
+func (s *Service) completeListImport(
+	ctx context.Context, conn Connection, store userstore.UserStore, b listBinding, caps Capabilities,
+	batch FavoriteImportBatch, orderedIDs []string, titlesSince *time.Time, titlesWired bool,
+) error {
 	s.requestQueuedListTitles(ctx, conn, b, titlesSince)
 	if titlesWired && titlesSince == nil {
 		if err := s.repo.MarkWatchlistTitlesSince(ctx, conn.ID); err != nil {
-			return result, err
+			return err
 		}
 	}
 	// An incremental response is only a delta; replacing the whole local order
 	// with that subset would discard every item absent from the delta.
 	if !batch.Incremental && b.applyOrder != nil && b.orderEnabled != nil && b.capOrder != nil &&
-		b.orderEnabled(conn) && b.capOrder(provider.Capabilities()) {
+		b.orderEnabled(conn) && b.capOrder(caps) {
 		if err := b.applyOrder(ctx, store, conn.ProfileID, orderedIDs); err != nil {
-			return result, err
+			return err
 		}
 	}
 	now := s.now()
@@ -427,10 +449,8 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 	b.setLastSync(&update, now)
 	update.SyncCursors = batch.UpdatedCursors
 	update.ExpectedProviderAccountID = &conn.ProviderAccountID
-	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
-		return result, err
-	}
-	return result, nil
+	update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
+	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
 }
 
 // listItemsPendingRemoval maps each item whose local removal has not reached
@@ -669,7 +689,9 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	result.LocalFound += len(titleItems)
 	items = append(items, titleItems...)
 	states = append(states, titleStates...)
-	if err := s.recordListedItems(ctx, states, removed); err != nil {
+	if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		return s.recordListedItems(ctx, states, removed)
+	}); err != nil {
 		return result, err
 	}
 	for {
@@ -699,7 +721,9 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 			return result, err
 		}
 		toSend = withoutListItems(toSend, left)
-		if err := s.settleUnsendableListItems(ctx, conn, b, append(unsendable, left...)); err != nil {
+		if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+			return s.settleUnsendableListItems(ctx, conn, b, append(unsendable, left...))
+		}); err != nil {
 			return result, err
 		}
 		if len(toSend) == 0 {
@@ -722,7 +746,9 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 				return result, errors.Join(err, recordErr)
 			}
 			for _, item := range unsent {
-				_ = s.repo.MarkListItemError(ctx, conn.ID, b.kind, item.MediaItemID, err.Error())
+				if writeErr := s.repo.MarkListItemError(ctx, conn, b.kind, item.MediaItemID, err.Error()); errors.Is(writeErr, errListAccountChanged) {
+					return result, writeErr
+				}
 			}
 			result.Failed += len(unsent)
 			return result, errors.Join(err, recordErr)
@@ -736,7 +762,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 			// set this run; the next run's UpsertListItemStates clears the error
 			// and re-attempts, so transient failures still retry.
 			msg := exportFailureReason(exportResult, item, b.kind)
-			if err := s.repo.MarkListItemError(ctx, conn.ID, b.kind, item.MediaItemID, msg); err != nil {
+			if err := s.repo.MarkListItemError(ctx, conn, b.kind, item.MediaItemID, msg); err != nil {
 				return result, err
 			}
 			result.Warnings = append(result.Warnings, msg+": "+item.MediaItemID)
@@ -746,6 +772,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)
 	update.ExpectedProviderAccountID = &conn.ProviderAccountID
+	update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
 	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 		return result, err
 	}
@@ -755,7 +782,9 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 // removePendingListItems pushes pending local removals to the provider (items
 // dropped locally but still present remotely).
 func (s *Service) removePendingListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding) (int, error) {
-	if err := s.reconcileLocalListTitles(ctx, conn, b); err != nil {
+	if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		return s.reconcileLocalListTitles(ctx, conn, b)
+	}); err != nil {
 		return 0, err
 	}
 	removed := 0
@@ -765,8 +794,12 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 	// loop terminates, and leave failed rows pending for the next scheduled run.
 	attempted := make(map[string]bool)
 	for {
-		pending, err := s.repo.ListPendingListItemRemovals(ctx, conn.ID, b.kind, 100)
-		if err != nil {
+		var pending []ListItemState
+		if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+			var err error
+			pending, err = s.repo.ListPendingListItemRemovals(ctx, conn.ID, b.kind, 100)
+			return err
+		}); err != nil {
 			return removed, err
 		}
 		items := make([]LocalFavorite, 0, len(pending))

@@ -55,7 +55,7 @@ type Repository interface {
 	UndoListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	// MarkListItemError records why a pending export failed. It leaves a row
 	// removed or exported meanwhile, whose removal the error would hold back.
-	MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error
+	MarkListItemError(ctx context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error
 	// SettleUnsendableListItemExport takes a pending export the run can't send
 	// out of the pending set: as a local removal when the item is off the
 	// local list, otherwise with reason as its error, which the next run's
@@ -79,6 +79,7 @@ type Repository interface {
 	UpdateRatingCursors(ctx context.Context, connectionID, providerAccountID string, remove []string, set map[string]string) error
 	WithRatingSyncLock(ctx context.Context, connectionID string, wait bool, fn func(context.Context) error) (bool, error)
 	WithListSyncLock(ctx context.Context, connectionID string, kind ListKind, fn func(context.Context) error) error
+	WithListBinding(ctx context.Context, conn Connection, fn func(context.Context) error) error
 	WithTokenRefreshLock(ctx context.Context, connectionID string, fn func(context.Context) error) error
 	ListDroppedEventConnections(ctx context.Context, userID int, profileID string) ([]Connection, error)
 	ListDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error)
@@ -124,7 +125,7 @@ const connectionColumns = `
 	export_ratings_enabled, sync_dropped_enabled, last_inbound_sync_at,
 	last_progress_sync_at, last_outbound_sync_at, last_favorites_sync_at,
 	last_watchlist_sync_at, last_scrobble_error_at, last_error,
-	rate_limited_until, sync_cursors, connection_settings, created_at, updated_at`
+	rate_limited_until, sync_cursors, connection_settings, created_at, updated_at, list_binding_generation`
 
 // syncRunColumns is the canonical select/returning column list for
 // watch_provider_sync_runs, in the exact order scanSyncRun reads.
@@ -170,8 +171,9 @@ type PostgresRepository struct {
 	now    func() time.Time
 	// ratingLock serializes a connection's rating reconciliation; see
 	// WithRatingSyncLock.
-	ratingLock connectionLock
-	listLock   connectionLock
+	ratingLock      connectionLock
+	listLock        connectionLock
+	listBindingLock connectionLock
 	// tokenRefreshLock serializes a connection's token refresh; see
 	// WithTokenRefreshLock.
 	tokenRefreshLock connectionLock
@@ -219,6 +221,7 @@ func NewPostgresRepository(pool *pgxpool.Pool, cipher *secret.Cipher) *PostgresR
 	r.scrobbleSweepLock.class, r.scrobbleSweepLock.name = scrobbleSweepLockClass, "scrobble sweep"
 	r.ratingLock.class, r.ratingLock.name = ratingSyncLockClass, "rating sync"
 	r.listLock.class, r.listLock.name = listSyncLockClass, "list sync"
+	r.listBindingLock.class, r.listBindingLock.name = listBindingLockClass, "list binding"
 	r.tokenRefreshLock.class, r.tokenRefreshLock.name = tokenRefreshLockClass, "token refresh"
 	return r
 }
@@ -346,6 +349,35 @@ func (r *PostgresRepository) GetAuthSession(ctx context.Context, id string) (Dev
 }
 
 func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connection) (Connection, error) {
+	var saved Connection
+	err := r.withListBindingLock(ctx, conn, func(ctx context.Context) error {
+		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			var previous int64
+			err := tx.QueryRow(ctx, `
+				SELECT list_binding_generation FROM watch_provider_connections
+				WHERE provider = $1 AND user_id = $2 AND profile_id = $3 FOR UPDATE
+			`, conn.Provider, conn.UserID, conn.ProfileID).Scan(&previous)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("read watch provider list binding: %w", err)
+			}
+			existed := err == nil
+			saved, err = r.upsertConnection(ctx, tx, conn)
+			if err != nil || !existed || saved.ListBindingGeneration == previous {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM watch_provider_list_items WHERE connection_id = $1::uuid`, saved.ID); err != nil {
+				return fmt.Errorf("reset watch provider list state: %w", err)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return Connection{}, err
+	}
+	return saved, nil
+}
+
+func (r *PostgresRepository) upsertConnection(ctx context.Context, tx pgx.Tx, conn Connection) (Connection, error) {
 	accessToken, err := r.cipher.Encrypt(conn.AccessToken, TokenAAD("access_token", conn.Provider, conn.UserID, conn.ProfileID))
 	if err != nil {
 		return Connection{}, fmt.Errorf("encrypt watch access token: %w", err)
@@ -358,7 +390,7 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 	if err != nil {
 		return Connection{}, err
 	}
-	row := r.pool.QueryRow(ctx, `
+	row := tx.QueryRow(ctx, `
 		INSERT INTO watch_provider_connections (
 			id, provider, user_id, profile_id, provider_account_id, provider_username,
 			access_token, refresh_token, token_expires_at, plugin_credentials, import_watched_enabled,
@@ -386,12 +418,19 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 			last_inbound_sync_at = EXCLUDED.last_inbound_sync_at,
 			last_progress_sync_at = EXCLUDED.last_progress_sync_at,
 			last_outbound_sync_at = EXCLUDED.last_outbound_sync_at,
-			last_favorites_sync_at = EXCLUDED.last_favorites_sync_at,
-			last_watchlist_sync_at = EXCLUDED.last_watchlist_sync_at,
+			last_favorites_sync_at = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				THEN EXCLUDED.last_favorites_sync_at END,
+			last_watchlist_sync_at = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				THEN EXCLUDED.last_watchlist_sync_at END,
+			watchlist_titles_since = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				THEN watch_provider_connections.watchlist_titles_since END,
 			last_scrobble_error_at = EXCLUDED.last_scrobble_error_at,
 			last_error = EXCLUDED.last_error,
 			rate_limited_until = EXCLUDED.rate_limited_until,
-			sync_cursors = EXCLUDED.sync_cursors,
+			sync_cursors = CASE WHEN watch_provider_connections.provider_account_id = EXCLUDED.provider_account_id
+				THEN EXCLUDED.sync_cursors ELSE EXCLUDED.sync_cursors - $36::text[] END,
+			list_binding_generation = watch_provider_connections.list_binding_generation
+				+ (watch_provider_connections.provider_account_id <> EXCLUDED.provider_account_id)::int,
 			updated_at = GREATEST(clock_timestamp(), watch_provider_connections.updated_at + interval '1 microsecond')
 		RETURNING `+connectionColumns+`
 	`,
@@ -430,6 +469,7 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 		conn.ExportRatingsEnabled,
 		conn.SyncDroppedEnabled,
 		encodeStoredConnectionSettings(conn.ConnectionSettings),
+		[]string{pluginFavoritesCursorKey, pluginWatchlistCursorKey},
 	)
 	saved, err := r.scanConnection(row)
 	if err != nil {
@@ -467,6 +507,7 @@ func (r *PostgresRepository) UpdateConnectionSyncState(ctx context.Context, id s
 		    sync_cursors = sync_cursors || $10::jsonb,
 		    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 		WHERE id = $1::uuid AND ($11::text IS NULL OR provider_account_id=$11)
+		  AND ($12::bigint IS NULL OR list_binding_generation=$12)
 	`,
 		id,
 		update.LastInboundSyncAt,
@@ -479,6 +520,7 @@ func (r *PostgresRepository) UpdateConnectionSyncState(ctx context.Context, id s
 		update.ClearRateLimitBy,
 		encodeSyncCursors(mergeSyncCursors(nil, update.SyncCursors)),
 		update.ExpectedProviderAccountID,
+		update.ExpectedListBindingGeneration,
 	); err != nil {
 		return fmt.Errorf("update watch provider connection sync state: %w", err)
 	}
@@ -528,14 +570,16 @@ func (r *PostgresRepository) DeleteConnection(
 	userID int,
 	profileID string,
 ) error {
-	_, err := r.pool.Exec(ctx, `
-		DELETE FROM watch_provider_connections
-		WHERE provider = $1 AND user_id = $2 AND profile_id = $3
-	`, provider, userID, profileID)
-	if err != nil {
-		return fmt.Errorf("delete watch provider connection: %w", err)
-	}
-	return nil
+	return r.withListBindingLock(ctx, Connection{Provider: provider, UserID: userID, ProfileID: profileID}, func(ctx context.Context) error {
+		_, err := r.pool.Exec(ctx, `
+			DELETE FROM watch_provider_connections
+			WHERE provider = $1 AND user_id = $2 AND profile_id = $3
+		`, provider, userID, profileID)
+		if err != nil {
+			return fmt.Errorf("delete watch provider connection: %w", err)
+		}
+		return nil
+	})
 }
 
 func (r *PostgresRepository) ListConnectionsDueForSync(
@@ -1005,6 +1049,7 @@ func (r *PostgresRepository) DeleteRatingSyncStates(ctx context.Context, connect
 const (
 	ratingSyncLockClass   = 0x57535254
 	listSyncLockClass     = 0x57534C53
+	listBindingLockClass  = 0x57534C42
 	tokenRefreshLockClass = 0x57535446
 )
 
@@ -1028,6 +1073,32 @@ func (r *PostgresRepository) WithListSyncLock(ctx context.Context, connectionID 
 	_, err := r.withConnectionLock(waitCtx, &r.listLock, connectionID+":"+string(kind), true, func(context.Context) error {
 		return fn(ctx)
 	})
+	return err
+}
+
+// A binding lock excludes account changes while list work applies local or
+// shadow writes. Provider calls must stay outside it. Binding writers never
+// take the per-list lock, so list sync can take them in that order.
+func (r *PostgresRepository) WithListBinding(ctx context.Context, conn Connection, fn func(context.Context) error) error {
+	return r.withListBindingLock(ctx, conn, func(ctx context.Context) error {
+		var bound bool
+		err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM watch_provider_connections
+			WHERE id = $1::uuid AND provider_account_id = $2 AND list_binding_generation = $3
+		)`, conn.ID, conn.ProviderAccountID, conn.ListBindingGeneration).Scan(&bound)
+		if err != nil {
+			return fmt.Errorf("check watch provider list binding: %w", err)
+		}
+		if !bound {
+			return errListAccountChanged
+		}
+		return fn(ctx)
+	})
+}
+
+func (r *PostgresRepository) withListBindingLock(ctx context.Context, conn Connection, fn func(context.Context) error) error {
+	key := fmt.Sprintf("%d:%q:%q", conn.UserID, conn.ProfileID, conn.Provider)
+	_, err := r.withConnectionLock(ctx, &r.listBindingLock, key, true, fn)
 	return err
 }
 
@@ -1851,7 +1922,7 @@ func (r *PostgresRepository) MarkListItemExported(ctx context.Context, conn Conn
 		last_exported_at = $4,
 		last_seen_remote_at = COALESCE(last_seen_remote_at, $4),
 		last_error = ''
-	`, exportedAt)
+	`, exportedAt, "")
 }
 
 func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
@@ -1859,7 +1930,7 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 		remote_present = false,
 		last_removed_remote_at = $4,
 		last_error = ''
-	`, removedAt)
+	`, removedAt, "")
 }
 
 // MarkListItemLocalRemoved leaves a row already marked as removed alone, so a
@@ -1905,17 +1976,8 @@ func (r *PostgresRepository) UndoListItemLocalRemoved(ctx context.Context, conne
 	return nil
 }
 
-func (r *PostgresRepository) MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
-	_, err := r.pool.Exec(ctx, `
-		UPDATE watch_provider_list_items
-		SET last_error = $4, updated_at = now()
-		WHERE connection_id = $1::uuid AND list_kind = $2 AND media_item_id = $3
-		  AND local_present AND NOT remote_present
-	`, connectionID, string(kind), mediaItemID, lastError)
-	if err != nil {
-		return fmt.Errorf("mark list item error: %w", err)
-	}
-	return nil
+func (r *PostgresRepository) MarkListItemError(ctx context.Context, conn Connection, kind ListKind, mediaItemID, lastError string) error {
+	return r.updateListItemState(ctx, conn, kind, mediaItemID, "last_error = $4", lastError, "AND local_present AND NOT remote_present")
 }
 
 // SettleUnsendableListItemExport changes the row only while it is still
@@ -1973,22 +2035,23 @@ func (r *PostgresRepository) SetListItemProviderKey(ctx context.Context, connect
 	return nil
 }
 
-func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Connection, kind ListKind, mediaItemID, setClause string, at time.Time) error {
+func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Connection, kind ListKind, mediaItemID, setClause string, value any, predicate string) error {
 	// Rebinding can reuse the ID. Lock the matching connection until the
 	// result is written so a rebind cannot slip between the check and update.
 	var bound bool
 	err := r.pool.QueryRow(ctx, `
 		WITH binding AS (
 			SELECT id FROM watch_provider_connections
-			WHERE id = $1::uuid AND provider_account_id = $5
+			WHERE id = $1::uuid AND provider_account_id = $5 AND list_binding_generation = $6
 			FOR SHARE
 		), applied AS (
 			UPDATE watch_provider_list_items
 			SET `+setClause+`, updated_at = now()
 			WHERE connection_id = (SELECT id FROM binding) AND list_kind = $2 AND media_item_id = $3
+			  `+predicate+`
 		)
 		SELECT EXISTS (SELECT 1 FROM binding)
-	`, conn.ID, string(kind), mediaItemID, at, conn.ProviderAccountID).Scan(&bound)
+	`, conn.ID, string(kind), mediaItemID, value, conn.ProviderAccountID, conn.ListBindingGeneration).Scan(&bound)
 	if err != nil {
 		return fmt.Errorf("update list item state: %w", err)
 	}
@@ -2467,6 +2530,7 @@ func (r *PostgresRepository) scanConnection(row pgx.Row) (Connection, error) {
 		&rawConnectionSettings,
 		&conn.CreatedAt,
 		&conn.UpdatedAt,
+		&conn.ListBindingGeneration,
 	)
 	if err != nil {
 		return Connection{}, err

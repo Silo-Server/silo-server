@@ -976,7 +976,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			}
 			conn = current
 			canContinue := func() bool {
-				return !halted() && conn.ProviderAccountID == listConnection.ProviderAccountID &&
+				return !halted() && sameListBinding(conn, listConnection) &&
 					(conn.RateLimitedUntil == nil || !conn.RateLimitedUntil.After(s.now()))
 			}
 			importFailed := false

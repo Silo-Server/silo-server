@@ -20,7 +20,8 @@ type ConnectionSyncUpdate struct {
 	// SyncCursors are merged into the stored cursors; other keys are kept.
 	SyncCursors map[string]string
 	// Scope the bookkeeping to the account that started the request.
-	ExpectedProviderAccountID *string
+	ExpectedProviderAccountID     *string
+	ExpectedListBindingGeneration *int64
 }
 
 // flowSucceeded is the update a flow records when it finishes at now: the

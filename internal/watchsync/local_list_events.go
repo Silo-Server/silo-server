@@ -74,14 +74,11 @@ func (s *Service) prepareLocalListEvent(ctx context.Context, event LocalListEven
 	for _, conn := range conns {
 		items := event.Items
 		if event.Change == ListChangeRemoved {
-			items, err = s.markAbsentListItems(ctx, conn, b, items, at)
+			var err error
+			items, err = s.markLocalListEventRemovals(ctx, conn, b, items, at)
 			if err != nil {
-				// With a SQLite list only this event knows of the removal, so
-				// it is recorded unchecked and left to the scheduled run, whose
-				// export restores an item it finds on the list.
-				s.recordListEventError(ctx, conn, err)
-				for _, item := range event.Items {
-					markErr = errors.Join(markErr, s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at))
+				if !errors.Is(err, errListAccountChanged) {
+					markErr = errors.Join(markErr, err)
 				}
 				continue
 			}
@@ -91,6 +88,27 @@ func (s *Service) prepareLocalListEvent(ctx context.Context, event LocalListEven
 		}
 	}
 	return work, markErr
+}
+
+func (s *Service) markLocalListEventRemovals(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, at time.Time) ([]LocalFavorite, error) {
+	var absent []LocalFavorite
+	err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		var err error
+		absent, err = s.markAbsentListItems(ctx, conn, b, items, at)
+		if err == nil {
+			return nil
+		}
+		// Only this event knows about a SQLite removal. If presence cannot
+		// be read, mark it and let scheduled reconciliation check.
+		s.recordListEventError(ctx, conn, err)
+		var fallbackErr error
+		for _, item := range items {
+			fallbackErr = errors.Join(fallbackErr, s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at))
+		}
+		absent = nil
+		return fallbackErr
+	})
+	return absent, err
 }
 
 func (s *Service) dispatchLocalListEvent(ctx context.Context, entry localListEventWork, b listBinding, change ListChange, at time.Time) error {
@@ -125,18 +143,23 @@ func (s *Service) dispatchLocalListEvent(ctx context.Context, entry localListEve
 func (s *Service) recordListEventError(ctx context.Context, conn Connection, err error) {
 	update := connectionError(err.Error())
 	update.ExpectedProviderAccountID = &conn.ProviderAccountID
+	update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
 	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 		slog.WarnContext(ctx, "failed to record local list event error", "component", "watchsync", "provider", conn.Provider, "connection_id", conn.ID, "error", err)
 	}
 }
 
 func (s *Service) removeLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite, markedAt time.Time) error {
-	// A re-add can commit while the removal waits for the provider lock.
-	items, err := s.undoReAddedListItems(ctx, conn, b, items, markedAt)
-	if err != nil {
+	var toRemove []LocalFavorite
+	err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		// A re-add can commit while the removal waits for the provider lock.
+		absent, err := s.undoReAddedListItems(ctx, conn, b, items, markedAt)
+		if err != nil {
+			return err
+		}
+		toRemove, err = s.listItemsReleasedLocally(ctx, conn, b, absent)
 		return err
-	}
-	toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, items)
+	})
 	if err != nil || len(toRemove) == 0 {
 		return err
 	}
@@ -335,17 +358,43 @@ func (s *Service) listItemsReleasedLocally(ctx context.Context, conn Connection,
 // local list at any point meanwhile, so presence is checked before anything is
 // written and again after the upsert. A failed check ends the export.
 func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite) error {
+	var toSend []LocalFavorite
+	err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
+		var err error
+		toSend, err = s.prepareLocalListExport(ctx, conn, b, items)
+		return err
+	})
+	if err != nil || len(toSend) == 0 {
+		return err
+	}
+	result, ok, err := b.exportItems(ctx, cfg, conn, provider, toSend)
+	if !ok {
+		return nil
+	}
+	_, recordErr := s.recordExportedListItems(ctx, conn, b, toSend, result)
+	if err := errors.Join(err, recordErr); err != nil {
+		return err
+	}
+	now := s.now()
+	update := flowSucceeded(now)
+	b.setLastSync(&update, now)
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
+	update.ExpectedListBindingGeneration = &conn.ListBindingGeneration
+	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
+}
+
+func (s *Service) prepareLocalListExport(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) ([]LocalFavorite, error) {
 	removed, err := s.removedListItems(ctx, conn, b)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	left, err := s.stillAbsentLocally(ctx, conn, b, s.checkableListItems(b, items))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	items = withoutListItems(items, left)
 	if len(items) == 0 {
-		return nil
+		return nil, nil
 	}
 	states := make([]ListItemState, 0, len(items))
 	// toSend carries the normalized items (with a computed ProviderItemKey) so
@@ -377,27 +426,11 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 		toSend = append(toSend, item)
 	}
 	if err := s.recordListedItems(ctx, states, removed); err != nil {
-		return err
+		return nil, err
 	}
 	left, err = s.markAbsentListItems(ctx, conn, b, s.checkableListItems(b, toSend), s.now())
 	if err != nil {
-		return err
+		return nil, err
 	}
-	toSend = withoutListItems(toSend, left)
-	if len(toSend) == 0 {
-		return nil
-	}
-	result, ok, err := b.exportItems(ctx, cfg, conn, provider, toSend)
-	if !ok {
-		return nil
-	}
-	_, recordErr := s.recordExportedListItems(ctx, conn, b, toSend, result)
-	if err := errors.Join(err, recordErr); err != nil {
-		return err
-	}
-	now := s.now()
-	update := flowSucceeded(now)
-	b.setLastSync(&update, now)
-	update.ExpectedProviderAccountID = &conn.ProviderAccountID
-	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
+	return withoutListItems(toSend, left), nil
 }
