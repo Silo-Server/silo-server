@@ -333,6 +333,12 @@ function queueSortPreferenceWrite(
       // viewer has since switched profiles: those pages belong to someone
       // else, and refetching them would cancel their in-flight first load.
       if (!isCapturedProfileAuthorityActive(profileAuth)) return false;
+      // Invalidating joins a first load still in flight instead of restarting
+      // it, and the server may have answered that one with the previous sort.
+      await queryClient.cancelQueries({
+        queryKey: catalogKeys.all,
+        predicate: (query) => query.state.data === undefined,
+      });
       queryClient.invalidateQueries({ queryKey: catalogKeys.all });
       return true;
     });
@@ -374,8 +380,9 @@ export function useSetCollectionSortPreference() {
 /**
  * Drops the viewer's saved sort for a collection, so the collection follows
  * its creator's default sort again. Runs in the same queue as the saves.
- * Resolves to whether the saved sort is gone. A failure shows a toast: unlike
- * a picked sort, nothing on the page would otherwise say it didn't happen.
+ * Resolves to true once the saved sort is gone and its profile is still the
+ * active one. A failure shows a toast: unlike a picked sort, nothing on the
+ * page would otherwise say it didn't happen.
  */
 export function useClearCollectionSortPreference() {
   const queryClient = useQueryClient();

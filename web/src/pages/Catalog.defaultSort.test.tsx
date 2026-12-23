@@ -1,12 +1,14 @@
 /** The sort menu's Default choice on a collection page: it drops the viewer's saved sort. */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { setAccessToken, setProfileId } from "@/api/client";
+import { captureProfileRequestContext, setAccessToken, setProfileId } from "@/api/client";
+import { useClearCollectionSortPreference } from "@/hooks/queries/collections";
+import { catalogKeys } from "@/hooks/queries/keys";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 import getLibraryCollectionsOk from "../../../contracts/api/v2/fixtures/get_library_collections_ok.json";
 import Catalog from "./Catalog";
@@ -132,4 +134,32 @@ it("offers no Default on the watchlist, whose list order is its default", async 
 
   expect(await screen.findByRole("option", { name: "Title" })).toBeVisible();
   expect(screen.queryByRole("option", { name: /^Default/ })).not.toBeInTheDocument();
+});
+
+it("reads the list again when the reset lands during its first load", async () => {
+  const lists = [new Promise<string>(() => {}), Promise.resolve("default order")];
+  const read = vi.fn(() => lists[read.mock.calls.length - 1]);
+  const client = new QueryClient();
+  const { result } = renderHook(
+    () => ({
+      list: useQuery({
+        queryKey: catalogKeys.list({ source: "library_collection", limit: 60 }),
+        queryFn: read,
+      }),
+      clear: useClearCollectionSortPreference(),
+    }),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+
+  await result.current.clear({
+    collection_kind: "library",
+    collection_id: "c1",
+    profileAuth: captureProfileRequestContext()!,
+  });
+
+  await waitFor(() => expect(result.current.list.data).toBe("default order"));
 });
