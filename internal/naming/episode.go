@@ -4,6 +4,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -155,6 +156,9 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		for _, match := range pattern.FindAllStringSubmatchIndex(name, -1) {
 			season, _ := strconv.Atoi(name[match[2]:match[3]])
 			if (pattern == xEpisodeRe && (!validXEpisodeCoordinate(name, match) || inDatedEpisodeTitle(name, match[2]))) || !episodePartBoundary(name, match[5]) {
+				continue
+			}
+			if pattern == labeledEpisodeRe && endsDatedEpisodeTitle(name, match, season, directories, rootRelative, allowNumericSeason, allowUnseasoned...) {
 				continue
 			}
 			// A bare aspect ratio (Movie.Name.16x9) is a coordinate only in a
@@ -346,6 +350,33 @@ func inDatedEpisodeTitle(name string, index int) bool {
 	}
 	date := airDateRe.FindStringSubmatchIndex(name)
 	return date != nil && index > date[7] && strings.Trim(name[date[7]:index], " ._-") != ""
+}
+
+// endsDatedEpisodeTitle reports a labeled code that belongs to the title of a
+// name starting with its air date: "2024-03-15 - Sample Series S2 - E1". Only
+// a code split by a spaced dash and joined to the title by a space qualifies.
+// It still counts when the words before it name the show's folder or are
+// release details, when the season folder agrees with it, and when nothing but
+// the code says the file is an episode.
+func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) bool {
+	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
+		return false
+	}
+	date := airDateRe.FindStringSubmatchIndex(name)
+	if _, valid := parseAirDate(name); !valid || strings.Trim(name[:date[2]], " [(") != "" || match[0] <= date[7] {
+		return false
+	}
+	title := name[date[7]:match[0]]
+	if strings.ContainsAny(title[len(title)-1:], " ._-)]") || findEpisodeTechnical(title) != nil {
+		return false
+	}
+	title = strings.TrimLeft(title, " ._-)]")
+	if slices.ContainsFunc(directories, func(directory string) bool { return completesShowTitle(title, directory) }) {
+		return false
+	}
+	folder, inSeasonFolder, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
+	return showDirectory != "" && (!inSeasonFolder || folder != season) &&
+		hasSeriesContext(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
 }
 
 // delimitedEpisodeToken reads "Show - 05 - Part 2" and "05 - Title", where a
