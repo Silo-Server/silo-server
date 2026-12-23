@@ -1,14 +1,14 @@
 # CI runs each target separately from the trusted CI tools checkout.
 # LINT_BASE_REF, LINT_BASE_MODE, CONTRACT_BASE_REF and TEST_SHARD come from
 # the workflow.
-.PHONY: lint contracts modules generated api-compat tests-shard
+.PHONY: lint contracts modules generated api-compat macos-node tests-shard
 
 lint:
 	BASE_REF="$${LINT_BASE_REF}" LINT_CHANGED_BASE_MODE="$${LINT_BASE_MODE}" LINT_SHARD="$${LINT_SHARD:-all}" bash .ci-tools/scripts/lint-changed.sh
 
 # These check generated artifacts; assertions about them belong to the tests.
 # Run with --keep-going to report every stale artifact at once.
-contracts: modules generated api-compat
+contracts: modules generated api-compat macos-node
 
 modules:
 	go mod tidy -diff
@@ -21,6 +21,9 @@ generated:
 
 api-compat:
 	$(MAKE) -f Makefile verify-apiv2-contract CONTRACT_GO_TESTS=0 BASE_REF="origin/$${CONTRACT_BASE_REF}"
+
+macos-node:
+	$(MAKE) -f Makefile verify-darwin-node
 
 # Shard 1 tests internal/apiv2 and the packages that import it, so only one
 # runner compiles it. Shard 2 tests everything else. Go's test cache cannot

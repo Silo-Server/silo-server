@@ -394,6 +394,12 @@ verify-apiv2-fixtures-siblings:
 verify-local-paths:
 	scripts/check-local-path-leaks.sh
 
+# Type-check the macOS node and its installer's tests, which Linux never
+# compiles. `make build-node-darwin` builds the real binary.
+.PHONY: verify-darwin-node
+verify-darwin-node: embed-stub
+	go run ./scripts/ci/darwincheck
+
 # Fail on tracked paths that name the same file on a case-insensitive file
 # system (macOS, Windows), including JS/TS modules that differ only in case
 # once the extension an import omits is removed.
