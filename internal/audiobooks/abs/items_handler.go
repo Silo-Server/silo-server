@@ -202,6 +202,14 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, pagedEnvelope(out, len(out), limit, 0, "relevance", true, "", false, ""))
 }
 
+const (
+	// itemsInProgressLimit is real ABS's default number of listed items.
+	itemsInProgressLimit = 25
+	// itemsInProgressReadLimit bounds the progress rows read to fill the list.
+	// The rows include finished and inaccessible books, which aren't listed.
+	itemsInProgressReadLimit = 10000
+)
+
 // handleItemsInProgress — GET /abs/api/me/items-in-progress
 //
 // Matches server/controllers/MeController.js `getAllLibraryItemsInProgress`:
@@ -211,7 +219,8 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 // object for this endpoint (that shape belongs to other responses, e.g.
 // item-detail). Queries the ProgressStore for in-progress rows, then
 // hydrates each with a minified LibraryItem from the catalog. Items
-// without a matching catalog entry are skipped silently.
+// without a matching catalog entry are skipped silently. The limit applies
+// to the items left after that, newest first.
 func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
@@ -224,7 +233,7 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(r.Context(), a.UserID, a.ProfileID, 25)
+	rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(r.Context(), a.UserID, a.ProfileID, itemsInProgressReadLimit)
 	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
@@ -248,8 +257,11 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
 	}
-	items := make([]any, 0, len(rows))
+	items := make([]any, 0, itemsInProgressLimit)
 	for _, p := range rows {
+		if len(items) == itemsInProgressLimit {
+			break
+		}
 		if p.IsFinished || p.CurrentSeconds <= 0 {
 			continue
 		}
