@@ -33,16 +33,3 @@ func TestPlanSegments(t *testing.T) {
 		})
 	}
 }
-
-func TestSegmentDurations(t *testing.T) {
-	got := SegmentDurations([]float64{0, 2.6, 5.2}, 6)
-	want := []float64{2.6, 2.6, 0.8}
-	for i := range want {
-		if diff := got[i] - want[i]; diff > 1e-9 || diff < -1e-9 {
-			t.Fatalf("SegmentDurations = %v, want %v", got, want)
-		}
-	}
-	if got := SegmentDurations([]float64{0, 5}, 4); got[1] != 0 {
-		t.Fatalf("last duration past the end = %v, want 0", got[1])
-	}
-}

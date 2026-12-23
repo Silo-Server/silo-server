@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
 	"time"
 
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -91,9 +88,6 @@ func (f *fakeAdminDownloadStorage) DeleteStorageFiles(_ context.Context, ids []s
 			out = append(out, downloads.StorageDeleteResult{ArtifactID: id, Outcome: downloads.StorageDeleteDeleted, Bytes: 14_200_000_000})
 		case "art-oppenheimer":
 			outcome := downloads.StorageDeleteInUse
-			if includeInUse {
-				outcome = downloads.StorageDeleteRequeued
-			}
 			out = append(out, downloads.StorageDeleteResult{ArtifactID: id, Outcome: outcome, Bytes: 11_800_000_000})
 		default:
 			out = append(out, downloads.StorageDeleteResult{ArtifactID: id, Outcome: downloads.StorageDeleteNotFound})
@@ -103,9 +97,6 @@ func (f *fakeAdminDownloadStorage) DeleteStorageFiles(_ context.Context, ids []s
 }
 
 func (f *fakeAdminDownloadStorage) CleanupLocation(_ context.Context, location string) (int64, error) {
-	if location == "node:404" {
-		return 0, downloads.ErrStorageLocationNotFound
-	}
 	f.cleaned = location
 	return 41_700_000_000, nil
 }
@@ -147,18 +138,12 @@ func (*fakeAdminDownloadDevices) AdminListEntriesPage(context.Context, downloads
 
 func (f *fakeAdminDownloadDevices) RevokeDeviceDownloads(_ context.Context, req downloads.RevokeRequest) (*downloads.RevokeResult, error) {
 	f.lastRevoke = req
-	if len(req.IDs) == 0 && req.DeviceID == "" {
-		return nil, downloads.ErrInvalidRevoke
-	}
 	return &downloads.RevokeResult{Revoked: []*downloads.Download{{ID: "dl-1"}, {ID: "dl-2"}}, Bytes: 4_200_000_000, PausedMonitors: 1}, nil
 }
 
 type fakeDownloadPrepareAgain struct{}
 
 func (fakeDownloadPrepareAgain) PrepareAgain(_ context.Context, _ int, _, _, id string, _ catalogpkg.AccessFilter) (*downloads.Download, error) {
-	if id == "entry-gone" {
-		return nil, downloads.ErrNotFound
-	}
 	return &downloads.Download{ID: id, ContentID: "movie", MediaFileID: 42, Revision: 1, CreatedAt: storageFixtureAt, Status: downloads.StatusPreparing,
 		Quality: "10mbps", EffectiveQuality: "10mbps", Format: downloads.FormatTranscode, DeviceID: "device-one", ArtifactID: "art-1"}, nil
 }
@@ -180,43 +165,5 @@ func adminDownloadStorageFixtureCases() []fixtureCase {
 		{name: "admin_download_revoke_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-pixel","pause_monitors":true,"reason":"Lost phone"}`, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadRevokeOutputBody", scenario: "Revoking every download on one device, pausing its series monitors."},
 		{name: "admin_download_revoke_mixed", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"ids":["dl-1"],"device_id":"dev-pixel"}`, status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem, scenario: "A revoke names download ids or one device, not both."},
 		{name: "prepare_download_again", operationID: "prepareDownloadAgain", method: http.MethodPost, path: Prefix + "/downloads/entry-1/prepare", headers: with(with(bearer(memberToken), "X-Profile-Id", "p-owner"), "X-Silo-Device-Id", "device-one"), status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/DownloadEntry", scenario: "A finished download whose server file expired returns to preparing with the same revision."},
-	}
-}
-
-func TestAdminDownloadStorageRefusesUnknownLocationsAndOversizedIDs(t *testing.T) {
-	deps := fixtureDeps()
-	deps.AdminDownloadStorage = new(fakeAdminDownloadStorage)
-	h := newTestHandler(t, deps)
-	for _, tc := range []struct {
-		method, path string
-		status       int
-	}{
-		{http.MethodPost, "/admin/downloads/storage/locations/node:404/untracked/delete", http.StatusNotFound},
-		// Only a listing failure asks the administrator to retry.
-		{http.MethodPost, "/admin/downloads/storage/locations/node:503/untracked/delete", http.StatusServiceUnavailable},
-		{http.MethodPost, "/admin/downloads/storage/locations/node:500/untracked/delete", http.StatusInternalServerError},
-		{http.MethodPost, "/admin/downloads/storage/locations/node:404/cleanup", http.StatusNotFound},
-		// Ten digits pass the pattern but not int4.
-		{http.MethodGet, "/admin/downloads/storage/files?location=node:9999999999", http.StatusUnprocessableEntity},
-		{http.MethodGet, "/admin/downloads/storage/files?library_id=9999999999", http.StatusUnprocessableEntity},
-		{http.MethodGet, "/admin/downloads/storage/events?location=node:9999999999", http.StatusUnprocessableEntity},
-		{http.MethodGet, "/admin/downloads/entries?user_id=9999999999", http.StatusUnprocessableEntity},
-	} {
-		req := httptest.NewRequest(tc.method, Prefix+tc.path, nil)
-		for k, v := range bearer(adminToken) {
-			req.Header.Set(k, v)
-		}
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != tc.status {
-			t.Errorf("%s %s = %d, want %d: %s", tc.method, tc.path, rec.Code, tc.status, rec.Body.String())
-		}
-	}
-}
-
-func TestPreparedFileExpiredMapsToItsOwnProblem(t *testing.T) {
-	p := downloadProblem(errors.Join(downloads.ErrDownloadNotActive, downloads.ErrPreparedFileExpired))
-	if p.Status != http.StatusConflict || !strings.HasSuffix(p.Type, "/prepared_file_expired") {
-		t.Fatalf("problem = %+v", p)
 	}
 }

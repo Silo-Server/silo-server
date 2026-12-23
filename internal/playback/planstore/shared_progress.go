@@ -198,7 +198,7 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 		UPDATE playback_v3_attempts
 		SET stopped_at = NOW(),
 		    stop_id = $2::uuid,
-		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample)),
+		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample, 'accepted_sample_at', last_sample->'accepted_at')),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid`, sessionID, stopID); err != nil {
 		return false, err

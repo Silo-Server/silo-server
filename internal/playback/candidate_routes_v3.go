@@ -7,6 +7,23 @@ import (
 
 const mimeHLSV3 = "application/vnd.apple.mpegurl"
 
+// webNativeOnlyVideoV3 reports whether the web client's media element decodes
+// the source's video and its engine does not.
+func webNativeOnlyVideoV3(source SourceDescriptorV3, request StartRequestV3) bool {
+	if !webPlaybackV3(request) {
+		return false
+	}
+	claims := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	switch source.VideoCodec {
+	case transcodeCodecHEVC:
+		return containsFoldV3(claims, "native_only_hevc_v1")
+	case transcodeCodecH264:
+		return source.BitDepth == 10 && containsFoldV3(claims, "native_only_h264_high10_v1")
+	default:
+		return false
+	}
+}
+
 func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	f, request := &p.video, p.input.Request
 	plan := cloneRemuxPlanCandidateV3(f.base)
@@ -28,20 +45,29 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 		plan.DegradationWarnings = append(plan.DegradationWarnings, DegradationWarningV3{Code: degradationDVRemovedV3, Message: "Dolby Vision Profile 7 is played from the same 4K file as its HDR10 base layer."})
 	case candidateClientManagedV3:
 		plan.DecisionReason = decisionReasonClientManagedDynamicRangeV3
-	case candidateDV8BaseLayerV3:
-		// The same bytes through an ordinary HEVC decoder: the recipe names the
+		// Only the client knows which range it actually presents. Output
+		// claims for a native remux do not describe this original.
+		plan.Claims.Video = VideoClaimsV3{}
+	case candidateDVBaseLayerV3:
+		// The same bytes through an ordinary decoder: the recipe names the
 		// base range that reaches the output, and never claims Dolby Vision.
-		baseRange := f.dv8BaseRange
-		plan.DecisionReason = decisionReasonClientDV8BaseLayerV3
+		route, baseRange := f.dvBase, f.dvBaseRange
+		plan.DecisionReason = route.decisionReason
 		plan.EffectiveRecipe.DynamicRange = baseRange
-		plan.Claims.Video = VideoClaimsV3{HDR10: baseRange == DynamicRangeHDR10V3, HLG: baseRange == DynamicRangeHLGV3, DolbyVisionReason: dvBaseLayerReasonV3}
-		plan.DegradationWarnings = append(plan.DegradationWarnings, DegradationWarningV3{Code: degradationDVBaseLayerOnlyV3, Message: "This output does not carry Dolby Vision; the file plays unchanged through an HEVC decoder as its " + strings.ToUpper(baseRange) + " base layer and the Dolby Vision metadata is not presented."})
+		plan.Claims.Video = VideoClaimsV3{HDR10: baseRange == DynamicRangeHDR10V3, HLG: baseRange == DynamicRangeHLGV3, DolbyVisionReason: route.dvReason}
+		plan.DegradationWarnings = append(plan.DegradationWarnings, DegradationWarningV3{Code: degradationDVBaseLayerOnlyV3, Message: "This output does not carry Dolby Vision; the file plays unchanged through an " + route.decoder + " decoder as its " + strings.ToUpper(baseRange) + " base layer and the Dolby Vision metadata is not presented."})
 	}
 	if p.source.DVProfile != 7 {
 		applyCopiedVideoQuirksV3(&plan, p.source, request, f.high10)
 	}
 	p.finalizeV3(&plan)
 	if !deliverySupportsPlanV3(request, DeliveryClassOriginalHTTPV3, plan) {
+		return nil
+	}
+	// A media element that decodes the video alone cannot borrow the engine's
+	// MKV demuxer, audio decoders or track selector. Use the native playback probes.
+	if webNativeOnlyVideoV3(p.source, request) &&
+		(!audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
 		return nil
 	}
 	sub := f.subtitle
@@ -398,6 +424,11 @@ func (p *candidatePlannerV3) sizeTranscode(setup *transcodeSetupV3, registry *Tr
 			setup.hevc.BitrateKbps = min(setup.hevc.BitrateKbps, sourceKbps)
 		}
 		if hlsHEVCOutputSupportedV3(in.Request, setup.hevc, source) {
+			setup.hevc = fitSilo7WidthV3(source, setup.hevc, func(width int) bool {
+				wider := setup.hevc
+				wider.Width = width
+				return hlsHEVCOutputSupportedV3(in.Request, wider, source)
+			})
 			setup.useHEVC, chosen = true, setup.hevc
 		}
 	}

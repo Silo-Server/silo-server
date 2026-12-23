@@ -2,6 +2,7 @@ package appkeys
 
 import (
 	"bytes"
+	"crypto/mlkem"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -19,8 +20,9 @@ type Payload struct {
 	// Challenge is the raw 32-byte challenge, on every purpose but grant.
 	Challenge []byte
 	// Origin is the canonical origin the device is talking to.
-	Origin   string
-	ReplyKey *PublicKey
+	Origin          string
+	ReplyKey        *mlkem.EncapsulationKey768
+	PasskeyApproval *PasskeyApproval
 
 	// DeviceKey, DeviceName and DevicePlatform describe the device key an
 	// introduce, enroll or redeem enrolls (and, optionally, a grant-redeem).
@@ -87,6 +89,11 @@ func (p *Payload) parseFields(purpose Purpose, setContentLater bool) error {
 	if err := p.parseCommon(); err != nil {
 		return err
 	}
+	if raw, ok := p.fields["passkey_approval"]; ok {
+		if err := p.parsePasskeyApproval(raw); err != nil {
+			return err
+		}
+	}
 	switch purpose {
 	case PurposeIntroduce, PurposeEnroll, PurposeRedeem:
 		if err := p.parseExchange(); err != nil {
@@ -151,8 +158,15 @@ func (p *Payload) parseExchange() error {
 	if p.Origin, err = p.originField("origin"); err != nil {
 		return err
 	}
-	p.ReplyKey, err = p.publicKeyField("reply_key")
-	return err
+	raw, err := p.bytesField("reply_key", mlkem.EncapsulationKeySize768)
+	if err != nil {
+		return err
+	}
+	p.ReplyKey, err = mlkem.NewEncapsulationKey768(raw)
+	if err != nil {
+		return fail(CodeFieldInvalid)
+	}
+	return nil
 }
 
 // parseDevice reads device_key, device_name and device_platform. On a

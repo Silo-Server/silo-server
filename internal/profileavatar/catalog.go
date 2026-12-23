@@ -89,7 +89,9 @@ func localizedLabels(locale string) map[string]string {
 type AvatarPreset struct {
 	ID    string `json:"id" doc:"Stable preset ID. Prefix with preset: when saving a profile." example:"farm-cow"`
 	Label string `json:"label" doc:"Localized accessible name." example:"Cow"`
-	URL   string `json:"url" format:"uri-reference" doc:"Server-relative PNG path." example:"/profile-avatars/farm-cow.png"`
+	URL   string `json:"url" format:"uri-reference" deprecated:"true" doc:"Deprecated: use image_url. Public static path, kept for released apps." example:"/profile-avatars/farm-cow.png"`
+	// ImageURL is empty only when the build has no frontend.
+	ImageURL string `json:"image_url,omitempty" format:"uri-reference" doc:"Server-relative signed link to the PNG. It expires; read the catalog again for a new one." example:"/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc"`
 }
 
 type AvatarCategory struct {
@@ -102,15 +104,15 @@ type AvatarCatalog struct {
 	Categories []AvatarCategory `json:"categories" doc:"Profile avatar categories in display order."`
 }
 
-// Catalog returns the same IDs and image paths in every language.
-func Catalog(locale string) AvatarCatalog {
+// Catalog returns the same IDs and pictures in every language. images may be nil.
+func Catalog(locale string, images *PresetImages) AvatarCatalog {
 	names := localizedLabels(locale)
 	catalog := AvatarCatalog{Categories: make([]AvatarCategory, 0, len(groups))}
 	for _, group := range groups {
 		category := AvatarCategory{ID: group.category, Label: names[group.category], Presets: make([]AvatarPreset, 0, len(group.icons))}
 		for _, icon := range group.icons {
 			id := "farm-" + icon
-			category.Presets = append(category.Presets, AvatarPreset{ID: id, Label: names[icon], URL: PresetURL(id)})
+			category.Presets = append(category.Presets, AvatarPreset{ID: id, Label: names[icon], URL: PresetURL(id), ImageURL: images.URL(id)})
 		}
 		catalog.Categories = append(catalog.Categories, category)
 	}

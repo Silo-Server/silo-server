@@ -1723,28 +1723,6 @@ func (r *FolderRepository) UpdateScanWarningIfUnchanged(ctx context.Context, id 
 	return nil
 }
 
-// ClearScanWarning clears any scan warning state and resets one-shot cleanup confirmation.
-func (r *FolderRepository) ClearScanWarning(ctx context.Context, id int) error {
-	defer folderReadRevision.Add(1)
-	tag, err := r.pool.Exec(ctx,
-		`UPDATE media_folders
-		SET scan_warning_code = NULL,
-			scan_warning_message = NULL,
-			scan_warning_at = NULL,
-			allow_empty_cleanup_once = false
-		WHERE id = $1`,
-		id,
-	)
-	if err != nil {
-		return fmt.Errorf("clearing scan warning: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrFolderNotFound
-	}
-
-	return nil
-}
-
 // AllowEmptyCleanupOnce arms a single destructive empty-root cleanup pass.
 func (r *FolderRepository) AllowEmptyCleanupOnce(ctx context.Context, id int) error {
 	defer folderReadRevision.Add(1)

@@ -31,7 +31,7 @@ const (
 type AppPersonKey struct {
 	ID        string
 	UserID    int
-	PublicKey []byte // 65-byte uncompressed P-256 point
+	PublicKey []byte // SHA-256 commitment to an ML-DSA-44 verification key
 	KeyID     string
 	// IdentityID is the provider identity of the session that enrolled the
 	// key. It is a plain number: it stays after that identity is deleted,
@@ -53,7 +53,7 @@ type AppPersonKey struct {
 type AppDeviceKey struct {
 	ID        string
 	UserID    int
-	PublicKey []byte // 65-byte uncompressed P-256 point
+	PublicKey []byte // SHA-256 commitment to an ML-DSA-44 verification key
 	KeyID     string
 	Kind      string
 	Name      string

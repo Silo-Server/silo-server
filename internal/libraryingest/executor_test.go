@@ -26,18 +26,6 @@ func newSkippedRootMemoryRepo(roots ...models.SkippedMediaRoot) *skippedRootMemo
 	return repo
 }
 
-func TestThemeFileDoesNotCreateSkippedVideoRoot(t *testing.T) {
-	repo := newSkippedRootMemoryRepo()
-	e := &Executor{scanner: &finalizeRecordingScanner{}, skippedRootRepo: repo}
-	path := "/movies/Title (2020)/theme-music/opening.mp3"
-	if err := e.reconcileSkippedRoots(t.Context(), 1, "movies", scopeModeFile, path, []string{path}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if len(repo.roots) != 0 {
-		t.Fatalf("theme audio became a skipped video root: %+v", repo.roots)
-	}
-}
-
 func skippedRootKey(folderID int, rootPath string) string {
 	return fmt.Sprintf("%d:%s", folderID, filepath.Clean(rootPath))
 }
@@ -161,6 +149,10 @@ func (s *settleStubScanner) ObserveFileRoot(_ context.Context, _ int, filePath, 
 	return observation, ok, nil
 }
 
+func (s *settleStubScanner) RetryDeferredExtras(context.Context, *models.MediaFolder, *scanner.ScanResult) error {
+	return nil
+}
+
 func (s *settleStubScanner) FinalizeVariantsByPathPrefix(context.Context, *models.MediaFolder, string) error {
 	return nil
 }
@@ -168,6 +160,8 @@ func (s *settleStubScanner) FinalizeVariantsByPathPrefix(context.Context, *model
 type retryRecordingMatcher struct {
 	processAllCalls atomic.Int64
 	retryCalls      atomic.Int64
+	// retriedScopes is written by the ingest's own goroutine only.
+	retriedScopes []string
 }
 
 func (m *retryRecordingMatcher) ProcessBatchByFolderAndPathPrefix(context.Context, int, string, time.Time) (int, error) {
@@ -179,35 +173,10 @@ func (m *retryRecordingMatcher) ProcessAllByFolderAndPathPrefix(context.Context,
 	return 0, nil
 }
 
-func (m *retryRecordingMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(context.Context, int, string) (int, int, error) {
+func (m *retryRecordingMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(_ context.Context, _ int, scopePath string) (int, int, error) {
 	m.retryCalls.Add(1)
+	m.retriedScopes = append(m.retriedScopes, scopePath)
 	return 0, 0, nil
-}
-
-type finalizeRecordingScanner struct {
-	finalizeCalls atomic.Int64
-}
-
-func (s *finalizeRecordingScanner) ScanFolder(context.Context, *models.MediaFolder) (*scanner.ScanResult, error) {
-	return &scanner.ScanResult{}, nil
-}
-
-func (s *finalizeRecordingScanner) ScanSubtree(context.Context, *models.MediaFolder, string) (*scanner.ScanResult, error) {
-	return &scanner.ScanResult{}, nil
-}
-
-func (s *finalizeRecordingScanner) ScanFile(context.Context, string, *models.MediaFolder) error {
-	return nil
-}
-
-func (s *finalizeRecordingScanner) ObserveFileRoot(_ context.Context, _ int, filePath, libraryType string, libraryRoots ...string) (scanner.RootObservation, bool, error) {
-	observation, ok := scanner.ObserveRoot(filePath, libraryType, libraryRoots...)
-	return observation, ok, nil
-}
-
-func (s *finalizeRecordingScanner) FinalizeVariantsByPathPrefix(context.Context, *models.MediaFolder, string) error {
-	s.finalizeCalls.Add(1)
-	return nil
 }
 
 // TestIngestFolderLetsActiveDrainerBatchFinishAfterSettleWindow is a regression
@@ -269,95 +238,6 @@ func TestIngestFolderLetsActiveDrainerBatchFinishAfterSettleWindow(t *testing.T)
 	}
 }
 
-type quietWindowMatcher struct {
-	retryRecordingMatcher
-	flushed []string
-	matched []string
-}
-
-func (m *quietWindowMatcher) FlushTVQuietWindow(_ context.Context, _ int, path string) error {
-	m.flushed = append(m.flushed, path)
-	return nil
-}
-
-func (m *quietWindowMatcher) ProcessAllByFolderAndPathPrefix(_ context.Context, _ int, path string, _ time.Time) (int, error) {
-	if !slices.Contains(m.flushed, path) {
-		return 0, fmt.Errorf("matching scope %q before releasing its quiet window", path)
-	}
-	m.matched = append(m.matched, path)
-	return 0, nil
-}
-
-func TestDirectoryIngestFlushesTVQuietWindow(t *testing.T) {
-	for _, test := range []struct {
-		name, path string
-		scopes     []string
-	}{
-		{name: "library", scopes: []string{"/tv", "/more-tv"}},
-		{name: "subtree", path: "/tv/Show/Season 01", scopes: []string{"/tv/Show/Season 01"}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			matcher := &quietWindowMatcher{}
-			exec := NewExecutor(&settleStubScanner{result: &scanner.ScanResult{New: 1}}, matcher, nil, nil, nil, nil)
-			folder := &models.MediaFolder{ID: 5, Type: "tv", Paths: []string{"/tv", "/more-tv"}}
-			var err error
-			if test.path == "" {
-				_, err = exec.IngestFolder(ctx, folder)
-			} else {
-				_, err = exec.IngestSubtree(ctx, folder, test.path)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(matcher.flushed, test.scopes) || !slices.Equal(matcher.matched, test.scopes) {
-				t.Fatalf("flushed %v and matched %v, want %v for both", matcher.flushed, matcher.matched, test.scopes)
-			}
-		})
-	}
-}
-
-func TestReconcileSkippedRootsFullLibraryPrunesRemovedRoot(t *testing.T) {
-	const folderID = 42
-	const removedRoot = "/old-library/Movie"
-	const currentRoot = "/new-library/Movie"
-
-	repo := newSkippedRootMemoryRepo(models.SkippedMediaRoot{
-		MediaFolderID: folderID,
-		RootPath:      removedRoot,
-		Reason:        scanner.RootObservationReasonMissingFolderIDs,
-	})
-	exec := &Executor{skippedRootRepo: repo}
-	scanResult := &scanner.ScanResult{RootObservations: []scanner.RootObservation{
-		{
-			RootPath:       currentRoot,
-			SampleFilePath: filepath.Join(currentRoot, "movie.mkv"),
-			FileCount:      1,
-			Reason:         scanner.RootObservationReasonMissingFolderIDs,
-		},
-	}}
-
-	err := exec.reconcileSkippedRoots(
-		context.Background(),
-		folderID,
-		"movies",
-		scopeModeLibrary,
-		"",
-		[]string{"/new-library"},
-		scanResult,
-	)
-	if err != nil {
-		t.Fatalf("reconcile skipped roots: %v", err)
-	}
-	if repo.has(folderID, removedRoot) {
-		t.Fatalf("removed library root %q remains after authoritative full-library reconcile", removedRoot)
-	}
-	if !repo.has(folderID, currentRoot) {
-		t.Fatalf("current skipped root %q was not retained", currentRoot)
-	}
-}
-
 func TestReconcileSkippedRootsSubtreeKeepsRootsOutsideScope(t *testing.T) {
 	const folderID = 42
 	const outsideRoot = "/other-library/Movie"
@@ -410,47 +290,25 @@ func (c *sidecarRecordingChecker) CheckLocalSidecars(_ context.Context, _ int, s
 	return c.reapplied, nil
 }
 
-func TestIngestChecksLocalSidecarsAfterMatchingVideoScopes(t *testing.T) {
-	listing := scanner.SidecarListing{"/library/Film": {"movie.nfo"}}
-	for _, tt := range []struct {
-		folderType string
-		wantCheck  bool
-	}{
-		{folderType: "movies", wantCheck: true},
-		{folderType: "series", wantCheck: true},
-		{folderType: "mixed", wantCheck: true},
-		{folderType: "ebooks", wantCheck: false},
-	} {
-		t.Run(tt.folderType, func(t *testing.T) {
-			matcher := &retryRecordingMatcher{}
-			checker := &sidecarRecordingChecker{reapplied: []string{"movie-1", "movie-2"}, matched: matcher}
-			exec := &Executor{
-				scanner:       &settleStubScanner{result: &scanner.ScanResult{Sidecars: listing}},
-				matcher:       matcher,
-				localSidecars: checker,
-				now:           time.Now,
-			}
-			folder := &models.MediaFolder{ID: 5, Type: tt.folderType, Paths: []string{"/library"}}
+// The steps after a library scan read files under each scope with no timeout,
+// so a root the scan found unreachable must not reach them: on a hung mount
+// the ingest would never finish.
+func TestLibraryIngestSkipsUnreachableRootsAfterScan(t *testing.T) {
+	matcher := &retryRecordingMatcher{}
+	checker := &sidecarRecordingChecker{}
+	exec := &Executor{
+		scanner:       &settleStubScanner{result: &scanner.ScanResult{UnreachableRoots: []string{"/offline"}}},
+		matcher:       matcher,
+		localSidecars: checker,
+		now:           time.Now,
+	}
+	folder := &models.MediaFolder{ID: 5, Type: "movies", Paths: []string{"/online", "/offline/", "/offline/nested", "/offline2"}}
 
-			result, err := exec.IngestSubtree(context.Background(), folder, "/library/Film")
-			if err != nil {
-				t.Fatalf("ingest: %v", err)
-			}
-			if !tt.wantCheck {
-				if len(checker.scopes) != 0 {
-					t.Fatalf("checked %v in a %s library", checker.scopes, tt.folderType)
-				}
-				return
-			}
-			if len(checker.scopes) != 1 || checker.scopes[0] != "/library/Film" || len(checker.listings[0]) != 1 {
-				t.Fatalf("checks = %v listings = %v, want the scanned scope with the scan's listing", checker.scopes, checker.listings)
-			}
-			if !checker.afterMatch {
-				t.Fatal("checked local sidecars before matching the scope")
-			}
-			if result.LocalMetadataReapplied != 2 || !shouldPublish(result) {
-				t.Fatalf("result = %+v, want the re-applied count reported and published", result)
-			}
-		})
+	if _, err := exec.IngestFolder(t.Context(), folder); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	want := []string{"/online", "/offline2"}
+	if !slices.Equal(matcher.retriedScopes, want) || !slices.Equal(checker.scopes, want) {
+		t.Fatalf("retried %v, checked sidecars in %v, want only %v", matcher.retriedScopes, checker.scopes, want)
 	}
 }

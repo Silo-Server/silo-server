@@ -65,6 +65,9 @@ func (h *PlaybackHandler) startRemotePlaybackTransport(ctx context.Context, node
 		if nodepool.RefusedAtCapacity(response) {
 			nodepool.ReportAtCapacity(h.NodePlanner, nodeURL)
 		}
+		if sourceErr := transcodenode.StartSourceError(response.StatusCode, response.Header.Get(transcodenode.SourceErrorHeader)); sourceErr != nil {
+			return transcodenode.TranscodeStartResponse{}, response.StatusCode, sourceErr
+		}
 		if request.ToneMapMode != "" {
 			if validationErr := transcodenode.ToneMapExecutionErrorForResponse(
 				response.StatusCode,

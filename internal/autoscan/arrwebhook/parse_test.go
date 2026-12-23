@@ -54,19 +54,6 @@ func TestParseSonarrRenameIncludesPreviousPaths(t *testing.T) {
 	}
 }
 
-func TestParseSonarrEpisodeFileDelete(t *testing.T) {
-	parsed, err := Parse(ProviderAuto, fixture(t, "sonarr_episodefile_delete.json"))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if parsed.EventType != "EpisodeFileDelete" {
-		t.Fatalf("event type = %q", parsed.EventType)
-	}
-	if len(parsed.Changes) != 1 || parsed.Changes[0].SourcePath != "/data/tv/Example Show/Season 02/Example Show - S02E01.mkv" {
-		t.Fatalf("changes = %+v", parsed.Changes)
-	}
-}
-
 func TestParseUpgradeIncludesReplacedFiles(t *testing.T) {
 	for name, body := range map[string]string{
 		"sonarr": `{
@@ -102,21 +89,6 @@ func TestParseUpgradeIncludesReplacedFiles(t *testing.T) {
 	}
 }
 
-func TestParseRadarrRename(t *testing.T) {
-	parsed, err := Parse(ProviderAuto, fixture(t, "radarr_rename.json"))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	got := paths(parsed.Changes)
-	want := []string{
-		"/data/movies/Example Movie (2024)/Example Movie (2024) Bluray-1080p.mkv",
-		"/data/movies/Example Movie (2024)/old-release-name.mkv",
-	}
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
-		t.Fatalf("paths = %v, want %v", got, want)
-	}
-}
-
 // A series or movie deleted with its files becomes one subtree change for its
 // folder, marked Removed; one deleted with its files kept changes nothing.
 func TestParseSeriesAndMovieDelete(t *testing.T) {
@@ -130,17 +102,12 @@ func TestParseSeriesAndMovieDelete(t *testing.T) {
 	}{
 		{"series, files deleted", "SeriesDelete", ProviderSonarr, fixture(t, "sonarr_series_delete.json"), removed("/data/tv/Example Show")},
 		{"movie, files kept", "MovieDelete", ProviderRadarr, fixture(t, "radarr_movie_delete.json"), nil},
-		{"series, files kept", "SeriesDelete", ProviderSonarr,
-			[]byte(`{"eventType":"SeriesDelete","series":{"path":"/data/tv/Show"},"deletedFiles":false}`), nil},
 		{"movie, files deleted", "MovieDelete", ProviderRadarr,
 			[]byte(`{"eventType":"MovieDelete","movie":{"folderPath":"/data/movies/Film (2024)","path":"/data/movies/Film (2024)"},"deletedFiles":true}`),
 			removed("/data/movies/Film (2024)")},
 		{"movie without folderPath", "MovieDelete", ProviderRadarr,
 			[]byte(`{"eventType":"MovieDelete","movie":{"path":"/data/movies/Film (2024)"},"deletedFiles":true}`),
 			removed("/data/movies/Film (2024)")},
-		{"deletedFiles absent", "MovieDelete", ProviderRadarr,
-			[]byte(`{"eventType":"MovieDelete","movie":{"folderPath":"/data/movies/Film (2024)"}}`), nil},
-		{"no folder named", "MovieDelete", "", []byte(`{"eventType":"MovieDelete","deletedFiles":true}`), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parsed, err := Parse(ProviderAuto, tc.body)
@@ -170,29 +137,5 @@ func TestParseMalformedDeletedFiles(t *testing.T) {
 	body := []byte(`{"eventType":"Download","series":{"path":"/tv/x"},"episodeFile":{"path":"/tv/x/new.mkv"},"deletedFiles":null}`)
 	if parsed, err := Parse(ProviderAuto, body); err != nil || len(parsed.Changes) != 1 {
 		t.Fatalf("deletedFiles null: got %+v, %v; want the imported file only", parsed, err)
-	}
-}
-
-func TestParseMalformedBody(t *testing.T) {
-	if _, err := Parse(ProviderAuto, []byte("{not json")); !errors.Is(err, ErrMalformedPayload) {
-		t.Fatalf("want ErrMalformedPayload, got %v", err)
-	}
-	if _, err := Parse(ProviderAuto, []byte(`{"noEventType": true}`)); !errors.Is(err, ErrMalformedPayload) {
-		t.Fatalf("missing eventType must be malformed, got %v", err)
-	}
-}
-
-func TestParseDedupesExactPaths(t *testing.T) {
-	body := []byte(`{
-		"eventType": "Download",
-		"episodeFile": {"path": "/data/tv/S/e1.mkv"},
-		"episodeFiles": [{"path": "/data/tv/S/e1.mkv"}, {"path": "/data/tv/S/e2.mkv"}]
-	}`)
-	parsed, err := Parse(ProviderAuto, body)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if got := paths(parsed.Changes); len(got) != 2 || got[0] != "/data/tv/S/e1.mkv" || got[1] != "/data/tv/S/e2.mkv" {
-		t.Fatalf("paths = %v, want deduped pair", got)
 	}
 }

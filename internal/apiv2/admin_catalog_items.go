@@ -111,6 +111,10 @@ type AdminCatalogCapabilities struct {
 	MetadataListing       bool `json:"metadata_listing" doc:"listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork"`
 	ImageSlotLocks        bool `json:"image_slot_locks" doc:"locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode"`
 	EpisodeStills         bool `json:"episode_stills" doc:"listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode"`
+	CustomTags            bool `json:"custom_tags" doc:"updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served"`
+	ItemLookup            bool `json:"item_lookup" required:"false" doc:"lookupAdminCatalogItems (POST /api/v2/admin/catalog/items/lookup) resolves internal and external provider references in request order; servers that predate it omit this"`
+	ItemLookupMaxItems    int  `json:"item_lookup_max_items" required:"false" doc:"Most references one lookupAdminCatalogItems request accepts; servers that predate it omit this"`
+	BatchCustomTags       bool `json:"batch_custom_tags,omitempty" required:"false" doc:"patchAdminItemsCustomTags (PATCH /api/v2/admin/items/custom-tags) is served to atomically add and/or remove custom tags across up to 100 movies or series"`
 }
 type AdminCatalogCapabilitiesOutput struct {
 	Status       int
@@ -124,6 +128,7 @@ const opListAdminCatalogItems = "listAdminCatalogItems"
 func registerAdminCatalogItems(reg *Registry) {
 	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/catalog/capabilities", "getAdminCatalogCapabilities", "admin-catalog", "Discover the administrator catalog reads this server offers."), Class: ClassActingAdmin}, func(ctx context.Context, _ *CapabilityInput) (*AdminCatalogCapabilitiesOutput, error) {
 		served := reg.deps.AdminCatalogItems != nil
+		_, hasLookup := reg.deps.AdminCatalogItems.(adminCatalogLookupService)
 		return &AdminCatalogCapabilitiesOutput{Body: AdminCatalogCapabilities{
 			Capability:            Capability{State: configuredCapabilityState(served)},
 			ItemListing:           served,
@@ -132,13 +137,18 @@ func registerAdminCatalogItems(reg *Registry) {
 			ItemMatchHints:        reg.deps.AdminCatalogMatch != nil,
 			ItemMetadata:          served,
 			ItemMetadataReset:     reg.deps.AdminItemMetadata != nil,
+			CustomTags:            reg.deps.AdminItemMetadata != nil && reg.deps.CatalogCustomTags != nil,
+			BatchCustomTags:       reg.deps.AdminItemMetadata != nil && reg.deps.CatalogCustomTags != nil,
 			ItemFilePaths:         served && adminCatalogFilePathsAllowed(ctx),
 			ItemPosters:           served && reg.deps.ItemPosters != nil,
 			MetadataListing:       reg.deps.AdminMetadataItems != nil,
 			ImageSlotLocks:        reg.deps.AdminItemMetadata != nil,
 			EpisodeStills:         reg.deps.AdminCatalogImages != nil,
+			ItemLookup:            hasLookup,
+			ItemLookupMaxItems:    catalogpkg.AdminCatalogLookupMaxItems,
 		}}, nil
 	})
+	registerAdminCatalogLookup(reg)
 
 	cursors := NewCursors(reg.deps.CursorSecret)
 	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/catalog/items", opListAdminCatalogItems, "admin-catalog", "List the movies, series and episodes present in enabled libraries, with their files, in content_id order. Each page is one consistent read; later pages read the live catalog."), Class: ClassActingAdmin, ServiceBacked: true}

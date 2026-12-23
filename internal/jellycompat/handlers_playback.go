@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -379,12 +380,17 @@ type PlaybackHandler struct {
 	playbackStore  CompatPlaybackStore
 	sessionMgr     SessionManagerInterface
 	fileResolver   FilePathResolver
-	downloads      DownloadServer       // nil refuses /Items/{id}/Download
-	accessFilter   AccessFilterResolver // the viewer's scope for downloads
-	storeProvider  userstore.UserStoreProvider
-	ScopeResolver  ScopeResolver
-	NodePlanner    nodepool.SessionPlanner
-	JWTSecret      string
+	// itemFiles lists an item's files, to place a part on the whole item.
+	itemFiles     catalog.FileVersionFetcher
+	downloads     DownloadServer       // nil refuses /Items/{id}/Download
+	accessFilter  AccessFilterResolver // the viewer's scope for downloads
+	storeProvider userstore.UserStoreProvider
+	ScopeResolver ScopeResolver
+	NodePlanner   nodepool.SessionPlanner
+	JWTSecret     string
+	// StreamTokens mints proxy stream tokens in the format the proxy
+	// verifies; nil keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes with each node's own key.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants a transcode node the source of each start; nil
@@ -433,10 +439,13 @@ type PlaybackHandler struct {
 	// server-authoritative store instead (see internal/noderecipe). Optional
 	// (nil disables it — integrated/no-node deployments need no handoff).
 	RecipeNodeStore recipeNodePutter
+	// OpenStreams is the registry a direct-play or progressive response joins
+	// so that a deny of its upstream session ends it mid-write. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// StreamDeny is the playback deny marker store every relay to a transcode
 	// node checks before it signs the request. Nil denies nothing.
 	StreamDeny         *playback.StreamDeny
-	compatToneMapProbe func(context.Context, string, string, string) (tonemap.Capabilities, error)
+	compatToneMapProbe func(context.Context, string, string, string) (tonemap.ProbeResult, error)
 	// Test hooks for the Dolby Vision strip: the per-file RPU probe and the
 	// API host's dovi_rpu filter check.
 	compatDVRPUProbe         func(context.Context, string) bool
@@ -445,6 +454,9 @@ type PlaybackHandler struct {
 	compatAudioRegistry      *playback.TransformationRegistryV3
 	compatAudioRegistryPath  string
 	compatAudioRegistryProbe func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error)
+	// compatLocalStarts maps each upstream ID to a channel that closes once
+	// the owner of its local start publishes the winning recipe or fails.
+	compatLocalStarts sync.Map
 	// compatLocalTranscodeReady is a test seam invoked after manifest readiness
 	// and before lifecycle-locked publication. Production leaves it nil.
 	compatLocalTranscodeReady func(*playback.TranscodeSession)
@@ -489,24 +501,10 @@ type recipeNodePutter interface {
 	Delete(ctx context.Context, sessionID string) error
 }
 
-// playbackThresholds reads the playback.watched_threshold and
-// playback.min_resume_threshold settings. Zero values mean "use defaults".
+// playbackThresholds reads the watched and min-resume threshold settings.
+// Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
-	if h.SettingsRepo == nil {
-		return userstore.ProgressThresholds{}
-	}
-	var t userstore.ProgressThresholds
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.watched_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.WatchedPct = pct
-		}
-	}
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.min_resume_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.MinResumePct = pct
-		}
-	}
-	return t
+	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
 // sourceThresholds is playbackThresholds with the end credits of source, the
@@ -648,15 +646,15 @@ func (h *PlaybackHandler) toneMapPolicyResult(ctx context.Context) (tonemap.Poli
 
 // resolveCompatToneMapRecipe classifies an HDR source and freezes the preferred
 // enabled executor from the supplied validated capability inventory.
-func (h *PlaybackHandler) resolveCompatToneMapRecipe(ctx context.Context, file *models.MediaFile, capabilities tonemap.Capabilities) (compatToneMapRecipe, error) {
+func (h *PlaybackHandler) resolveCompatToneMapRecipe(ctx context.Context, file *models.MediaFile, capabilities tonemap.ProbeResult, requiredMode tonemap.Mode) (compatToneMapRecipe, error) {
 	policy, err := h.toneMapPolicyResult(ctx)
 	if err != nil {
 		return compatToneMapRecipe{}, fmt.Errorf("%w: %w", errToneMapCapabilityUnavailable, err)
 	}
-	return resolveCompatToneMapRecipeWithPolicy(file, capabilities, policy)
+	return resolveCompatToneMapRecipeWithPolicy(file, capabilities, policy, requiredMode)
 }
 
-func resolveCompatToneMapRecipeWithPolicy(file *models.MediaFile, capabilities tonemap.Capabilities, policy tonemap.Policy) (compatToneMapRecipe, error) {
+func resolveCompatToneMapRecipeWithPolicy(file *models.MediaFile, capabilities tonemap.ProbeResult, policy tonemap.Policy, requiredMode tonemap.Mode) (compatToneMapRecipe, error) {
 	metadata := tonemap.MetadataForFile(file)
 	if metadata.DynamicRange == "" || metadata.DynamicRange == playback.DynamicRangeSDRV3 {
 		return compatToneMapRecipe{}, nil
@@ -665,6 +663,10 @@ func resolveCompatToneMapRecipeWithPolicy(file *models.MediaFile, capabilities t
 	kind := resolution.Kind
 	mode := capabilities.PreferredMode(policy, kind)
 	if kind == "" || mode == "" {
+		// A retry pinned to software cannot use the pending Vulkan route.
+		if requiredMode != tonemap.ModeSoftware && capabilities.ProbePending(policy, kind) {
+			return compatToneMapRecipe{}, errToneMapCapabilityUnavailable
+		}
 		return compatToneMapRecipe{}, errHDRTranscodeUnsupported
 	}
 	hwAccel := playback.HWAccelNone
@@ -684,16 +686,16 @@ func resolveCompatToneMapRecipeWithPolicy(file *models.MediaFile, capabilities t
 }
 
 // localToneMapCapabilities probes the API host's live FFmpeg backend and device.
-func (h *PlaybackHandler) localToneMapCapabilities(ctx context.Context) (tonemap.Capabilities, error) {
+func (h *PlaybackHandler) localToneMapCapabilities(ctx context.Context) (tonemap.ProbeResult, error) {
 	hwDevice := ""
 	if h.cfg != nil {
 		hwDevice = h.cfg.Playback.HWDevice
 	}
 	backend := playback.ResolveHWAccelWithFFmpegContext(ctx, h.HWAccel, h.FFmpegPath, hwDevice)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return tonemap.ProbeResult{}, err
 	}
-	probe := tonemap.Probe
+	probe := tonemap.ProbeAvailable
 	if h.compatToneMapProbe != nil {
 		probe = h.compatToneMapProbe
 	}
@@ -702,9 +704,9 @@ func (h *PlaybackHandler) localToneMapCapabilities(ctx context.Context) (tonemap
 
 // remoteToneMapCapabilities retrieves one transcode node's authenticated,
 // smoke-tested executor inventory under a bounded request deadline.
-func (h *PlaybackHandler) remoteToneMapCapabilities(ctx context.Context, nodeURL string) (tonemap.Capabilities, error) {
+func (h *PlaybackHandler) remoteToneMapCapabilities(ctx context.Context, nodeURL string) (tonemap.ProbeResult, error) {
 	info, err := h.remoteToneMapCapabilityInfo(ctx, nodeauth.TargetTranscode, nodeURL)
-	return info.ToneMapCapabilities, err
+	return info.ToneMapProbe(), err
 }
 
 // remoteToneMapCapabilityInfo reads the capability report of the worker of
@@ -941,16 +943,13 @@ func (h *PlaybackHandler) remoteTranscodeStartTimeout(request transcodenode.Tran
 	return timeout
 }
 
-// availableCompatToneMapCapabilities returns the union visible to media-source
-// negotiation, including local execution only when fallback is allowed.
-func (h *PlaybackHandler) availableCompatToneMapCapabilities(ctx context.Context, timeout time.Duration) (tonemap.Capabilities, error) {
-	capabilities, _, err := h.compatToneMapCapabilityInventory(ctx, timeout)
-	return capabilities, err
+func compatToneMapProbeUnavailable(caps tonemap.ProbeResult, err error, policy tonemap.Policy, kind tonemap.SourceKind) bool {
+	return (err != nil && kind != "" && !caps.SupportsPolicy(policy, kind)) || caps.ProbePending(policy, kind)
 }
 
 // compatToneMapCapabilityInventory returns both a planning union and per-node
 // records so heterogeneous pools can be placed without losing executor identity.
-func (h *PlaybackHandler) compatToneMapCapabilityInventory(ctx context.Context, timeout time.Duration) (tonemap.Capabilities, map[string]tonemap.Capabilities, error) {
+func (h *PlaybackHandler) compatToneMapCapabilityInventory(ctx context.Context, timeout time.Duration) (tonemap.ProbeResult, map[string]tonemap.ProbeResult, error) {
 	return h.compatToneMapCapabilityInventoryWithPolicy(ctx, timeout, h.playbackRoutingPolicy())
 }
 
@@ -958,15 +957,15 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 	ctx context.Context,
 	timeout time.Duration,
 	routingPolicy config.PlaybackRoutingPolicy,
-) (tonemap.Capabilities, map[string]tonemap.Capabilities, error) {
-	capabilities := make(tonemap.Capabilities, 0, 4)
-	byNode := make(map[string]tonemap.Capabilities)
+) (tonemap.ProbeResult, map[string]tonemap.ProbeResult, error) {
+	var available tonemap.ProbeResult
+	byNode := make(map[string]tonemap.ProbeResult)
 	fetchCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
+		probe tonemap.ProbeResult
+		err   error
 	}
 	localAllowed := compatLocalHLSRouteAllowed(noderouting.WorkloadVideoTranscode, routingPolicy)
 	var localResult capabilityResult
@@ -975,7 +974,7 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 		localWG.Add(1)
 		go func() {
 			defer localWG.Done()
-			localResult.capabilities, localResult.err = h.localToneMapCapabilities(fetchCtx)
+			localResult.probe, localResult.err = h.localToneMapCapabilities(fetchCtx)
 		}()
 	}
 
@@ -990,7 +989,7 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 			wg.Add(1)
 			go func(i int, nodeURL string) {
 				defer wg.Done()
-				remoteResults[i].capabilities, remoteResults[i].err = h.remoteToneMapCapabilities(fetchCtx, nodeURL)
+				remoteResults[i].probe, remoteResults[i].err = h.remoteToneMapCapabilities(fetchCtx, nodeURL)
 			}(i, nodeURL)
 		}
 		wg.Wait()
@@ -1003,26 +1002,20 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 			probeErr = errors.Join(probeErr, result.err)
 			continue
 		}
-		byNode[strings.TrimRight(nodeURLs[i], "/")] = result.capabilities
-		capabilities = append(capabilities, result.capabilities...)
+		byNode[strings.TrimRight(nodeURLs[i], "/")] = result.probe
+		available.Merge(result.probe)
 	}
 	if localAllowed {
 		if localResult.err != nil {
 			probeErr = errors.Join(probeErr, localResult.err)
 		} else {
-			capabilities = append(capabilities, localResult.capabilities...)
+			available.Merge(localResult.probe)
 		}
 	}
-	return capabilities, byNode, probeErr
+	return available, byNode, probeErr
 }
 
-// applyCompatToneMapAvailability suppresses unsafe HDR video transcodes from a
-// media source when no enabled validated executor can run them.
-func (h *PlaybackHandler) applyCompatToneMapAvailability(ctx context.Context, source PlaybackMediaSource, capabilities tonemap.Capabilities) PlaybackMediaSource {
-	return applyCompatToneMapAvailabilityWithPolicy(source, capabilities, h.toneMapPolicy(ctx))
-}
-
-func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabilities tonemap.Capabilities, policy tonemap.Policy) PlaybackMediaSource {
+func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabilities tonemap.ProbeResult, policy tonemap.Policy) PlaybackMediaSource {
 	if !source.SupportsTranscoding || compatHLSCopiesVideo(source) {
 		return source
 	}
@@ -1035,7 +1028,7 @@ func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabi
 	if metadata.DynamicRange == "" || metadata.DynamicRange == playback.DynamicRangeSDRV3 {
 		return source
 	}
-	if _, err := resolveCompatToneMapRecipeWithPolicy(file, capabilities, policy); err != nil {
+	if _, err := resolveCompatToneMapRecipeWithPolicy(file, capabilities, policy, ""); err != nil {
 		source.SupportsTranscoding = false
 	}
 	return source
@@ -1078,7 +1071,7 @@ func (h *PlaybackHandler) compatTranscodeEligibility(
 	}
 	var policy tonemap.Policy
 	var kind tonemap.SourceKind
-	var nodeCapabilities map[string]tonemap.Capabilities
+	var nodeCapabilities map[string]tonemap.ProbeResult
 	if requiresToneMap {
 		var err error
 		policy, err = h.toneMapPolicyResult(ctx)
@@ -1092,6 +1085,12 @@ func (h *PlaybackHandler) compatTranscodeEligibility(
 		available, byNode, capabilityErr := h.compatToneMapCapabilityInventoryWithPolicy(
 			ctx, h.toneMapCapabilityTimeout(), routingPolicy,
 		)
+		if requiredToneMapMode == tonemap.ModeHardware && policy.Allows(tonemap.ModeHardware) {
+			policy = tonemap.PolicyHardwareOnly
+		}
+		if requiredToneMapMode != tonemap.ModeSoftware && available.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if requiredToneMapMode != "" && !available.Supports(requiredToneMapMode, kind) && capabilityErr != nil {
 			return nil, fmt.Errorf("%w: %w", errToneMapCapabilityUnavailable, capabilityErr)
 		}
@@ -1161,6 +1160,12 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	request, err := h.compatHLSResolveRequest(
 		ctx, session, file, source, requiredToneMapMode, requiredTranscodeURL, excludedNodes, excludedShapes, policy,
 	)
+	// A canceled capability request can leave only part of the node
+	// inventory. Resolving that inventory can move a running worker or
+	// release its reservation before the handler notices the cancellation.
+	if ctx.Err() != nil {
+		return noderouting.Decision{}, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, ctx.Err())
+	}
 	if err != nil {
 		return noderouting.Decision{}, err
 	}
@@ -1326,6 +1331,12 @@ func compatTargetResolutionForBitrate(kbps int64, track models.VideoTrack) strin
 	}
 }
 
+// itemFilesOf is the file repository's listing by item, when resolver has one.
+func itemFilesOf(resolver any) catalog.FileVersionFetcher {
+	fetcher, _ := resolver.(catalog.FileVersionFetcher)
+	return fetcher
+}
+
 // NewPlaybackHandler creates a playback handler.
 func NewPlaybackHandler(
 	cfg *config.Config,
@@ -1358,6 +1369,7 @@ func NewPlaybackHandler(
 		playbackStore:           playbackStore,
 		sessionMgr:              sessionMgr,
 		fileResolver:            fileResolver,
+		itemFiles:               itemFilesOf(fileResolver),
 		storeProvider:           storeProvider,
 		FFmpegPath:              ffmpegPath,
 		HWAccel:                 hwAccel,
@@ -1423,7 +1435,13 @@ var (
 )
 
 func (h *PlaybackHandler) handleExpiredSession(session *playback.Session) {
-	if h == nil || h.tm == nil || session == nil {
+	if h == nil || session == nil {
+		return
+	}
+	if h.playbackStore != nil {
+		h.playbackStore.ExpireUpstreamSession(session.ID)
+	}
+	if h.tm == nil {
 		return
 	}
 	sessionCopy := *session
@@ -1727,7 +1745,7 @@ func (h *PlaybackHandler) buildProxyRedirectURL(
 	if !createdAt.IsZero() {
 		claims.OriginalStartedAtUnixNano = createdAt.UnixNano()
 	}
-	token, err := streamtoken.Sign(claims, h.JWTSecret, 24*time.Hour)
+	token, err := auth.SignStreamTokenFor(h.StreamTokens, h.JWTSecret, proxyNode, claims, 24*time.Hour)
 	if err != nil {
 		return "", err
 	}
@@ -1918,7 +1936,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
 	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 	toneMapRecipe := compatToneMapRecipe{}
-	var toneMapCapabilities tonemap.Capabilities
+	var toneMapProbe tonemap.ProbeResult
 	nodeProbeTimeoutMillis := int64(0)
 	if !compatHLSCopiesVideo(source) {
 		metadata := tonemap.MetadataForFile(file)
@@ -1938,7 +1956,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			capabilityCtx, cancelCapabilityFetch := context.WithTimeout(ctx, h.toneMapCapabilityTimeout())
 			var info playback.HWAccelInfo
 			info, capabilityErr = h.remoteToneMapCapabilityInfo(capabilityCtx, nodeauth.TargetTranscode, transcodeNodeURL)
-			toneMapCapabilities = info.ToneMapCapabilities
+			toneMapProbe = info.ToneMapProbe()
 			nodeProbeTimeoutMillis = info.ProbeRequestTimeoutMillis
 			cancelCapabilityFetch()
 			if capabilityErr != nil {
@@ -1951,19 +1969,19 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 		var toneMapErr error
 		if requiredToneMapMode != "" {
-			toneMapRecipe, toneMapErr = resolveCompatToneMapRecipeWithPolicy(file, toneMapCapabilities, requiredPolicy)
+			toneMapRecipe, toneMapErr = resolveCompatToneMapRecipeWithPolicy(file, toneMapProbe, requiredPolicy, requiredToneMapMode)
 		} else {
-			toneMapRecipe, toneMapErr = h.resolveCompatToneMapRecipe(ctx, file, toneMapCapabilities)
+			toneMapRecipe, toneMapErr = h.resolveCompatToneMapRecipe(ctx, file, toneMapProbe, requiredToneMapMode)
 		}
 		if toneMapErr != nil {
 			kind := tonemap.ResolveSource(metadata).Kind
-			if requiredToneMapMode == tonemap.ModeSoftware && kind != "" && !toneMapCapabilities.Supports(tonemap.ModeSoftware, kind) {
+			if requiredToneMapMode == tonemap.ModeSoftware && kind != "" && !toneMapProbe.Supports(tonemap.ModeSoftware, kind) {
 				return fmt.Errorf("%w: %w", errRemoteSoftwareToneMapStartFailed, toneMapErr)
 			}
 			return toneMapErr
 		}
-		if toneMapErr = requireCompatToneMapMode(&toneMapRecipe, toneMapCapabilities, requiredToneMapMode); toneMapErr != nil {
-			if requiredToneMapMode == tonemap.ModeSoftware && !toneMapCapabilities.Supports(tonemap.ModeSoftware, toneMapRecipe.sourceKind) {
+		if toneMapErr = requireCompatToneMapMode(&toneMapRecipe, toneMapProbe.Capabilities, requiredToneMapMode); toneMapErr != nil {
+			if requiredToneMapMode == tonemap.ModeSoftware && !toneMapProbe.Supports(tonemap.ModeSoftware, toneMapRecipe.sourceKind) {
 				return fmt.Errorf("%w: %w", errRemoteSoftwareToneMapStartFailed, toneMapErr)
 			}
 			return toneMapErr
@@ -2155,7 +2173,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		if cleanupRequired && ctx.Err() == nil {
 			retryWithSoftware = downgradeToSoftwareToneMap(
 				toneMapRecipe.policy, &toneMapRecipe.mode, &toneMapRecipe.filter, &toneMapRecipe.hwAccel,
-				toneMapRecipe.sourceKind, toneMapCapabilities,
+				toneMapRecipe.sourceKind, toneMapProbe.Capabilities,
 			)
 		}
 		if !retryWithSoftware {
@@ -2164,7 +2182,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	} else if status == http.StatusUnprocessableEntity || status == http.StatusNotImplemented || errors.Is(initialValidationErr, playback.ErrToneMapExecutorUnavailable) {
 		retryWithSoftware = downgradeToSoftwareToneMap(
 			toneMapRecipe.policy, &toneMapRecipe.mode, &toneMapRecipe.filter, &toneMapRecipe.hwAccel,
-			toneMapRecipe.sourceKind, toneMapCapabilities,
+			toneMapRecipe.sourceKind, toneMapProbe.Capabilities,
 		)
 	}
 	if retryWithSoftware {
@@ -2621,7 +2639,8 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	allowHEVCEncoding := h.allowHEVCVideoEncoding(r.Context())
 	toneMapPolicy := tonemap.PolicyNone
 	toneMapPolicyLoaded := false
-	var toneMapCapabilities tonemap.Capabilities
+	var toneMapCapabilities tonemap.ProbeResult
+	var toneMapByNode map[string]tonemap.ProbeResult
 	var toneMapCapabilityErr error
 	toneMapCapabilitiesLoaded := false
 	if req.MediaSourceID != "" {
@@ -2647,10 +2666,16 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	unreadableSkipped := false
+	const toneMapUnavailableMessage = "Tone-map capability discovery is temporarily unavailable"
+	toneMapProbePending := false
 	// The bitrate-cap check below finishes each version again without the cap,
 	// with the downloaded subtitles this loop looked up.
 	downloadedByFile := make(map[int][]subtitles.DownloadedSubtitle, len(detail.Versions))
-	for _, version := range detail.Versions {
+	offered := detail.Versions
+	if req.MediaSourceID == "" {
+		offered = playbackVersions(offered, detail.UserData, req.StartTimeTicks > 0)
+	}
+	for _, version := range offered {
 		source := h.buildPlaybackSource(routeItemID, playSessionID, version, profile, req, allow4KTranscode, allowHEVCEncoding)
 		if req.MediaSourceID != "" && !mediaSourceIDsEqual(source.ID, req.MediaSourceID) {
 			continue
@@ -2724,17 +2749,19 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 			}
 			if !toneMapCapabilitiesLoaded {
 				if toneMapPolicy != tonemap.PolicyNone {
-					toneMapCapabilities, toneMapCapabilityErr = h.availableCompatToneMapCapabilities(r.Context(), compatToneMapNegotiationTimeout)
+					toneMapCapabilities, toneMapByNode, toneMapCapabilityErr = h.compatToneMapCapabilityInventory(r.Context(), compatToneMapNegotiationTimeout)
 				}
 				toneMapCapabilitiesLoaded = true
 			}
-			if toneMapCapabilityErr != nil {
+			if toneMapCapabilityErr != nil || toneMapCapabilities.VulkanTimedOut() {
 				metadata := tonemap.MetadataForFile(&models.MediaFile{HDR: version.HDR, VideoTracks: version.VideoTracks})
 				resolution := tonemap.ResolveSource(metadata)
-				if resolution.Kind != "" && toneMapCapabilities.PreferredMode(toneMapPolicy, resolution.Kind) == "" &&
+				if compatToneMapProbeUnavailable(toneMapCapabilities, toneMapCapabilityErr, toneMapPolicy, resolution.Kind) &&
 					!source.SupportsDirectPlay && !source.SupportsDirectStream && !source.progressiveRemuxFallback {
-					writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "Tone-map capability discovery is temporarily unavailable")
-					return
+					// Another version may play. Keep this one out of the session
+					// so a client that omits MediaSourceId cannot select it.
+					toneMapProbePending = true
+					continue
 				}
 			}
 			source = applyCompatToneMapAvailabilityWithPolicy(source, toneMapCapabilities, toneMapPolicy)
@@ -2742,13 +2769,9 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 
 		// Choose the fallback before publishing codec/container URLs. A later
 		// executor retry must preserve the negotiated stream format.
-		if source.SupportsTranscoding && compatSourceTargetVideoCodec(source) == compatVideoCodecHEVC &&
-			!h.compatHEVCExecutable(r.Context(), source) {
-			// The HEVC target followed HEVC's limits; H.264 has its own.
-			source.TargetVideoCodec = compatTargetVideoCodec
-			source.TargetBitrateKbps, source.TargetResolution = source.h264TargetBitrateKbps, source.h264TargetResolution
-			source.encodeCeilingKbps = source.h264EncodeCeilingKbps
-			source.SupportsTranscoding = profile.supportsTranscodingOutput(version, source.TargetAudioChannels, source.TargetBitrateKbps, source.TargetResolution)
+		if h.applyCompatHEVCFallback(r.Context(), &source, profile, toneMapByNode) {
+			toneMapProbePending = true
+			continue
 		}
 		// With the TranscodingUrl gone, the progressive remux cannot set off
 		// the Jellyfin Android TV loop (#2645) and is the only route left.
@@ -2809,7 +2832,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		sourceDTOs = append(sourceDTOs, dto)
 	}
 
-	if len(sourceDTOs) == 0 {
+	if len(sourceDTOs) == 0 && !toneMapProbePending {
 		if unreadableSkipped {
 			// Every version this request could use is unreadable. Answer as
 			// Jellyfin does when nothing can play, so the client says so.
@@ -2829,6 +2852,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	if !slices.ContainsFunc(sources, func(source PlaybackMediaSource) bool {
 		return source.SupportsDirectPlay || source.SupportsDirectStream || source.SupportsTranscoding
 	}) {
+		if toneMapProbePending {
+			writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", toneMapUnavailableMessage)
+			return
+		}
 		// The server's bitrate cap is to blame only when the versions, built
 		// again without it and put through the same subtitle, tone-map and
 		// HEVC-executor checks as above, have a route. When a lower client or
@@ -2863,25 +2890,22 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 				}
 				if toneMapPolicyLoaded && !toneMapCapabilitiesLoaded {
 					if toneMapPolicy != tonemap.PolicyNone {
-						toneMapCapabilities, toneMapCapabilityErr = h.availableCompatToneMapCapabilities(r.Context(), compatToneMapNegotiationTimeout)
+						toneMapCapabilities, toneMapByNode, toneMapCapabilityErr = h.compatToneMapCapabilityInventory(r.Context(), compatToneMapNegotiationTimeout)
 					}
 					toneMapCapabilitiesLoaded = true
 				}
-				if toneMapPolicyLoaded && toneMapCapabilityErr != nil && !source.SupportsDirectPlay && !source.SupportsDirectStream {
+				if toneMapPolicyLoaded && (toneMapCapabilityErr != nil || toneMapCapabilities.VulkanTimedOut()) && !source.SupportsDirectPlay && !source.SupportsDirectStream {
 					resolution := tonemap.ResolveSource(tonemap.MetadataForFile(&models.MediaFile{HDR: source.Version.HDR, VideoTracks: source.Version.VideoTracks}))
-					if resolution.Kind != "" && toneMapCapabilities.PreferredMode(toneMapPolicy, resolution.Kind) == "" {
-						toneMapUnavailable = "Tone-map capability discovery is temporarily unavailable"
+					if compatToneMapProbeUnavailable(toneMapCapabilities, toneMapCapabilityErr, toneMapPolicy, resolution.Kind) {
+						toneMapUnavailable = toneMapUnavailableMessage
 					}
 				}
 				if toneMapPolicyLoaded {
 					source = applyCompatToneMapAvailabilityWithPolicy(source, toneMapCapabilities, toneMapPolicy)
 				}
 			}
-			if source.SupportsTranscoding && compatSourceTargetVideoCodec(source) == compatVideoCodecHEVC &&
-				!h.compatHEVCExecutable(r.Context(), source) {
-				source.TargetVideoCodec = compatTargetVideoCodec
-				source.TargetBitrateKbps, source.TargetResolution = source.h264TargetBitrateKbps, source.h264TargetResolution
-				source.SupportsTranscoding = profile.supportsTranscodingOutput(source.Version, source.TargetAudioChannels, source.TargetBitrateKbps, source.TargetResolution)
+			if h.applyCompatHEVCFallback(r.Context(), &source, profile, toneMapByNode) {
+				toneMapUnavailable = toneMapUnavailableMessage
 			}
 			return source.SupportsDirectPlay || source.SupportsDirectStream || source.SupportsTranscoding
 		})

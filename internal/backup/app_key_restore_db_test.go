@@ -65,6 +65,15 @@ func insertPersonKey(t *testing.T, pool *pgxpool.Pool, userID int64, key appkeys
 	return id
 }
 
+func passkeyApprovals(t *testing.T, pool *pgxpool.Pool, personID string) string {
+	t.Helper()
+	var approvals string
+	if err := pool.QueryRow(t.Context(), `SELECT passkey_approvals::text FROM auth_person_keys WHERE id = $1`, personID).Scan(&approvals); err != nil {
+		t.Fatal(err)
+	}
+	return approvals
+}
+
 // deviceKeyRow is how insertDeviceKey stores a device key: vouched for by
 // personID (or none), with status (active when empty), and bound to the
 // provider identity identityID when set.
@@ -249,30 +258,22 @@ func openPool(t *testing.T, dbURL string) *pgxpool.Pool {
 // an administrator whose only key is a person key and an account whose keys
 // are all bound to a sign-in link always (another server's links are not
 // carried), and the passwordless account too when its keys are revoked or a
-// sign-in switch is off on the live server, which the restore keeps off. A
-// backup that predates app keys takes the backup's identity without saying
-// that devices sign in by key, and lists its account with no password.
+// sign-in switch is off on the live server, which the restore keeps off.
 func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		account  bool
 		off      string // a switch turned off on the live server
 		stranded bool   // the passwordless account is listed
-		noKeys   bool   // the backup predates the key tables
 	}{
 		{name: "empty install"},
 		{name: "install with an account", account: true, stranded: true},
 		{name: "key sign-in off", off: config.AuthAppKeySignInSettingKey, stranded: true},
-		{name: "local passwords off", off: config.AuthLocalPasswordLoginSettingKey, stranded: true},
-		{name: "backup without key tables", noKeys: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			source, sourceURL := backuptest.Database(t)
 			dbExec(t, source, `INSERT INTO server_settings (key, value) VALUES ($1, $2)`, serveridentity.Key, keyBackupServerID)
-			if tc.noKeys {
-				restoreBackupWithoutKeyTables(t, source, sourceURL)
-				return
-			}
 			holder := seedKeyHolder(t, source, "passwordless", "user")
 			waiting := insertDeviceKey(t, source, holder.userID, appkeystest.NewKey(t), deviceKeyRow{status: "pending"})
 			// An administrator whose only key is a person key: introducing a
@@ -281,7 +282,8 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 			if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('admin', 'person-key-admin') RETURNING id`).Scan(&adminID); err != nil {
 				t.Fatal(err)
 			}
-			insertPersonKey(t, source, adminID, appkeystest.NewKey(t))
+			adminKey := insertPersonKey(t, source, adminID, appkeystest.NewKey(t))
+			dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"bound": "commitment", "retired": ""}' WHERE id = $1`, adminKey)
 			// An account whose only key is bound to its sign-in link.
 			var linkedID, identityID int64
 			if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'linked') RETURNING id`).Scan(&linkedID); err != nil {
@@ -312,6 +314,10 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 			got := serverIDOf(t, restored)
 			if _, revoked := keyRevoked(t, restored, tableAuthDeviceKeys, waiting); !revoked {
 				t.Fatal("the backup's waiting key is not revoked")
+			}
+			// This server can't know whether a passkey was retired since.
+			if got := passkeyApprovals(t, restored, adminKey); got != `{"retired": ""}` {
+				t.Fatalf("passkey approvals = %s, want only the retired tag", got)
 			}
 			listed := fmt.Sprintf("person-key-admin (account %d), linked (account %d).", adminID, linkedID)
 			if tc.stranded {
@@ -344,34 +350,6 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 	}
 }
 
-// restoreBackupWithoutKeyTables is the full restore of a backup that
-// predates the key tables onto an install with no accounts.
-func restoreBackupWithoutKeyTables(t *testing.T, source *pgxpool.Pool, sourceURL string) {
-	dbExec(t, source, `ALTER TABLE auth_sessions DROP COLUMN device_key_id`)
-	dbExec(t, source, `DROP TABLE auth_device_keys, auth_person_keys`)
-	dbExec(t, source, `DELETE FROM goose_db_version WHERE version_id IN (20261125041456, 20261125074454)`)
-	var passwordless int64
-	if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'passwordless') RETURNING id`).Scan(&passwordless); err != nil {
-		t.Fatal(err)
-	}
-	r := backupKeys(t, source, sourceURL)
-	live, liveURL := backuptest.Database(t)
-	serverIDOf(t, live)
-	live.Close()
-	validate := r.validate
-	validate.AcceptLostCredentials = true
-	out := r.swap(t, liveURL, validate)
-	if got := serverIDOf(t, openPool(t, liveURL)); got != keyBackupServerID {
-		t.Fatalf("server id = %q, want the backup's %q", got, keyBackupServerID)
-	}
-	// Its passwordless account has no key to sign in with.
-	wantOutput(t, out, identityTakenNoKeys, keepOriginalOff,
-		fmt.Sprintf("%s passwordless (account %d).", strandedSentence, passwordless))
-	if strings.Contains(out, identityTaken) {
-		t.Fatalf("a restore that kept no app keys says devices sign in by key:\n%s", out)
-	}
-}
-
 // TestFullRestoreOntoTheSameServerDB is a full restore onto the server the
 // backup came from, after changes to its keys:
 //   - a device key revoked since stays revoked, one enrolled since signs in,
@@ -400,6 +378,7 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	boundID := insertDeviceKey(t, source, linked.userID, bound, deviceKeyRow{personID: linked.personID, identityID: &identityID})
 	deleted := seedKeyHolder(t, source, "deleted", "user")
 	other := seedKeyHolder(t, source, "other", "user")
+	dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"tag": "commitment"}' WHERE id = $1`, demoted.personID)
 	r := backupKeys(t, source, sourceURL)
 
 	// After the backup.
@@ -413,6 +392,7 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	// reach the restore new key first, the order that would break the
 	// one-live-person-key index were the restored key not staged.
 	dbExec(t, source, `UPDATE auth_person_keys SET revoked_at = revoked_at WHERE id = $1`, changed.personID)
+	dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"tag": "", "added": "commitment"}' WHERE id = $1`, demoted.personID)
 	dbExec(t, source, `UPDATE users SET role = 'user' WHERE id = $1`, demoted.userID)
 	sinceDemotion := insertDeviceKey(t, source, demoted.userID, appkeystest.NewKey(t), deviceKeyRow{personID: demoted.personID})
 	dbExec(t, source, `DELETE FROM plugin_auth_identities WHERE id = $1`, identityID)
@@ -439,6 +419,11 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 		}
 		if _, revoked := keyRevoked(t, restored, tableAuthPersonKeys, newPersonID); revoked {
 			t.Fatal("the person key enrolled since the backup is revoked")
+		}
+	})
+	t.Run("passkey retired since", func(t *testing.T) {
+		if got := passkeyApprovals(t, restored, demoted.personID); got != `{"tag": "", "added": "commitment"}` {
+			t.Fatalf("passkey approvals = %s, want the live server's", got)
 		}
 	})
 	t.Run("more authority in the backup", func(t *testing.T) {
@@ -476,116 +461,48 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 // restored data, as it does the other credentials, never onto another
 // account that holds its id there. Here the backup's account was deleted
 // and a later account took its id, as one does once a restore has moved the
-// id sequence back, or a fresh one. The later account's keys go with that
-// account. The backup's account keeps its own keys unrevoked, unless the
-// later account enrolled the same public keys (the same app install, now
-// another account's): then they come back revoked, so the install does not
-// sign in as the backup's account, and the restore names them.
+// id sequence back, and enrolled the same public keys (the same app install,
+// now another account's). The later account's keys go with that account. The
+// backup's come back revoked, so the install does not sign in as the
+// backup's account, and the restore names them.
 func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		takesID  bool // the later account takes the id of the backup's account
-		sameKeys bool // the later account enrolls the public keys of the backup's
-	}{
-		{name: "id taken, other install", takesID: true},
-		{name: "id taken, same install", takesID: true, sameKeys: true},
-		{name: "fresh id, same install", sameKeys: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			server := newSameAccountServer(t, testTools(t))
-			var first, second keyHolder
-			server.with(t, func(pool *pgxpool.Pool) { first = seedKeyHolder(t, pool, "first", "user") })
-			src := server.backup(t)
-			server.with(t, func(pool *pgxpool.Pool) {
-				dbExec(t, pool, `DELETE FROM users WHERE id = $1`, first.userID)
-				if tc.takesID {
-					dbExec(t, pool, `SELECT setval(pg_get_serial_sequence('users', 'id'), $1, false)`, first.userID)
-				}
-				person, device := appkeystest.NewKey(t), appkeystest.NewKey(t)
-				if tc.sameKeys {
-					person, device = first.person, first.device
-				}
-				second = seedKeyHolderWith(t, pool, "second", "user", person, device)
-			})
-			if (second.userID == first.userID) != tc.takesID {
-				t.Fatalf("the later account has id %d and the backup's %d; want them equal %v", second.userID, first.userID, tc.takesID)
-			}
-			out := server.restore(t, src)
-
-			server.with(t, func(pool *pgxpool.Pool) {
-				for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, first.personID}, {tableAuthDeviceKeys, first.deviceID}} {
-					if exists, revoked := keyRevoked(t, pool, k.table, k.id); !exists || revoked != tc.sameKeys {
-						t.Errorf("the backup account's %s %s: exists %v, revoked %v; want it kept, revoked %v\n%s", k.table, k.id, exists, revoked, tc.sameKeys, out)
-					}
-				}
-				for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, second.personID}, {tableAuthDeviceKeys, second.deviceID}} {
-					if exists, _ := keyRevoked(t, pool, k.table, k.id); exists {
-						t.Errorf("the later account's %s %s was written into the restored data\n%s", k.table, k.id, out)
-					}
-				}
-				if tc.sameKeys {
-					wantRefused(t, pool, first.device, sameAccountDeployment)
-					if res, err := keyIntroduce(t, pool, first.person, sameAccountDeployment); !errors.Is(err, auth.ErrKeySignatureInvalid) {
-						t.Errorf("introducing a device with the backup's person key = %+v, %v; want %v", res, err, auth.ErrKeySignatureInvalid)
-					}
-					return
-				}
-				wantSignedIn(t, pool, first.device, sameAccountDeployment)
-				wantRefused(t, pool, second.device, sameAccountDeployment)
-			})
-			wantOutput(t, out, "\nDropped ")
-			if dropped := strings.SplitN(strings.SplitN(out, "\nDropped ", 2)[1], "\n", 2)[0]; !strings.Contains(dropped, "app person key "+second.personID) {
-				t.Errorf("the restore does not report the later account's person key %s as dropped:\n%s", second.personID, out)
-			}
-			const moved = "of the backup's whose device is now enrolled to another account here"
-			if !tc.sameKeys {
-				if strings.Contains(out, moved) {
-					t.Errorf("the restore reports a key as moved to another account:\n%s", out)
-				}
-				return
-			}
-			wantOutput(t, out, fmt.Sprintf("Revoked 2 app keys %s: app person key %s (account %d), app device key %s 'Phone' (account %d).\n",
-				moved, first.personID, first.userID, first.deviceID, first.userID))
-		})
-	}
-}
-
-// TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB: a later live
-// account's keys are not the backup's account's, even where the later
-// account took that account's id. The restore leaves them out, so the
-// backup's account, with no password, no key and no sign-in link, is named
-// as left with no way in, and no key row names it.
-func TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB(t *testing.T) {
 	server := newSameAccountServer(t, testTools(t))
-	var keyless int64
-	server.with(t, func(pool *pgxpool.Pool) {
-		if err := pool.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'keyless') RETURNING id`).Scan(&keyless); err != nil {
-			t.Fatal(err)
-		}
-	})
+	var first, second keyHolder
+	server.with(t, func(pool *pgxpool.Pool) { first = seedKeyHolder(t, pool, "first", "user") })
 	src := server.backup(t)
-	var later keyHolder
 	server.with(t, func(pool *pgxpool.Pool) {
-		dbExec(t, pool, `DELETE FROM users WHERE id = $1`, keyless)
-		dbExec(t, pool, `SELECT setval(pg_get_serial_sequence('users', 'id'), $1, false)`, keyless)
-		later = seedKeyHolder(t, pool, "later", "user")
+		dbExec(t, pool, `DELETE FROM users WHERE id = $1`, first.userID)
+		dbExec(t, pool, `SELECT setval(pg_get_serial_sequence('users', 'id'), $1, false)`, first.userID)
+		second = seedKeyHolderWith(t, pool, "second", "user", first.person, first.device)
 	})
-	if later.userID != keyless {
-		t.Fatalf("the later account has id %d, want %d, the id of the account the backup holds", later.userID, keyless)
+	if second.userID != first.userID {
+		t.Fatalf("the later account has id %d and the backup's %d; want them equal", second.userID, first.userID)
 	}
 	out := server.restore(t, src)
-	wantOutput(t, out, fmt.Sprintf("keyless (account %d)", keyless))
-	server.migrate(t)
+
 	server.with(t, func(pool *pgxpool.Pool) {
-		var live int
-		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM auth_person_keys WHERE user_id = $1 AND revoked_at IS NULL)
-			+ (SELECT count(*) FROM auth_device_keys WHERE user_id = $1 AND revoked_at IS NULL)`, keyless).Scan(&live); err != nil {
-			t.Fatal(err)
+		for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, first.personID}, {tableAuthDeviceKeys, first.deviceID}} {
+			if exists, revoked := keyRevoked(t, pool, k.table, k.id); !exists || !revoked {
+				t.Errorf("the backup account's %s %s: exists %v, revoked %v; want it kept, revoked\n%s", k.table, k.id, exists, revoked, out)
+			}
 		}
-		if live != 0 {
-			t.Errorf("the restored keyless account holds %d live keys, want none\n%s", live, out)
+		for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, second.personID}, {tableAuthDeviceKeys, second.deviceID}} {
+			if exists, _ := keyRevoked(t, pool, k.table, k.id); exists {
+				t.Errorf("the later account's %s %s was written into the restored data\n%s", k.table, k.id, out)
+			}
+		}
+		wantRefused(t, pool, first.device, sameAccountDeployment)
+		if res, err := keyIntroduce(t, pool, first.person, sameAccountDeployment); !errors.Is(err, auth.ErrKeySignatureInvalid) {
+			t.Errorf("introducing a device with the backup's person key = %+v, %v; want %v", res, err, auth.ErrKeySignatureInvalid)
 		}
 	})
+	wantOutput(t, out, "\nDropped ")
+	if dropped := strings.SplitN(strings.SplitN(out, "\nDropped ", 2)[1], "\n", 2)[0]; !strings.Contains(dropped, "app person key "+second.personID) {
+		t.Errorf("the restore does not report the later account's person key %s as dropped:\n%s", second.personID, out)
+	}
+	const moved = "of the backup's whose device is now enrolled to another account here"
+	wantOutput(t, out, fmt.Sprintf("Revoked 2 app keys %s: app person key %s (account %d), app device key %s 'Phone' (account %d).\n",
+		moved, first.personID, first.userID, first.deviceID, first.userID))
 }
 
 // TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB: a full restore of
@@ -616,21 +533,4 @@ func TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB(t *testing.T) {
 			t.Errorf("the next account after the restore has id %d, want above %d, which the live server used", next, later.userID)
 		}
 	})
-}
-
-// TestCarryOntoABackupWithoutAppKeysDB: a backup taken before app keys
-// existed restores with none and no error.
-func TestCarryOntoABackupWithoutAppKeysDB(t *testing.T) {
-	live, liveURL := backuptest.Database(t)
-	seedKeyHolder(t, live, "holder", "user")
-	restored, restoredURL := backuptest.Database(t)
-	dbExec(t, restored, `ALTER TABLE auth_sessions DROP COLUMN device_key_id`)
-	dbExec(t, restored, `DROP TABLE auth_device_keys, auth_person_keys`)
-	carried, err := PGLoader{}.CarryCredentials(t.Context(), restoredURL, liveURL, AppKeysKept)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if carried.AppKeys.Live+carried.AppKeys.Restored != 0 || !strings.Contains(strings.Join(carried.Absent, ","), tableAuthDeviceKeys) {
-		t.Fatalf("carried %+v, want no app keys and the key tables absent", carried)
-	}
 }

@@ -1,3 +1,5 @@
+import { onAssetError, reportAssetFailure } from "./assetLoadFailure";
+
 // After a deploy, an open tab's code still references the previous build's
 // content-hashed chunks; the first lazy navigation then fails with
 // "Failed to fetch dynamically imported module". Vite reports that as a
@@ -44,10 +46,9 @@ async function serverAnswers(): Promise<boolean> {
   }
 }
 
-function failedStylesheet(event: Event): string | null {
+function preloadMessage(event: Event): string {
   const message = (event as Event & { payload?: { message?: unknown } }).payload?.message;
-  if (typeof message !== "string") return null;
-  return FAILED_STYLESHEET.exec(message)?.[1] ?? null;
+  return typeof message === "string" ? message : "";
 }
 
 /**
@@ -93,16 +94,24 @@ export function installPreloadErrorReload(deps?: Partial<PreloadErrorReloadDeps>
   // The event is left uncancelled, so the failed import still rejects to its
   // caller (a route's error screen, a local boundary, a warm-up's catch).
   const handler = async (event: Event) => {
-    if (!guarded() && (await serverAnswers()) && !guarded()) {
+    const suppressed = guarded();
+    const message = preloadMessage(event);
+    const stylesheet = FAILED_STYLESHEET.exec(message)?.[1];
+    const href = stylesheet ?? /dynamically imported module: (\S+)$/i.exec(message)?.[1];
+    reportAssetFailure(suppressed ? "guarded" : "preload", href);
+    if (!suppressed && (await serverAnswers()) && !guarded()) {
       setItem(GUARD_KEY, String(now()));
       reload();
       return;
     }
-    const stylesheet = failedStylesheet(event);
     if (stylesheet) restoreStylesheet(stylesheet);
   };
 
   const listener = (event: Event) => void handler(event);
   window.addEventListener("vite:preloadError", listener);
-  return () => window.removeEventListener("vite:preloadError", listener);
+  window.addEventListener("error", onAssetError, true);
+  return () => {
+    window.removeEventListener("vite:preloadError", listener);
+    window.removeEventListener("error", onAssetError, true);
+  };
 }

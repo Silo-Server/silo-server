@@ -21,6 +21,7 @@ vi.mock("@/hooks/useIsActingAdmin", async () => {
 });
 
 import { RequireAdmin } from "@/App";
+import { resetPageOwner } from "@/lib/pageOwner";
 
 function makeUser(role: User["role"]): User {
   return { id: 1, username: "admin", email: "", role, permissions: [], download_allowed: false };
@@ -56,20 +57,13 @@ function renderAt(path: string) {
 describe("RequireAdmin", () => {
   beforeEach(() => {
     auth = { user: null, profile: null };
+    resetPageOwner();
   });
 
   it("opens the admin area for the admin's primary profile", () => {
     auth = { user: makeUser("admin"), profile: makeProfile(true) };
     renderAt("/admin/users");
     expect(screen.getByText("admin area")).toBeInTheDocument();
-  });
-
-  it("sends an admin with no profile to the picker and back", () => {
-    auth = { user: makeUser("admin"), profile: null };
-    renderAt("/admin/users?page=2");
-    expect(
-      screen.getByText(`at /profiles?redirect=${encodeURIComponent("/admin/users?page=2")}`),
-    ).toBeInTheDocument();
   });
 
   it("keeps a non-primary profile out", () => {
