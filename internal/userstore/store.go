@@ -33,6 +33,7 @@ type PreferenceSettingsWriter interface {
 	// CheckProfilePINRevision compares the acting profile's revision and
 	// serializes PIN writes until this transaction ends. Missing rows fail.
 	CheckProfilePINRevision(ctx context.Context, id string, revision int64) (bool, error)
+	NewProfileSubtitles(ctx context.Context) (string, error)
 	CreateProfile(ctx context.Context, profile Profile) error
 	ListSettings(ctx context.Context) ([]SettingEntry, error)
 	// ListProfileIDs reads the current household membership inside the same
@@ -120,6 +121,13 @@ type UserStore interface {
 	SetProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds ProgressThresholds) error
 	SetProgressAt(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error
 	SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error)
+	// LatchCompletion marks the item's existing progress row watched for a
+	// play finished at completedAt that lost SetProgressIfNewer to a newer
+	// write, and reports whether that changed the row. The newer position and
+	// its times stay. A play at or before a mark unwatched or history removal
+	// changes nothing, nor does one when the newer progress is inside a part of a
+	// multipart video. Postgres leaves out audiobooks and every multipart video.
+	LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error)
 	UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints VersionHints) error
 	MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error
 	MarkProgressBatch(ctx context.Context, profileID string, mediaItemIDs []string, updatedAt time.Time) error
@@ -187,6 +195,9 @@ type UserStore interface {
 	// the newest play when that is later, hides any that arrive later with
 	// such a date, and clears the items' watched state and progress.
 	RemoveHistoryItems(ctx context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error
+	// RemoveHistoryWithBookmarks also targets party bookmarks for fileless
+	// episodes that have no personal watch or progress to hide.
+	RemoveHistoryWithBookmarks(ctx context.Context, profileID string, mediaItemIDs, partyIDs []string, removedAt time.Time) error
 	// ClearWatchedState marks the items unwatched: it deletes their progress
 	// and stops their plays dated at or before clearedAt, or before the
 	// newest play when that is later, from counting as watched or being

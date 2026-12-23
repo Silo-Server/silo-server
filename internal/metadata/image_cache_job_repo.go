@@ -125,6 +125,10 @@ type ImageCacheJobRepository struct {
 // a drifted method would quietly skip it: the compiler holds the two together.
 var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 
+// Likewise, a drifted DiscardClaimed would quietly record a superseded job as
+// succeeded.
+var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
+
 // ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
 // queued and running. It deliberately carries no succeeded/failed/total
 // breakdown — those need an unindexed full-table aggregate, while both counts
@@ -826,6 +830,30 @@ func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, l
 	return nil
 }
 
+// DiscardClaimed deletes a claimed job that ended without its source reaching
+// the target, because the target shows another source by now. Recording it as
+// succeeded would make a later enqueue of its source a no-op, although the
+// target never got that source's copy. The lease guard matches MarkSucceeded,
+// and so does a row with rerun_requested: it goes back to the queue.
+func (r *ImageCacheJobRepository) DiscardClaimed(ctx context.Context, id int64, lockedBy string) error {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM metadata_image_cache_jobs
+		WHERE id = $1
+		  AND status = 'running'
+		  AND locked_by = $2
+		  AND NOT rerun_requested
+	`, id, lockedBy)
+	if err != nil {
+		return fmt.Errorf("discarding superseded metadata image cache job: %w", err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// The lease is lost, which MarkSucceeded ignores, or a re-read is
+	// requested, which it queues.
+	return r.MarkSucceeded(ctx, id, lockedBy)
+}
+
 // MarkFailed records a failed attempt, parking known-terminal failures and
 // applying backoff to retryable failures. Lease ownership is guarded for the
 // same reason as MarkSucceeded, and a row with rerun_requested returns to the
@@ -1090,6 +1118,21 @@ func itemOnlyArtworkRepairBranches() string {
 			slot.imageType, slot.sourceColumn, slot.pathColumn)
 	}
 	return b.String()
+}
+
+// HasDrainWork reports whether any job is due, running (its lease may need
+// recovery) or finished before succeededBefore.
+func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW())
+			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'running')
+			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'succeeded' AND completed_at < $1)`,
+		succeededBefore).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for metadata image cache work: %w", err)
+	}
+	return found, nil
 }
 
 func (r *ImageCacheJobRepository) DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error) {
@@ -1453,7 +1496,7 @@ func ladderMissingRungSQL(pathColumn, rungPattern string) string {
 					FROM artwork_revision_gc_candidates m
 					WHERE m.original_path = %s
 					  AND EXISTS (
-						  SELECT 1 FROM unnest(m.object_keys) k WHERE k LIKE %s
+						  SELECT 1 FROM unnest(m.object_keys || m.published_keys) k WHERE k LIKE %s
 					  )
 				)`, pathColumn, rungPattern)
 }
@@ -1466,6 +1509,14 @@ func ladderMissingRungSQL(pathColumn, rungPattern string) string {
 // would spend the same bandwidth to produce byte-identical rungs. Revisit this
 // list together with artworkkey.VariantWidths and ladderTypesWithAddedRung.
 func ladderCandidateRowsSQL() string {
+	return ladderCandidateRowsWhereSQL(ladderMissingRungSQL)
+}
+
+// ladderCandidateRowsWhereSQL is ladderCandidateRowsSQL with missing deciding,
+// for a path column and rung pattern, which cached artwork is a candidate.
+//
+//nolint:funlen // one statement with a UNION arm per surface, moved from ladderCandidateRowsSQL
+func ladderCandidateRowsWhereSQL(missing func(pathColumn, rungPattern string) string) string {
 	return strings.NewReplacer(
 		"@recachableSchemes", ladderRecachableSchemesSQL,
 		"@posterRung", ladderRungLiteral(ImageCacheImagePoster),
@@ -1491,7 +1542,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.poster_path, '') <> ''
 			  AND mi.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.poster_path", "@posterRung") + `
+			  AND ` + missing("mi.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'logo'::text,
@@ -1511,7 +1562,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.logo_path, '') <> ''
 			  AND mi.logo_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.logo_path", "@logoRung") + `
+			  AND ` + missing("mi.logo_path", "@logoRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1532,7 +1583,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.poster_path, '') <> ''
 			  AND loc.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.poster_path", "@posterRung") + `
+			  AND ` + missing("loc.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'logo'::text,
@@ -1553,7 +1604,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.logo_path, '') <> ''
 			  AND loc.logo_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.logo_path", "@logoRung") + `
+			  AND ` + missing("loc.logo_path", "@logoRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1574,7 +1625,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(s.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(s.poster_path, '') <> ''
 			  AND s.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("s.poster_path", "@posterRung") + `
+			  AND ` + missing("s.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1595,7 +1646,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(s.backdrop_path, '') <> ''
 			  AND s.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("s.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("s.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1617,7 +1668,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.poster_path, '') <> ''
 			  AND loc.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.poster_path", "@posterRung") + `
+			  AND ` + missing("loc.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'still'::text,
@@ -1638,7 +1689,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(e.still_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(e.still_path, '') <> ''
 			  AND e.still_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("e.still_path", "@stillRung") + `
+			  AND ` + missing("e.still_path", "@stillRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1658,7 +1709,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.backdrop_path, '') <> ''
 			  AND mi.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("mi.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1679,7 +1730,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.backdrop_path, '') <> ''
 			  AND loc.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("loc.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1700,8 +1751,31 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(b.source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(b.path, '') <> ''
 			  AND b.path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("b.path", "@backdropRung") + `
+			  AND ` + missing("b.path", "@backdropRung") + `
 `)
+}
+
+// ladderCandidateRowsSinceSQL is ladderCandidateRowsSQL for catalog rows written
+// by a transaction that ladderWriteHorizon, passed as $1, had not yet seen end.
+//
+// Those are few, but PostgreSQL cannot tell and would read every manifest to
+// join them. OFFSET 0 keeps the manifest check a lookup for each row.
+func ladderCandidateRowsSinceSQL() string {
+	return ladderCandidateRowsWhereSQL(func(pathColumn, rungPattern string) string {
+		table, _, _ := strings.Cut(pathColumn, ".")
+		missing := strings.TrimSuffix(ladderMissingRungSQL(pathColumn, rungPattern), ")") + "OFFSET 0)"
+		return "age(" + table + ".xmin) <= age($1::text::xid) AND " + missing
+	})
+}
+
+// ladderWriteHorizon returns the oldest transaction still running. Whatever an
+// older one wrote is visible to every later statement.
+func ladderWriteHorizon(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	var horizon string
+	if err := pool.QueryRow(ctx, `SELECT pg_snapshot_xmin(pg_current_snapshot())::xid::text`).Scan(&horizon); err != nil {
+		return "", fmt.Errorf("reading the oldest running transaction: %w", err)
+	}
+	return horizon, nil
 }
 
 // ladderCandidateHeldSQL is true when ladder candidate ac already has a job for
@@ -1729,6 +1803,33 @@ const ladderCandidateHeldSQL = `EXISTS (
 					  OR (j.status = 'failed' AND j.next_attempt_at > NOW())
 				  )
 			)`
+
+// ladderRemainingRowsSQL is candidates, ladder candidate rows, without the
+// artwork whose job failed for good (imageCachePermanentPark): no sweep can help
+// it. Nothing else may be left out. Once the version is recorded no sweep queues
+// an image again after its job runs out of tries, and what one server cannot
+// read, such as a file on storage it has not mounted, another may.
+//
+// The collation is the job table's own, not the one content IDs carry. Without
+// it the unique index cannot look the target up, and with many images left out
+// PostgreSQL compares every one of them with every such job.
+func ladderRemainingRowsSQL(candidates string) string {
+	return `
+		SELECT ac.*
+		FROM (` + candidates + `
+		) ac
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM metadata_image_cache_jobs j
+			WHERE j.target_type = ac.target_type
+			  AND j.target_content_id = ac.target_content_id COLLATE "default"
+			  AND j.image_type = ac.image_type
+			  AND j.target_language = ac.target_language
+			  AND j.source_path = ac.source_path
+			  AND j.status = 'failed'
+			  AND j.next_attempt_at > NOW() + '` + intervalLiteral(imageCachePermanentPark/2) + `'::interval
+		)`
+}
 
 // ladderBackfillBatchSQL selects the next EnqueueLadderBackfill batch: at most
 // $1 ladder candidates that no job holds, in a stable order.
@@ -1811,19 +1912,17 @@ func (r *ImageCacheJobRepository) EnqueueLadderBackfill(ctx context.Context, lim
 //
 // This is the completion signal, and it counts rows regardless of any job that
 // may be queued, running, or parked against them: only artwork that actually
-// carries the new rung is done. It answers existence rather than a count so
-// Postgres can stop at the first match instead of scanning the whole catalog.
+// carries the new rung is done. The one exception is artwork whose job failed for
+// good (ladderRemainingRowsSQL): a single image whose source is gone would
+// otherwise keep the backfill from ever finishing. It answers existence rather
+// than a count so Postgres can stop at the first match instead of scanning the
+// whole catalog.
 func (r *ImageCacheJobRepository) HasLadderBackfillRemaining(ctx context.Context) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, nil
 	}
-	query := `
-		WITH all_candidates AS (` + ladderCandidateRowsSQL() + `
-		)
-		SELECT EXISTS (SELECT 1 FROM all_candidates)
-	`
 	var remaining bool
-	if err := r.pool.QueryRow(ctx, query).Scan(&remaining); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (`+ladderRemainingRowsSQL(ladderCandidateRowsSQL())+`)`).Scan(&remaining); err != nil {
 		return false, fmt.Errorf("checking artwork ladder backfill remainder: %w", err)
 	}
 	return remaining, nil

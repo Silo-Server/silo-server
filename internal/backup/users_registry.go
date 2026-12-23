@@ -137,6 +137,11 @@ var excludedUserTables = map[string]string{
 	"notification_inbox_clocks":          "notification delivery state",
 	"watchlist_title_promotions":         "notification delivery state: recent watchlist promotions",
 	"watch_together_suggestion_receipts": "watch-together receipts",
+	// Full backups preserve these records and the identities they refer to.
+	// A single profile moving to a new household must choose its controls again.
+	"watch_party_host_options":  "the host grants control to guests on this server",
+	"watch_together_dismissals": "picker dismissals reference this server's catalog",
+	"watch_together_history":    "group bookmarks bind the original profile group and file timeline",
 	// Derived state rebuilt from the data that is carried.
 	"user_aggregates":                          "derived; rebuilt by the reconciler",
 	"user_last_activity":                       "derived from activity",

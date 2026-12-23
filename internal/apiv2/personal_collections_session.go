@@ -15,6 +15,10 @@ func (reg *Registry) collectionWritesForSession(ctx context.Context, c *Collecti
 	}
 	c.SyncScheduleEditable = c.SyncScheduleEditable && permitted("sync_schedule_editable")
 	c.ItemReorder = c.ItemReorder && permitted("item_reorder")
+	c.ItemsBatch = c.ItemsBatch && permitted("items_batch")
+	if !permitted("max_items_per_patch") {
+		c.MaxItemsPerPatch = 0
+	}
 	c.CreateDescription = c.CreateDescription && permitted("create_description")
 	c.Artwork = c.Artwork && permitted("artwork")
 	c.CollectionSortPreferences = c.CollectionSortPreferences && permitted("collection_sort_preferences")

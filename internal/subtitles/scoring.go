@@ -4,6 +4,7 @@ package subtitles
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // Scoring point values from spec.
@@ -96,15 +97,26 @@ func ScoreResult(result SubtitleResult, req SearchRequest) float64 {
 	return (matched / maxPoints) * 100
 }
 
+// normalizeTitle lowercases s and turns punctuation into single spaces, so that
+// catalog titles and release names can be compared. Apostrophes are removed
+// because releases write "Dog's" as "Dogs".
 func normalizeTitle(s string) string {
-	return strings.ToLower(strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(s))
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\'' || r == '’':
+			return -1
+		case unicode.IsLetter(r), unicode.IsMark(r), unicode.IsNumber(r):
+			return unicode.ToLower(r)
+		default:
+			return ' '
+		}
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func titleMatches(subName, title string) bool {
-	if title == "" {
-		return false
-	}
-	return strings.Contains(subName, strings.ToLower(title))
+	title = normalizeTitle(title)
+	return title != "" && strings.Contains(subName, title)
 }
 
 func seasonMatches(subName string, season int) bool {

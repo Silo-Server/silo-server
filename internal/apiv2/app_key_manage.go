@@ -50,7 +50,7 @@ type RevokeDeviceKeyInput struct {
 type ReplacePersonKeyInput struct {
 	RawBody []byte
 	Body    struct {
-		PersonKey string `json:"person_key" minLength:"87" maxLength:"87" doc:"The new person key: base64url of its 65-byte uncompressed P-256 point" example:"BIXPevG2yxPrIkwoRlSuZ0c0DldsVX_3OET3S0YeP0uDN7Lj-SQMccAMdvNimX-OvE62RqjlO_Fll-F9MU_kw5Q"`
+		PersonKey string `json:"person_key" minLength:"43" maxLength:"43" doc:"The new person key: base64url of its 32-byte signing key commitment" example:"FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0"`
 	}
 }
 
@@ -83,7 +83,7 @@ func registerAppKeyManagement(reg *Registry) {
 
 	replace := humaOp(http.MethodPut, Prefix+"/auth/keys/person", "replacePersonKey", "app-keys",
 		"Replace the signed-in account's person key.")
-	replace.Description = ownKeySessionRule + " A session opened by device sign-in or by another app's key is refused too. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off." + mainProfileRule
+	replace.Description = ownKeySessionRule + " A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off." + mainProfileRule
 	replace.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{Operation: replace, RetrySafety: RetrySafetyNaturalIdempotent, ServiceBacked: true, Audited: true}), grantedRefusedSignIn), reg.replacePersonKey)
 }
@@ -168,7 +168,7 @@ func (reg *Registry) replacePersonKey(ctx context.Context, in *ReplacePersonKeyI
 	}
 	key, err := appkeys.ParsePublicKey(in.Body.PersonKey)
 	if err != nil {
-		return nil, validationProblem(locationBody+".person_key", codeInvalid, "person_key is not a P-256 public key.")
+		return nil, validationProblem(locationBody+".person_key", codeInvalid, "person_key is not a 32-byte signing key commitment.")
 	}
 	if err := svc.ReplacePersonKey(ctx, claimsFrom(ctx), key, acting); err != nil {
 		return nil, appKeyProblem(err)

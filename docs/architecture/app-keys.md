@@ -14,20 +14,31 @@ operations in `internal/apiv2/app_keys.go`, `app_key_sign_in.go` and
 The server never sees a private key: it stores only public keys, and the
 private halves stay on the devices.
 
-## Returning to an existing account
+## Enrollment and returning devices
 
-The API server starts with `ExistingAppKeysOnly`. People who already use
-Sync can sign in, recover with an existing person key, approve a replacement
-device and revoke a lost one. After an administrator removes the person key,
-a session opened by a remaining personal device key can set a new one.
-A recovery link lets the recipient choose a password. New setup, codes and
-grant redemption are unavailable. Protocol
-examples for enrollment apply to builds that enable it.
+Integrated and API servers read `SILO_SYNC_ENABLED` at startup. When it is
+unset, empty or false, the router selects `ExistingAppKeysOnly`. Setting it
+to `true` selects `AllowAppKeyEnrollment` for eligible accounts on that
+server. A malformed value stops startup. This choice stays local to the
+process and survives settings reloads. It has no database row or admin
+control.
 
-This policy belongs to the API build. Replace all API processes together to
-avoid giving a client conflicting answers during an update. Older processes
-can still enroll accounts and accept unexpired codes. The administrator's
-sign-in switch remains separate. Turning it off ends existing key sessions.
+Use the same value on every API replica. Recreate the containers or restart
+the processes together when changing it. During a mixed rollout, one
+replica may still accept enrollment or an unexpired code after another
+has stopped offering it.
+
+The web client checks the API capabilities for each action. The API also
+enforces the enrollment policy on every request, including those from a
+client with stale capabilities. Closing enrollment stops new setup, app
+codes and grant redemption. People who already use Sync can still sign in,
+recover with an existing person key, approve a replacement device and
+revoke a lost one. After an administrator removes the person key, a session
+opened by a remaining personal device key can set a new one.
+
+The administrator's `auth.app_key_sign_in` switch and demo mode still
+take precedence. Turning off app key sign-in ends existing key sessions.
+Closing enrollment alone keeps them working.
 
 ## Two kinds of key
 
@@ -39,14 +50,43 @@ sign-in switch remains separate. Turning it off ends existing key sessions.
   person allowed. `status` is `active`, or `pending` and `denied` for a key
   waiting for, or refused, an approval.
 
-Both kinds are ECDSA P-256 keys. A public key travels as base64url without
-padding of the 65-byte uncompressed point (`0x04`, then X and Y). The server
-refuses any value that is not a point on the curve. A key's ID is base64url
-without padding of the first 16 bytes of SHA-256 of those 65 bytes.
+Both kinds use ML-DSA-44. A key's public identity is a commitment, the
+SHA-256 digest of its 1312-byte verification key. Its ID is the first 16
+bytes of SHA-256 of that commitment. Both travel as base64url without padding.
+
+## Sync v2 key retirement
+
+Migration `20261216130210` preserves every v1 key row and revokes all
+65-byte keys and the sessions their device keys opened. A v1 public key
+cannot identify an ML-DSA verification key, so each device needs fresh
+enrollment. The down migration fails while v2 rows exist. It never
+reactivates a key or a session.
+
+Startup applies the migration even when `SILO_SYNC_ENABLED` is false.
+The [last sign-in method check](#keys-are-never-the-only-way-in) only runs
+on settings writes. Accounts with only v1 keys lose access. Before migration,
+`GET /api/v2/admin/sign-in/accounts-at-risk?change=app_keys_off` identifies
+these accounts. Afterwards the query excludes revoked keys and can return
+an empty list. A [sign-in link](#sign-in-links) can still offer password
+setup when enrollment is closed and local sign-in is allowed.
+
+See the user manual for [upgrade and account recovery](https://siloserver.org/docs/updates)
+and [restoring a backup](https://siloserver.org/docs/backup-restore).
 
 ## Storage
 
-`auth_person_keys` and `auth_device_keys` hold the public key, its key ID, the
+Direct connection enrollments in Redis can survive a restart. Before the
+engine starts, the server withdraws entries still owned by v1 sessions
+revoked within the enrollment lease. A renewal by another session stays
+active. If cleanup fails the ticket expires within ten minutes.
+
+A restore onto the same deployment copies live credentials before the
+startup migrations run.
+When it carries v2 keys into a v1 backup, it retires the old keys and
+updates both key constraints in the restore transaction. Startup can
+then run the migration normally.
+
+`auth_person_keys` and `auth_device_keys` hold the commitment, its key ID, the
 account, how the key was enrolled (`enrolled_via`) and when it was created
 and revoked. A device key also has a name and platform for display, the
 person key that vouched for it (`person_key_id`), and when it last signed in.
@@ -167,15 +207,11 @@ or a session. Those locks are kept anyway, so every path takes installation
 rows before the settings lock and a later change that locks an installation
 row under the settings lock can't bring the cycle back. A whole restore
 writes installation rows only in the restored database, before any server
-uses it. `TestEverySignInRowWriterKeepsTheLockOrder` lists every function
-that locks or writes installation rows with the rule it follows, and fails
-on one that is not listed. A staged test
-(`TestRestoreSwitchOffAgainstPluginWriteDB`) runs a selective restore that
-turns app keys off against a plugin binding write, with the installation
-there before the restore and installed after the restore took its rows;
-both waited on each other in a cycle before the restore and the sweep took
-this order. The sweep taking no row of its own is now enough for both cases,
-so the test guards that change.
+uses it. When you add a function that locks or writes installation rows, follow
+the rule above. A staged test (`TestRestoreSwitchOffAgainstPluginWriteDB`) runs
+a selective restore that turns app keys off against a plugin binding write;
+the two waited on each other in a cycle before the restore and the sweep took
+this order.
 
 A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the
@@ -194,20 +230,22 @@ revocation has ended the key's sessions.
 
 ## Protocol
 
-The protocol is named `silo-sync-v1`. Its test vectors are committed under
-`internal/appkeys/testdata/vectors/v1` and refreshed with
+The protocol is named `silo-sync-v2`. Its test vectors are committed under
+`internal/appkeys/testdata/vectors/v2` and refreshed with
 `scripts/sync-app-key-vectors`; `internal/appkeys` reads every case, so a
 refreshed file that adds a case type the code doesn't handle fails the test.
 
-A signed request is an envelope of a base64url payload and an ECDSA P-256
-signature over `silo-sync-v1.<purpose>.<payload>`. The verifier takes the
+A signed request carries a base64url payload and an ML-DSA-44 signature
+over `silo-sync-v2.<purpose>.<payload>` with an empty context. The signer
+encodes its verification key and the 2420-byte signature together, key first.
+The server checks the full commitment and verifies the signature. It takes the
 purpose from the route, never from the payload, so a message signed for one
 route never verifies at another; the payload must then name the same purpose.
 It checks the signature first and parses the payload after: nothing is
 re-serialised. The envelope and the key body have each member once; a body
 that repeats one is refused. Inside the signed payload a repeated member keeps
 its last value, as JSON readers do: a signer never repeats one, and the
-signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`) also carry
+signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`, `redeem`) also carry
 `device_sig`, the new device key's signature over the same bytes, which proves
 the caller holds the key being enrolled; every other purpose refuses it. The
 payload names this server's `server_id` and its own `iat` and `exp`: at most
@@ -250,8 +288,11 @@ account session with `device_key_id` set and `opened_via = 'app_key'`.
 Opening the session takes the locks in the order above, then inserts the
 session, in one transaction, so a sign-in racing a revocation either is
 refused or has its session ended by it. A disabled account, and a revoked,
-waiting or denied key, opens nothing. A waiting or denied key is refused
-before any provider check, so it never causes a provider call. A request
+waiting or denied key, opens nothing. A waiting device can present a
+passkey approval on the same request. The server checks whether it can
+approve that key before contacting the provider and checks again under the
+account lock before activating the device. Other waiting and denied keys
+never cause a provider call. A request
 naming a key the server doesn't hold, or holds revoked, is refused after one
 signature check against a throwaway key, so that refusal takes about as long
 as a known key's.
@@ -346,13 +387,59 @@ app shows a code, and a key session approves it on
 app gets reports `HasPassword: false`, and a password sign-in for the account
 fails with the same answer as an unknown name.
 
-**Administrators.** Every key an administrator's `introduce` enrolls is stored
-`pending`, and the sealed answer is `approval_required` with no tokens, so a
-copied person key alone can't open an admin session. Keys from `enroll` start
-active: the enrolling session already proves the admin. A waiting device asks
-again with `sign-in` on a fresh challenge, no sooner than five seconds after
-its last try (`last_attempt_at`; sooner is 429 with `Retry-After`), and a key that
-has waited 24 hours, or was denied, answers `key_denied`.
+**Administrators.** A Silo Sync passkey can approve the administrator's
+new device in its first `introduce`. Without that independent proof the key
+starts `pending` and the sealed answer is `approval_required` with no tokens.
+A copied person key alone cannot open an admin session. Keys from `enroll`
+start active because the enrolling session already proves the admin.
+
+**Authorizing a passkey.** Servers that support these signatures advertise
+`ML-DSA-44-PASSKEY-APPROVAL-V1` alongside `ML-DSA-44-SHA256-KID` in the
+app key capability's `signature_suites`. The account's own administrator session, acting
+as the verified main profile, calls `PUT /auth/keys/passkey-approval` with the
+current person key ID, an account-specific credential tag and the public
+commitment for a separate ML-DSA-44 signing key. The personal client derives
+this key from the passkey PRF output and the Sync record ID, scoped to this
+server, account and person key. The client binds only passkeys it registered
+or explicitly verified under that session. It must never import trust from
+the encrypted account list. Registration cannot approve a waiting device.
+
+The person key row owns up to 16 active bindings in `passkey_approvals`.
+The account lock serializes changes with sign-in. The server checks the
+session under lock and records `user.passkey_approval_changed` on each update.
+Omitting the commitment retires the tag, including one whose registration
+has not arrived yet. A retired tag maps to an empty string so a delayed
+request cannot reinstate it. A different commitment requires a new tag.
+Replacing or revoking the person key ends all its bindings. On a full restore
+the live server's row wins, including its retired tags. A person key only the
+backup has loses its active bindings and keeps its retired tags, because this
+server can't tell which passkeys were removed after the backup
+(`dropRestoredPasskeys`). A backup from before the column was added restores
+with no bindings and no retired tags. In both cases the administrator
+authorizes the passkey again.
+A removed passkey leaves previously issued device keys and sessions intact.
+Deleting the encrypted record alone cannot contact individual servers, so
+clients must retire bindings on each server when removing an approval method.
+
+**Verifying a passkey.** The optional signed payload field
+`passkey_approval` contains `tag` and `sig`. The [wire format](../auth-api.md#app-key-sign-in)
+binds the signature to the purpose, server, account, person key, device key,
+fresh challenge and reply key. After the ordinary signatures verify, the
+server spends the challenge once and verifies the independent signature.
+Only a matching live binding on that exact person key grants approval.
+The server still enforces its provider checks, account and device status.
+The transaction opens the session and records `approval_method` as
+`passkey` on the introduction or pending approval. Simultaneous requests
+cannot approve the same device twice.
+
+This proof demonstrates possession of the separate signing secret for a
+fresh server challenge. The server has no direct view of the WebAuthn user
+verification that released the PRF output. A compromised device capable of
+copying that output could sign later challenges. Keep the output and derived
+private keys only in memory through the current restore, for at most five
+minutes. A saved credential ID, a recovery kit, pairing data or the account
+list alone cannot produce the proof. The Sync store receives neither server
+addresses nor account identifiers from this procedure.
 
 **Approving a waiting device.** `GET /auth/keys/pending` lists the account's
 waiting keys inside their 24 hours, oldest first. `POST
@@ -369,17 +456,14 @@ answers `key_denied`, and neither list shows it. Both decisions are recorded
 as domain audit actions on the account (`user.device_key_approved`,
 `user.device_key_denied`, with the key's ID).
 
-An administrator's new device is approved in one of two ways. From a device
-already signed in: a session opened by one of the administrator's own active
-device keys may approve. Or on the new device itself, by signing in on the
-server once there (a password or provider sign-in) and approving the waiting
-key as the main profile. The second is allowed on purpose: the person proved
-who they are to the server on that device, which is all an approval from
-another device proves. A waiting key can't approve itself, because it opens
-no session: its `sign-in` answers `approval_required` or 429 until someone
-approves it, or `key_denied` once it is denied or 24 hours old. (The service
-also refuses a session that names the key that opened it. That key is always
-active, so this is not what keeps a waiting device from approving itself.)
+An administrator can also approve a pending request on a fresh `sign-in`
+using the same passkey proof with the sign-in purpose. This completes the
+request immediately. Otherwise the administrator can use another eligible
+session or sign in directly on this device with a password or provider and
+approve the request as the main profile. Polling with only the waiting
+device key requires a fresh challenge on each attempt and a five-second
+interval between attempts (429 with `Retry-After` sooner). A denied key or
+one that has waited 24 hours answers `key_denied` even with a valid proof.
 
 **A cap on waiting keys.** Whoever holds an administrator's person key can call
 `introduce` again and again, and each call leaves a waiting row. An account
@@ -493,21 +577,18 @@ decision. The document declares 403 where an operation may refuse access.
 A capability advertises only actions open to the session. For example,
 `getCollectionCapabilities` reports the profile's permitted imports and
 artwork actions, and `getWatchTogetherCapabilities` excludes host powers.
-`TestPublishedReasonsReadAsDecisions` checks that every decision is final.
 See [the capability rule](api-contract.md#discovery-and-capability-detection).
 
 **What such a session reads about what it may do describes that session,
-never the account.** The rule has three shapes, each checked:
+never the account.** The rule has three shapes:
 
 - a boolean permission member (`allowed`, `*_allowed`, `can_*`): a row in
   `capabilityMembers`, checked by `TestPermissionMembersStateTheirCase`. A
   member that says what the caller may do under another name has a row there
   too: the collection read's write flags, `import_sources` and
-  `sort_preference_kinds`, and the Watch Together read's host flags, checked
-  for both kinds of session by `TestCapabilityReadsAnswerForTheSession`;
+  `sort_preference_kinds`, and the Watch Together read's host flags;
 - a list of named powers (`permissions`, `*_permissions`, `*_actions`,
-  `*_capabilities`): a row in `powerListMembers`, checked by
-  `TestPowerListsStateTheirCase`. The account's `permissions` keep only the
+  `*_capabilities`), which no test checks. The account's `permissions` keep only the
   permissions one of whose gated operations is open to the session
   (`permittedPermissions`);
 - a capability read's `allowed`: the capability rule above.
@@ -597,7 +678,7 @@ session itself (`ActionManageKeys`). `getDeviceLogin` refuses it in the
 handler: with its session attached it would look up the account's Quick
 Connect codes and mark requests opened. The Apple push display-token path
 (`RequireApplePushDisplayAuth`) builds claims with no session kind and serves
-one operation, which `TestDisplayTokenOperationsStayAllowed` keeps allowed.
+one operation, which must stay allowed for such a session.
 The plugin-content proxy (`/api/v2/plugin-content/...`) is outside the
 registry: its access resolver answers such a session as a caller with no
 session, whether its token comes as the bearer header, the token query or a
@@ -657,8 +738,7 @@ resolver (`TestPluginContentMountsAllReachTheContentHandler`,
   refuses such a session a socket for a room its own account and profile
   hosts (`TestRoomSocketV2KeepsAnotherAppFromHosting`). For a guest's seat it
   is what keeps the person's own device's view right while such a session is
-  connected as the same profile (`TestGuestSeatAnotherAppKeepsOwnDeviceViewDB`
-  drives it through the routes). The
+  connected as the same profile. The
   room read leaves out the playback session id
   attached to the member (a member is the account and profile, so it may be
   the person's own device's), and a connection of such a session starts with
@@ -813,8 +893,7 @@ frames.
 
 **Another kind of session.** `OriginDecisions` has one member per kind of
 session judged apart, and `originMembers` one row per member; the gate, the
-registration check and the published extension read every kind through it
-(`TestOriginDecisionsTakeAnotherKind`). A device signed in by code would add
+registration check and the published extension read every kind through it. A device signed in by code would add
 its member, its row and its `auth.SessionKind`, set from `opened_via` in the
 same lookup, and a decision on every operation; the gate does not change.
 
@@ -825,45 +904,27 @@ refuses the grant by its `exp`.
 
 ## App codes
 
-An app code is how a server's web page hands the Silo app what it needs to
-enroll its keys: base64url of 32 random bytes, good once for ten minutes. Only
-its SHA-256 is stored (`auth_app_codes`). The page opens the app with one link
-built by one function, `appkeys.JoinLink` on the server and `buildJoinLink`
-on the web:
+The server issues a code the Silo app redeems to enroll its keys. The code
+is 32 random bytes encoded as base64url, valid once for ten minutes. The
+server stores its SHA-256 digest in `auth_app_codes`.
 
-```
-silo://join#v1.<base64url of the server address>.<app code>
-https://siloserver.org/join#v1.<base64url of the server address>.<app code>
-```
+The web client shows the server address and a scan code. A person using
+one device can choose **Enter the code manually** and copy the code into
+Silo. The web client keeps every app code out of URLs. Even an ordinary
+invitation can grant access to libraries, and a custom URL scheme cannot
+guarantee which app receives the code.
 
-Both carry the code in the fragment, so the link page's host never receives
-it. The server address comes from the answer that issued the code
-(`server_address`): `server.public_url`, in its canonical server address form,
-when the request arrived on that address's canonical origin, so a path prefix a
-reverse proxy adds survives; otherwise the request's own canonical origin. The
-older `silo://invite?server=&token=` link, which hands released Android builds
-the raw invitation token, is unchanged.
+The API retains `link_allowed` for compatibility. A false or missing value
+prohibits a link. A true value describes the privileges of the account the
+invitation creates. It cannot verify the receiving app. The web client uses
+the same scan and manual options in either case.
 
-**A code travels in a link only when redeeming it creates a new account with
-no administrator power.** Every other code, a session code or a join code for
-an administrator's invitation, moves only by the person's own hands. A link
-can be received by an app other than Silo (any app may claim a custom scheme),
-and whatever receives it can redeem the code first with its own keys. For an
-ordinary invitation that gets it a new, empty account: the invitation is spent,
-so the invited person notices at once and the owner removes the account. That
-risk is accepted. A session code reaches an existing account, an
-administrator's included, and an administrator's join code would hand the
-intercepting app a working administrator session (keys from a join code start
-active, and the redeem opens a session at once). The code a sign-in link hands
-out is a session code too: it reaches an existing account, so its answer says
-`link_allowed: false` and its page shows it to type, copy or scan.
-
-The server decides, and says so in the answer that issues the code:
-`link_allowed`. A page builds the join link only when it is true; otherwise it
-shows the server address and the code as text to type, a Copy code button,
-and the scan code, never a link, a scannable link (a URL in a QR code) or
-anything a device could open. The server can't tell a typed code from one
-lifted out of a link, so the protection is that no page makes such a link.
+The response supplies `server_address`. When the request arrives on the
+canonical origin of `server.public_url`, the server uses that configured
+address so a reverse proxy's path prefix survives. Otherwise the server
+uses the request's own canonical origin. The older Android invitation
+shortcut on the password page uses an invitation token and is separate
+from the app code flow.
 
 **The scan code** is not a link. It is the text
 `SILOSCANA <app code> <server address>`, each byte written as two letters from
@@ -1469,7 +1530,7 @@ action per kind of change:
   is revoked, so it must not mint access that outlives that, nor read the
   person's devices.
 - `ActionManageKeys` (`enroll`, `PUT /auth/keys/person`,
-  `pending/{id}/approve`, `POST /auth/device/preapprove`,
+  `PUT /auth/keys/passkey-approval`, `pending/{id}/approve`, `POST /auth/device/preapprove`,
   `DELETE /auth/device/preapprovals/{id}`) and `ActionReadKeys`
   (`GET /auth/keys`, `GET /auth/keys/pending`, `pending/{id}/deny`,
   `GET /auth/device/preapprovals`) also need a
@@ -1522,7 +1583,7 @@ The key routes against each kind of session:
 |---|---|---|---|---|---|---|
 | `GET /auth/keys`, `GET /auth/keys/pending`, `GET /auth/device/preapprovals` | allowed | refused | refused | refused | refused; an empty list on a demo server | refused |
 | `pending/{id}/deny`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused | refused |
-| `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
+| `enroll`, `PUT /auth/keys/person`, `PUT /auth/keys/passkey-approval`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
 | `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
 | `POST /account/password/add` | the operation's own rule | within 10 minutes of opening, and only when approved from a password, provider or own-key session | refused | refused (nothing recorded) | refused | refused |
@@ -1649,7 +1710,8 @@ own fail-closed answer, never a success.
 **The household's main profile.** Every profile of a household shares the
 account and its login session, so a change that creates lasting access to the
 account is limited to the household's main profile, the one that manages the
-household: `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve` and
+household: `enroll`, `PUT /auth/keys/person`,
+`PUT /auth/keys/passkey-approval`, `pending/{id}/approve` and
 approving a device sign-in in advance (`POST /auth/device/preapprove`, a
 sign-in that lasts 30 days). Approving a device sign-in that is waiting now
 keeps no profile rule. The
@@ -1743,9 +1805,11 @@ accepted. A `Host` header on a direct connection is chosen by the client, so
 this catches a mistaken client, not a hostile relay.
 
 That is why the answer is sealed. Its plaintext, which holds the session
-tokens, is encrypted to `reply_key`, a one-time key inside the signed payload:
-ECDH P-256 with a fresh server key, HKDF-SHA256 over `Z || E || P` salted with
-the challenge, AES-256-GCM. A fake server that relays a device's request to the
+tokens, is encrypted to `reply_key`, a fresh ML-KEM-768 encapsulation key
+`P` inside the signed payload. The server encapsulates a shared secret `Z`
+and sends the KEM ciphertext `E` in `epk`. It derives the AES-256-GCM key
+using HKDF-SHA256 over `Z || E || P` with the challenge as salt and
+`silo-sync-v2.reply` as info. A fake server that relays a device's request to the
 real one can read nothing it gets back, and can't swap the reply key without
 breaking the signature. Refusals are not sealed.
 
@@ -2399,9 +2463,11 @@ revision, and the pool-level profile update the avatar routes use, both take
 it before the profile row. A profile delete takes it too, and then locks the
 account row before the profile row. An administrator's change of the account's
 username takes it before the account row, since it may rename the main
-profile. A writer that does not take that lock locks the account row before
-any profile row, the set's own order: approving a device sign-in, an allowance
-change, and creating an API key for a profile. Deleting an account takes the
+profile. An allowance change takes the preference-settings lock before the
+account row so a profile save can finish advancing the account's access
+revision while it holds the manager's profile row. Approving a device sign-in
+and creating an API key for a profile both lock the account row before any
+profile row without taking the preference-settings lock. Deleting an account takes the
 preference-settings lock before the account row at both deletion sites, so a
 set and an account deletion run one after the other rather than deadlocking.
 The set still starts over when PostgreSQL aborts it as a deadlock victim, as a
@@ -2460,10 +2526,10 @@ spent it by the time the account's limit refuses the set.
 
 ## Multi-node rules
 
-Nothing about app keys lives in a node's memory. Challenges, used grants, app codes, keys,
+Each API process chooses its enrollment policy at startup. Challenges, used grants, app codes, keys,
 waiting keys' last tries and sessions are Postgres rows, so a challenge issued by one
 API process is spent once on any of them, and a revocation on one ends the
-sessions every node checks. The switch and the local-password setting are read
+sessions every node checks. The app key sign-in and local password settings are read
 from `server_settings` on each request. The rate-limit budgets follow the
 rate limiter's backend (cluster-wide with Redis).
 The profile set wake's one-a-minute limit holds across API processes
@@ -2477,10 +2543,11 @@ server-wide. It is read from `server_settings` on each request, so a change on
 any node applies at once. While it is off, `getAppKeyCapability` reports
 `disabled`, and the challenge, `introduce`, `sign-in`, `enroll`, grant
 redemption, both app code issues and app code redemption,
-`PUT /auth/keys/person`, `pending/{id}/approve` and the signed
-form of `PUT /profiles/set` answer
-`capability_disabled`; the invitation lookup reports `app_join: false`. A person's own key list and its deletes, the pending
-list and `deny` stay open, so keys can be reviewed, revoked and refused.
+`PUT /auth/keys/person`, `pending/{id}/approve`, a new binding on
+`PUT /auth/keys/passkey-approval` and the signed form of
+`PUT /profiles/set` answer `capability_disabled`; the invitation lookup reports `app_join: false`. A person's own key list and its deletes, the pending
+list, `deny` and retiring a passkey stay open, so keys can be reviewed,
+revoked and refused. Demo mode also closes retiring a passkey.
 
 **Turning the switch off ends every session a key opened.** "The switch" is
 one fact everywhere it is read: the setting on and demo mode off
@@ -2571,7 +2638,7 @@ installation row itself. Ending a session
 writes only its row: a device sign-in the session approved in advance stops
 being honored because collection reads the session's state, not because a
 trigger rewrites the request (a migration dropped the trigger that did; no
-row was rewritten). A schema check (`TestNoUnlistedSideWritesDB`) fails on
+row was rewritten). Review a migration that adds one of these with care: no test fails on
 any trigger, rule or foreign-key action that writes another table on a write
 to sessions, device sign-ins, keys or sign-in links, or writes one of those on
 a write to another table, unless it is listed with its reason. It cannot see
@@ -2622,7 +2689,7 @@ a transfer and the recovery command take before any row; see "Lock order").
 
 A session another app's key opened, if one still existed, would be answered
 403 `permission_denied` by the origin gate on `createAppCode`,
-`enrollAppKeys`, `approvePendingAppKey` and `replacePersonKey` before those
+`enrollAppKeys`, `approvePendingAppKey`, `putPasskeyApproval` and `replacePersonKey` before those
 operations' `capability_disabled`. Backups classify it as an access setting:
 a restore keeps the stricter of the live and the backed-up value.
 

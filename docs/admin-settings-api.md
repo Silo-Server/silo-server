@@ -95,9 +95,9 @@ Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the
 clear/default rules of each key. A validation failure is `422 validation_failed`,
 with an `errors[]` entry at `body.<field>` when the failure names a field.
-Machine-managed keys, including the `auth.jwt_secret` and
-`audiobooks.abs.jwt_secret` signing keys the server generates itself, are
-refused with `422 validation_failed` and the detail
+Machine-managed keys, including the `auth.jwt_secret`,
+`audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
+server generates itself, are refused with `422 validation_failed` and the detail
 `<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
@@ -536,7 +536,8 @@ after 10 seconds, even for a URL that turns the socket timeouts off.
 - Connecting selects the database number, so a number the Redis server does
   not have (16 or more on a Redis with the default 16 databases) fails the
   same way an unreachable host does. So does a Redis user whose ACL does not
-  grant the channels (the pattern `&silo:*`).
+  grant the channels (the pattern `&silo:*`; a list by name has to include
+  every channel in [Redis event bus](architecture/redis-event-bus.md)).
 - A failed connection answers a `422` validation problem. The detail says whether Redis refused
   the connection, refused the channels, or could not be reached, or that
   `redis.url` is not a URL the Redis clients can read (a bare `host:port` an
@@ -545,6 +546,38 @@ after 10 seconds, even for a URL that turns the socket timeouts off.
 - The connection is made before the settings transaction. If another write
   changes the stored Redis settings in the meantime, the write is refused the
   same way and can be sent again.
+
+## Subtitles for new profiles
+
+`playback.new_profile_subtitles` is a JSON object encoded as a string in
+the administrator settings dictionary. Its presence in the effective
+settings advertises support. The initial value is `{}`. For example,
+an administrator can save the following value using the normal settings
+write and its revision check.
+
+```json
+{
+  "playback.subtitle_language": "pt-BR",
+  "playback.subtitle_mode": "always",
+  "playback.show_forced_subtitles": false,
+  "playback.subtitle_appearance": { "fontSize": "large", "position": "top" }
+}
+```
+
+Each field is optional and uses the [profile settings contract](settings-api.md).
+The server validates the language tag, mode (`auto`, `always`, `off`), boolean
+and appearance object together. Saving replaces the whole object. Save `{}`
+to return to the standard defaults. If an older node stored an invalid value,
+profile creation uses the standard defaults until an administrator corrects it.
+
+Account provisioning, household and administrator profile creation, and new
+profiles created by profile sync copy these values into profile settings in
+the creation transaction. An explicit choice or sync reset takes priority.
+For a create request, an empty language means no preference and an empty mode
+means automatic selection. Omitting a field accepts the administrator's choice.
+Changing the server setting leaves existing profiles alone. Restoring a backup
+preserves its preferences. Profile edits, resets and overrides follow the
+usual resolution order.
 
 ## Lower-version transcoding
 

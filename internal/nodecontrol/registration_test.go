@@ -110,3 +110,60 @@ func TestRegistrationOverTheWire(t *testing.T) {
 		t.Fatalf("older core: %v, want status 404", err)
 	}
 }
+
+// validatingNodes applies a declaration the way the core's store checks it,
+// by the declaring row's type, records what it accepted and writes the
+// declared values to the row. On a proxy's row it applies the signed route's
+// rules as nodepool's AdminConfigurationStore.Declare does: public_url and
+// group are dropped, a cap is only lowered, and env_managed holds the caps
+// the row took.
+type validatingNodes struct {
+	nodes    *fakeNodes
+	declared map[int]nodepool.UpdateNodeInput
+}
+
+func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepool.UpdateNodeInput) (*nodepool.Node, bool, error) {
+	node, err := v.nodes.GetByID(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if node.Type == nodepool.NodeTypeProxy {
+		input.PublicURL, input.Group = nil, nil
+	}
+	if err := nodepool.ValidateDeclaration(node.Type, input); err != nil {
+		return nil, false, err
+	}
+	v.declared[id] = input
+	v.nodes.update(id, func(row *nodepool.Node) {
+		if input.PublicURL != nil {
+			row.PublicURL = input.PublicURL
+		}
+		if input.Group != nil {
+			row.Group = input.Group
+		}
+		proxy := row.Type == nodepool.NodeTypeProxy
+		took := []string{}
+		if input.MaxJobs != nil && (!proxy || !raisesCap(row.MaxJobs, input.MaxJobs)) {
+			row.MaxJobs = input.MaxJobs
+			took = append(took, nodepool.FieldMaxJobs)
+		}
+		if input.MaxBandwidthKbps != nil && (!proxy || !raisesCap(row.MaxBandwidthKbps, input.MaxBandwidthKbps)) {
+			row.MaxBandwidthKbps = input.MaxBandwidthKbps
+			took = append(took, nodepool.FieldMaxBandwidthKbps)
+		}
+		row.EnvManaged = input.SetFields()
+		if proxy {
+			row.EnvManaged = took
+		}
+	})
+	node, err = v.nodes.GetByID(ctx, id)
+	return node, true, err
+}
+
+// raisesCap mirrors nodepool's capRaises: 0 or unset is unlimited.
+func raisesCap(stored, declared *int) bool {
+	if stored == nil || *stored <= 0 {
+		return false
+	}
+	return *declared <= 0 || *declared > *stored
+}

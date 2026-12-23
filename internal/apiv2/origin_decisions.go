@@ -637,7 +637,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getAccountPasswordCapability allowed":                 {governs: []string{"changePassword"}},
 	"getAccountPasswordCapability add_password":            {governs: []string{"addAccountPassword"}},
 	"getApplePushRegistrationCapabilities allowed":         {governs: []string{"registerApplePushDevice", "resetApplePushInstallation"}},
-	"getPushRegistrationCapabilities allowed":              {governs: []string{"registerPushDevice", "unregisterPushDevice"}},
+	"getPushRegistrationCapabilities allowed":              {governs: []string{"registerPushDevice", "unregisterPushDevice", "resetPushDeviceInstallation"}},
 	"getDirectConnectionsCapability allowed":               {governs: []string{"enrollDirectConnectionDevice"}},
 	"getDiagnosticsCapabilities allowed":                   {governs: []string{"uploadDiagnosticsReport", "createDiagnosticsUpload", "putDiagnosticsUploadChunk", "completeDiagnosticsUpload", "abortDiagnosticsUpload"}},
 	"getDownloadCapability allowed":                        {governs: downloadOperations},
@@ -664,6 +664,8 @@ var capabilityMembers = map[string]capabilityMember{
 	// that may use them (WithoutSessionPowers).
 	"getWatchTogetherRoom room.self_can_manage_room":          {governs: watchTogetherHostOperations},
 	"joinWatchTogetherRoom room.self_can_manage_room":         {governs: watchTogetherHostOperations},
+	"getWatchTogetherRoom room.self_can_seek":                 {governs: watchTogetherTransportOperations},
+	"joinWatchTogetherRoom room.self_can_seek":                {governs: watchTogetherTransportOperations},
 	"getWatchTogetherRoom room.self_can_control_transport":    {governs: watchTogetherTransportOperations},
 	"joinWatchTogetherRoom room.self_can_control_transport":   {governs: watchTogetherTransportOperations},
 	"startPlayback playback_plan.timeline.can_seek_anywhere":  {exempt: "describes the stream's timeline, not a permission: believing it, the app seeks within its own stream, which it may"},
@@ -684,6 +686,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getPlaybackControlSocketCapabilities allowed": {governs: []string{"createPlaybackControlSocketTicket"}},
 	"getProgressCapabilities allowed":              {governs: []string{"syncProgress", "listProgress"}},
 	"getRatingsCapability allowed":                 {governs: []string{"setRating"}},
+	"getSubtitleFontsCapability allowed":           {governs: []string{"getCJKSubtitleFont"}},
+	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
@@ -695,6 +699,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getCollectionCapabilities import_sources":                    {governs: collectionImportOperations},
 	"getCollectionCapabilities sync_schedule_editable":            {governs: []string{"updateCollection"}},
 	"getCollectionCapabilities item_reorder":                      {governs: []string{"reorderCollectionItems"}},
+	"getCollectionCapabilities items_batch":                       {governs: []string{"patchCollectionItems"}},
+	"getCollectionCapabilities max_items_per_patch":               {governs: []string{"patchCollectionItems"}},
 	"getCollectionCapabilities create_description":                {governs: []string{"createCollection"}},
 	"getCollectionCapabilities artwork":                           {governs: []string{"uploadCollectionPoster", "deleteCollectionImage"}},
 	"getCollectionCapabilities collection_sort_preferences":       {governs: []string{"setCollectionSortPreference", "clearCollectionSortPreference"}},
@@ -716,6 +722,7 @@ var capabilityMembers = map[string]capabilityMember{
 	// room's host may do; such a session never hosts a room (creating one
 	// and every host operation are refused), so it reads them false. The
 	// member features stay: such a session joins rooms as a member.
+	"getWatchTogetherCapabilities party_upgrades":        {exempt: "a room member can prepare its own stream during the countdown and receive activity notices, independently of control permissions"},
 	"getWatchTogetherCapabilities staged_selection":      {governs: []string{"stageWatchTogetherRoomItem", "startWatchTogetherRoomPlayback"}},
 	"getWatchTogetherCapabilities selection_mode_switch": {governs: []string{"updateWatchTogetherRoomSelectionMode"}},
 	"getWatchTogetherCapabilities vote_host_override":    {governs: []string{"promoteWatchTogetherSuggestion"}},
@@ -733,16 +740,6 @@ var capabilityMembers = map[string]capabilityMember{
 	"getNetworkAccessCapabilities allowed": {exempt: "believing it, the app reads the installed network access providers, which it may; the document offers no action the gate refuses"},
 	"getPolicyCapability allowed":          {exempt: "believing it, the app reads the policy engine's decision types and state, which it may; the document offers no action the gate refuses"},
 	"getServerConnections allowed":         {exempt: "believing it, the app reads the addresses the deployment offers, which it may; the document offers no action the gate refuses"},
-}
-
-// powerListMembers says, for each list of named powers a session another
-// app's key opened may read, keyed as capabilityMembers is, how the answer
-// keeps the list to that session's own powers. TestPowerListsStateTheirCase
-// fails on such a list with no row. A sealed reply's tokens.user is the same
-// account object as getCurrentUser's (accountForSession); the scan cannot see
-// inside the sealed plaintext, so this row stands for both.
-var powerListMembers = map[string]string{
-	"getCurrentUser permissions": "accountForSession keeps a permission only while an operation it gates is open to the session (permittedPermissions)",
 }
 
 // memberPermitted applies a governed permission member below a capability

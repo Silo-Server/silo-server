@@ -44,11 +44,14 @@ type pathTracker struct {
 	records   map[protocol.NodeKey]pathRecord
 	refs      map[server.DeviceRef]protocol.NodeKey
 	confirmed map[protocol.NodeKey]time.Time
+	// settles groups active waits and missed claims by peer (see settle.go).
+	settles map[protocol.NodeKey]map[settleKey]settleEntry
 }
 
 func newPathTracker(secret string, clock func() time.Time) *pathTracker {
 	return &pathTracker{secret: []byte(secret), clock: clock, records: make(map[protocol.NodeKey]pathRecord),
-		refs: make(map[server.DeviceRef]protocol.NodeKey), confirmed: make(map[protocol.NodeKey]time.Time)}
+		refs: make(map[server.DeviceRef]protocol.NodeKey), confirmed: make(map[protocol.NodeKey]time.Time),
+		settles: make(map[protocol.NodeKey]map[settleKey]settleEntry)}
 }
 
 // observe returns the device's record after comparing it with the engine's
@@ -107,14 +110,17 @@ func (t *pathTracker) connectionKey(endpoint netip.AddrPort) string {
 	return "direct:" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// reset forgets every path record and confirmation, which belong to the engine
-// that observed and published them. The device map stays: it follows the peer
-// cache, not an engine.
+// reset forgets every path record, confirmation and missed wait, which belong
+// to the engine that observed and published them. The device map stays: it
+// follows the peer cache, not an engine.
 func (t *pathTracker) reset() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	clear(t.records)
 	clear(t.confirmed)
+	for k := range t.settles {
+		t.forgetSettlesLocked(k)
+	}
 }
 
 // setDevices replaces the (user, device) to node key map with the peer cache's
@@ -138,6 +144,11 @@ func (t *pathTracker) setDevices(entries []server.PeerEntry) {
 			delete(t.confirmed, k)
 		}
 	}
+	for k := range t.settles {
+		if !held[k] {
+			t.forgetSettlesLocked(k)
+		}
+	}
 }
 
 func (t *pathTracker) keyFor(ref server.DeviceRef) (protocol.NodeKey, bool) {
@@ -154,6 +165,7 @@ func (t *pathTracker) setConfirmed(k protocol.NodeKey, live bool) {
 	defer t.mu.Unlock()
 	if live {
 		t.confirmed[k] = t.clock()
+		t.forgetSettlesLocked(k)
 	} else {
 		delete(t.confirmed, k)
 	}
@@ -279,17 +291,31 @@ func (s *Service) devicePath(k protocol.NodeKey) (pathRecord, bool) {
 // unknown, and the store answers: a device another replica enrolled direct_only
 // must not be planned as a regular one.
 func (s *Service) Device(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error) {
+	_, out, ok, err := s.device(ctx, userID, deviceID)
+	return out, ok, err
+}
+
+// device reads the device's entry from the store once and its path from the
+// engine. It returns the entry with the answer, for a caller that reads more of
+// it; ok=false is a device that is not enrolled, or direct connections off.
+func (s *Service) device(ctx context.Context, userID int, deviceID string) (server.Device, DeviceDirect, bool, error) {
 	c, paths := s.coordination()
 	if c == nil || s.disabled() {
-		return DeviceDirect{}, false, nil
+		return server.Device{}, DeviceDirect{}, false, nil
 	}
 	device, err := c.cfg.Store.Device(ctx, deviceRef(userID, deviceID), c.clock())
 	if errors.Is(err, server.ErrNotFound) {
-		return DeviceDirect{}, false, nil
+		return server.Device{}, DeviceDirect{}, false, nil
 	}
 	if err != nil {
-		return DeviceDirect{}, false, err //nolint:wrapcheck // The caller classifies store errors.
+		return server.Device{}, DeviceDirect{}, false, err //nolint:wrapcheck // The caller classifies store errors.
 	}
+	return device, s.deviceDirect(device, paths), true, nil
+}
+
+// deviceDirect is the device's direct state as the engine sees it now, for an
+// entry already read from the store.
+func (s *Service) deviceDirect(device server.Device, paths *pathTracker) DeviceDirect {
 	out := DeviceDirect{Policy: policyOf(device.Policy)}
 	if record, direct := s.devicePath(device.NodeKey); direct {
 		out.ConnectionKey = paths.connectionKey(record.endpoint)
@@ -297,7 +323,7 @@ func (s *Service) Device(ctx context.Context, userID int, deviceID string) (Devi
 			out.APIReady, out.PathGeneration = true, record.generation
 		}
 	}
-	return out, true, nil
+	return out
 }
 
 // disabled reports that the service has read its settings and direct

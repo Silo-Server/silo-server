@@ -49,6 +49,7 @@ export async function copyPlanes(frame: VideoFrame): Promise<EnginePlaneFrame> {
     timestamp: frame.timestamp / 1e6,
     duration: (frame.duration ?? 0) / 1e6,
     bitDepth,
+    fullRange: frame.colorSpace.fullRange === true,
     width: rect.width,
     height: rect.height,
     chromaWidth,

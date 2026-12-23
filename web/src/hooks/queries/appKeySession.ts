@@ -32,6 +32,7 @@ export function useAppKeyCapability() {
   const session = captureSessionIdentity();
   return useQuery({
     queryKey: appKeyCapabilityKey(session.serverOrigin),
-    queryFn: () => v2("GET /api/v2/auth/keys/capability"),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/auth/keys/capability", { signal, retryAuthentication: false }),
   });
 }

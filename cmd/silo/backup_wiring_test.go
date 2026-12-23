@@ -3,15 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -290,66 +290,45 @@ func TestEnvBackupSettingsOverlayStored(t *testing.T) {
 	}
 }
 
-// flakySettings fails its first failures reads, as a database error at
-// startup would, then reads values.
-type flakySettings struct {
-	mu       sync.Mutex
-	failures int
-	values   map[string]string
-}
+// savedBackupTime is backup.time as another server may change it.
+type savedBackupTime struct{ atomic.Value }
 
-func (f *flakySettings) Get(_ context.Context, key string) (string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.failures > 0 {
-		f.failures--
-		return "", errors.New("connection reset")
-	}
-	return f.values[key], nil
-}
+func (s *savedBackupTime) Get(context.Context, string) (string, error) { return s.Load().(string), nil }
 
-// scheduleRecorder is a backup.ScheduleManager that reports each trigger
-// update.
-type scheduleRecorder struct {
-	mu       sync.Mutex
+// taskSchedule is a backup.ScheduleManager that counts trigger updates.
+type taskSchedule struct {
 	triggers []taskmanager.TriggerConfig
-	updates  chan []taskmanager.TriggerConfig
+	updates  int
 }
 
-func (r *scheduleRecorder) GetTaskInfo(string) taskmanager.TaskInfo {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return taskmanager.TaskInfo{Triggers: r.triggers}
+func (s *taskSchedule) GetTaskInfo(string) taskmanager.TaskInfo {
+	return taskmanager.TaskInfo{Triggers: s.triggers}
 }
 
-func (r *scheduleRecorder) UpdateTriggers(_ string, triggers []taskmanager.TriggerConfig) error {
-	r.mu.Lock()
-	r.triggers = triggers
-	r.mu.Unlock()
-	r.updates <- triggers
+func (s *taskSchedule) UpdateTriggers(_ string, triggers []taskmanager.TriggerConfig) error {
+	s.triggers, s.updates = triggers, s.updates+1
 	return nil
 }
 
-// TestSyncBackupScheduleRetriesAnUnreadableBackupTime: when backup.time
-// cannot be read at startup, the schedule sync runs again on its own and
-// installs the configured time, without waiting for a settings change.
-func TestSyncBackupScheduleRetriesAnUnreadableBackupTime(t *testing.T) {
-	retry, limit := backupScheduleRetry, backupScheduleRetryLimit
-	backupScheduleRetry, backupScheduleRetryLimit = time.Millisecond, 4*time.Millisecond
-	t.Cleanup(func() { backupScheduleRetry, backupScheduleRetryLimit = retry, limit })
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	settings := &flakySettings{failures: 2, values: map[string]string{config.BackupTimeSettingKey: "22:00"}}
-	mgr := &scheduleRecorder{updates: make(chan []taskmanager.TriggerConfig, 4)}
-	syncBackupSchedule(ctx, backup.New(backup.Options{Settings: settings}), mgr, nil, nil)
-
-	select {
-	case triggers := <-mgr.updates:
-		if len(triggers) != 1 || triggers[0].TimeOfDay != "22:00" {
-			t.Fatalf("backup triggers = %+v, want daily at 22:00", triggers)
+// A server that misses another server's backup.time change picks it up at the
+// next resync. A resync that finds no change leaves the armed trigger alone:
+// replacing it as it fires would drop that night's backup.
+func TestSyncBackupScheduleCatchesUpAfterAMissedEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		saved := &savedBackupTime{}
+		saved.Store("22:00")
+		schedule := &taskSchedule{}
+		syncBackupSchedule(t.Context(), backup.New(backup.Options{Settings: saved}), schedule, nil, nil)
+		resync := func(want string, updates int) {
+			t.Helper()
+			time.Sleep(10 * time.Minute) //nolint:forbidigo // synctest's fake clock
+			synctest.Wait()
+			if got := schedule.triggers[0].TimeOfDay; got != want || schedule.updates != updates {
+				t.Fatalf("trigger at %s after %d updates, want %s after %d", got, schedule.updates, want, updates)
+			}
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the backup schedule was never installed after backup.time became readable")
-	}
+		resync("22:00", 1)
+		saved.Store("23:00")
+		resync("23:00", 2)
+	})
 }

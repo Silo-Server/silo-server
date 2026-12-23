@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -136,7 +135,7 @@ type ArtifactManager struct {
 // toneMapCapabilityProvider exposes the pooled executor inventory and local
 // fallback policy needed before an artifact recipe can be frozen.
 type toneMapCapabilityProvider interface {
-	ToneMapCapabilities(context.Context) (tonemap.Capabilities, error)
+	ToneMapCapabilities(context.Context) (tonemap.ProbeResult, error)
 	LocalFallbackAllowed(context.Context) bool
 }
 
@@ -325,7 +324,7 @@ func (m *ArtifactManager) Ensure(ctx context.Context, file *models.MediaFile, fo
 
 // ensureResolved persists a target whose executor policy and capability recipe
 // were already frozen. Keeping discovery separate lets quota-serialized callers
-// avoid holding a database lock transaction across remote probes.
+// avoid holding a database lock across remote probes.
 func (m *ArtifactManager) ensureResolved(ctx context.Context, file *models.MediaFile, format string, target playback.PrepareTarget) (*Artifact, error) {
 	a, err := m.newArtifact(file, format, target)
 	if err != nil {
@@ -489,9 +488,9 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 	probeCtx, cancelProbe := context.WithTimeout(ctx, toneMapPlanningTimeout(provider, localFallbackAllowed))
 	defer cancelProbe()
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
-		local        bool
+		probe tonemap.ProbeResult
+		err   error
+		local bool
 	}
 	results := make(chan capabilityResult, 2)
 	resultCount := 0
@@ -499,24 +498,26 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 		resultCount++
 		go func() {
 			local, probeErr := m.localToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: local, err: probeErr, local: true}
+			results <- capabilityResult{probe: local, err: probeErr, local: true}
 		}()
 	}
 	if pooled {
 		resultCount++
 		go func() {
 			remote, probeErr := provider.ToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: remote, err: probeErr}
+			results <- capabilityResult{probe: remote, err: probeErr}
 		}()
 	}
+	var capabilities tonemap.ProbeResult
 	var localCapabilities, remoteCapabilities tonemap.Capabilities
 	var capabilityErr error
 	for range resultCount {
 		result := <-results
+		capabilities.Merge(result.probe)
 		if result.local {
-			localCapabilities = append(localCapabilities, result.capabilities...)
+			localCapabilities = result.probe.Capabilities
 		} else {
-			remoteCapabilities = append(remoteCapabilities, result.capabilities...)
+			remoteCapabilities = result.probe.Capabilities
 		}
 		capabilityErr = errors.Join(capabilityErr, result.err)
 	}
@@ -536,10 +537,12 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 			}
 		}
 	} else {
-		capabilities := slices.Concat(localCapabilities, remoteCapabilities)
 		mode = capabilities.PreferredMode(policy, kind)
 	}
 	if mode == "" {
+		if capabilities.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if capabilityErr != nil {
 			return target, fmt.Errorf("tone-map capability probe unavailable: %w", errors.Join(ErrCapabilityUnavailable, capabilityErr))
 		}
@@ -571,19 +574,19 @@ func preparedTargetRequiresToneMap(file *models.MediaFile, target playback.Prepa
 
 // localToneMapCapabilities probes the live FFmpeg and hardware configuration
 // used by the API host's artifact worker.
-func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.Capabilities, error) {
+func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.ProbeResult, error) {
 	if m == nil || m.liveCfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	cfg := m.liveCfg()
 	if cfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	backend := playback.ResolveHWAccelWithFFmpegContext(ctx, cfg.Playback.HWAccel, cfg.Playback.FFmpegPath, cfg.Playback.HWDevice)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return tonemap.ProbeResult{}, err
 	}
-	return tonemap.Probe(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, playback.ToneMapProbeDevice(cfg.Playback.HWDevice, backend))
+	return tonemap.ProbeAvailable(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, playback.ToneMapProbeDevice(cfg.Playback.HWDevice, backend))
 }
 
 // is4KDownloadSource applies the download transcode gate to either probed track
@@ -610,6 +613,19 @@ func (m *ArtifactManager) triggerDrain() {
 		// on the entire queue drain, ffmpeg encodes included.
 		go kick()
 	}
+}
+
+// HasWork reports whether RunOnce or Cleanup has anything to do: a preparation
+// or a waiting download to move along, a remote copy to delete, or periodic
+// storage maintenance, the most frequent of the timed sweeps.
+func (m *ArtifactManager) HasWork(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	due := m.lastStorageSweep.IsZero() || time.Since(m.lastStorageSweep) >= storageMaintenanceInterval
+	m.mu.Unlock()
+	if due {
+		return true, nil
+	}
+	return m.repo.HasQueuedWork(ctx)
 }
 
 // RunOnce repairs queue state and drains pending work before probing ready
@@ -891,6 +907,7 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 func (m *ArtifactManager) drain(ctx context.Context) error {
 	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
 		func(ctx context.Context, running []string) (*Artifact, error) {
+			m.failExhaustedJobs(ctx, running)
 			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
 			if err == nil {
 				m.notifyPreparationChanged(ctx, job.ID)
@@ -898,6 +915,24 @@ func (m *ArtifactManager) drain(ctx context.Context) error {
 			return job, err
 		},
 		m.encodeOne)
+}
+
+// failExhaustedJobs fails jobs whose worker stopped during their last allowed
+// attempt, with the downloads waiting on them. recoverQueueState does the same,
+// but only between passes, and a pass lasts as long as the queue has work.
+func (m *ArtifactManager) failExhaustedJobs(ctx context.Context, running []string) {
+	ids, linked, err := m.repo.FailExhaustedLeases(ctx, running)
+	if err != nil {
+		slog.WarnContext(ctx, "failing download artifact jobs out of attempts failed", "component", "downloads", "error", err)
+		return
+	}
+	workmetrics.Recovered("downloads", int64(len(ids)))
+	for _, d := range linked {
+		m.publish(ctx, d)
+	}
+	for _, id := range ids {
+		m.notifyPreparationChanged(ctx, id)
+	}
 }
 
 // prepareLimitRecheck bounds how long a full pool waits before it reads the
@@ -925,8 +960,8 @@ func (m *ArtifactManager) prepareLimit() int {
 //
 // claim receives the IDs this pool is running and must not return one of
 // them: a running job whose lease lapsed (its heartbeat kept failing through a
-// database outage) is claimable again, and a second run of it would encode the
-// same output path beside the first.
+// database outage) is claimable again while it has attempts left, and a second
+// run of it would encode the same output path beside the first.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact)) error {
 	var (
@@ -1077,8 +1112,9 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 			// recovery (here or on another node) reclaims it.
 			return
 		case hbCtx.Err() != nil:
-			// We lost the lease mid-encode: another worker now owns the job, or
-			// an administrator paused or canceled it.
+			// We lost the lease mid-encode: another worker now owns the job, it
+			// was failed as out of attempts, or an administrator paused or
+			// canceled it.
 			slog.WarnContext(ctx, "download artifact encode aborted; lease lost or job stopped", "component", "downloads", "artifact_id", a.ID)
 			return
 		case errors.Is(err, ErrStorageFull):
@@ -1265,7 +1301,7 @@ func (m *ArtifactManager) publish(ctx context.Context, d *Download) {
 }
 
 // heartbeatLoop extends the job's lease until ctx is done. If the lease is lost
-// (another worker stole it, or the row is gone) it calls cancel to abort the
+// (another worker stole or failed it, or the row is gone) it calls cancel to abort the
 // encode so two workers never write the same output path. A transient DB error
 // is retried on the next tick rather than aborting a healthy encode.
 func (m *ArtifactManager) heartbeatLoop(ctx context.Context, cancel context.CancelFunc, id string) {

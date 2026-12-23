@@ -111,6 +111,7 @@ func (p *interestTrackingProvider) BindSession(pool *pgxpool.Pool, conn *pgx.Con
 // capabilities the backing store has.
 func (p *interestTrackingProvider) track(store userstore.UserStore, userID int) userstore.UserStore {
 	tracked := &interestTrackingStore{UserStore: store, userID: userID, system: p.system, updater: p.system.Interest}
+	tracked.externalWatchlist = !p.StoresAccountsIn(p.system.pool)
 	// Preserve the interface upgrades callers probe for. These are conditional
 	// on the backing store: advertising a capability it does not have would
 	// send callers down a fast path that can only fail.
@@ -144,9 +145,10 @@ func (p *interestTrackingProvider) Close() error {
 
 type interestTrackingStore struct {
 	userstore.UserStore
-	userID  int
-	system  *System
-	updater *InterestUpdater
+	userID            int
+	system            *System
+	updater           *InterestUpdater
+	externalWatchlist bool
 }
 
 // Onboarding progress is forwarded explicitly: the decorator intercepts no
@@ -203,14 +205,25 @@ var _ userstore.SettingMutationTransactioner = (*interestTrackingStoreWithDevice
 // SeriesEpisodeRollupStore is conditional on the backing store, so it lives
 // on the wrapper types above rather than being forwarded unconditionally.
 var _ userstore.WatchedBatchWriter = (*interestTrackingStore)(nil)
+var _ userstore.WatchedBatchApplier = (*interestTrackingStore)(nil)
 var _ userstore.ItemViewerStateQueuer = (*interestTrackingStore)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStore)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStore)(nil)
+var _ userstore.ImportedWatchChecker = (*interestTrackingStore)(nil)
 var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
+var _ userstore.WatchedBatchApplier = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
+var _ userstore.ImportedWatchChecker = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
+var _ userstore.FavoritesBatchUpdater = (*interestTrackingStore)(nil)
+var _ userstore.FavoritesBatchUpdater = (*interestTrackingStoreWithDevices)(nil)
+var _ userstore.WatchlistBatchUpdater = (*interestTrackingStore)(nil)
+var _ userstore.WatchlistBatchUpdater = (*interestTrackingStoreWithDevices)(nil)
+var _ userstore.NotInterestedBatchUpdater = (*interestTrackingStore)(nil)
+var _ userstore.NotInterestedBatchUpdater = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.CollectionItemsAppender = (*interestTrackingStore)(nil)
+var _ userstore.CollectionItemsPatcher = (*interestTrackingStore)(nil)
 var _ userstore.CollectionSortPreferenceLister = (*interestTrackingStore)(nil)
 var _ userstore.AudioPreferenceBatchReader = (*interestTrackingStore)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithRollup)(nil)
@@ -241,6 +254,44 @@ func (s *interestTrackingStore) AppendCollectionItems(ctx context.Context, colle
 		return nil, errors.New("wrapped user store does not support adding several collection items at once")
 	}
 	return appender.AppendCollectionItems(ctx, collectionID, mediaItemIDs)
+}
+
+func (s *interestTrackingStore) PatchCollectionItems(ctx context.Context, collectionID string, addIDs, removeIDs []string) (int, int, error) {
+	patcher, ok := s.UserStore.(userstore.CollectionItemsPatcher)
+	if !ok {
+		return 0, 0, errors.New("wrapped user store does not support patching collection items in bulk")
+	}
+	return patcher.PatchCollectionItems(ctx, collectionID, addIDs, removeIDs)
+}
+
+// UpdateFavoritesBatch forwards the wrapped store's atomic favorites batch
+// mutation. Favorites membership does not trigger series-interest recomputes.
+func (s *interestTrackingStore) UpdateFavoritesBatch(
+	ctx context.Context,
+	profileID string,
+	addIDs, removeIDs []string,
+	addedAt time.Time,
+) ([]string, []string, error) {
+	updater, ok := s.UserStore.(userstore.FavoritesBatchUpdater)
+	if !ok {
+		return nil, nil, errors.New("wrapped user store does not support atomic favorites batch updates")
+	}
+	return updater.UpdateFavoritesBatch(ctx, profileID, addIDs, removeIDs, addedAt)
+}
+
+// UpdateNotInterestedBatch forwards the wrapped store's atomic Not interested
+// batch update. Not interested marks do not affect series notification interests.
+func (s *interestTrackingStore) UpdateNotInterestedBatch(
+	ctx context.Context,
+	profileID string,
+	addIDs, removeIDs []string,
+	addedAt time.Time,
+) ([]string, []string, error) {
+	updater, ok := s.UserStore.(userstore.NotInterestedBatchUpdater)
+	if !ok {
+		return nil, nil, errors.New("wrapped user store does not support atomic not-interested batch updates")
+	}
+	return updater.UpdateNotInterestedBatch(ctx, profileID, addIDs, removeIDs, addedAt)
 }
 
 // ListCollectionSortPreferences preserves the wrapped store's sort
@@ -420,15 +471,20 @@ func (s *interestTrackingStore) UpdateProgress(ctx context.Context, profileID, m
 var _ userstore.SequencedPlaybackProgressWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
-	ctx context.Context, sessionID string, sequence int64, profileID, mediaItemID string,
+	ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints,
 ) (written, completed bool, err error) {
 	before := s.currentProgressState(ctx, profileID, mediaItemID)
-	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
+	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sample, profileID, mediaItemID, position, duration, thresholds, hints)
 	if written {
 		s.queueOnTransition(profileID, mediaItemID, before, progressStateFromValues(position, duration, thresholds), time.Now())
 	}
 	return written, completed, err
+}
+
+// OrdersPlaybackSamples answers for the wrapped store, which does the write.
+func (s *interestTrackingStore) OrdersPlaybackSamples() bool {
+	return userstore.OrdersPlaybackSamples(s.UserStore)
 }
 
 var _ userstore.PlaybackStopWriter = (*interestTrackingStore)(nil)
@@ -491,6 +547,15 @@ func (s *interestTrackingStore) SetProgressIfNewer(ctx context.Context, profileI
 		s.queueOnTransition(profileID, mediaItemID, before, timestampedAfter(before, position, completed), updatedAt)
 	}
 	return applied, err
+}
+
+func (s *interestTrackingStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	latched, err := s.UserStore.LatchCompletion(ctx, profileID, mediaItemID, completedAt)
+	if err == nil && latched {
+		s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+		s.noteCompletion(profileID)
+	}
+	return latched, err
 }
 
 func (s *interestTrackingStore) MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error {
@@ -558,7 +623,11 @@ func (s *interestTrackingStore) AddHistoryIfMissing(ctx context.Context, entry u
 }
 
 func (s *interestTrackingStore) RemoveHistoryItems(ctx context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
-	err := s.UserStore.RemoveHistoryItems(ctx, profileID, mediaItemIDs, removedAt)
+	return s.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, mediaItemIDs, removedAt)
+}
+
+func (s *interestTrackingStore) RemoveHistoryWithBookmarks(ctx context.Context, profileID string, mediaItemIDs, partyIDs []string, removedAt time.Time) error {
+	err := s.UserStore.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, removedAt)
 	if err == nil {
 		for _, mediaItemID := range mediaItemIDs {
 			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
@@ -618,6 +687,33 @@ func (s *interestTrackingStore) MarkWatchedBatch(
 	return written, err
 }
 
+// ApplyWatchedBatch forwards an atomic mixed watched/unwatched write and
+// queues series-interest recomputes for every changed watched leaf and every
+// unwatched leaf once the transaction commits.
+func (s *interestTrackingStore) ApplyWatchedBatch(
+	ctx context.Context,
+	profileID string,
+	watchedTargets []userstore.MarkWatchedTarget,
+	watchedEntries []userstore.WatchHistoryEntry,
+	resolve userstore.ResolveUnwatched,
+	clearedAt time.Time,
+) (userstore.WatchedBatchResult, error) {
+	applier, ok := s.UserStore.(userstore.WatchedBatchApplier)
+	if !ok {
+		return userstore.WatchedBatchResult{}, errors.New("wrapped user store does not support atomic mixed watched batches")
+	}
+	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
+	if err == nil {
+		if len(result.Entries) > 0 {
+			s.queueItemMutations(profileID, result.Entries)
+		}
+		for _, mediaItemID := range result.ClearedIDs {
+			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+		}
+	}
+	return result, err
+}
+
 // queueItemMutations records one interest mutation per written entry, matching
 // what the per-target path queues through MarkWatched.
 func (s *interestTrackingStore) queueItemMutations(profileID string, entries []userstore.WatchHistoryEntry) {
@@ -655,6 +751,12 @@ func (s *interestTrackingStore) VisibleHistoryTimestamps(ctx context.Context, pr
 		return userstore.VisibleHistoryTimestamps(ctx, s.UserStore, profileID, mediaItemIDs, at)
 	}
 	return visibility.VisibleHistoryTimestamps(ctx, profileID, mediaItemIDs, at)
+}
+
+// CheckImportedWatches forwards the batched import comparison; without it an
+// import writes every watch again.
+func (s *interestTrackingStore) CheckImportedWatches(ctx context.Context, profileID string, watches []userstore.ImportedWatch) ([]userstore.ImportedWatchState, error) {
+	return userstore.CheckImportedWatches(ctx, s.UserStore, profileID, watches)
 }
 
 // ItemUserFlags forwards the one-statement list and played read, reporting
@@ -879,5 +981,13 @@ func (s *interestTrackingStore) ApplyJellycompatParent(ctx context.Context, prof
 	}
 	s.queueTargetMutations(profileID, edit.Targets)
 	s.updater.QueueItemMutation(s.userID, profileID, edit.MediaItemID)
+	return nil
+}
+
+// FlushPartyHistory preserves the SQLite store's private picker read barrier.
+func (s *interestTrackingStore) FlushPartyHistory(ctx context.Context, profileID string) error {
+	if flusher, ok := s.UserStore.(userstore.PartyHistoryFlusher); ok {
+		return flusher.FlushPartyHistory(ctx, profileID)
+	}
 	return nil
 }

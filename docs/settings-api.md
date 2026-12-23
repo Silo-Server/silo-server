@@ -40,6 +40,7 @@ All paths below are absolute. Errors are RFC 9457 problem documents; a rejected 
 | `getSettingValue`                        | `GET /api/v2/settings/values/{key}`                  |
 | `updateSettingValue`                     | `PUT /api/v2/settings/values/{key}`                  |
 | `deleteSettingValue`                     | `DELETE /api/v2/settings/values/{key}`               |
+| `updateSettingValues`                    | `PUT /api/v2/settings/values/batch`                  |
 
 The admin projection is not part of the settings
 section; it has its own operations, `listAdminUserSettingValues` (`GET /api/v2/admin/users/{id}/settings/values`),
@@ -57,10 +58,10 @@ with `Cache-Control: private, no-cache`. It does not answer a conditional `If-No
 with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
 itself and re-fetches.
 
-`GET /api/v2/settings/contract/capabilities` returns eleven settings-specific members plus the
-common `revision`, `state` and `allowed` fields. The previous numeric `revision` is now
-`manifest_revision`; string `revision` identifies the complete authorized capability document.
-All fourteen fields are present, and `scopes` and `client_families` are never null. This capability
+`GET /api/v2/settings/contract/capabilities` reports settings features alongside the
+common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
+the settings manifest. The string `revision` identifies the complete authorized capability
+document. The `scopes` and `client_families` arrays are never null. This capability
 read supports `ETag` and `If-None-Match` revalidation with `Cache-Control: private, no-cache`;
 a matching authorized representation returns a bodyless `304`.
 
@@ -86,6 +87,7 @@ is illustrative):
     "web"
   ],
   "supports_batched_effective": true,
+  "supports_batched_writes": true,
   "supports_idempotent_writes": true,
   "supports_atomic_shortcuts": true,
   "supports_device_rename": true,
@@ -99,13 +101,14 @@ gates the shortcut editor on `supports_atomic_shortcuts`. Read `supports_idempot
 care: no settings write declares `X-Silo-Mutation-Id` (see "Writes have no mutation id" below),
 so a client must not rely on replay semantics while the flag is `true`. The web client masks the
 flag to `false` for exactly this reason. `supports_overlay_images` says the server keeps the card overlay image library
-described under "Overlay configuration" below.
+described under "Overlay configuration" below, and `supports_custom_overlays` says the server supports
+custom card overlays and the `ui.custom_card_overlays` profile override setting (settings manifest revision 38).
 
 ### Overlay configuration
 
 `GET /api/v2/settings/overlay-config` returns the server-wide card overlay defaults: `enabled`,
 `defaults` (the administrator's `ui.card_overlays` document as a JSON string, absent when none
-is set), `quick_actions_enabled` and `quick_actions_default`, and two more members:
+is set), `quick_actions_enabled` and `quick_actions_default`, and three more members:
 
 - `images` lists the card overlay image library in upload order, always present and possibly
   empty. Each entry has `ref`, `name`, `url`, `width` and `height`. A card overlay document names
@@ -114,9 +117,14 @@ is set), `quick_actions_enabled` and `quick_actions_default`, and two more membe
   of failing the configuration every card depends on.
 - `image_uploads_available` says whether the server has the asset storage
   `uploadAdminOverlayImage` needs. Without it the library stays empty.
+- `custom_overlays` lists the viewer-safe definitions of server-defined custom card overlays in
+  display order (omitting admin-only fields such as `collection_id`, `managed_by`, counts,
+  and status diagnostics). Profiles store sparse per-overlay overrides
+  under `ui.custom_card_overlays`.
 
-Administrators manage the library with `uploadAdminOverlayImage` and `deleteAdminOverlayImage`;
-see [admin-api.md](admin-api.md#card-overlay-images).
+Administrators manage the image library and custom overlays under `/api/v2/admin/overlay-images`
+and `/api/v2/admin/overlays`; see [admin-api.md](admin-api.md#card-overlay-images) and
+[admin-api.md](admin-api.md#custom-card-overlays).
 
 ### Query parameters are repeated, not comma-separated
 
@@ -198,6 +206,18 @@ nodes, a node that can read its settings answers with the previous default for a
 after the event, so a client that keeps what it read should read once more after that. The server
 applies the same value wherever it reads the setting itself, such as the Next Up row and ordering in
 home sections and in Jellyfin `/Shows/NextUp`.
+
+### Batch writes
+
+When `supports_batched_writes` is true, `PUT /api/v2/settings/values/batch` accepts
+an `entries` array with 1 to 200 writes or clears. Each entry names a `key`, a
+`scope`, any identifiers the scope needs, and either a `value` or `"delete": true`.
+The response lists the resulting values in request order. The flag describes server
+support. A session may read the contract without permission to write settings.
+
+The same profile and device checks apply as for a single write. If two entries address
+the same stored value or any entry fails validation, the server rejects the entire
+batch. Use the dedicated shortcut operation for `nav.shortcuts`.
 
 ### Batch effective resolution
 
@@ -303,7 +323,8 @@ An empty `contexts` list is refused at the schema (`resolve_effective_settings_c
 
 A key the settings contract does not define is request input, not a missing resource, so the
 server answers `422` `validation_failed` at the key's declared location: `query.keys` on the list
-and effective GETs, `body.keys` on the batch POST, `path.key` on the single-key operations. The
+and effective GETs, `body.keys` on the batch POST, `body.entries[i].key` on the batch PUT, and
+`path.key` on writes to an individual key. The
 same rule covers the whole-document refusal of `nav.shortcuts` on `updateSettingValue` and
 `deleteSettingValue` and every other rejected request member.
 
@@ -545,16 +566,31 @@ changes. Jellyfin's separate library projection is unchanged.
 Both require acting-administrator authority. Account IDs are strings; device IDs
 remain opaque and are scoped to their account. Profile identities and counts stay
 separate from the login account. Timestamps use UTC milliseconds, with absent or
-unparseable historical metadata represented as null.
+unparseable historical metadata represented as null. `client_version` and
+`client_build` are the app version and build the device last reported in
+`X-Silo-Client-Version` and `X-Silo-Client-Build` when it registered (a settings
+read or write, or a playback start). They are absent when it reported none.
 
 The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
 actor, selected profile and page size. This is a live list: registration or
-settings changes can reorder entries between pages. Each page still enumerates
-all account stores using the existing concurrency limit of eight. Response paging
-does not imply a database-bounded query or a snapshot. The web collects up to
-100 pages of 100 records and rejects missing/repeated continuations or overflow
-without publishing a partial list.
+settings changes can reorder entries between pages. Each page reads every
+account's devices: with the Postgres user store in a fixed number of statements,
+with SQLite from each account's store, eight at a time. Response paging does not
+imply a database-bounded query or a snapshot. The web collects up to 100 pages of
+200 records and rejects missing/repeated continuations or overflow without
+publishing a partial list.
+
+`GET /api/v2/admin/devices/accounts` lists the accounts that have a device, by
+username (or email) without regard to case, with each account's device, profile,
+override and flagged-device counts. It takes `limit` and `cursor`. With
+`summary=true` the response also counts every device by override count, family and
+last activity, whatever the page. It reads every account's devices for each page,
+as the device list does. Admin › Devices opens on this list, reads one account's
+devices from `GET /api/v2/admin/users/{id}/devices` when its group opens, and
+collects the full device list only for a search, a filter or another grouping.
+The server's flag rule and device families must match the web's `detectAnomalies`
+and `classifyPlatform`, which the page uses once it has the devices.
 
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility
@@ -564,8 +600,8 @@ values. Metadata reads capture account/profile authority and discard stale
 responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
-`GET /api/v2/admin/devices/capabilities` returns `available` for the same
-administrator authority. Missing account/store dependencies produce
+`GET /api/v2/admin/devices/capabilities` returns `available`, `client_version`
+(devices carry the two app fields) and `accounts` (the account list exists) for the same administrator authority. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 
@@ -603,8 +639,14 @@ Watch-state rules:
 
 - An event changes only the Silo profile explicitly mapped to its external user.
   An unmapped user's event is skipped and is not replayed after mapping.
-- Plex: `media.scrobble` marks the item watched; `media.pause` and `media.stop`
-  record the event's `viewOffset`. The server's item metadata supplies identity
+- For Plex, the connection's `server_id` is the server's machine identifier.
+  When the event's `Server.uuid` and `server_id` are both present and differ,
+  Silo logs a valid delivery as ignored and returns HTTP 204 without looking
+  up metadata or changing watch state. Missing required fields still return
+  400. Neither delivery updates the configured server's last receipt or error.
+  Otherwise, `media.scrobble` marks the item watched.
+  `media.pause` and `media.stop` record the event's `viewOffset`.
+  The server's item metadata supplies identity
   and runtime only, because its view state belongs to the connection token's
   owner. Plex events carry no timestamp, so Silo uses the receipt time, and a
   resent `media.pause` or `media.stop` counts as a new event that rewrites its
@@ -626,6 +668,13 @@ Watch-state rules:
   wins, including over an unplayed mark, unless it is the write of the last
   event applied for that external user and item, recognized by its time and
   position. There is no exactly-once guarantee beyond these rules.
+- Watch-state deliveries for one external user and item are applied one at a
+  time across API servers, so these rules also hold for events that arrive
+  together. The exception is a Plex playback start, whose time is not saved: a
+  stop or completion that arrived before the start but is applied after it is
+  handled as if the start had not happened yet. A delivery that waits 30 seconds
+  in all, for its item and for other deliveries on the same server, fails with
+  500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server
 addresses: it must be on the public internet unless the account is an admin or
@@ -792,6 +841,11 @@ return `x-silo-original` for an explicit null because writing an empty string cl
 The series endpoint requires a saved audio track preference. Without one it returns `404`,
 even if the client set a language through the generic settings API. Use `getSettingValue`
 with `scope=profile_series` and `series_id` to read that override independently.
+
+Manifest revision 36 adds `tvos` to the `platforms` of `playback.connection_path`, so Apple TV
+offers the same Automatic and Direct only choice as iOS, macOS, Android and Android TV. The key's
+values, scope and default are unchanged. `platforms` only tells a client whether to show a
+control. Enrollment never read it and accepts either connection path from any device.
 
 ### Explicit values
 
@@ -1088,6 +1142,12 @@ Metadata Images task stores the provider artwork already served by URL.
 catalog read return only the versions stored in the `library_id` it was given.
 It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
+
+`catalog.show_unavailable_episodes` (default `true`) shows title pages' missing
+and upcoming episodes, those a library has no file for. Off, the
+unavailable-episodes capability reports `disabled` and its lists answer
+nothing. It is server-wide and applies without a restart; see "Upcoming and
+missing episodes" in [catalog-api.md](catalog-api.md).
 
 `catalog.extra_rating_sources` (default empty) lists, comma-separated, the
 external rating sources clients show in addition to IMDb and TMDB, which always

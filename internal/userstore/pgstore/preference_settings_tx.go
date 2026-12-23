@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -128,6 +129,12 @@ func (tx *preferenceSettingsTx) ListProfileIDs(ctx context.Context) ([]string, e
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (tx *preferenceSettingsTx) NewProfileSubtitles(ctx context.Context) (string, error) {
+	var raw string
+	err := tx.exec.QueryRow(ctx, "SELECT COALESCE((SELECT value FROM server_settings WHERE key = $1), '')", settingscontract.NewProfileSubtitlesKey).Scan(&raw)
+	return raw, err
 }
 
 func (tx *preferenceSettingsTx) CreateProfile(ctx context.Context, profile userstore.Profile) error {

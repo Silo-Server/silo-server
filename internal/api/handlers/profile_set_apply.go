@@ -621,14 +621,13 @@ func (r *profileSetRun) createProfile(ctx context.Context, w userstore.ProfileSe
 			*pair.field = *pair.value
 		}
 	}
-	if err := w.CreateProfile(ctx, profile); err != nil {
+	plan := r.settings[i]
+	seeded, err := userstore.CreateProfileWithSubtitles(ctx, w, profile, func(key string) bool {
+		_, set := plan.write[key]
+		return set || slices.Contains(plan.reset, key)
+	})
+	if err != nil {
 		return err
-	}
-	if !profile.ShowForcedSubtitles {
-		off := false
-		if err := w.UpdateProfile(ctx, profile.ID, userstore.UpdateProfileInput{ShowForcedSubtitles: &off}); err != nil {
-			return err
-		}
 	}
 	inherited, err := planInheritedLegacyUserSettings(ctx, w)
 	if err != nil {
@@ -638,7 +637,7 @@ func (r *profileSetRun) createProfile(ctx context.Context, w userstore.ProfileSe
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
+	for _, key := range append(keys, seeded...) {
 		r.changed = append(r.changed, profileSetSettingChange{profileID: profile.ID, key: key})
 	}
 	if recording {

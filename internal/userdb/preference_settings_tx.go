@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -25,7 +27,8 @@ type preferenceSettingsExecutor interface {
 }
 
 type preferenceSettingsTx struct {
-	exec preferenceSettingsExecutor
+	exec            preferenceSettingsExecutor
+	profileDefaults settingsresolve.ServerSettings
 }
 
 var _ userstore.PreferenceSettingsTransactioner = (*SQLiteUserStore)(nil)
@@ -35,7 +38,7 @@ func (s *SQLiteUserStore) WithPreferenceSettingsTransaction(
 	fn func(userstore.PreferenceSettingsWriter) error,
 ) error {
 	return s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
-		return fn(&preferenceSettingsTx{exec: exec})
+		return fn(&preferenceSettingsTx{exec: exec, profileDefaults: s.profileDefaults})
 	})
 }
 
@@ -71,6 +74,13 @@ func (tx *preferenceSettingsTx) ListProfileIDs(_ context.Context) ([]string, err
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (tx *preferenceSettingsTx) NewProfileSubtitles(ctx context.Context) (string, error) {
+	if tx.profileDefaults == nil {
+		return "", nil
+	}
+	return tx.profileDefaults.Get(ctx, settingscontract.NewProfileSubtitlesKey)
 }
 
 func (tx *preferenceSettingsTx) CreateProfile(_ context.Context, profile userstore.Profile) error {

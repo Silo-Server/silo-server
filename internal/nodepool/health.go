@@ -65,11 +65,16 @@ type healthResponse struct {
 	// before nodes took their configuration and playback authority from the
 	// core: it answers health but can serve nothing the core sends it now.
 	NodeControlVersion int `json:"node_control_version"`
-	// KeyRejected is a transcode node saying the core refuses its signed
-	// calls: its key was replaced or the node deleted, so every call fails
-	// until it restarts with the current key, or its clock differs from the
-	// core's by more than the 30-second signature window.
+	// KeyRejected is a node saying the core refuses its signed calls: its key
+	// was replaced or the node deleted, so every call fails until it restarts
+	// with the current key, or its clock differs from the core's by more than
+	// the 30-second signature window.
 	KeyRejected bool `json:"key_rejected"`
+	// NodeKeyAuth is a proxy saying it verifies requests signed with its own
+	// node key. A proxy that omits it runs a build from before proxies
+	// worked from their keys: it refuses every request the core signs for
+	// it and cannot verify the stream tokens the core mints for a proxy.
+	NodeKeyAuth bool `json:"node_key_auth"`
 }
 
 // NodeControlVersion is the node control protocol version this build speaks:
@@ -84,10 +89,17 @@ const (
 	// UnhealthyUnreachable is a node that did not answer 200 with a
 	// readable health body.
 	UnhealthyUnreachable = "unreachable"
-	// UnhealthyKeyRejected is a transcode node whose signed calls the core
-	// refuses: a replaced key, a deleted node, or a clock more than 30
-	// seconds off.
+	// UnhealthyKeyRejected is a node whose signed calls the core refuses: a
+	// replaced key, a deleted node, or a clock more than 30 seconds off.
 	UnhealthyKeyRejected = "key_rejected"
+	// UnhealthyNodeKeyUnsupported is a proxy that does not verify with its
+	// own node key: its binary predates proxies that work from their keys.
+	UnhealthyNodeKeyUnsupported = "node_key_unsupported"
+	// UnhealthyNodeKeyUnreadable is a proxy whose row holds a key this server
+	// cannot decrypt (a changed SECRET_KEY, or a ciphertext moved between
+	// rows). Nothing can sign a request to it, so it must not be routed to
+	// until it has a new key.
+	UnhealthyNodeKeyUnreadable = "node_key_unreadable"
 	// UnhealthyNodeControlMissing is a transcode node whose binary predates
 	// the node control protocol.
 	UnhealthyNodeControlMissing = "node_control_unsupported"
@@ -169,7 +181,8 @@ func (r HealthReport) CheckedAt() time.Time {
 // answer reports DrainStateNone. A transcode node that answers but refuses
 // work the core would send it, because the core refuses its key or its binary
 // predates the node control protocol, is unhealthy with its answer otherwise
-// kept, so the admin views still show its resources and build.
+// kept, so the admin views still show its resources and build. So is a proxy
+// that cannot verify with its node key or says the core refuses it.
 func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
 	askedAt := time.Now()
 	report := checkNodeReport(ctx, n)
@@ -235,15 +248,39 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		NetworkAccess:    hr.NetworkAccess.Normalized(),
 		DrainState:       drainStateOfHealthStatus(hr.Status),
 	}
-	if n.Type == NodeTypeTranscode {
+	switch n.Type {
+	case NodeTypeTranscode:
 		switch {
 		case hr.NodeControlVersion < NodeControlVersion:
 			report.Healthy, report.Reason = false, UnhealthyNodeControlMissing
 		case hr.KeyRejected:
 			report.Healthy, report.Reason = false, UnhealthyKeyRejected
 		}
+	case NodeTypeProxy:
+		switch {
+		case !hr.NodeKeyAuth:
+			report.Healthy, report.Reason = false, UnhealthyNodeKeyUnsupported
+		case hr.KeyRejected:
+			report.Healthy, report.Reason = false, UnhealthyKeyRejected
+		}
 	}
 	return report
+}
+
+// RefuseUnreadableKey returns r, made unhealthy with
+// UnhealthyNodeKeyUnreadable when n is a proxy whose stored key this server
+// cannot decrypt (unreadable, wired to KeyRegistry.KeyUnreadable; nil judges
+// nothing). A report that is already unhealthy keeps its own reason. The
+// health check itself cannot tell: the proxy answers it without a signature,
+// and only the server that would sign knows whether it can.
+//
+// A transcode node needs no such verdict: placement asks whether it can be
+// signed for directly (TranscodePool.HasKey).
+func (r HealthReport) RefuseUnreadableKey(n *Node, unreadable func(nodeID int) bool) HealthReport {
+	if r.Healthy && n != nil && n.Type == NodeTypeProxy && unreadable != nil && unreadable(n.ID) {
+		r.Healthy, r.Reason = false, UnhealthyNodeKeyUnreadable
+	}
+	return r
 }
 
 // unhealthyDetail explains an unhealthy reason to the administrator reading
@@ -255,6 +292,13 @@ func unhealthyDetail(reason string) string {
 			"(restart it with its current key), or its clock differs from this server's by more than 30 seconds (fix its time sync)"
 	case UnhealthyNodeControlMissing:
 		return "the node runs a build older than this server; upgrade it to take work again"
+	case UnhealthyNodeKeyUnsupported:
+		return "the proxy does not verify requests signed with its node key, so it refuses every request this server signs for it " +
+			"and the stream tokens this server mints for it: it runs an older build. Upgrade it, issue it a key in the admin " +
+			"node settings and start it with SILO_CORE_URL and SILO_NODE_KEY"
+	case UnhealthyNodeKeyUnreadable:
+		return "the proxy's stored node key cannot be decrypted with this server's SECRET_KEY, so nothing can sign a request to it; " +
+			"issue the proxy a new key"
 	default:
 		return "the node did not answer its health check"
 	}
@@ -407,6 +451,9 @@ type HealthChecker struct {
 	capFetch              CapabilityFetcher
 	capFetchBudget        func(*Node) time.Duration
 	onCapabilitiesChanged func(nodeURL string)
+	// keyUnreadable reports a node whose stored key this server cannot
+	// decrypt; see SetKeyUnreadableCheck. Nil judges nothing.
+	keyUnreadable func(nodeID int) bool
 
 	// capabilityRefreshes tracks the detached capability fetches so shutdown —
 	// and tests — can wait for them. The sweep itself must never wait on one.
@@ -432,6 +479,12 @@ type HealthChecker struct {
 	// one node share a single recheck.
 	rechecks        sync.WaitGroup
 	recheckInFlight sync.Map
+	// contestedWaiting holds the contestedRecheck keys whose recheck has not
+	// started yet; see recheckContestedNode.
+	contestedWaiting sync.Map
+	// contestedWarned holds, by node id, the URL this process has warned it
+	// cannot reach although the stored result is healthy; a healthy result clears it.
+	contestedWarned sync.Map
 
 	// nodeChecks holds one lock per node id; see lockNodeCheck.
 	nodeChecksMu sync.Mutex
@@ -448,6 +501,18 @@ func NewHealthChecker(proxyPool *ProxyPool, transcodePool *TranscodePool, repo *
 		recheckInterval: unreachableRecheckInterval,
 		origin:          uuid.NewString(),
 	}
+}
+
+// SetKeyUnreadableCheck makes the sweep report a proxy whose stored key this
+// server cannot decrypt as unhealthy (HealthReport.RefuseUnreadableKey). Wire
+// it to the credential registry's KeyUnreadable.
+func (hc *HealthChecker) SetKeyUnreadableCheck(unreadable func(nodeID int) bool) {
+	if hc == nil {
+		return
+	}
+	hc.mu.Lock()
+	defer hc.mu.Unlock()
+	hc.keyUnreadable = unreadable
 }
 
 // SetCapabilityFetchBudget wires how long the fetcher will allow itself for one
@@ -512,6 +577,7 @@ func (hc *HealthChecker) Start(ctx context.Context) {
 	hc.mu.Lock()
 	hc.ctx = ctx //nolint:fatcontext // stores the caller's ctx as is; nothing derives from hc.ctx here
 	hc.mu.Unlock()
+	hc.watchStoredVerdicts(ctx)
 	go func() {
 		hc.checkAll(ctx)
 		ticker := time.NewTicker(hc.interval)
@@ -569,7 +635,15 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 	// node began draining cannot overwrite the recheck its announcement caused.
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
-	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n), applyHealth, applyCapabilities)
+	hc.publishHealth(ctx, n, hc.checkNode(ctx, n), applyHealth, applyCapabilities)
+}
+
+// checkNode runs one health check and judges it as this server sees the node.
+func (hc *HealthChecker) checkNode(ctx context.Context, n *Node) HealthReport {
+	hc.mu.RLock()
+	keyUnreadable := hc.keyUnreadable
+	hc.mu.RUnlock()
+	return CheckNodeReport(ctx, n).RefuseUnreadableKey(n, keyUnreadable)
 }
 
 // publishHealth publishes one health check's result for n to its pool and the
@@ -583,6 +657,9 @@ func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report Heal
 	// on the checked URL, like the database write below: the pool can be
 	// reloaded with a different worker on this id while the check runs.
 	applyHealth(n.ID, n.URL, report, report.CheckedAt())
+	if healthy {
+		hc.contestedWarned.Delete(n.ID)
+	}
 
 	if n.Healthy && !healthy {
 		slog.WarnContext(ctx, "stream node unhealthy", "component", "nodepool", "id", n.ID, "name", n.Name, "url", n.URL,

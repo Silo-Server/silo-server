@@ -71,7 +71,7 @@ func BenchmarkNamingParse(b *testing.B) {
 		}
 	})
 
-	// Bulk InferRootAssignments over 200 paths (simulates a batch in full scan).
+	// Infer the roots of 200 paths (simulates a batch in full scan).
 	bulkPaths := make([]string, 0, 200)
 	for i := range 200 {
 		bulkPaths = append(bulkPaths, fmt.Sprintf("/media/movies/Bench Film %03d (%d)/Bench Film %03d (%d).mkv", i, 1980+i%45, i, 1980+i%45))
@@ -79,7 +79,10 @@ func BenchmarkNamingParse(b *testing.B) {
 	b.Run("infer_roots_200_movies", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			_, _ = naming.InferRootAssignments(bulkPaths, "movies", 1, nil, movieRoot)
+			inference := naming.NewRootInference("movies", movieRoot)
+			for _, path := range bulkPaths {
+				inference.Add(path)
+			}
 		}
 	})
 }

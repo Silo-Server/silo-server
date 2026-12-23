@@ -20,6 +20,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
 	"github.com/robfig/cron/v3"
 )
@@ -78,6 +79,12 @@ const (
 // the files stored in that library. Off, the default, keeps every accessible
 // version of an item visible no matter which library it was opened from.
 const CatalogScopeVersionsToLibrarySettingKey = "catalog.scope_versions_to_library"
+
+// CatalogShowUnavailableEpisodesSettingKey turns the missing and upcoming
+// episodes and seasons on title pages on or off server-wide. On, the default,
+// the unavailable-episodes capability reports them available; off, it reports
+// them disabled and their lists answer nothing.
+const CatalogShowUnavailableEpisodesSettingKey = "catalog.show_unavailable_episodes"
 
 // AccessUnratedContentSettingKey decides what a profile with a content-rating
 // ceiling sees for a title with no rating: an empty rating, or an explicit
@@ -169,11 +176,11 @@ func PlaybackTranscodePreset(raw string) string {
 }
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
-// address-only stream grant: a static video stream that carries no credential
+// address-only stream grant: a static video or subtitle stream without a credential
 // is served as the owner of a live PlaybackInfo negotiation made from the same
 // client address. Anyone sharing that address (household or carrier NAT, a VPN
 // exit, a proxy that collapses clients to one address) who knows the item and
-// source IDs can then stream the file. The Jellyfin API reads it live on each
+// source IDs can then stream the file or read its subtitles. The Jellyfin API reads it live on each
 // request that reaches that grant.
 const JellyfinCompatAddressStreamGrantSettingKey = "jellyfin_compat.address_stream_grant_enabled"
 
@@ -186,6 +193,12 @@ const DefaultJellyfinCompatAddressStreamGrantEnabled = false
 // stored alongside server settings for durability but must not be exposed or
 // edited through the administrator settings API.
 const ArtworkStorageReconcileCheckpointKey = "s3.public_storage_reconcile_checkpoint"
+
+// StreamSigningKeysSettingKey holds the core's Ed25519 stream token keys,
+// private halves included (internal/auth). It is machine-managed and
+// encrypted, and no configuration reader loads it: only the API servers'
+// token service reads it, by name.
+const StreamSigningKeysSettingKey = "auth.stream_signing_keys"
 
 // StorageTransitionTargetKey holds the machine-managed staged transition and
 // its post-restart recovery status.
@@ -452,7 +465,7 @@ const ServerSettingsMutationLock = "silo:server_settings:mutation"
 //
 //nolint:goconst
 var adminSettingDefaults = map[string]string{
-	DirectConnectionsEnabledSettingKey:     "false",
+	DirectConnectionsEnabledSettingKey:     "true",
 	DirectConnectionsPortMappingSettingKey: "true",
 	DirectConnectionsSTUNServersSettingKey: "stun.cloudflare.com:3478,stun.l.google.com:19302",
 	"auth.access_token_expiry":             "8h",
@@ -541,15 +554,19 @@ var adminSettingDefaults = map[string]string{
 	"playback.trickplay_interval_seconds":            "10",
 	"playback.trickplay_workers":                     "1",
 	"playback.trickplay_node_capacity":               "1",
+	settingscontract.NewProfileSubtitlesKey:          "{}",
 	"playback.trickplay_execution":                   "local",
 	ChapterThumbnailSoftwareToneMapSettingKey:        "true",
 	PlaybackTranscodeHardwareToneMapSettingKey:       "true",
 	PlaybackTranscodeSoftwareToneMapSettingKey:       "true",
 	CatalogScopeVersionsToLibrarySettingKey:          "false",
+	CatalogShowUnavailableEpisodesSettingKey:         "true",
 	AccessUnratedContentSettingKey:                   AccessUnratedContentHide,
 	CatalogExtraRatingSourcesSettingKey:              "",
-	"playback.watched_threshold":                     "90",
-	"playback.min_resume_threshold":                  "5",
+	userstore.WatchedThresholdSettingKey:             "90",
+	userstore.MinResumeThresholdSettingKey:           "5",
+	userstore.MinResumeUnitSettingKey:                userstore.MinResumeUnitPercent,
+	userstore.MinResumeMinutesSettingKey:             strconv.Itoa(userstore.DefaultMinResumeMinutes),
 	Allow4KTranscodeSettingKey:                       "true",
 	playback.TranscodeThrottleEnabledSettingKey:      strconv.FormatBool(playback.DefaultTranscodeThrottleEnabled),
 	playback.TranscodeThrottleSecondsSettingKey:      strconv.Itoa(playback.DefaultTranscodeThrottleSeconds),
@@ -817,10 +834,17 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 
 	switch key {
+	case settingscontract.NewProfileSubtitlesKey:
+		values, err := settingscontract.NewProfileSubtitles(value)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", key, err)
+		}
+		encoded, err := json.Marshal(values)
+		return string(encoded), err
 	case DirectConnectionsEnabledSettingKey, DirectConnectionsPortMappingSettingKey, "metadata.cache_images", "playback.transcode_enabled", PlaybackAllowHEVCEncodingSettingKey, PlaybackPreferLowerVersionTranscodeSettingKey,
 		PlaybackKeyframePlaylistSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
 		ChapterThumbnailSoftwareToneMapSettingKey, PlaybackTranscodeHardwareToneMapSettingKey,
-		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey,
+		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey, CatalogShowUnavailableEpisodesSettingKey,
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",
 		"jellyfin_compat.enabled", "jellyfin_compat.web_enabled", JellyfinCompatAddressStreamGrantSettingKey, "recommendations.enabled",
 		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", "subtitles.auto_sync",
@@ -924,10 +948,14 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	// shares the per-server worker range.
 	case "playback.trickplay_workers", "playback.trickplay_node_capacity":
 		return normalizeAdminInt(key, value, 1, 64)
-	case "playback.watched_threshold":
+	case userstore.WatchedThresholdSettingKey:
 		return normalizeAdminInt(key, value, 1, 100)
-	case "playback.min_resume_threshold":
+	case userstore.MinResumeThresholdSettingKey:
 		return normalizeAdminInt(key, value, 1, 99)
+	case userstore.MinResumeUnitSettingKey:
+		return normalizeAdminEnum(key, value, userstore.MinResumeUnitPercent, userstore.MinResumeUnitMinutes)
+	case userstore.MinResumeMinutesSettingKey:
+		return normalizeAdminInt(key, value, 1, 60)
 	case playback.TranscodeThrottleSecondsSettingKey:
 		return normalizeAdminInt(key, value, 60, 86400)
 	case playback.PausedSessionTimeoutSettingKey:
@@ -1200,13 +1228,15 @@ func ValidateAdminSettingsWithCapabilities(values map[string]string, capabilitie
 		return fmt.Errorf("auth.refresh_token_expiry must be greater than or equal to auth.access_token_expiry")
 	}
 
-	if watched, _ := strconv.Atoi(EffectiveAdminSettings(values)["playback.watched_threshold"]); watched > 0 {
-		if resume, _ := strconv.Atoi(EffectiveAdminSettings(values)["playback.min_resume_threshold"]); resume >= watched {
+	effective := EffectiveAdminSettings(values)
+	// A fixed time into playback has no percentage to compare.
+	if watched, _ := strconv.Atoi(effective[userstore.WatchedThresholdSettingKey]); watched > 0 &&
+		effective[userstore.MinResumeUnitSettingKey] != userstore.MinResumeUnitMinutes {
+		if resume, _ := strconv.Atoi(effective[userstore.MinResumeThresholdSettingKey]); resume >= watched {
 			return fmt.Errorf("playback.min_resume_threshold must be less than playback.watched_threshold")
 		}
 	}
 
-	effective := EffectiveAdminSettings(values)
 	if err := reasoning.Validate(effective["ai.chat_model"], effective["ai.reasoning_effort"]); err != nil {
 		return err
 	}
@@ -1489,11 +1519,19 @@ func redisURLError(err error) error {
 }
 
 func normalizeAdminBool(key, value string) (string, error) {
-	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	parsed, err := parseSettingBool(key, value)
 	if err != nil {
-		return "", fmt.Errorf("%s must be true or false", key)
+		return "", err
 	}
 	return strconv.FormatBool(parsed), nil
+}
+
+func parseSettingBool(key, value string) (bool, error) {
+	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
 }
 
 func normalizeAdminInt(key, value string, minValue, maxValue int) (string, error) {

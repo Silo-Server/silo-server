@@ -26,7 +26,7 @@ Each backup is one folder at the destination:
 
 ```
 backups/<server-id>/<UTC time>-<kind>/
-  db.dump[.age]          pg_dump custom format, zstd level 3
+  db.dump[.age]          pg_dump custom format, zstd level 1
   restore-set.tar[.age]  sections for selective restore; not in before-upgrade backups
   blobs.tar[.age]        assets/<key> and operational/<key> entries; not in before-upgrade backups
   manifest.json          written last; never encrypted
@@ -199,7 +199,7 @@ path (every Silo that writes manifests signs them):
    `pg_export_snapshot()`. In the same transaction read the server and schema
    versions, the table inventory, and, except for `before-upgrade`, the
    referenced blob keys.
-3. Run `pg_dump --format=custom --compress=zstd:3 --snapshot=<id>` with
+3. Run `pg_dump --format=custom --compress=zstd:1 --snapshot=<id>` with
    `--exclude-table-data-and-children` for `activity_log`, `operational_logs`,
    `policy_decisions`, `catalog_search_index_events`, the short-lived
    secrets of [Credentials](#credentials) (login sessions and refresh
@@ -208,7 +208,8 @@ path (every Silo that writes manifests signs them):
    watch-provider, and history-import sign-in flows, Watch Together rooms),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
-   (their parts are not in the backup), and, unless
+   (their parts are not in the backup), `marker_season_checks` (its rows name
+   row versions of this database), and, unless
    `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
    is always dumped. Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
@@ -308,13 +309,20 @@ previous destination where they are: listing, rotation, deletion, previews,
 and downloads see only the current one, and the Backups page says so. Uploads
 always use the operational store, whatever the destination.
 
-An upload to either bucket is a multipart upload holding one part in memory.
-A backup sizes its parts from the previous complete backup at the
-destination: 8 MiB, or larger when that backup's largest object could need
-more than 9,000 of them at twice its size (S3 allows 10,000). With no
-complete earlier backup there (the first one, or the first after a
-destination change) parts are 64 MiB, about 640 GiB per object, which is
-then the most an upload holds in memory. Locations read
+An upload to either bucket is a multipart upload. A backup sizes its parts
+from the previous complete backup at the destination: 8 MiB, or larger when
+that backup's largest object could need more than 9,000 of them at twice its
+size (S3 allows 10,000). With no complete earlier backup there (the first
+one, or the first after a destination change) parts are 64 MiB, about
+640 GiB per object. A backup sends up to 8 parts at once, as many as keep
+its part buffers (the parts in flight plus two) within 256 MiB, so an
+endpoint's per-request latency does not set its pace: 8 at 8 MiB, 2 at
+64 MiB, one at a time above that. 256 MiB bounds the choice, not memory:
+an upload one part at a time still holds up to three parts, as it did
+before, so parts larger than about 85 MiB (a previous backup object over
+about 370 GiB) hold more than 256 MiB. When the bucket still rate limits a
+part after its retries, that part and the rest of the object go one at a
+time. A restore set upload's parts are written one part at a time. Locations read
 `s3://<bucket>/<key prefix>/backups/<server-id>/<id>/`, the address
 `silo backup restore --from` takes.
 
@@ -479,10 +487,14 @@ directly, never by acquiring the lock again.
 
 The `backup` task runs daily at `backup.time` (server local time) and on
 "Back up now". `ShouldRun` reads `backup.enabled`, so turning backups off stops
-only scheduled runs. The setting owns the time: each server points the task's
-trigger at it at startup and on every settings change, so an edit to the task
-schedule itself does not stick. Task history records each run with its id,
-status, size, duration, missing blobs, and what rotation removed.
+only scheduled runs. The setting owns the time: each server syncs the task's
+trigger with `backup.time` at startup, when it receives a settings event, and
+ten minutes after its last successful sync. The ten-minute sync covers missed
+events; without Redis there are no events at all, so that sync is what applies
+a new time, even on the server that saved it. An edit to the task's own
+schedule does not stick, because the next sync replaces it. Task history
+records each run with its id, status, size, duration, missing blobs, and what
+rotation removed.
 
 | Key | Default | Rule |
 |---|---|---|
@@ -702,6 +714,23 @@ narrower, so an older schema does not leave the backup's credentials in
 place: it skips only the carried tables the schema does not have (printing
 them; the live rows of those tables are not carried) and writes only the
 columns it has.
+
+### Sync v2 and earlier backups
+
+Manifest verification checks the restored schema before credential carry.
+A restore onto the same deployment can therefore have a v1 migration
+history and v2 keys. When the restore carries a 32-byte commitment for
+a matching account, `prepareSigningCommitments` retires legacy keys and
+replaces the old length checks in the carry transaction. The v2 startup migration can run
+again because the constraints keep their names. The previous release
+cannot use those commitments. `--accept-lost-credentials` does not
+disable the carry for a verified backup of the same deployment.
+
+[Separate mode](#separate-mode) carries no live credentials and omits the
+backup's app keys, revocation history and sessions. Accounts, roles and
+passwords revert to their state at backup time. The
+[user manual](https://siloserver.org/docs/backup-restore) covers recovery
+with the previous release and the credentials that must be replaced.
 
 ## Restore set
 
@@ -947,7 +976,8 @@ grouped by the admin page that edits each key: a key or prefix with its class.
 - **server-specific**: never offered: the server's identity and URLs, storage
   identities, locations and credentials (`artwork.*`, `s3.*`, `storage.*`),
   the search provider and its endpoint, key, and index, `database.*`,
-  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`, push relay and web
+  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`,
+  `auth.stream_signing_keys`, push relay and web
   push keys, AI provider registry and bindings, local paths and hardware
   (`playback.ffmpeg_path`, `playback.transcode_dir`, `playback.hw_*`),
   `backup.*`, and state the server writes for itself under an admin prefix:
@@ -973,8 +1003,7 @@ grouped by the admin page that edits each key: a key or prefix with its class.
   the stricter current value was kept. The write compares again under the
   settings lock (`accessUnchanged`, the admin settings write path's guard),
   so a stricter value an admin saves after the plan is kept: the item starts
-  again from its read. `TestAccessSettingsAreComparedOnRestore` requires
-  every access setting to be offered, so none is compared in vain. Mail's
+  again from its read. Mail's
   transport security (`email.smtp_security`) is compared the same way: a
   restore never weakens it to `none`.
 - A service's address and its secrets restore together (`settingRoutes`:
@@ -1288,8 +1317,7 @@ the same order, so the two wait for each other instead of deadlocking:
   on. Restoring onto an existing collection (admin, template, or a page
   section's managed one) takes its parent first in the item's transaction
   (`catalog.LockLibraryCollectionInTx`), before it creates a group, adds
-  items, or regroups a membership, any of which takes the order revision
-  (`TestGroupingWaitsForTheEditorDB`). The catalog functions take the parent
+  items, or regroups a membership, any of which takes the order revision. The catalog functions take the parent
   again themselves, which is free in the same transaction, so no caller can
   skip it.
 - Page sections and featured sections: the section editor's order (see
@@ -1365,7 +1393,7 @@ backup. `is_owner` and `break_glass` are never carried.
 **Profile fields:** name, avatar, `is_primary`, PIN hash, and every field the
 access resolver (`internal/access/resolver.go`) reads to decide access:
 `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`,
-`requests_blocked`, `library_restrictions_enabled`, the allowed libraries
+`requests_blocked`, `excluded_tags`, `library_restrictions_enabled`, the allowed libraries
 (`user_profile_allowed_libraries`), and `max_playback_quality`. The PIN
 revision is not carried; a restored profile starts its own. The shared
 profile ID is not carried either: a restored profile has no `sync_id` and
@@ -1631,9 +1659,8 @@ and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
 editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
 rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
-playback writer encodes them. `TestEveryImportedFieldIsBounded` makes
-each field of every importer's document, and of an account document,
-too large in turn and requires the check to refuse it. A carried
+playback writer encodes them. A new field in an importer's document or an
+account document needs a bound too. A carried
 collection reference maps to the importing profile's own copy (the one
 its import created or merged into), and on the same server to an
 uncarried collection only one that profile can see.
@@ -1668,9 +1695,6 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
-`TestImportsReadInBatchesDB` bounds the statement count for each import
-list, with fixtures that cross the watch history write and item resolver
-lookup batch boundaries.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
@@ -1967,8 +1991,6 @@ server, as a selective restore never writes them
 their new values. The one exception is the server identity on a server
 with no accounts ([Server identity on a full
 restore](#server-identity-on-a-full-restore)).
-`TestServerSpecificSettingsComeFromTheLiveServerDB` checks every classified
-one.
 
 ### Server identity on a full restore
 
@@ -2151,7 +2173,9 @@ that holds a bearer secret or a public capability, each one way:
   back as the backup has them, so a key revoked after the backup works again
   there, and so does a person key replaced after it, as a password changed
   after the backup does: after such a restore people check their devices
-  list in their account. `appKeySettle` then keeps the rules the tables rely on,
+  list in their account. That list doesn't show passkey approvals, so a
+  person key only the backup has keeps none that are active
+  (`dropRestoredPasskeys`). `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
   - A public key is enrolled once. A restored row whose public key or key
@@ -2267,11 +2291,14 @@ Sensitive settings (`serversettings.SensitiveSettingKeys`) are classified the sa
 way in `internal/backup/settings_secrets.go`. The signing keys Silo
 generates for the tokens it issues (`auth.jwt_secret`, which signs sessions,
 download and artwork links, backup object links, OAuth state, and cursors,
-and `audiobooks.abs.jwt_secret`) are replaced on every restore, swap or
-separate, before the lost-settings pass: a fresh random value written
+`audiobooks.abs.jwt_secret`, and `auth.stream_signing_keys`, the Ed25519
+keys of the stream tokens a key-based proxy verifies) are replaced on every
+restore, swap or
+separate, before the lost-settings pass: a fresh random value (for the
+stream signing keys, a fresh key set) written
 encrypted with this server's `SECRET_KEY`, bound to its key name as the
 settings store writes it, or, without a key, deleted so the server generates
-one when it starts. A key leaked and rotated after the backup therefore
+one when it next needs it. A key leaked and rotated after the backup therefore
 never signs again; every session ends with a restore anyway. The other
 sensitive settings are credentials for other services and are restored.
 `TestSensitiveSettingsAreClassified` fails on a sensitive setting in
@@ -2300,7 +2327,8 @@ neither list.
   both sides have, a
   protection or restriction lifted or loosened (its PIN, becoming the
   primary profile, child profile, rating or advisory-age ceiling, block
-  from requests, library restriction, playback-quality ceiling), or a
+  from requests, an excluded custom tag, library restriction,
+  playback-quality ceiling), or a
   looser request policy
   (requests at all, without limit, more titles or over a shorter window,
   or with automatic approval, as `requests.LayeredPolicy` resolves it from

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -10,8 +11,9 @@ import {
 } from "@/components/ui/table";
 import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { exactAmount, useT, type Translate } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { cn } from "@/lib/utils";
-import type { MessageKey } from "@/locales/keys";
+import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
 
 import { formatHistoryDuration } from "../admin-history/historyFormat";
 import { episodeCode } from "../admin-users/detail/format";
@@ -24,23 +26,17 @@ type ProblemRefusal = AdminInsightsProblems["refusals"][number];
 
 const EM_DASH = "—";
 
-const PROBLEM_KIND_KEYS = {
-  failed_start: "web.admin.insights.problems.kind.failedStart",
-  heavy_buffering: "web.admin.insights.problems.kind.heavyBuffering",
-  ended_before_picture: "web.admin.insights.problems.kind.endedBeforePicture",
-} as const satisfies Record<ProblemSession["kind"], MessageKey>;
-
 const PROBLEM_KIND_CLASSES: Record<ProblemSession["kind"], string> = {
   failed_start: "bg-destructive/10 text-destructive-label border-destructive/25",
   heavy_buffering: "bg-warning/10 text-warning-label border-warning/25",
-  ended_before_picture: "bg-muted/40 text-muted-foreground border-border",
+  ended_before_picture: "bg-indigo-400/10 text-indigo-300 border-indigo-400/25",
 };
 
-const REFUSAL_KIND_KEYS = {
-  fault: "web.admin.insights.problems.kind.fault",
-  not_supported: "web.admin.insights.problems.kind.notSupported",
-  policy: "web.admin.insights.problems.kind.policy",
-} as const satisfies Record<ProblemRefusal["kind"], MessageKey>;
+const REFUSAL_KIND_CLASSES: Record<ProblemRefusal["kind"], string> = {
+  fault: PROBLEM_KIND_CLASSES.failed_start,
+  not_supported: PROBLEM_KIND_CLASSES.heavy_buffering,
+  policy: PROBLEM_KIND_CLASSES.ended_before_picture,
+};
 
 function formatMs(t: Translate, ms: number): string {
   const seconds = Math.round(ms / 1000);
@@ -128,10 +124,23 @@ function WhoCell({ user, profile }: { user: string; profile: string }) {
   );
 }
 
-function ClientCell({ t, client, device }: { t: Translate; client: string; device: string }) {
+function ClientCell({
+  t,
+  row,
+}: {
+  t: Translate;
+  row: Pick<ProblemSession, "client_name" | "client_version" | "client_build" | "device_model">;
+}) {
+  const version = formatAppVersion(row.client_version, row.client_build);
+  const device = row.device_model;
   return (
     <div className="space-y-0.5">
-      <div className="font-medium">{displayName(t, client)}</div>
+      <div className="font-medium">{displayName(t, row.client_name)}</div>
+      {version ? (
+        <div className="text-muted-foreground text-[0.6875rem] tabular-nums">
+          <bdi>{version}</bdi>
+        </div>
+      ) : null}
       {device && device !== "Unknown" ? (
         <div className="text-muted-foreground bidi-text text-[0.6875rem]" dir="auto">
           {device}
@@ -143,12 +152,14 @@ function ClientCell({ t, client, device }: { t: Translate; client: string; devic
 
 export function RecentProblems({
   problems,
-  truncated,
+  controls,
+  pagination,
   emptyText,
   onOpen,
 }: {
   problems: readonly ProblemSession[];
-  truncated: boolean;
+  controls: ReactNode;
+  pagination: ReactNode;
   emptyText: string;
   onOpen: (sessionId: string, trigger: HTMLButtonElement | null) => void;
 }) {
@@ -156,11 +167,18 @@ export function RecentProblems({
   return (
     <Card className="surface-panel rounded-2xl border-0">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">
+        <CardTitle
+          id="recent-problems"
+          role="heading"
+          aria-level={2}
+          tabIndex={-1}
+          className="scroll-mt-28 text-sm font-bold lg:scroll-mt-12"
+        >
           {t("web.admin.insights.problems.recentProblems")}
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {controls}
         {problems.length === 0 ? (
           <div className="text-muted-foreground py-10 text-center text-sm">{emptyText}</div>
         ) : (
@@ -192,7 +210,9 @@ export function RecentProblems({
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className={cn(PROBLEM_KIND_CLASSES[problem.kind])}>
-                        {t(PROBLEM_KIND_KEYS[problem.kind])}
+                        {Object.hasOwn(PROBLEM_KINDS, problem.kind)
+                          ? t(PROBLEM_KINDS[problem.kind].label)
+                          : problem.kind}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -208,11 +228,7 @@ export function RecentProblems({
                       <WhoCell user={problem.user_name} profile={problem.profile_name} />
                     </TableCell>
                     <TableCell>
-                      <ClientCell
-                        t={t}
-                        client={problem.client_name}
-                        device={problem.device_model}
-                      />
+                      <ClientCell t={t} row={problem} />
                     </TableCell>
                     <TableCell className="text-xs">
                       {problem.play_method
@@ -228,7 +244,7 @@ export function RecentProblems({
             </TableBody>
           </Table>
         )}
-        {truncated ? <TruncationNote kind="newest" limit={problems.length} /> : null}
+        {pagination}
       </CardContent>
     </Card>
   );
@@ -254,74 +270,97 @@ export function TruncationNote({ kind, limit }: { kind: "newest" | "groups"; lim
 
 export function RefusedStarts({
   refusals,
-  truncated,
+  controls,
+  pagination,
 }: {
   refusals: readonly ProblemRefusal[];
-  truncated: boolean;
+  controls: ReactNode;
+  pagination: ReactNode;
 }) {
   const t = useT();
-  if (refusals.length === 0) return null;
+  if (refusals.length === 0 && !controls) return pagination;
   return (
     <Card className="surface-panel rounded-2xl border-0">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">
+        <CardTitle
+          id="refused-starts"
+          role="heading"
+          aria-level={2}
+          tabIndex={-1}
+          className="scroll-mt-28 text-sm font-bold lg:scroll-mt-12"
+        >
           {t("web.admin.insights.problems.refusedStarts")}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("web.admin.insights.problems.column.last")}</TableHead>
-              <TableHead>{t("web.admin.insights.problems.column.reason")}</TableHead>
-              <TableHead>{t("web.admin.insights.problems.column.kind")}</TableHead>
-              <TableHead className="text-end">
-                {t("web.admin.insights.problems.column.times")}
-              </TableHead>
-              <TableHead>{t("web.admin.insights.problems.column.title")}</TableHead>
-              <TableHead>{t("web.admin.insights.problems.column.who")}</TableHead>
-              <TableHead>{t("web.admin.insights.problems.column.clientDevice")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {refusals.map((refusal) => {
-              const { title, detail } = rowTitle(refusal);
-              return (
-                <TableRow
-                  key={[
-                    refusal.reason,
-                    refusal.kind,
-                    refusal.user_id,
-                    refusal.profile_id,
-                    refusal.media_item_id,
-                    refusal.client_name,
-                    refusal.device_platform,
-                    refusal.device_model,
-                  ].join(":")}
-                >
-                  <TableCell className="text-xs whitespace-nowrap tabular-nums">
-                    {formatShortTimestamp(refusal.last_at)}
-                  </TableCell>
-                  <TableCell className="text-xs">{refusalReasonLabel(t, refusal.reason)}</TableCell>
-                  <TableCell className="text-xs">{t(REFUSAL_KIND_KEYS[refusal.kind])}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {formatCount(refusal.count)}
-                  </TableCell>
-                  <TableCell>
-                    <TitleCell title={title} detail={detail} />
-                  </TableCell>
-                  <TableCell>
-                    <WhoCell user={refusal.user_name} profile={refusal.profile_name} />
-                  </TableCell>
-                  <TableCell>
-                    <ClientCell t={t} client={refusal.client_name} device={refusal.device_model} />
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        {truncated ? <TruncationNote kind="newest" limit={refusals.length} /> : null}
+        {controls}
+        {refusals.length === 0 ? (
+          <div className="text-muted-foreground py-10 text-center text-sm">
+            {t("web.search.noMatches")}
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("web.admin.insights.problems.column.last")}</TableHead>
+                <TableHead>{t("web.admin.insights.problems.column.reason")}</TableHead>
+                <TableHead>{t("web.admin.insights.problems.column.kind")}</TableHead>
+                <TableHead className="text-end">
+                  {t("web.admin.insights.problems.column.times")}
+                </TableHead>
+                <TableHead>{t("web.admin.insights.problems.column.title")}</TableHead>
+                <TableHead>{t("web.admin.insights.problems.column.who")}</TableHead>
+                <TableHead>{t("web.admin.insights.problems.column.clientDevice")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {refusals.map((refusal) => {
+                const { title, detail } = rowTitle(refusal);
+                return (
+                  <TableRow
+                    key={[
+                      refusal.reason,
+                      refusal.kind,
+                      refusal.user_id,
+                      refusal.profile_id,
+                      refusal.media_item_id,
+                      refusal.client_name,
+                      refusal.device_platform,
+                      refusal.device_model,
+                    ].join(":")}
+                  >
+                    <TableCell className="text-xs whitespace-nowrap tabular-nums">
+                      {formatShortTimestamp(refusal.last_at)}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {refusalReasonLabel(t, refusal.reason)}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <Badge variant="outline" className={REFUSAL_KIND_CLASSES[refusal.kind]}>
+                        {Object.hasOwn(REFUSAL_KINDS, refusal.kind)
+                          ? t(REFUSAL_KINDS[refusal.kind].label)
+                          : refusal.kind}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">
+                      {formatCount(refusal.count)}
+                    </TableCell>
+                    <TableCell>
+                      <TitleCell title={title} detail={detail} />
+                    </TableCell>
+                    <TableCell>
+                      <WhoCell user={refusal.user_name} profile={refusal.profile_name} />
+                    </TableCell>
+                    <TableCell>
+                      <ClientCell t={t} row={refusal} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+        {pagination}
       </CardContent>
     </Card>
   );

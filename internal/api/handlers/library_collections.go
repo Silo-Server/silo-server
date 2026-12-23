@@ -67,9 +67,6 @@ type LibraryCollectionHandler struct {
 	// ArtworkReservations reserves an uploaded image's objects with the
 	// revision collector before they are written; nil refuses uploads.
 	ArtworkReservations collectionArtworkReserver
-	// collectionRowsOverride replaces repo for an admin artwork upload's
-	// existence check and commit; tests set it, and production leaves it nil.
-	collectionRowsOverride collectionRows
 	// ArtworkSigner signs the artwork URLs local storage serves; collages
 	// read those posters from ArtworkStore. Nil when storage serves its own
 	// URLs.
@@ -207,17 +204,19 @@ func (h *LibraryCollectionHandler) collageComposer() collectionCollageComposer {
 }
 
 type libraryCollectionResponse struct {
-	ID                string          `json:"id"`
-	LibraryID         int             `json:"library_id"`
-	LibraryIDs        []int           `json:"library_ids"`
-	Slug              string          `json:"slug"`
-	Title             string          `json:"title"`
-	Description       string          `json:"description"`
-	CollectionType    string          `json:"collection_type"`
-	Visibility        string          `json:"visibility"`
-	SortOrder         int             `json:"sort_order"`
-	GroupID           *string         `json:"group_id"`
-	Featured          bool            `json:"featured"`
+	ID             string  `json:"id"`
+	LibraryID      int     `json:"library_id"`
+	LibraryIDs     []int   `json:"library_ids"`
+	Slug           string  `json:"slug"`
+	Title          string  `json:"title"`
+	Description    string  `json:"description"`
+	CollectionType string  `json:"collection_type"`
+	Visibility     string  `json:"visibility"`
+	SortOrder      int     `json:"sort_order"`
+	GroupID        *string `json:"group_id"`
+	Featured       bool    `json:"featured"`
+	// HideWatched is answered through /api/v2 only.
+	HideWatched       bool            `json:"-"`
 	PosterURL         string          `json:"poster_url"`
 	BackdropURL       string          `json:"backdrop_url"`
 	PosterThumbhash   string          `json:"poster_thumbhash,omitempty"`
@@ -303,6 +302,9 @@ type createLibraryCollectionRequest struct {
 	ManagementSource  string          `json:"management_source"`
 	ManagementKey     string          `json:"management_key"`
 	SyncSchedule      string          `json:"sync_schedule"`
+	// HideWatched is set through /api/v2 only; the frozen v1 body never
+	// carries it.
+	HideWatched bool `json:"-"`
 }
 
 type updateLibraryCollectionRequest struct {
@@ -327,6 +329,9 @@ type updateLibraryCollectionRequest struct {
 	ManagementSource  *string                `json:"management_source"`
 	ManagementKey     *string                `json:"management_key"`
 	SyncSchedule      *string                `json:"sync_schedule"`
+	// HideWatched is set through /api/v2 only; the frozen v1 body never
+	// carries it.
+	HideWatched *bool `json:"-"`
 }
 
 type importMDBListRequest struct {
@@ -1644,10 +1649,7 @@ func (h *LibraryCollectionHandler) upsertTemplateBundleFeaturedSection(
 		existing.ItemLimit = templateBundleFeaturedSectionItemLimit
 		existing.Config = config
 		existing.Enabled = true
-		if err := h.SectionRepo.Update(ctx, existing); err != nil {
-			return "", err
-		}
-		if err := h.SectionRepo.ClearFeaturedForSurface(ctx, scope, sectionLibraryID, existing.ID); err != nil {
+		if err := h.SectionRepo.UpdateHero(ctx, existing); err != nil {
 			return "", err
 		}
 		return existing.ID, nil
@@ -1668,9 +1670,6 @@ func (h *LibraryCollectionHandler) upsertTemplateBundleFeaturedSection(
 		Enabled:     true,
 	})
 	if err != nil {
-		return "", err
-	}
-	if err := h.SectionRepo.ClearFeaturedForSurface(ctx, scope, sectionLibraryID, created.ID); err != nil {
 		return "", err
 	}
 	return created.ID, nil
@@ -2340,6 +2339,7 @@ func (h *LibraryCollectionHandler) libraryCollectionResponseOf(ctx context.Conte
 		SortOrder:         collection.SortOrder,
 		GroupID:           collection.GroupID,
 		Featured:          collection.Featured,
+		HideWatched:       collection.HideWatched,
 		PosterURL:         h.presignGPURLCtx(ctx, collection.PosterURL),
 		BackdropURL:       h.presignBackdropURLCtx(ctx, collection.BackdropURL),
 		PosterThumbhash:   collection.PosterThumbhash,

@@ -1,3 +1,8 @@
+import { usePartyPlaybackGuard } from "@/pages/watchtogether/hooks/usePartyPlaybackGuard";
+import {
+  LiveRoomContext,
+  useLiveRoomPresence,
+} from "@/pages/watchtogether/hooks/useLiveRoomPresence";
 import { useRootHeightProperty } from "@/hooks/useRootHeightProperty";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
 import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
@@ -26,13 +31,6 @@ import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lu
 import { useLocation } from "react-router";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
-import {
-  getAccessToken,
-  getAuthContextVersion,
-  getDeviceHeaders,
-  getProfileToken,
-  refreshAuthentication,
-} from "@/api/client";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -57,7 +55,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { lastBufferingMode, rememberBufferingMode } from "@/player/buffering-mode-memory";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
-import { PlayerConfigProvider, type PlayerConfig } from "@/player/context/PlayerConfigContext";
 import { WatchIssueReport } from "./WatchIssueReport";
 import type { BufferingMode } from "@/player/buffering-quality";
 import type {
@@ -70,7 +67,7 @@ import type {
 } from "@/player/types";
 import { useSeriesEpisodes } from "@/player/hooks/useSeriesEpisodes";
 import { formatTime } from "@/player/utils/formatTime";
-import { storage } from "@/utils/storage";
+import { PlaybackConfigProvider } from "./PlaybackConfigProvider";
 import { PlaybackFullscreenRoot } from "./PlaybackFullscreenRoot";
 import { WatchPlaybackControllerContext } from "./watchPlaybackContext";
 import type { WatchPlaybackControllerValue } from "./watchPlaybackContext";
@@ -92,6 +89,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
+import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -332,7 +330,8 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
 
   // Playback belongs to the profile that started it. When the household
   // switches profiles the player must not keep serving the old profile's
-  // media, nor report its progress under the new one: tear it down.
+  // media: tear it down. PlaybackConfigProvider keeps the teardown's last
+  // report and stop on the old profile.
   useEffect(() => {
     if (!state.request) {
       playbackProfileRef.current = null;
@@ -556,6 +555,12 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const location = useLocation();
+  // Resolve the profile's current room once for all catalog menus.
+  const live = useLiveRoomPresence(
+    !state.request?.roomId && !location.pathname.startsWith("/rooms"),
+  );
+  const guard = usePartyPlaybackGuard({ startPlayback, syncRouteRequest });
   const value = useMemo<WatchPlaybackControllerValue>(
     () => ({
       state,
@@ -563,13 +568,13 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
         !!state.request && state.mode !== "foreground" && state.mode !== "post-roll",
       isBackgroundBarVisible:
         !!state.request && state.mode !== "foreground" && state.mode !== "post-roll",
-      startPlayback,
+      startPlayback: guard.startPlayback,
       minimizePlayback,
       exitPlayback,
       stopPlayback,
       enterPostRoll,
       returnToWatch,
-      syncRouteRequest,
+      syncRouteRequest: guard.syncRouteRequest,
       handleRouteExit,
       setPictureInPictureActive,
       clearPendingReturnNavigation,
@@ -578,13 +583,13 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
-      startPlayback,
+      guard.startPlayback,
       minimizePlayback,
       exitPlayback,
       stopPlayback,
       enterPostRoll,
       returnToWatch,
-      syncRouteRequest,
+      guard.syncRouteRequest,
       handleRouteExit,
       setPictureInPictureActive,
       clearPendingReturnNavigation,
@@ -596,7 +601,8 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
   return (
     <WatchPlaybackSnapshotStoreContext.Provider value={snapshotStore}>
       <WatchPlaybackControllerContext.Provider value={value}>
-        {children}
+        <LiveRoomContext.Provider value={live}>{children}</LiveRoomContext.Provider>
+        {guard.dialog}
       </WatchPlaybackControllerContext.Provider>
     </WatchPlaybackSnapshotStoreContext.Provider>
   );
@@ -769,19 +775,10 @@ function WatchPlaybackHostContent() {
   const isForeground = activeRequest != null && state.mode === "foreground";
   const requestKey = activeRequest?.requestKey ?? null;
 
-  const playerConfig = useMemo<PlayerConfig>(
-    () => ({
-      apiBaseUrl: "/api/v2",
-      getAccessToken: () => getAccessToken(),
-      getProfileId: () => storage.get(storage.KEYS.PROFILE_ID),
-      getProfileToken: () => getProfileToken(),
-      getDeviceHeaders,
-      refreshToken: refreshAuthentication,
-      getAuthContext: getAuthContextVersion,
-      // Leaving the player marks these surfaces stale at once (below), but the
-      // stop is still in flight then. Read them again once it lands.
-      onSessionStopped: () => void refreshPlaybackSurfaceQueries(queryClient),
-    }),
+  // Leaving the player marks these surfaces stale at once (below), but the
+  // stop is still in flight then. Read them again once it lands.
+  const handleSessionStopped = useCallback(
+    () => void refreshPlaybackSurfaceQueries(queryClient),
     [queryClient],
   );
 
@@ -864,10 +861,17 @@ function WatchPlaybackHostContent() {
         return;
       }
 
+      // The item keeps one position for all of its parts.
+      const variants = activeItem?.playback_variants;
+      const isPart = mayPlayAPart(variants, exitState.lastFileId);
+      const itemPosition = isPart
+        ? multipartItemPosition(variants, exitState.lastFileId, exitState.positionSeconds)
+        : { position: exitState.positionSeconds, duration: exitState.durationSeconds };
+      if (!itemPosition) return;
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: exitState.positionSeconds,
-        durationSeconds: exitState.durationSeconds,
+        positionSeconds: itemPosition.position,
+        durationSeconds: itemPosition.duration,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
@@ -879,7 +883,7 @@ function WatchPlaybackHostContent() {
   );
 
   const handleExit = useCallback(
-    async (exitState?: PlaybackExitState) => {
+    async (exitState?: PlaybackExitState, roomAction?: "changeTitle") => {
       applyExitStateToCache(exitState);
 
       if (state.mode !== "foreground" && state.mode !== "post-roll") {
@@ -904,7 +908,11 @@ function WatchPlaybackHostContent() {
         if (activeRequest.roomId && activeRequest.roomToken) {
           exitPlayback();
           const roomReturn = buildRoomReturnNavigation(activeRequest);
-          navigate(roomReturn.href, { up: true, replace: true, state: roomReturn.state });
+          navigate(roomReturn.href, {
+            up: true,
+            replace: true,
+            state: { ...roomReturn.state, openPartyPicker: roomAction === "changeTitle" },
+          });
           return;
         }
 
@@ -1097,6 +1105,8 @@ function WatchPlaybackHostContent() {
           {
             contentId: activeRequest.contentId,
             fileId: nextPartFileId,
+            // Force zero for this handoff without making reload restart the part.
+            startNextPart: true,
             // The next part of a version the viewer picked, before Play or
             // in the player, is still the viewer's pick.
             versionPicked: activeRequest.versionPicked || exitState?.versionPinned,
@@ -1383,7 +1393,7 @@ function WatchPlaybackHostContent() {
     state.mode === "foreground" ? "foreground" : isPostRoll ? "postroll" : "detached";
 
   return (
-    <PlayerConfigProvider config={playerConfig}>
+    <PlaybackConfigProvider onSessionStopped={handleSessionStopped}>
       {(isForeground || isPostRoll) && <WatchPlaybackTitle title={activeItem.title} />}
       <Suspense fallback={isForeground || isPostRoll ? <PlaybackPreparingScreen /> : null}>
         <WatchIssueReport
@@ -1450,7 +1460,7 @@ function WatchPlaybackHostContent() {
           </Suspense>
         </LocalErrorBoundary>
       )}
-    </PlayerConfigProvider>
+    </PlaybackConfigProvider>
   );
 }
 

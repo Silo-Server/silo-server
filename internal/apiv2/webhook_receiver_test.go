@@ -96,6 +96,43 @@ func TestWebhookReceiverRealDeliveryDB(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), "SELECT attrs->>'path_pattern' FROM webhook_sync_event_logs ORDER BY id DESC LIMIT 1").Scan(&pattern); err != nil || pattern != Prefix+"/webhook-sync/webhooks/{secret}" {
 		t.Fatal(pattern, err)
 	}
+	// A delivery for another Plex server says nothing about this connection.
+	// Retain both the previous failure and the original receipt time.
+	if _, err := pool.Exec(t.Context(), `UPDATE webhook_sync_connections SET server_id='home',
+		last_webhook_received_at='2026-01-01 UTC', last_webhook_error_at='2026-01-02 UTC',
+		last_webhook_error_message='lookup failed'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		payload string
+		status  int
+	}{
+		{`{"event":"media.scrobble","Server":{"uuid":"other"},"Account":{"id":1},"Metadata":{"ratingKey":"1","type":"movie"}}`, 204},
+		{`{"event":"media.scrobble","Server":{"uuid":"other"}}`, 400},
+		{`{"event":"media.scrobble","Server":{"uuid":"other"},"Account":{"id":"invalid"}}`, 400},
+	} {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		if err := form.WriteField("payload", tc.payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, Prefix+"/webhook-sync/webhooks/receiver-secret", &body)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Errorf("foreign event status = %d, want %d", rec.Code, tc.status)
+		}
+		var unchanged bool
+		if err := pool.QueryRow(t.Context(), `SELECT last_webhook_received_at='2026-01-01 UTC'
+			AND last_webhook_error_at='2026-01-02 UTC' AND last_webhook_error_message='lookup failed'
+			FROM webhook_sync_connections`).Scan(&unchanged); err != nil || !unchanged {
+			t.Errorf("foreign event changed connection health: %v", err)
+		}
+	}
 	// Invalid proof is rejected without reading even an unknown-length body.
 	unread := new(webhookUnreadBody)
 	req := httptest.NewRequest(http.MethodPost, Prefix+"/webhook-sync/webhooks/invalid", unread)

@@ -13,15 +13,24 @@ import { useT } from "@/i18n";
  * person has no other way into a browser, so the notice only points to the
  * app. Decide with `useAppKeySessionAccess`.
  */
-export function SignInAgainNotice({ signInAgain }: { signInAgain: boolean }) {
+export function SignInAgainNotice({
+  signInAgain,
+  preserveSession = false,
+}: {
+  signInAgain: boolean;
+  preserveSession?: boolean;
+}) {
   const t = useT();
   const { logoutOfSiloOnly } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  if (!signInAgain) {
+  // During app setup a cancelled provider sign-in must leave this browser usable.
+  if (!signInAgain || preserveSession) {
     return (
       <p role="status" className="text-muted-foreground text-sm">
-        {t("web.settings.signInAgain.useApp")}
+        {signInAgain
+          ? t("web.settings.signInAgain.manageDevices")
+          : t("web.settings.signInAgain.useApp")}
       </p>
     );
   }

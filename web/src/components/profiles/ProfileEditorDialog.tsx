@@ -25,12 +25,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  useAvatarCategories,
   useCreateProfile,
   useDeleteProfileAvatar,
   useUpdateProfile,
   useUploadProfileAvatar,
 } from "@/hooks/queries/profiles";
-import { avatarCategories } from "@/lib/profile-avatars";
 import { PLAYBACK_QUALITY_OPTIONS, type PlaybackQualityPreset } from "@/lib/playback-quality";
 import {
   ADVISORY_AGE_OPTIONS,
@@ -44,7 +44,9 @@ import {
 } from "@/lib/profile-management";
 import { cn } from "@/lib/utils";
 import { AllowedTitlesSection } from "@/components/profiles/AllowedTitlesSection";
+import { ProfileExcludedTags } from "@/components/profiles/ProfileExcludedTags";
 import { ProfileLibraryAccess } from "@/components/profiles/ProfileLibraryAccess";
+import { ProfileSwitchCard } from "@/components/profiles/ProfileSwitchCard";
 import {
   profileHasMaturityLimit,
   useCanManageTitleAllowances,
@@ -80,6 +82,7 @@ export function ProfileEditorDialog({
   requireAdvisoryAgeSupported = false,
   farmAvatarsSupported = false,
   requestsAllowedSupported = false,
+  excludedTagsSupported = false,
   profileContext,
   save,
   onOpenChange,
@@ -88,7 +91,8 @@ export function ProfileEditorDialog({
 }: ProfileEditorDialogProps) {
   const t = useT();
   const mode = profile ? "edit" : "create";
-  const impersonating = useOptionalAuth()?.isImpersonating;
+  const auth = useOptionalAuth();
+  const impersonating = auth?.isImpersonating;
   const canEditPin = !profile?.sync_id || (!save && !impersonating);
   const sortedLibraries = useMemo(
     () => [...libraries].sort((left, right) => left.sort_order - right.sort_order),
@@ -123,6 +127,10 @@ export function ProfileEditorDialog({
             requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
             farmAvatarsSupported={farmAvatarsSupported}
             requestsAllowedSupported={requestsAllowedSupported}
+            excludedTagsSupported={excludedTagsSupported}
+            // The tag list is read as a profile. Household setup can run
+            // before one is acting; the field then takes typed tags only.
+            canListTags={!!profileContext || !!auth?.profile}
             profileContext={profileContext}
             save={save}
             onOpenChange={onOpenChange}
@@ -145,6 +153,8 @@ function ProfileEditorForm({
   requireAdvisoryAgeSupported,
   farmAvatarsSupported,
   requestsAllowedSupported,
+  excludedTagsSupported,
+  canListTags,
   profileContext,
   save,
   onOpenChange,
@@ -160,6 +170,8 @@ function ProfileEditorForm({
   requireAdvisoryAgeSupported: boolean;
   farmAvatarsSupported: boolean;
   requestsAllowedSupported: boolean;
+  excludedTagsSupported: boolean;
+  canListTags: boolean;
   profileContext?: ProfileRequestContextSnapshot;
   save?: ProfileEditorSave;
   onOpenChange: (open: boolean) => void;
@@ -194,10 +206,15 @@ function ProfileEditorForm({
   });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarChanged, setAvatarChanged] = useState(false);
+  const avatarCategories = useAvatarCategories(farmAvatarsSupported);
   const selectedCategory = avatarCategories.find((category) =>
     category.presets.some((preset) => preset.id === draft.avatarPreset),
   );
-  const [category, setCategory] = useState(() => selectedCategory ?? avatarCategories[0]!);
+  const [categoryID, setCategoryID] = useState<string>();
+  const category =
+    avatarCategories.find((option) => option.id === categoryID) ??
+    selectedCategory ??
+    avatarCategories[0];
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -222,8 +239,6 @@ function ProfileEditorForm({
   const requireAdvisoryAgeId = useId();
   const requireAdvisoryAgeHelpId = useId();
   const playbackQualityId = useId();
-  const requestsAllowedId = useId();
-  const requestsAllowedHelpId = useId();
   const selectedContentRatingValue =
     draft.maxContentRating === "" ? ANY_CONTENT_RATING_VALUE : draft.maxContentRating;
 
@@ -236,7 +251,8 @@ function ProfileEditorForm({
   );
   const keepUpload = !avatarChanged && profile?.avatar_source === "upload";
   const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
-  const previewImage = filePreviewURL || selectedPreset?.previewUrl || existingUploadedAvatarURL;
+  const previewImage =
+    filePreviewURL || selectedPreset?.url || (!avatarChanged && profile?.avatar_url) || "";
 
   useEffect(() => {
     return () => {
@@ -304,6 +320,10 @@ function ProfileEditorForm({
       nextErrors.libraries = t("web.profiles.editor.librariesRequired");
     }
 
+    if (excludedTagsSupported && current.excludedTagsEnabled && current.excludedTags.length === 0) {
+      nextErrors.excludedTags = t("web.profiles.excludedTags.required");
+    }
+
     return nextErrors;
   }
 
@@ -327,14 +347,16 @@ function ProfileEditorForm({
       !avatarFile &&
       draft.avatarPreset === "";
 
+    const requestOptions = {
+      advisoryAgeSupported,
+      requireAdvisoryAgeSupported,
+      requestsAllowedSupported,
+      excludedTagsSupported,
+    };
     let savedProfile: Profile;
     try {
       if (mode === "edit" && profile) {
-        const body = buildProfileUpdateFromDraft(draft, {
-          advisoryAgeSupported,
-          requireAdvisoryAgeSupported,
-          requestsAllowedSupported,
-        });
+        const body = buildProfileUpdateFromDraft(draft, requestOptions);
         if (!canEditPin) delete body.pin;
         // A chosen file replaces the avatar through the upload that follows;
         // clearing it here first would lose the old one if that upload fails.
@@ -345,11 +367,7 @@ function ProfileEditorForm({
           ? await save.update(profile.id, body)
           : await updateMutation.mutateAsync({ id: profile.id, body });
       } else {
-        const body = buildProfileRequestFromDraft(draft, {
-          advisoryAgeSupported,
-          requireAdvisoryAgeSupported,
-          requestsAllowedSupported,
-        });
+        const body = buildProfileRequestFromDraft(draft, requestOptions);
         savedProfile = save ? await save.create(body) : await createMutation.mutateAsync(body);
       }
     } catch {
@@ -418,7 +436,9 @@ function ProfileEditorForm({
                     ? selectedPreset.label
                     : existingUploadedAvatarURL
                       ? t("web.profiles.editor.customUpload")
-                      : t("web.profiles.editor.initialsFallback")}
+                      : previewImage
+                        ? t("web.profiles.editor.avatarAlt")
+                        : t("web.profiles.editor.initialsFallback")}
               </div>
             </div>
           </div>
@@ -491,7 +511,7 @@ function ProfileEditorForm({
           </div>
         </div>
 
-        {farmAvatarsSupported && (
+        {farmAvatarsSupported && category && (
           <div className="space-y-3">
             <div className="space-y-1">
               <Label>{t("web.profiles.editor.presets")}</Label>
@@ -513,7 +533,7 @@ function ProfileEditorForm({
                   variant={option === category ? "default" : "outline"}
                   size="sm"
                   aria-pressed={option === category}
-                  onClick={() => setCategory(option)}
+                  onClick={() => setCategoryID(option.id)}
                 >
                   {option.label}
                 </Button>
@@ -540,11 +560,7 @@ function ProfileEditorForm({
                     aria-pressed={selected}
                     title={preset.label}
                   >
-                    <img
-                      src={preset.previewUrl}
-                      alt={preset.label}
-                      className="size-full rounded-full"
-                    />
+                    <img src={preset.url} alt={preset.label} className="size-full rounded-full" />
                     {selected && (
                       <span className="bg-primary text-primary-foreground absolute end-0 bottom-0 grid size-5 place-items-center rounded-full">
                         <Check className="size-3.5" aria-hidden="true" />
@@ -721,24 +737,29 @@ function ProfileEditorForm({
           onLibraryChange={toggleLibrary}
         />
 
+        {excludedTagsSupported ? (
+          <ProfileExcludedTags
+            draft={draft}
+            error={errors.excludedTags}
+            profileContext={profileContext}
+            suggest={canListTags}
+            onChange={(change) => {
+              setDraft((current) => ({ ...current, ...change }));
+              setErrors((current) => ({ ...current, excludedTags: undefined }));
+            }}
+          />
+        ) : null}
+
         {requestsAllowedSupported ? (
-          <div className="border-border flex flex-wrap items-center justify-between gap-4 rounded-md border px-3 py-2">
-            <div className={SWITCH_ROW_TEXT}>
-              <Label htmlFor={requestsAllowedId}>{t("web.profiles.editor.requestsAllowed")}</Label>
-              <p id={requestsAllowedHelpId} className="text-muted-foreground text-xs">
-                {t("web.profiles.editor.requestsAllowedHint")}
-              </p>
-            </div>
-            <Switch
-              id={requestsAllowedId}
-              aria-describedby={requestsAllowedHelpId}
-              checked={draft.requestsAllowed}
-              onCheckedChange={(checked) => {
-                setRequestsTouched(true);
-                updateDraft("requestsAllowed", checked);
-              }}
-            />
-          </div>
+          <ProfileSwitchCard
+            label={t("web.profiles.editor.requestsAllowed")}
+            hint={t("web.profiles.editor.requestsAllowedHint")}
+            checked={draft.requestsAllowed}
+            onCheckedChange={(checked) => {
+              setRequestsTouched(true);
+              updateDraft("requestsAllowed", checked);
+            }}
+          />
         ) : null}
       </section>
 

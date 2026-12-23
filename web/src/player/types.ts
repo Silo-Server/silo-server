@@ -318,6 +318,8 @@ export interface WatchPageProps {
   /** Shown dimmed behind the loading spinner. */
   backdrop?: PlayerBackdrop;
   fileId?: number;
+  /** The file the page's watch-detail read is keyed by. It can differ from the file to start. */
+  detailFileId?: number;
   /** The viewer chose fileId, so Auto must not swap in another version. */
   versionPicked?: boolean;
   libraryId?: number;
@@ -361,7 +363,7 @@ export interface WatchPageProps {
   seriesContext?: SeriesContext;
   onNavigateEpisode?: (contentId: string, trigger: PlaybackStartTrigger) => void;
   onEnded?: (state?: PlaybackExitState) => void | Promise<void>;
-  onExit: (state?: PlaybackExitState) => void | Promise<void>;
+  onExit: (state?: PlaybackExitState, roomAction?: "changeTitle") => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
   resumeHints?: ResumeHints;
   playbackRequestKey?: string;

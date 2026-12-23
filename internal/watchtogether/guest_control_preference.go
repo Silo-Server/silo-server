@@ -54,8 +54,10 @@ func (s *Service) initialGuestControlPolicy(ctx context.Context, userID int, pro
 // with a different policy returns the winner's and saves nothing. Concurrent
 // changes from different rooms or servers are last-writer-wins, the same as
 // any other setting.
-func (s *Service) UpdatePolicyAndRemember(ctx context.Context, roomID string, user int, profile string, policy GuestControlPolicy) (Snapshot, error) {
-	snapshot, err := s.UpdatePolicy(ctx, roomID, user, profile, policy)
+func (s *Service) UpdatePolicyAndRemember(ctx context.Context, roomID string, user int, profile string, policy GuestControlPolicy, guestsCanSeek bool) (Snapshot, error) {
+	snapshot, err := withRoomOperation(ctx, s, roomID, func(ctx context.Context) (Snapshot, error) {
+		return s.updatePolicy(ctx, roomID, user, profile, policy, guestsCanSeek)
+	})
 	if err == nil && snapshot.GuestControlPolicy == policy {
 		s.rememberGuestControlPolicy(ctx, roomID, user, profile, policy)
 	}

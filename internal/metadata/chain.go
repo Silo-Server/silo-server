@@ -93,6 +93,11 @@ func (r *ChainRepository) SetChain(ctx context.Context, folderID int, entries []
 
 // SetChainTx also serves library creation, where the folder is still uncommitted.
 func SetChainTx(ctx context.Context, tx pgx.Tx, folderID int, entries []ChainEntry) error {
+	// Serialize replacements with the shared library lock taken by season
+	// requests, even when the library has no existing chain rows to lock.
+	if _, err := tx.Exec(ctx, `SELECT id FROM media_folders WHERE id = $1 FOR NO KEY UPDATE`, folderID); err != nil {
+		return fmt.Errorf("locking library for chain replacement: %w", err)
+	}
 	builtin, err := builtinInstallationIDs(ctx, tx)
 	if err != nil {
 		return err
@@ -188,15 +193,6 @@ func (r *ChainRepository) GetAllChainEntries(ctx context.Context, folderID int) 
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
-}
-
-// DeleteChain removes all provider chain entries for a given media folder.
-func (r *ChainRepository) DeleteChain(ctx context.Context, folderID int) error {
-	_, err := r.pool.Exec(ctx, "DELETE FROM library_provider_chains WHERE media_folder_id = $1", folderID)
-	if err != nil {
-		return fmt.Errorf("deleting chain: %w", err)
-	}
-	return nil
 }
 
 // AppendProviderToAllChains adds a provider to every existing library chain

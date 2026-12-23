@@ -155,7 +155,7 @@ generic instantiation whose type is a router by its method set, the `reflect` ca
 method or the memory behind a value (`MethodByName`, `Method`, `NumMethod` on `reflect.Value` or
 `reflect.Type`; `reflect.NewAt`; `reflect.Value.UnsafePointer`, `UnsafeAddr`, `Pointer`), an import
 of `unsafe` in the audited packages, and `http.DefaultServeMux`. Short of `unsafe`, refused there,
-nothing recovers the router; `make lint-router-recovery` reports the same shapes tree-wide in CI.
+nothing recovers the router.
 
 To add a route: register it inside the constructor or in a `chi.Router`-taking helper it calls in
 an audited package, with a literal path and method; run `make route-inventory` and commit the
@@ -284,9 +284,11 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   policy (`internal/contractspec`): pre-lock, a breaking change against the merge base needs
   an exact entry — operation id, rule id, fingerprint — in
   `contracts/api/v2/breaking-approvals.json`; once `contracts/api/v2/LOCKED` exists no entry
-  applies. A new value on a response enum is additive under the enum rules below, so the policy
-  reports oasdiff's `response-property-enum-value-added` as information that needs no entry,
-  before and after the lock. Two cases stay breaking: an addition paired with a removal on the
+  applies. Adding an optional property to a response object or a new value to a response enum
+  is additive under the lenient-decoding and enum rules below, so the policy reports oasdiff's
+  `response-optional-property-added` and `response-property-enum-value-added` as information
+  that needs no entry, before and after the lock (while adding a required response property
+  remains breaking). Two enum cases stay breaking: an addition paired with a removal on the
   same response property, which is a rename, and a value removed from a request enum, which
   stays closed. The spec lint also requires the variants
   of a `oneOf` to keep a shared required tag (such as `kind`) disjoint, so a new tag value can't make a
@@ -931,19 +933,18 @@ of what they describe is open to it and some is not:
   (`lobby_ready`, `member_state`, `picker`, `max_member_state_ids`, `connection_replaced`,
   `socket_protocol`) stay.
 
-The person's own session reads both as before. `TestCapabilityReadsAnswerForTheSession` checks
-every member of both reads for both kinds of session.
+The person's own session reads both as before.
 
 `TestPermissionMembersStateTheirCase` fails by name on a member with no row. A live check, run over
 fakes that report each service available and against Postgres, fails on a true member with no row,
-or a governed one that is true when its operations are all refused. The governed members its harness
-cannot make true for the person's own session have tests of their own: the top-level `allowed` of
+or a governed one that is true when its operations are all refused. Its harness cannot make these
+governed members true for the person's own session, so check them by hand when you change them: the
+top-level `allowed` of
 `getApplePushRegistrationCapabilities`, `getPushRegistrationCapabilities`,
 `getDiagnosticsCapabilities`, `getHistoryImportCapability`, `getOnboardingCapabilities`,
 `getProfileExportCapability`, `getTitleAllowanceCapability`, `getTrailersCapability` and
-`getMetadataAICapability` (`TestRefusedCapabilitiesTellAnotherAppNotAllowed`), and the room read's
-and join's `self_can_manage_room` and `self_can_control_transport`
-(`TestRoomReadLeavesOutAnotherDevicesStream`). Every other governed member names an operation open to
+`getMetadataAICapability`, and the room read's and join's `self_can_manage_room` and
+`self_can_control_transport`. Every other governed member names an operation open to
 such a session, so the rule never makes it false. The exempt members are documents that describe
 server behavior (`getImageCapabilities`, `getNetworkAccessCapabilities`, `getPolicyCapability`,
 `getServerConnections`), whose only action is reading them, the playback plan's
@@ -1575,6 +1576,10 @@ watchlist read still promotes arrived titles), and are the reads clients should 
 clients. Clients detect the membership reads through
 `getPersonalListCapability` (`GET /api/v2/capabilities/personal-lists`), whose
 `membership_supported` is true when they answer.
+
+The [profile avatar catalog](../images-api.md#profile-avatars) (`getAvatarCatalog`)
+is a signed-in discovery operation. Like `listProfiles`, it works before profile
+selection. The catalog order and labels may change without changing stored IDs.
 
 The `profiles` section (Phase 4) ports the rest of the household surface around the pilot's
 `updateProfile`: `listProfiles`, `createProfile`, `deleteProfile`, `listHouseholdSessions`,
@@ -2731,17 +2736,25 @@ administrator section operations after a conflict or a partial multi-request flo
 `web_only` keeps a featured row (a hero banner) on the web app alone. Create and PATCH accept it
 once the capabilities report `web_only`, and every definition answers it. Only a featured row
 keeps it: a save that leaves the row not featured stores `false`, and so does another row taking
-the page's hero spot (`ClearFeaturedForSurface`). A PATCH that makes a row featured stores `false`
+the page's hero spot. A PATCH that makes a row featured stores `false`
 unless it sends `web_only`, so a value an older server left on a demoted row never returns. The
-web shows a page's first featured section as its banner and any later one as a regular row, so
-`web_only` applies to that first featured section only. The viewer section reads (`getHomeLayout`,
-`listHomeSections`, `getHomeSectionItems`, and the three library page equivalents) answer it
-only to a caller whose `X-Silo-Client-Family` is `web`. Any other caller, including one that sends
-no family, never gets it: layouts and lists leave it out and its single-section read answers
+viewer section reads (`getHomeLayout`, `listHomeSections`, `getHomeSectionItems`, and the three
+library page equivalents) answer the page's web-only hero only to a caller whose
+`X-Silo-Client-Family` is `web`. Any other caller, including one that sends no family, never gets
+it: layouts and lists leave it out and its single-section read answers
 `404`. The rule is a positive match because some native callers, such as the tvOS Top Shelf
 extension, send no client headers at all. A profile that turns the row's hero banner off gets a
 regular row, which every client receives. The profile layout editor reads and the catalog browse
 of a section (`source=section`) are not filtered, so the web's See all keeps working.
+
+A page has one hero banner. A create, bulk create, or PATCH that makes a row featured takes the
+hero from every other row on its page in the same transaction; a save of a row that already was
+featured leaves the other rows alone. Administrator definitions saved before this rule can still
+hold several featured rows until an administrator picks a hero, and the administrator section
+reads answer the stored flags. The viewer section reads and the profile section settings resolve
+at most one featured row per page: the first row in display order that the profile made the hero
+itself, else the first featured administrator row. A hidden row or a row of collections is never
+the hero, and every other row answers `featured: false`.
 
 ### Administrator policy document storage
 

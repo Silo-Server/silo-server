@@ -13,6 +13,7 @@ type WatchTogetherCapabilityService interface {
 }
 
 type WatchTogetherCapabilities struct {
+	PartyUpgrades bool `json:"party_upgrades"`
 	Capability
 	StagedSelection     bool   `json:"staged_selection" doc:"Lobbies stage an item and the host starts it explicitly; false for a session another app's key opened, which may not host a room"`
 	LobbyReady          bool   `json:"lobby_ready" doc:"Members mark themselves ready in the lobby over the room socket"`
@@ -54,6 +55,7 @@ func registerWatchTogetherCapabilities(reg *Registry) {
 		return &WatchTogetherCapabilitiesOutput{Body: WatchTogetherCapabilities{
 			Capability:          Capability{Allowed: new(capabilityLoginAllowed(ctx))},
 			StagedSelection:     reg.deps.WatchTogetherStage != nil && reg.deps.WatchTogetherStart != nil && host("staged_selection"),
+			PartyUpgrades:       reg.deps.WatchTogetherSocket != nil && reg.deps.WatchTogetherStage != nil && reg.deps.WatchTogetherStart != nil && reg.deps.WatchTogetherStop != nil && reg.deps.WatchTogetherPicker != nil && reg.deps.CatalogAccess != nil,
 			LobbyReady:          reg.deps.WatchTogetherSocket != nil,
 			ConnectionReplaced:  reg.deps.WatchTogetherSocket != nil,
 			SelectionModeSwitch: reg.deps.WatchTogetherSelectionMode != nil && host("selection_mode_switch"),
