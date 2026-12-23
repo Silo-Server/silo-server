@@ -26579,6 +26579,11 @@ export interface components {
       media_item_id?: string;
       /** @description Episode or item title, as admin playback history names it; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions.
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       node_display_name?: string;
@@ -26740,6 +26745,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description Rows may carry media_transport */
+      media_transport?: boolean;
       network_access_route: boolean;
       node_observations: boolean;
       node_routing: boolean;

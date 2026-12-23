@@ -2701,6 +2701,18 @@
       "value": "الموافقة على الطلبات"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "لا تضبط نوع وسائط هنا إلا إذا اختلف عن الإعدادات العامة الخاصة بالطلبات. يُحتسب النوع الذي له حدّه الخاص على حدة."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "طلب العناوين"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -51118,10 +51130,58 @@
       "value": " ي"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "الحساب"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "الجهاز"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "الأجهزة"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "آخر نشاط"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "التجاوزات"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "المستخدم"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "اعثر على أي جهاز استخدم هذا الخادم، وغيّر إعدادات التشغيل عليه لكل ملف شخصي."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "شاذ"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "الأجهزة"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -51134,6 +51194,16 @@
     {
       "type": 0,
       "value": "اختر جهازًا"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "آخر نشاط "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -51178,6 +51248,12 @@
       "value": "فتح المستخدم"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "إعدادات الجهاز"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -51218,6 +51294,114 @@
       "value": "لا توجد أجهزة تطابق عوامل التصفية"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "أي وقت"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "آخر 24 ساعة"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يوم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر يوم"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر يومين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " أيام"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يومًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "آخر "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يوم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "كل الأنواع"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -51248,6 +51432,102 @@
       "value": "كثيرة التخصيص"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يوم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من يوم"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من يومين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " أيام"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يومًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "قبل أكثر من "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " يوم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "نوع الجهاز"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -51264,6 +51544,22 @@
     {
       "type": 0,
       "value": "لا شيء"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "أي عدد"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " أو أكثر"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -51418,6 +51714,80 @@
     {
       "type": 0,
       "value": "JSON"
+    }
+  ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " حساب"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حساب واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حسابان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " حسابات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " حسابًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " حساب"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.list.clearAll": [
@@ -51666,6 +52036,104 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل الأجهزة"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل مزيد من الأجهزة"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل مزيد من المستخدمين"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل أجهزة هذا المستخدم"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مستخدم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مستخدم واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مستخدمان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مستخدمين"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مستخدمًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مستخدم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -51876,6 +52344,98 @@
     {
       "type": 0,
       "value": "حالة شاذة: نمط التجاوزات يختلف عن أجهزة المنصة نفسها، أو الجهاز خامل"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " أخرى"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " تجاوز"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تجاوز واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تجاوزان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " تجاوزات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " تجاوزًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " تجاوز"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -52264,6 +52824,24 @@
     {
       "type": 0,
       "value": "جهاز بلا اسم"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "كل الأجهزة"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "طريقة العرض"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "حسب المستخدم"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -84951,6 +85529,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "إضافة"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "إضافة إلى "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -84967,6 +85561,50 @@
     {
       "type": 0,
       "value": "الإبقاء على السر المحفوظ"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "جديد"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "لم تتم إضافة أي عنصر"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "غير مُعدّ"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "إزالة"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "سيتوقف المكون الإضافي عن استخدام هذه الإعدادات حتى تُدخلها مرة أخرى."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "إزالة "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "؟"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -94285,6 +94923,12 @@
       "value": "تم حذف القاعدة"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "فشل حفظ القاعدة"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -97351,7 +97995,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "للتطبيقات التي تفتح روابط التشغيل المباشر والتنزيل دون تسجيل الدخول، مثل Findroid. يسمح بالوصول لمدة ساعتين بعد أن يطلب تطبيق مسجّل الدخول على عنوان IP نفسه تشغيل ذلك الملف. ويمكن لأي شخص يشارك عنوان IP ذلك (الشبكة المنزلية نفسها أو مشغّل شبكة الهاتف المحمول نفسه أو شبكة VPN نفسها) تشغيله أيضًا؛ لا تفعّله إلا إذا كنت تستخدم أحد تلك التطبيقات."
+      "value": "للتطبيقات التي تفتح روابط التشغيل المباشر والتنزيل دون تسجيل الدخول، مثل Findroid، ولإصدارات Rivulet الأقدم التي تحمّل الترجمة بهذه الطريقة. يسمح بالوصول لمدة ساعتين بعد أن يطلب تطبيق مسجّل الدخول على عنوان IP نفسه تشغيل ذلك الملف. ويمكن لأي شخص يشارك عنوان IP ذلك (الشبكة المنزلية نفسها أو مشغّل شبكة الهاتف المحمول نفسه أو شبكة VPN نفسها) تشغيله أيضًا؛ لا تفعّله إلا إذا كنت تستخدم أحد تلك التطبيقات."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -108037,6 +108681,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "إذا كان العنوان "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -108699,6 +109353,12 @@
     {
       "type": 0,
       "value": "يمكن للمسؤولين دائمًا الموافقة على الطلبات."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "استخدام الإعدادات العامة"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -109681,6 +110341,170 @@
     {
       "type": 0,
       "value": "الوجهة"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "ما تضبطه"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "ستتبع الطلبات التي تطابقها قواعدك الأخرى والإعدادات أعلاه."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "تُنفَّذ القواعد من الأعلى إلى الأسفل. أول قاعدة مطابقة تضبط خيارًا هي التي تحدده، وكل ما لا تضبطه أي قاعدة يتبع الإعدادات أعلاه. تُحفظ التغييرات تلقائيًا."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "اختر الطلبات التي تطابقها هذه القاعدة وما تضبطه."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يتبع كل فيلم الإعدادات أعلاه. أضف قاعدة إذا كانت بعض الأفلام تحتاج إلى إعدادات مختلفة، مثل الأنمي أو الأعمال المخصصة للأطفال."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يتبع كل مسلسل الإعدادات أعلاه. أضف قاعدة إذا كانت بعض المسلسلات تحتاج إلى إعدادات مختلفة، مثل الأنمي أو الأعمال المخصصة للأطفال."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يتبع كل طلب الإعدادات أعلاه. أضف قاعدة إذا كان بعضها يحتاج إلى إعدادات مختلفة."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "تستخدم هذه القاعدة خيارًا لا يدعمه هذا الإصدار من Silo بعد، لذا لا يمكن حفظها هنا."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "لم يستجب "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "، لذا لا يمكن عرض ما تضبطه هذه القاعدة."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "القواعد"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل القواعد."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "لا يعالج "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " طلبات من هذا النوع حاليًا. لن تُستخدم هذه القواعد إلى أن يبدأ في معالجتها."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "قواعد "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "لم يستجب "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "، لذا لا يمكن عرض النتيجة لهذا العنوان."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — مطابقة"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "اختبر القواعد المحفوظة التي يطابقها عنوان ما، وكيف سيُعالَج طلب له."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "لم يستجب "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": ". لا يُعرض إلا ما تطابقه هذه القواعد."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -185496,6 +186320,18 @@
     {
       "type": 0,
       "value": "بعيد"
+    }
+  ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "تنتقل الوسائط عبر اتصال مباشر بين الجهاز وهذا الخادم."
     }
   ],
   "web.player.routeBadge.unknownNetwork": [

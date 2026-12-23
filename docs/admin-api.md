@@ -328,6 +328,17 @@ or reverse proxy access. This records the prepared route, not a live measurement
 of every media request or an inference from the client's IP address. Provider
 display names come from `/api/v2/network-access/capabilities`.
 
+`media_transport` on a session row is `direct` when the media of the session's
+current plan travels over a direct connection between the device and the API host
+(Silo Direct), and `regular` for every other path. It is unrelated to direct play.
+Each replan updates it, but it does not check the connection between plans. It is
+absent when unknown: for a session planned before the server recorded it, for one
+a server rebuilt from its stream token alone, and for Jellyfin-protocol and
+Audiobookshelf sessions. `media_transport: true` on the same
+capability response advertises the field. For the devices that hold a direct path
+now, whether or not they are playing, read
+[the peers list](direct-connections-api.md#peers-read).
+
 `stream_location` on each admin session row reports `local` or `remote` using
 the same trusted client-IP and provider-path classification as the bitrate
 policy. Private, loopback, and link-local clients on the default path are local;
@@ -342,7 +353,8 @@ even if a later media request arrives over another network path. A session's
 [egress](#session-egress) counts under this location.
 
 The web activity views show that network alongside the named execution and egress
-nodes. API egress is labeled "API server"; its reporting identity remains in the
+nodes, and a "Silo Direct" badge in place of the network for a `direct` session.
+API egress is labeled "API server"; its reporting identity remains in the
 tooltip. Native and Jellyfin-compatible playback both populate the route, including
 session recovery.
 
