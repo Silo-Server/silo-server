@@ -139,6 +139,7 @@ type adminPlaybackCommandReceipt struct {
 	name     playback.CommandName
 	actorID  int
 	payload  string
+	reason   string
 	delivery string
 	// answer is set for a message: its wait for the player's result, which
 	// decides the delivery a replay reports.
@@ -223,7 +224,7 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 		return AdminPlaybackCommandView{}, err
 	}
 
-	receipt := adminPlaybackCommandReceipt{sequence: in.Sequence, name: in.Name, actorID: in.ActorID, payload: string(payload) + "\x00" + in.Reason}
+	receipt := adminPlaybackCommandReceipt{sequence: in.Sequence, name: in.Name, actorID: in.ActorID, payload: string(payload), reason: in.Reason}
 
 	// Session lookup, admission, dispatch and recording all happen under the
 	// ledger lock. The lane is already serialized per session and the
@@ -262,7 +263,7 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 		h.commandLedgers[in.SessionID] = ledger
 	}
 	if prior, ok := ledger.receipts[in.CommandID]; ok {
-		if prior.sequence != receipt.sequence || prior.name != receipt.name || prior.actorID != receipt.actorID || prior.payload != receipt.payload {
+		if prior.sequence != receipt.sequence || prior.name != receipt.name || prior.actorID != receipt.actorID || prior.payload != receipt.payload || prior.reason != receipt.reason {
 			return AdminPlaybackCommandView{}, ErrAdminPlaybackCommandConflict
 		}
 		view := AdminPlaybackCommandView{CommandID: in.CommandID, Sequence: in.Sequence, Outcome: AdminPlaybackCommandReplayed, Delivery: prior.delivery}
@@ -373,7 +374,11 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 	}
 	fallback := func() {
 		h.playback.forgetRealtimeCommand(in.CommandID)
-		err := h.endSessionForAdmin(in.SessionID, playback.AdminStopMetadata(cause, in.Reason))
+		cause, reason := cause, in.Reason
+		if stop, ok := h.laterStop(in.SessionID, in.Sequence); ok {
+			cause, reason = playback.EndCauseAdminStop, stop.reason
+		}
+		err := h.endSessionForAdmin(in.SessionID, playback.AdminStopMetadata(cause, reason))
 		// The ledger goes only once the session is gone. A stop that failed
 		// leaves the session live, and its applied-once ordering with it.
 		if err == nil || errors.Is(err, playback.ErrSessionNotFound) {
@@ -391,6 +396,22 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 		return AdminPlaybackDeliveryFallbackScheduled, nil
 	}
 	return "", result.DispatchErr
+}
+
+// laterStop is the newest stop accepted for the session after sequence. An
+// unanswered pause's deadline can end the play before that stop's own does,
+// and the end is then the stop's.
+func (h *AdminPlaybackControlHandler) laterStop(sessionID string, sequence int64) (stop adminPlaybackCommandReceipt, ok bool) {
+	h.commandMu.Lock()
+	defer h.commandMu.Unlock()
+	if ledger := h.commandLedgers[sessionID]; ledger != nil {
+		for _, receipt := range ledger.receipts {
+			if receipt.name == playback.CommandStop && receipt.sequence > sequence {
+				stop, ok, sequence = receipt, true, receipt.sequence
+			}
+		}
+	}
+	return stop, ok
 }
 
 func (h *AdminPlaybackControlHandler) dropCommandLedger(sessionID string) {
