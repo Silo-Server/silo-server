@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
@@ -46,6 +47,11 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 	}
 
 	version := detail.Versions[0]
+	if detail.DownloadFileID > 0 {
+		if i := slices.IndexFunc(detail.Versions, func(v catalog.FileVersion) bool { return v.FileID == detail.DownloadFileID }); i >= 0 {
+			version = detail.Versions[i]
+		}
+	}
 	mediaSourceID := firstNonEmpty(r.URL.Query().Get("mediaSourceId"), r.URL.Query().Get("MediaSourceId"))
 	sourceFromRoute := mediaSourceID == "" && routeFileID > 0
 	if sourceFromRoute {

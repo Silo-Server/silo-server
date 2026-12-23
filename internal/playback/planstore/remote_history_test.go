@@ -161,7 +161,7 @@ func TestRemoteCheckpointUsesWinningStopDB(t *testing.T) {
 		t.Helper()
 		sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedSampleAt, StopID: id}
 		wrote, _, err := userstore.WritePlaybackProgress(ctx, store, sample, attempt.ProfileID, "movie", 600, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
-		if err != nil || wrote != want {
+		if wrote != want || err != nil && (want || !errors.Is(err, userstore.ErrPlaybackSampleNotLatest)) {
 			t.Fatalf("checkpoint wrote=%t err=%v want=%t", wrote, err, want)
 		}
 	}
@@ -308,6 +308,46 @@ func TestRemoteExpiredFollowerCanRejoinDB(t *testing.T) {
 
 // The session looked up who saves before another screen took over. The write
 // itself must still refuse, for a resume point and for a finished title.
+// Two paused screens: the one that saves leaves, and the other takes over. Its
+// next report repeats its position, but is the first one it saves by. Dated by
+// when the film last moved, it would lose the viewing its history entry.
+func TestAPausedScreenThatTakesOverCanSaveDB(t *testing.T) {
+	ctx, pool, plans, session := newLifecycleAttemptDB(t)
+	attempt, err := plans.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES ($1,$2)", attempt.UserID, attempt.ProfileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_remote_history (user_id,profile_id,playback_attempt_id,viewing_id,role)
+		VALUES ($1,$2,$3,$4,'follower')`, attempt.UserID, attempt.ProfileID, attempt.PlaybackAttemptID, session); err != nil {
+		t.Fatal(err)
+	}
+	paused := func(sequence int64) time.Time {
+		t.Helper()
+		receipt, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: sequence, Position: 600, IsPaused: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return receipt.AcceptedAt
+	}
+	if first := paused(1); !paused(2).Equal(first) {
+		t.Fatal("a repeated pause counts as playing")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE playback_remote_history SET role='writer', writer_since=clock_timestamp() WHERE playback_attempt_id=$1", attempt.PlaybackAttemptID); err != nil {
+		t.Fatal(err)
+	}
+	taken := paused(3)
+	policy, err := plans.RemoteHistory(ctx, attempt.UserID, attempt.ProfileID, session)
+	if err != nil || !policy.Accepts(taken) {
+		t.Fatalf("a paused screen can never save: %+v, sample of %v, err %v", policy, taken, err)
+	}
+	if !paused(4).Equal(taken) {
+		t.Fatal("only the first report after taking over is new")
+	}
+}
+
 func TestOnlyTheRemoteWriterSavesProgressDB(t *testing.T) {
 	for name, position := range map[string]float64{"resume point": 600, "finished": 3590} {
 		t.Run(name, func(t *testing.T) {
@@ -342,7 +382,7 @@ func TestOnlyTheRemoteWriterSavesProgressDB(t *testing.T) {
 				}
 				sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}
 				wrote, _, err := userstore.WritePlaybackProgress(ctx, store, sample, attempt.ProfileID, "movie", position, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
-				if err != nil || wrote != want {
+				if wrote != want || err != nil && (want || !errors.Is(err, userstore.ErrPlaybackSampleNotLatest)) {
 					t.Fatalf("%s wrote=%t err=%v want=%t", role, wrote, err, want)
 				}
 			}

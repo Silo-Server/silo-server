@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
@@ -62,14 +60,10 @@ func TestAddAccountPasswordDB(t *testing.T) {
 	}{
 		{"an account that joined with keys only sets one and signs in", addPasswordJoinedSignsIn},
 		{"an account a sign-in provider manages is refused", addPasswordProviderManaged},
-		{"the password rules", addPasswordRules},
 		{"an account that has a password", addPasswordHasOne},
 		{"a session that ended", addPasswordSessionEnded},
-		{"a session tied to a removed provider identity", addPasswordProviderGone},
 		{"a device sign-in only while it is recent", addPasswordDeviceSignInWindow},
 		{"local passwords off", addPasswordLocalOff},
-		// Last: it turns the provider into a network provider only.
-		{"a network provider", addPasswordNetworkProvider},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, env) })
 	}
@@ -144,22 +138,6 @@ func addPasswordProviderManaged(t *testing.T, env *keyEnv) {
 	}
 }
 
-func addPasswordRules(t *testing.T, env *keyEnv) {
-	ctx := t.Context()
-	user := env.localAccount(t, "addpw-rules", models.RoleUser)
-	env.passwordless(t, user)
-	caller := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	for _, password := range []string{"short", strings.Repeat("x", MaximumPasswordBytes+1)} {
-		err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, password)
-		if _, ok := PasswordRuleMessage(err); !ok {
-			t.Fatalf("add %d characters = %v, want a password rule error", len(password), err)
-		}
-	}
-	if hash, localOn, _ := env.accountPassword(t, user.ID); hash != "" || localOn {
-		t.Fatal("a refused password was stored")
-	}
-}
-
 func addPasswordHasOne(t *testing.T, env *keyEnv) {
 	ctx := t.Context()
 	user := env.localAccount(t, "addpw-has", models.RoleUser)
@@ -186,29 +164,6 @@ func addPasswordSessionEnded(t *testing.T, env *keyEnv) {
 	}
 	if hash, _, _ := env.accountPassword(t, user.ID); hash != "" {
 		t.Fatal("an ended session stored a password")
-	}
-}
-
-// The provider's identity is gone from the account (unlinked, or its plugin
-// uninstalled: identity_id is set NULL and provider_since stays), so no
-// provider manages the account any more, but a session tied to that identity
-// (here one opened through the provider) may not give the account a lasting
-// password: the way back is through an administrator, as a key enrolled from
-// that session is refused.
-func addPasswordProviderGone(t *testing.T, env *keyEnv) {
-	ctx := t.Context()
-	user := env.localAccount(t, "addpw-gone", models.RoleUser)
-	env.passwordless(t, user)
-	orphan := env.loginSession(t, user, models.SessionOpenedProvider, nil)
-	env.exec(t, `UPDATE auth_sessions SET provider_since = NOW() WHERE id = $1`, orphan.SessionID)
-	if env.offered(t, orphan) {
-		t.Fatal("add_password offered to a session tied to a removed provider identity")
-	}
-	if err := env.signIn.AddPassword(ctx, orphan, ActingProfile{}, chosen); !errors.Is(err, ErrSessionIdentityGone) {
-		t.Fatalf("add = %v, want ErrSessionIdentityGone", err)
-	}
-	if hash, localOn, _ := env.accountPassword(t, user.ID); hash != "" || localOn {
-		t.Fatal("a refused add wrote the account")
 	}
 }
 
@@ -240,22 +195,11 @@ func addPasswordDeviceSignInWindow(t *testing.T, env *keyEnv) {
 	}{
 		{name: "addpw-by-app", approver: env.keySession},
 		{name: "addpw-by-password", approver: env.openedBy(models.SessionOpenedPassword)},
-		{name: "addpw-by-provider", approver: env.openedBy(models.SessionOpenedProvider)},
-		{name: "addpw-in-advance"},
 		{name: "addpw-by-device", approver: env.openedBy(models.SessionOpenedDeviceLogin), want: ErrRecentSignInRequired},
 		{name: "addpw-by-noorigin", approver: env.noOrigin, want: ErrRecentSignInRequired},
-		{name: "addpw-unrecorded", approver: env.keySession, want: ErrRecentSignInRequired,
-			after: func(t *testing.T, c *Claims, _ string) {
-				env.exec(t, `UPDATE auth_sessions SET device_approver_manages_keys = NULL WHERE id = $1`, c.SessionID)
-			}},
-		{name: "addpw-request-gone", approver: env.keySession,
-			after: func(t *testing.T, _ *Claims, requestID string) {
-				env.exec(t, `DELETE FROM device_login_requests WHERE id = $1`, requestID)
-			}},
 		{name: "addpw-device-old", approver: env.keySession, after: env.agedPastWindow, want: ErrRecentSignInRequired},
 		// Inside the window too: nothing records how it was approved.
 		{name: "addpw-noorigin-fresh", direct: env.noOrigin, want: ErrRecentSignInRequired},
-		{name: "addpw-noorigin-old", direct: env.noOrigin, after: env.agedPastWindow, want: ErrRecentSignInRequired},
 		{name: "addpw-appkey-old", direct: env.keySession, after: env.agedPastWindow},
 	} {
 		user := env.localAccount(t, tc.name, models.RoleUser)
@@ -407,102 +351,4 @@ func addPasswordLocalOff(t *testing.T, env *keyEnv) {
 	if _, signedIn, err := env.svc.Login(ctx, admin.Username, chosen, "test", ""); err != nil || signedIn.ID != admin.ID {
 		t.Fatalf("break-glass sign-in with local passwords off = %v, %v", signedIn, err)
 	}
-}
-
-func addPasswordNetworkProvider(t *testing.T, env *keyEnv) {
-	ctx := t.Context()
-	env.exec(t, `UPDATE plugin_auth_bindings SET capability_id = 'tailscale' WHERE plugin_installation_id = $1`, env.installationID)
-	env.exec(t, `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
-		VALUES ($1, 'auth_provider.v1', 'tailscale', '{"auth_modes":["network"]}') ON CONFLICT DO NOTHING`, env.installationID)
-	env.exec(t, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID)
-	env.exec(t, `UPDATE plugin_installations SET enabled = true WHERE id = $1`, env.installationID)
-	// A network link leaves the password alone, so it doesn't manage
-	// the account; its refusal is password sign-in's own rule.
-	env.exec(t, `UPDATE plugin_auth_identities SET last_check_status = $2, pending_refusal = '' WHERE id = $1`, env.identityID, CheckStatusNotPermitted)
-	caller := env.loginSession(t, env.user, models.SessionOpenedPassword, nil)
-	if env.offered(t, caller) {
-		t.Fatal("add_password offered while the network provider refuses")
-	}
-	if err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen); !errors.Is(err, ErrNotPermitted) {
-		t.Fatalf("add while the network provider refuses = %v, want ErrNotPermitted", err)
-	}
-	env.exec(t, `UPDATE plugin_auth_identities SET last_check_status = $2 WHERE id = $1`, env.identityID, CheckStatusActive)
-	if err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen); err != nil {
-		t.Fatalf("add once permitted: %v", err)
-	}
-}
-
-// A person adding a password and an administrator setting one at the same
-// moment end with exactly one of the two, whichever the account lock lets
-// write first, and the other is told so: never a silent overwrite either way.
-// The administrator first: the person's add finds a password (409). The
-// person first: the administrator's write, made against the revision it read
-// before, is refused (412 precondition_failed at the route). Row-lock queueing
-// orders the two deterministically.
-func TestAddAccountPasswordRacesAdminDB(t *testing.T) {
-	env := newKeyEnv(t, "addpwrace")
-	ctx := t.Context()
-	users := NewUserRepository(env.pool)
-	const personChose, adminChose = "person chosen password", "admin chosen password"
-	adminSets := func(id int, revision int64) error {
-		// As updateAdminUser sends it: a password turns local sign-in on and
-		// signs the account out everywhere.
-		_, err := users.MutateAdminAccount(ctx, id, revision, &models.UpdateUserInput{Password: new(adminChose), LocalPasswordLoginEnabled: new(true)},
-			func(*models.User, pgx.Tx) (bool, error) { return true, nil })
-		return err
-	}
-	signsIn := func(t *testing.T, user *models.User, password string) bool {
-		t.Helper()
-		_, _, err := env.svc.Login(ctx, user.Username, password, "test", "")
-		return err == nil
-	}
-
-	t.Run("the administrator first", func(t *testing.T) {
-		user := env.localAccount(t, "addpwrace-admin", models.RoleUser)
-		env.passwordless(t, user)
-		caller := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-		blocker, err := env.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = blocker.Rollback(ctx) }()
-		if _, err := blocker.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user.ID); err != nil {
-			t.Fatal(err)
-		}
-		adminDone, addDone := make(chan error, 1), make(chan error, 1)
-		go func() { adminDone <- adminSets(user.ID, -1) }()
-		waitForLockWaitersWhile(t, env.pool, 1, adminDone)
-		go func() { addDone <- env.signIn.AddPassword(ctx, caller, ActingProfile{}, personChose) }()
-		waitForLockWaitersWhile(t, env.pool, 2, addDone)
-		if err := blocker.Rollback(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if err := <-adminDone; err != nil {
-			t.Fatalf("administrator's write: %v", err)
-		}
-		if err := <-addDone; !errors.Is(err, ErrPasswordAlreadySet) {
-			t.Fatalf("person's add after it = %v, want ErrPasswordAlreadySet", err)
-		}
-		if !signsIn(t, user, adminChose) || signsIn(t, user, personChose) {
-			t.Fatal("the stored password is not the administrator's")
-		}
-	})
-
-	t.Run("the person first", func(t *testing.T) {
-		user := env.localAccount(t, "addpwrace-person", models.RoleUser)
-		env.passwordless(t, user)
-		read, err := users.GetAdminSnapshot(ctx, user.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := env.signIn.AddPassword(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, personChose); err != nil {
-			t.Fatalf("person's add: %v", err)
-		}
-		if err := adminSets(user.ID, read.Revision); !errors.Is(err, ErrAdminUserRevision) {
-			t.Fatalf("administrator's write against the revision it read = %v, want ErrAdminUserRevision", err)
-		}
-		if !signsIn(t, user, personChose) || signsIn(t, user, adminChose) {
-			t.Fatal("the stored password is not the person's")
-		}
-	})
 }

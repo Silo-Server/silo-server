@@ -41634,7 +41634,7 @@ export interface components {
       width?: number;
     };
     PlaybackStartBody: {
-      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
+      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
       /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;

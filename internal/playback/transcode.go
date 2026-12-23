@@ -318,9 +318,10 @@ type TranscodeOpts struct {
 	FFmpegLogSink   FFmpegLogSink
 
 	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
-	// delivery feature: FFmpeg's real playlist carries a credential-sized
-	// query once through EXT-X-DEFINE instead of on every segment URI. It
-	// changes playlist text only, never media bytes.
+	// delivery feature: the playlists the server builds and FFmpeg's real
+	// playlist carry a credential-sized query once through EXT-X-DEFINE
+	// instead of on every segment URI. Without it every playlist stays
+	// literal. It changes playlist text only, never media bytes.
 	HLSVariableSubstitution bool
 	// PrepareProgressSink receives PrepareFile's live encode progress. Like
 	// the log sink it is process-local and never frozen into a recipe.
@@ -438,6 +439,11 @@ type TranscodeSession struct {
 	parsedPlaylist       atomic.Pointer[parsedManifest]
 	segmentGeneration    uint64
 	segmentIncarnation   string
+	// segmentAudioRecipe is the audioRecipeKey of the run that owns the
+	// segments on disk. It is separate from opts because an audio switch
+	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
+	// the restart in flight reads or writes it.
+	segmentAudioRecipe string
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -810,6 +816,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		lastPruneHighWater:     opts.StartSegmentNumber - 1,
 		requestFrontier:        opts.StartSegmentNumber - 1,
 		segmentIncarnation:     uuid.NewString(),
+		segmentAudioRecipe:     audioRecipeKey(opts),
 		hwWorkloadDevice:       hwWorkloadDevice,
 		copyPlan:               copyPlan,
 		copyGroups:             copyGroups,
@@ -4727,20 +4734,15 @@ func sameManifestFile(current, inherited os.FileInfo) bool {
 // at 10 ms.
 const outputPollInterval = 10 * time.Millisecond
 
-// WaitForManifest polls until the manifest is ready for playback or the timeout
-// expires. It keeps the initial request open long enough for FFmpeg to write
-// the first safe playback window instead of forcing the client to race a 503.
-func (s *TranscodeSession) WaitForManifest(timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(context.Background(), timeout, false)
-}
-
-// WaitForManifestContext is WaitForManifest that also returns ctx.Err() as
-// soon as ctx ends. It does not stop FFmpeg.
+// WaitForManifestContext polls until the manifest is ready for playback or the
+// timeout expires. It keeps the initial request open long enough for FFmpeg to
+// write the first safe playback window instead of forcing the client to race a
+// 503. It returns ctx.Err() as soon as ctx ends, and does not stop FFmpeg.
 func (s *TranscodeSession) WaitForManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
 	return s.waitForManifest(ctx, timeout, false)
 }
 
-// WaitForGenerationManifest is WaitForManifest for startup readiness: it
+// WaitForGenerationManifest is WaitForManifestContext for startup readiness: it
 // accepts only a manifest the current FFmpeg generation wrote. A reconstruct
 // or replacement that reuses an output directory still holds the previous
 // generation's stream.m3u8 and segments, which would otherwise report a
@@ -5722,7 +5724,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 	segCount := syntheticSegmentCount(totalDur, segDur)
 
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery)
+	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
 
 	hlsVersion := 3
 	if initMap {
@@ -6206,13 +6208,33 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 	return true
 }
 
+// cleanSegmentsForAudioSwitch removes the manifest and every segment when next
+// emits another audio recipe than the segments on disk, and reports whether it
+// did. Segments before the restart point go too: a backward seek would replay
+// the old track, and recovery can encode any of them again. A copy session
+// can't always do that, since its recovery needs FFmpeg's playlist to list the
+// segment, so it keeps them (see cleanStaleOutputForRestart).
+//
+// The recipe is recorded before the replacement starts, so a restart that rolls
+// a failed switch back removes any segment written for the new track meanwhile.
+func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
+	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
+	s.segmentAudioRecipe = current
+	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
+		return false
+	}
+	s.cleanStaleSegments(0)
+	return true
+}
+
 // Restart kills the current ffmpeg process and starts a new one seeking to
 // the given position. startSegment sets -hls_segment_start_number so that
 // output filenames align with the expected segment numbering. Existing segment
 // files are preserved so backward seeks can reuse them, but only while the
 // replacement generation emits the same recipe; copy-mode restarts and
 // recipe-changing restarts clean the manifest and the segments at or after the
-// restart point (see cleanStaleOutputForRestart).
+// restart point (see cleanStaleOutputForRestart), and an encoded session's
+// audio switch cleans every segment (see cleanSegmentsForAudioSwitch).
 func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, startSegment int) error {
 	return s.restart(ctx, seekSeconds, startSegment, 0, false)
 }
@@ -6539,6 +6561,8 @@ func (s *TranscodeSession) restart(
 		// Segments already assembled belong to the plan, not to a run, so
 		// they stay; only the previous run's groups go.
 		opts.copyGroupPrefix = s.copyGroups.startRun(startSegment, audioRecipeKey(opts), generation)
+	} else if s.cleanSegmentsForAudioSwitch(opts) {
+		log.Printf("playback: cleaned transcode output of the previous audio track before restart at segment %d", startSegment)
 	} else if s.cleanStaleOutputForRestart(previousOpts, opts, startSegment) {
 		log.Printf("playback: cleaned stale transcode output at/after segment %d before restart (video %q -> %q)",
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
@@ -6635,7 +6659,13 @@ func (s *TranscodeSession) restart(
 	}
 	s.cmd = cmd
 	s.cancel = cancel
+	// An audio switch sets its options, then waits to restart FFmpeg behind
+	// this restart, which began with the old ones: keep the switch's.
+	latest := s.opts
 	s.opts = opts
+	s.opts.AudioTrackIndex = latest.AudioTrackIndex
+	s.opts.RequireAudioTrack = latest.RequireAudioTrack
+	s.opts.SourceAudioChannels = latest.SourceAudioChannels
 	s.running = true
 	s.restarting = nil
 	s.stdinPipe = stdinPipe
@@ -6734,16 +6764,11 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 	}
 }
 
-// WaitForOpenSegment is the opened-file counterpart to WaitForSegment. It
-// closes the stat-to-open race for HTTP serving while preserving the same
-// restart and ffmpeg-exit error contract.
-func (s *TranscodeSession) WaitForOpenSegment(name string, timeout time.Duration) (*SegmentLease, error) {
-	return s.WaitForOpenSegmentContext(context.Background(), name, timeout)
-}
-
-// WaitForOpenSegmentContext is WaitForOpenSegment that also returns ctx.Err()
-// as soon as ctx ends, so a request the client abandoned stops polling. It
-// does not stop FFmpeg.
+// WaitForOpenSegmentContext is the opened-file counterpart to WaitForSegment.
+// It closes the stat-to-open race for HTTP serving while preserving the same
+// restart and ffmpeg-exit error contract. It returns ctx.Err() as soon as ctx
+// ends, so a request the client abandoned stops polling, and does not stop
+// FFmpeg.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
@@ -7198,15 +7223,6 @@ func (s *TranscodeSession) ReportSegmentDownloaded(segNum int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reportSegmentDownloadedLocked(segNum)
-}
-
-// SegmentGeneration identifies the current ffmpeg timeline. Callers that hold
-// an open segment across a restart use it to prevent the old response from
-// advancing the replacement process's download position.
-func (s *TranscodeSession) SegmentGeneration() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.segmentGeneration
 }
 
 // ReportSegmentDownloadedForGeneration records completion only if the served

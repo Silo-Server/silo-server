@@ -20,8 +20,8 @@ func (h *PlaybackHandler) ownedAttemptV2(ctx context.Context, caller PlaybackCal
 // progress report without its plan documents. The record it returns holds the
 // attempt's identity, media files, stop and party preparation, and of its
 // documents only CurrentPlan's Delivery and source duration, and
-// NormalizedRequest's ProgressPersistence, WatchPartyPreparation and
-// ClientFeatures. Everything else is zero, so use it for nothing else.
+// NormalizedRequest's ProgressPersistence, WatchPartyPreparation,
+// ClientFeatures and MultipartStart. Everything else is zero, so use it for nothing else.
 type progressAttemptReader interface {
 	GetProgressAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error)
 }
