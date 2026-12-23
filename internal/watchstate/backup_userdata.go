@@ -1,6 +1,7 @@
 package watchstate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,6 +55,9 @@ type watchProgressEntry struct {
 	LastHDR        *bool   `json:"last_hdr"`
 	LastCodecVideo *string `json:"last_codec_video"`
 	LastEditionKey *string `json:"last_edition_key"`
+	// LastFilePosition is the point inside LastFileID for a multipart item
+	// (see userstore.WatchProgress). It is restored only with that file.
+	LastFilePosition *float64 `json:"last_file_position_seconds,omitempty"`
 }
 
 type watchPlayEntry struct {
@@ -87,12 +91,68 @@ func (e watchHiddenEntry) removedBefore() pgtype.Timestamptz {
 	return e.RemovedBefore
 }
 
+// watchHistoryWriter writes a watchHistoryDocument one entry at a time, byte
+// for byte as json.Marshal writes the whole. Years of imported plays decode
+// to several times their JSON, so an export never holds them as entries.
+type watchHistoryWriter struct {
+	buf      bytes.Buffer
+	enc      *json.Encoder
+	maxBytes int
+	count    int
+	// lists is how many lists were begun, and entries how many entries the
+	// current one has.
+	lists, entries int
+}
+
+func newWatchHistoryWriter(maxBytes int) *watchHistoryWriter {
+	w := &watchHistoryWriter{maxBytes: maxBytes}
+	w.enc = json.NewEncoder(&w.buf)
+	return w
+}
+
+// list begins the document's next list; every list of the document is
+// begun, in its fields' order.
+func (w *watchHistoryWriter) list(name string) {
+	if w.lists == 0 {
+		w.buf.WriteByte('{')
+	} else {
+		w.buf.WriteString("],")
+	}
+	w.buf.WriteString(`"` + name + `":[`)
+	w.lists++
+	w.entries = 0
+}
+
+// add writes an entry to the current list, refusing one that takes the
+// document over its limit.
+func (w *watchHistoryWriter) add(entry any) error {
+	if w.entries > 0 {
+		w.buf.WriteByte(',')
+	}
+	if err := w.enc.Encode(entry); err != nil {
+		return err
+	}
+	w.buf.Truncate(w.buf.Len() - 1) // Encode ends each value with a newline
+	w.entries++
+	w.count++
+	if w.maxBytes > 0 && w.buf.Len() > w.maxBytes {
+		return userdata.ErrTooLarge
+	}
+	return nil
+}
+
+func (w *watchHistoryWriter) finish() json.RawMessage {
+	w.buf.WriteString("]}")
+	return w.buf.Bytes()
+}
+
 func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, keep userdata.Keep) (userdata.Export, error) {
-	doc := watchHistoryDocument{Progress: []watchProgressEntry{}, History: []watchPlayEntry{}, Hidden: []watchHiddenEntry{}}
+	doc := newWatchHistoryWriter(keep.MaxBytes)
 	items := map[string]bool{}
+	doc.list("progress")
 	rows, err := tx.Query(ctx, `
 		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, hide_from_continue,
-			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
 	if err != nil {
 		return userdata.Export{}, fmt.Errorf("reading watch progress: %w", err)
@@ -100,20 +160,24 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 	for rows.Next() {
 		var e watchProgressEntry
 		if err := rows.Scan(&e.Item, &e.Position, &e.Duration, &e.Completed, &e.UpdatedAt, &e.EventAt, &e.HideFromContinue,
-			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey); err != nil {
+			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey, &e.LastFilePosition); err != nil {
 			rows.Close()
 			return userdata.Export{}, err
 		}
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Progress = append(doc.Progress, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("history")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, watched_at, duration_seconds, completed, source, watch_identity::text
 		FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY watched_at, id`, owner.UserID, owner.ProfileID)
@@ -138,13 +202,17 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.History = append(doc.History, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("hidden")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, hidden_before, updated_at, COALESCE(removed_before, hidden_before)
 		FROM user_history_hidden_items WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
@@ -160,17 +228,15 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Hidden = append(doc.Hidden, e)
+		if err := doc.add(e); err != nil {
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return userdata.Export{}, err
-	}
-	out := userdata.Export{Data: data, Count: len(doc.Progress) + len(doc.History) + len(doc.Hidden)}
+	out := userdata.Export{Data: doc.finish(), Count: doc.count, Items: make([]string, 0, len(items))}
 	for id := range items {
 		out.Items = append(out.Items, id)
 	}
@@ -355,7 +421,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			continue
 		}
 		if !target.SameServer {
-			e.LastFileID = nil
+			e.LastFileID, e.LastFilePosition = nil, nil
 		}
 		prev, seen := newest[local]
 		if !seen {
@@ -374,6 +440,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			updated              = make([]time.Time, n)
 			events               = make([]*time.Time, n)
 			files                = make([]*int, n)
+			filePositions        = make([]*float64, n)
 			resolutions, codecs  = make([]*string, n), make([]*string, n)
 			editions             = make([]*string, n)
 			hdr                  = make([]*bool, n)
@@ -382,6 +449,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			e := newest[local]
 			positions[i], durations[i], completed[i], hide[i] = e.Position, e.Duration, e.Completed, e.HideFromContinue
 			updated[i], events[i], files[i] = e.UpdatedAt, e.EventAt, e.LastFileID
+			filePositions[i] = e.LastFilePosition
 			resolutions[i], codecs[i], editions[i], hdr[i] = e.LastResolution, e.LastCodecVideo, e.LastEditionKey, e.LastHDR
 		}
 		// One statement decides newer-wins against each row as committed:
@@ -389,17 +457,17 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 		// and a row created concurrently is merged instead of failing.
 		rows, err := tx.Query(ctx, `
 			INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key)
+				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds)
 			SELECT $1, $2, u.* FROM unnest($3::text[], $4::float8[], $5::float8[], $6::bool[], $7::timestamptz[], $8::timestamptz[],
-				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[]) AS u
+				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[], $15::float8[]) AS u
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds, completed = EXCLUDED.completed, updated_at = EXCLUDED.updated_at,
 				event_at = EXCLUDED.event_at, hide_from_continue = EXCLUDED.hide_from_continue, last_file_id = EXCLUDED.last_file_id,
 				last_resolution = EXCLUDED.last_resolution, last_hdr = EXCLUDED.last_hdr, last_codec_video = EXCLUDED.last_codec_video,
-				last_edition_key = EXCLUDED.last_edition_key
+				last_edition_key = EXCLUDED.last_edition_key, last_file_position_seconds = EXCLUDED.last_file_position_seconds
 			WHERE user_watch_progress.updated_at < EXCLUDED.updated_at
 			RETURNING (xmax = 0)`,
-			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions)
+			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions, filePositions)
 		if err != nil {
 			return fmt.Errorf("restoring progress: %w", err)
 		}

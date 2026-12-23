@@ -39,14 +39,21 @@ func vaapiFilterCandidates(devices []string) []string {
 	if vaapiFilterForDevices(devices) == HardwareFilterOpenCL {
 		return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
 	}
-	if len(devices) > 0 && !slices.ContainsFunc(devices, func(device string) bool { return !isAMDDRMDevice(device) }) {
+	if len(devices) > 0 && !slices.ContainsFunc(devices, func(device string) bool { return !IsAMDDRMDevice(device) }) {
 		return []string{HardwareFilterLibplacebo, HardwareFilterVAAPI}
 	}
 	return []string{HardwareFilterVAAPI}
 }
 
-func isAMDDRMDevice(device string) bool {
+// IsAMDDRMDevice reports whether sysfs identifies the render node as an AMD GPU.
+func IsAMDDRMDevice(device string) bool {
 	return strings.EqualFold(drmVendor(device), amdPCIVendorID)
+}
+
+// IsRadeon780M checks the concrete render node, including the revision
+// because other Radeon APUs share the device id. Never infer it from a name.
+func IsRadeon780M(device string) bool {
+	return matchesDRMRevision(device, amdPCIVendorID, "0x1900", "0xb3")
 }
 
 // IsIntelDRMDevice reports whether a DRM render device node belongs to an Intel
@@ -105,4 +112,38 @@ func drmNodeName(device string) string {
 		device = target
 	}
 	return filepath.Base(device)
+}
+
+// SameDRMDevice reports whether two paths refer to the same render node,
+// including separate device files with the same major and minor numbers.
+func SameDRMDevice(a, b string) bool {
+	number, ok := charDeviceNumber(a)
+	if !ok {
+		return false
+	}
+	other, ok := charDeviceNumber(b)
+	return ok && other == number
+}
+
+// IsArcA310 identifies the tested Intel Arc A310 by its render device.
+// A missing capability probe is not evidence of a discrete GPU.
+func IsArcA310(device string) bool {
+	return matchesDRMRevision(device, intelPCIVendorID, "0x56a6", "0x05")
+}
+
+func matchesDRMRevision(device, vendor, product, revision string) bool {
+	number, ok := charDeviceNumber(device)
+	if !ok {
+		return false
+	}
+	dir, err := os.OpenRoot(filepath.Join(sysfsRoot, "dev", "char", number, "device"))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	matches := func(key, value string) bool {
+		data, err := dir.ReadFile(key)
+		return err == nil && strings.EqualFold(strings.TrimSpace(string(data)), value)
+	}
+	return matches("vendor", vendor) && matches("device", product) && matches("revision", revision)
 }

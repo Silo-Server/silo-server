@@ -348,6 +348,20 @@ each card, and is absent for a title with none. This differs from
 [history ordering](#history-ordering), which uses the latest visible event whether
 or not it was a finished watch.
 
+The catalog's `progress` sort orders titles by how far the profile is into them,
+and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie, episode, or
+audiobook uses its resume point over its runtime, and an ebook its reading
+progress. A series uses its watched episodes over its available ones, counted as
+for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
+episodes without a file do not, and an episode part way through starts the series
+without adding to the share, so a series with no episode finished yet is at 0. A
+title that is finished or never started has no progress: it sorts last in both
+directions and has no `progress_ratio`. A finished movie, episode, or audiobook
+that is being played again still sorts by its resume point, but its card has no
+`progress_ratio` while its progress is marked finished. An ebook sorts by its reading progress only when `type` is
+`ebook`; in a catalog that mixes types it sorts last, though its card still
+reports the ratio.
+
 ## Feature detection
 
 `GET /api/v2/collections/capabilities` (`getCollectionCapabilities`) returns a
@@ -916,7 +930,10 @@ Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2
 hours. A group with one episode returns an `episode` card; a larger group
-returns the `series` card, ordered by its newest arrival. Grouping ignores
+returns the `series` card, ordered by its newest arrival. When several groups
+produce the same series card, Home and the section catalog keep the newest
+group and its playback target before counting and paging. Single episodes
+keep their own cards. Grouping ignores
 how the files were scanned: one scan per imported episode, as arr webhooks
 produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
@@ -962,6 +979,36 @@ adding it to a profile's page fails validation. A profile can still save a
 clients must send it unchanged rather than construct it from visible timestamps. PostgreSQL orders
 by the stored timestamp column so the existing profile/time indexes can serve the page. Visible
 `added_at` fields remain UTC timestamps with millisecond precision.
+
+## Finished series on the watchlist
+
+`GET /api/v2/watchlist`, a catalog query with `source=watchlist` and the home
+Watchlist row leave out a series once the profile has watched every available
+episode of it. The series stays on the watchlist and shows again as soon as an
+unwatched episode becomes available. A movie the profile finishes is removed
+from the watchlist instead. Both follow the profile's stored
+`remove_watched_from_watchlist` setting, which is on by default. It has no field
+in `/api/v2`, so a client can't check whether it's on.
+
+A hidden series still takes its place in the listing's pages, so a
+`GET /api/v2/watchlist` page can hold fewer cards than its `limit`, or none,
+while `page.has_more` is true. Follow `page.next_cursor` until `page.has_more`
+is false.
+
+Reads of the stored list still count these series:
+`GET /api/v2/watchlist/{item_id}` and its `/membership` read, an item's
+`user_state.in_watchlist`, and the `in_watchlist` rule in smart filters and in
+catalog queries over the whole catalog (the default `source=query`). With
+`source=watchlist` the source still leaves them out, whatever the rules say.
+The watchlist listing can therefore hold fewer entries than an
+`in_watchlist is true` query over the whole catalog counts, and the difference
+is the finished series. A client that syncs the watchlist with another service
+should compare against the membership read or that query, not the listing or
+`source=watchlist`, or it will keep adding series that are already on the list.
+Neither read covers titles the library doesn't have; read those from
+`GET /api/v2/watchlist/titles` first, since that read also moves any title
+that has since arrived onto the library watchlist (see
+[Watchlist titles outside the library](#watchlist-titles-outside-the-library)).
 
 ## Not interested
 
@@ -1063,6 +1110,14 @@ card's top-right status corner from the pair (see
 [card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
 gives both for the series and seasons on the page: a series or season is
 `played` when it has available episodes and the profile watched all of them.
+
+## Watchlist batch removals
+
+`PATCH /api/v2/watchlist` commits the profile edit atomically. With SQLite,
+the profile edit can commit before the server confirms cleanup of arrival
+notices in PostgreSQL. If the request fails, reread the watchlist before
+retrying. A removal of an absent item also clears a leftover promotion record
+for that profile on SQLite.
 
 ## Watchlist titles outside the library
 
@@ -1605,6 +1660,29 @@ the URL actually displayed, including when falling back from a backdrop to a pos
 `GET /api/v2/images/capabilities` advertises `episode_still_provenance: true`.
 Provenance does not depend on the viewer's spoiler preferences.
 
+## Batch catalog card fetch
+
+`POST /api/v2/catalog/items/batch` (`getCatalogItemsBatch`) fetches up to 100
+unique catalog item cards in request order, supporting movies, series, seasons,
+episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
+for titles in that library. Other accessible titles use their default presentation.
+Before reading `in_watchlist`, the server moves a pending watchlist title to
+the library watchlist if it matches exactly one visible movie or series and
+that item is in the batch. The entry keeps its original date.
+Series and season cards include `play_content_id` when the viewer can play an
+episode. The server uses the viewer's progress, library access and playback
+quality limit to select it. If the playback lookup fails, the server omits
+the target. A failure to read the card's watch state still fails the request.
+Episode cards include stored IMDb and TMDB ratings when available.
+The episode still appears in `poster_url`, so `poster_width` sets its target
+width, just as it does for an individual episode. Cards carry viewer `user_state`
+(`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
+/ `unplayed_count` on series and seasons) plus custom overlays. Any requested
+ID that does not exist or that the viewer cannot access is returned in
+`missing_ids` without distinguishing hidden from absent titles. Admitted to
+`catalog:read` API keys and advertised by `items_batch` on
+`GET /api/v2/catalog/search/capabilities`.
+
 ## Collection membership titles
 
 `GET /api/v2/collections/{id}/items` and
@@ -1615,6 +1693,35 @@ fall back to the ID when the title is absent. Personal membership pages hydrate
 titles through the existing viewer access filter; admin pages require acting
 administrator access. Membership identity, ordering and cursor revision checks
 are unchanged.
+
+## Bulk manual admin collection membership
+
+Manual administrator collections support bulk membership updates alongside the
+single-item `PUT` and `DELETE /api/v2/admin/collections/{id}/items/{item_id}`
+operations. Check `items_batch`, `max_items_per_replace` (5,000), and
+`max_items_per_patch` (1,000) in `GET /api/v2/admin/collections/capabilities`.
+
+- `PUT /api/v2/admin/collections/{id}/items` (`replaceAdminCollectionItems`)
+  replaces a manual collection's complete membership in requested order using
+  diff-only SQL under a 4 MiB body cap. It is guarded by `If-Match` against the
+  `items-order` validator from `GET /api/v2/admin/collections/{id}/items/order`
+  (or `If-Match: *` for intentional automation overwrites). The `items` array is
+  required and non-null; pass `[]` explicitly to clear the collection. Each
+  entry identifies one title by `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id`
+  plus `type` (`movie` or `series`). The server resolves references inside the
+  transaction using the collection's current libraries. Even with `If-Match: *`,
+  an ambiguous reference, a duplicate target or a nonempty list that matches
+  nothing returns `422` and preserves the existing members. The response reports
+  missing references in `unmatched` and `unmatched_sample`. A successful
+  replacement returns the ETag of its own commit. If a later edit changes the
+  order or membership, using that ETag for the next replacement returns `412`.
+- `PATCH /api/v2/admin/collections/{id}/items` (`patchAdminCollectionItems`)
+  incrementally adds and removes up to 1,000 combined `add` and `remove`
+  references in one unguarded, idempotent transaction. Overlapping resolved
+  targets between `add` and `remove`, duplicate resolved entries, and ambiguous
+  references answer `422`. A direct `content_id` can remove a stored member
+  after the title leaves the collection's libraries. External references still
+  resolve within those libraries. Removing an absent member has no effect.
 
 ## Server smart collection libraries
 
@@ -1636,6 +1743,25 @@ none of them changed titles. Restoring a restore set of format version 4 or olde
 those servers wrote, does the same for the collections it creates. Rules that named only libraries
 outside the collection's own matched nothing on those servers; they now draw from the libraries
 they name, as the admin preview always showed.
+
+## Server collections that hide watched titles
+
+A server collection with `hide_watched` (`createAdminCollection`, `updateAdminCollection`) keeps
+one set of members for everyone, and each profile reads it without the members that profile has
+watched. That applies to every viewer read: the catalog `library_collection` source,
+`getLibraryCollectionItems`, play and shuffle of the collection, its Home and library rows, and the
+`item_count` user surfaces show (Collections tabs, rows of collections, `listServerCollections`).
+A series counts as watched once every episode is. A smart collection with a `limit` picks its
+members first and then hides, so a viewer can see fewer titles than the limit. Its row is read per
+profile and never shared through the row cache. Admin reads (`getAdminCollection`,
+`previewAdminCollection`, the editor's counts), posters, and Jellyfin BoxSets (children and
+counts) show every member. A `getLibraryCollectionItems` page of a manual or synced collection
+reads past members the viewer has watched the way it reads past members outside the viewer's
+access, and continues from the last title it lists. A page can list fewer titles than its limit
+or none at all, so keep paging until `next` is absent.
+A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
+shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
+is accepted. `/api/v1` neither takes nor answers it.
 
 ## Admin template list
 

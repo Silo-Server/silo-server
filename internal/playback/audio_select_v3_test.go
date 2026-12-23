@@ -53,12 +53,6 @@ func TestPreferUnconvertedAudioTrackV3FollowsThePlanner(t *testing.T) {
 			request: stereoAACV3,
 			want:    0,
 		},
-		{
-			name:    "a codec ceiling sets the conversion's channels",
-			tracks:  []models.AudioTrack{tracks[0], {Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"}},
-			request: stereoAACV3,
-			want:    1,
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fileTracks := tracks

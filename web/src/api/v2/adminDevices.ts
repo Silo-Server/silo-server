@@ -28,7 +28,7 @@ export async function listAdminDevices(
     requireAdminUserAuthority(context);
     const result = await v2("GET /api/v2/admin/devices", {
       profileContext: context,
-      query: { limit: 100, cursor },
+      query: { limit: 200, cursor },
     });
     requireAdminUserAuthority(context);
     if (!result.page || typeof result.page.has_more !== "boolean")
@@ -41,6 +41,35 @@ export async function listAdminDevices(
     cursor = next;
   }
   throw new Error(t("web.admin.errors.devicesTooMany"));
+}
+export type AdminDevicesSummary = NonNullable<
+  V2Result<"GET /api/v2/admin/devices/accounts">["summary"]
+>;
+export type AdminDeviceAccount = Omit<
+  V2Result<"GET /api/v2/admin/devices/accounts">["items"][number],
+  "user_id"
+> & { user_id: number };
+
+/** One page of the accounts that have devices; the first carries the summary. */
+export async function listAdminDeviceAccounts(
+  context: ProfileRequestContextSnapshot,
+  cursor: string | undefined,
+  signal?: AbortSignal,
+) {
+  requireAdminUserAuthority(context);
+  const result = await v2("GET /api/v2/admin/devices/accounts", {
+    profileContext: context,
+    query: { limit: 100, cursor, summary: cursor === undefined },
+    signal,
+  });
+  requireAdminUserAuthority(context);
+  return {
+    accounts: result.items.map(
+      (row): AdminDeviceAccount => ({ ...row, user_id: userID(row.user_id) }),
+    ),
+    summary: result.summary,
+    next: result.page?.has_more ? result.page.next_cursor : undefined,
+  };
 }
 export async function getAdminDevice(
   user: number,

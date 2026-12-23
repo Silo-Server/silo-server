@@ -26,6 +26,7 @@ type PartitionManager interface {
 	EnsureFuturePartitions(ctx context.Context) error
 	DropExpiredPartitions(ctx context.Context, cutoff time.Time) ([]string, error)
 	DeleteExpiredRowsFromDefault(ctx context.Context, cutoff time.Time) (int64, error)
+	EnsureIndexes(ctx context.Context, names ...string) error
 }
 
 // SeedDefaults writes default activity log settings if not already set.
