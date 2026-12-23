@@ -48,9 +48,6 @@ case "$base_mode" in
 		;;
 esac
 
-# Findings on changed lines cannot show that the linter refuses its own config.
-git diff --quiet "$base" -- .golangci.yml || golangci-lint linters >/dev/null
-
 # Untracked files join the diff through a throwaway index, so the patch covers
 # them without touching the real one.
 index=$(git rev-parse --git-path index)
@@ -101,8 +98,13 @@ while IFS= read -r dir; do
 done <"$scratch/selected"
 
 if ((${#pkgs[@]} == 0)); then
-	echo "lint-changed: no changed Go packages in shard $lint_shard since $base"
-	exit 0
+	if git diff --quiet "$base" -- .golangci.yml; then
+		echo "lint-changed: no changed Go packages in shard $lint_shard since $base"
+		exit 0
+	fi
+	# Only a run refuses every mistake in a changed config, so lint one small
+	# package even though no line in it can have a finding.
+	pkgs=(./internal/fspath)
 fi
 echo "lint-changed: linting ${#pkgs[@]} package(s) in shard $lint_shard since $base" >&2
 golangci-lint run --new-from-patch="$scratch/changes.patch" "$@" "${pkgs[@]}"

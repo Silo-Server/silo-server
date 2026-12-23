@@ -126,6 +126,7 @@ class CaseCollisionTests(unittest.TestCase):
             (["src/Tabs.tsx", "src/tabs.ts"], True),
             (["src/Tabs/index.ts", "src/tabs.ts"], True),
             (["src/Foo/index.ts", "src/Foo/Index.js"], True),
+            (["src/index.ts", "src/Index/index.ts"], True),
             (["src/App.tsx", "src/app.css"], False),
             (["src/foo.ts", "src/foo.tsx", "src/foo/index.ts"], False),
         ):
