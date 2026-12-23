@@ -9,6 +9,10 @@ import (
 // LatestHistoryIDs mirrors the Postgres witness: among plays at the same
 // watched_at, a completed play beats a partial one.
 func (s *SQLiteUserStore) LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error) {
+	return (watchedBatchReader{db: s.db}).LatestHistoryIDs(ctx, profileID, groups)
+}
+
+func (s watchedBatchReader) LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error) {
 	result := make(map[string]string, len(groups))
 	if len(groups) == 0 {
 		return result, nil

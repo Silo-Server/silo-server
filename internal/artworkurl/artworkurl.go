@@ -39,6 +39,10 @@ const (
 	backupObjectDomain = "silo-backup-object-url-v1"
 	backupObjectLabel  = "backup-object-v1"
 	backupObjectRoute  = "/api/v2/admin/backups/"
+	// A preset avatar's signed key is "<preset id>.<revision>.png".
+	presetAvatarDomain = "silo-preset-avatar-url-v1"
+	presetAvatarLabel  = "preset-avatar-v1"
+	presetAvatarRoute  = "/api/v2/profile-avatars/"
 )
 
 // Issuance windows. Clients and CDNs cache images by full URL, so every new URL
@@ -109,6 +113,18 @@ func NewJobArtifactSigner(jwtSecret string, ttl time.Duration) *Signer {
 // opens it with no Authorization header, so it authorizes itself.
 func NewBackupObjectSigner(jwtSecret string, ttl time.Duration) *Signer {
 	return newSigner(jwtSecret, backupObjectDomain, backupObjectLabel, backupObjectRoute, ttl)
+}
+
+// NewPresetAvatarSigner signs links to the bundled profile pictures. Their keys
+// carry a content revision, so a link is held for the same window as
+// revisioned artwork. A non-positive ttl means artworkkey.DefaultGrace.
+func NewPresetAvatarSigner(jwtSecret string, ttl time.Duration) *Signer {
+	if ttl <= 0 {
+		ttl = artworkkey.DefaultGrace
+	}
+	s := newSigner(jwtSecret, presetAvatarDomain, presetAvatarLabel, presetAvatarRoute, ttl)
+	s.dayWindows = true
+	return s
 }
 
 // BackupObjectKey is the key a backup object link signs.

@@ -149,6 +149,7 @@ func (h *LibraryCollectionHandler) createAdminCollection(ctx context.Context, re
 		ManagementSource: req.ManagementSource,
 		ManagementKey:    req.ManagementKey,
 		SyncSchedule:     syncSchedule,
+		HideWatched:      req.HideWatched,
 		UniqueTitle:      true,
 	}
 	if err := normalizeAdminCollectionInput(&input); err != nil {
@@ -276,6 +277,7 @@ func (h *LibraryCollectionHandler) updateAdminCollection(ctx context.Context, co
 		ManagementSource: req.ManagementSource,
 		ManagementKey:    req.ManagementKey,
 		SyncSchedule:     req.SyncSchedule,
+		HideWatched:      req.HideWatched,
 		UniqueTitle:      true,
 	}); err != nil {
 		if fieldErr := collectionNameError(err); fieldErr != nil {
@@ -694,23 +696,6 @@ func (h *LibraryCollectionHandler) QueueAdminCollectionTemplate(ctx context.Cont
 	return job, nil
 }
 
-// collectionRows is the part of catalog.LibraryCollectionRepository that an
-// artwork upload uses: the existence check before any object is written, and
-// the commit after.
-type collectionRows interface {
-	GetByID(ctx context.Context, id string) (*models.LibraryCollection, error)
-	Update(ctx context.Context, input catalog.UpdateLibraryCollectionInput) error
-}
-
-// uploadRows returns the collection rows an artwork upload reads and commits:
-// the handler's repository, or the test replacement.
-func (h *LibraryCollectionHandler) uploadRows() collectionRows {
-	if h.collectionRowsOverride != nil {
-		return h.collectionRowsOverride
-	}
-	return h.repo
-}
-
 func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Context, id, kind string, data []byte) error {
 	if kind != collectionImagePoster && kind != adminCollectionBackdrop {
 		return apiError(400, "bad_request", "Artwork kind must be poster or backdrop")
@@ -720,8 +705,7 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 	}
 	// A collection that does not exist answers before any object is reserved
 	// or written, so no objects wait for the collector.
-	rows := h.uploadRows()
-	if _, err := rows.GetByID(ctx, id); err != nil {
+	if _, err := h.repo.GetByID(ctx, id); err != nil {
 		return err
 	}
 	// Revisioned keys (issue #1258) mean the replacement uploads to a new key
@@ -743,7 +727,7 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 		input.BackdropURL = &path
 		input.BackdropThumbhash = &hash
 	}
-	return rows.Update(ctx, input)
+	return h.repo.Update(ctx, input)
 }
 func (h *LibraryCollectionHandler) SetAdminCollectionArtworkSource(ctx context.Context, id, kind, url string) error {
 	if _, err := h.repo.GetByID(ctx, id); err != nil {

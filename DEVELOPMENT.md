@@ -63,8 +63,11 @@ make dev-backend
 When a migration is pending, the backend backs up the database before applying
 it and refuses to start if it cannot, for example when `pg_dump` 18 is not
 installed (the dev Compose file runs PostgreSQL in a container, so the host may
-have no client). For local development, add `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true`
-to `.env`, or turn off backups (`backup.enabled=false`) on the Backups page. See
+have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
+to `.env`, or turn off **Back up before upgrades** on the Backups page.
+To skip it for one start only, run
+`SILO_SKIP_BACKUP_BEFORE_MIGRATE=true make dev-backend`; in `.env` it would
+skip the backup on every start. See
 [backups](docs/architecture/backups.md#before-upgrades).
 
 The source-built backend listens on `:8080`, while the Vite proxy defaults to
@@ -116,7 +119,7 @@ the remaining settings in the web interface.
 | `make frontend` | Build frontend only |
 | `make dev-frontend` | Vite dev server with HMR |
 | `make dev-backend` | Run Go backend (integrated mode) |
-| `make dev-proxy` | Run a standalone proxy node |
+| `make dev-proxy` | Run a proxy node against a running server (needs `SILO_CORE_URL` and `SILO_NODE_KEY`) |
 | `make dev-transcode` | Run a transcode node against a running server (needs `SILO_CORE_URL` and `SILO_NODE_KEY`) |
 | `make migrate-create NAME=add_thing` | Create a timestamped Goose SQL migration |
 | `make migrate-validate` | Validate Goose migration files without touching a database |
@@ -139,9 +142,8 @@ parallel PRs; the `001`-style files are converted legacy migrations that keep
 their original numbers so existing `schema_versions` rows bootstrap into Goose
 without replaying old SQL. Do not renumber them.
 
-Only the integrated/API server applies migrations at runtime. A proxy node
-reads the database but never changes the schema; a transcode node has no
-database connection at all.
+Only the integrated/API server applies migrations at runtime. Proxy and
+transcode nodes have no database connection at all.
 
 For existing installs, use `make migrate-status` and `make migrate-up` rather
 than the Goose CLI: those targets copy legacy `schema_versions` rows into

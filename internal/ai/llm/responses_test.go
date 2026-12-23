@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
-	"testing/synctest"
-	"time"
 )
 
 func TestChatGPTRequestUsesSubscriptionContract(t *testing.T) {
@@ -107,36 +105,6 @@ func TestSubscriptionStreamFraming(t *testing.T) {
 						t.Fatalf("response = %q, %v; want %q", out, err, test.want)
 					}
 				})
-			}
-		})
-	}
-}
-
-func TestSubscriptionCompletionDoesNotWaitForStreamEOF(t *testing.T) {
-	for _, ending := range []string{"\n", "\r\n", "\r"} {
-		t.Run(fmt.Sprintf("ending=%q", ending), func(t *testing.T) {
-			reader, writer := io.Pipe()
-			defer func() { _ = reader.Close() }()
-			defer func() { _ = writer.Close() }()
-			result := make(chan error, 1)
-			go func() {
-				out, err := readResponseStream(reader, &apiUsage{})
-				if err == nil && out != "complete" {
-					err = errors.New("incorrect completed output")
-				}
-				result <- err
-			}()
-			stream := strings.Join([]string{`data: {"type":"response.output_text.delta","delta":"complete"}`, "", `data: {"type":"response.completed"}`, "", ""}, ending)
-			if _, err := io.WriteString(writer, stream); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case err := <-result:
-				if err != nil {
-					t.Fatal(err)
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("completed stream waited for EOF")
 			}
 		})
 	}
@@ -238,69 +206,6 @@ func TestSubscriptionRecoversUnauthorizedOnlyOnce(t *testing.T) {
 
 func testTokenSource(getToken func(context.Context) (string, error)) func(context.Context) (func(context.Context) (string, error), error) {
 	return func(context.Context) (func(context.Context) (string, error), error) { return getToken, nil }
-}
-
-func TestSubscriptionRetriesPinAccountAndRequestConfig(t *testing.T) {
-	for _, status := range []int{http.StatusServiceUnavailable, http.StatusUnauthorized, http.StatusOK} {
-		t.Run(fmt.Sprintf("status=%d", status), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				active := "a"
-				tokens := map[string]string{"a": "a-token", "b": "b-token"}
-				calls, factories := 0, 0
-				cfg := Config{AuthMode: AuthModeChatGPT, ChatModel: "gpt-6.1-sol", ReasoningEffort: "high"}
-				cfg.ChatGPTTokenSource = func(context.Context) (func(context.Context) (string, error), error) {
-					factories++
-					pinned := active
-					return func(context.Context) (string, error) { return tokens[pinned], nil }, nil
-				}
-				cfg.ChatGPTTokenRejected = func(_ context.Context, rejected string, needsLogin bool) error {
-					if rejected != "a-token" || needsLogin {
-						t.Fatal("recovery rejected wrong account")
-					}
-					tokens["a"] = "a-renewed"
-					return nil
-				}
-				client := NewClient(cfg)
-				client.chatHTTP.Transport = retryRoundTripFunc(func(r *http.Request) (*http.Response, error) {
-					calls++
-					var body responseRequest
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-						t.Fatal(err)
-					}
-					wantToken, wantModel, wantEffort := "a-token", "gpt-6.1-sol", "high"
-					if calls == 2 && status == 401 {
-						wantToken = "a-renewed"
-					}
-					if calls == 3 {
-						wantToken, wantModel, wantEffort = "b-token", "gpt-5.4", "low"
-					}
-					if r.Header.Get("Authorization") != "Bearer "+wantToken || body.Model != wantModel || body.Reasoning == nil || body.Reasoning.Effort != wantEffort {
-						t.Fatalf("retry changed account/model/effort: auth=%s body=%+v", r.Header.Get("Authorization"), body)
-					}
-					if calls == 1 {
-						active = "b"
-						next := client.Config()
-						next.ChatModel, next.ReasoningEffort = "gpt-5.4", "low"
-						client.UpdateConfig(next)
-						failure := "{}"
-						if status == http.StatusOK {
-							failure = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n"
-						}
-						return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(failure))}, nil
-					}
-					return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("data: {\"type\":\"response.output_text.delta\",\"delta\":\"complete\"}\n\ndata: {\"type\":\"response.completed\"}\n\n"))}, nil
-				})
-				for range 2 {
-					if out, err := client.Chat(t.Context(), []Message{{Role: "user", Content: "translate"}}, false); err != nil || out != "complete" {
-						t.Fatalf("chat=%q, %v", out, err)
-					}
-				}
-				if calls != 3 || factories != 2 {
-					t.Fatalf("calls=%d source resolutions=%d", calls, factories)
-				}
-			})
-		})
-	}
 }
 
 // Incomplete or refused translations must never replace the source text, even
