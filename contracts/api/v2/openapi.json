@@ -23001,6 +23001,10 @@
             "description": "Entries carry lifecycle_seq",
             "type": "boolean"
           },
+          "media_transport": {
+            "description": "The list accepts media_transport and entries may carry it",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -23264,6 +23268,14 @@
           },
           "media_title": {
             "description": "Episode or item title; empty when the item is no longer in the catalog",
+            "type": "string"
+          },
+          "media_transport": {
+            "description": "Path the media of the attempt's last plan used: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Absent when unknown, which includes attempts recorded before the server stored it, and Jellyfin-protocol and Audiobookshelf attempts",
+            "enum": [
+              "regular",
+              "direct"
+            ],
             "type": "string"
           },
           "media_type": {
@@ -136254,6 +136266,22 @@
                 "all",
                 "local",
                 "remote"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all",
+            "explode": false,
+            "in": "query",
+            "name": "media_transport",
+            "schema": {
+              "default": "all",
+              "description": "Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all",
+              "enum": [
+                "all",
+                "regular",
+                "direct"
               ],
               "type": "string"
             }
