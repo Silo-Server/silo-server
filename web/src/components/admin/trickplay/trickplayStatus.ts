@@ -49,7 +49,16 @@ export function libraryTrickplayDetail(library: AdminTrickplayLibrary): string {
   return t("web.admin.common.trickplay.badge.detail", { details: parts.join(" · ") });
 }
 
-const STATE_LABELS: Record<AdminTrickplayFile["state"], MessageKey> = {
+/** A file the status dialog lists: any state but missing, a file the scanner took out of the library. */
+export type ListedTrickplayFile = AdminTrickplayFile & {
+  state: Exclude<AdminTrickplayFile["state"], "missing">;
+};
+
+export function isListedTrickplayFile(file: AdminTrickplayFile): file is ListedTrickplayFile {
+  return file.state !== "missing";
+}
+
+const STATE_LABELS: Record<ListedTrickplayFile["state"], MessageKey> = {
   off: "web.admin.common.trickplay.state.off",
   pending: "web.admin.common.trickplay.state.pending",
   running: "web.admin.common.trickplay.state.running",
@@ -72,7 +81,7 @@ const SOURCE_LABELS: Record<NonNullable<AdminTrickplayFile["source"]>, MessageKe
   sidecar_bif: "web.admin.common.trickplay.source.sidecar_bif",
 };
 
-export function trickplayStateLabel(file: AdminTrickplayFile): string {
+export function trickplayStateLabel(file: ListedTrickplayFile): string {
   // FFmpeg can fail after a sidecar was refused. Parked files have no failures.
   if (file.state === "pending" && file.failures > 0) {
     return t("web.admin.common.trickplay.state.retrying", countValues(file.failures));
