@@ -1155,3 +1155,18 @@ func TestMediaRoutesKeepAnotherAppToItsStreams(t *testing.T) {
 		}
 	}
 }
+
+// failingReadsPlanStoreV3 fails every attempt read after the first okReads,
+// as a store that stops answering would.
+type failingReadsPlanStoreV3 struct {
+	*playback.MemoryPlanStoreV3
+	okReads int
+}
+
+func (s *failingReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	if s.okReads == 0 {
+		return nil, errors.New("store unavailable")
+	}
+	s.okReads--
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}

@@ -177,6 +177,32 @@ func TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy(t *testing.T) {
 	assertOneCompletedPlay(t, sqlite)
 }
 
+// TestRecordedJellyfinPlayRefreshesProfileOnce covers two copies of one play:
+// the stop records it and refreshes the profile, and the copy that expires
+// later finds the play recorded and doesn't refresh it again.
+func TestRecordedJellyfinPlayRefreshesProfileOnce(t *testing.T) {
+	store := newPlaybackTestStore(t)
+	admin := &recordingPlaybackAdminStore{}
+	stopped := newFinishHistoryReplica(store, admin, finishHistoryFile())
+	stale := newFinishHistoryReplica(store, admin, finishHistoryFile())
+	notifier := &countingSignalsNotifier{}
+	stopped.handler.SetSignalsChangedNotifier(notifier)
+	stale.handler.SetSignalsChangedNotifier(notifier)
+	session := compatFinishSession()
+	stopped.holdCopy(t, session, 3500)
+	staleCopy := stale.holdCopy(t, session, 1800)
+
+	if err := stopped.mgr.FinishSession(context.Background(), session.ID); err != nil {
+		t.Fatalf("FinishSession: %v", err)
+	}
+	stale.expire(staleCopy)
+
+	assertOneCompletedPlay(t, store)
+	if notifier.calls != 1 {
+		t.Fatalf("profile refreshes = %d, want 1", notifier.calls)
+	}
+}
+
 // TestAdminPlaybackWatchTimeDB proves a resumed play counts what was watched,
 // not where it ended: the measured watch time survives a later finalization
 // of another copy that never saw progress, and the watch summary sums it with

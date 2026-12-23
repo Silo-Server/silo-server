@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type mutablePlaybackSettingsV3 struct {
@@ -823,6 +825,17 @@ func TestRefreshNodeCapabilitiesDropsReportFetchedBeforeInvalidation(t *testing.
 	}
 }
 
+func TestSavedProgressV3PropagatesProgressReadFailure(t *testing.T) {
+	wantErr := errors.New("progress store unavailable")
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler.StoreProvider = testUserStoreProvider{store: failingProgressStoreV3{err: wantErr}}
+	file := &models.MediaFile{ContentID: "movie-1"}
+
+	if _, err := handler.savedProgressV3(context.Background(), 1, "profile-1", file); !errors.Is(err, wantErr) {
+		t.Fatalf("savedProgressV3 error = %v, want %v", err, wantErr)
+	}
+}
+
 func TestStartPlaybackV2CommitsStartSideEffectsOnce(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.EpisodeID = "episode-1"
@@ -1448,22 +1461,33 @@ func TestStartPlaybackV2AlternateFallbackHonorsViewerAccess(t *testing.T) {
 func TestStartPlaybackV2MultipartSuppressesProgressPersistence(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
+		kind         string
 		partTotal    int
+		features     []string
 		persistence  playback.ProgressPersistenceV3
 		wantDisabled bool
 	}{
 		{name: "single part owns its item timeline", partTotal: 1, wantDisabled: false},
 		{name: "multipart shares one resume key", partTotal: 6, wantDisabled: true},
 		{name: "client owns a single part timeline", partTotal: 1, persistence: playback.ProgressPersistenceClientV3, wantDisabled: true},
+		// A movie part is saved on the item's whole timeline only for a
+		// client that resumes from that timeline; an audiobook part never.
+		{name: "movie part without the whole-item timeline", kind: "multipart_movie", partTotal: 2, wantDisabled: true},
+		{name: "movie part with the whole-item timeline", kind: "multipart_movie", partTotal: 2, features: []string{playback.FeatureMultipartItemTimelineV3}, wantDisabled: false},
+		{name: "audiobook part with the whole-item timeline", partTotal: 6, features: []string{playback.FeatureMultipartItemTimelineV3}, wantDisabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			kind := tc.kind
+			if kind == "" {
+				kind = "multipart"
+			}
 			file := &models.MediaFile{
 				ID: 42, ContentID: "book-1", BaseType: "audiobook", FilePath: writePlaybackTestMediaFile(t, "book.m4b"),
 				Container: "mp4", CodecAudio: "aac", Bitrate: 128, AudioChannels: 2, Duration: 39_600,
 				AudioTracks:           []models.AudioTrack{{Codec: "aac", Channels: 2, Layout: "stereo"}},
-				PresentationKind:      "multipart",
+				PresentationKind:      kind,
 				PresentationGroupKey:  "book-1",
-				PresentationPartIndex: 4,
+				PresentationPartIndex: 1,
 				PresentationPartTotal: tc.partTotal,
 			}
 			manager := playback.NewSessionManager(0, 0)
@@ -1472,6 +1496,7 @@ func TestStartPlaybackV2MultipartSuppressesProgressPersistence(t *testing.T) {
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			request := v3HandlerStartRequest()
 			request.ProgressPersistence = tc.persistence
+			request.ClientFeatures = append(request.ClientFeatures, tc.features...)
 			if tc.persistence == playback.ProgressPersistenceClientV3 {
 				zero := 0.0
 				request.StartPosition = &zero
@@ -1691,4 +1716,130 @@ func TestReplanPlaybackV2SupersedesThePreviousTransportsURLs(t *testing.T) {
 	if handler.tm.GetTranscodeSession(started.SessionID) != nil {
 		t.Fatal("a superseded HLS request revived a transcode after the move to direct play")
 	}
+}
+
+// versionChangeFixtureV3 is a movie with a 4K version (English and Japanese
+// 5.1 AAC, an English sidecar subtitle) and a 1080p version (Japanese and
+// English stereo AAC in the other order, no subtitles), started on the 4K
+// version with Japanese audio and the subtitle. replan sends a quality change
+// that echoes the playing audio and omits the subtitle, as clients do.
+type versionChangeFixtureV3 struct {
+	handler           *PlaybackHandler
+	store             userstore.UserStore
+	source, alternate *models.MediaFile
+	startRequest      playback.StartRequestV3
+	started           playback.DecisionResponseV3
+}
+
+func selectedTrackIDV3(identity *playback.TrackIdentityV3) string {
+	if identity == nil {
+		return ""
+	}
+	return identity.ID
+}
+
+type failingProgressStoreV3 struct {
+	userstore.UserStore
+	err error
+}
+
+func (s failingProgressStoreV3) GetProgress(context.Context, string, string) (*userstore.WatchProgress, error) {
+	return nil, s.err
+}
+
+func newVersionChangeFixtureV3(t *testing.T, configure ...func(*versionChangeFixtureV3)) *versionChangeFixtureV3 {
+	t.Helper()
+	source := uhdSourceFileV3(t)
+	source.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "aac", Channels: 6, Layout: "5.1", Default: true},
+		{Language: "ja", Codec: "aac", Channels: 6, Layout: "5.1"},
+	}
+	source.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.eng.ass"), Language: "eng", Format: "ass"}}
+	alternate := lowerAlternateFileV3(source)
+	alternate.AudioTracks = []models.AudioTrack{
+		{Language: "ja", Codec: "aac", Channels: 2, Layout: "stereo"},
+		{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo", Default: true},
+	}
+	alternate.ExternalSubtitles = nil
+
+	store := newPlaybackTestStore(t)
+	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
+	handler.StoreProvider = testUserStoreProvider{store: store}
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	startRequest := v3HandlerStartRequest()
+	startRequest.QualityPreference = "auto"
+	startRequest.Capabilities.MaxResolution = "2160p"
+	startRequest.Capabilities.VideoDecode[0].Levels = []int{51}
+	startRequest.Capabilities.VideoDecode[0].MaxWidth = 3840
+	startRequest.Capabilities.VideoDecode[0].MaxHeight = 2160
+	startRequest.Capabilities.VideoDecode[0].MaxBitrateKbps = 50_000
+	japanese, subtitleIndex := 1, 0
+	startRequest.AudioTrackID = playback.TrackIDV3(source.ID, "audio", japanese)
+	startRequest.AudioTrackIndex = &japanese
+	startRequest.SubtitleTrackID = playback.TrackIDV3(source.ID, "subtitle", subtitleIndex)
+	startRequest.SubtitleTrackIndex = &subtitleIndex
+	for _, delivery := range []string{playback.DeliveryClassOriginalHTTPV3, playback.DeliveryClassHLSV3} {
+		startRequest.ClientPlaybackContext.Deliveries[delivery] = playback.DeliveryCapabilityV3{
+			Enabled: true, SupportedOnDevice: true,
+			Subtitles:       playback.DeliverySubtitleCapabilitiesV3{SidecarText: true, ASSStyling: true},
+			ValidatedClaims: []string{playback.ClaimClientSelectedAudioTrackV3},
+		}
+	}
+	f := &versionChangeFixtureV3{handler: handler, store: store, source: source, alternate: alternate, startRequest: startRequest}
+	for _, apply := range configure {
+		apply(f)
+	}
+	// Starts and replans save no audio preference.
+	rr := httptest.NewRecorder()
+	serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", strings.NewReader(marshalV3StartRequest(t, f.startRequest))).WithContext(WithNativeAPIV2(newAuthorizedPlaybackContext())))
+	if rr.Code != http.StatusCreated || json.Unmarshal(rr.Body.Bytes(), &f.started) != nil || f.started.PlaybackPlan == nil {
+		t.Fatalf("start status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	return f
+}
+
+func (f *versionChangeFixtureV3) replan(t *testing.T, previous playback.DecisionResponseV3, id string, operation playback.ReplanOperationV3, quality string, tracks playback.SelectedTracksV3) playback.DecisionResponseV3 {
+	t.Helper()
+	key := playback.PlanAttemptKeyV3(*previous.PlaybackPlan, f.startRequest.ClientPlaybackContext.Output.OutputContextID, nil)
+	request := playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: operation,
+		PlaybackAttemptID: f.startRequest.PlaybackAttemptID, ReplanRequestID: id,
+		FailedPlanID: previous.PlaybackPlan.PlanID, PlanAttemptID: id + "-attempt",
+		PlanAttemptKey: key, AttemptCount: 1, QualityPreference: quality,
+		SelectedTracks:        tracks,
+		Capabilities:          f.startRequest.Capabilities,
+		ClientPlaybackContext: f.startRequest.ClientPlaybackContext,
+	}
+	switch operation {
+	case playback.ReplanOperationQualityChangeV3:
+		request.AttemptedPlanKeys = []string{key}
+	case playback.ReplanOperationSeekFailureRecoveryV3:
+		request.Failure = playback.FailureV3{Classification: "decoder_failure"}
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := replanPlaybackRecorderV2(t, f.handler, previous.SessionID, body)
+	var response playback.DecisionResponseV3
+	if rr.Code != http.StatusOK || json.Unmarshal(rr.Body.Bytes(), &response) != nil || response.Terminal != nil || response.PlaybackPlan == nil {
+		t.Fatalf("%s status = %d, body = %s", id, rr.Code, rr.Body.String())
+	}
+	return response
+}
+
+// uhdSourceFileV3 is the fixture file as a 2160p, 32 Mbps level-5.1 source.
+func uhdSourceFileV3(t *testing.T) *models.MediaFile {
+	source := v3HandlerFixtureFile(t)
+	source.Resolution = "2160p"
+	source.Bitrate = 32_000
+	source.VideoTracks = append([]models.VideoTrack(nil), source.VideoTracks...)
+	source.VideoTracks[0].Level = 51
+	source.VideoTracks[0].Width = 3840
+	source.VideoTracks[0].Height = 2160
+	source.VideoTracks[0].Bitrate = 32_000
+	return source
 }

@@ -176,6 +176,7 @@ describe("buildReplanRequestV3", () => {
       "plan_invalidated_v1",
       "marker_thumbnails_v1",
       "paused_timeout_v1",
+      "multipart_item_timeline_v1",
     ]);
   });
 

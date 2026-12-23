@@ -1358,3 +1358,16 @@
 ./internal/notifications TestAndroidPushInstallationResetDB
 ./internal/storagetransition TestQueuedStorageTransitionRejectsNodeThatJoinedAfterStart
 ./internal/notifications TestRecomputeSeriesNextUpCursorPostgres
+
+# One resume point for split movies and episodes.
+./internal/userstore/pgstore TestPostgresOlderServerReplacesFilePosition
+./internal/userstore/pgstore TestPostgresStopOrder
+./internal/userstore/pgstore TestPostgresPlaybackReports
+./internal/userstore/pgstore TestPostgresFilePosition
+./internal/watchsync TestGetMediaDurationCountsEveryPartDB
+./internal/api/handlers TestMultipartResumeKeepsTheLimitLabelDB
+./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
+./internal/playback/planstore TestPassingAMultipartHoldReleasesItDB
+./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
+./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
+./internal/api/handlers TestOvertakenReportAppliesTheLatestSampleDB

@@ -20,7 +20,7 @@ func TestRecordPlaybackStopOnceRecordsAPlayOnce(t *testing.T) {
 	stop := func(position float64) PlaybackStopResult {
 		t.Helper()
 		result, err := service.RecordPlaybackStopOnce(t.Context(), 1, "profile-1", "movie-1", 3600, position,
-			time.Date(2026, 4, 25, 12, 0, 0, 0, time.UTC), userstore.VersionHints{}, userstore.ProgressThresholds{}, historyID)
+			time.Date(2026, 4, 25, 12, 0, 0, 0, time.UTC), userstore.ProgressThresholds{}, historyID)
 		if err != nil {
 			t.Fatalf("stop at %v: %v", position, err)
 		}

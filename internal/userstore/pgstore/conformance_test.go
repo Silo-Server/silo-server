@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -230,4 +231,24 @@ func TestPostgresConcurrentSectionOverrideSaves(t *testing.T) {
 func TestPostgresExpiryOrder(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))
+}
+
+func TestPostgresStopOrder(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunStopOrder(t, newStore(pool, seedTestUser(t, pool, "stop-order")))
+}
+
+func TestPostgresFilePosition(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunFilePosition(t, newStore(pool, seedTestUser(t, pool, "file-position")))
+}
+
+func TestPostgresPlaybackReports(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunPlaybackReports(t, newStore(pool, seedTestUser(t, pool, "playback-reports")), func(t *testing.T, item string, updatedAt time.Time) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE user_watch_progress SET resume_at = NULL, resume_session_id = NULL, updated_at = $1 WHERE media_item_id = $2`, updatedAt, item); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
