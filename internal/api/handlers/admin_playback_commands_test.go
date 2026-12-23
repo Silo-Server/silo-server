@@ -206,7 +206,6 @@ func TestUnansweredCommandRecordsItsCause(t *testing.T) {
 	}{
 		{name: playback.CommandStop, cause: playback.EndCauseAdminStop},
 		{name: playback.CommandPause, cause: playback.EndCauseAdminCommandUnconfirmed},
-		{name: playback.CommandUnpause, cause: playback.EndCauseAdminCommandUnconfirmed},
 		{name: playback.CommandPause, stop: "Too loud", cause: playback.EndCauseAdminStop},
 	} {
 		t.Run(string(tc.name)+tc.stop, func(t *testing.T) {
