@@ -17777,6 +17777,17 @@
       "AdminInviteCode": {
         "additionalProperties": false,
         "properties": {
+          "access_group_id": {
+            "description": "The access group an account created with the code joins; null for the server's default group. Servers that predate access_group_assignment omit it",
+            "examples": [
+              "2"
+            ],
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "type": "string"
           },
@@ -17841,6 +17852,10 @@
       "AdminInviteCodeCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "access_group_assignment": {
+            "description": "Whether signup codes accept and return access_group_id; servers that predate it omit this",
+            "type": "boolean"
+          },
           "allowed": {
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
@@ -17878,6 +17893,17 @@
       "AdminInviteCodeCreateInputBody": {
         "additionalProperties": false,
         "properties": {
+          "access_group_id": {
+            "description": "The access group accounts created with the code join. Omitted or null: the server's default group",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "maxLength": 128,
             "minLength": 1,
@@ -17918,6 +17944,17 @@
       "AdminInviteCodeUpdateInputBody": {
         "additionalProperties": false,
         "properties": {
+          "access_group_id": {
+            "description": "The access group later signups with the code join; existing accounts stay where they are. Null: the server's default group. Omitted: unchanged",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },

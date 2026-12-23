@@ -891,7 +891,8 @@ func claimSetupBoundary(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 // CreateInvited commits an invite use only with the account and its optional
-// profile. A failed insert, profile write, or duplicate account rolls it back.
+// profile. The account joins the access group the code assigns, or the default
+// group when it names none. A failed insert, profile write, or duplicate account rolls it back.
 func (r *UserRepository) CreateInvited(ctx context.Context, input models.CreateUserInput, code string, provision func(*models.User, pgx.Tx) error) (*models.User, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -911,8 +912,14 @@ func (r *UserRepository) CreateInvited(ctx context.Context, input models.CreateU
 	if enabled != signupEnabledValue {
 		return nil, ErrSignupDisabled
 	}
-	if err := redeemCode(ctx, tx, code); err != nil {
+	// The redeemed row stays locked until commit, so the group is the one the
+	// code names when the account appears.
+	groupID, err := redeemCode(ctx, tx, code)
+	if err != nil {
 		return nil, err
+	}
+	if groupID != nil {
+		input.AccessGroupID = groupID
 	}
 	user, err := createUser(ctx, tx, input)
 	if err != nil {

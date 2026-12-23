@@ -499,12 +499,15 @@ func (s *GroupStore) DeleteConditional(ctx context.Context, id int64, guard Grou
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	if err = refuseSignupCodeGroup(ctx, tx, id); err != nil {
+		return err
+	}
 	revoked, err := releaseGroupInvitations(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
-		return err
+		return signupCodeGroupError(err)
 	}
 	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
@@ -546,6 +549,9 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	if err = refuseSignupCodeGroup(ctx, tx, id); err != nil {
+		return err
+	}
 	revoked, err := releaseGroupInvitations(ctx, tx, id)
 	if err != nil {
 		return err
@@ -555,7 +561,7 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
-		return err
+		return signupCodeGroupError(err)
 	}
 	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
