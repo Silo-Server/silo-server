@@ -256,12 +256,12 @@ func (s *MetadataService) keepEpisodeText(ctx context.Context, contentID, langua
 
 // clearSeasonBase leaves a new season's text and poster to the canonical pass.
 func clearSeasonBase(season *models.Season) {
-	season.Title, season.Overview = "", ""
+	season.Title, season.Overview, season.OverviewLanguage = "", "", ""
 	season.PosterPath, season.PosterSourcePath, season.PosterThumbhash = "", "", ""
 }
 
 // clearEpisodeBase leaves a new episode's text and still to the canonical pass.
 func clearEpisodeBase(episode *models.Episode) {
-	episode.Title, episode.Overview = "", ""
+	episode.Title, episode.Overview, episode.OverviewLanguage = "", "", ""
 	episode.StillPath, episode.StillSourcePath, episode.StillThumbhash = "", "", ""
 }

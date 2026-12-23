@@ -4524,6 +4524,7 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
+		s.maybeAutoTranslate(ctx, folderID, seriesID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	case RefreshTargetEpisode:
 		seriesID, err := s.refreshEpisodeTarget(ctx, contentID, folderID, mode, reset)
@@ -4531,6 +4532,7 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
+		s.maybeAutoTranslate(ctx, folderID, seriesID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	default:
 		return fmt.Errorf("unsupported metadata refresh target type %q", targetType)
@@ -7254,6 +7256,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			case isCanonicalWrite:
 			case lendsBase():
 				dbSeason.DefaultMetadataLanguage = language
+				dbSeason.OverviewLanguage = storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, language)
 			default:
 				clearSeasonBase(dbSeason)
 			}
@@ -7818,6 +7821,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				case isCanonicalWrite:
 				case lendsBase():
 					dbEp.DefaultMetadataLanguage = language
+					dbEp.OverviewLanguage = storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, language)
 				default:
 					clearEpisodeBase(dbEp)
 				}

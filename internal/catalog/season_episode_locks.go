@@ -102,6 +102,15 @@ func keepTextLanguageSQL(language, text string, arg int) string {
 // lockedExpression is the value a refresh's conflict update gives c: the stored
 // value while the row locks the field, the incoming one otherwise.
 func lockedExpression(table string, c childLockedColumn) string {
+	if c.column == childColumnOverviewLanguage || c.column == columnTaglineLanguage {
+		// A locked text outlives a change of the row's language, so text that
+		// had no language of its own takes the row's old one.
+		return fmt.Sprintf(`CASE WHEN %[2]d <> ALL(%[3]s.locked_fields) THEN EXCLUDED.%[1]s
+				WHEN %[3]s.%[1]s = '' AND EXCLUDED.default_metadata_language <> ''
+					AND EXCLUDED.default_metadata_language <> %[3]s.default_metadata_language
+				THEN %[3]s.default_metadata_language
+				ELSE %[3]s.%[1]s END`, c.column, c.field, table)
+	}
 	return fmt.Sprintf("CASE WHEN %[2]d = ANY(%[3]s.locked_fields) THEN %[3]s.%[1]s ELSE EXCLUDED.%[1]s END",
 		c.column, c.field, table)
 }

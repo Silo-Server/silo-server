@@ -3,8 +3,9 @@
 -- default_metadata_language: a refresh that finds no text in that language
 -- stores the fallback or original language's text instead. Empty means the
 -- row's language, which is also what rows stored before this column read as,
--- since the language of their text was never recorded. The next refresh that
--- writes the text records it.
+-- since the language of their text was never recorded. A manual or full library
+-- refresh writes the text again and records it; a scheduled one skips text that
+-- is already stored.
 --
 -- Constant defaults are catalog-only changes and rewrite no row. Each ALTER
 -- needs a brief ACCESS EXCLUSIVE lock. Waiting for it behind a long reader

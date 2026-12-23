@@ -126,6 +126,25 @@ func TestSeasonEpisodeLockedFieldsSurviveUpsertsDB(t *testing.T) {
 		check("edit", "")
 	})
 
+	t.Run("a locked overview keeps its language when the row's changes", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "locks-row-language")
+		season, episode := f.providerSeason(), f.providerEpisode()
+		// The last write finds the row already in Slovak.
+		for _, language := range []string{"en", "sk", "sk"} {
+			f.edit(t, []int{fieldOverviewLocked})
+			season.DefaultMetadataLanguage, episode.DefaultMetadataLanguage = language, language
+			if err := errors.Join(f.seasons.Upsert(ctx, season), f.episodes.Upsert(ctx, episode)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, gotSeason, gotEpisode := f.read(t)
+		if gotSeason.DefaultMetadataLanguage != "sk" || gotSeason.OverviewTextLanguage() != "en" ||
+			gotEpisode.DefaultMetadataLanguage != "sk" || gotEpisode.OverviewTextLanguage() != "en" {
+			t.Errorf("season %q with %q text, episode %q with %q text, want Slovak rows with English text",
+				gotSeason.DefaultMetadataLanguage, gotSeason.OverviewTextLanguage(), gotEpisode.DefaultMetadataLanguage, gotEpisode.OverviewTextLanguage())
+		}
+	})
+
 	t.Run("an episode's runtime can lock", func(t *testing.T) {
 		f := newArtworkLockFixture(t, "locks-runtime")
 		runtime, locks := 77, []int{fieldRuntimeLocked}

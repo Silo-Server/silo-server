@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// A base row's title and artwork are in its default metadata language. Its
-// overview and tagline can be in another one, the fallback or original
-// language's text a refresh stored for want of any in the row's language. The
-// *TextLanguage methods name the language each is written in.
+// A base row's title and artwork are treated as being in its default metadata
+// language. Its overview and tagline can be in another one, the fallback or
+// original language's text a refresh stored for want of any in the row's
+// language. The *TextLanguage methods name the language each is written in.
 
 // OverviewTextLanguage is the language the item's overview is written in.
 func (m *MediaItem) OverviewTextLanguage() string {

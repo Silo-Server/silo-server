@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -44,10 +45,8 @@ func TestFallbackDescriptionIsTranslatedDB(t *testing.T) {
 	})
 	must := func(errs ...error) {
 		t.Helper()
-		for _, err := range errs {
-			if err != nil {
-				t.Fatal(err)
-			}
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
 		}
 	}
 	folder := insertTestFolder(t, pool, "series")
@@ -100,19 +99,21 @@ func TestFallbackDescriptionIsTranslatedDB(t *testing.T) {
 	assertShown("after the refresh", "en", english, "", 4)
 
 	// The item is in the library's language, but its descriptions are not.
-	if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'sk', auto_translate_metadata = true WHERE id = $1`, folder); err != nil {
-		t.Fatal(err)
-	}
+	_, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'sk', auto_translate_metadata = true WHERE id = $1`, folder)
+	must(err)
 	requests := make(autoTranslateRequests, 1)
 	f.service.SetAutoTranslator(requests)
-	f.service.maybeAutoTranslate(ctx, folder, id)
-	select {
-	case got := <-requests:
-		if got != [2]string{id, "sk"} {
-			t.Errorf("automatic translation of %v, want %s into sk", got, id)
+	f.service.staticProviders = []Provider{provider}
+	for contentID, target := range map[string]string{id: RefreshTargetItem, seasonID: RefreshTargetSeason, episodeID: RefreshTargetEpisode} {
+		must(f.service.RefreshTargetForLibrary(ctx, target, contentID, folder))
+		select {
+		case got := <-requests:
+			if got != [2]string{id, "sk"} {
+				t.Errorf("%s refresh: automatic translation of %v, want %s into sk", target, got, id)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("the %s refresh asked for no automatic translation", target)
 		}
-	case <-time.After(5 * time.Second):
-		t.Error("the refresh asked for no automatic translation")
 	}
 
 	must(

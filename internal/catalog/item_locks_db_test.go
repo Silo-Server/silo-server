@@ -107,7 +107,7 @@ func TestItemLockedFieldsSurviveUpsertDB(t *testing.T) {
 	assertColumns(t, pool, artworkItemsTable, contentID, map[string]string{
 		"title": "Edited", "sort_title": "edited", "original_title": "Edited original",
 		"overview": "Edited overview", "tagline": "Edited tagline", "default_metadata_language": "en",
-		"overview_language": "", "tagline_language": "",
+		"overview_language": "en", "tagline_language": "en",
 		"year": "1999", "runtime": "55", "content_rating": "R", "content_rating_age": storedAge("R"),
 		"genres": "{Comedy}", "studios": "{Edited}", "networks": "{Edited}", "countries": "{DE}", "keywords": "{edited}",
 		"rating_imdb": "NULL", "rating_tmdb": "5.5", "rating_rt_critic": "40", "rating_rt_audience": "45",
@@ -149,4 +149,33 @@ func TestItemLockedFieldsSurviveUpsertDB(t *testing.T) {
 		"rating_imdb": "7.2", "release_date": "2001-01-01", "air_timezone": "America/New_York",
 	})
 	assertRatingSources(t, pool, contentID, models.RatingSourceIMDB)
+}
+
+// With only the texts locked the row still takes a new language, so the locked
+// overview and tagline have to say they are in the old one.
+func TestItemLockedTextKeepsItsLanguageDB(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := t.Context()
+	items := NewItemRepository(pool)
+	item := providerItem(fmt.Sprintf("item-text-language-%d", time.Now().UnixNano()))
+	item.OverviewLanguage, item.TaglineLanguage = "", ""
+	if err := items.Upsert(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = items.Delete(context.Background(), item.ContentID) })
+	if err := items.UpdateMetadata(ctx, item.ContentID, &MetadataUpdate{LockedFields: &[]int{fieldOverviewLocked}}); err != nil {
+		t.Fatal(err)
+	}
+	item.DefaultMetadataLanguage = "sk"
+	if err := items.Upsert(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	got, err := items.GetByID(ctx, item.ContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DefaultMetadataLanguage != "sk" || got.OverviewTextLanguage() != "en" || got.TaglineTextLanguage() != "en" {
+		t.Errorf("row %q with overview in %q and tagline in %q, want a Slovak row with English text",
+			got.DefaultMetadataLanguage, got.OverviewTextLanguage(), got.TaglineTextLanguage())
+	}
 }
