@@ -1001,17 +1001,15 @@ function StreamRow({
                   <RowLinkText>{username}</RowLinkText>
                 </Link>
                 <ProfilePill session={session} />
-                <JellyfinSessionPill session={session} />
               </div>
-              {getSessionClientLabel(session) ? (
-                <div
-                  title={getSessionClientLabel(session)}
-                  dir="auto"
-                  className="text-muted-foreground truncate text-[0.75rem]"
-                >
-                  {getSessionClientLabel(session)}
-                </div>
-              ) : null}
+              <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.75rem]">
+                <JellyfinSessionPill session={session} />
+                {getSessionClientLabel(session) ? (
+                  <span title={getSessionClientLabel(session)} dir="auto" className="truncate">
+                    {getSessionClientLabel(session)}
+                  </span>
+                ) : null}
+              </div>
             </div>
             <div className="-me-1 shrink-0">{actions}</div>
           </div>
