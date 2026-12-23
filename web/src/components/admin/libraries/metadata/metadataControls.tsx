@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-// One image's lock toggle. A save sends the whole lock list, so no toggle
-// starts while another write to the row, from here or its editor, is still
-// settling: two quick toggles would drop one lock.
+// One image's lock toggle. It waits while another write to the row, from here
+// or its editor, is still settling, so it flips the lock that write left.
 export function SlotLockToggle({
   owner,
   field,

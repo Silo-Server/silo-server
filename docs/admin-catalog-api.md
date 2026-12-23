@@ -579,8 +579,8 @@ Sending `locked_fields` replaces the whole list, so it drops a lock another
 editor set since the caller read the item. `lock_fields` and `unlock_fields` add
 and remove the locks they name and keep the rest, whatever the caller last read;
 a control that toggles one lock should use them. Null or an empty array changes
-nothing. A `422` answers either one sent with `locked_fields`, a lock named in
-both, and a number that is no `MetadataField`. The admin catalog capabilities
+nothing. A `422` answers a non-empty one sent with `locked_fields`, a lock named
+in both, and a number that is no `MetadataField`. The admin catalog capabilities
 report `lock_changes` where they are accepted.
 
 A correction that replaces the show, by an Identify or a corrected NFO, clears

@@ -19223,7 +19223,7 @@
             ]
           },
           "lock_fields": {
-            "description": "Locks to add; every other stored lock stays. Null or an empty array adds none. Answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted",
+            "description": "Locks to add; every other stored lock stays. Null or an empty array adds none. A non-empty array answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted",
             "items": {
               "format": "int64",
               "type": "integer"

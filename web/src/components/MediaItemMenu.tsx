@@ -836,8 +836,8 @@ export function MetadataActionDialogHost({
   onClose: () => void;
 }) {
   const t = useT();
-  // Edit Metadata saves the whole lock list it opens with, so neither dialog
-  // opens on a cached item that could predate a write.
+  // Edit Metadata saves what differs from the item it opens with, so neither
+  // dialog opens on a cached item that could predate a write.
   const { item, error, retry } = useFreshCatalogItemDetail(contentId, libraryId);
 
   if (item) {

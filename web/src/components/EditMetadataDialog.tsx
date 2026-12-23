@@ -177,8 +177,8 @@ function EditMetadataForm({
   const imageWritePending = useItemImageWritePending(item.content_id);
   const resetPending = useItemMetadataResetPending(item.content_id);
   const refreshMutation = useRefreshItemMetadata();
-  // A save sends the whole lock list, and a reset clears the locks, so either
-  // one started while another write is running could leave the locks wrong.
+  // A save names the locks that differ from the item shown, and a reset clears
+  // them all, so either one waits for a running write and the item it leaves.
   const writePending = savePending || imageWritePending || resetPending;
 
   // A season or episode has the series' content rating, which decides age limits.
