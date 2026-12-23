@@ -137,15 +137,22 @@ it("offers no Default on the watchlist, whose list order is its default", async 
 });
 
 it("reads the list again when the reset lands during its first load", async () => {
+  const collection = { source: "library_collection", collection_id: "c1", limit: 60 };
   const lists = [new Promise<string>(() => {}), Promise.resolve("default order")];
   const read = vi.fn(() => lists[read.mock.calls.length - 1]);
+  const unaffected = vi.fn(() => new Promise<string>(() => {}));
   const client = new QueryClient();
   const { result } = renderHook(
     () => ({
       list: useQuery({
-        queryKey: catalogKeys.list({ source: "library_collection", limit: 60 }),
+        queryKey: catalogKeys.list({ ...collection, uses_source_order: true }),
         queryFn: read,
       }),
+      sorted: useQuery({
+        queryKey: catalogKeys.list({ ...collection, uses_source_order: false }),
+        queryFn: unaffected,
+      }),
+      item: useQuery({ queryKey: catalogKeys.itemDetail("i1"), queryFn: unaffected }),
       clear: useClearCollectionSortPreference(),
     }),
     {
@@ -162,4 +169,5 @@ it("reads the list again when the reset lands during its first load", async () =
   });
 
   await waitFor(() => expect(result.current.list.data).toBe("default order"));
+  expect(unaffected).toHaveBeenCalledTimes(2);
 });

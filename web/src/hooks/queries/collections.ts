@@ -24,7 +24,7 @@ import { toast } from "sonner";
 import { t } from "@/i18n";
 import { putCollectionItem, useScopeDelete } from "./collectionScope";
 import { invalidateAdminCollectionQueries } from "./collectionSurfaceRefresh";
-import { catalogKeys, collectionKeys } from "./keys";
+import { catalogKeys, collectionKeys, type CatalogParams } from "./keys";
 
 const collectionMutationMessage = PERSONAL_SCOPE.errorMessage;
 
@@ -320,6 +320,7 @@ function sortPreferenceWriteQueue(queryClient: object) {
 function queueSortPreferenceWrite(
   queryClient: QueryClient,
   profileAuth: ProfileRequestContextSnapshot,
+  target: SortPreferenceTarget,
   write: () => Promise<unknown>,
 ): Promise<boolean> {
   const queue = sortPreferenceWriteQueue(queryClient);
@@ -334,10 +335,17 @@ function queueSortPreferenceWrite(
       // else, and refetching them would cancel their in-flight first load.
       if (!isCapturedProfileAuthorityActive(profileAuth)) return false;
       // Invalidating joins a first load still in flight instead of restarting
-      // it, and the server may have answered that one with the previous sort.
+      // it. One that left the sort to the server may carry the previous sort.
       await queryClient.cancelQueries({
-        queryKey: catalogKeys.all,
-        predicate: (query) => query.state.data === undefined,
+        queryKey: catalogKeys.allLists,
+        predicate: ({ queryKey, state }) => {
+          const params = queryKey[2] as CatalogParams | undefined;
+          return (
+            state.data === undefined &&
+            params?.uses_source_order === true &&
+            params.collection_id === target.collection_id
+          );
+        },
       });
       queryClient.invalidateQueries({ queryKey: catalogKeys.all });
       return true;
@@ -367,7 +375,7 @@ export function useSetCollectionSortPreference() {
   const queryClient = useQueryClient();
   return useCallback(
     ({ profileAuth, ...body }: SetCollectionSortPreferenceInput): Promise<void> =>
-      queueSortPreferenceWrite(queryClient, profileAuth, () =>
+      queueSortPreferenceWrite(queryClient, profileAuth, body, () =>
         v2("PUT /api/v2/collections/sort-preference", { profileContext: profileAuth, body }),
       ).then(
         () => undefined,
@@ -389,7 +397,7 @@ export function useClearCollectionSortPreference() {
   return useCallback(
     async ({ profileAuth, ...query }: ClearCollectionSortPreferenceInput): Promise<boolean> => {
       try {
-        return await queueSortPreferenceWrite(queryClient, profileAuth, () =>
+        return await queueSortPreferenceWrite(queryClient, profileAuth, query, () =>
           v2("DELETE /api/v2/collections/sort-preference", { profileContext: profileAuth, query }),
         );
       } catch {
