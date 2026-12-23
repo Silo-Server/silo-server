@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -335,16 +336,21 @@ func TestRelayToTranscodeNodeReusesNodeConnections(t *testing.T) {
 // relay has answered its client.
 func waitForAcks(t *testing.T, acks *atomic.Int32, want int32) {
 	t.Helper()
-	if want == 0 {
-		time.Sleep(50 * time.Millisecond) //nolint:forbidigo // gives a wrongly sent acknowledgement time to arrive
-	}
+	// A relay has started its acknowledgement by the time it returns, so once
+	// none is running, all of them have been counted, a wrongly sent one too.
 	deadline := time.Now().Add(10 * time.Second)
-	for acks.Load() < want && time.Now().Before(deadline) {
+	for (acks.Load() < want || acknowledging()) && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond) //nolint:forbidigo // polls what a background acknowledgement changes
 	}
 	if got := acks.Load(); got != want {
 		t.Fatalf("acknowledgements = %d, want %d", got, want)
 	}
+}
+
+// acknowledging reports whether a segment acknowledgement is still running.
+func acknowledging() bool {
+	stacks := make([]byte, 4<<20)
+	return bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte("transcodeproxy.AcknowledgeAsync"))
 }
 
 // A client's segment ends when the relay returns, so a node slow to take the
@@ -374,7 +380,11 @@ func TestRelayToTranscodeNodeDoesNotWaitForTheAcknowledgement(t *testing.T) {
 		defer close(returned)
 		_ = handler.relayToTranscodeNode(httptest.NewRecorder(), req, node.URL, "/transcode/remote/segment/seg_00007.ts")
 	}()
-	<-acked
+	select {
+	case <-acked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the node was sent no acknowledgement")
+	}
 	select {
 	case <-returned:
 	case <-time.After(3 * time.Second):
