@@ -387,12 +387,10 @@ un-observing a route.
 
 "A media route with no annotation fails registration" is not implementable — chi cannot
 tell whether an arbitrary `r.Get` serves media. The enforceable form is a **route
-manifest test**: walk the mounted routers, collect every `(method, pattern)`
+manifest test** per family: walk the mounted routers, collect every `(method, pattern)`
 and diff against a checked-in manifest. Every walked route must be either a typed media
 declaration or an explicit non-media line, and their union must cover every
-declaration. A new media route on the API listener (`internal/api`) fails the build until
-it is classified. The proxy and transcode node listeners have no such test, so classify a
-new route there by hand.
+declaration. A new media route fails the build until it is classified.
 
 **94 of 1,003 declared route entries are observed**; the other 909 are pinned as
 non-media by the fixtures. When adding a route, classify it in the family's

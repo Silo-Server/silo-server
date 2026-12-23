@@ -207,10 +207,11 @@ or a session. Those locks are kept anyway, so every path takes installation
 rows before the settings lock and a later change that locks an installation
 row under the settings lock can't bring the cycle back. A whole restore
 writes installation rows only in the restored database, before any server
-uses it. No test checks this order, so when you add a function that locks or
-writes installation rows, follow the rule above. Before the restore and the
-sweep took this order, a selective restore that turned app keys off and a
-plugin binding write could wait on each other in a cycle.
+uses it. When you add a function that locks or writes installation rows, follow
+the rule above. A staged test (`TestRestoreSwitchOffAgainstPluginWriteDB`) runs
+a selective restore that turns app keys off against a plugin binding write;
+the two waited on each other in a cycle before the restore and the sweep took
+this order.
 
 A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the

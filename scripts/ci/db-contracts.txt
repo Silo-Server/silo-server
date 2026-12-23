@@ -289,6 +289,7 @@
 ./internal/api/handlers TestAppKeysOffJudgedOnTheBatchLocalSettingDB
 ./internal/auth TestPromotionWithdrawsApprovalsDB
 ./internal/auth TestPromotionEndsSessionAppCodesDB
+./internal/api/handlers TestRestoreSwitchOffAgainstPluginWriteDB
 ./internal/api/handlers TestPublicURLWritesKeepAWayInDB
 ./internal/api/handlers TestSwitchOffKeepsOwnerProtectionDB
 ./internal/api/handlers TestLocalPasswordsOffJudgesTheStateLeftDB
@@ -404,6 +405,10 @@
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
 ./internal/notifications TestPushRetryKeepsRelayOwnerDB
 ./internal/notifications TestPushFinalReplayEvidenceDB
+./internal/notifications TestPushReassignedBeforeReplayDB
+
+# Session-less Android push retirement is ordered against registration by generation.
+./internal/notifications TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB
 
 # The owning account resets an Apple installation whose key was lost; another
 # account is refused, and a registration queued behind the reset still binds.
@@ -493,6 +498,7 @@
 ./internal/subtitles/ai TestTranslateQuotaCountsBilledFailuresPostgres
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
 ./internal/notifications TestPushDeviceRepositoryUpsertApplePreservesStableIDs
+./internal/notifications TestRetireApplePushStopsDeliveryAndOrdersAgainstRegistrationDB
 ./internal/notifications TestSendPushTestStaysOnTheCallersAccount
 ./internal/notifications TestPluginDestinationsStayOnTheirAccountDB
 ./internal/notifications TestPluginDestinationDeliveryOutcomesDB
@@ -505,6 +511,7 @@
 ./internal/notifications TestFanoutRetriesWhenRecipientScopeFails
 ./internal/notifications TestFanoutNotifiesOnlyTheNextUpEpisode
 ./internal/notifications TestWatchlistArrivalTellsEachWatcherOnce
+./internal/notifications TestFanoutSkipsProfilesThatMutedTheSeries
 ./internal/notifications TestWebhookRejectionsAutoDisableDB
 ./internal/notifications TestWebhookLateFinishAfterReclaimCountsOnceDB
 ./internal/notifications TestWebhookSkipsSendWithoutEnoughLeaseDB
@@ -513,6 +520,7 @@
 ./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
 ./internal/requests TestRebindOrphanedRouterServersDatabase
+./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
 ./internal/requests TestAvailableRequestedContentIDsDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -1031,6 +1039,7 @@
 ./internal/nodepool TestIssueNodeKeyDB
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
 ./internal/nodepool TestPairingRedeemAndConfirmDB
+./internal/nodepool TestCommitAddressFencedDB
 ./internal/nodepairing TestMoveToProvesTheKeyItCommitsDB
 
 # Node declarations: a declaration writes its fields and sets env_managed to
@@ -1348,3 +1357,4 @@
 ./internal/downloads TestReplacementCannotRestoreARevokedAppDownloadDB
 ./internal/notifications TestAndroidPushInstallationResetDB
 ./internal/storagetransition TestQueuedStorageTransitionRejectsNodeThatJoinedAfterStart
+./internal/notifications TestRecomputeSeriesNextUpCursorPostgres
