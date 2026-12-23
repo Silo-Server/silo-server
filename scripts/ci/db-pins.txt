@@ -473,6 +473,7 @@
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
 ./internal/historyimport TestMappingTargetsInOneRead
 ./internal/historyimport TestMatchAllEpisodeReadBudget
+./internal/historyimport TestReimportWritesOnlyChangedRecordsDB
 
 # Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
 ./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
