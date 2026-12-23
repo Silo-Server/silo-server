@@ -9,47 +9,53 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 )
 
-// A smart collection's limit picks its members before a Jellyfin app's folder
-// filter or named lookup narrows them, so neither lets in a title the limit
-// left out. A named lookup keeps out members the viewer may not see too.
-func TestSmartCollectionLimitHoldsUnderFolderFilterAndNamedLookupDB(t *testing.T) {
+// A Jellyfin app's folder filter and named lookup read a smart collection's
+// members as its page does. A limit picks them first, so neither lets in a
+// title it left out, and neither returns one the viewer may not see. With no
+// limit the members are matched by a separate query.
+func TestSmartCollectionFolderFilterAndNamedLookupKeepItsMembersDB(t *testing.T) {
 	f := newHideWatchedFixture(t)
 	batchEquivExec(t, f.pool, `UPDATE media_items SET content_rating = 'PG', content_rating_age = 10 WHERE content_id = ANY($1)`, f.movies)
 	batchEquivExec(t, f.pool, `UPDATE media_items SET type = 'series' WHERE content_id = $1`, f.movies[0])
 	batchEquivExec(t, f.pool, `UPDATE media_items SET content_rating = 'R', content_rating_age = 17 WHERE content_id = $1`, f.movies[1])
-	c, err := f.repo.Create(t.Context(), CreateLibraryCollectionInput{
-		LibraryID: f.library, Slug: f.movies[0] + "-limit", Title: "limit", CollectionType: "smart", Visibility: "visible",
-		QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"video","library_ids":[%d],"match":"all","groups":[],"limit":2,"sort":{"field":"title","order":"asc"}}`, f.library)),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	movies, total, err := f.resolver.LibraryCollectionPageWithOptions(t.Context(), c, CollectionPageOptions{Access: f.other, Sort: LibraryCollectionOwnSort(c), OwnOrder: true, MoviesOnly: true}, 0, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(movies, f.movies[1:2]) || total != 1 {
-		t.Errorf("movies = %v (total %d), want %v", movies, total, f.movies[1:2])
-	}
-
 	child := f.other
 	child.MaturityLimits = access.MaturityLimits{MaxContentRating: "PG-13"}
+	series, restricted, last := f.movies[0], f.movies[1], f.movies[2]
+
 	for name, tc := range map[string]struct {
-		viewer AccessFilter
-		want   []string
+		limit                string
+		viewer               AccessFilter
+		wantMovies, wantName []string
 	}{
-		"adult": {f.other, f.movies[:2]},
-		// The limit counts what the viewer may see, as the listing does.
-		"child": {child, []string{f.movies[0], f.movies[2]}},
+		"limited, adult": {`"limit":2,`, f.other, []string{restricted}, []string{series, restricted}},
+		// The limit counts what the viewer may see, as the page does.
+		"limited, child":   {`"limit":2,`, child, []string{last}, []string{series, last}},
+		"unlimited, adult": {``, f.other, []string{restricted, last}, f.movies},
+		"unlimited, child": {``, child, []string{last}, []string{series, last}},
 	} {
-		got, err := f.resolver.MatchingLibraryCollectionIDs(t.Context(), c, tc.viewer, f.movies, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		slices.Sort(got)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: named members = %v, want %v", name, got, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			c, err := f.repo.Create(t.Context(), CreateLibraryCollectionInput{
+				LibraryID: f.library, Slug: f.movies[0] + "-" + name, Title: name, CollectionType: "smart", Visibility: "visible",
+				QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"video","library_ids":[%d],"match":"all","groups":[],%s"sort":{"field":"title","order":"asc"}}`, f.library, tc.limit)),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			movies, total, err := f.resolver.LibraryCollectionPageWithOptions(t.Context(), c, CollectionPageOptions{Access: tc.viewer, Sort: LibraryCollectionOwnSort(c), OwnOrder: true, MoviesOnly: true}, 0, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(movies, tc.wantMovies) || total != len(tc.wantMovies) {
+				t.Errorf("movies = %v (total %d), want %v", movies, total, tc.wantMovies)
+			}
+			named, err := f.resolver.MatchingLibraryCollectionIDs(t.Context(), c, tc.viewer, append([]string{"unknown"}, f.movies...), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(named)
+			if !slices.Equal(named, tc.wantName) {
+				t.Errorf("named members = %v, want %v", named, tc.wantName)
+			}
+		})
 	}
 }

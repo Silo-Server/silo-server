@@ -40,6 +40,12 @@ type LibraryCollectionMembership struct {
 	FallbackSort bool
 }
 
+// capped reports whether the query's own limit picks the members, rather than
+// every match being one.
+func (m LibraryCollectionMembership) capped() bool {
+	return m.Query.Limit != nil && *m.Query.Limit < DefaultSmartCollectionItemLimit
+}
+
 // ResolveLibraryCollectionMembership decides how a library collection's
 // members are read, for every reader that lists them (rails, the collection's
 // browse page, collages), so they all agree.

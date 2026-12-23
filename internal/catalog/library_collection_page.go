@@ -58,10 +58,18 @@ func (r *CatalogResolver) LibraryCollectionPageWithOptions(ctx context.Context, 
 	}
 	// The collection's own order and the fallback for hidden ratings read
 	// date added from the libraries named by the query.
-	if membership.Live && (r.isHiddenOwnFallback(ctx, c, qs) || opts.OwnOrder) {
+	ownDates := membership.Live && (opts.OwnOrder || r.isHiddenOwnFallback(ctx, c, qs))
+	if ownDates {
 		def.LibraryIDs = membership.Query.LibraryIDs
 	}
-	if opts.MoviesOnly {
+	switch {
+	case opts.MoviesOnly && ownDates && !membership.capped():
+		// Every match is a member, so list the query itself. Testing
+		// membership in a subquery sorts the whole collection for one page.
+		def = membership.Query
+		def.Sort, def.Limit = qs, nil
+		executor.SourceWhere, executor.SourceArgs = "mi.type = 'movie'", nil
+	case opts.MoviesOnly:
 		executor.SourceWhere += " AND mi.type = 'movie'"
 	}
 
@@ -152,16 +160,29 @@ func (r *CatalogResolver) libraryCollectionSource(ctx context.Context, c *models
 // membership, including a smart query's order and limit. Recursive lookups
 // also need the parent series to check the visibility of named episodes.
 func (r *CatalogResolver) MatchingLibraryCollectionIDs(ctx context.Context, c *models.LibraryCollection, access AccessFilter, ids []string, includeSeries bool) ([]string, error) {
-	source, _, err := r.libraryCollectionSource(ctx, c, access)
+	source, membership, err := r.libraryCollectionSource(ctx, c, access)
 	if err != nil || source == nil {
 		return nil, err
 	}
-	args := append(source.SourceArgs, ids)
-	candidates := fmt.Sprintf("SELECT unnest($%d::text[]) AS content_id", len(args))
-	if includeSeries {
-		candidates += fmt.Sprintf(" UNION SELECT series_id FROM episodes WHERE content_id = ANY($%d)", len(args))
+	candidates := func(arg int) string {
+		sql := fmt.Sprintf("SELECT unnest($%d::text[]) AS content_id", arg)
+		if includeSeries {
+			sql += fmt.Sprintf(" UNION SELECT series_id FROM episodes WHERE content_id = ANY($%d)", arg)
+		}
+		return sql
 	}
-	sql := "SELECT mi.content_id FROM (" + candidates + ") mi WHERE " + source.SourceWhere
+	if membership.Live && !membership.capped() {
+		// No limit picks the members, so match only the named titles rather
+		// than sort every member to look for them.
+		named := r.queryExecutorForScope(membership.Query.MediaScope, nil)
+		named.SourceWhere, named.SourceArgs = "mi.content_id IN ("+candidates(1)+")", []any{ids}
+		source.SourceWhere, source.SourceArgs, err = collectionDefinitionPredicate(named, membership.Query, stripCatalogUserScope(access))
+		if err != nil {
+			return nil, err
+		}
+	}
+	args := append(source.SourceArgs, ids)
+	sql := "SELECT mi.content_id FROM (" + candidates(len(args)) + ") mi WHERE " + source.SourceWhere
 	rows, err := r.itemRepo.pool.Query(ctx, sql, ruleQueryArgs(r.itemRepo.pool, sql, args)...)
 	if err != nil {
 		return nil, err

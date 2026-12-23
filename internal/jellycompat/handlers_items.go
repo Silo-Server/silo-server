@@ -239,6 +239,11 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	query := h.parseItemsQuery(r)
 	if query.isNotFolder {
 		query.excludeFolders()
+		// A series library holds no movies, and looking for some there reads
+		// every movie in the catalog.
+		if query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" {
+			query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
+		}
 	}
 	if query.matchesNothing() || (query.isNotFolder && len(query.itemTypes) == 0) {
 		// A genre, person, studio, or item filter whose IDs name nothing
