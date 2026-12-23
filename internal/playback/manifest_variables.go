@@ -33,11 +33,47 @@ const manifestParamVariablePrefix = "silo_"
 const manifestVariableMinVersion = 8
 
 // maxManifestQueryBytes bounds the request query a playlist repeats on its
-// URIs. A client without EXT-X-DEFINE gets the query on every URI of every
-// playlist, up to maxSyntheticManifestSegments of them, so an unbounded
-// query multiplies into gigabytes. The largest real query, a stream token
-// carrying a PATH_MAX media path plus an account token, is about 7 KB.
+// URIs. The largest real query, a stream token carrying a PATH_MAX media path
+// plus an account token, is about 10 KB. maxManifestBytes bounds what the
+// query adds up to over a whole playlist.
 const maxManifestQueryBytes = 16 * 1024
+
+// maxManifestBytes bounds a rendered playlist, since a client without
+// EXT-X-DEFINE gets the query on every URI and the bounds on the query and on
+// the segment count alone allow about 800 MB. It covers the longest complete
+// playlist, maxSyntheticManifestSegments, with a 2.6 KB query: a stream token
+// with every claim set and a 400-byte media path is 2.5 KB. A playlist whose
+// URIs carry no query stays under 10 MB, so only a query can reach the limit.
+const maxManifestBytes = 128 << 20
+
+// manifestSegmentBytes is more than a segment takes in a playlist the server
+// builds, apart from the query: its EXTINF line and its URI's path.
+const manifestSegmentBytes = 64
+
+// manifestSize is the size of a playlist of size bytes once uris URIs each
+// gain added bytes, or ErrManifestQueryTooLong past maxManifestBytes. Builders
+// call it before they allocate the result.
+func manifestSize(size, uris, added int) (int, error) {
+	total := int64(size) + int64(uris)*int64(added)
+	if total > maxManifestBytes {
+		return 0, ErrManifestQueryTooLong
+	}
+	return int(total), nil
+}
+
+// countManifestURIs counts the URIs rewriteManifestPaths and
+// appendManifestQueryParam add a query to.
+func countManifestURIs(lines [][]byte) int {
+	uris := 0
+	for _, line := range lines {
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > 0 && (trimmed[0] != '#' ||
+			bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")) || bytes.HasPrefix(trimmed, []byte("#EXT-X-MEDIA:"))) {
+			uris++
+		}
+	}
+	return uris
+}
 
 // manifestQueryEscaper percent-encodes the characters an EXT-X-DEFINE value
 // (a quoted-string) cannot hold, so substitution applies to any query. Real
@@ -96,18 +132,23 @@ func manifestVariable(name, value string, minSavingPerURI int) (definition, refe
 // on a header-authenticated plan) stays literal however long the title. A
 // client without the feature always gets the literal form, since players such
 // as webOS's and Tizen AVPlay's do not resolve EXT-X-DEFINE.
-func syntheticManifestQuery(segmentCount int, rawQuery string, substitute bool) (definition, suffix string, minVersion int) {
+//
+// A literal form past maxManifestBytes is ErrManifestQueryTooLong.
+func syntheticManifestQuery(segmentCount int, rawQuery string, substitute bool) (definition, suffix string, minVersion int, err error) {
 	if rawQuery == "" {
-		return "", "", 0
+		return "", "", 0, nil
 	}
-	if !substitute {
-		return "", "?" + rawQuery, 0
+	if substitute {
+		definition, reference := manifestVariable(manifestQueryVariable, rawQuery, minRewrittenURISavings)
+		if definition != "" && int64(segmentCount)*int64(len(rawQuery)-len(reference)) >= minManifestQuerySubstitutionSavings {
+			return definition + "\n", "?" + reference, manifestVariableMinVersion, nil
+		}
 	}
-	definition, reference := manifestVariable(manifestQueryVariable, rawQuery, minRewrittenURISavings)
-	if definition == "" || int64(segmentCount)*int64(len(rawQuery)-len(reference)) < minManifestQuerySubstitutionSavings {
-		return "", "?" + rawQuery, 0
+	suffix = "?" + rawQuery
+	if _, err := manifestSize(0, segmentCount, manifestSegmentBytes+len(suffix)); err != nil {
+		return "", "", 0, err
 	}
-	return definition + "\n", "?" + reference, manifestVariableMinVersion
+	return "", suffix, 0, nil
 }
 
 // isMediaPlaylist reports whether lines form a media playlist rather than a

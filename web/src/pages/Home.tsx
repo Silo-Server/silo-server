@@ -411,7 +411,9 @@ export default function Home() {
   return (
     <>
       <h1 className="sr-only">{t("web.home.page.title")}</h1>
-      <div className={`space-y-10 ${hasHeroSlot ? "pb-2" : "pt-6 pb-2"}`}>
+      <div
+        className={`space-y-10 ${hasHeroSlot ? "pb-2" : "first-row-clears-activity-button pt-6 pb-2 lg:pt-14"}`}
+      >
         {heroSlot}
 
         {viewModel.rows.map((slot) => {
@@ -711,7 +713,7 @@ function renderHeroSlot(
 
 function HomePageSkeleton({ banner, posterSize }: { banner: boolean; posterSize: PosterSize }) {
   return (
-    <div className={`space-y-10 ${banner ? "pb-2" : "pt-6 pb-2"}`}>
+    <div className={`space-y-10 ${banner ? "pb-2" : "pt-6 pb-2 lg:pt-14"}`}>
       {banner && <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />}
       {Array.from({ length: 3 }).map((_, i) => (
         <SectionLoadingRow key={i} posterSize={posterSize} />

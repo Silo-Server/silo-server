@@ -14,6 +14,7 @@ import { RequestSystemOffline } from "@/components/requests/RequestSystemOffline
 import { RequestSystemQueue } from "@/components/requests/RequestSystemQueue";
 import { WaitingRequestsText } from "@/components/requests/WaitingRequestsText";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
+import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import SearchBar from "@/components/SearchBar";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Button } from "@/components/ui/button";
@@ -125,12 +126,10 @@ function BlockedProfileRequests() {
   const t = useT();
   return (
     <div className="pb-10">
-      <header className={cn(PAGE_GUTTER, "pt-6 pb-4")}>
-        <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-          {t("web.requests.title")}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t("web.requests.hub.blockedIntro")}</p>
-      </header>
+      <FullBleedPageHeader
+        title={t("web.requests.title")}
+        subtitle={t("web.requests.hub.blockedIntro")}
+      />
       <YoursTab />
     </div>
   );
@@ -167,27 +166,21 @@ function RequestsTabs({ mayRequest }: { mayRequest: boolean }) {
 
   return (
     <div className="pb-10">
-      <header className={cn(PAGE_GUTTER, "pt-6 pb-4")}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-              {t("web.requests.title")}
-            </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              {t(mayRequest ? "web.requests.hub.intro" : "web.requests.hub.blockedIntro")}
-            </p>
-          </div>
-          {/* Search is the app's own search page, which lists titles to request. */}
-          {mayRequest ? (
-            <div className="w-full sm:w-72">
+      <FullBleedPageHeader
+        title={t("web.requests.title")}
+        subtitle={t(mayRequest ? "web.requests.hub.intro" : "web.requests.hub.blockedIntro")}
+        actions={
+          // Search is the app's own search page, which lists titles to request.
+          mayRequest ? (
+            <div className="w-[calc(100vw-2rem)] max-w-full sm:w-72">
               <SearchBar
                 placeholder={t("web.requests.hub.search")}
                 buildSearchHref={(query) => requestSearchHref(query)}
               />
             </div>
-          ) : null}
-        </div>
-      </header>
+          ) : undefined
+        }
+      />
       <RequestSystemOffline status={system.data} className="mx-4 mb-4 sm:mx-6 lg:mx-10 xl:mx-12" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-6">
