@@ -6,7 +6,7 @@ import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { MetadataActionDialogHost } from "./MediaItemMenu";
 
-const mocks = vi.hoisted(() => ({ v2: vi.fn(), editItem: vi.fn() }));
+const mocks = vi.hoisted(() => ({ v2: vi.fn(), editItem: vi.fn(), workspace: vi.fn() }));
 
 vi.mock("@/api/v2/request", async () => {
   const actual = await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
@@ -18,11 +18,16 @@ vi.mock("@/api/v2/catalog", async () => {
   return { ...actual, catalogItemDetailFromV2: (detail: ItemDetail) => detail };
 });
 
-vi.mock("@/components/EditMetadataDialog", () => ({
-  default: ({ item }: { item: ItemDetail }) => {
+vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
+  default: ({ item, libraryId }: { item: ItemDetail; libraryId?: number }) => {
+    mocks.workspace(item.content_id, libraryId);
     mocks.editItem(item);
     return <div>Edit {item.locked_fields?.join(",") || "none"}</div>;
   },
+}));
+
+vi.mock("@/components/EditMetadataDialog", () => ({
+  default: () => <div>Plain editor</div>,
 }));
 
 afterEach(() => {
@@ -39,7 +44,11 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function renderHost(seed?: ItemDetail, prepare?: (queryClient: QueryClient) => void) {
+function renderHost(
+  seed?: ItemDetail,
+  prepare?: (queryClient: QueryClient) => void,
+  libraryId?: number,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 2 * 60_000, retry: false } },
   });
@@ -47,7 +56,12 @@ function renderHost(seed?: ItemDetail, prepare?: (queryClient: QueryClient) => v
   prepare?.(queryClient);
   render(
     <QueryClientProvider client={queryClient}>
-      <MetadataActionDialogHost action="edit" contentId="movie-1" onClose={() => undefined} />
+      <MetadataActionDialogHost
+        action="edit"
+        contentId="movie-1"
+        libraryId={libraryId}
+        onClose={() => undefined}
+      />
     </QueryClientProvider>,
   );
   return queryClient;
@@ -136,4 +150,27 @@ it("keeps an open Edit Metadata when a later refetch fails", async () => {
   await act(() => queryClient.invalidateQueries({ queryKey: catalogKeys.itemDetail("movie-1") }));
 
   expect(screen.getByText("Edit 10")).toBeInTheDocument();
+});
+
+// The same editor as the title's own page, in the library the card belongs to (#5934).
+it.each(["movie", "series"] as const)(
+  "opens a %s card's Edit Metadata in the item page's editor",
+  async (type) => {
+    mocks.v2.mockResolvedValue({ ...movie([10]), type });
+
+    renderHost(undefined, undefined, 7);
+
+    expect(await screen.findByText("Edit 10")).toBeInTheDocument();
+    expect(mocks.workspace).toHaveBeenLastCalledWith("movie-1", 7);
+    expect(screen.queryByText("Plain editor")).not.toBeInTheDocument();
+  },
+);
+
+it("keeps the plain editor for an audiobook, which the item page's editor can't show", async () => {
+  mocks.v2.mockResolvedValue({ ...movie([]), type: "audiobook" });
+
+  renderHost();
+
+  expect(await screen.findByText("Plain editor")).toBeInTheDocument();
+  expect(mocks.workspace).not.toHaveBeenCalled();
 });

@@ -10,7 +10,7 @@ vi.mock("@/components/EditMetadataDialog", () => {
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
   useFreshCatalogItemDetail: () => ({
-    item: { content_id: "series-1", title: "Silo" },
+    item: { content_id: "book-1", type: "audiobook", title: "Silo" },
     error: null,
   }),
 }));
@@ -21,7 +21,7 @@ it("keeps a failed dialog chunk inside the host and offers a reload", async () =
     render(
       <main>
         <p>page</p>
-        <MetadataActionDialogHost action="edit" contentId="series-1" onClose={() => undefined} />
+        <MetadataActionDialogHost action="edit" contentId="book-1" onClose={() => undefined} />
       </main>,
     );
 

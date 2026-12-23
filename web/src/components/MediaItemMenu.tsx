@@ -49,6 +49,7 @@ import { useToggleWatchlist } from "@/hooks/queries/watchlist";
 import { canMarkNotInterested, useToggleNotInterested } from "@/hooks/queries/notInterested";
 import { getWatchedActionLabel } from "@/pages/ItemDetail/watchedState";
 import { lazyWithExtraMessages, useT, type MessageKey, type Translate } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import MangaFilesDialog from "@/components/MangaFilesDialog";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
@@ -96,14 +97,24 @@ import {
 // this menu, so the dialogs load on demand instead of with the launch bundle.
 // Opening a menu that offers them starts the download.
 const importEditMetadataDialog = () => import("@/components/EditMetadataDialog");
+const importItemMetadataDialog = () =>
+  import("@/components/admin/libraries/metadata/ItemMetadataDialog");
 const importMatchItemDialog = () => import("@/components/MatchItemDialog");
 const EditMetadataDialog = lazyWithExtraMessages(importEditMetadataDialog);
 const MatchItemDialog = lazyWithExtraMessages(importMatchItemDialog);
 
-function prefetchMetadataDialogs() {
+/** Movies and series open the item page's editor; an audiobook has only the plain dialog. */
+function opensMetadataWorkspace(mediaType: MediaItemType) {
+  return mediaType === "movie" || mediaType === "series";
+}
+
+function prefetchMetadataDialogs(mediaType: MediaItemType) {
   // Nothing to report here: the dialog host imports them again when it
   // renders, and its error boundary shows a failure.
-  importEditMetadataDialog().catch(() => undefined);
+  const importEditor = opensMetadataWorkspace(mediaType)
+    ? importItemMetadataDialog
+    : importEditMetadataDialog;
+  importEditor().catch(() => undefined);
   importMatchItemDialog().catch(() => undefined);
 }
 
@@ -840,6 +851,19 @@ export function MetadataActionDialogHost({
   // opens on a cached item that could predate a write.
   const { item, error, retry } = useFreshCatalogItemDetail(contentId, libraryId);
 
+  if (item && action === "edit" && opensMetadataWorkspace(item.type)) {
+    return (
+      <ItemMetadataDialogLoader
+        item={item}
+        libraryId={libraryId}
+        onClose={onClose}
+        loading={
+          <MetadataActionStatusDialog action={action} pending="dialog" loading onClose={onClose} />
+        }
+      />
+    );
+  }
+
   if (item) {
     const scopedItem = libraryId === undefined ? item : { ...item, library_id: libraryId };
     return (
@@ -1486,7 +1510,7 @@ export default function MediaItemMenu({
     if (menuOpenRef.current === open) return;
     menuOpenRef.current = open;
     if (open) {
-      if (offersMetadataDialogs) prefetchMetadataDialogs();
+      if (offersMetadataDialogs) prefetchMetadataDialogs(mediaType);
       pointerClosedMenuRef.current = false;
       lastMenuInteractionRef.current = null;
       setEngineMounted(true);
@@ -1500,7 +1524,7 @@ export default function MediaItemMenu({
 
   useLongPress(longPressRef, {
     onLongPress: () => {
-      if (offersMetadataDialogs) prefetchMetadataDialogs();
+      if (offersMetadataDialogs) prefetchMetadataDialogs(mediaType);
       setEngineMounted(true);
       setActionSheetMounted(true);
       setActionSheetOpen(true);
