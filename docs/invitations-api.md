@@ -57,7 +57,10 @@ error rather than being disguised as missing tokens.
 
 Acceptance takes `{password}`, plus `email` when the lookup reported
 `email_required`, and returns **201** after the account and invitation commit.
-Passwords require at least eight characters and at most 72 UTF-8 bytes. `email`
+Passwords follow the server's password policy (`getPasswordPolicy`; by default at
+least eight characters and at most 72 UTF-8 bytes), and a refused one returns
+`422 validation_failed` at `body.password`, with a
+[code that names the rule](auth-api.md#account-passwords), without consuming the invitation. `email`
 is ignored for an emailed invitation. For a link invitation, a missing or invalid
 address returns `422 validation_failed` at `body.email`, and an address that
 already has an account returns `409 conflict`. Neither consumes the invitation;
@@ -76,6 +79,9 @@ Administrator creation takes optional `delivery`, `email`, optional `role`
 (default `user`), optional
 string `access_group_id`, optional string-ID array `library_ids`, optional
 `create_profile` and `show_tour` (both default true), and optional `note`.
+Setting `show_tour` to false skips the current tour for the account's primary
+profile, including when the profile is created after acceptance. Other
+household profiles still get their own tour.
 Omitted library IDs inherit access; `[]` is an explicit empty override. An ID
 that names no library returns `422 validation_failed` at `body.library_ids`, and
 deleting a library removes its ID from stored invitations. Omit optional members

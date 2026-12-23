@@ -31,6 +31,11 @@ func (h *NodeHandler) CheckAdminNode(ctx context.Context, id int) (AdminNodeChec
 }
 func (h *NodeHandler) checkNodeView(ctx context.Context, node *nodepool.Node) AdminNodeCheckView {
 	report := nodepool.CheckNodeReport(ctx, node)
+	if h.nodeKeyRegistry != nil {
+		// As the sweep judges it, so an operator's check and the next sweep
+		// agree about a proxy whose key this server cannot read.
+		report = report.RefuseUnreadableKey(node, h.nodeKeyRegistry.KeyUnreadable)
+	}
 	var err error
 	if repo, ok := h.repo.(nodeHealthReportRepository); ok {
 		err = repo.UpdateHealthReport(ctx, node.ID, node.URL, report)

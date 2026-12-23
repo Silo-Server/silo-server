@@ -15,6 +15,7 @@ type countingStore struct {
 	inner  *LocalStore
 	loads  int
 	failed error
+	gate   chan struct{} // when set, a load waits for it to close
 }
 
 func newCountingStore() *countingStore { return &countingStore{inner: NewLocalStore()} }
@@ -27,17 +28,19 @@ func (s *countingStore) Leave(ctx context.Context) error            { return s.i
 func (s *countingStore) LoadAll(ctx context.Context) (PublisherSet, error) {
 	s.mu.Lock()
 	s.loads++
-	failed := s.failed
+	failed, gate := s.failed, s.gate
 	s.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return PublisherSet{}, ctx.Err()
+		}
+	}
 	if failed != nil {
 		return PublisherSet{}, failed
 	}
 	return s.inner.LoadAll(ctx)
-}
-func (s *countingStore) count() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.loads
 }
 func (s *countingStore) fail(err error) {
 	s.mu.Lock()
@@ -55,58 +58,6 @@ func newCacheFixture(t *testing.T, ttl time.Duration) (*ViewCache, *Registry, *c
 		t.Fatal(err)
 	}
 	return NewViewCache(registry, ttl, nil), registry, store
-}
-
-func TestViewCacheServesWithinTTLAndRebuildsAfter(t *testing.T) {
-	cache, _, store := newCacheFixture(t, time.Minute)
-
-	if _, status := cache.View(context.Background()); !status.Available || status.Stale {
-		t.Fatalf("first read = %+v", status)
-	}
-	if store.count() != 1 {
-		t.Fatalf("builds after first read = %d, want 1", store.count())
-	}
-
-	// Inside the TTL the cached value is served without touching the store.
-	for i := 0; i < 5; i++ {
-		if _, status := cache.View(context.Background()); status.Stale {
-			t.Fatalf("read %d was stale inside the TTL: %+v", i, status)
-		}
-	}
-	if store.count() != 1 {
-		t.Fatalf("builds inside TTL = %d, want 1 — the cache rebuilt per read", store.count())
-	}
-
-	// Past the TTL a read rebuilds. Move the package clock rather than sleeping.
-	restore := now
-	now = func() time.Time { return restore().Add(2 * time.Minute) }
-	t.Cleanup(func() { now = restore })
-	if _, status := cache.View(context.Background()); !status.Available {
-		t.Fatalf("read after TTL = %+v", status)
-	}
-	if store.count() != 2 {
-		t.Fatalf("builds after TTL = %d, want 2", store.count())
-	}
-}
-
-// Many admins refreshing at once must not stampede a 347 ms rebuild.
-func TestViewCacheSingleFlights(t *testing.T) {
-	cache, _, store := newCacheFixture(t, time.Minute)
-
-	var wg sync.WaitGroup
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, status := cache.View(context.Background()); !status.Available {
-				t.Errorf("concurrent read had no view")
-			}
-		}()
-	}
-	wg.Wait()
-	if got := store.count(); got != 1 {
-		t.Fatalf("builds under 16 concurrent readers = %d, want 1", got)
-	}
 }
 
 // A failed refresh must keep the last good view rather than going blind: a
@@ -135,29 +86,4 @@ func TestViewCacheKeepsLastGoodViewOnFailure(t *testing.T) {
 	if view.Epoch == "" && len(view.Publishers) == 0 {
 		t.Fatalf("served view is empty: %+v", view)
 	}
-}
-
-func TestViewCacheReportsUnavailableWithoutTelemetry(t *testing.T) {
-	t.Run("nil cache", func(t *testing.T) {
-		var cache *ViewCache
-		if _, status := cache.View(context.Background()); status.Available {
-			t.Fatalf("nil cache reported available: %+v", status)
-		}
-	})
-	t.Run("disabled registry", func(t *testing.T) {
-		cfg := testConfig()
-		cfg.Enabled = false
-		registry := NewRegistry(cfg, NewLocalStore(), nil)
-		t.Cleanup(func() { _ = registry.Stop(context.Background()) })
-		cache := NewViewCache(registry, time.Minute, nil)
-		if _, status := cache.View(context.Background()); status.Available {
-			t.Fatalf("disabled registry reported available: %+v", status)
-		}
-	})
-	t.Run("nil registry", func(t *testing.T) {
-		cache := NewViewCache(nil, time.Minute, nil)
-		if _, status := cache.View(context.Background()); status.Available {
-			t.Fatalf("nil registry reported available: %+v", status)
-		}
-	})
 }

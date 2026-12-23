@@ -1,26 +1,14 @@
 # Contributing to Silo
 
-> [!IMPORTANT]
-> The most helpful way to contribute to Silo right now is a clear, accurate
-> issue. Feature ideas go in
-> [Discussions → Ideas](https://github.com/Silo-Server/silo-server/discussions/categories/ideas),
-> not issues. Pull requests are welcome from contributors who've had one merged
-> in a Silo repository, or when a maintainer asks for one; a feature pull request
-> also needs an issue a maintainer has labeled `accepted`. Every pull request
-> needs evidence. Other pull requests, drafts, and pull requests still without
-> evidence a day after they open are closed automatically without review.
+We accept pull requests from maintainers and eligible contributors. Contributors
+need a previous pull request merged in a Silo repository or a maintainer’s
+invitation.
 
-## Why we're asking for issues
+Bug fixes do not require a new issue. Describe the problem and how you verified
+the fix in the pull request. Link an existing issue if one covers the bug.
 
-Pull requests now arrive faster than we can review them carefully. Reviewing a
-change properly means reading every line, checking it against work already in
-flight, re-running validation, and owning the result after it merges. Writing
-the change ourselves from a precise issue takes less time, and it keeps every
-change on one workflow with the same tests and the same review.
-
-This is about review capacity, not the quality of anyone's work, and it applies
-whether or not you used AI. We'll revisit it as Silo approaches 1.0. Thank you
-for taking the time to write things up well.
+See [contributor eligibility](#contributor-eligibility) for feature proposals
+and submission rules. Every pull request needs evidence.
 
 ## Write a useful issue
 
@@ -62,45 +50,35 @@ idea when they plan to build it or want help building it.
 
 ## Pull requests
 
-Pull requests are welcome from contributors who've had a pull request merged in
-a Silo repository, and from anyone a maintainer has asked for one, usually in
-an issue comment. A feature pull request (a `feat` title) from someone without
-triage or write access must also link, in its description, an issue in this
-repository that a maintainer has labeled `accepted`.
-The rest of this guide applies to those pull requests.
+Authors with triage or higher access can go straight to
+[preparing the change](#before-you-start). Everyone follows the validation,
+evidence and disclosure requirements.
 
-A workflow closes other pull requests without review when they open. That isn't
-a judgment of the work. If the problem still matters, open an issue for it, or
-post a feature idea in Ideas, and link the closed pull request; we may use the
-code as a reference. Once a feature's issue is labeled `accepted`, link it in
-a new pull request, or ask a maintainer to reopen the closed one. If a
-maintainer asked you for a pull request and you haven't had one merged yet, the
-workflow still closes it when it opens; the maintainer reopens it, and the
-check leaves it alone from then on.
+### Contributor eligibility
 
-Two more rules apply to pull requests from anyone without triage or write
-access, including invited ones:
+These rules apply to authors without triage or higher access.
 
-- Open the pull request ready for review. The workflow closes drafts, both when
-  they open and when they are converted to drafts.
-- Every pull request needs evidence, as [Show visible changes](#show-visible-changes)
-  describes. A pull request whose `Evidence` check still asks for evidence 24
-  hours after it opens, or after a maintainer reopens it, is closed without
-  review. Publish or attach evidence soon after you open it.
+- You need a merged pull request in a Silo repository or a maintainer’s
+  invitation. Until you have a merged pull request, the workflow closes new
+  submissions automatically. The inviting maintainer can reopen yours.
+- For a feature (`feat`), propose the idea in Discussions → Ideas first.
+  In the pull request description, link an issue in this repository that
+  a maintainer has labeled `accepted`.
+- Open the pull request ready for review. The workflow closes drafts,
+  including pull requests converted to drafts.
+- If the `Evidence` check still needs evidence after 24 hours, the workflow
+  closes the pull request. The clock starts when the PR opens. It restarts
+  when a maintainer reopens it or someone marks it ready for review.
+  Reopening your own PR as a contributor does not reset the clock.
+
+If the workflow closes your pull request, check the requirements above.
+An inviting maintainer can reopen it. Filing an issue does not grant eligibility.
 
 ## Before you start
 
-> [!IMPORTANT]
-> Apart from feature pull requests, an open issue is not required before a pull
-> request. State the problem in the pull request itself: what breaks or is
-> missing, who it affects, and why this change is the right answer. Link an
-> issue when one already covers the work.
-
-Silo is pre-1.0 and moves quickly. For API or behavior changes, schema
-migrations, large refactors, or anything else that changes product scope, opening
-an issue first is still the cheapest way to learn that the work is already in
-flight or outside scope. That is a judgment call, not a gate; the risk of a
-rejected pull request is yours. Read [Project non-goals](docs/non-goals.md)
+Fixes can proceed without a new issue even when they change behavior,
+an API or the schema. Search for overlapping work and check compatibility.
+Coordinate broad changes with maintainers. Read [Project non-goals](docs/non-goals.md)
 and the relevant `docs/architecture/` material before proposing a capability.
 
 An open issue is not an unclaimed one. Before implementing someone else's issue,
@@ -116,16 +94,14 @@ code: architecture, invariants, API contracts, and development setup. Guides
 for installing, configuring, operating, or troubleshooting Silo belong in the
 [user manual](https://siloserver.org/docs), which lives in
 [Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org).
-This repository does not accept operator or user guides. To ask for a new
-guide or a fix to an existing one, open a docs issue in the website repository
-(see [Update the user manual](#update-the-user-manual)).
+See [Update the user manual](#update-the-user-manual) for corrections.
 
 Choose the repository that owns the behavior before implementation begins.
 This repository owns the backend, web app, native API, Jellyfin compatibility,
 and plugin host. Client-only work belongs in `silo-apple` or `silo-android`;
 plugin contracts belong in `silo-plugin-sdk`; provider behavior belongs in the
 individual plugin repository. Cross-repository changes should identify all
-affected repositories in the issue and pull request.
+affected repositories in the pull request.
 
 ## Prepare a focused change
 
@@ -248,7 +224,6 @@ gofmt -l .                      # must print nothing
 go mod tidy -diff               # must print nothing
 go vet ./...
 make lint-changed                   # BASE_REF=origin/<pr-base> when not main
-make lint-router-recovery
 make test-go
 
 # Web
@@ -271,15 +246,15 @@ make verify-apiv2-web-types
 make verify-apiv2-contract          # BASE_REF=origin/<pr-base> when not main
 make verify-apiv2-fixtures
 go test -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+make verify-darwin-node             # type-checks the macOS node
 make verify-local-paths
 make verify-case-collisions
-make verify-actionlint              # actionlint 1.7.12
-make verify-shellcheck              # ShellCheck 0.11.0
-make verify-size-ratchet            # BASE_REF=origin/<pr-base> when not main
+make verify-actionlint              # actionlint 1.7.12, when workflows change
+make verify-shellcheck              # ShellCheck 0.11.0, when shell scripts change
+python3 .github/actions/ci-tools/test_ci_tools.py   # when CI tools change
 make verify-bidi
 make verify-migrations              # BASE_REF=origin/<pr-base> when not main
-docker pull prom/prometheus:v3.5.0   # Required first: the target uses --pull=never
-make verify-prometheus-rules
+make verify-prometheus-rules        # when deploy/observability changes
 ```
 
 The Web lint gate uses ESLint's bulk suppressions for existing findings.
@@ -297,34 +272,50 @@ canceled, missing, or unexpectedly skipped work; only jobs excluded by the
 selection may skip. Selection tools come from the trusted reusable workflow's
 main branch.
 
-`Go test` runs the full Go suite, which owns the spec and fixture assertions.
-`Go vet and contracts` runs whole-tree `go vet` and then the contract checks:
-the generator freshness checks and the semantic API comparison. `Go lint` runs
-golangci-lint beside it. The
-contract checks pass `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
-assertions; local verify targets remain complete by default. `Go integration`
-runs its race tests against two databases of its own: a PostgreSQL 17 database
-for the Watch Party, history import, and marker claim migration tests, and a
-migrated pgvector database for the tests that need the full schema. `Go DB pins`
-and `Go DB external auth` each start a separate pgvector database, and the unit
-suite has no database.
+Every job has to catch something no other job catches. Runners are shared by all
+open pull requests, so a job costs queue time as well as its own minutes. Add a
+step to an existing job before you add a job, and run a check only when its
+inputs change.
+
+- `Go test` has four shards: `internal/apiv2` with the packages that import it,
+  and the rest split three ways. Each shard compiles its packages once, runs all
+  their tests without a database, then runs the listed tests that need Postgres.
+- `Go lint` reports findings on changed lines, so it analyzes only the packages
+  with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
+- `Go contracts` checks generated artifacts, API compatibility, migrations,
+  module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to
+  avoid repeating the suite's assertions. It also type-checks the macOS node, which
+  Linux never compiles.
+- `Web` lints, typechecks and builds in one job. `Web test` splits the suite over
+  two runners.
+- `Repository checks` needs no toolchain and runs on every pull request.
+
+A daily [security audit](.github/workflows/security-audit.yml) runs govulncheck
+and `pnpm audit`, because advisories appear without a commit.
 
 Touching `internal/apiv2` registrations? Run
 `make apiv2-openapi apiv2-fixtures apiv2-web-types` and commit what they write;
 the gates above fail when the artifact, the fixture tree, or the web types are
 stale.
 
-`make test-go` has no database, so every DB-backed test in it skips. The
-`Go DB pins` CI job covers the DB-backed pins listed in
-[scripts/ci/db-pins.txt](scripts/ci/db-pins.txt): it migrates a fresh database
-and runs `make test-db-pins`, which checks those budgets and the database
-contracts in `scripts/ci/db-contracts.txt` in one pass, each package against its
-own copy of the database. Both lists fail when a named test is missing, skipped
-or failing. A test that pins a statement count or query plan
-belongs in the budget list, added in the same change. Run this target when you
-change database or query code or add a pin. It needs a disposable, migrated
-database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`
-runs against it directly instead); with the PostgreSQL service from
+CI compiles this repository's own packages without optimization
+(`.github/actions/setup-go`), because its Go jobs spend far longer compiling than
+running tests. The image build still optimizes the binary it ships.
+
+`make test-go` skips every DB-backed test unless `SILO_TEST_DATABASE_URL` is set.
+The `Go test` jobs also run the tests listed in
+[query budgets](scripts/ci/db-pins.txt) and
+[database contracts](scripts/ci/db-contracts.txt), each package against its own
+copy of the migrated database. A missing, skipped or failing test in either list
+fails the job. A test that pins a statement count or query plan belongs in the
+budget list, added in the same change.
+
+Run `make test-db-pins` for both lists when you change database or query code or
+add a pin, or `make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to
+reproduce one CI job. Both copy a disposable, migrated database, so nothing else
+may be connected to it. To run the lists without copying, use
+`go run ./scripts/ci/dbpins -shared -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt`.
+With the PostgreSQL service from
 [DEVELOPMENT.md](DEVELOPMENT.md#local-development)
 running under the Compose defaults:
 
@@ -340,27 +331,18 @@ When retiring a duplicate test, name the surviving test that exercises the
 production behavior. Preserve unique assertions there before deleting the
 duplicate. If that keeper needs Postgres, it must run in CI: query budgets
 belong in `scripts/ci/db-pins.txt`; other database contracts belong in
-`scripts/ci/db-contracts.txt`. `make test-db-pins` is the CI entry point for both
-lists. To run only the database contracts, use `make test-db-contracts` against
-the same disposable, migrated database.
+`scripts/ci/db-contracts.txt`. To run only the database contracts, use
+`make test-db-contracts` against the same disposable, migrated database.
 
 `make lint` runs `golangci-lint` over the whole tree and reports inherited
 findings the repository does not pass yet; CI only gates the lines your branch
-changed. `make lint-changed` checks exactly those lines, and it usually
-analyses only the packages your branch touched, so it takes seconds where a
-cold run over `./...` takes minutes of every core. A branch that deletes or
-renames a file in a Go package, or touches shared Go inputs such as `go.mod`,
-`go.sum`, the `Makefile`, a workflow, or the lint config, gets a full-tree
-analysis instead. Do not add to the inherited findings.
+changed. `make lint-changed` checks exactly those lines and analyzes only the
+packages they are in, so it takes seconds where a cold run over `./...` takes
+minutes of every core. Do not add to the inherited findings.
 Never pass `--allow-parallel-runners`: concurrent runs queue behind one
 another on purpose.
 
-Format files as touched with gofmt/goimports. `make verify-size-ratchet` fails
-when a Go file crosses 1,000 lines, a Go test file crosses 2,000 lines, or a
-TS/TSX file crosses 800 lines compared with the base revision. Generated files
-are excluded; files already over their limit at the base do not fail this check.
-The changed-line lint gate also checks function length, cyclomatic complexity,
-and nesting with funlen, gocyclo, and nestif. Test synchronization waits on
+Format files as touched with gofmt/goimports. Test synchronization waits on
 observable state; timing tests explain `//nolint:forbidigo // <reason>` exceptions.
 
 Summarize the relevant commands and results in the pull request. Name required
@@ -370,46 +352,21 @@ private infrastructure. Never claim a check passed or ran on a target it did not
 
 ## Update the user manual
 
-The user manual and feature pages on [siloserver.org](https://siloserver.org)
-live in a separate repository,
-[Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org),
-and nothing updates them automatically. To report a guide that is wrong,
-missing, or out of date, open a docs issue there instead of a pull request:
-select **Suggest a change** at the bottom of the page, or use the
-[Suggest a docs change](https://github.com/Silo-Server/siloserver.org/issues/new?template=docs.yml)
-form. For a guide that doesn't exist yet, give the closest page under
-**Page**, as [Improve these docs](https://siloserver.org/docs/improve-the-docs)
-describes. Contributors don't open pull requests in that repository;
-maintainers make the change from the issue. When a code change here leaves the
-site wrong or incomplete, open a docs issue there as well.
+The [user manual](https://siloserver.org/docs) lives in
+[Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org).
+Check the affected pages when a change alters a setting, default, screen,
+supported feature or setup step. A fix that restores the documented behavior
+needs no manual update.
 
-A change needs a docs issue when it:
+If the manual becomes inaccurate, describe the correction in the implementation
+pull request. List the pages, labels and defaults that changed. Link existing
+work. Website maintainers can prepare a linked docs pull request and wait for
+the implementation to merge before publishing it. Keep private details and
+links out of public reports.
 
-- adds, renames, or removes a setting, menu item, or screen, or changes a
-  default;
-- changes what a feature does or supports, or how to set it up, including
-  installation, Docker, environment variables, storage, and plugins;
-- makes anything else on the site inaccurate, such as a feature description.
-
-Fixes that make Silo behave the way the manual already says, internal
-refactors, and changes users cannot see do not need one. If you are unsure,
-search the site for the feature.
-
-Open the issue when the pull request is ready for review, or as soon as you
-notice that an already merged change needs one. Reference the pull request as
-`Silo-Server/silo-server#NNN` so GitHub links the two, and say that the site
-update waits for it to merge. In the issue:
-
-- say what changed for users;
-- list the pages to update and what each now gets wrong, with labels and
-  defaults copied from the app source;
-- note what is out of scope, such as apps that need no change.
-
-[#29](https://github.com/Silo-Server/siloserver.org/issues/29) and
-[#30](https://github.com/Silo-Server/siloserver.org/issues/30) are examples.
-If an open issue already covers the same pages, comment on it instead. Update
-the issue when review changes the behavior, and close it if the pull request
-closes without merging.
+To report a separate documentation problem, use **Suggest a change** on the
+page or the [docs form](https://github.com/Silo-Server/siloserver.org/issues/new?template=docs.yml).
+Agents should open a separate issue only when explicitly asked.
 
 ## AI-assisted contributions
 
@@ -423,6 +380,9 @@ responsibility, evidence, and enforcement. Use the disclosure fields in the PR
 template or issue form.
 
 ## Open the pull request
+
+Authors without triage access should check [eligibility](#contributor-eligibility)
+first. For changes users notice, follow [cross-client parity](#cross-client-parity).
 
 Use a [Conventional Commit](https://www.conventionalcommits.org/) title and fill
 in the pull request template. For each issue the change fully resolves, add a
@@ -449,15 +409,17 @@ Breaking a passed case unintentionally is a regression and blocks merge. A
 deliberate change to validated behavior must say why and still meet the
 published criterion; changing the criterion itself needs a maintainer decision.
 
-A change users can notice in the web app, or a server change that clients show,
-is not done until each client the pull request leaves out (Apple, Android, Roku,
-and Web) has been handled or ruled out. For each one that needs the same change,
-open an issue in its repository at minimum, linking your pull request; search
-first and add to an existing issue when there is one. Open a pull request there
-too if you can build and verify that client and its contribution rules let you.
-List the outcome on the `Other clients:` line, or write `Other clients: N/A (no
-client-visible change)`. [Cross-client parity](AGENTS.md#cross-client-parity)
-has the details.
+### Cross-client parity
+
+For behavior users can observe, check Apple, Android, Roku and Web. Record
+each gap on the pull request’s `Other clients:` line. Link existing issues or
+pull requests when available. Explain which clients already work, differ by
+design or fall outside scope. Use `Other clients: N/A (no client-visible change)`
+when appropriate.
+
+Agents should open a separate issue only when explicitly asked. Open a paired
+pull request only when authorized and after verifying the change there.
+Keep private details and links out of public reports.
 
 ### Write the description
 
@@ -484,10 +446,9 @@ change does; the rest should help them decide how closely to review.
 
 ### Show visible changes
 
-Every pull request shows evidence that the change works, so reviewers can see it
-without building the branch. A change users can see shows the change itself. A
-change users can't see shows how you checked it: the steps you ran, the build or
-commit, and trimmed test or API results.
+Every pull request needs evidence. For changes with no visible effect, give
+the steps, build or commit and a short test or command result. Put the result
+in a fenced code block under Evidence or link the private evidence page.
 
 A pull request that changes what a user sees must show the change in its
 Evidence section. In this repository that means the web app and web admin, and
@@ -544,14 +505,15 @@ one of two places:
   maintainer approves you once before your first upload. If that approval
   hasn't come through, attach the evidence on GitHub instead.
 
+If the evidence CLI exits 4, the developer runs `npx @silo-server/evidence login`.
+Agents must never approve that login or read the saved key.
+
 The pull request's `Evidence` check asks for evidence on every pull request and
 passes once evidence is published or attached. A maintainer can waive it with
 the `evidence-not-needed` label, for example for an automated dependency
-update. A pull request from someone without triage or write access whose check
-still asks for evidence 24 hours after it opens is closed without review; a
-maintainer can reopen it once evidence is up. If you could not capture part of
-the evidence, say why; the reviewer decides whether the pull request can merge
-without it.
+update. See [contributor eligibility](#contributor-eligibility) for the
+deadline. If you could not capture part of the evidence, explain why so the
+reviewer can decide whether the pull request can merge without it.
 
 ## Review expectations
 

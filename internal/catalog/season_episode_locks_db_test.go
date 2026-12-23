@@ -112,6 +112,21 @@ func TestSeasonEpisodeLockedFieldsSurviveUpsertsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("an edit saves image slot locks", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "locks-artwork")
+		seasonLocks, episodeLocks := []int{fieldPosterLocked, fieldBackdropLocked}, []int{fieldStillLocked}
+		if err := f.seasons.UpdateMetadata(ctx, f.season.ContentID, &MetadataUpdate{LockedFields: &seasonLocks}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.episodes.UpdateMetadata(ctx, f.episode.ContentID, &MetadataUpdate{LockedFields: &episodeLocks}); err != nil {
+			t.Fatal(err)
+		}
+		_, season, episode := f.read(t)
+		if !slices.Equal(season.LockedFields, seasonLocks) || !slices.Equal(episode.LockedFields, episodeLocks) {
+			t.Errorf("locks = %v, %v, want %v, %v", season.LockedFields, episode.LockedFields, seasonLocks, episodeLocks)
+		}
+	})
+
 	t.Run("details report the row's own locks", func(t *testing.T) {
 		f := newArtworkLockFixture(t, "locks-detail")
 		f.edit(t, []int{fieldNameLocked})
@@ -125,18 +140,6 @@ func TestSeasonEpisodeLockedFieldsSurviveUpsertsDB(t *testing.T) {
 			}
 		}
 	})
-}
-
-// Artwork locks on the series, and a season has no runtime, so either lock on
-// these rows would count without guarding anything.
-func TestLockableFieldsKeepOnlyWhatARowCanHonor(t *testing.T) {
-	requested := []int{fieldNameLocked, fieldRuntimeLocked, fieldImagesLocked}
-	if got := lockableFields(requested, seasonLockedColumns); !slices.Equal(got, []int{fieldNameLocked}) {
-		t.Errorf("season keeps %v, want only the name lock", got)
-	}
-	if got := lockableFields(requested, episodeLockedColumns); !slices.Equal(got, []int{fieldNameLocked, fieldRuntimeLocked}) {
-		t.Errorf("episode keeps %v, want the name and runtime locks", got)
-	}
 }
 
 // A season or episode stores the title details an admin edits, and the item

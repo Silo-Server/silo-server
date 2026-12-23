@@ -15,21 +15,65 @@ Original-file responses follow the HTTP byte-range contract:
   `416 Requested Range Not Satisfiable` with `Content-Range: bytes */<size>`.
 - `HEAD` returns the same representation headers as `GET` without a body.
 
-On Linux, macOS, and Windows, each response carries a strong, opaque `ETag`
-derived from the open file's filesystem identity, change time, modification
-time, and size. The validator is stable while the playback plan's original-file
-entity is unchanged, but changes for same-size replacements even when their
-modification time is preserved. Platforms that cannot expose a durable
-filesystem revision omit the validator instead of hashing an entire media file
-before each request. On those platforms an ETag-based `If-Range` request cannot
-match and safely falls back to a full `200 OK` response.
+On every platform, each response that carries a representation has a
+strong-form, opaque `ETag` when the sampled bytes can be read: a SHA-256 over
+the file's size, its modification time to the microsecond, and its first and
+last 64 KiB (the whole file when it is under 128 KiB). The tag holds no device, inode, or change time, so it
+survives inode churn on a FUSE mount, `chmod`, a hardlink removal, and a switch
+between API servers. The exception is an upgrade from a build that sends the
+older `dsr1` tag: every tag changes once, so a resume that carries a `dsr1` tag
+gets `200 OK`, on a single server as well as across old and new servers during
+a rolling upgrade. Status-specific header rules
+stay as they are: for example, `http.ServeContent` strips the tag from a `416`.
+
+The server samples the file only on a cache miss. A process-wide cache of 4,096
+entries, least recently used evicted, maps the path, the platform's filesystem
+revision, and the size and modification time to the tag. A miss happens on the
+first request for a file in a process, after a change of the local stat or the
+path, after an eviction or a restart, and on every request where the platform
+gives no usable local revision. The local stat decides only when to read again;
+the bytes, size, and modification time decide whether the tag changes. A failed
+read of the sampled bytes logs a warning without the media path, caches nothing,
+and serves the file without an `ETag`, so each later request samples again.
+With no tag, `http.ServeContent` answers an `If-Range` that carries an entity
+tag with the full `200 OK`, fails an `If-Match` entity tag with `412`, and never
+matches an `If-None-Match` entity tag. Date-form `If-Range` and the `*` wildcard
+keep their standard handling.
+
+Two origins comparing fresh samples send the same tag only when both see the
+same size, modification time to the microsecond, and sampled bytes. API servers
+agree under the operator requirement in
+[transcode-nodes.md](transcode-nodes.md), while a node or proxy mount that
+dates files differently sends another tag, and a resume that switches to it
+gets `200 OK`. A warm cache entry can also differ from a fresh sample after a
+write the stat hides.
+
+The tag does not prove byte equality. Two changes keep the old tag:
+
+- A same-size edit that keeps or restores the modification time and leaves both
+  sampled ends unchanged.
+- An edit at a sampled end that the local stat does not show, until the next
+  stat change, restart, or eviction. A network mount whose attribute cache
+  hides the write does this, and so does a same-size rewrite on a local disk
+  that restores the modification time inside one tick of the coarse change-time
+  clock.
+
+For either, a stale matching `If-Range` gets `206` with the requested range of
+the current file, which a client may append to bytes it received from the
+previous version; `If-Match` passes (`206`); `If-None-Match` answers `304`.
+
+The tag leaves out the inode, device, and change time, because they differ
+between hosts and change without the bytes changing. It leaves out a hash of the
+whole file, because that makes each request cost the file's size. It leaves out
+a stored version or digest, which would be exact but needs the server to record
+one for each file.
 
 A client resuming a transfer sends both `Range` and `If-Range` with the
 validator. When it still matches, the server returns the requested `206`
-response. When the entity changed, the server ignores the range and returns the
-entire current entity as `200 OK`, preventing bytes from different revisions
-from being combined. `If-None-Match` uses the same validator for ordinary
-conditional requests.
+response. When the entity changed in a way the tag detects, the server ignores
+the range and returns the entire current entity as `200 OK`, preventing bytes
+from different revisions from being combined. `If-None-Match` uses the same
+validator for ordinary conditional requests.
 
 For a bounded chunk read, a client can instead send `Range` and `If-Match`.
 When the validator matches, the server returns the requested `206` interval.

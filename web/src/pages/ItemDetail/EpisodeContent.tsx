@@ -1,11 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { leafUserData, type FileVersion, type ItemDetail } from "@/api/types";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { episodeAirDateLabel, episodeSubtitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { useNavigate } from "react-router";
+import { leafUserData, type FileVersion, type ItemDetail, type EpisodeListItem } from "@/api/types";
 import type { PlayerSubtitleTrackSignature } from "@/player/types";
-import { useSeasonDetail, useSeasonEpisodes } from "@/hooks/queries/episodes";
-import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { usePrePlayAudioSelection, usePrePlaySubtitleSelection } from "./usePrePlayTrackSelection";
-import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -18,13 +16,15 @@ import {
 } from "@/hooks/queries/items";
 import { useAdminMarkerCapabilities } from "@/hooks/queries/admin/markers";
 import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
-import CastCarousel from "@/components/CastCarousel";
-import CrewList from "@/components/CrewList";
-import DownloadVersionPicker from "@/components/DownloadVersionPicker";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
-import MediaLocations from "@/components/MediaLocations";
-import PageBack from "@/components/PageBack";
-import EpisodeCarousel from "./components/EpisodeCarousel";
+import EpisodeParts from "./components/EpisodeParts";
+import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
+import ViewTransitionLink from "@/components/ViewTransitionLink";
+import {
+  episodeRangeCount,
+  episodePartsDiffer,
+  episodeRangeEnd,
+  formatEpisodeRangeCode,
+} from "@/lib/episodeRange";
 import DetailHero from "./DetailHero";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import MetadataBadges from "./components/MetadataBadges";
@@ -32,22 +32,13 @@ import QualityBadges from "./components/QualityBadges";
 import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import WatchedActionBar from "./components/WatchedActionBar";
-import DetailBreadcrumb from "./components/DetailBreadcrumb";
-import MediaInfoDialog from "./components/MediaInfoDialog";
-import SubtitleSearchDialog from "./components/SubtitleSearchDialog";
 import {
   selectDefaultPlaybackVariantVersion,
   selectedDownloadVersions,
   selectedStartVersion,
 } from "./components/versionRankingUtils";
 import { resolveSelectedMediaSummary } from "./components/selectedMediaSummary";
-import { EpisodeCarouselSkeleton } from "./components/SectionSkeletons";
-import {
-  getSeasonDisplayTitle,
-  resolveLeafPrimaryAction,
-  resolveEpisodeSiblingSeason,
-  type EpisodeNavigationState,
-} from "./itemDetailLayout";
+import { resolveLeafPrimaryAction } from "./itemDetailLayout";
 import {
   canCurateMetadata as canCurateMetadataForUser,
   canEditMarkers as canEditMarkersForUser,
@@ -59,12 +50,25 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
+
+const DownloadVersionPicker = lazy(() => import("@/components/DownloadVersionPicker"));
+const SubtitleSearchDialog = lazy(() => import("./components/SubtitleSearchDialog"));
 
 export default function EpisodeContent({
   item,
   libraryId,
+  series,
+  seasonId,
+  row,
+  onShowMediaInfo,
 }: {
-  item: ItemDetail & { type: "episode" };
+  series: ItemDetail;
+  seasonId?: string;
+  row?: EpisodeListItem;
+  onShowMediaInfo?: (fileId: number | null) => void;
+  item: ItemDetail;
   /**
    * The page's ?libraryId= scope. Series, season and episode links keep it;
    * Play does not, because playback always sees every version. The series
@@ -74,8 +78,6 @@ export default function EpisodeContent({
 }) {
   const t = useT();
   const navigate = useNavigate();
-  const location = useLocation();
-  useAmbientColor(item.backdrop_thumbhash);
   const { user } = useAuth();
   const isAdmin = useIsActingAdmin();
   const { profile: currentProfile } = useCurrentProfile();
@@ -90,8 +92,9 @@ export default function EpisodeContent({
   const [editOpen, setEditOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
-  const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
-  const [mediaInfoFileId, setMediaInfoFileId] = useState<number | null>(null);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const downloadMounted = useOpenedOnce(downloadOpen);
+  const subtitleSearchMounted = useOpenedOnce(subtitleSearchOpen);
   const refreshMetadataMutation = useRefreshItemMetadata();
   const redetectMarkersMutation = useRedetectItemMarkers({ introFallback: true });
   const redetectIntroMutation = useRedetectEpisodeIntro();
@@ -114,18 +117,14 @@ export default function EpisodeContent({
   // follows it. It reveals nothing about the episode, so spoiler protection leaves it
   // visible.
   const hasOwnOverview = !!item.overview?.trim();
-  const { data: series } = useCatalogItemDetail(
-    hasOwnOverview ? undefined : item.series_id,
-    libraryId,
-  );
   const overviewSource = hasOwnOverview ? item : series;
   const { translating: overviewTranslating, onTranslate: onTranslateOverview } =
     useOnViewTranslation(overviewSource);
-  const overviewHidden =
-    hasOwnOverview &&
-    hideOverviews &&
-    isEpisodeUnwatched(item.user_data) &&
-    revealedOverviewId !== item.content_id;
+  // Episode tabs describe the episodes the video plays, so they follow the
+  // spoiler setting even when this episode has no description of its own.
+  const partsHidden =
+    hideOverviews && isEpisodeUnwatched(item.user_data) && revealedOverviewId !== item.content_id;
+  const overviewHidden = hasOwnOverview && partsHidden;
   const [selectedEditionKey, setSelectedEditionKey] = useState<string | undefined>(undefined);
   const defaultSelectedVersion = useMemo(
     () =>
@@ -150,13 +149,6 @@ export default function EpisodeContent({
   const selectedMediaSummary = useMemo(
     () => resolveSelectedMediaSummary(selectedVersion, item.playback_variants, item.runtime ?? 0),
     [item.playback_variants, item.runtime, selectedVersion],
-  );
-  const openMediaInfo = useCallback(
-    (fileId?: number) => {
-      setMediaInfoFileId(fileId ?? selectedVersion?.file_id ?? null);
-      setMediaInfoOpen(true);
-    },
-    [selectedVersion?.file_id],
   );
   const audioSelection = usePrePlayAudioSelection(item.content_id, item.series_id, selectedVersion);
   const clearAudioSelection = audioSelection.clear;
@@ -222,8 +214,19 @@ export default function EpisodeContent({
           hearing_impaired: item.effective_subtitle_track_signature.hearing_impaired,
         }
       : null;
-  const navigationState = location.state as EpisodeNavigationState | null;
   const primaryAction = resolveLeafPrimaryAction(item, t("web.detail.actions.playEpisode"));
+  const restartHref =
+    primaryAction.resuming && (item.versions?.length ?? 0) > 0
+      ? `/watch/${item.content_id}?restart=1`
+      : undefined;
+
+  const title = item.title ?? "";
+  const seriesTitle = series.title || item.series_title || t("web.detail.hero.typeSeries");
+  const seasonNum = item.season_number;
+  const episodeNum = item.episode_number;
+  const rangeRow = row && episodeRangeCount(row) > 1 ? row : undefined;
+  const containingRow = rangeRow?.content_id !== item.content_id ? rangeRow : undefined;
+  const partTabsRow = rangeRow && episodePartsDiffer(rangeRow) ? rangeRow : undefined;
   const watchTogether = useDetailWatchTogether({
     item,
     target:
@@ -233,8 +236,14 @@ export default function EpisodeContent({
             title: item.title,
             subtitle:
               item.season_number != null && item.episode_number != null
-                ? `S${item.season_number} E${item.episode_number}`
-                : undefined,
+                ? episodeSubtitle(
+                    item.episode_labels,
+                    item.air_date,
+                    item.season_number,
+                    item.episode_number,
+                    !containingRow && rangeRow ? episodeRangeEnd(rangeRow) : undefined,
+                  )
+                : (episodeAirDateLabel(item.episode_labels, item.air_date) ?? undefined),
             poster_url: item.poster_url,
             poster_thumbhash: item.poster_thumbhash,
           }
@@ -242,267 +251,230 @@ export default function EpisodeContent({
     seriesId: item.series_id,
     initialSeasonNumber: item.season_number ?? undefined,
   });
-  const restartHref =
-    primaryAction.resuming && (item.versions?.length ?? 0) > 0
-      ? `/watch/${item.content_id}?restart=1`
-      : undefined;
-
-  const title = item.title ?? "";
-  const seriesTitle = item.series_title ?? t("web.detail.hero.typeSeries");
-  const seriesId = item.series_id;
-  const seasonNum = item.season_number;
-  const episodeNum = item.episode_number;
-  const siblingSeason = resolveEpisodeSiblingSeason(item);
-  const { data: currentSeason } = useSeasonDetail(
-    siblingSeason?.seriesId,
-    siblingSeason?.seasonNumber ?? -1,
-    libraryId,
-  );
-
-  // Sibling episodes now come from the season collection, not the current episode ID.
-  const { data: episodesData, isLoading: siblingsLoading } = useSeasonEpisodes(
-    siblingSeason?.seriesId,
-    siblingSeason?.seasonNumber ?? -1,
-    libraryId,
-  );
-  const siblingEpisodes = episodesData?.episodes ?? [];
-  const seasonLabel =
-    navigationState?.parentSeasonLabel ??
-    (currentSeason
-      ? getSeasonDisplayTitle(currentSeason)
-      : seasonNum === 0
-        ? t("web.detail.seasons.specials")
-        : seasonNum != null
-          ? t("web.detail.seasons.numbered", { season: seasonNum })
-          : t("web.detail.seasons.seasonFallback"));
-  const seasonHref =
-    navigationState?.parentSeasonHref ??
-    (currentSeason ? buildItemHref({ contentId: currentSeason.content_id, libraryId }) : undefined);
-  const episodeLinkState =
-    seasonHref || seasonLabel
-      ? {
-          parentSeasonHref: seasonHref,
-          parentSeasonLabel: seasonLabel,
-        }
-      : undefined;
-
-  // Build breadcrumb segments
-  const breadcrumbSegments = [
-    {
-      label: seriesTitle,
-      href: seriesId ? buildItemHref({ contentId: seriesId, libraryId }) : "/",
-    },
-  ] as Array<{ label: string; href?: string }>;
-  if (seasonNum != null) {
-    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref });
-  }
-  if (episodeNum != null) {
-    breadcrumbSegments.push({
-      label: t("web.detail.episodes.numbered", { episode: episodeNum }),
-    });
-  }
+  // Date-labeled episodes already show their air date with the runtime.
+  const code =
+    seasonNum == null ||
+    episodeNum == null ||
+    episodeAirDateLabel(item.episode_labels ?? series.episode_labels, item.air_date)
+      ? undefined
+      : rangeRow && !containingRow
+        ? formatEpisodeRangeCode(seasonNum, rangeRow)
+        : formatEpisodeCode(seasonNum, episodeNum);
+  const heading =
+    code && title ? `${code} ${t("web.detail.separator.dot")} ${title}` : code || title;
 
   return (
-    <div>
-      <div className="episode-detail-viewport">
-        <DetailHero
-          variant="episode"
-          title={title}
-          topNav={<PageBack />}
-          context={<DetailBreadcrumb segments={breadcrumbSegments} />}
-          backdropUrl={item.backdrop_url}
-          backdropThumbhash={item.backdrop_thumbhash}
-          hidePoster
-          logoUrl={item.logo_url}
-          metadata={
-            <div className="flex flex-wrap items-center gap-2">
-              <MetadataBadges
-                duration={formatRuntimeMinutes(selectedMediaSummary.durationMinutes) || undefined}
-              />
-              {item.air_date && (
-                <span className="metadata-badge">
-                  {formatDate(item.air_date, "medium") || item.air_date}
-                </span>
-              )}
-              <QualityBadges summary={selectedMediaSummary} />
-            </div>
-          }
-          scoreRow={<ScoreRow ratings={item.ratings} />}
-          overview={overviewSource?.overview}
-          overviewTranslating={overviewTranslating}
-          onTranslateOverview={onTranslateOverview}
-          overviewMachineTranslated={hasMachineTranslation(
-            overviewSource?.machine_translated_fields,
-          )}
-          overviewHidden={overviewHidden}
-          onRevealOverview={() => setRevealedOverviewId(item.content_id)}
-          crewLine={<HeroCrewLine crew={item.crew ?? []} />}
-          actions={
-            <WatchedActionBar
-              compactMobile
-              item={item}
-              contentId={item.content_id}
-              canAddToCollection={false}
-              watchTogether={watchTogether.menu}
-              playHref={
-                item.versions && item.versions.length > 0 ? `/watch/${item.content_id}` : undefined
-              }
-              playLabel={primaryAction.label}
-              playProgress={primaryAction.progress}
-              restartHref={restartHref}
-              resumePositionSeconds={
-                item.user_data && "position_seconds" in item.user_data
-                  ? item.user_data.position_seconds
-                  : undefined
-              }
-              resumeDurationSeconds={
-                item.user_data && "duration_seconds" in item.user_data
-                  ? item.user_data.duration_seconds
-                  : undefined
-              }
-              resumeResolution={
-                item.user_data && "last_resolution" in item.user_data
-                  ? item.user_data.last_resolution
-                  : undefined
-              }
-              resumeHdr={
-                item.user_data && "last_hdr" in item.user_data ? item.user_data.last_hdr : undefined
-              }
-              effectiveVersionResolution={item.effective_version_resolution}
-              effectiveVersionHdr={item.effective_version_hdr}
-              onRefresh={
-                canCurateMetadata
-                  ? (mode) =>
-                      refreshMetadataMutation.mutate({
-                        item,
-                        mode,
-                        onReplaced: (contentID) =>
-                          navigate(buildItemHref({ contentId: contentID, libraryId }), {
-                            replace: true,
-                          }),
-                      })
-                  : undefined
-              }
-              isRefreshing={refreshMetadataMutation.isPending}
-              onRedetectMarkers={
-                !isAdmin
-                  ? undefined
-                  : canRedetectMarkers
-                    ? (kind) => redetectMarkersMutation.mutate({ itemId: item.content_id, kind })
-                    : () => redetectIntroMutation.mutate(item.content_id)
-              }
-              redetectKind={canRedetectMarkers ? undefined : "intro"}
-              isRedetectingMarkers={
-                redetectMarkersMutation.isPending || redetectIntroMutation.isPending
-              }
-              isAdmin={isAdmin}
-              canCurateMetadata={canCurateMetadata}
-              canEditMarkers={canEditMarkers}
-              canManageTrickplay={canManageTrickplay}
-              onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
-              onShowMediaInfo={(item.versions?.length ?? 0) > 0 ? () => openMediaInfo() : undefined}
-              versions={item.versions ?? []}
-              playbackVariants={item.playback_variants}
-              selectedVersion={selectedVersion}
-              restartVersion={restartVersion}
-              versionPicked={pickedVersion != null}
-              onSelectVersion={handleSelectVersion}
-              onSelectEdition={handleSelectEdition}
-              onDownload={
-                user?.download_allowed && (item.versions ?? []).length > 0
-                  ? () => setDownloadOpen(true)
-                  : undefined
-              }
-              onSearchSubtitles={
-                (item.versions?.length ?? 0) > 0 ? () => setSubtitleSearchOpen(true) : undefined
-              }
-              qualityPreference={qualityPreference}
-              audioSelectionMode={audioSelection.mode}
-              explicitAudioTrackIndex={audioSelection.explicitIndex}
-              onSelectAudioTrack={audioSelection.select}
-              onResetAudioSelection={audioSelection.reset}
-              prePlaySubtitleMode={subtitleSelection.mode}
-              explicitSubtitleSelection={subtitleSelection.explicitSelection}
-              onSelectSubtitle={subtitleSelection.select}
-              onSelectSubtitleOff={subtitleSelection.selectOff}
-              onResetSubtitleSelection={subtitleSelection.reset}
-              preferredSubtitleLanguage={item.effective_subtitle_language}
-              preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
-              subtitleMode={item.effective_subtitle_mode as "off" | "auto" | "always" | undefined}
-              showForcedSubtitles={item.effective_show_forced_subtitles}
-            />
-          }
-        />
-
-        {(siblingsLoading || siblingEpisodes.length > 1) && (
-          <section
-            className="page-shell episode-detail-navigation"
-            aria-label={t("web.detail.episodes.moreEpisodesRegion")}
+    <>
+      <DetailHero
+        variant="episode"
+        title={heading}
+        subtitle={
+          containingRow && seasonNum != null ? (
+            <ViewTransitionLink
+              to={buildItemHref({ contentId: containingRow.content_id, libraryId })}
+              state={{
+                preserveScroll: true,
+                episodeSeriesId: series.content_id,
+                episodeSeasonNumber: seasonNum,
+              }}
+              viewTransition={false}
+              replace
+              itemType="episode"
+              className="hover:text-foreground inline-flex items-center gap-2 underline-offset-4 hover:underline"
+            >
+              <EpisodeRangeBadge episode={containingRow} />
+              {t("web.detail.episodes.partOf", {
+                code: formatEpisodeRangeCode(seasonNum, containingRow),
+                title: containingRow.title,
+              })}
+            </ViewTransitionLink>
+          ) : undefined
+        }
+        topNav={
+          <ViewTransitionLink
+            to={buildItemHref({ contentId: seasonId ?? series.content_id, libraryId })}
+            itemType={seasonId ? "season" : "series"}
+            replace
+            state={seasonId ? { seasonSeriesId: series.content_id } : undefined}
+            viewTransition={false}
+            className="glass glass-hover text-foreground absolute start-4 top-4 z-20 max-w-[85%] truncate rounded-full px-4 py-2 text-sm font-semibold sm:top-6"
           >
-            {/* More Episodes carousel — most useful, so show first */}
-            {siblingsLoading ? (
-              <EpisodeCarouselSkeleton />
-            ) : (
-              <div>
-                <h2 className="mb-5 text-xl font-semibold tracking-tight">
-                  {t("web.detail.episodes.moreEpisodes")}
-                </h2>
-                <EpisodeCarousel
-                  episodes={siblingEpisodes}
-                  currentEpisodeNumber={episodeNum ?? -1}
-                  episodeLinkState={episodeLinkState}
-                  libraryId={libraryId}
-                />
-              </div>
+            {t("web.detail.seasons.backToSeries", { title: seriesTitle })}
+          </ViewTransitionLink>
+        }
+        hidePoster
+        logoUrl={series.logo_url}
+        metadata={
+          <div className="flex flex-wrap items-center gap-2">
+            {rangeRow && <EpisodeRangeBadge episode={rangeRow} className="py-0.5" />}
+            <MetadataBadges
+              duration={formatRuntimeMinutes(selectedMediaSummary.durationMinutes) || undefined}
+            />
+            {item.air_date && (
+              <span className="metadata-badge">
+                {formatDate(item.air_date, "medium") || item.air_date}
+              </span>
             )}
-          </section>
-        )}
-      </div>
-
-      <div className="page-shell detail-supporting-content space-y-12 py-10 sm:space-y-14">
-        {canCurateMetadata && (
-          <MediaLocations
-            title={t("web.detail.sections.mediaLocations")}
-            versions={item.versions}
-            onShowMediaInfo={openMediaInfo}
-          />
-        )}
-
-        {item.cast && item.cast.length > 0 && (
-          <div>
-            <h2 className="mb-5 text-xl font-semibold tracking-tight">
-              {t("web.detail.sections.cast")}
-            </h2>
-            <CastCarousel cast={item.cast} prefetchPeople />
+            <QualityBadges summary={selectedMediaSummary} />
           </div>
-        )}
+        }
+        scoreRow={<ScoreRow ratings={item.ratings} />}
+        overview={partTabsRow ? undefined : overviewSource?.overview}
+        parts={
+          partTabsRow && (
+            <EpisodeParts
+              key={item.content_id}
+              initialPartId={item.content_id}
+              episode={partTabsRow}
+              hideOverviews={partsHidden}
+              detailHidden={overviewHidden}
+              onRevealOverview={() => setRevealedOverviewId(item.content_id)}
+              clamp
+              detailOverview={overviewSource.overview}
+              translating={overviewTranslating}
+              onTranslate={onTranslateOverview}
+              machineTranslated={hasMachineTranslation(overviewSource?.machine_translated_fields)}
+            />
+          )
+        }
+        overviewTranslating={overviewTranslating}
+        onTranslateOverview={onTranslateOverview}
+        overviewMachineTranslated={hasMachineTranslation(overviewSource?.machine_translated_fields)}
+        overviewHidden={overviewHidden}
+        onRevealOverview={() => setRevealedOverviewId(item.content_id)}
+        crewLine={<HeroCrewLine crew={item.crew ?? []} />}
+        actions={
+          <WatchedActionBar
+            compactMobile
+            item={item}
+            contentId={item.content_id}
+            reportKind="episode"
+            canAddToCollection={false}
+            watchTogether={watchTogether.menu}
+            playHref={
+              item.versions && item.versions.length > 0 ? `/watch/${item.content_id}` : undefined
+            }
+            playLabel={primaryAction.label}
+            playProgress={primaryAction.progress}
+            restartHref={restartHref}
+            resumePositionSeconds={
+              item.user_data && "position_seconds" in item.user_data
+                ? item.user_data.position_seconds
+                : undefined
+            }
+            resumeDurationSeconds={
+              item.user_data && "duration_seconds" in item.user_data
+                ? item.user_data.duration_seconds
+                : undefined
+            }
+            resumeResolution={
+              item.user_data && "last_resolution" in item.user_data
+                ? item.user_data.last_resolution
+                : undefined
+            }
+            resumeHdr={
+              item.user_data && "last_hdr" in item.user_data ? item.user_data.last_hdr : undefined
+            }
+            effectiveVersionResolution={item.effective_version_resolution}
+            effectiveVersionHdr={item.effective_version_hdr}
+            onRefresh={
+              canCurateMetadata
+                ? (mode) =>
+                    refreshMetadataMutation.mutate({
+                      item: { ...item, library_id: libraryId },
+                      mode,
+                      onReplaced: (contentID) =>
+                        navigate(buildItemHref({ contentId: contentID, libraryId }), {
+                          replace: true,
+                        }),
+                    })
+                : undefined
+            }
+            isRefreshing={refreshMetadataMutation.isPending}
+            onRedetectMarkers={
+              !isAdmin
+                ? undefined
+                : canRedetectMarkers
+                  ? (kind) => redetectMarkersMutation.mutate({ itemId: item.content_id, kind })
+                  : () => redetectIntroMutation.mutate(item.content_id)
+            }
+            redetectKind={canRedetectMarkers ? undefined : "intro"}
+            isRedetectingMarkers={
+              redetectMarkersMutation.isPending || redetectIntroMutation.isPending
+            }
+            isAdmin={isAdmin}
+            canCurateMetadata={canCurateMetadata}
+            canEditMarkers={canEditMarkers}
+            canManageTrickplay={canManageTrickplay}
+            onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
+            onShowMediaInfo={
+              (item.versions?.length ?? 0) > 0
+                ? () => onShowMediaInfo?.(selectedVersion?.file_id ?? null)
+                : undefined
+            }
+            versions={item.versions ?? []}
+            playbackVariants={item.playback_variants}
+            selectedVersion={selectedVersion}
+            restartVersion={restartVersion}
+            versionPicked={pickedVersion != null}
+            onSelectVersion={handleSelectVersion}
+            onSelectEdition={handleSelectEdition}
+            onDownload={
+              user?.download_allowed && (item.versions ?? []).length > 0
+                ? () => setDownloadOpen(true)
+                : undefined
+            }
+            onSearchSubtitles={
+              (item.versions?.length ?? 0) > 0 ? () => setSubtitleSearchOpen(true) : undefined
+            }
+            qualityPreference={qualityPreference}
+            audioSelectionMode={audioSelection.mode}
+            explicitAudioTrackIndex={audioSelection.explicitIndex}
+            onSelectAudioTrack={audioSelection.select}
+            onResetAudioSelection={audioSelection.reset}
+            prePlaySubtitleMode={subtitleSelection.mode}
+            explicitSubtitleSelection={subtitleSelection.explicitSelection}
+            onSelectSubtitle={subtitleSelection.select}
+            onSelectSubtitleOff={subtitleSelection.selectOff}
+            onResetSubtitleSelection={subtitleSelection.reset}
+            preferredSubtitleLanguage={item.effective_subtitle_language}
+            preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
+            subtitleMode={item.effective_subtitle_mode as "off" | "auto" | "always" | undefined}
+            showForcedSubtitles={item.effective_show_forced_subtitles}
+          />
+        }
+      />
 
-        {item.crew && item.crew.length > 0 && <CrewList crew={item.crew} />}
-      </div>
-      {canCurateMetadata && (
-        <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+      {canCurateMetadata && editOpen && (
+        <ItemMetadataDialogLoader
+          libraryId={libraryId}
+          item={item}
+          onClose={() => setEditOpen(false)}
+        />
       )}
-      <DownloadVersionPicker
-        open={downloadOpen}
-        onOpenChange={setDownloadOpen}
-        versions={downloadVersions}
-        partsInOrder
-        title={title}
-      />
-      <SubtitleSearchDialog
-        open={subtitleSearchOpen}
-        onOpenChange={setSubtitleSearchOpen}
-        version={selectedVersion}
-        title={title}
-      />
-      <MediaInfoDialog
-        open={mediaInfoOpen}
-        onOpenChange={setMediaInfoOpen}
-        versions={item.versions ?? []}
-        title={title}
-        initialFileId={mediaInfoFileId}
-      />
+      {downloadMounted && (
+        <Suspense fallback={null}>
+          <DownloadVersionPicker
+            open={downloadOpen}
+            onOpenChange={setDownloadOpen}
+            versions={downloadVersions}
+            partsInOrder
+            title={title}
+          />
+        </Suspense>
+      )}
+      {subtitleSearchMounted && (
+        <Suspense fallback={null}>
+          <SubtitleSearchDialog
+            open={subtitleSearchOpen}
+            onOpenChange={setSubtitleSearchOpen}
+            version={selectedVersion}
+            title={title}
+            preferredLanguage={item.effective_subtitle_language}
+          />
+        </Suspense>
+      )}
       {watchTogether.sheet}
-    </div>
+    </>
   );
 }

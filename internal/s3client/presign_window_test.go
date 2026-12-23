@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,5 +68,81 @@ func TestPresignGetURLAtHoldsPresignedURLForTheWindow(t *testing.T) {
 	t.Logf("distinct presigned URLs over a day of per-minute resolves: %d", len(distinct))
 	if len(distinct) > 2 {
 		t.Fatalf("presigned URL took %d values in a day, want at most 2", len(distinct))
+	}
+}
+
+// tokenIssuedAt reads the issuance time a Cloudflare token URL carries: the
+// token parameter is "<unix seconds>-<signature>".
+func tokenIssuedAt(t *testing.T, raw string) int64 {
+	t.Helper()
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp, _, ok := strings.Cut(parsed.Query().Get("verify"), "-")
+	if !ok {
+		t.Fatalf("no token in %s", raw)
+	}
+	issued, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return issued
+}
+
+func tokenTestConfig(tokenSeconds int) BucketConfig {
+	cfg := windowTestConfig()
+	cfg.PublicEndpoint, cfg.URLAuth, cfg.TokenSecret, cfg.TokenTTL = "https://cdn.example.test", URLAuthCloudflareToken, "secret", tokenSeconds
+	return cfg
+}
+
+// In token mode the issuance window is the larger of the token lifetime minus
+// the expiry and a quarter of the lifetime, capped at the requested window. Over
+// four days of samples every client issues at the start of that window, and a
+// second client agrees.
+func TestPresignGetURLAtTokenWindowByLifetime(t *testing.T) {
+	ctx := context.Background()
+	const expiry = 4 * time.Hour
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name         string
+		tokenSeconds int
+		window       time.Duration
+		want         time.Duration // the issuance window; zero issues at now
+	}{
+		{"default 3 h token", 10800, 72 * time.Hour, 45 * time.Minute},
+		{"4 h token", 14400, 72 * time.Hour, time.Hour},
+		{"one second over 4 h", 14401, 72 * time.Hour, 14401 * time.Second / 4},
+		{"5 h 20 min token", 19200, 72 * time.Hour, 80 * time.Minute},
+		{"one second over 5 h 20 min", 19201, 72 * time.Hour, 4801 * time.Second},
+		{"6 h token", 21600, 72 * time.Hour, 2 * time.Hour},
+		{"3 days 4 h token", 273600, 72 * time.Hour, 72 * time.Hour},
+		{"a short window caps the issuance window", 10800, 15 * time.Minute, 15 * time.Minute},
+		{"no window issues at now", 10800, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := NewClient(tokenTestConfig(tc.tokenSeconds)), NewClient(tokenTestConfig(tc.tokenSeconds))
+			tokenLifetime := time.Duration(tc.tokenSeconds) * time.Second
+			for i := range 75 {
+				now := start.Add(time.Duration(i) * 77 * time.Minute)
+				u, expires, err := a.PresignGetURLAt(ctx, "silo", windowTestKey, now, expiry, tc.window)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// Truncate with a zero duration returns now unchanged.
+				issued := now.Truncate(tc.want)
+				if got := tokenIssuedAt(t, u); got != issued.Unix() {
+					t.Fatalf("at %s: issued at %d, want %d (window %s)", now, got, issued.Unix(), tc.want)
+				}
+				if want := issued.Add(tokenLifetime); !expires.Equal(want) {
+					t.Fatalf("at %s: expiry %s, want issue time + token lifetime = %s", now, expires, want)
+				}
+				if replica, _, err := b.PresignGetURLAt(ctx, "silo", windowTestKey, now, expiry, tc.window); err != nil {
+					t.Fatal(err)
+				} else if replica != u {
+					t.Fatalf("at %s: replicas disagree:\n%s\n%s", now, u, replica)
+				}
+			}
+		})
 	}
 }

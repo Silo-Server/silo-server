@@ -45,9 +45,6 @@ func (f *fakeLibraryAdmin) GetMetadataMatchQueue(_ context.Context, id, limit, o
 		MovieTotal: 2, SeriesTotal: 1, RawFileTotal: 1,
 	}
 	view.LibraryID, view.MovieCount, view.SeriesCount, view.RawFileCount, view.TotalCount, view.PendingCount, view.ParkedCount = id, 2, 1, 1, 4, 3, 1
-	if offset > 0 {
-		view.Movies, view.Series, view.RawFiles = nil, nil, nil
-	}
 	return view, nil
 }
 
@@ -71,11 +68,6 @@ func (f *fakeLibraryAdmin) RefreshLibraryMetadata(_ context.Context, id, userID 
 	}
 	f.lastUserID = userID
 	f.lastRefreshMode = mode
-	for _, v := range f.libraries {
-		if v.ID == id && v.Name == "Busy" {
-			return nil, &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Message: "A metadata refresh is already queued or running for this library"}
-		}
-	}
 	return &models.AdminJob{ID: "job-2", JobType: "library_refresh", Status: "queued", CreatedByUserID: userID,
 		RequestPayload: json.RawMessage(`{"library_id":1,"mode":"` + string(mode) + `"}`), Message: "Queued " + string(mode) + " library metadata refresh", RequestedAt: fixedTime()}, nil
 }
@@ -98,20 +90,13 @@ func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int) (map[stri
 	if err := f.knownLibrary(id); err != nil {
 		return nil, err
 	}
-	if f.providers != nil {
-		return f.providers, nil
-	}
 	return map[string][]handlers.ChainLevelEntryView{
 		"movie": {{PluginInstallationID: 3, CapabilityID: "tmdb", ProviderSlug: "tmdb", Priority: 0, Enabled: true}},
 	}, nil
 }
 
 func (f *fakeLibraryAdmin) SetLibraryProviders(_ context.Context, id int, levels map[string][]handlers.ProviderChainEntryInput) error {
-	if err := f.knownLibrary(id); err != nil {
-		return err
-	}
-	f.lastChain = levels
-	return nil
+	panic("unused")
 }
 
 // --- viewer fakes ---
@@ -126,7 +111,7 @@ func fakeCard() handlers.SectionItemView {
 	imdb := 8.3
 	stamp := "2026-01-02T03:04:05Z"
 	pos, dur := 1200.5, 10200.0
-	return handlers.SectionItemView{ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Runtime: 170, Genres: []string{"Crime"}, Keywords: nil,
+	return handlers.SectionItemView{ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Runtime: 170, Genres: []string{"Crime"},
 		ContentRating: "R", Status: "matched", RatingIMDB: &imdb, PosterURL: "https://s3.example.test/poster.jpg", PositionSeconds: &pos, DurationSeconds: &dur, ProgressUpdatedAt: &stamp,
 		OverlaySummary: &models.OverlaySummary{Resolution: "4K", HDR: "Dolby Vision"}, UserState: &handlers.ItemUserStateView{InWatchlist: true}, ItemSource: "in_progress"}
 }

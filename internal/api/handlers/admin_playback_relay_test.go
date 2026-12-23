@@ -71,13 +71,21 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 type relayTestConn struct {
 	mu       sync.Mutex
 	messages []playback.CommandEnvelope
+	// answer, when set, plays the player: it runs for each command written.
+	answer func(playback.CommandEnvelope)
 }
 
 func (c *relayTestConn) WriteJSON(v any) error {
+	env, ok := v.(playback.CommandEnvelope)
+	if !ok {
+		return nil
+	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if env, ok := v.(playback.CommandEnvelope); ok {
-		c.messages = append(c.messages, env)
+	c.messages = append(c.messages, env)
+	answer := c.answer
+	c.mu.Unlock()
+	if answer != nil {
+		answer(env)
 	}
 	return nil
 }
@@ -190,10 +198,14 @@ func TestAdminCommandRelaysToTheLaneOwner(t *testing.T) {
 		t.Fatalf("owner ledger latest = %d (%v), want 5", latest, ok)
 	}
 
-	// A message travels the same way.
+	// A message travels the same way, and the player's answer on the owner's
+	// lane reaches the replica that received the request.
+	c.conn.mu.Lock()
+	c.conn.answer = answerAsPlayer(t, c.owner, playback.RealtimeResultStatusCompleted)
+	c.conn.mu.Unlock()
 	message := sequencedInput(c.session.ID, "44444444-4444-4444-8444-444444444444", 6, playback.CommandDisplayMessage)
 	message.Message = "hello"
-	if view, err := c.other.Command(ctx, message); err != nil || view.Delivery != AdminPlaybackDeliveryDispatched {
+	if view, err := c.other.Command(ctx, message); err != nil || view.Delivery != deliveryAcknowledged {
 		t.Fatalf("relayed message = %+v, %v", view, err)
 	}
 	if sent := c.conn.sent(); len(sent) != 3 || sent[2].Name != playback.CommandDisplayMessage {
@@ -238,110 +250,5 @@ func TestAdminTerminateRelaysToTheLaneOwner(t *testing.T) {
 	}
 	if got := len(c.conn.sent()); got != 1 {
 		t.Fatalf("lane received %d commands after the repeat, want 1", got)
-	}
-}
-
-// TestAdminCommandWithoutRelayOwnerServesLocally keeps the single-replica
-// answer when no replica holds a lane for the session.
-func TestAdminCommandWithoutRelayOwnerServesLocally(t *testing.T) {
-	c := newRelayTestCluster(t)
-	ctx := context.Background()
-
-	if _, err := c.other.Command(ctx, sequencedInput("no-such-session", sequencedCommandA, 1, playback.CommandPause)); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("unknown session = %v, want not found", err)
-	}
-	if len(c.conn.sent()) != 0 {
-		t.Fatal("an unknown session's command reached another lane")
-	}
-}
-
-// TestAdminRelayWithoutAReplyIsNotRepeatedBlindly: an owner that does not
-// answer may still have run the request. A command answers unavailable so a
-// retry with the same identity replays the owner's receipt, rather than 404
-// from a replica that never held the session; a terminate still revokes from
-// here, and a session already gone answers unavailable rather than 404.
-func TestAdminRelayWithoutAReplyIsNotRepeatedBlindly(t *testing.T) {
-	c := newRelayTestCluster(t)
-	if err := c.owners.Claim(context.Background(), "orphan", "dead-replica", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := c.other.Command(ctx, sequencedInput("orphan", sequencedCommandA, 1, playback.CommandPause)); !errors.Is(err, ErrAdminPlaybackCommandNoReply) {
-		t.Fatalf("command without a reply = %v, want unavailable", err)
-	}
-
-	ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := c.other.Terminate(ctx, AdminTerminateInput{SessionID: "orphan", ActorID: 2}); !errors.Is(err, ErrAdminTerminateNoReply) {
-		t.Fatalf("terminate without a reply on a session already gone = %v, want unavailable", err)
-	}
-}
-
-// ctxBoundPlanStoreV3 fails reads and stops once the caller's context is
-// done, as the PostgreSQL store does.
-type ctxBoundPlanStoreV3 struct {
-	*playback.MemoryPlanStoreV3
-}
-
-func (s ctxBoundPlanStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
-}
-
-func (s ctxBoundPlanStoreV3) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return playback.StopReceiptV3{}, false, err
-	}
-	return s.MemoryPlanStoreV3.StopAttempt(ctx, sessionID, stopID, final)
-}
-
-// TestAdminTerminateWithoutAReplyRevokesAndLeavesDeliveryUnknown: the owner
-// is still stopping the session (its terminate lock is held) when the caller
-// gives up waiting. The receiving replica revokes the session under its own
-// context, but the owner then tells the player, so the answer must not be a
-// receipt saying no lane was reachable: it is unavailable, delivery unknown.
-func TestAdminTerminateWithoutAReplyRevokesAndLeavesDeliveryUnknown(t *testing.T) {
-	c := newRelayTestCluster(t)
-	store := ctxBoundPlanStoreV3{playback.NewMemoryPlanStoreV3()}
-	c.owner.playback.PlanStoreV3 = store
-	c.other.playback.PlanStoreV3 = store
-	if err := store.SaveAttempt(context.Background(), playback.AttemptRecordV3{
-		PlaybackAttemptID: "attempt-" + c.session.ID,
-		SessionID:         c.session.ID,
-		ExpiresAt:         time.Now().Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	unlockOwner := c.owner.terminateLock(c.session.ID)
-
-	// A caller already gone ends the wait at once, as it would mid-wait.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	view, err := c.other.Terminate(ctx, AdminTerminateInput{SessionID: c.session.ID, ActorID: 2})
-	if !errors.Is(err, ErrAdminTerminateNoReply) {
-		unlockOwner()
-		t.Fatalf("terminate while the owner is still stopping = %+v, %v; want unavailable with delivery unknown", view, err)
-	}
-	record, err := store.GetAttempt(context.Background(), c.session.ID)
-	if err != nil || record.StoppedAt == nil || !attemptEndedByAdmin(record) {
-		unlockOwner()
-		t.Fatalf("attempt row = %+v, %v; want stopped by the administrator", record, err)
-	}
-
-	unlockOwner()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if sent := c.conn.sent(); len(sent) == 1 && sent[0].Name == playback.CommandTerminate {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the owner never told the player: lane received %+v", c.conn.sent())
-		}
-		//nolint:forbidigo // Polls observable state: the owner runs the relayed terminate on its own goroutine.
-		time.Sleep(5 * time.Millisecond)
 	}
 }

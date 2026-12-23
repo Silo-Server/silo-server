@@ -248,7 +248,7 @@ function LibraryGroupRows({
         open={open}
         onOpenChange={setOpen}
         controls={listId}
-        className="text-foreground max-w-full gap-1.5 text-[0.8125rem] font-medium"
+        className="group/heading text-foreground max-w-full gap-1.5 text-[0.8125rem] font-medium"
       >
         {/* One run of text, so the count follows the name's last word. A name
             with no spaces still breaks to fit. The name keeps its own direction,
@@ -256,7 +256,9 @@ function LibraryGroupRows({
             is an inline block, so it moves to the next line whole. The button and
             the text stay within the row. Only a name still wider than the row after
             wrapping, such as one long run of joined emoji, is clipped sideways at
-            the row's end edge, as in ProfileRow (RestoreUsers.tsx). */}
+            the row's end edge, as in ProfileRow (RestoreUsers.tsx). The name
+            already has the foreground color, so on hover the count brightens
+            instead, as the step's other disclosures do. */}
         <span
           ref={textRef}
           title={name}
@@ -264,7 +266,7 @@ function LibraryGroupRows({
         >
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- a space, not text */}
           <span className="bidi-text me-1">{name}</span>{" "}
-          <span className="text-muted-foreground inline-block font-normal tabular-nums">
+          <span className="text-muted-foreground group-hover/heading:text-foreground inline-block font-normal tabular-nums">
             {stateCountsText(countStates(items))}
           </span>
         </span>

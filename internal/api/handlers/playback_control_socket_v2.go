@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -72,6 +71,11 @@ var (
 	// ErrPlaybackControlSocketSessionEnded: the session's durable attempt was
 	// stopped, so no later request rebuilds it and the client should stop.
 	ErrPlaybackControlSocketSessionEnded = errors.New("playback session has ended")
+	// ErrPlaybackControlSocketPausedTimeout: the server ended the session
+	// because it stayed paused too long, and its client advertised
+	// paused_timeout_v1, so it is told why. A client that did not gets
+	// ErrPlaybackControlSocketSessionEnded.
+	ErrPlaybackControlSocketPausedTimeout = errors.New("playback session was paused for too long")
 	// ErrPlaybackControlSocketSessionResuming: the attempt is still live but
 	// this replica has no in-memory session for it yet. The player's next media
 	// request rebuilds it, so the client should retry.
@@ -192,21 +196,17 @@ type playbackControlLane struct {
 
 // PlaybackControlSocketV2 serves the v2 control handshake for one PlaybackHandler.
 type PlaybackControlSocketV2 struct {
-	Playback *PlaybackHandler
-	Tickets  *PlaybackControlTicketStore
-	Validate EventsSocketValidator
-	// PublicOrigin is the configured external origin, never a forwarded header.
-	PublicOrigin   string
-	publicOrigin   atomic.Pointer[string]
-	overlayOrigins atomic.Pointer[OverlayOriginSource]
-	checkInterval  time.Duration
+	Playback      *PlaybackHandler
+	Tickets       *PlaybackControlTicketStore
+	Validate      EventsSocketValidator
+	checkInterval time.Duration
 
 	laneMu sync.Mutex
 	lanes  map[string]*playbackControlLane
 }
 
-func NewPlaybackControlSocketV2(playbackHandler *PlaybackHandler, client *redis.Client, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider, publicURL string) *PlaybackControlSocketV2 {
-	h := &PlaybackControlSocketV2{Playback: playbackHandler, Tickets: NewPlaybackControlTicketStore(client), PublicOrigin: publicURL, lanes: map[string]*playbackControlLane{}}
+func NewPlaybackControlSocketV2(playbackHandler *PlaybackHandler, client *redis.Client, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider) *PlaybackControlSocketV2 {
+	h := &PlaybackControlSocketV2{Playback: playbackHandler, Tickets: NewPlaybackControlTicketStore(client), lanes: map[string]*playbackControlLane{}}
 	h.Validate = newSocketAuthorityValidator(sessions, users, resolver, actingAdmin)
 	return h
 }
@@ -218,12 +218,20 @@ func (h *PlaybackControlSocketV2) Available() bool {
 
 // Mint validates the caller's login authority and ownership of the playback
 // session and issues one single-use credential bound to both.
-func (h *PlaybackControlSocketV2) Mint(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string) (string, time.Time, error) {
+//
+// mayReachOtherDevices, when set, is asked for a playback session the
+// caller's login session did not start (PlaybackCaller.MayReachOtherDevices):
+// a session another app opened must not take over the control lane of the
+// person's other devices. Its error is returned as is.
+func (h *PlaybackControlSocketV2) Mint(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, mayReachOtherDevices func(context.Context) error) (string, time.Time, error) {
 	if !h.Available() {
 		return "", time.Time{}, ErrPlaybackControlSocketUnavailable
 	}
 	validated, claims, err := h.Validate(ctx, identity)
 	if err != nil {
+		return "", time.Time{}, err
+	}
+	if err := h.refuseOtherStream(ctx, identity, playbackSessionID, mayReachOtherDevices); err != nil {
 		return "", time.Time{}, err
 	}
 	scope, ok := access.GetScope(validated)
@@ -248,6 +256,55 @@ func (h *PlaybackControlSocketV2) Mint(ctx context.Context, identity evt.SocketI
 		expiry = identity.AccessExpiresAt
 	}
 	return ticket, expiry, nil
+}
+
+// refuseOtherStream asks mayReachOtherDevices, when set, before the caller
+// takes the control lane of a stream its own login session did not start. A
+// caller the rule limits gets ErrPlaybackControlSocketUnavailable while the
+// attempt can't be read: whose stream it is is unknown, an outage rather
+// than a refusal. A caller the rule doesn't concern is unaffected either way.
+func (h *PlaybackControlSocketV2) refuseOtherStream(ctx context.Context, identity evt.SocketIdentity, playbackSessionID string, mayReachOtherDevices func(context.Context) error) error {
+	if mayReachOtherDevices == nil {
+		return nil
+	}
+	starter, readErr := h.startedBy(ctx, playbackSessionID)
+	if errors.Is(readErr, playback.ErrSessionNotFound) {
+		starter, readErr = "", nil
+	}
+	if readErr == nil && starter == identity.SessionID {
+		return nil
+	}
+	err := mayReachOtherDevices(ctx)
+	if err != nil && readErr != nil {
+		return ErrPlaybackControlSocketUnavailable
+	}
+	return err
+}
+
+// canonicalUUID reports whether s is a UUID in the form uuid prints, the only
+// form the attempt store keys by.
+func canonicalUUID(s string) bool {
+	id, err := uuid.Parse(s)
+	return err == nil && id != uuid.Nil && id.String() == s
+}
+
+// startedBy is the login session that started the playback session's
+// durable attempt: "" when none is recorded (a bridge-started session, an id
+// the store can't name), playback.ErrSessionNotFound when there is no
+// attempt, and the store's error when the read fails.
+func (h *PlaybackControlSocketV2) startedBy(ctx context.Context, playbackSessionID string) (string, error) {
+	store := h.Playback.PlanStoreV3
+	if store == nil || !canonicalUUID(playbackSessionID) {
+		return "", nil
+	}
+	attempt, err := store.GetAttemptIdentity(ctx, playbackSessionID)
+	if err != nil {
+		return "", err
+	}
+	if attempt == nil {
+		return "", nil
+	}
+	return attempt.LoginSessionID, nil
 }
 
 // missingSessionError tells a session that ended from one this replica has not
@@ -279,6 +336,9 @@ func (h *PlaybackControlSocketV2) missingSessionError(ctx context.Context, ident
 		return playback.ErrSessionNotFound
 	}
 	if attempt.Stopped {
+		if ended, advertised := pausedTimeoutEnd(playbackSessionID, attempt.StopID, attempt.ClientFeatures); ended && advertised {
+			return ErrPlaybackControlSocketPausedTimeout
+		}
 		return ErrPlaybackControlSocketSessionEnded
 	}
 	return ErrPlaybackControlSocketSessionResuming
@@ -325,10 +385,6 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	// Proof travels only in the handshake protocols, never a URL or cookie.
 	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.Query().Has("token") || r.URL.Query().Has("ticket") {
 		http.Error(w, "invalid handshake", http.StatusBadRequest)
-		return
-	}
-	if !socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load())) {
-		http.Error(w, "origin refused", http.StatusForbidden)
 		return
 	}
 	protocols := websocket.Subprotocols(r)
@@ -384,9 +440,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := socketLifetime(validated, deadline)
 	defer cancel(nil)
 
-	upgrader := websocket.Upgrader{Subprotocols: []string{PlaybackControlSocketProtocol}, EnableCompression: true, CheckOrigin: func(r *http.Request) bool {
-		return socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load()))
-	}}
+	upgrader := websocket.Upgrader{Subprotocols: []string{PlaybackControlSocketProtocol}, EnableCompression: true, CheckOrigin: acceptAnyOrigin}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "playback control websocket upgrade failed", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
@@ -461,24 +515,6 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			slog.WarnContext(r.Context(), "invalid realtime client message", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
 	}
-}
-
-func (h *PlaybackControlSocketV2) currentPublicOrigin() string {
-	if origin := h.publicOrigin.Load(); origin != nil {
-		return *origin
-	}
-	return h.PublicOrigin
-}
-
-func (h *PlaybackControlSocketV2) SetPublicOrigin(origin string) {
-	normalized := strings.TrimRight(origin, "/")
-	h.publicOrigin.Store(&normalized)
-}
-
-// SetOverlayOrigins installs the source of overlay origins accepted next to
-// the public origin.
-func (h *PlaybackControlSocketV2) SetOverlayOrigins(source OverlayOriginSource) {
-	h.overlayOrigins.Store(&source)
 }
 
 func (h *PlaybackControlSocketV2) owns(sessionID string, lane *playbackControlLane) bool {

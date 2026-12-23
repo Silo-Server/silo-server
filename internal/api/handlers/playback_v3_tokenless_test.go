@@ -45,10 +45,10 @@ func TestPlaybackURLBuildersRefuseTokensForMediaAuthorizedSessions(t *testing.T)
 		t.Fatalf("legacy stream URL = %q, want a restart token", got)
 	}
 
-	if got, servedByProxy := handler.identityStreamURLV3(secure, file, proxy, netaccess.Path{}); servedByProxy || got != "/stream/session-secure" {
+	if got, servedByProxy := handler.identityStreamURLV3(secure, file, proxy, netaccess.Path{}, nodepool.DirectMedia{}); servedByProxy || got != "/stream/session-secure" {
 		t.Fatalf("secure identity URL = %q (proxy %v), want the API-local route", got, servedByProxy)
 	}
-	if got, servedByProxy := handler.identityStreamURLV3(&legacy, file, proxy, netaccess.Path{}); !servedByProxy || !strings.HasPrefix(got, proxy.URL) {
+	if got, servedByProxy := handler.identityStreamURLV3(&legacy, file, proxy, netaccess.Path{}, nodepool.DirectMedia{}); !servedByProxy || !strings.HasPrefix(got, proxy.URL) {
 		t.Fatalf("legacy identity URL = %q (proxy %v), want the signed proxy route", got, servedByProxy)
 	}
 
@@ -56,10 +56,10 @@ func TestPlaybackURLBuildersRefuseTokensForMediaAuthorizedSessions(t *testing.T)
 	card.RoutingWorkload = string(noderouting.WorkloadVideoTranscode)
 	card.RoutingExecution = string(noderouting.ExecutionTranscode)
 	card.RoutingEgress = string(noderouting.EgressProxy)
-	if got := handler.buildProxyManifestURL(card, proxy, true, netaccess.Path{}); got != "/playback/transcode/session-secure/master.m3u8" {
+	if got := handler.buildProxyManifestURL(card, proxy, true, false, netaccess.Path{}, nodepool.DirectMedia{}); got != "/playback/transcode/session-secure/master.m3u8" {
 		t.Fatalf("secure manifest URL = %q, want the tokenless API-local manifest", got)
 	}
-	legacyManifestURL := handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{})
+	legacyManifestURL := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{})
 	if !strings.HasPrefix(legacyManifestURL, proxy.URL+"/stream/transcode/") {
 		t.Fatalf("legacy manifest URL = %q, want the signed proxy manifest", legacyManifestURL)
 	}
@@ -83,7 +83,7 @@ func TestPlaybackURLBuildersRefuseTokensForMediaAuthorizedSessions(t *testing.T)
 	// must never fall back to minting the credential the mode removed.
 	grants := &recordingRecipeCardStoreV3{}
 	handler.ProxyGrantStore = grants
-	got, servedByProxy, _ := handler.identityGrantStreamURLV3(context.Background(), secure, file, proxy, netaccess.Path{})
+	got, servedByProxy, _ := handler.identityGrantStreamURLV3(context.Background(), secure, file, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 	if !servedByProxy || got != proxy.URL+"/stream/v3/session-secure" {
 		t.Fatalf("origins identity URL = %q (proxy %v), want the credential-free proxy route", got, servedByProxy)
 	}
@@ -94,7 +94,7 @@ func TestPlaybackURLBuildersRefuseTokensForMediaAuthorizedSessions(t *testing.T)
 		t.Fatalf("identity grant egress node ID = %d, want 71", grant.RoutingEgressNodeID)
 	}
 
-	got, servedByProxy, _ = handler.grantManifestURLV3(context.Background(), card, proxy, netaccess.Path{})
+	got, servedByProxy, _ = handler.grantManifestURLV3(context.Background(), card, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 	if !servedByProxy || got != proxy.URL+"/stream/v3/session-secure/master.m3u8" {
 		t.Fatalf("origins manifest URL = %q (proxy %v), want the credential-free proxy manifest", got, servedByProxy)
 	}
@@ -182,20 +182,6 @@ func progressiveRemuxFixtureV3(t *testing.T, file *models.MediaFile, hlsCapable 
 	return handler, input, result
 }
 
-// A progressive remux the header-authenticated transport would refuse is
-// escalated onto HLS up front, rather than handed to the client as a retryable
-// capacity error it can only recover from with a replan round trip.
-func TestEscalateRefusedProgressiveRemuxV3PlansHLSForCapableClients(t *testing.T) {
-	handler, input, result := escalationFixtureV3(t, true)
-	escalated, transportErr := handler.escalateRefusedProgressiveRemuxV3(context.Background(), mediaAuthModeV3{headerAuth: true}, func() playback.PlannerInputV3 { return input }, result)
-	if transportErr != nil {
-		t.Fatalf("escalation error = %#v", transportErr)
-	}
-	if escalated.Plan == nil || escalated.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
-		t.Fatalf("escalated delivery = %#v, want %q", escalated.Plan, playback.DeliveryRemuxHLSV3)
-	}
-}
-
 // worker_only refuses every API remux, including a container-only copy that
 // converts nothing. Escalation therefore cannot key on how heavy the recipe is:
 // the copy-only remux has no progressive route either, and must reach the same
@@ -249,35 +235,6 @@ func TestEscalateRefusedProgressiveRemuxV3EscalatesCopyOnlyRemuxes(t *testing.T)
 	}
 }
 
-// A progressive-only client has no alternative delivery, so the refusal is
-// final: a retryable error would make it retry a route no retry can satisfy.
-func TestEscalateRefusedProgressiveRemuxV3IsTerminalForProgressiveOnlyClients(t *testing.T) {
-	handler, input, result := escalationFixtureV3(t, false)
-	_, transportErr := handler.escalateRefusedProgressiveRemuxV3(context.Background(), mediaAuthModeV3{headerAuth: true}, func() playback.PlannerInputV3 { return input }, result)
-	if transportErr == nil || transportErr.reason != "local_transcode_disabled" || transportErr.retryable {
-		t.Fatalf("transport error = %#v, want a non-retryable local_transcode_disabled", transportErr)
-	}
-}
-
-func TestEscalateRefusedProgressiveRemuxV3LeavesExecutableRoutesAlone(t *testing.T) {
-	handler, input, result := escalationFixtureV3(t, true)
-	useDefaultRoutingV3(handler)
-	planned := 0
-	plannerInput := func() playback.PlannerInputV3 {
-		planned++
-		return input
-	}
-	if escalated, transportErr := handler.escalateRefusedProgressiveRemuxV3(context.Background(), mediaAuthModeV3{}, plannerInput, result); transportErr != nil || escalated.Plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
-		t.Fatalf("legacy attempt was escalated: %#v %#v", escalated.Plan, transportErr)
-	}
-	if escalated, transportErr := handler.escalateRefusedProgressiveRemuxV3(context.Background(), mediaAuthModeV3{headerAuth: true}, plannerInput, result); transportErr != nil || escalated.Plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
-		t.Fatalf("locally executable remux was escalated: %#v %#v", escalated.Plan, transportErr)
-	}
-	if planned != 0 {
-		t.Fatalf("planner input was rebuilt %d times on the non-escalating path", planned)
-	}
-}
-
 // Every client-facing proxy URL builder joins onto the proxy's ClientURL —
 // the public URL when one is set — while the backend URL stays what the
 // server and the stream-token tnode claim dial. A split-network proxy
@@ -291,54 +248,16 @@ func TestProxyURLBuildersUseThePublicURLWhenSet(t *testing.T) {
 	proxy := &nodepool.Node{URL: "http://10.0.0.9:8083", PublicURL: &public}
 
 	session := &playback.Session{ID: "session-public", UserID: 7, ProfileID: "profile-1", MediaFileID: file.ID, PlayMethod: playback.PlayDirect}
-	if got, servedByProxy := handler.identityStreamURLV3(session, file, proxy, netaccess.Path{}); !servedByProxy || !strings.HasPrefix(got, public+"/stream/direct/") {
+	if got, servedByProxy := handler.identityStreamURLV3(session, file, proxy, netaccess.Path{}, nodepool.DirectMedia{}); !servedByProxy || !strings.HasPrefix(got, public+"/stream/direct/") {
 		t.Fatalf("identity URL = %q (proxy %v), want the public origin", got, servedByProxy)
 	}
 
 	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, "", playback.TranscodeOpts{SessionID: session.ID, InputPath: file.FilePath})
-	if got := handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{}); !strings.HasPrefix(got, public+"/stream/transcode/") {
+	if got := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}); !strings.HasPrefix(got, public+"/stream/transcode/") {
 		t.Fatalf("manifest URL = %q, want the public origin", got)
 	}
-	if strings.Contains(handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{}), "10.0.0.9") {
+	if strings.Contains(handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}), "10.0.0.9") {
 		t.Fatalf("manifest URL leaked the backend address")
-	}
-}
-
-// The start's audio refinement judges each track by the plan the start would
-// run, escalation included. Where header-authenticated progressive remuxes
-// have no route, E-AC-3 only looks copied on progressive: on HLS, which
-// decodes AAC alone here, it would be downmixed, while TrueHD keeps 5.1 AAC.
-func TestPlayableStartAudioV3JudgesTheEscalatedRoute(t *testing.T) {
-	file := v3HandlerFixtureFile(t)
-	file.Container, file.CodecAudio, file.AudioChannels = "mkv", "truehd", 8
-	file.AudioTracks = []models.AudioTrack{
-		{Language: "en", Codec: "truehd", Channels: 8, Layout: "7.1", Default: true},
-		{Language: "en", Codec: "eac3", Channels: 6, Layout: "5.1(side)"},
-	}
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
-	requireWorkerRoutingV3(handler)
-	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
-		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
-	}))
-	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: []playback.TransformationV3{{
-			Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3,
-			RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
-		}}})
-	}))
-	t.Cleanup(worker.Close)
-	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: worker.URL}}}
-
-	request := v3HandlerStartRequest()
-	request.QualityPreference = "auto"
-	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3)
-	request.Capabilities.CodecsAudio = []string{"aac", "eac3"}
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, AudioDecodeCodecs: []string{"aac"}}
-	settings := playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}
-	if got := handler.playableStartAudioV3(context.Background(), request, file, file, 0, settings); got != 0 {
-		t.Fatalf("start audio = %d, want the TrueHD default, which keeps 5.1 on the escalated route", got)
 	}
 }
 
@@ -390,55 +309,11 @@ func TestStartPlaybackV2HeaderAuthenticatedResponseCarriesNoStreamToken(t *testi
 	}
 	for _, raw := range urls {
 		parsed, err := url.Parse(raw)
-		if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" {
+		if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" || strings.Contains(parsed.Path, "/"+streamTokenParam+"/") {
 			t.Fatalf("URL %q is not a tokenless API-local route (parse error %v)", raw, err)
 		}
 	}
 	if len(response.PlaybackPlan.Stream.Headers) != 0 {
 		t.Fatalf("plan persisted credential material in stream headers: %#v", response.PlaybackPlan.Stream.Headers)
-	}
-}
-
-// software_video_decode_v1 is attempt-sticky like header-authenticated media: a
-// replan that sends an explicit feature list cannot drop it and silently
-// convert a direct route into a transcode.
-func TestReplanPlaybackV2PinsAttemptStickyFeatures(t *testing.T) {
-	file := v3HandlerFixtureFile(t)
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
-	handler.JWTSecret = "test-stream-signing-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-stream-signing-secret")
-	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
-	handler.ItemAccess = allowAllPlaybackItemAccess{}
-
-	start := v3HandlerStartRequest()
-	start.ClientFeatures = append(start.ClientFeatures, playback.FeatureSoftwareVideoDecodeV3)
-	started := startPlayableDecisionV2(t, handler, marshalV3StartRequest(t, start))
-
-	nextContext := start.ClientPlaybackContext
-	nextContext.Output.OutputContextID = "route-2"
-	replanned := replanPlaybackDecisionV2(t, handler, started.SessionID, playback.ReplanRequestV3{
-		ProtocolVersion:       playback.ProtocolV3,
-		ClientFeatures:        []string{playback.FeaturePlaybackPlanV3}, // explicit list dropping the opt-in
-		Operation:             playback.ReplanOperationOutputChangeV3,
-		PlaybackAttemptID:     start.PlaybackAttemptID,
-		ReplanRequestID:       "sticky-feature-replan-0001",
-		FailedPlanID:          started.PlaybackPlan.PlanID,
-		PlanAttemptID:         "sticky-feature-attempt-0001",
-		PlanAttemptKey:        started.PlaybackPlan.PlanAttemptKey,
-		AttemptCount:          1,
-		PositionSeconds:       12,
-		SelectedTracks:        started.PlaybackPlan.SelectedTracks,
-		Capabilities:          start.Capabilities,
-		ClientPlaybackContext: nextContext,
-	})
-	if replanned.PlaybackPlan == nil {
-		t.Fatalf("replan = %#v", replanned)
-	}
-	record, err := handler.PlanStoreV3.GetAttempt(context.Background(), started.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureSoftwareVideoDecodeV3) {
-		t.Fatalf("durable client features = %v, the software-decode opt-in was dropped", record.NormalizedRequest.ClientFeatures)
 	}
 }

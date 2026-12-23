@@ -99,6 +99,11 @@ type playbackLifecycleStore interface {
 	// a client sequence to paused or playing. ok is false when nothing
 	// changed.
 	SetLifecyclePaused(ctx context.Context, sessionID string, paused bool) (LifecycleTransition, bool, error)
+	// ConfirmLifecyclePause moves a native session to the pause state its
+	// player confirmed over the control socket, unless the attempt accepted
+	// progress after the confirmation was received at receivedSequence. ok
+	// is false when nothing changed.
+	ConfirmLifecyclePause(ctx context.Context, sessionID string, paused bool, receivedSequence int64) (LifecycleTransition, bool, error)
 	// RecordEnd ends the session's lifecycle and records its admin history
 	// row in one transaction. The row takes the reason of the end that
 	// stopped the lifecycle first, which may be an earlier one than entry's.
@@ -111,6 +116,12 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	if s == nil || s.pool == nil {
 		return LifecycleTransition{}, false, nil
 	}
+	return writeLifecycleStart(ctx, s.pool, start)
+}
+
+func writeLifecycleStart(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, start LifecycleStart) (LifecycleTransition, bool, error) {
 	facts := start.LiveRow
 	if len(facts) == 0 {
 		facts = json.RawMessage("{}")
@@ -118,17 +129,18 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	t := LifecycleTransition{SessionID: start.SessionID, State: LifecyclePlaying, Started: true}
 	// The state starts at the attempt's latest accepted sample, read under a
 	// share lock: progress accepted before the row exists is not lost, and
-	// progress after it waits for the row and then updates it.
-	err := s.pool.QueryRow(ctx, `
+	// progress after it waits for the row and then updates it. The start is
+	// where its progress time begins (playback.SharedProgressSQL).
+	err := db.QueryRow(ctx, `
 		WITH accepted AS (
 			SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) AS paused
 			FROM playback_v3_attempts WHERE session_id = $1 FOR SHARE
 		)
 		INSERT INTO playback_session_lifecycle
 			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id,
-			 progress_persistence_disabled, started_at, start_facts, watch, updated_at)
+			 progress_persistence_disabled, started_at, start_facts, watch, activity_at, updated_at)
 		VALUES ($1, $2, CASE WHEN (SELECT paused FROM accepted) THEN 'paused' ELSE 'playing' END,
-			nextval('playback_session_lifecycle_seq'), $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, NOW())
+			nextval('playback_session_lifecycle_seq'), $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, NOW(), NOW())
 		ON CONFLICT (session_id) DO NOTHING
 		RETURNING seq, updated_at, state`,
 		start.SessionID, start.Frontend, start.UserID, start.ProfileID, start.MediaFileID,
@@ -157,6 +169,35 @@ func (s *PGPlaybackAdminStore) SetLifecyclePaused(ctx context.Context, sessionID
 	}
 	if err != nil {
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback lifecycle pause: %w", err)
+	}
+	return t, true, nil
+}
+
+func (s *PGPlaybackAdminStore) ConfirmLifecyclePause(ctx context.Context, sessionID string, paused bool, receivedSequence int64) (LifecycleTransition, bool, error) {
+	if s == nil || s.pool == nil {
+		return LifecycleTransition{}, false, nil
+	}
+	t := LifecycleTransition{SessionID: sessionID, State: lifecycleState(paused)}
+	// The share lock on the attempt row orders the confirmation against
+	// ApplyProgress, which holds that row's lock while it writes the
+	// lifecycle: progress committed first and newer than the receipt fails
+	// the sequence check, and progress committed later sets its own state.
+	err := s.pool.QueryRow(ctx, `
+		WITH attempt AS (
+			SELECT 1 FROM playback_v3_attempts
+			WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND last_sequence <= $3
+			FOR SHARE
+		)
+		UPDATE playback_session_lifecycle
+		SET state = $2, seq = nextval('playback_session_lifecycle_seq'), updated_at = NOW()
+		WHERE session_id = $1 AND frontend = 'native' AND state NOT IN ('stopped', $2)
+		  AND EXISTS (SELECT 1 FROM attempt)
+		RETURNING seq, updated_at`, sessionID, t.State, receivedSequence).Scan(&t.Seq, &t.At)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LifecycleTransition{}, false, nil
+	}
+	if err != nil {
+		return LifecycleTransition{}, false, fmt.Errorf("recording confirmed playback pause: %w", err)
 	}
 	return t, true, nil
 }
@@ -266,6 +307,18 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 	}
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
+	start := h.lifecycleStart(ctx, session, frontend)
+	t, started, err := store.StartLifecycle(ctx, start)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
+		return
+	}
+	if started {
+		h.publishLifecycle(ctx, t, start.LiveRow)
+	}
+}
+
+func (h *PlaybackHandler) lifecycleStart(ctx context.Context, session *playback.Session, frontend string) LifecycleStart {
 	var row json.RawMessage
 	if h.LiveRowJSON != nil {
 		var err error
@@ -273,18 +326,11 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 			slog.WarnContext(ctx, "failed to render a starting session's live row", "component", "api", "session", session.ID, "error", err)
 		}
 	}
-	t, started, err := store.StartLifecycle(ctx, LifecycleStart{
+	return LifecycleStart{
 		SessionID: session.ID, Frontend: frontend, UserID: session.UserID, ProfileID: session.ProfileID,
 		MediaFileID: session.MediaFileID, RequestedMediaFileID: requestedMediaFileID(session),
 		PersistenceDisabled: session.DisableProgressPersistence, StartedAt: session.StartedAt, LiveRow: row,
 		Watch: playback.WatchTimeJSON(session.Watch),
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
-		return
-	}
-	if started {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{Detached: row})
 	}
 }
 
@@ -304,8 +350,32 @@ func (h *PlaybackHandler) SessionPauseReported(ctx context.Context, sessionID st
 		return
 	}
 	if changed {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+		h.publishLifecycle(ctx, t, nil)
 	}
+}
+
+// sessionPauseConfirmed records a pause or resume a native player confirmed
+// over its control socket, received when the attempt's last accepted
+// progress sequence was receivedSequence, and announces it when it changed
+// the session's state. The admin list reads the pause state from this row,
+// so it must commit before the sync that cues monitors to re-read the list.
+// It reports whether the row changed.
+func (h *PlaybackHandler) sessionPauseConfirmed(ctx context.Context, sessionID string, paused bool, receivedSequence int64) bool {
+	store, ok := h.AdminStore.(playbackLifecycleStore)
+	if !ok || lifecycleIDParam(sessionID) == nil {
+		return false
+	}
+	ctx, cancel := lifecycleContext(ctx)
+	defer cancel()
+	t, changed, err := store.ConfirmLifecyclePause(ctx, sessionID, paused, receivedSequence)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to record a confirmed session pause", "component", "api", "session", sessionID, "error", err)
+		return false
+	}
+	if _, ready := h.lifecycleEventsReady(); changed && ready {
+		h.publishLifecycle(ctx, t, nil)
+	}
+	return changed
 }
 
 // publishSequencedPause announces a pause or resume a native client's
@@ -320,7 +390,34 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 	t := LifecycleTransition{SessionID: sessionID, Seq: change.Seq, At: change.At, State: lifecycleState(change.Paused)}
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
-	h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+	h.publishLifecycle(ctx, t, nil)
+}
+
+// noteProgressReceipt counts an applied report as playback progress, and
+// announces a pause or resume a report made. The clock judges each report
+// against the one before, so a replayed or stale one must not reach it. The
+// announcement can wait on the database or the event bus, so it comes second,
+// or a later report could reach the clock first.
+func (h *PlaybackHandler) noteProgressReceipt(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3, receipt playback.ProgressReceiptV3) {
+	if receipt.Outcome == playback.ProgressAppliedV3 {
+		h.touchPositionProgress(record, sample)
+	}
+	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
+}
+
+// touchPositionProgress counts an accepted report as playback progress when it
+// shows a play sent as one response moving forward, whether or not this server
+// holds the session.
+func (h *PlaybackHandler) touchPositionProgress(record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
+	plan := &record.CurrentPlan
+	if plan.Delivery != playback.DeliveryOriginalHTTPV3 && plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
+		return
+	}
+	report := playback.PositionReport{Position: sample.Position, Paused: sample.IsPaused}
+	if plan.Source.DurationSeconds != nil {
+		report.Runtime = *plan.Source.DurationSeconds
+	}
+	h.sessionMgr.TouchPosition(record.SessionID, report)
 }
 
 // lifecycleWriteTimeout bounds the lifecycle work a start or a progress
@@ -373,7 +470,8 @@ func sessionFrontend(session *playback.Session) string {
 	return LifecycleFrontendNative
 }
 
-func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTransition, query PlaybackSessionsQuery) {
+func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTransition, detached json.RawMessage) {
+	query := PlaybackSessionsQuery{SessionID: t.SessionID, Detached: detached}
 	view := PlaybackLifecycleEventView{Transition: t}
 	sessions, err := h.LifecycleViews.ReadAdminPlaybackSessions(ctx, query, "", 1)
 	switch {
@@ -384,7 +482,11 @@ func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTrans
 		// The row's own number can trail this transition (the sync row is
 		// older); the event says which transition it is.
 		view.Session.LifecycleSeq = &t.Seq
-		view.Session.IsPaused = t.State == LifecyclePaused
+		if paused := t.State == LifecyclePaused; paused != view.Session.IsPaused {
+			// The row's position predates this pause or resume.
+			view.Session.PositionUpdatedAt = nil
+			view.Session.IsPaused = paused
+		}
 	}
 	h.publishLifecycleView(ctx, view)
 }
@@ -401,5 +503,32 @@ func (h *PlaybackHandler) publishLifecycleView(ctx context.Context, view Playbac
 	}
 	if err := h.EventsHub.PublishJSON(ctx, evt.ChannelSessions, event, h.LifecycleEncoder.EncodePlaybackLifecycleEvent(view), opts); err != nil {
 		slog.WarnContext(ctx, "failed to publish a playback lifecycle event", "component", "api", "session", t.SessionID, "event", event, "error", err)
+	}
+}
+
+// liveSessionSQL is what a live session read selects for the columns the
+// lifecycle row can override, and the join that brings that row in.
+type liveSessionSQL struct {
+	seq, join, paused, positionUpdatedAt string
+}
+
+// liveSessionProjection reads a session's pause state and lifecycle_seq from
+// its lifecycle row in the native projection, and from the sync row otherwise.
+func liveSessionProjection(lifecycle bool) liveSessionSQL {
+	if !lifecycle {
+		return liveSessionSQL{seq: "NULL::bigint", paused: "COALESCE(s.is_paused, FALSE)", positionUpdatedAt: "s.position_updated_at"}
+	}
+	return liveSessionSQL{
+		seq:    "lc.seq",
+		join:   " LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id",
+		paused: "CASE WHEN lc.state IN ('playing', 'paused') THEN lc.state = 'paused' ELSE COALESCE(s.is_paused, FALSE) END",
+		// A pause or resume reaches the lifecycle row (stamping its
+		// updated_at) before the next sync rewrites the position, so until
+		// then the position's time predates the reported state, even when a
+		// pause and a resume both land between two syncs. Extrapolating a
+		// resume from it would count the pause as playback.
+		positionUpdatedAt: `CASE WHEN lc.state IN ('playing', 'paused') AND (
+			(lc.state = 'paused') IS DISTINCT FROM COALESCE(s.is_paused, FALSE) OR s.position_updated_at < lc.updated_at)
+			THEN NULL ELSE s.position_updated_at END`,
 	}
 }

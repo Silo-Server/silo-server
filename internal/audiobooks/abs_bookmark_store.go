@@ -2,9 +2,11 @@ package audiobooks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
@@ -35,9 +37,9 @@ func profileArg(profileID string) any {
 	return profileID
 }
 
-// List returns all bookmarks for (user, profile, item) ordered by
-// time_seconds ASC. Empty slice (never nil) when none exist.
-func (s *ABSBookmarkStore) List(ctx context.Context, userID, profileID, itemID string) ([]abs.Bookmark, error) {
+// ListForUser returns every bookmark of (user, profile), oldest first.
+// Empty slice (never nil) when none exist.
+func (s *ABSBookmarkStore) ListForUser(ctx context.Context, userID, profileID string) ([]abs.Bookmark, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return nil, fmt.Errorf("abs_bookmark_store: invalid user id %q: %w", userID, err)
@@ -48,9 +50,8 @@ func (s *ABSBookmarkStore) List(ctx context.Context, userID, profileID, itemID s
 		WHERE user_id = $1
 		  AND COALESCE(profile_id, '00000000-0000-0000-0000-000000000000'::uuid)
 		      = COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-		  AND library_item_id = $3
-		ORDER BY time_seconds ASC`,
-		uid, profileArg(profileID), itemID,
+		ORDER BY created_at, library_item_id, time_seconds`,
+		uid, profileArg(profileID),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("abs_bookmark_store: list: %w", err)
@@ -101,26 +102,56 @@ func (s *ABSBookmarkStore) Upsert(ctx context.Context, userID, profileID, itemID
 	return out, nil
 }
 
-// Delete removes the bookmark at (user, profile, item, time).
-// Returns nil when no row matched — DELETE is idempotent per
-// the BookmarkStore contract.
-func (s *ABSBookmarkStore) Delete(ctx context.Context, userID, profileID, itemID string, timeSeconds float64) error {
+// Update sets the title of the bookmark at (user, profile, item, time) and
+// returns it, or abs.ErrNotFound when there is none.
+func (s *ABSBookmarkStore) Update(ctx context.Context, userID, profileID, itemID string, timeSeconds float64, title string) (abs.Bookmark, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return fmt.Errorf("abs_bookmark_store: invalid user id %q: %w", userID, err)
+		return abs.Bookmark{}, fmt.Errorf("abs_bookmark_store: invalid user id %q: %w", userID, err)
 	}
-	if _, err := s.Pool.Exec(ctx, `
+	return scanBookmark(s.Pool.QueryRow(ctx, `
+		UPDATE abs_bookmarks
+		   SET title = $5, updated_at = now()
+		WHERE user_id = $1
+		  AND COALESCE(profile_id, '00000000-0000-0000-0000-000000000000'::uuid)
+		      = COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+		  AND library_item_id = $3
+		  AND time_seconds = $4
+		RETURNING id, library_item_id, time_seconds, title, created_at, updated_at`,
+		uid, profileArg(profileID), itemID, timeSeconds, title,
+	), "update")
+}
+
+// Delete removes the bookmark at (user, profile, item, time) and returns
+// it, or abs.ErrNotFound when there is none.
+func (s *ABSBookmarkStore) Delete(ctx context.Context, userID, profileID, itemID string, timeSeconds float64) (abs.Bookmark, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return abs.Bookmark{}, fmt.Errorf("abs_bookmark_store: invalid user id %q: %w", userID, err)
+	}
+	return scanBookmark(s.Pool.QueryRow(ctx, `
 		DELETE FROM abs_bookmarks
 		WHERE user_id = $1
 		  AND COALESCE(profile_id, '00000000-0000-0000-0000-000000000000'::uuid)
 		      = COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
 		  AND library_item_id = $3
-		  AND time_seconds = $4`,
+		  AND time_seconds = $4
+		RETURNING id, library_item_id, time_seconds, title, created_at, updated_at`,
 		uid, profileArg(profileID), itemID, timeSeconds,
-	); err != nil {
-		return fmt.Errorf("abs_bookmark_store: delete: %w", err)
+	), "delete")
+}
+
+// scanBookmark reads one RETURNING row, mapping no row to abs.ErrNotFound.
+func scanBookmark(row pgx.Row, op string) (abs.Bookmark, error) {
+	var b abs.Bookmark
+	err := row.Scan(&b.ID, &b.LibraryItemID, &b.Time, &b.Title, &b.CreatedAt, &b.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return abs.Bookmark{}, abs.ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return abs.Bookmark{}, fmt.Errorf("abs_bookmark_store: %s: %w", op, err)
+	}
+	return b, nil
 }
 
 // CountByUser returns a map of library_item_id -> bookmark count for

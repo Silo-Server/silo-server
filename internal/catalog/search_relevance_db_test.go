@@ -2,8 +2,13 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +68,16 @@ func TestSearchRelevancePostgres(t *testing.T) {
 		got := search(t, "lantrn harbor")
 		if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(ids("lantern-harbor", "harbor-tales")))) {
 			t.Fatalf("results = %v, want Lantern Harbor and the item whose long alias has every word", got)
+		}
+	})
+	t.Run("typo matches complete the last word", func(t *testing.T) {
+		// "Ravens' Big" and "Ravening" are not "ravens g" with typos, and The
+		// Raven's Nest has no word starting with "g".
+		if got := search(t, "ravens g"); !slices.Equal(got, ids("ravens-gateway", "ravens-gate")) {
+			t.Fatalf("results = %v, want only the titles with a word starting with g", got)
+		}
+		if got := search(t, "ravens gate"); !slices.Equal(got, ids("ravens-gate", "ravens-gateway")) {
+			t.Fatalf("results = %v, want the whole word before the longer one", got)
 		}
 	})
 	t.Run("relaxes only when no title has every word", func(t *testing.T) {
@@ -205,6 +220,11 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 		{"pokemon-ascii", "movie", "Pokemon Detective Origins", ""},
 		{"wilde", "movie", "Dorian Gray", "Le Portrait de Dorian Gray: Œuvre de Wilde"},
 		{"wilde-ascii", "movie", "Oeuvre of Wilde", ""},
+		{"ravens-gate", "series", "The Raven's Gate", ""},
+		{"ravens-gateway", "movie", "Raven's Gateway", ""},
+		{"ravening", "movie", "Ravening", ""},
+		{"ravens-nest", "movie", "The Raven's Nest", ""},
+		{"ravens-big", "audiobook", "The Nine Ravens' Big Audiobook", ""},
 		{"dexter", "series", "Dexter", ""},
 		{"dexter-new-blood", "series", "Dexter: New Blood", ""},
 	} {
@@ -222,6 +242,127 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Dexter')`, id("dexter-pilot"), id("dexter"))
 	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, id("dexter-pilot"), library)
 	return library, id
+}
+
+// TestSearchNamePrefixNarrowsTextSearchDB checks that name_prefix keeps
+// exactly the titles the same search lists under that letter without it, "#"
+// included, over every page. Each case builds the prefix into different SQL or
+// Go: the ranked rows, the sorted relation, the typo matches, a rule's
+// candidates, work groups, and Meilisearch's ranking window.
+func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
+	pool := searchOptimizationPool(t, nil)
+	marker := fmt.Sprintf("search-letter-%d", time.Now().UnixNano())
+	var library int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('mixed',$1,true) RETURNING id`, marker).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, marker+"%")
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, library)
+	})
+	var hits []meilisearchSearchHit
+	add := func(kind, title, sortTitle, overview string) string {
+		id := fmt.Sprintf("%s-%d", marker, len(hits))
+		hits = append(hits, meilisearchSearchHit{ContentID: id})
+		batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,sort_title,overview,genres,year) VALUES($1,$2,$3,$4,$5,'{Drama}',2001)`, id, kind, title, sortTitle, overview)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id, library)
+		return id
+	}
+	// Five title hits keep a search off the typo path. "A" has that many, so
+	// its total comes from the count query; every other letter has fewer.
+	titles := []string{"Aurora Zephyr 1", "Aurora Zephyr 2", "Aurora Zephyr 3", "Aurora Zephyr 4", "Aurora Zephyr 5"}
+	for _, title := range titles {
+		add("movie", title, "", "")
+	}
+	add("movie", "1999 Zephyr", "", "")
+	series := add("series", "The Zephyr", "Dawn", "")
+	// Title hits suppress this overview match on PostgreSQL, so no letter may
+	// bring it back. Meilisearch ranks it.
+	add("movie", "Quiet Harbor", "", "zephyr zephyr zephyr")
+	episode := marker + "-episode"
+	hits = append(hits, meilisearchSearchHit{ContentID: episode})
+	batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,sort_title) VALUES($1,$2,1,1,'Begins Zephyr','Fable')`, episode, series)
+	batchEquivExec(t, pool, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, episode, library)
+
+	response, err := json.Marshal(meilisearchSearchResponse{Hits: hits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/settings"):
+			_, _ = w.Write([]byte(`{"pagination":{"maxTotalHits":1000}}`))
+		case r.URL.Path == "/multi-search":
+			_, _ = fmt.Fprintf(w, `{"results":[%s,%s]}`, response, response)
+		default:
+			_, _ = w.Write(response)
+		}
+	}))
+	t.Cleanup(index.Close)
+	provider, err := NewMeilisearchSearchProvider(NewItemRepository(pool), nil, nil, MeilisearchProviderConfig{URL: index.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.stateRepo = fakeMeilisearchIndexStateStore{state: SearchIndexState{
+		ActiveIndexUID: "letters",
+		SchemaVersion:  catalogSearchMeilisearchSchemaVersion(provider.config.Embedder, provider.config.IndexTypes, false, false),
+	}}
+	postgres := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	meilisearch := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithSearchProvider(provider)
+
+	matches := append([]string{"1999 Zephyr", "Dawn", "Fable"}, titles...)
+	// Typo matching reads media items only, never episodes.
+	typoMatches := append([]string{"1999 Zephyr", "Dawn"}, titles...)
+	access := AccessFilter{AllowedLibraryIDs: []int{library}}
+	for _, tc := range []struct {
+		name, query string
+		resolver    *CatalogResolver
+		grouped     bool
+		want        []string
+	}{
+		{name: "relevance", query: "q=zephyr", resolver: postgres, want: matches},
+		{name: "title order", query: "q=zephyr&sort=title", resolver: postgres, want: matches},
+		{name: "genre rule", query: "q=zephyr&genre=Drama", resolver: postgres, want: matches},
+		{name: "grouped by work", query: "q=zephyr", resolver: postgres, grouped: true, want: matches},
+		{name: "unfinished word", query: "q=aurora+ze", resolver: postgres, want: titles},
+		{name: "typo", query: "q=zephir", resolver: postgres, want: typoMatches},
+		{name: "Meilisearch", query: "q=zephyr", resolver: meilisearch, want: append([]string{"Quiet Harbor"}, matches...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The empty prefix lists the whole search. "B" and "T" start raw
+			// titles that file under their sort title instead.
+			for _, prefix := range []string{"", "a", "b", "f", "q", "t", "#"} {
+				values, err := url.ParseQuery(tc.query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req, err := ParseCatalogRequest(values)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.NamePrefix, req.GroupByWork = prefix, tc.grouped
+				want := []string{}
+				for _, key := range tc.want {
+					if prefix == "" || letterOf(key) == strings.ToUpper(prefix) {
+						want = append(want, key)
+					}
+				}
+				slices.Sort(want)
+				if got := slices.Sorted(slices.Values(orderedTitleKeys(t, tc.resolver, req, access))); !slices.Equal(got, want) {
+					t.Errorf("name_prefix=%q listed %q, want %q", prefix, got, want)
+				}
+				req.CursorPaging, req.Limit = true, 1
+				page, err := tc.resolver.Resolve(t.Context(), req, access)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if page.TotalExact && page.Total != len(want) {
+					t.Errorf("name_prefix=%q total = %d, want %d", prefix, page.Total, len(want))
+				}
+			}
+		})
+	}
 }
 
 // TestSearchTextFoldMatchesGoPostgres keeps the Go query fold and

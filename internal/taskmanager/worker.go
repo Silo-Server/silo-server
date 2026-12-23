@@ -33,11 +33,19 @@ type taskWorker struct {
 	triggerGen    uint64
 	mu            sync.RWMutex
 	scheduleMu    sync.Mutex
+	// Protected by scheduleMu. A calendar timer can stay armed while
+	// registration is retried on subsequent registry syncs.
+	pendingRegistration time.Time
 	// schedule is the normalized configs setTriggers last installed,
 	// including any the trigger factory could not build, so ReloadSchedule
 	// can tell whether the saved schedule differs from the one the worker
 	// runs.
 	schedule []TriggerConfig
+	// Keep the source across skipped firings until the next schedule install.
+	unsavedInterval bool
+	// firstDefaultBase preserves the first interval's identity even when
+	// an overdue timer reports its next run as now. Cleared on rearm.
+	firstDefaultBase time.Time
 	// retired is closed when the task is unregistered; it ends the trigger
 	// loop, setTriggers no longer starts triggers and reserve refuses runs.
 	retired chan struct{}
@@ -122,6 +130,11 @@ func (w *taskWorker) infoLocked() TaskInfo {
 		info.StartedAt = &started
 	}
 	info.ManualOnly = isManualOnly(w.task)
+	if !w.manager.schedules(w.task) {
+		// Paused tasks have no live timers. Keep their saved schedule visible
+		// in the task list and detail view without advertising a next run.
+		info.Triggers = slices.Clone(w.schedule)
+	}
 
 	var earliest time.Time
 	for _, tr := range w.triggers {
@@ -145,7 +158,9 @@ func (w *taskWorker) infoLocked() TaskInfo {
 // when it finishes, so an edit cannot spend a startup firing mid-run.
 // Pass lastResult to resume scheduling from the last execution, or nil to
 // start the interval fresh from now (e.g. when the user edits the schedule).
-func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerConfig) Trigger, lastResult *ExecutionResult, notify bool) {
+// A newer local result that wasn't interrupted takes precedence over a
+// non-nil lastResult.
+func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerConfig) Trigger, lastResult *ExecutionResult, unsaved, notify bool) {
 	w.mu.Lock()
 
 	for _, tr := range w.triggers {
@@ -155,9 +170,21 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggers = nil
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
+	w.unsavedInterval = unsaved && hasInterval(configs)
 	w.schedule = configs
-	if w.isRetired() {
+	if w.isRetired() || !w.manager.schedules(w.task) {
 		configs = nil
+	}
+	// A run that completed after the caller chose lastResult rearmed no
+	// triggers, so count from it instead. An interrupted result stays where
+	// scheduleBase put it.
+	if lastResult != nil && w.lastResult != nil && !w.lastResult.IsInterrupted() &&
+		w.lastResult.CompletedAt.After(lastResult.CompletedAt) {
+		lastResult = w.lastResult
+	}
+	w.firstDefaultBase = time.Time{}
+	if unsaved && lastResult != nil && w.lastResult == nil {
+		w.firstDefaultBase = lastResult.CompletedAt
 	}
 	spread := startSpread(w.task)
 	for _, cfg := range configs {
@@ -330,6 +357,7 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 }
 
 func (w *taskWorker) rearmTriggersLocked(lastResult *ExecutionResult) {
+	w.firstDefaultBase = time.Time{}
 	if w.manager.stopped.Load() {
 		return
 	}

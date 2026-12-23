@@ -17,6 +17,8 @@ type SyncWatchProvidersTask struct {
 	syncer WatchProviderSyncer
 }
 
+var _ taskmanager.ClusterFiringTask = (*SyncWatchProvidersTask)(nil)
+
 // NewSyncWatchProvidersTask creates a task for scheduled watch-provider sync.
 func NewSyncWatchProvidersTask(syncer WatchProviderSyncer) *SyncWatchProvidersTask {
 	return &SyncWatchProvidersTask{syncer: syncer}
@@ -31,6 +33,11 @@ func (t *SyncWatchProvidersTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategoryLibrary
 }
 func (t *SyncWatchProvidersTask) IsHidden() bool { return false }
+
+// ClaimsFirings makes each scheduled firing run on one API server. Every
+// server syncs the same connections, so a firing on each would send the same
+// plays to a provider and read its history more than once.
+func (t *SyncWatchProvidersTask) ClaimsFirings() bool { return true }
 
 func (t *SyncWatchProvidersTask) DefaultTriggers() []taskmanager.TriggerConfig {
 	return []taskmanager.TriggerConfig{

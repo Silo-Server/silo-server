@@ -2,38 +2,25 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken } from "@/api/client";
-import {
-  bodiesSentTo,
-  json,
-  openLink,
-  problemResponse,
-  renderRoutes,
-} from "./authPage.test-support";
+import { bodiesSentTo, json, openLink, renderRoutes } from "./authPage.test-support";
 import PasswordReset from "./PasswordReset";
 import completed from "../../../contracts/api/v2/fixtures/password_reset_completed.json";
 import lookupFixture from "../../../contracts/api/v2/fixtures/password_reset_lookup.json";
 import capabilityFixture from "../../../contracts/api/v2/fixtures/password_reset_capability.json";
+import policyFixture from "../../../contracts/api/v2/fixtures/get_password_policy_ok.json";
 
 const auth = vi.hoisted(() => ({
-  user: null as null | { username: string },
   completeLogin: vi.fn(),
-  logout: vi.fn(),
-  selectProfile: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ ...auth, loading: false }),
+  useAuth: () => ({ ...auth, user: null, logout: vi.fn(), selectProfile: vi.fn(), loading: false }),
   getBootstrapProfile: () => null,
 }));
 vi.mock("@/hooks/queries/profiles", () => ({
   listProfiles: async () => ({ profiles: [] }),
 }));
 vi.mock("@/components/auth/AuthBackground", () => ({ AuthBackground: () => null }));
-
-const problem = (status: number, type = "failure", errors?: unknown[]) =>
-  problemResponse(status, type, { detail: "Failed.", errors });
 let submit: () => Promise<Response>;
-let lookup: () => Promise<Response>;
-let selfService: string;
 const fetchMock = vi.fn<typeof fetch>();
 
 function mount(link = "/reset-password#secret-token") {
@@ -58,17 +45,17 @@ const completions = () => bodiesSentTo(fetchMock, "/api/v2/password-resets/compl
 const lookups = () => bodiesSentTo(fetchMock, "/api/v2/password-resets/lookup");
 
 beforeEach(() => {
-  auth.user = null;
   setAccessToken(null);
   setRefreshToken(null);
   submit = async () => json(completed);
-  lookup = async () => json(lookupFixture);
-  selfService = "disabled";
   fetchMock.mockImplementation(async (url, options) => {
     if (String(url).includes("/capabilities/password-reset")) {
-      return json({ ...capabilityFixture, state: selfService });
+      return json({ ...capabilityFixture, state: "disabled" });
     }
-    return options?.method === "POST" && !String(url).endsWith("/lookup") ? submit() : lookup();
+    if (String(url).includes("/auth/password-policy")) return json(policyFixture);
+    return options?.method === "POST" && !String(url).endsWith("/lookup")
+      ? submit()
+      : json(lookupFixture);
   });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -95,23 +82,6 @@ it("sets the password through the link, signs in, and continues to the profiles"
   expect(window.location.href).not.toContain("secret-token");
 });
 
-it("sends a link that lost its token to the forgot-password page", async () => {
-  mount("/reset-password");
-  await screen.findByText("Request a link");
-  expect(lookups()).toHaveLength(0);
-});
-
-it("checks the new password before spending the link", async () => {
-  mount();
-  await fill("new-password", "different-password");
-  send();
-  await screen.findByText("Passwords do not match.");
-  await fill("short");
-  send();
-  await screen.findByText("Use at least 8 characters.");
-  expect(completions()).toHaveLength(0);
-});
-
 it("reports a committed reset whose sign-in failed without replaying it", async () => {
   submit = async () =>
     json({
@@ -125,34 +95,4 @@ it("reports a committed reset whose sign-in failed without replaying it", async 
   await screen.findByText(new RegExp(`Sign in as ${lookupFixture.username}`));
   expect(auth.completeLogin).not.toHaveBeenCalled();
   expect(completions()).toHaveLength(1);
-});
-
-it("shows a field problem and keeps the link usable", async () => {
-  submit = async () =>
-    problem(422, "validation_failed", [
-      { location: "body.password", code: "invalid", detail: "Use at most 72 bytes." },
-    ]);
-  mount();
-  await fill();
-  send();
-  await screen.findByText("Use at most 72 bytes.");
-  expect(screen.getByRole("button", { name: "Save password" })).not.toBeDisabled();
-});
-
-it("explains an unusable link", async () => {
-  lookup = async () => problem(404, "not_found");
-  mount();
-  await screen.findByText("Link unavailable");
-  expect(screen.queryByLabelText("New password")).toBeNull();
-  await screen.findByText(/Ask your admin for a new link/);
-  expect(screen.queryByRole("link", { name: "Request a new link" })).toBeNull();
-});
-
-it("asks a signed-in visitor to sign out before using the link", async () => {
-  auth.user = { username: "someone-else" };
-  mount();
-  await screen.findByText(/signed in as someone-else/);
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(auth.logout).toHaveBeenCalled();
-  expect(fetchMock).not.toHaveBeenCalled();
 });

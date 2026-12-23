@@ -8,12 +8,26 @@ import {
   type SettingKey,
 } from "@/lib/settingsContract";
 import { getLanguageName, languageIdentity } from "@/lib/languageNames";
+import { isOriginalLanguagePreference } from "@/lib/languageTags";
 import { settingUnsetLabel } from "@/lib/settingsText";
 
 /** One choice in a settings dropdown. */
 export interface SettingOption {
   value: string;
   label: string;
+}
+
+/**
+ * A stored language as its picker shows it. An original-language alias of
+ * playback.audio_language reads as unset (null), so the picker selects its
+ * "Original language" row instead of listing the alias as a language.
+ */
+export function languagePickerValue(key: string, value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (key === SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE && isOriginalLanguagePreference(value)) {
+    return null;
+  }
+  return value;
 }
 
 /** Preserve an exact open value while replacing any semantic ISO alias already shown. */
@@ -70,7 +84,7 @@ export function namedLanguageOptionsFor(
   const indexByLanguage = new Map<string, number>();
   const add = (value: string, replace: boolean) => {
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!languagePickerValue(key, trimmed)) return;
     const identity = languageIdentity(trimmed);
     const existing = indexByLanguage.get(identity);
     if (existing !== undefined) {

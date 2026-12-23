@@ -26,7 +26,8 @@ type StorageLocationView struct {
 	NodeID  int // 0 for the API server
 	Enabled bool
 	Online  bool
-	// LastHealthCheck is when the API last heard from a node.
+	// LastHealthCheck is when the API sent the node its last health check,
+	// whether or not the node answered.
 	LastHealthCheck *time.Time
 	// Dir is the directory, when known: always for the server, and for a node
 	// the one it was last listed in, or before its first listing the

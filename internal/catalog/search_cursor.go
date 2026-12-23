@@ -197,7 +197,14 @@ func (r *ItemRepository) searchFTSCursorRows(ctx context.Context, parsed parsedS
 		return nil, nil, 0, err
 	}
 	total := 0
-	if includeTotal {
+	firstPage := !jump && (after == nil || len(after.Keys) == 0)
+	switch {
+	case !includeTotal:
+	case firstPage && len(items) < limit:
+		// A first page that stops short of its limit holds every match, and the
+		// count would only repeat its candidate search to find that length.
+		total = len(items)
+	default:
 		if err := tx.QueryRow(ctx, countSQL, searchPlanArgs(options.countArgs)...).Scan(&total); err != nil {
 			return nil, nil, 0, err
 		}
@@ -406,8 +413,9 @@ func filterSearchCandidatesNamePrefix(candidates []searchCandidate, prefix strin
 	if strings.TrimSpace(prefix) == "" {
 		return candidates
 	}
+	matches := catalogNamePrefixMatcher(prefix)
 	return slices.DeleteFunc(candidates, func(candidate searchCandidate) bool {
-		return !catalogNamePrefixMatches(candidate.item, prefix)
+		return !matches(candidate.item)
 	})
 }
 

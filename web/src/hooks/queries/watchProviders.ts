@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { captureProfileRequestContext, SessionRefreshUnavailableError } from "@/api/client";
 import { v2, V2ProblemError, V2TimeoutError, V2TransportError } from "@/api/v2/request";
-import { favoriteKeys, watchlistKeys, watchProviderKeys } from "./keys";
+import { collectionKeys, favoriteKeys, watchlistKeys, watchProviderKeys } from "./keys";
 import { invalidateAllRatingSurfaceQueries } from "./ratingsSurfaceRefresh";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
+import { PERSONAL_SCOPE } from "@/lib/collections/scope";
 import { toast } from "sonner";
 import { t, type MessageKey } from "@/i18n";
 import { storage } from "@/utils/storage";
@@ -365,6 +366,16 @@ export function useStartWatchProviderDeviceAuth(provider: string) {
   });
 }
 
+/**
+ * A connection change can turn the personal collection editor's own MDBList
+ * lists on or off (`mdblist_account_lists`), and the capabilities never go
+ * stale on their own, so they are read again.
+ */
+function invalidateCollectionAccountLists(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: PERSONAL_SCOPE.keys.capabilities });
+  void queryClient.invalidateQueries({ queryKey: collectionKeys.mdblistAccountLists("personal") });
+}
+
 export function usePollWatchProviderDeviceAuth(provider: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -376,6 +387,7 @@ export function usePollWatchProviderDeviceAuth(provider: string) {
       queryClient.invalidateQueries({
         queryKey: watchProviderKeys.connection(profileId, provider),
       });
+      invalidateCollectionAccountLists(queryClient);
       toast.success(t("web.common.toast.watchProviders.connected"));
     },
     onError: (err) =>
@@ -400,6 +412,7 @@ export function useConnectWatchProviderAPIKey(provider: string) {
       queryClient.invalidateQueries({
         queryKey: watchProviderKeys.connection(profileId, provider),
       });
+      invalidateCollectionAccountLists(queryClient);
       toast.success(t("web.common.toast.watchProviders.connected"));
     },
     onError: (err) => toastFailure("web.common.toast.watchProviders.connectFailed", err),
@@ -448,6 +461,7 @@ export function useDeleteWatchProviderConnection(provider: string) {
       queryClient.invalidateQueries({
         queryKey: watchProviderKeys.connection(profileId, provider),
       });
+      invalidateCollectionAccountLists(queryClient);
       toast.success(t("web.common.toast.watchProviders.disconnected"));
     },
     onError: (err) => toastFailure("web.common.toast.watchProviders.disconnectFailed", err),

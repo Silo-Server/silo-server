@@ -231,12 +231,17 @@ func (s *TranscodeSession) liveSubtitleFileLocked() string {
 // reports that a running or restarting process may still produce it, and
 // imminent that it is about to: a restart is under way, or the live generation
 // started at or before segNum and its output is within reach of it, the window
-// in which a video request waits rather than restarts.
+// in which a video request waits rather than restarts, or a video request for
+// it would wait as part of the player's prefetch.
 func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready, waitable, imminent bool) {
 	s.mu.Lock()
 	sampledLive := s.liveSubtitleFileLocked()
 	s.mu.Unlock()
 	liveHead, liveOK := s.liveProducedHead()
+	prefetch := false
+	if !liveOK || segNum > liveHead+maxSequentialMissingSegments+1 {
+		prefetch, _ = s.videoPrefetchWaits(segNum)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.liveSubtitleFileLocked() != sampledLive {
@@ -261,7 +266,7 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 			// A planned copy's video request for any segment either waits
 			// for the running FFmpeg or restarts it there, so its subtitle
 			// segment comes too.
-			imminent = imminent || segNum <= head+maxSequentialMissingSegments+1 || s.copyPlan != nil
+			imminent = imminent || segNum <= head+maxSequentialMissingSegments+1 || s.copyPlan != nil || prefetch
 		}
 		covered := span.end >= 0 && segNum <= span.end
 		if span.end < 0 && liveOK {
@@ -558,7 +563,7 @@ func (s *TranscodeSession) noteSubtitleVideoStartMiss(cueFile string, start int,
 	}
 	if span.videoStartMisses == subtitleVideoStartReads {
 		slog.Warn("copy remux subtitle cues placed without the mux shift", "component", "playback",
-			"playback_session_id", s.opts.SessionID, "cue_file", cueFile, "error", err)
+			"playback_session_id", s.opts.LogSessionID(), "cue_file", cueFile, "error", err)
 	}
 	return true
 }
@@ -790,23 +795,23 @@ func (s *TranscodeSession) HasSubtitleRendition() bool {
 // buildSubtitleRenditionPlaylist answers master.m3u8 for a session with a
 // subtitle rendition: the multivariant playlist, or the variant or subtitle
 // media playlist it points at.
-func (s *TranscodeSession) buildSubtitleRenditionPlaylist(segPrefix, rawQuery string) ([]byte, error) {
+func (s *TranscodeSession) buildSubtitleRenditionPlaylist(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	rendition, query := splitSubtitleRenditionQuery(rawQuery)
 	track, query := splitQueryParam(query, SubtitleRenditionTrackQueryParam)
 	opts := s.Opts()
 	switch {
 	case rendition == subtitleRenditionVideo:
-		return s.buildVideoPlaylist(segPrefix, query)
+		return s.buildVideoPlaylist(ctx, segPrefix, query)
 	case rendition == "":
 		return subtitleRenditionMultivariantPlaylist(opts, query), nil
 	case rendition != subtitleRenditionSubtitles:
 		return nil, ErrSubtitleRenditionNotFound
 	case !subtitleRenditionsOnDemand(opts) && track == "":
-		return s.buildSubtitlePlaylist(segPrefix, query, subtitleSegmentPrefix)
+		return s.buildSubtitlePlaylist(ctx, segPrefix, query, subtitleSegmentPrefix)
 	}
 	if number, ok := parseSubtitleRenditionTrack(track); ok && subtitleRenditionsOnDemand(opts) {
 		if _, listed := renditionTrack(opts, number); listed {
-			return s.buildSubtitlePlaylist(segPrefix, query, subtitleTrackSegmentPrefix(number))
+			return s.buildSubtitlePlaylist(ctx, segPrefix, query, subtitleTrackSegmentPrefix(number))
 		}
 	}
 	return nil, ErrSubtitleRenditionNotFound
@@ -815,11 +820,11 @@ func (s *TranscodeSession) buildSubtitleRenditionPlaylist(segPrefix, rawQuery st
 // buildSubtitlePlaylist is a subtitle media playlist whose segments are named
 // namePrefix and their number: the synthetic grid for an encode, the video
 // playlist's segments for a copy remux.
-func (s *TranscodeSession) buildSubtitlePlaylist(segPrefix, query, namePrefix string) ([]byte, error) {
+func (s *TranscodeSession) buildSubtitlePlaylist(ctx context.Context, segPrefix, query, namePrefix string) ([]byte, error) {
 	if !strings.EqualFold(s.Opts().TargetCodecVideo, "copy") {
-		return s.generateSyntheticPlaylist(segPrefix, query, namePrefix, subtitleSegmentExt, false), nil
+		return s.generateSyntheticPlaylist(segPrefix, query, namePrefix, subtitleSegmentExt, false)
 	}
-	video, err := s.buildVideoPlaylist(segPrefix, query)
+	video, err := s.buildVideoPlaylist(ctx, segPrefix, query)
 	if err != nil {
 		return nil, err
 	}
@@ -954,6 +959,13 @@ func validCopyHLSVideoRange(opts TranscodeOpts) bool {
 // query, keeping every other parameter byte-for-byte.
 func splitSubtitleRenditionQuery(rawQuery string) (rendition, rest string) {
 	return splitQueryParam(rawQuery, SubtitleRenditionQueryParam)
+}
+
+// WithoutQueryParam removes parameter key from a raw query, keeping every
+// other parameter byte-for-byte.
+func WithoutQueryParam(rawQuery, key string) string {
+	_, rest := splitQueryParam(rawQuery, key)
+	return rest
 }
 
 // splitQueryParam removes parameter key from a raw query, keeping every other

@@ -380,6 +380,10 @@ function LibrariesPage() {
                   ? libraryCapabilities.trickplay_supported
                   : undefined)
               }
+              trickplaySidecarsSupported={
+                libraryCapabilities?.trickplay_sidecars === true ||
+                editingLib?.trickplay_generate !== undefined
+              }
             />
             <LibraryRefreshDialog
               libraryName={refreshLib?.name ?? null}
@@ -411,7 +415,7 @@ function LibrariesPage() {
       >
         <TabsList
           variant="line"
-          className="border-border w-full justify-start overflow-x-auto border-b max-lg:h-auto! max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden"
+          className="border-border w-full justify-start overflow-x-auto overflow-y-hidden border-b max-lg:h-auto! max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden"
         >
           <TabsTrigger value="libraries" className="flex-none shrink-0 gap-2 max-lg:h-11">
             {t("web.admin.libraries.tabs.libraries")}

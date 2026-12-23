@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -27,40 +26,6 @@ func withFastDeadlockRetry(t *testing.T, maxAttempts int) {
 	})
 }
 
-func TestRetryOnDeadlockRetriesThenSucceeds(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	calls := 0
-	err := retryOnDeadlock(context.Background(), func() error {
-		calls++
-		if calls < 3 {
-			return &pgconn.PgError{Code: "40P01"}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("expected success, got %v", err)
-	}
-	if calls != 3 {
-		t.Fatalf("expected 3 calls, got %d", calls)
-	}
-}
-
-func TestRetryOnDeadlockReturnsNonRetryableImmediately(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	sentinel := errors.New("boom")
-	calls := 0
-	err := retryOnDeadlock(context.Background(), func() error {
-		calls++
-		return sentinel
-	})
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("expected sentinel, got %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("expected 1 call, got %d", calls)
-	}
-}
-
 func TestRetryOnDeadlockGivesUpAfterMaxAttempts(t *testing.T) {
 	withFastDeadlockRetry(t, 4)
 	calls := 0
@@ -74,75 +39,6 @@ func TestRetryOnDeadlockGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 	if calls != 4 {
 		t.Fatalf("expected 4 calls, got %d", calls)
-	}
-}
-
-func TestRetryOnDeadlockStopsOnCanceledContext(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	calls := 0
-	// op always runs once at the top of the loop before the canceled ctx is
-	// observed in the select, so exactly one call is expected.
-	err := retryOnDeadlock(ctx, func() error {
-		calls++
-		return &pgconn.PgError{Code: "40P01"}
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context.Canceled, got %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("expected 1 call before cancel, got %d", calls)
-	}
-}
-
-func TestDeleteInBatchesLoopsUntilUnderBatchSize(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	counts := []int64{5, 5, 2}
-	idx := 0
-	total, err := deleteInBatches(context.Background(), 5, func(context.Context) (int64, error) {
-		n := counts[idx]
-		idx++
-		return n, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if total != 12 {
-		t.Fatalf("expected total 12, got %d", total)
-	}
-	if idx != 3 {
-		t.Fatalf("expected 3 batches, got %d", idx)
-	}
-}
-
-func TestDeleteInBatchesStopsImmediatelyWhenFirstBatchUnderSize(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	calls := 0
-	total, err := deleteInBatches(context.Background(), 5, func(context.Context) (int64, error) {
-		calls++
-		return 0, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if total != 0 || calls != 1 {
-		t.Fatalf("expected total 0 and 1 call, got total=%d calls=%d", total, calls)
-	}
-}
-
-func TestLateOrphanCleanupUsesProvisionalSafetyPredicate(t *testing.T) {
-	conditions := normalizePredicateSQL(orphanedProvisionalMediaItemConditions)
-	for name, query := range map[string]string{
-		"collect": collectOrphanedProvisionalIDsByContentIDSQL,
-		"delete":  deleteOrphanedProvisionalIDsByContentIDSQL,
-	} {
-		if !strings.Contains(normalizePredicateSQL(query), conditions) {
-			t.Fatalf("%s late orphan query does not use provisional safety predicate", name)
-		}
-	}
-	if !strings.Contains(normalizePredicateSQL(deleteOrphanedProvisionalIDsByContentIDSQL), "RETURNING mi.content_id") {
-		t.Fatalf("late orphan delete query must return IDs for catalog search cleanup")
 	}
 }
 

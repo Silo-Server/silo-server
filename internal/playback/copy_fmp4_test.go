@@ -46,6 +46,12 @@ func TestShiftFMP4DecodeDropsAudioBeforeZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	shiftGroup := func(data []byte, shift float64) ([]byte, error) {
+		r := fmp4GroupReader{scales: scales, trackID: 1}
+		var out bytes.Buffer
+		err := r.join(&out, [][]byte{data}, shift)
+		return out.Bytes(), err
+	}
 	// Audio: three 1024-tick samples of 10, 20 and 30 bytes from decode 0;
 	// video at decode 1000. Data offsets count from the moof.
 	group := func() []byte {
@@ -61,7 +67,7 @@ func TestShiftFMP4DecodeDropsAudioBeforeZero(t *testing.T) {
 		}, nil)
 	}
 	// -0.021375s, AAC priming: -1026 audio ticks, -274 video ticks.
-	out, err := shiftFMP4Decode(group(), -0.021375, scales, 1)
+	out, err := shiftGroup(group(), -0.021375)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +103,7 @@ func TestShiftFMP4DecodeDropsAudioBeforeZero(t *testing.T) {
 	// An audio fragment wholly before zero goes: -0.07s ends its 3072 ticks
 	// 288 before zero, while the video stays after it.
 	audioTraf := len(trafs[2].raw) + 8 // two trun entries fewer than the original
-	out, err = shiftFMP4Decode(group(), -0.07, scales, 1)
+	out, err = shiftGroup(group(), -0.07)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +129,7 @@ func TestShiftFMP4DecodeDropsAudioBeforeZero(t *testing.T) {
 				fullBox("trun", 0, 0x201, u32(1), u32(100), u32(40)))),
 		box("mdat", make([]byte, 40)),
 	}, nil)
-	if out, err = shiftFMP4Decode(audioOnly, -0.07, scales, 1); err != nil {
+	if out, err = shiftGroup(audioOnly, -0.07); err != nil {
 		t.Fatal(err)
 	}
 	if top, err = fmp4Boxes(out); err != nil || len(top) != 2 || len(top[1].payload) != 40 {

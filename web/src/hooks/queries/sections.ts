@@ -53,6 +53,13 @@ export interface SaveOverridesRequest {
   scope: ProfileSectionScope;
   library_id?: string;
   overrides: SectionOverride[];
+  /**
+   * The id of every row the editor showed plus every profile-built row it
+   * deleted. With it the server replaces only the saved overrides of these rows
+   * and of the rows `overrides` names, and keeps every other one. Absent, the
+   * save replaces the whole page.
+   */
+  listed_ids?: string[];
   /** The profile to write as, when it must not follow a later profile switch. */
   profileContext?: ProfileRequestContextSnapshot;
 }
@@ -101,11 +108,14 @@ export function homeLayoutQueryOptions(queryClient: QueryClient) {
       const layout = await fetchHomeLayout(artwork, signal);
       for (const section of layout.included_sections) {
         // The layout's backdrops are hero-sized. A row of wide cards loads
-        // its own at card size rather than drawing those.
+        // its own at card size rather than drawing those. An empty row has no
+        // backdrops, and seeding it keeps Home from drawing it as loading,
+        // then removing it and moving every row below.
         if (
           artwork.backdrop_width &&
           !section.featured &&
-          rowDrawsBackdrops(section.section_type)
+          rowDrawsBackdrops(section.section_type) &&
+          section.items.length > 0
         ) {
           continue;
         }
@@ -408,7 +418,7 @@ export function useProfileSectionOverrides(scope: ProfileSectionScope, libraryId
 export function replaceProfileSectionOverrides(data: SaveOverridesRequest) {
   return v2("PUT /api/v2/profile/sections", {
     query: sectionScopeQuery(data.scope, data.library_id),
-    body: { overrides: data.overrides },
+    body: { overrides: data.overrides, listed_ids: data.listed_ids },
     profileContext: data.profileContext,
   });
 }

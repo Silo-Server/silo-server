@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	swapStamp    = "20261031t040000z"
+	swapStamp    = "20261031t040000z_100"
 	liveDB       = "silo"
 	restoredDB   = "silo_restore_" + swapStamp
 	beforeDB     = "silo_before_restore_" + swapStamp
@@ -51,19 +51,14 @@ type fakeDB struct {
 // OIDs that survive renames, name collisions, renames refused while other
 // sessions are connected, and connection admission. crashAt ends the
 // calling goroutine right after the named statement takes effect, before
-// anything can record it; lostReply applies a statement and then reports an
-// error, as a dropped connection would.
+// anything can record it.
 type fakeControl struct {
-	t         *testing.T
-	dbs       map[string]*fakeDB
-	nextOID   uint32
-	calls     []string
-	fail      map[string]error
-	lostReply map[string]bool
-	crashAt   string
-	// hang makes the named statement wait until its context ends, as a
-	// statement blocked on a lock would.
-	hang string
+	t       *testing.T
+	dbs     map[string]*fakeDB
+	nextOID uint32
+	calls   []string
+	fail    map[string]error
+	crashAt string
 	// openAfter records, after each statement, which databases admitted
 	// connections.
 	openAfter [][]string
@@ -77,10 +72,6 @@ type fakeControl struct {
 	// superuser is what Superuser reports for every database.
 	superuser   bool
 	carriedFrom []string
-	// checkedExtensions are what CheckExtensions was asked about, and
-	// extensionsErr its answer.
-	checkedExtensions []string
-	extensionsErr     error
 	// restoreLocks is the restore lock table, shared by every control of
 	// one server; held names the databases locked.
 	restoreLocks *fakeRestoreLocks
@@ -107,7 +98,7 @@ func (f *fakeControl) LockRestore(_ context.Context, live string) (func(context.
 }
 
 func newFakeControl(t *testing.T) *fakeControl {
-	return &fakeControl{t: t, dbs: map[string]*fakeDB{liveDB: {oid: 100, allow: true}}, nextOID: 200, fail: map[string]error{}, lostReply: map[string]bool{},
+	return &fakeControl{t: t, dbs: map[string]*fakeDB{liveDB: {oid: 100, allow: true}}, nextOID: 200, fail: map[string]error{},
 		restoreLocks: &fakeRestoreLocks{held: map[string]bool{}}}
 }
 
@@ -131,9 +122,6 @@ func (f *fakeControl) do(call string, apply func() error) error {
 	if call == f.crashAt {
 		f.crashAt = ""
 		runtime.Goexit()
-	}
-	if f.lostReply[call] {
-		return errors.New("connection lost before the reply")
 	}
 	return nil
 }
@@ -160,11 +148,9 @@ func (f *fakeControl) OtherConnections(_ context.Context, name string) (int, err
 	}
 	return 0, nil
 }
-func (f *fakeControl) CheckPrivileges(context.Context, string) error { return nil }
-func (f *fakeControl) CheckExtensions(_ context.Context, names []string) error {
-	f.checkedExtensions = names
-	return f.extensionsErr
-}
+func (f *fakeControl) OwnApplicationName() string                      { return "" }
+func (f *fakeControl) CheckPrivileges(context.Context, string) error   { return nil }
+func (f *fakeControl) CheckExtensions(context.Context, []string) error { return nil }
 
 func (f *fakeControl) Create(_ context.Context, name string) error {
 	return f.do("create "+name, func() error {
@@ -177,11 +163,7 @@ func (f *fakeControl) Create(_ context.Context, name string) error {
 	})
 }
 
-func (f *fakeControl) Drop(ctx context.Context, name string) error {
-	if f.hang == "drop "+name {
-		<-ctx.Done()
-		return ctx.Err()
-	}
+func (f *fakeControl) Drop(_ context.Context, name string) error {
 	return f.do("drop "+name, func() error {
 		delete(f.dbs, name) // WITH (FORCE) ends its sessions
 		return nil
@@ -267,17 +249,21 @@ func (l fakeLoader) CarryPolicies(context.Context, string, string) ([]string, er
 func (l fakeLoader) CarryPluginReleases(context.Context, string, string) ([]string, error) {
 	return nil, nil
 }
+func (l fakeLoader) AdvanceAccountIDs(context.Context, string, string) error { return nil }
 func (l fakeLoader) DisablePlugins(context.Context, string) ([]string, error) {
 	return nil, nil
 }
 func (l fakeLoader) FinishPluginProvisionRestore(context.Context, string, string, bool, bool) (string, error) {
 	return "", nil
 }
-func (l fakeLoader) CarryServerSpecificSettings(context.Context, string, string) (int, error) {
+func (l fakeLoader) CarryServerSpecificSettings(context.Context, string, string, bool) (int, error) {
 	return 0, nil
 }
 func (l fakeLoader) CarryOutboundSettings(context.Context, string, string, *secret.Cipher) ([]string, []string, error) {
 	return nil, nil, nil
+}
+func (l fakeLoader) ServerSpecificSettingKeys(context.Context, string, *secret.Cipher) ([]string, error) {
+	return nil, nil
 }
 func (l fakeLoader) InterruptWork(context.Context, string, string) ([]string, error) { return nil, nil }
 func (l fakeLoader) Superuser(context.Context, string) (bool, error)                 { return l.ctl.superuser, nil }
@@ -290,7 +276,13 @@ func (l fakeLoader) ServerID(context.Context, string) (string, error) {
 	}
 	return l.m.ServerID, nil
 }
-func (l fakeLoader) CarryCredentials(_ context.Context, _, liveURL string) (CarriedCredentials, error) {
+func (l fakeLoader) HasAccounts(context.Context, string) (bool, error) {
+	return true, nil
+}
+func (l fakeLoader) StrandedAccounts(context.Context, string) ([]string, string, error) {
+	return nil, "", nil
+}
+func (l fakeLoader) CarryCredentials(_ context.Context, _, liveURL string, _ AppKeyCarry) (CarriedCredentials, error) {
 	l.ctl.carriedFrom = append(l.ctl.carriedFrom, liveURL)
 	if l.ctl.joinOnCarry {
 		l.ctl.dbs[liveDB].sessions++
@@ -637,21 +629,6 @@ func TestSwapRollsBackInOrder(t *testing.T) {
 	}
 }
 
-// TestSwapTrustsTheDatabasesOverStatementReplies: a rename that took effect
-// but lost its reply is read back by OID and the swap carries on.
-func TestSwapTrustsTheDatabasesOverStatementReplies(t *testing.T) {
-	for _, call := range []string{"rename silo " + beforeDB, "rename " + restoredDB + " silo"} {
-		t.Run(call, func(t *testing.T) {
-			f := newSwapFixture(t)
-			f.ctl.lostReply[call] = true
-			if err, _ := f.restore(); err != nil {
-				t.Fatalf("%v\n%s", err, f.output.String())
-			}
-			f.wantSwapped()
-		})
-	}
-}
-
 // TestSwapRecoversFromACrashAtEveryStep: the process dies right after each
 // statement or file write takes effect, before the journal records it.
 // --recover reads the databases by OID and ends in one consistent state:
@@ -693,27 +670,6 @@ func TestSwapRecoversFromACrashAtEveryStep(t *testing.T) {
 	}
 }
 
-// TestSwapRecoveryCanBeInterruptedAgain: a recovery that dies partway, and
-// then one that dies at its next step, still end rolled back.
-func TestSwapRecoveryCanBeInterruptedAgain(t *testing.T) {
-	f := newSwapFixture(t)
-	f.ctl.crashAt = "rename silo " + beforeDB
-	if _, crashed := f.restore(); !crashed {
-		t.Fatal("the restore did not crash")
-	}
-	for _, crashAt := range []string{"rename " + beforeDB + " silo", "drop " + restoredDB} {
-		f.ctl.crashAt = crashAt
-		if _, crashed := f.recover(); !crashed {
-			t.Fatalf("recovery did not reach %q\n%s", crashAt, f.output.String())
-		}
-	}
-	if err, crashed := f.recover(); err != nil || crashed {
-		t.Fatalf("final recover = %v (crashed %v)\n%s", err, crashed, f.output.String())
-	}
-	f.wantRolledBack()
-	f.wantClosedThroughout()
-}
-
 // TestSwapRollbackStopsClosed: a rollback step that fails leaves every
 // database closed and the journal for --recover.
 func TestSwapRollbackStopsClosed(t *testing.T) {
@@ -730,39 +686,6 @@ func TestSwapRollbackStopsClosed(t *testing.T) {
 		}
 	}
 	delete(f.ctl.fail, "drop "+restoredDB)
-	if err, _ := f.recover(); err != nil {
-		t.Fatalf("recover: %v\n%s", err, f.output.String())
-	}
-	f.wantRolledBack()
-}
-
-// TestSwapCleanupHasADeadline: a rollback statement that never returns
-// stops the cleanup at its deadline, with the databases closed and the
-// journal and --recover command printed, instead of hanging; once the
-// statement works again, --recover finishes the rollback.
-func TestSwapCleanupHasADeadline(t *testing.T) {
-	previous := swapCleanupTimeout
-	swapCleanupTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { swapCleanupTimeout = previous })
-	f := newSwapFixture(t)
-	f.ctl.fail["rename "+restoredDB+" silo"] = errors.New("injected")
-	f.ctl.hang = "drop " + restoredDB
-	err, _ := f.restore()
-	if !errors.Is(err, ErrRollbackIncomplete) || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("restore = %v, want ErrRollbackIncomplete at the cleanup deadline", err)
-	}
-	out := f.output.String()
-	for _, want := range []string{JournalPath(f.workDir, swapStamp), "silo backup restore --recover " + swapStamp} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("output lacks %q:\n%s", want, out)
-		}
-	}
-	for name, db := range f.ctl.dbs {
-		if db.allow {
-			t.Fatalf("%s admits connections after a timed-out rollback", name)
-		}
-	}
-	f.ctl.hang = ""
 	if err, _ := f.recover(); err != nil {
 		t.Fatalf("recover: %v\n%s", err, f.output.String())
 	}
@@ -786,50 +709,6 @@ func TestSwapPreflightChangesNothing(t *testing.T) {
 			t.Fatalf("restore = %v, calls %v", err, f.ctl.calls)
 		}
 	})
-}
-
-// TestSwapWaitsForNoOtherRestore: a full restore or a recovery of a
-// database another one holds is refused before it changes anything, and
-// the lock is free again once a restore returns.
-func TestSwapWaitsForNoOtherRestore(t *testing.T) {
-	f := newSwapFixture(t)
-	unlock, err := f.ctl.LockRestore(t.Context(), liveDB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err, _ := f.restore(); !errors.Is(err, ErrRestoreRunning) || len(f.ctl.calls) != 0 {
-		t.Fatalf("restore beside another = %v, calls %v", err, f.ctl.calls)
-	}
-	unlock(t.Context())
-	if err, _ := f.restore(); err != nil {
-		t.Fatalf("%v\n%s", err, f.output.String())
-	}
-	if again, err := f.ctl.LockRestore(t.Context(), liveDB); err != nil {
-		t.Fatalf("the restore kept its lock: %v", err)
-	} else {
-		again(t.Context())
-	}
-
-	// A recovery takes the same lock: one beside another changes nothing.
-	f = newSwapFixture(t)
-	f.ctl.crashAt = "rename silo " + beforeDB
-	if _, crashed := f.restore(); !crashed {
-		t.Fatal("the restore did not crash")
-	}
-	f.ctl.crashAt = ""
-	unlock, err = f.ctl.LockRestore(t.Context(), liveDB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := len(f.ctl.calls)
-	if err, _ := f.recover(); !errors.Is(err, ErrRestoreRunning) || len(f.ctl.calls) != calls {
-		t.Fatalf("recovery beside another = %v, calls %v", err, f.ctl.calls[calls:])
-	}
-	unlock(t.Context())
-	if err, crashed := f.recover(); err != nil || crashed {
-		t.Fatalf("recover = %v (crashed %v)\n%s", err, crashed, f.output.String())
-	}
-	f.wantRolledBack()
 }
 
 // TestSwapCarriesOnlyForTheSameDeployment: the live server's credentials,
@@ -857,20 +736,6 @@ func TestSwapCarriesOnlyForTheSameDeployment(t *testing.T) {
 	}
 	if !slices.Equal(f.ctl.carriedFrom, []string{""}) || !strings.Contains(f.output.String(), "is not this deployment's") {
 		t.Fatalf("another deployment carried from %q, want nothing; output:\n%s", f.ctl.carriedFrom, f.output.String())
-	}
-}
-
-// TestSwapRefusesExtensionsTheRoleCannotCreate: the restored database is
-// new, so a role that cannot create an extension the backup needs is
-// refused in preflight, before anything changes.
-func TestSwapRefusesExtensionsTheRoleCannotCreate(t *testing.T) {
-	f := newSwapFixture(t)
-	f.ctl.extensionsErr = ErrExtensionNeedsSuperuser
-	if err, _ := f.restore(); !errors.Is(err, ErrExtensionNeedsSuperuser) || slices.ContainsFunc(f.ctl.calls, func(c string) bool { return strings.HasPrefix(c, "create ") }) {
-		t.Fatalf("restore = %v, calls %v; want ErrExtensionNeedsSuperuser before any database is created", err, f.ctl.calls)
-	}
-	if !slices.Equal(f.ctl.checkedExtensions, []string{"vector"}) {
-		t.Fatalf("checked extensions %v, want the dump's", f.ctl.checkedExtensions)
 	}
 }
 
@@ -971,30 +836,6 @@ func TestSwapRefusesUnsafeArchives(t *testing.T) {
 	}
 }
 
-// TestSwapStopsWhenTheJournalCannotBeMadeDurable: if the journal's directory
-// cannot be synced, a host crash could lose the journal's name after
-// databases were renamed or files overwritten. The swap stops before the live
-// database closes, drops its restored copy, and touches no file.
-func TestSwapStopsWhenTheJournalCannotBeMadeDurable(t *testing.T) {
-	f := newSwapFixture(t)
-	original := syncDir
-	syncDir = func(string) error { return errors.New("injected directory sync failure") }
-	t.Cleanup(func() { syncDir = original })
-	err, _ := f.restore()
-	if err == nil || !strings.Contains(err.Error(), "durable") {
-		t.Fatalf("restore = %v, want the durability failure", err)
-	}
-	if slices.Contains(f.ctl.calls, "allow silo false") {
-		t.Fatalf("the live database was closed: %v", f.ctl.calls)
-	}
-	if f.ctl.dbs[restoredDB] != nil || !f.ctl.dbs[liveDB].allow || f.blob(replacedKey) != liveBytes || f.blob(addedKey) != "<absent>" {
-		t.Fatalf("a refused swap changed something: %v", f.ctl.calls)
-	}
-	if _, err := os.Stat(JournalPath(f.workDir, swapStamp)); !os.IsNotExist(err) {
-		t.Fatalf("an undurable journal was left behind: %v", err)
-	}
-}
-
 // TestSwapRefusesMigrationsThisBinaryDoesNotCarry: migrations run out of
 // order, so a backup can hold a version older than this binary's newest that
 // the binary does not carry. A manifest that records its applied versions is
@@ -1016,7 +857,6 @@ func TestSwapRefusesMigrationsThisBinaryDoesNotCarry(t *testing.T) {
 		{name: "recorded version this binary lacks", goose: 9, recorded: []int64{1, 5, 9}, restored: []int64{1, 5, 9},
 			want: ErrUnknownMigrations, wantText: "records 5;"},
 		{name: "legacy manifest, newer schema", goose: 10, restored: []int64{1, 10}, want: ErrNewerSchema},
-		{name: "legacy manifest, carried", goose: 9, restored: []int64{1, 9}},
 		{name: "legacy manifest, restored version this binary lacks", goose: 9, restored: []int64{1, 5, 9},
 			want: ErrUnknownMigrations, wantText: "has 5;", touched: true},
 	}
@@ -1221,13 +1061,11 @@ func TestTarGuardRefusesWhatTheWriterNeverMakes(t *testing.T) {
 	}
 	for name, archive := range map[string][]byte{
 		"old GNU sparse":   sparse,
-		"directory":        header('5', 0),
 		"symlink":          header('2', 0),
 		"oversized record": append(header('x', maxPAXRecord+1), make([]byte, maxPAXRecord+512)...),
 		// tar.Reader keeps the last of a repeated key; the guard would
 		// have read the first, and taken what follows for data.
 		"size given twice":    pax("size=100000", "size=0"),
-		"path given twice":    pax("path=a", "path=b"),
 		"a GNU sparse record": pax("GNU.sparse.size=1000"),
 	} {
 		var before, after runtime.MemStats

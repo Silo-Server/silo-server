@@ -43,7 +43,25 @@ const (
 	// a theme token can never reach a video route or an older worker.
 	PlayMethodThemeDirect = "theme_direct_v1"
 	PlayMethodThemeAAC    = "theme_aac_v1"
+	// PlayMethodConnectionReceipt marks a receipt: the signed statement a host
+	// sends with the probe bytes it served, naming the account, the device and
+	// the connection class that carried them. It authorizes no media route.
+	PlayMethodConnectionReceipt = "connection_receipt"
 )
+
+// ConnectionReceiptHeader is the response header that carries a connection
+// receipt.
+const ConnectionReceiptHeader = "Silo-Connection-Receipt"
+
+// Connection classes a receipt names.
+const (
+	ConnectionClassRegular = "regular"
+	ConnectionClassDirect  = "direct"
+)
+
+// ConnectionReceiptHostAPI is the receipt host of the API server. A media proxy
+// is "node:<id>".
+const ConnectionReceiptHostAPI = "api"
 
 // Claims holds everything a stateless proxy or transcode node needs
 // to serve a streaming session without database access.
@@ -136,6 +154,11 @@ type Claims struct {
 	SourceVideoCodec           string  `json:"svc,omitempty"`
 	SourceVideoProfile         string  `json:"svp,omitempty"`
 	SourceVideoBitDepth        int     `json:"svb,omitempty"`
+	SourceVideoProgressive     bool    `json:"svpr,omitempty"`
+	SourceVideoWidth           int     `json:"svw,omitempty"`
+	SourceVideoHeight          int     `json:"svh,omitempty"`
+	SourceFrameRate            float64 `json:"sfr,omitempty"`
+	TranscodePreset            string  `json:"tpr,omitempty"`
 	SourceAudioChannels        int     `json:"sach,omitempty"`
 	SoftwareVideoDecode        bool    `json:"svd,omitempty"`
 	ToneMapPolicy              string  `json:"tmp,omitempty"`
@@ -175,6 +198,12 @@ type Claims struct {
 	TargetAudioChannels    int     `json:"tac,omitempty"`
 	TargetAudioBitrateKbps int     `json:"tabr,omitempty"`
 
+	// KeyframePlanned and KeyframePlanTimeline record that a node serves the
+	// keyframe plan, and on which timeline, so a move of the transport to
+	// another node can require the plan and keep the timeline.
+	KeyframePlanned      bool     `json:"kfpd,omitempty"`
+	KeyframePlanTimeline *float64 `json:"kfpt,omitempty"`
+
 	// SubtitleRenditionTracks lists the on-demand subtitle renditions by
 	// container track number, in order, SubtitleRenditionDefault names the
 	// default one (0 for none), and SubtitleRenditionSourceSize and
@@ -189,6 +218,28 @@ type Claims struct {
 	// delivery feature, so the relay and a reconstruct keep the playlist form
 	// the client negotiated. Absent in older tokens: the literal form.
 	HLSVariableSubstitution bool `json:"hvs,omitempty"`
+
+	// ProbeDevice is the device whose bandwidth probe a probe token authorizes,
+	// taken from the probe request's X-Silo-Device-Id. The serving proxy puts it
+	// in the receipt it sends. It is internal to Silo's token.
+	ProbeDevice string `json:"pdev,omitempty"`
+
+	// ProxyNodeID binds a download or bandwidth-probe token to the media
+	// proxy it was issued for, by that proxy's stream_nodes row id, the
+	// identity routed playback binds its egress to. A proxy refuses a token
+	// bound to another proxy. Zero is a token from a server that predates the
+	// binding; proxies accept it until its short lifetime ends.
+	ProxyNodeID int `json:"pxnid,omitempty"`
+
+	// Connection receipt fields (PlayMethodConnectionReceipt; the account is
+	// UserID). DeviceID is the device, Host the serving host, ConnectionClass
+	// the class that carried the bytes. ConnectionKey and PathGeneration are
+	// set only for the direct class.
+	DeviceID        string `json:"did,omitempty"`
+	Host            string `json:"host,omitempty"`
+	ConnectionClass string `json:"class,omitempty"`
+	ConnectionKey   string `json:"key,omitempty"`
+	PathGeneration  uint64 `json:"gen,omitempty"`
 
 	// Recipe staleness hint, bumped on each re-mint after a recipe mutation
 	// (audio/quality/seek switch). An optional client-side hint only.

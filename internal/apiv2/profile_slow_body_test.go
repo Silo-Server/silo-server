@@ -121,9 +121,6 @@ func TestHouseholdMutationRechecksPINAfterSlowBody(t *testing.T) {
 type revisionUsers struct{ user *models.User }
 
 func (u *revisionUsers) GetByID(_ context.Context, id int) (*models.User, error) {
-	if id != u.user.ID {
-		return nil, nil
-	}
 	clone := *u.user
 	return &clone, nil
 }

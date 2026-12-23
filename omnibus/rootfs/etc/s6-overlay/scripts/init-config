@@ -65,12 +65,13 @@ elif [[ -d "$ebook_cache" ]]; then
 fi
 install -d -o silo -g silo -m 0700 "$ebook_cache"
 
-# Proxy nodes run against the main server's PostgreSQL and Redis, and
-# transcode nodes take everything from the main server (SILO_CORE_URL and
-# SILO_NODE_KEY, which silo itself checks). Neither starts a bundled service.
+# Proxy and transcode nodes take everything from the main server
+# (SILO_CORE_URL and SILO_NODE_KEY, which silo itself checks) and start no
+# bundled service. Any other mode runs against the main server's PostgreSQL
+# and Redis.
 case "${MODE:-integrated}" in
   integrated|api) ;;
-  transcode)
+  transcode|proxy)
     for name in ENABLE_REDIS ENABLE_MEILISEARCH ENABLE_NODE_ACCESS; do
       if truthy "${!name:-false}"; then warn "$name has no effect with MODE=$MODE"; fi
     done
@@ -91,8 +92,9 @@ case "${MODE:-integrated}" in
     ;;
 esac
 
-# ENABLE_NODE_ACCESS opens the bundled PostgreSQL and Redis to proxy nodes on
-# other hosts, behind passwords. Silo itself keeps using the socket and
+# ENABLE_NODE_ACCESS opens the bundled PostgreSQL and Redis to Silo servers on
+# other hosts that read them, behind passwords. Proxy and transcode nodes
+# need neither. Silo itself keeps using the socket and
 # loopback.
 node_access=false
 if truthy "${ENABLE_NODE_ACCESS:-false}"; then node_access=true; fi
@@ -111,12 +113,13 @@ if [[ -z "${DATABASE_URL:-}${DATABASE_URL_FILE:-}" ]]; then
     : > "$STATE_DIR/postgres.network"
     postgres_state="bundled, open to nodes"
   fi
-  # Tune the bundled cluster by default, within half the container's memory,
-  # since Silo shares the container with it. A database of the deployment's
-  # own keeps Silo's default, which leaves it alone.
+  # Tune the bundled cluster by default, within a quarter of the container's
+  # memory, since Silo shares the container with FFmpeg, Redis, and optionally
+  # Meilisearch, while the OS page cache still caches database pages reclaimably.
+  # A database of the deployment's own keeps Silo's default, which leaves it alone.
   [[ -n "${POSTGRES_TUNE:-}${SILO_POSTGRES_TUNE:-}" ]] || export_env POSTGRES_TUNE auto
   [[ -n "${POSTGRES_TUNE_MEMORY_BUDGET_PERCENT:-}${SILO_POSTGRES_TUNE_MEMORY_BUDGET_PERCENT:-}" ]] ||
-    export_env POSTGRES_TUNE_MEMORY_BUDGET_PERCENT 50
+    export_env POSTGRES_TUNE_MEMORY_BUDGET_PERCENT 25
 else
   # Not the URL itself: it can carry a password.
   postgres_state="external"

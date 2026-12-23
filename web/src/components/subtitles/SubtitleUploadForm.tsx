@@ -15,7 +15,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { languageOptions, getLanguageName } from "@/player/utils/languageNames";
+import { getLanguageName, subtitleLanguageOptions } from "@/player/utils/languageNames";
 
 function isCanceledSubtitleRequest(err: unknown): boolean {
   return (
@@ -29,7 +29,7 @@ function isCanceledSubtitleRequest(err: unknown): boolean {
 const ACCEPTED_SUBTITLE_EXTENSIONS = ".srt,.vtt,.ass,.ssa,.sub";
 const ACCEPTED_SUBTITLE_EXTENSION_LIST = ["srt", "vtt", "ass", "ssa", "sub"] as const;
 
-export interface SubtitleUploadInput {
+interface SubtitleUploadInput {
   mediaFileId: number;
   file: File;
   language?: string;
@@ -139,10 +139,29 @@ export function SubtitleUploadForm({
 
   const selectFile = useCallback(
     (file: File | null | undefined) => {
-      if (!file) {
+      // The running upload sends the file chosen before it started, so a new
+      // choice now would name a file that never reaches the server.
+      if (!file || uploading) {
         return;
       }
       if (!isAcceptedSubtitleFile(file)) {
+        // Drop the earlier choice so Upload cannot send a file other than the
+        // one the error names, along with its detected language and any
+        // detection still running for it. Clearing the input lets the
+        // picker fire again when the same accepted file is chosen next.
+        detectRequestRef.current++;
+        setDetectingLanguage(false);
+        setSelectedFile(null);
+        // Only a language detection found goes back to the default. The
+        // detector reports a fallback as "manual", which may be the user's own
+        // choice, so that one stays.
+        if (detectionSource && detectionSource !== "manual") {
+          setLanguage(defaultLanguage);
+        }
+        setDetectionSource(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
         reportError(t("web.subtitles.upload.unsupportedType"));
         return;
       }
@@ -150,7 +169,7 @@ export function SubtitleUploadForm({
       setError(null);
       void runLanguageDetection(file, language);
     },
-    [language, reportError, runLanguageDetection, t],
+    [defaultLanguage, detectionSource, language, reportError, runLanguageDetection, t, uploading],
   );
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -158,6 +177,7 @@ export function SubtitleUploadForm({
   };
 
   const handleBrowseClick = () => {
+    if (uploading) return;
     fileInputRef.current?.click();
   };
 
@@ -165,13 +185,13 @@ export function SubtitleUploadForm({
     event.preventDefault();
     event.stopPropagation();
     dragDepthRef.current += 1;
-    setIsDragging(true);
+    if (!uploading) setIsDragging(true);
   };
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    event.dataTransfer.dropEffect = "copy";
+    event.dataTransfer.dropEffect = uploading ? "none" : "copy";
   };
 
   const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
@@ -255,11 +275,13 @@ export function SubtitleUploadForm({
         accept={ACCEPTED_SUBTITLE_EXTENSIONS}
         className="sr-only"
         onChange={handleFileChange}
+        disabled={uploading}
       />
 
       <div
         role="button"
-        tabIndex={0}
+        tabIndex={uploading ? -1 : 0}
+        aria-disabled={uploading || undefined}
         aria-label={t("web.subtitles.upload.dropZoneLabel")}
         onClick={handleBrowseClick}
         onKeyDown={(event) => {
@@ -273,7 +295,7 @@ export function SubtitleUploadForm({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
           isPlayer
             ? isDragging
               ? "border-white/50 bg-white/10"
@@ -307,7 +329,7 @@ export function SubtitleUploadForm({
               onChange={(event) => handleLanguageChange(event.target.value)}
               disabled={detectingLanguage}
             >
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>
@@ -323,7 +345,7 @@ export function SubtitleUploadForm({
                 <SelectValue placeholder={t("web.subtitles.upload.languagePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                {languageOptions().map((lang) => (
+                {subtitleLanguageOptions().map((lang) => (
                   <SelectItem key={lang.code} value={lang.code}>
                     {lang.label}
                   </SelectItem>

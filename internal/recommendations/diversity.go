@@ -11,7 +11,13 @@ import (
 //
 //	score = λ × normalizedRelevance - (1-λ) × maxSimilarityToSelected
 //
-// Candidates without an entry in embeddings are scored by relevance alone.
+// A candidate without an embedding (no entry, or an empty one) has no
+// similarity to measure, so it takes the round's typical redundancy instead:
+// the mean maxSimilarityToSelected of the embedded candidates still in the
+// pool. It is weighed by λ like every other candidate, so it neither jumps
+// ahead of embedded titles for lack of a penalty nor sinks below them for
+// carrying the worst one. Picks without an embedding raise no candidate's
+// similarity.
 // Candidates whose score is NaN or infinite cannot be ranked and are left out;
 // pgvector's cosine distance to a zero-norm embedding is NaN.
 //
@@ -29,12 +35,12 @@ func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda f
 		limit = len(candidates)
 	}
 
-	// Find max relevance score for normalization.
-	maxScore := candidates[0].Score
-	for _, c := range candidates[1:] {
-		if c.Score > maxScore {
-			maxScore = c.Score
-		}
+	// Relevance is scaled by the largest score magnitude. Dividing by the
+	// highest score instead would reverse the order of a pool whose scores
+	// are all negative.
+	maxScore := 0.0
+	for _, c := range candidates {
+		maxScore = max(maxScore, math.Abs(c.Score))
 	}
 	if maxScore == 0 {
 		maxScore = 1 // avoid division by zero
@@ -49,22 +55,30 @@ func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda f
 	}
 	maxSim := make([]float64, len(candidates))
 	selected := make([]ScoredItem, 0, limit)
+	// A zero vector has no direction, so it counts as no embedding: it would
+	// otherwise be similar to nothing and escape the redundancy penalty.
+	usable := make([][]float32, len(candidates))
+	norms := make([]float64, len(candidates))
+	for i, c := range candidates {
+		if emb := embeddings[c.MediaItemID]; hasDirection(emb) {
+			usable[i], norms[i] = emb, l2Norm(emb)
+		}
+	}
+	embeddingOf := func(ri int) []float32 { return usable[ri] }
 
+	sims := make([]float64, len(candidates))
 	take := func(at int) {
-		pick := candidates[remaining[at]]
-		selected = append(selected, pick)
+		pick := remaining[at]
+		selected = append(selected, candidates[pick])
 		remaining = append(remaining[:at], remaining[at+1:]...)
 		maxSim = append(maxSim[:at], maxSim[at+1:]...)
-		pickEmb, ok := embeddings[pick.MediaItemID]
-		if !ok {
+		if len(embeddingOf(pick)) == 0 {
 			return
 		}
-		for i, ri := range remaining {
-			candidateEmb := embeddings[candidates[ri].MediaItemID]
-			if candidateEmb == nil {
-				continue
-			}
-			if sim := cosineSimilarity(candidateEmb, pickEmb); sim > maxSim[i] {
+		sims = sims[:len(remaining)]
+		cosineSimilarities(sims, remaining, pick, usable, norms)
+		for i, sim := range sims {
+			if sim > maxSim[i] {
 				maxSim[i] = sim
 			}
 		}
@@ -85,17 +99,14 @@ func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda f
 		// by a tiny maxScore overflows, so every round picks.
 		bestMMRIdx := 0
 		bestMMRScore := math.Inf(-1)
+		neutralSim := meanEmbeddedMaxSim(remaining, maxSim, embeddingOf)
 
 		for i, ri := range remaining {
-			normalizedRelevance := candidates[ri].Score / maxScore
-
-			var mmrScore float64
-			if embeddings[candidates[ri].MediaItemID] == nil {
-				// No embedding available — use relevance only.
-				mmrScore = normalizedRelevance
-			} else {
-				mmrScore = lambda*normalizedRelevance - (1-lambda)*maxSim[i]
+			sim := maxSim[i]
+			if len(embeddingOf(ri)) == 0 {
+				sim = neutralSim
 			}
+			mmrScore := lambda*candidates[ri].Score/maxScore - (1-lambda)*sim
 
 			if mmrScore > bestMMRScore {
 				bestMMRScore = mmrScore
@@ -107,6 +118,29 @@ func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda f
 	}
 
 	return selected
+}
+
+// meanEmbeddedMaxSim returns the mean of maxSim over the remaining
+// candidates that have an embedding, or 0 when none has.
+func meanEmbeddedMaxSim(remaining []int, maxSim []float64, embeddingOf func(int) []float32) float64 {
+	var sum float64
+	var n int
+	for i, ri := range remaining {
+		if len(embeddingOf(ri)) > 0 {
+			sum += maxSim[i]
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return sum / float64(n)
+}
+
+// hasDirection reports whether v is a non-empty vector with a nonzero
+// component, one a cosine can be taken against.
+func hasDirection(v []float32) bool {
+	return slices.ContainsFunc(v, func(x float32) bool { return x != 0 })
 }
 
 // nonFiniteScore reports whether item's Score is NaN or infinite. NaN fails
@@ -163,6 +197,65 @@ func distinctGenres(genres []string) []string {
 		}
 	}
 	return out
+}
+
+// cosineSimilarities sets sims[i] to the cosineSimilarity of vecs[at[i]] and
+// vecs[pick], or 0 where the first is empty. norms holds each vector's l2Norm,
+// so a pair costs only its dot product. Four products are taken side by side,
+// each summed in cosineSimilarity's order, so every value is the one it
+// returns, bit for bit.
+func cosineSimilarities(sims []float64, at []int, pick int, vecs [][]float32, norms []float64) {
+	pickVec, pickNorm := vecs[pick], norms[pick]
+	var batch [4]int
+	n := 0
+	for i, vi := range at {
+		sims[i] = 0
+		switch {
+		case len(vecs[vi]) == 0:
+		case len(vecs[vi]) != len(pickVec):
+			sims[i] = cosineSimilarity(vecs[vi], pickVec)
+		default:
+			batch[n] = i
+			n++
+		}
+		if n < len(batch) {
+			continue
+		}
+		a, b, c, d := at[batch[0]], at[batch[1]], at[batch[2]], at[batch[3]]
+		dotA, dotB, dotC, dotD := dotProducts(pickVec, vecs[a], vecs[b], vecs[c], vecs[d])
+		sims[batch[0]] = dotA / (norms[a] * pickNorm)
+		sims[batch[1]] = dotB / (norms[b] * pickNorm)
+		sims[batch[2]] = dotC / (norms[c] * pickNorm)
+		sims[batch[3]] = dotD / (norms[d] * pickNorm)
+		n = 0
+	}
+	for _, i := range batch[:n] {
+		sims[i] = cosineSimilarity(vecs[at[i]], pickVec)
+	}
+}
+
+// dotProducts returns v's dot product with each of a, b, c and d, all of v's
+// length. A sum waits for its previous addition, so four independent sums take
+// about as long as one.
+func dotProducts(v, a, b, c, d []float32) (dotA, dotB, dotC, dotD float64) {
+	a, b, c, d = a[:len(v)], b[:len(v)], c[:len(v)], d[:len(v)]
+	for i, x := range v {
+		vi := float64(x)
+		dotA += float64(a[i]) * vi
+		dotB += float64(b[i]) * vi
+		dotC += float64(c[i]) * vi
+		dotD += float64(d[i]) * vi
+	}
+	return dotA, dotB, dotC, dotD
+}
+
+// l2Norm returns v's length.
+func l2Norm(v []float32) float64 {
+	var sum float64
+	for _, x := range v {
+		sum += float64(x) * float64(x)
+	}
+	return math.Sqrt(sum)
 }
 
 // cosineSimilarity computes the cosine similarity between two float32 vectors.

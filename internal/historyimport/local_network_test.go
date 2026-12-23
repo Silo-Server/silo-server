@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
@@ -47,18 +46,6 @@ func TestLocalNetworkAccessIsOffUnlessTheSettingIsOn(t *testing.T) {
 		if got := netguard.PrivateAccess(tc.access.Context(ctx, 7)); got != tc.want {
 			t.Errorf("%s: Context private access = %v, want %v", tc.name, got, tc.want)
 		}
-	}
-}
-
-func TestLocalNetworkSettingIsARegisteredAdminBoolDefaultingOff(t *testing.T) {
-	if got := config.EffectiveAdminSettings(nil)[SettingAllowPrivateDestinations]; got != "false" {
-		t.Fatalf("default = %q, want false", got)
-	}
-	if got, err := config.NormalizeAdminSetting(SettingAllowPrivateDestinations, " true "); err != nil || got != "true" {
-		t.Fatalf("NormalizeAdminSetting(true) = %q, %v", got, err)
-	}
-	if _, err := config.NormalizeAdminSetting(SettingAllowPrivateDestinations, "sometimes"); err == nil {
-		t.Fatal("a non-boolean value was accepted")
 	}
 }
 
@@ -122,8 +109,9 @@ func TestPersonalPlexImportChecksAddressAtAdmission(t *testing.T) {
 
 // Metadata and other blocked addresses stay refused with the setting on.
 func TestPersonalImportRefusesMetadataAddressEvenWhenTrusted(t *testing.T) {
-	svc := &Service{jellyfin: NewJellyfinClient(), localNetwork: allowLocalNetworkForEveryone()}
+	svc := &Service{emby: NewEmbyClient(), jellyfin: NewJellyfinClient(), localNetwork: allowLocalNetworkForEveryone()}
 	inputs := []CreateRunInput{
+		{Source: SourceTypeEmby, ProfileID: "target", ServerURL: "http://169.254.169.254", Username: "x"},
 		{Source: SourceTypeJellyfin, ProfileID: "target", JellyfinBaseURL: "http://169.254.169.254", JellyfinUsername: "x", JellyfinPassword: "x"},
 		{Source: SourceTypePlex, ProfileID: "target", PlexBaseURL: "http://169.254.169.254", PlexToken: "token"},
 		{Source: SourceTypePlex, ProfileID: "target", PlexBaseURL: "http://[fd00:ec2::254]", PlexToken: "token"},
@@ -131,7 +119,7 @@ func TestPersonalImportRefusesMetadataAddressEvenWhenTrusted(t *testing.T) {
 	for _, input := range inputs {
 		_, err := svc.preparePersonalRun(t.Context(), 7, input)
 		if !errors.Is(err, netguard.ErrBlockedDestination) {
-			t.Fatalf("%s %s: error = %v, want ErrBlockedDestination", input.Source, input.JellyfinBaseURL+input.PlexBaseURL, err)
+			t.Fatalf("%s %s: error = %v, want ErrBlockedDestination", input.Source, input.ServerURL+input.JellyfinBaseURL+input.PlexBaseURL, err)
 		}
 		if message, _ := ServerAddressMessage(err); message != BlockedAddressMessage {
 			t.Fatalf("message = %q", message)

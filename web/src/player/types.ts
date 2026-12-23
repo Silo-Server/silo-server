@@ -275,6 +275,8 @@ export interface PlayerPlaybackStateChange {
   currentTime: number;
   duration: number;
   playing: boolean;
+  /** The end is no longer current after a replay or a seek back, even while paused. */
+  ended?: boolean;
   /** The file playing now, once the player has chosen one. */
   fileId?: number;
 }
@@ -306,11 +308,18 @@ export interface PlayerBackdrop {
 /** Props for the top-level WatchPage component. */
 export interface WatchPageProps {
   contentId: string;
+  /**
+   * What "Report an issue" in the player reports: set for a movie or episode.
+   * The page hosting the player takes the report (WatchIssueReport).
+   */
+  reportKind?: "movie" | "episode";
   title: string;
   year?: number;
   /** Shown dimmed behind the loading spinner. */
   backdrop?: PlayerBackdrop;
   fileId?: number;
+  /** The file the page's watch-detail read is keyed by. It can differ from the file to start. */
+  detailFileId?: number;
   /** The viewer chose fileId, so Auto must not swap in another version. */
   versionPicked?: boolean;
   libraryId?: number;
@@ -354,7 +363,7 @@ export interface WatchPageProps {
   seriesContext?: SeriesContext;
   onNavigateEpisode?: (contentId: string, trigger: PlaybackStartTrigger) => void;
   onEnded?: (state?: PlaybackExitState) => void | Promise<void>;
-  onExit: (state?: PlaybackExitState) => void | Promise<void>;
+  onExit: (state?: PlaybackExitState, roomAction?: "changeTitle") => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
   resumeHints?: ResumeHints;
   playbackRequestKey?: string;
@@ -380,12 +389,27 @@ export interface QualityOption {
 }
 
 /** Context for series playback (episode navigation). */
+/** What the player knows when the viewer reports a problem with what's playing. */
+export interface PlayerProblemReportContext {
+  sessionId: string;
+  positionSeconds: number;
+  fileId?: number;
+  subtitleDelayMs?: number;
+  droppedFrames?: number;
+  /** `browser` when the browser decode engine plays the stream, otherwise `native`. */
+  decodeEngine?: string;
+}
+
 export interface SeriesContext {
   seriesId: string;
   seriesTitle?: string;
   currentSeason: number;
   currentEpisode: number;
   episodes: EpisodeRef[];
+  /** The series' episode labels: "air_date" labels its episodes by date. */
+  episodeLabels?: string;
+  /** The current episode's air date. */
+  currentAirDate?: string | null;
 }
 
 /** Minimal episode reference for the player. */
@@ -393,6 +417,8 @@ export interface EpisodeRef {
   contentId: string;
   seasonNumber: number;
   episodeNumber: number;
+  /** The last episode a multi-episode video plays (E04–E05 gives 5). */
+  episodeNumberEnd?: number;
   title: string;
   runtime: number;
   /** Optional display fields for post-roll / next-episode UI. */

@@ -97,6 +97,7 @@ func (c *Client) chatGPT(ctx context.Context, cfg Config, messages []Message, js
 		return "", err
 	}
 	var content string
+	m := textMeter(ctx, cfg)
 	httpClient := *c.chatHTTP
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	var requestToken string
@@ -120,7 +121,9 @@ func (c *Client) chatGPT(ctx context.Context, cfg Config, messages []Message, js
 				return r, nil
 			}, func(data io.Reader) error {
 				var parseErr error
-				content, parseErr = readResponseStream(data)
+				var used apiUsage
+				content, parseErr = readResponseStream(data, &used)
+				c.record(ctx, m, used, 0, parseErr)
 				return parseErr
 			})
 		if errors.Is(err, ErrQuotaExhausted) && cfg.ChatGPTUsageLimited != nil {
@@ -156,8 +159,9 @@ func (c *Client) chatGPT(ctx context.Context, cfg Config, messages []Message, js
 }
 
 // readResponseStream requires the terminal completion event. Partial text,
-// including text preceding a late usage-limit error, is never published.
-func readResponseStream(data io.Reader) (string, error) {
+// including text preceding a late usage-limit error, is never published. The
+// usage a completed or incomplete response event carries goes into used.
+func readResponseStream(data io.Reader, used *apiUsage) (string, error) {
 	var text strings.Builder
 	completed := false
 	scanner := bufio.NewScanner(io.LimitReader(data, 32<<20))
@@ -178,6 +182,7 @@ func readResponseStream(data io.Reader) (string, error) {
 			Type     string `json:"type"`
 			Delta    string `json:"delta"`
 			Response struct {
+				Usage *apiUsage `json:"usage"`
 				Error *struct {
 					Code string `json:"code"`
 				} `json:"error"`
@@ -186,6 +191,9 @@ func readResponseStream(data io.Reader) (string, error) {
 		}
 		if err := json.Unmarshal([]byte(raw), &event); err != nil {
 			return fmt.Errorf("invalid ChatGPT response event: %w", err)
+		}
+		if event.Response.Usage != nil {
+			*used = *event.Response.Usage
 		}
 		switch event.Type {
 		case "response.output_text.delta":

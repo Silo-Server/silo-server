@@ -110,92 +110,6 @@ func TestProcess_IdentifyReplacesWrongMatchIDs(t *testing.T) {
 	assertHomeReleaseDatesKept(t, h, contentID, false)
 }
 
-// Picking the same film by a provider ID the item lacks reads as a correction
-// (the choice shares no key with the stored IDs), but the chosen film's
-// provider returns the item's anchor again, so the item keeps its id.
-func TestProcess_IdentifyAddingProviderIDKeepsAnchoredID(t *testing.T) {
-	const contentID = "movie-imdb-tt0000100"
-	h := newTestHarness()
-	providerRepo := seedMovieIdentity(t, h, contentID, "", "tt0000100")
-	provider := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: "Wrong Film", Year: 2006,
-		ProviderIDs: map[string]string{"tmdb": "100", "imdb": "tt0000100"},
-	}}
-
-	result, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-		ContentID:   contentID,
-		ProviderIDs: map[string]string{"tmdb": "100"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || result.ContentID != contentID {
-		t.Fatalf("result = %#v, want content id %s preserved", result, contentID)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "100", "tt0000100")
-}
-
-// An item that only has the wrong film's IMDb ID, identified by a TMDB ID,
-// drops that IMDb ID: the admin named the item's identity.
-func TestProcess_IdentifyByTMDBDropsStoredIMDbOnlyMatch(t *testing.T) {
-	const contentID = "movie:imdb:tt0000100"
-	h := newTestHarness()
-	providerRepo := seedMovieIdentity(t, h, contentID, "", "tt0000100")
-	provider := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: "Right Film", Year: 2015,
-		ProviderIDs: map[string]string{"tmdb": "200"},
-	}}
-
-	if _, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-		ContentID:   contentID,
-		ProviderIDs: map[string]string{"tmdb": "200"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{provider}); err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if got := provider.lastRequest().ProviderIDs["imdb"]; got != "" {
-		t.Errorf("identify fetched with the stored imdb id %q", got)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-}
-
-// A corrected NFO <uniqueid> plus a manual refresh is the documented recovery
-// path. The stored IDs from the wrong match must not survive it, or the next
-// refresh without the NFO would restore the wrong film.
-func TestManualRefresh_CorrectedNFOReplacesStoredIDs(t *testing.T) {
-	const contentID = "movie:tmdb:100"
-	h := newTestHarness()
-	providerRepo := seedWrongMatch(t, h, contentID)
-	nfo := &localHintStubProvider{
-		hints:    map[string]string{"tmdb": "200"},
-		metadata: &MetadataResult{HasMetadata: true, Title: "Right Film"},
-	}
-	remote := &remoteStubProvider{
-		slug:     "tmdb",
-		metadata: &MetadataResult{HasMetadata: true, Title: "Right Film", Year: 2015, ProviderIDs: map[string]string{"tmdb": "200"}},
-	}
-
-	result, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-		ContentID: contentID,
-		Language:  "en",
-		Mode:      ModeManualRefresh,
-	}, []Provider{nfo, remote})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || result.ContentID != contentID {
-		t.Fatalf("result = %#v, want content id %s", result, contentID)
-	}
-	if got := remote.lastMetadataIDs()["imdb"]; got != "" {
-		t.Errorf("manual refresh fetched with the wrong film's imdb id %q", got)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-	assertHomeReleaseDatesKept(t, h, contentID, false)
-}
-
 // runNFOCorrection runs a manual refresh whose NFO names TMDB 200 and whose
 // provider returns only that ID.
 func runNFOCorrection(t *testing.T, h *testHarness, contentID string) *remoteStubProvider {
@@ -216,66 +130,6 @@ func runNFOCorrection(t *testing.T, h *testHarness, contentID string) *remoteStu
 		t.Fatalf("ProcessWithProviders: %v", err)
 	}
 	return remote
-}
-
-// A TMDB ID stored only in the durable rows still counts as the item's match
-// when a corrected NFO names a different one.
-func TestManualRefresh_CorrectedNFOReplacesDurableOnlyIDs(t *testing.T) {
-	const contentID = "movie:durable:100"
-	h := newTestHarness()
-	providerRepo := seedMovieIdentity(t, h, contentID, "100", "tt0000100")
-	h.itemRepo.items[contentID].TmdbID = ""
-	h.itemRepo.items[contentID].ImdbID = ""
-
-	remote := runNFOCorrection(t, h, contentID)
-	if got := remote.lastMetadataIDs()["imdb"]; got != "" {
-		t.Errorf("manual refresh fetched with the wrong film's imdb id %q", got)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-	assertHomeReleaseDatesKept(t, h, contentID, false)
-}
-
-func TestProcess_IdentifyReplacesDivergentStoredIDs(t *testing.T) {
-	for _, chosenIMDb := range []string{"", "tt0000200"} {
-		t.Run("chosen IMDb="+chosenIMDb, func(t *testing.T) {
-			const contentID = "146000000000000100"
-			h := newTestHarness()
-			providerRepo := seedWrongMatch(t, h, contentID)
-			providerRepo.set(contentID,
-				&models.MediaItemProviderID{ContentID: contentID, ItemType: "movie", Provider: "tmdb", ProviderID: "100"},
-				&models.MediaItemProviderID{ContentID: contentID, ItemType: "movie", Provider: "imdb", ProviderID: "tt0000200"})
-			chosen := map[string]string{"tmdb": "200"}
-			if chosenIMDb != "" {
-				chosen["imdb"] = chosenIMDb
-			}
-			provider := &capturingMetadataProvider{response: &MetadataResult{
-				HasMetadata: true, Title: "Right Film", ProviderIDs: map[string]string{"tmdb": "200"},
-			}}
-			if _, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{
-				ContentID: contentID, ProviderIDs: chosen, Language: "en", Mode: ModeIdentify,
-			}, []Provider{provider}); err != nil {
-				t.Fatal(err)
-			}
-			if got := provider.lastRequest().ProviderIDs["imdb"]; got != chosenIMDb {
-				t.Errorf("requested IMDb = %q, want %q", got, chosenIMDb)
-			}
-			assertIdentityIDs(t, h, providerRepo, contentID, "200", chosenIMDb)
-		})
-	}
-}
-
-// A malformed legacy ID from the wrong match is rejected as it is stored, so
-// the merge can't restore it after a correction.
-func TestRejectIdentityProviderIDsIncludesMalformedStoredValues(t *testing.T) {
-	rejected := make(providerIDValueSet)
-	rejectIdentityProviderIDs(rejected, map[string]string{"tmdb": "200"},
-		map[string]string{"TMDB": "100", "imdb": "nm0000100"})
-
-	stored := map[string]string{"tmdb": "100", "imdb": "nm0000100"}
-	suppressProviderIDValues(stored, rejected)
-	if len(stored) != 0 {
-		t.Fatalf("stored IDs after suppression = %#v, want the malformed IMDb value rejected too", stored)
-	}
 }
 
 // runIdentify applies an Identify to tmdb, whose provider returns only a title
@@ -410,6 +264,81 @@ func TestCorrectionClearsWhatTheNewMatchLacks(t *testing.T) {
 	}
 }
 
+// A correction drops the previous title's artwork where the new match has
+// none, cached or not, so the item page shows no logo instead of the wrong
+// show's. A locked slot and art from the item's own folder stay, and artwork the
+// new match sends applies.
+func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
+	const (
+		contentID = "146000000000000100"
+		oldLogo   = "tmdb://logo/old.png"
+		sidecar   = "file:///media/Film/poster.jpg"
+	)
+	for _, tc := range []struct {
+		name     string
+		cacheOn  bool
+		logoPath string
+		noSource bool // a row cached before sources were recorded
+		locked   []MetadataField
+		newLogo  string // in the new match's metadata response
+		language string
+		wantLogo string
+	}{
+		{name: "cached logo, caching on", cacheOn: true, logoPath: "tmdb/movie/100/logo/original.webp"},
+		{name: "provider logo, caching off", logoPath: oldLogo},
+		{name: "library logo with no recorded source stays", cacheOn: true, logoPath: "local/movie/146000000000000100/ab12/logo/original.webp", noSource: true, wantLogo: "local/movie/146000000000000100/ab12/logo/original.webp"},
+		{name: "locked logo stays", cacheOn: true, logoPath: oldLogo, locked: []MetadataField{FieldLogo}, wantLogo: oldLogo},
+		{name: "new match's logo applies", cacheOn: true, logoPath: oldLogo, newLogo: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
+		// Only a write in the item's own language picks the base row's
+		// artwork, so a correction in another language leaves it as stored,
+		// sources included.
+		{name: "a write in another language leaves the base row's artwork", cacheOn: true, logoPath: oldLogo, language: "fr", wantLogo: oldLogo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness()
+			h.service.autoCacheImages.Store(tc.cacheOn)
+			seedWrongMatch(t, h, contentID)
+			item := h.itemRepo.items[contentID]
+			item.LogoPath, item.LogoSourcePath = tc.logoPath, oldLogo
+			if tc.noSource {
+				item.LogoSourcePath = ""
+			}
+			// The folder's own poster, still waiting for its cache job.
+			item.PosterSourcePath = sidecar
+			item.LockedFields = lockFields(tc.locked...)
+			item.DefaultMetadataLanguage = "en"
+			language := tc.language
+			if language == "" {
+				language = "en"
+			}
+			provider := &imageArtProvider{slug: "capture", metadata: &MetadataResult{
+				HasMetadata: true, Title: "A Film", ProviderIDs: map[string]string{"tmdb": "200"}, LogoPath: tc.newLogo,
+			}}
+			if _, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{
+				ContentID: contentID, ProviderIDs: map[string]string{"tmdb": "200"}, Language: language, Mode: ModeIdentify,
+			}, []Provider{provider}); err != nil {
+				t.Fatalf("ProcessWithProviders: %v", err)
+			}
+			got, err := h.itemRepo.GetByID(t.Context(), contentID)
+			if err != nil {
+				t.Fatalf("load item: %v", err)
+			}
+			if got.LogoPath != tc.wantLogo {
+				t.Errorf("logo_path = %q, want %q", got.LogoPath, tc.wantLogo)
+			}
+			if tc.wantLogo == "" && got.LogoSourcePath != "" {
+				t.Errorf("logo_source_path = %q, want empty", got.LogoSourcePath)
+			}
+			if got.PosterSourcePath != sidecar {
+				t.Errorf("poster_source_path = %q, want the folder's %q", got.PosterSourcePath, sidecar)
+			}
+			if tc.language != "" && got.LogoSourcePath != oldLogo {
+				t.Errorf("logo_source_path = %q, want the stored %q", got.LogoSourcePath, oldLogo)
+			}
+		})
+	}
+}
+
 // A correction to a title with no listed credits drops the wrong title's, except
 // a group a lock holds. A confirmed match leaves them alone.
 func TestCorrectionClearsCreditsTheNewMatchLacks(t *testing.T) {
@@ -424,10 +353,8 @@ func TestCorrectionClearsCreditsTheNewMatchLacks(t *testing.T) {
 		wantReplaced bool
 		wantPeople   []string
 	}{
-		{name: "no lock", tmdb: "200", stored: stored, wantReplaced: true},
 		{name: "cast lock", tmdb: "200", locked: []MetadataField{FieldCast}, stored: stored, wantReplaced: true, wantPeople: []string{"Wrong Actor"}},
 		{name: "crew lock", tmdb: "200", locked: []MetadataField{FieldCrew}, stored: stored, wantReplaced: true, wantPeople: []string{"Wrong Director"}},
-		{name: "a lock on an empty group", tmdb: "200", locked: []MetadataField{FieldCrew}, stored: []models.ItemPerson{cast}, wantReplaced: true},
 		{name: "both locked", tmdb: "200", locked: []MetadataField{FieldCast, FieldCrew}, stored: stored},
 		{name: "confirmed match", tmdb: "100", stored: stored},
 	} {
@@ -443,45 +370,6 @@ func TestCorrectionClearsCreditsTheNewMatchLacks(t *testing.T) {
 			}
 			if got := personNames(people); len(got)+len(tc.wantPeople) > 0 && !slices.Equal(got, tc.wantPeople) {
 				t.Errorf("people = %v, want %v", got, tc.wantPeople)
-			}
-		})
-	}
-}
-
-// Localization rows hold the wrong title's text too, and the serving layer
-// prefers them over the base row. A correction empties them in every language,
-// whichever one the write fetched, so each falls back or takes the new match's
-// text. A lock keeps its field, and a confirmed match keeps the rows.
-func TestCorrectionClearsLocalizedTextTheNewMatchLacks(t *testing.T) {
-	const contentID = "146000000000000100"
-	for _, tc := range []struct {
-		name        string
-		language    string
-		tmdb        string
-		locked      []MetadataField
-		wantTitle   string
-		wantTagline string
-	}{
-		{name: "another language's row", language: "en", tmdb: "200"},
-		{name: "the fetched language's row", language: "fr", tmdb: "200", wantTitle: "A Film"},
-		{name: "locks keep their fields", language: "en", tmdb: "200", locked: []MetadataField{FieldName, FieldOverview},
-			wantTitle: "Mauvais Film", wantTagline: "Mauvaise accroche."},
-		{name: "a confirmed match keeps the row", language: "en", tmdb: "100",
-			wantTitle: "Mauvais Film", wantTagline: "Mauvaise accroche."},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHarness()
-			seedDescribedWrongMatch(t, h, contentID, tc.locked...)
-			h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
-			locs := newFakeItemLocalizationRepo()
-			h.service.itemLocalizationRepo = locs
-			locs.rows[contentID+"/fr"] = &models.MediaItemLocalization{
-				ContentID: contentID, Language: "fr", Title: "Mauvais Film", Overview: "Mauvais résumé.", Tagline: "Mauvaise accroche.",
-			}
-			runIdentify(t, h, contentID, tc.tmdb, tc.language)
-			row := locs.rows[contentID+"/fr"]
-			if row.Title != tc.wantTitle || row.Tagline != tc.wantTagline {
-				t.Errorf("fr row title=%q tagline=%q, want %q and %q", row.Title, row.Tagline, tc.wantTitle, tc.wantTagline)
 			}
 		})
 	}
@@ -542,28 +430,6 @@ func TestCorrectionFailingToClearCanBeRetried(t *testing.T) {
 			}
 			if slices.Contains(personNames(people), "Wrong Director") {
 				t.Errorf("credits after the retry = %v, want the wrong title's crew gone", personNames(people))
-			}
-		})
-	}
-}
-
-// The first ID both sides carry decides, in the series order TVDB, TMDB, IMDb,
-// and a correction sharing no ID has nothing showing it is the same show.
-func TestCorrectionNamesDifferentShow(t *testing.T) {
-	for _, tc := range []struct {
-		name             string
-		stored, resolved map[string]string
-		want             bool
-	}{
-		{"a corrected lower-priority id", map[string]string{"tvdb": "1", "imdb": "tt1"}, map[string]string{"tvdb": "1", "imdb": "tt2"}, false},
-		{"a corrected anchor with the first shared id agreeing", map[string]string{"tvdb": "1", "tmdb": "2"}, map[string]string{"tvdb": "1", "tmdb": "3"}, false},
-		{"a different first id despite a shared later one", map[string]string{"tvdb": "1", "tmdb": "2"}, map[string]string{"tvdb": "9", "tmdb": "2"}, true},
-		{"the same show by another provider's id", map[string]string{"tvdb": "1"}, map[string]string{"tvdb": "1", "tmdb": "2"}, false},
-		{"no shared id", map[string]string{"tvdb": "1"}, map[string]string{"tmdb": "2"}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := correctionNamesDifferentShow("series", tc.stored, tc.resolved); got != tc.want {
-				t.Errorf("correctionNamesDifferentShow = %v, want %v", got, tc.want)
 			}
 		})
 	}

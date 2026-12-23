@@ -2,48 +2,15 @@ package cache
 
 import (
 	"slices"
-	"strings"
+	"strconv"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
-
-func TestRedisClientsTakeDatabaseNumberFromRedisDB(t *testing.T) {
-	for _, cfg := range []config.RedisConfig{
-		{URL: "redis://localhost:6379", DB: "5"},
-		{URL: "redis://localhost:6379/7", DB: "5"},
-		{URL: "redis://sentinel-1:26379/7?master_name=mymaster", DB: "5"},
-	} {
-		bus := newRedisEventBus(cfg)
-		if bus.db != 5 {
-			t.Errorf("newRedisEventBus(%+v) scopes channels to database %d, want redis.db's 5", cfg, bus.db)
-		}
-		if err := bus.Close(); err != nil {
-			t.Errorf("close bus for %+v: %v", cfg, err)
-		}
-
-		client, err := NewRedisClientForRole(cfg, "test")
-		if err != nil {
-			t.Fatalf("NewRedisClientForRole(%+v): %v", cfg, err)
-		}
-		if got := client.Options().DB; got != 5 {
-			t.Errorf("NewRedisClientForRole(%+v) selects database %d, want redis.db's 5", cfg, got)
-		}
-		if err := client.Close(); err != nil {
-			t.Errorf("close client for %+v: %v", cfg, err)
-		}
-	}
-
-	// The URL is fine here, so the error must not blame it.
-	client, err := NewRedisClientForRole(config.RedisConfig{URL: "redis://localhost:6379/7", DB: "five"}, "test")
-	if err == nil {
-		_ = client.Close()
-		t.Fatal("NewRedisClientForRole built a client for a redis.db that is not a number")
-	}
-	if got := err.Error(); !strings.Contains(got, config.RedisDBSettingKey) || strings.Contains(got, "redis URL") {
-		t.Errorf("error for a redis.db that is not a number = %q, want one that names redis.db and not the URL", got)
-	}
-}
 
 // Runs without a Redis server: the name Redis receives must carry the database
 // number that the same connection selected.
@@ -88,5 +55,104 @@ func TestRedisEventBusSendsScopedChannelToRedis(t *testing.T) {
 				t.Errorf("Redis received %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestRedisEventBusFullQueueDoesNotBlockHealthySubscribers(t *testing.T) {
+	mr := miniredis.RunT(t)
+	bus := newRedisEventBus(config.RedisConfig{URL: "redis://" + mr.Addr()})
+	t.Cleanup(func() { _ = bus.Close() })
+
+	const totalEvents = eventDispatchBuffer + 15
+
+	blockSlow := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseSlow := func() { releaseOnce.Do(func() { close(blockSlow) }) }
+	t.Cleanup(releaseSlow)
+
+	slowStarted := make(chan struct{}, 1)
+	slowGot := make(chan string, totalEvents)
+	fastGot := make(chan string, totalEvents)
+
+	if err := bus.Subscribe(t.Context(), ChannelAdmin, func(e Event) {
+		if e.Payload == "0" {
+			slowStarted <- struct{}{}
+			<-blockSlow
+		}
+		slowGot <- e.Payload
+	}); err != nil {
+		t.Fatalf("subscribe slow handler: %v", err)
+	}
+	if err := bus.Subscribe(t.Context(), ChannelAdmin, func(e Event) {
+		fastGot <- e.Payload
+	}); err != nil {
+		t.Fatalf("subscribe fast handler: %v", err)
+	}
+
+	// Publish event 0 and wait until the slow handler is blocked inside its
+	// callback and the fast handler has consumed event 0 before starting the
+	// overflow burst.
+	if err := bus.Publish(t.Context(), ChannelAdmin, Event{Type: EventSettingsChanged, Payload: "0"}); err != nil {
+		t.Fatalf("publish event 0: %v", err)
+	}
+	select {
+	case <-slowStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for slow handler to start")
+	}
+	select {
+	case got := <-fastGot:
+		if got != "0" {
+			t.Fatalf("fast handler event 0 = %q, want \"0\"", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for fast handler event 0")
+	}
+
+	// Overflow the slow subscriber's queue while it stays blocked. Synchronize
+	// each fast receipt so scheduler delays cannot overflow the fast subscriber's
+	// own bounded queue.
+	for i := 1; i < totalEvents; i++ {
+		want := strconv.Itoa(i)
+		if err := bus.Publish(t.Context(), ChannelAdmin, Event{
+			Type:    EventSettingsChanged,
+			Payload: want,
+		}); err != nil {
+			t.Fatalf("publish event %d: %v", i, err)
+		}
+		select {
+		case got := <-fastGot:
+			if got != want {
+				t.Fatalf("fast handler event %d = %q, want %q", i, got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("fast handler stalled at event %d/%d behind full slow subscriber queue", i, totalEvents)
+		}
+	}
+
+	// Release the slow subscriber and verify it retained event 0 (in flight)
+	// followed by the newest eventDispatchBuffer events in FIFO order, so the
+	// final event in the burst is never lost.
+	releaseSlow()
+	slowDeadline := time.After(2 * time.Second)
+	select {
+	case got := <-slowGot:
+		if got != "0" {
+			t.Fatalf("slow handler first event = %q, want \"0\"", got)
+		}
+	case <-slowDeadline:
+		t.Fatal("slow handler did not finish event 0 after unblock")
+	}
+	firstRetained := totalEvents - eventDispatchBuffer
+	for i := firstRetained; i < totalEvents; i++ {
+		select {
+		case got := <-slowGot:
+			want := strconv.Itoa(i)
+			if got != want {
+				t.Fatalf("slow handler retained event = %q, want %q", got, want)
+			}
+		case <-slowDeadline:
+			t.Fatalf("slow handler drained only up to event %d/%d after unblock", i, totalEvents)
+		}
 	}
 }

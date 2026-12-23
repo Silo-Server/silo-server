@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,19 +15,28 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
-func TestHandleAuthenticateByNameRejectsOversizedBody(t *testing.T) {
-	// No login resolver is wired, so reaching it would panic: a 413 proves the
-	// handler stopped before checking credentials.
-	h := NewAuthHandler(func() *config.Config { return &config.Config{} }, nil, nil)
-
-	body := `{"Username":"admin","Pw":"` + strings.Repeat("a", maxAuthenticateByNameBodyBytes) + `"}`
-	req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(body))
-	rec := httptest.NewRecorder()
-
-	h.HandleAuthenticateByName(rec, req)
-
-	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+// The sign-in admission reads the one name the handler will sign in and
+// leaves the body for it. A body naming the field twice, in any letter case,
+// is not admitted, since the check and the handler could read different
+// names; neither is one the handler would refuse as too large.
+func TestPeekSignInNameLeavesTheBody(t *testing.T) {
+	big := `{"Username":"alice","Pw":"` + strings.Repeat("a", maxAuthenticateByNameBodyBytes) + `"}`
+	for _, tc := range []struct{ body, want string }{
+		{`{"Username":"alice","Pw":"x"}`, "alice"},
+		{`{"username":"alice"}`, "alice"},
+		{`{"Username":"alice","USERNAME":"bob"}`, ""},
+		{`{"Username":"alice","Username":"bob"}`, ""},
+		{`{"Username":"alice"} {"Username":"bob"}`, ""},
+		{`not json`, ""},
+		{big, ""},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(tc.body))
+		if got := peekSignInName(req); got != tc.want {
+			t.Errorf("name in %.40q = %q, want %q", tc.body, got, tc.want)
+		}
+		if rest, err := io.ReadAll(req.Body); err != nil || string(rest) != tc.body {
+			t.Errorf("body after the check differs from %.40q (err %v)", tc.body, err)
+		}
 	}
 }
 
@@ -34,7 +44,7 @@ func TestHandleAuthenticateByNameRejectsOversizedBody(t *testing.T) {
 // listener's error envelope with the time left in Retry-After.
 func TestHandleAuthenticateByNameThrottledName(t *testing.T) {
 	svc := auth.NewService(nil, nil, nil, nil, nil, nil, nil)
-	svc.SetSignInAttempts(ratelimit.NewMemoryAttemptLimiter(ratelimit.AttemptPolicy{MaxAttempts: 1, Window: time.Minute}))
+	svc.SetSignInAttempts(ratelimit.NewMemorySignInLimiter(ratelimit.AttemptPolicy{MaxAttempts: 1, Window: time.Minute}, ratelimit.SignInSourcePolicy))
 	h := NewAuthHandler(func() *config.Config { return &config.Config{} }, NewLoginResolver(svc, nil, nil, nil, nil), nil)
 	signIn := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(`{"Username":"alice","Pw":"secret"}`))

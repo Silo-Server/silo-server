@@ -21,19 +21,27 @@ import { useAuth } from "@/hooks/useAuth";
 import { loginSessionDevice } from "@/lib/loginSessionDevice";
 import { useT } from "@/i18n";
 import { LoginSessionRow } from "./LoginSessionRow";
+import { SignsBackInNote } from "@/components/appKeys/SignsBackInNote";
+import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
+import { adminDevicesPath, deviceAnchor, ownDevicesPath } from "@/components/appKeys/devicePaths";
 
 type Selection = { kind: "one"; session: LoginSession } | { kind: "all" };
 
 export function LoginSessionsPanel({
   adminUser,
   manageable = true,
+  manageOthers = true,
 }: {
-  adminUser?: { id: number; username: string };
+  adminUser?: { id: number; username: string; enabled?: boolean };
   manageable?: boolean;
+  /** False when the server refuses signing out sessions but this one (demo mode). */
+  manageOthers?: boolean;
 }) {
   const t = useT();
-  const { query, sessions, currentSession, revoke, revokeAll } = useLoginSessions(adminUser?.id);
-  const { clearLoginSession } = useAuth();
+  const { query, sessions, reducedIds, currentSession, revoke, revokeAll } = useLoginSessions(
+    adminUser?.id,
+  );
+  const { clearLoginSession, isImpersonating } = useAuth();
   const navigate = useNavigate();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [actionError, setActionError] = useState("");
@@ -45,6 +53,27 @@ export function LoginSessionsPanel({
   const others = sessions.filter((row) => !row.current);
   const adminRows =
     current && !sessions.some((row) => row.id === current.id) ? [current, ...sessions] : sessions;
+  // An administrator acting as the account has no devices list to go to.
+  const linkDevices = Boolean(adminUser) || !isImpersonating;
+  const devicesPath = (anchor?: string) =>
+    !linkDevices
+      ? undefined
+      : adminUser
+        ? adminDevicesPath(adminUser.id, anchor)
+        : ownDevicesPath(anchor);
+  // A disabled account's keys are refused at sign-in: nothing comes back.
+  const accountEnabled = adminUser?.enabled !== false;
+  // A session row says its device signs back in only when that is true: app
+  // key sign-in available (not while the read loads or failed), and the
+  // account enabled. SignsBackInNote applies the same capability rule.
+  const keysSignIn = useAppKeyCapability().data?.state === "available";
+  const keyMark = !keysSignIn || !accountEnabled ? "hidden" : linkDevices ? "link" : "text";
+  // Signing out everywhere, or one session a Silo app key opened, leaves the
+  // key: the device signs in again by itself.
+  const signsBackIn =
+    accountEnabled &&
+    (selection?.kind === "all" ||
+      (selection && !selection.session.current && selection.session.device_key_id));
 
   function open(next: Selection) {
     returnFocus.current =
@@ -85,10 +114,16 @@ export function LoginSessionsPanel({
   const signOut = manageable
     ? (session: LoginSession) => open({ kind: "one", session })
     : undefined;
-  const list = (rows: LoginSession[]) => (
+  const list = (rows: LoginSession[], canSignOut = true) => (
     <ul className="mt-3 space-y-2">
       {rows.map((session) => (
-        <LoginSessionRow key={session.id} session={session} onSignOut={signOut} />
+        <LoginSessionRow
+          key={session.id}
+          keyMark={keyMark}
+          session={session}
+          onSignOut={canSignOut ? signOut : undefined}
+          reduced={reducedIds.has(session.id)}
+        />
       ))}
     </ul>
   );
@@ -101,7 +136,7 @@ export function LoginSessionsPanel({
       <div
         className={cn(
           "flex flex-wrap items-start justify-between gap-3",
-          !adminUser && "page-header mb-8",
+          !adminUser && "page-header clear-activity-button mb-8",
         )}
       >
         <div className="min-w-0 space-y-2">
@@ -123,7 +158,7 @@ export function LoginSessionsPanel({
               : t("web.settings.sessions.description")}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", !adminUser && "ms-auto")}>
           <Button
             size="sm"
             variant="outline"
@@ -203,7 +238,7 @@ export function LoginSessionsPanel({
             flush
           >
             {others.length ? (
-              list(others)
+              list(others, manageOthers)
             ) : (
               <div className="text-muted-foreground flex items-center gap-3 py-5 text-sm">
                 <ShieldCheck className="size-5" aria-hidden="true" />
@@ -234,6 +269,7 @@ export function LoginSessionsPanel({
                 </Link>
               ),
             })}
+        {accountEnabled && <SignsBackInNote to={devicesPath()} />}
       </p>
       <AlertDialog
         open={Boolean(selection)}
@@ -281,6 +317,24 @@ export function LoginSessionsPanel({
                         username: adminUser.username,
                       })
                     : t("web.settings.sessions.confirm.clientDescription")}
+              {signsBackIn && (
+                <>
+                  <SignsBackInNote
+                    // While the sign-out runs the dialog must stay open for
+                    // its result, so the words lose their link.
+                    to={
+                      pending
+                        ? undefined
+                        : devicesPath(
+                            selection?.kind === "one" && selection.session.device_key_id
+                              ? deviceAnchor(selection.session.device_key_id)
+                              : undefined,
+                          )
+                    }
+                    onNavigate={() => setSelection(null)}
+                  />
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <p className="text-muted-foreground text-xs">{t("web.settings.sessions.confirm.note")}</p>

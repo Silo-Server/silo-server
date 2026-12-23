@@ -10,17 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
+	"github.com/Silo-Server/silo-server/internal/artworkserve"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -58,6 +61,8 @@ type Dependencies struct {
 	// ActivityLogWriter records compat requests in the same activity log as the
 	// native API, attributed to the compat session's account. Nil disables it.
 	ActivityLogWriter activitylog.Writer
+	// ProfileEditsWaker is the native API's (Dependencies.ProfileEditsWaker).
+	ProfileEditsWaker profileedits.Waker
 	// NodeID stamps activity log entries with the serving node.
 	NodeID string
 	// StreamTelemetry is the local observation-only registry shared with the
@@ -67,7 +72,6 @@ type Dependencies struct {
 	TokenGenerator  func() string
 	SessionStore    *SessionStore
 	IDCodec         *ResourceIDCodec
-	ImageCache      *ImageCache
 	DeviceProfiles  *DeviceProfileStore
 	PlaybackStore   CompatPlaybackStore
 	// RecipeNodeStore hands remote-transcode reconstruction recipes to the
@@ -77,6 +81,9 @@ type Dependencies struct {
 	// StreamDeny is the shared playback deny marker store the relays to
 	// transcode nodes check. Nil denies nothing.
 	StreamDeny *playback.StreamDeny
+	// OpenStreams is the process's registry of media responses in flight,
+	// which a deny ends. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// EventBus carries cluster events. The playback handler subscribes to
 	// proxies' requests to move a transcode off a node they cannot reach. Nil
 	// leaves proxy-egress transcodes without that failover.
@@ -104,8 +111,17 @@ type Dependencies struct {
 	// the server's local network only when it is a direct URL to this store
 	// (artworkurl.FetchContext); every other URL reaches public addresses only.
 	ArtworkStore blobstore.Store
-	// AvatarStore holds uploaded profile avatars (the native API's
-	// ProfileHandler.AvatarStore). Nil serves no user avatars.
+	// StreamStoredArtwork makes the image routes answer a stored image with its
+	// bytes, read from ArtworkStore, instead of a redirect to a link. It is set
+	// where the links point back at this server (a local store) or at a token
+	// endpoint, so a stored image never leaves through a link a cache keeps.
+	// Other S3 installs redirect.
+	StreamStoredArtwork bool
+	// ArtworkRepair queues the repair of a stored image a streamed request finds
+	// missing. Nil queues none.
+	ArtworkRepair artworkserve.Repairer
+	// AvatarStore holds uploaded profile avatars (the store
+	// handlers.NewProfileAvatarStore returns). Nil disables uploaded avatars.
 	AvatarStore blobstore.Store
 
 	// Direct service dependencies (replaces Client)
@@ -144,9 +160,9 @@ type Dependencies struct {
 	// Person repository
 	PersonRepo *catalog.PersonRepository
 
-	// Library poster presigning
-	PosterPresigner LibraryPosterPresigner
-	PresignTTL      time.Duration
+	// LibraryArtwork resolves library poster and collection artwork keys. Nil
+	// resolves none.
+	LibraryArtwork LibraryArtworkResolver
 
 	// Playback
 	SessionMgr SessionManagerInterface
@@ -160,6 +176,9 @@ type Dependencies struct {
 	// a native session, so one this server rebuilds after a restart keeps
 	// measuring the same play. Optional.
 	RestoreReconstructedWatch func(ctx context.Context, sessionID string) (playback.WatchTime, bool)
+	// StreamEnds stores where a transcode found a file's media ends; nil
+	// stores nothing.
+	StreamEnds *playback.StreamEndRecorder
 
 	MarkerPopulation  MarkerPopulationService
 	FileResolver      FilePathResolver
@@ -176,6 +195,9 @@ type Dependencies struct {
 	PlaybackScopeResolver  ScopeResolver
 	NodePlanner            nodepool.SessionPlanner
 	JWTSecret              string
+	// StreamTokens mints proxy stream tokens in the format the proxy
+	// verifies; nil keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes; see nodeauth.Keyring.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants transcode nodes the sources they start on.
@@ -286,12 +308,19 @@ func (s *Server) SessionStore() *SessionStore {
 // The returned channel closes after the initial terminal recovery scan so
 // callers can order broader stale-session sweeps behind authoritative compat
 // recovery without delaying HTTP startup.
-func (s *Server) StartBackgroundTasks(ctx context.Context) <-chan struct{} {
+func (s *Server) StartBackgroundTasks(ctx context.Context, queues *workpoll.Poller) <-chan struct{} {
 	if s.deps.DB != nil {
 		repo := NewSessionRepository(s.deps.DB, s.deps.SecretCipher)
 		StartSessionCleanupWithPlaybackStore(ctx, repo, s.deps.PlaybackStore, s.deps.DeviceProfiles, 1*time.Hour)
 	}
-	return StartTerminalScrobbleRecovery(ctx, s.deps.PlaybackStore, s.deps.WatchScrobbler, 30*time.Second)
+	if durable, ok := s.deps.PlaybackStore.(*DurableCompatPlaybackStore); !ok || durable.pool == nil {
+		queues = nil // The pending stops are in memory, not in the database.
+	}
+	return StartTerminalScrobbleRecovery(ctx, s.deps.PlaybackStore, s.deps.WatchScrobbler, queues.Watch(workpoll.Queue{
+		Name:    "jellycompat_pending_terminals",
+		HasWork: `EXISTS (SELECT 1 FROM jellycompat_playback_sessions WHERE expires_at > now() AND ` + pendingTerminalSQL + `)`,
+		Every:   30 * time.Second,
+	}))
 }
 
 // NewDependencies fills in sensible defaults for optional compat dependencies.
