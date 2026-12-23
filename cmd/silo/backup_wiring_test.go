@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
+	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -285,4 +288,47 @@ func TestEnvBackupSettingsOverlayStored(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
+}
+
+// savedBackupTime is backup.time as another server may change it.
+type savedBackupTime struct{ atomic.Value }
+
+func (s *savedBackupTime) Get(context.Context, string) (string, error) { return s.Load().(string), nil }
+
+// taskSchedule is a backup.ScheduleManager that counts trigger updates.
+type taskSchedule struct {
+	triggers []taskmanager.TriggerConfig
+	updates  int
+}
+
+func (s *taskSchedule) GetTaskInfo(string) taskmanager.TaskInfo {
+	return taskmanager.TaskInfo{Triggers: s.triggers}
+}
+
+func (s *taskSchedule) UpdateTriggers(_ string, triggers []taskmanager.TriggerConfig) error {
+	s.triggers, s.updates = triggers, s.updates+1
+	return nil
+}
+
+// A server that misses another server's backup.time change picks it up at the
+// next resync. A resync that finds no change leaves the armed trigger alone:
+// replacing it as it fires would drop that night's backup.
+func TestSyncBackupScheduleCatchesUpAfterAMissedEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		saved := &savedBackupTime{}
+		saved.Store("22:00")
+		schedule := &taskSchedule{}
+		syncBackupSchedule(t.Context(), backup.New(backup.Options{Settings: saved}), schedule, nil, nil)
+		resync := func(want string, updates int) {
+			t.Helper()
+			time.Sleep(10 * time.Minute) //nolint:forbidigo // synctest's fake clock
+			synctest.Wait()
+			if got := schedule.triggers[0].TimeOfDay; got != want || schedule.updates != updates {
+				t.Fatalf("trigger at %s after %d updates, want %s after %d", got, schedule.updates, want, updates)
+			}
+		}
+		resync("22:00", 1)
+		saved.Store("23:00")
+		resync("23:00", 2)
+	})
 }
