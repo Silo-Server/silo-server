@@ -4404,16 +4404,17 @@ func (h *PlaybackHandler) progressiveRemuxRouteAvailableV3(ctx context.Context, 
 // identity delivery, so bandwidth-capped proxies don't admit more than they
 // can send. The plan's rates can be the video's alone, so a known file rate,
 // which counts every track, is the floor; for a remux that is an upper bound.
-// file is nil when nothing is played, as for a speed test.
+// A plan just made knows that rate, but one replayed from its record has lost
+// it, so a commit passes the file. A preview passes nil.
 func identityStreamBitrateKbpsV3(result playback.PlannerResultV3, file *models.MediaFile) int {
 	if result.Plan == nil {
 		return 0
 	}
-	fileKbps := playback.NormalizeBitrateKbps(fileBitrateKbps(file))
-	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil && *effective > 0 {
-		return max(*effective, fileKbps)
+	sentKbps := max(result.Plan.Source.SentKbps(), playback.NormalizeBitrateKbps(fileBitrateKbps(file)))
+	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil {
+		return max(*effective, sentKbps)
 	}
-	return max(result.Plan.Source.BitrateKbps, fileKbps)
+	return sentKbps
 }
 
 // identityStreamURLV3 builds the stream URL for a direct-play or

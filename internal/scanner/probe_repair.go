@@ -462,6 +462,15 @@ func (e *PlaybackProbeEnsurer) knownCopySafetyVerdict(file *models.MediaFile) (b
 	return false, false
 }
 
+// fileWithVideoBitrate returns a copy of file whose first video track has the
+// bitrate read for it, 0 when the file states none.
+func fileWithVideoBitrate(file *models.MediaFile, kbps int) *models.MediaFile {
+	updated := *file
+	updated.VideoTracks = slices.Clone(file.VideoTracks)
+	updated.VideoTracks[0].Bitrate, updated.VideoTracks[0].BitrateRead = kbps, true
+	return &updated
+}
+
 // bitrateReadFailed reports whether this process already failed to read the
 // video bitrate of this revision of the file. The file plays without it, so
 // slow storage must not hold up every later open.
@@ -476,26 +485,37 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 	if file == nil || e == nil || e.fileRepo == nil {
 		return file, nil
 	}
-
-	current := file
 	// One snapshot per repair: the guard and the ffprobe run must see the same
 	// binaries, or a SetFFmpegPath between them hands probeFile an empty path.
 	ffprobePath := strings.TrimSpace(e.binaries().ffprobePath)
-	critical := NeedsCriticalProbeRepair(file)
-	readBitrate = readBitrate && videoBitrateNeverRead(file) && !e.bitrateReadFailed(file)
-	if (critical || readBitrate) && ffprobePath != "" {
-		repaired, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
-		if err != nil {
-			if critical || ctx.Err() != nil {
-				return file, err
-			}
-			slog.WarnContext(ctx, "video bitrate read failed", "component", "scanner", "file_id", file.ID, "error", err)
-			return file, nil
-		}
-		current = repaired
+	switch {
+	case ffprobePath == "":
+		return file, nil
+	case NeedsCriticalProbeRepair(file):
+		return e.ensureCriticalProbe(ctx, file, ffprobePath)
+	case readBitrate && videoBitrateNeverRead(file) && !e.bitrateReadFailed(file):
+		return e.ensureVideoBitrate(ctx, file, ffprobePath)
 	}
+	return file, nil
+}
 
-	return current, nil
+// ensureVideoBitrate reads the video bitrate of a file that is otherwise
+// complete. The file plays without it, so only the caller's own cancellation is
+// an error. The caller has checked access to the row it holds, so only the
+// bitrate is taken from the latest one.
+func (e *PlaybackProbeEnsurer) ensureVideoBitrate(ctx context.Context, file *models.MediaFile, ffprobePath string) (*models.MediaFile, error) {
+	latest, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
+	if ctx.Err() != nil {
+		return file, ctx.Err()
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "video bitrate read failed", "component", "scanner", "file_id", file.ID, "error", err)
+		return file, nil
+	}
+	if !sameProbeFileRevision(file, latest) || len(latest.VideoTracks) == 0 || !latest.VideoTracks[0].BitrateRead {
+		return file, nil
+	}
+	return fileWithVideoBitrate(file, latest.VideoTracks[0].Bitrate), nil
 }
 
 // ensureCriticalProbe reprobes one source revision at a time, shared across
@@ -586,12 +606,11 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			if !NeedsCriticalProbeRepair(latest) {
 				// Only the bitrate is missing. The rest of the row, such as its
 				// chapter thumbnails, stays as it is.
-				updated.VideoTracks = slices.Clone(latest.VideoTracks)
-				updated.VideoTracks[0].BitrateRead = true
+				kbps := 0
 				if len(probe.VideoTracks) > 0 {
-					updated.VideoTracks[0].Bitrate = probe.VideoTracks[0].Bitrate
+					kbps = probe.VideoTracks[0].Bitrate
 				}
-				return &updated, true
+				return fileWithVideoBitrate(latest, kbps), true
 			}
 			applyProbeData(&updated, probe, "local")
 			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)

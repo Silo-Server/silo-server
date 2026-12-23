@@ -253,11 +253,18 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 		t.Fatalf("busy: tracks %+v, error %v, want the read skipped", got.VideoTracks, err)
 	}
 	<-ensurer.probeSlots
-	got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread)
+	// The row moved to another library after the caller's access check.
+	held := *unread
+	unread.MediaFolderID = held.MediaFolderID + 1
+	got, err := ensurer.EnsureCopySafetyCached(t.Context(), &held)
 	if err != nil || got.VideoTracks[0].Bitrate != 8_000 || !got.VideoTracks[0].BitrateRead {
 		t.Fatalf("tracks %+v, error %v, want the bitrate read", got.VideoTracks, err)
 	}
-	if len(got.AudioTracks) != 2 || len(got.Chapters) != 1 || got.Chapters[0].ThumbnailPath != "one.jpg" {
+	if got.MediaFolderID != held.MediaFolderID {
+		t.Fatal("the read replaced the row the caller had checked access to")
+	}
+	got = ensurer.fileRepo.(*probeRepairTestRepository).files[unread.ID]
+	if !got.VideoTracks[0].BitrateRead || len(got.AudioTracks) != 2 || len(got.Chapters) != 1 || got.Chapters[0].ThumbnailPath != "one.jpg" {
 		t.Fatalf("the read changed audio %+v or chapters %+v", got.AudioTracks, got.Chapters)
 	}
 }

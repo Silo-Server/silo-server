@@ -2182,6 +2182,15 @@ func TestPrepareTransportV3RoutesDirectPlayThroughProxyNode(t *testing.T) {
 	if planner.estBitrateKbps != 8_000 {
 		t.Fatalf("estimated bitrate = %d, want the file bitrate for cap admission", planner.estBitrateKbps)
 	}
+	// The preview that picks the host must reserve as much as the commit.
+	file := v3HandlerFixtureFile(t)
+	file.VideoTracks[0].Bitrate = 5_673
+	preview := identityProxyPlanV3(playback.DeliveryOriginalHTTPV3)
+	preview.Source = playback.SourceDescriptorFromFileV3(file, 0)
+	handler.selectMediaHostV3(httptest.NewRequest(http.MethodPost, "/", nil), mediaAuthModeV3{}, playback.PlannerResultV3{Plan: preview, PlayMethod: playback.PlayDirect})
+	if planner.estBitrateKbps != 8_000 {
+		t.Fatalf("previewed bitrate = %d, want the file bitrate", planner.estBitrateKbps)
+	}
 
 	token := strings.TrimPrefix(transport.url, "http://proxy-1/stream/direct/")
 	claims, err := streamtoken.Verify(token, handler.JWTSecret)
