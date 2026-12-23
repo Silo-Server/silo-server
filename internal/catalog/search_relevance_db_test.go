@@ -246,9 +246,9 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 
 // TestSearchNamePrefixNarrowsTextSearchDB checks that name_prefix keeps
 // exactly the titles the same search lists under that letter without it, "#"
-// included, over every page. Each case builds the prefix into different SQL or
-// Go: the ranked rows, the sorted relation, the typo matches, a rule's
-// candidates, work groups, and Meilisearch's ranking window.
+// included, over every page. Each case applies the prefix in a different place:
+// the ranked rows, the sorted query, the typo matches, work groups, and
+// Meilisearch's ranking window. A rule must leave it out of the matching.
 func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
 	pool := searchOptimizationPool(t, nil)
 	marker := fmt.Sprintf("search-letter-%d", time.Now().UnixNano())
@@ -326,6 +326,7 @@ func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
 		{name: "genre rule", query: "q=zephyr&genre=Drama", resolver: postgres, want: matches},
 		{name: "grouped by work", query: "q=zephyr", resolver: postgres, grouped: true, want: matches},
 		{name: "unfinished word", query: "q=aurora+ze", resolver: postgres, want: titles},
+		{name: "exact title", query: "q=the+zephyr", resolver: postgres, want: []string{"Dawn"}},
 		{name: "typo", query: "q=zephir", resolver: postgres, want: typoMatches},
 		{name: "Meilisearch", query: "q=zephyr", resolver: meilisearch, want: append([]string{"Quiet Harbor"}, matches...)},
 	} {

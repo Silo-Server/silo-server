@@ -801,33 +801,19 @@ func buildMixedSearchCandidateBranch(
 }
 
 // searchNamePrefixCondition matches a scored search row against the key title
-// sorting orders by: the sort title (or title) for media items, and for
-// episodes the sort title (or title) that episode_catalog_entries.sort_key
-// is built from. It returns the condition with its bind argument for $argIdx.
-// Rows are already narrowed by the text match, and each probe is a
-// primary-key lookup.
+// sorting orders by: the sort title (or title) for media items, and
+// episodeSortKeySQL for episodes. It returns the condition with its bind
+// argument for $argIdx.
+// Each key is read by a scalar subquery, which runs per matched row on the
+// primary key. PostgreSQL may turn an EXISTS here into a hashed subplan, which
+// reads all of episodes and media_items however few rows matched.
 func searchNamePrefixCondition(alias, prefix string, argIdx int) (string, any) {
-	episode, arg := namePrefixCondition(
-		"LOWER(COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text))", prefix, argIdx)
+	episode, arg := namePrefixCondition(episodeSortKeySQL, prefix, argIdx)
 	media, _ := sortTitlePrefixCondition(prefix, argIdx)
-	return fmt.Sprintf(`(CASE WHEN %[1]s.type = 'episode'
-		THEN EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = %[1]s.content_id AND %[2]s)
-		ELSE EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = %[1]s.content_id AND %[3]s) END)`,
+	return fmt.Sprintf(`COALESCE(CASE WHEN %[1]s.type = 'episode'
+		THEN (SELECT %[2]s FROM episodes e WHERE e.content_id = %[1]s.content_id)
+		ELSE (SELECT %[3]s FROM media_items mi WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
 		alias, episode, media), arg
-}
-
-// appendSearchNamePrefix applies the alphabetical jump to one candidate branch
-// before sorting and limits. keyExpr is the key title sorting orders by: the
-// sort title (or title) for media items, sort_key for episodes.
-func appendSearchNamePrefix(keyExpr string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	prefix := strings.TrimSpace(filter.NamePrefix)
-	if prefix == "" {
-		return
-	}
-	condition, arg := namePrefixCondition(keyExpr, prefix, *argIdx)
-	*conditions = append(*conditions, condition)
-	*args = append(*args, arg)
-	*argIdx++
 }
 
 // appendEpisodeCatalogSearchAccess applies episode-library policy directly to

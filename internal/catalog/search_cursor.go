@@ -650,11 +650,6 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		if episode && len(conditions) > 1 {
 			conditions[len(conditions)-1] = strings.Replace(conditions[len(conditions)-1], "ece.episode_id IN (", "mi.content_id IN (", 1)
 		}
-		prefixKey := sortTitleKeyExpr
-		if episode {
-			prefixKey = "mi.sort_key"
-		}
-		appendSearchNamePrefix(prefixKey, access, &conditions, &args, &index)
 		condition := strings.Join(conditions, " AND ")
 		relation := catalogBaseRelationForScope("")
 		if episode {
@@ -663,9 +658,10 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		branches = append(branches, "SELECT "+qualifiedItemColumns("mi")+", mi.last_air_date_at, mi."+latestAvailableAirDateColumn+", mi."+latestEpisodeAddedColumn+", mi.content_rating_age FROM "+relation+" WHERE "+condition)
 	}
 	executor := &QueryExecutor{Pool: r.pool, BaseRelationSQL: "(" + strings.Join(branches, " UNION ALL ") + ") mi"}
-	// The full access/definition predicate, name prefix included, has already
-	// been applied in the mixed relation; repeating a media_items library join
-	// would drop episodes.
+	// The full access/definition predicate has already been applied in the
+	// mixed relation; repeating a media_items library join would drop episodes.
+	// Only the name prefix is left to the outer query, whose title key is the
+	// sort key of media items and episodes alike.
 	executor.SourceWhere = cursorTruePredicate
 	executor.SourceArgs = args
 	if def.Sort.Field == defaultSortField {
@@ -687,7 +683,6 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	outerAccess.AllowedLibraryIDs = nil
 	outerAccess.DisabledLibraryIDs = nil
 	outerAccess.AllowedContentIDs = nil
-	outerAccess.NamePrefix = ""
 	outerAccess.MaturityLimits = AccessFilter{}.MaturityLimits
 	outerAccess.ExcludedMediaTypes = nil
 	return executor, outer, outerAccess, nil
@@ -697,13 +692,15 @@ func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parse
 	relevance := request
 	relevance.Definition.Sort = QuerySort{}
 	relevance.GroupByWork = false
+	// searchCandidatesExecutor narrows the candidates by the name prefix.
+	matching := withoutNamePrefix(access)
 	mode := ""
 	if after != nil {
 		mode = after.Mode
 	}
 
 	if mode == "" {
-		probe, _, _, err := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, withoutNamePrefix(access), false, false, 0, relevance)
+		probe, _, _, err := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, matching, false, false, 0, relevance)
 		if err != nil {
 			return nil, QueryDefinition{}, access, "", false, err
 		}
@@ -717,7 +714,7 @@ func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parse
 	var source string
 	var args []any
 	if mode == searchCursorCombined {
-		candidates, capped, err := r.combinedSearchCandidates(ctx, parsed, itemTypes, access, relevance)
+		candidates, capped, err := r.combinedSearchCandidates(ctx, parsed, itemTypes, matching, relevance)
 		if err != nil {
 			return nil, QueryDefinition{}, access, "", false, err
 		}
@@ -730,7 +727,7 @@ func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parse
 		args = []any{ids}
 	} else {
 		options := &searchCursorSQL{request: relevance}
-		_, _, _ = r.buildMixedSearchCursorSQL(parsed, itemTypes, 1, 0, access, false, options)
+		_, _, _ = r.buildMixedSearchCursorSQL(parsed, itemTypes, 1, 0, matching, false, options)
 		if options.err != nil {
 			return nil, QueryDefinition{}, access, "", false, options.err
 		}
