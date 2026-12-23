@@ -105,18 +105,6 @@ func (r *fakeItemRepo) GetByExternalID(_ context.Context, tmdbID, imdbID, tvdbID
 	return nil, fmt.Errorf("not found")
 }
 
-func (r *fakeItemRepo) GetByTitleYearType(_ context.Context, title string, year int, itemType string) (*models.MediaItem, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, item := range r.items {
-		if item.Title == title && item.Year == year && item.Type == itemType {
-			cp := *item
-			return &cp, nil
-		}
-	}
-	return nil, fmt.Errorf("not found")
-}
-
 func (r *fakeItemRepo) Upsert(_ context.Context, item *models.MediaItem) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -383,10 +371,6 @@ func (r *fakeRefreshDebtRepo) GetTarget(_ context.Context, targetType, contentID
 	return &cp, nil
 }
 
-func (r *fakeRefreshDebtRepo) UpsertDebt(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
-}
-
 func (r *fakeRefreshDebtRepo) UpsertTargetDebt(_ context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -638,20 +622,6 @@ func (r *fakeFileRepo) UpdateContentID(_ context.Context, fileID int, _ string, 
 	return nil
 }
 
-func (r *fakeFileRepo) ReplaceContentID(_ context.Context, oldContentID, newContentID string) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	replaced := 0
-	for fileID, contentID := range r.contentIDs {
-		if contentID != oldContentID {
-			continue
-		}
-		r.contentIDs[fileID] = newContentID
-		replaced++
-	}
-	return replaced, nil
-}
-
 func (r *fakeFileRepo) FindContentIDByRootPath(_ context.Context, folderID int, rootPath, _ string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -706,16 +676,6 @@ func (r *fakeFileRepo) GetByContentID(_ context.Context, contentID string) ([]*m
 
 func (r *fakeFileRepo) FindContentIDByObservedRootPath(_ context.Context, folderID int, observedRootPath, _ string) (string, error) {
 	return r.FindContentIDByRootPath(context.Background(), folderID, observedRootPath, "")
-}
-
-func (r *fakeFileRepo) FindContentIDByGroupKey(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey, _ string) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%d:%s", folderID, groupKeyVersion, contentGroupKey)
-	if cid, ok := r.groupContent[key]; ok {
-		return cid, nil
-	}
-	return "", nil
 }
 
 func (r *fakeFileRepo) ListByGroupKey(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error) {
@@ -792,13 +752,6 @@ func (r *fakeFileRepo) setGroupFiles(folderID int, groupKeyVersion int, contentG
 	defer r.mu.Unlock()
 	key := fmt.Sprintf("%d:%d:%s", folderID, groupKeyVersion, contentGroupKey)
 	r.groupFiles[key] = append([]*models.MediaFile(nil), files...)
-}
-
-func (r *fakeFileRepo) MarkMatchAttempted(_ context.Context, fileID int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.matchStamps[fileID] = time.Now()
-	return nil
 }
 
 func (r *fakeFileRepo) ClaimUnmatched(_ context.Context, limit int) ([]*models.MediaFile, error) {
@@ -981,14 +934,6 @@ func (r *fakeLibraryRepo) GetDistinctMetadataLanguagesForItem(ctx context.Contex
 		return nil, nil
 	}
 	return []string{"en"}, nil
-}
-
-func (r *fakeLibraryRepo) CountFoldersForItem(ctx context.Context, contentID string) (int, error) {
-	folderIDs, err := r.GetFolderIDsForItem(ctx, contentID)
-	if err != nil {
-		return 0, err
-	}
-	return len(folderIDs), nil
 }
 
 type fakeMetadataFolderRepo struct {

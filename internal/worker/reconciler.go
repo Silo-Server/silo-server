@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -129,7 +130,15 @@ type Reconciler struct {
 	syncMu      sync.Mutex
 	syncRunning bool
 	syncPending bool
+	// clearedAt is when a sync of an empty snapshot last committed; zero once
+	// a snapshot with sessions has been tried since. Only the periodic tick
+	// reads it, to skip clearing rows that are already gone.
+	clearedAt atomic.Int64
 }
+
+// emptyResyncInterval is how often the periodic tick still clears this node's
+// rows while it holds no session.
+const emptyResyncInterval = 5 * time.Minute
 
 // NewReconciler creates a new Reconciler with sensible defaults. The default
 // reconciliation interval is 15 seconds. The sessionProvider may be nil if
@@ -781,6 +790,10 @@ func (r *Reconciler) tick() {
 	if r.PreSync != nil {
 		r.PreSync()
 	}
+	if at := r.clearedAt.Load(); at != 0 && time.Since(time.Unix(0, at)) < emptyResyncInterval &&
+		r.sessionProvider != nil && len(r.sessionProvider()) == 0 {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := r.SyncNow(ctx); err != nil {
@@ -843,8 +856,13 @@ func (r *Reconciler) syncOnce(ctx context.Context) error {
 		if r.nodeName == "" {
 			return nil
 		}
-		return r.ReconcileNodeSessions(ctx, r.nodeName, nil)
+		if err := r.ReconcileNodeSessions(ctx, r.nodeName, nil); err != nil {
+			return err
+		}
+		r.clearedAt.Store(time.Now().UnixNano())
+		return nil
 	}
+	r.clearedAt.Store(0)
 	if r.nodeName != "" {
 		for i := range sessions {
 			if strings.TrimSpace(sessions[i].ReportingNode) == "" {

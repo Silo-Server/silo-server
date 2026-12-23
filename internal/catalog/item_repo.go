@@ -1348,14 +1348,6 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 	return out, nil
 }
 
-// GetByTitleYearType finds a media item by exact title, year, and type match.
-// Used for dedup when external IDs are not available.
-// Returns ErrItemNotFound if no match.
-func (r *ItemRepository) GetByTitleYearType(ctx context.Context, title string, year int, itemType string) (*models.MediaItem, error) {
-	query := `SELECT ` + itemColumns + ` FROM media_items WHERE title = $1 AND year = $2 AND type = $3 LIMIT 1`
-	return scanItem(r.pool.QueryRow(ctx, query, title, year, itemType))
-}
-
 // Delete removes a media item by its content ID and returns S3 image
 // directory paths that should be cleaned up by the caller.
 func (r *ItemRepository) Delete(ctx context.Context, contentID string) ([]string, error) {

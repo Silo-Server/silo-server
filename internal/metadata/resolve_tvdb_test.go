@@ -16,10 +16,8 @@ type idSearchProvider struct {
 	queries []map[string]string
 }
 
-func (p *idSearchProvider) Slug() string       { return p.slug }
-func (p *idSearchProvider) Name() string       { return p.slug }
-func (p *idSearchProvider) ForTypes() []string { return []string{"series"} }
-
+func (p *idSearchProvider) Slug() string { return p.slug }
+func (p *idSearchProvider) Name() string { return p.slug }
 func (p *idSearchProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.queries = append(p.queries, query.ProviderIDs)
 	if p.err != nil {
