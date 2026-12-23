@@ -608,8 +608,7 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 			return fmt.Errorf("renumber merge: delete duplicate %s: %w", merge.From, err)
 		}
 	}
-	// Deleting episodes can lower the series' last air date (see
-	// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm).
+	// Deleting episodes can lower the series' last air date.
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("renumber merge: %w", err)
 	}
@@ -935,7 +934,6 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 	if tag.RowsAffected() == 0 {
 		return nil
 	}
-	// Deleting episodes can lower the series' last air date (see
-	// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm).
+	// Deleting episodes can lower the series' last air date.
 	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{seriesID})
 }

@@ -932,9 +932,8 @@ the file before a save, a new detection, a re-probe, or a metadata change,
 never replaces a newer payload at the provider.
 
 `Claim` and both daily candidate queries use `currentAmendHashSQL`, which
-must hash exactly as `newContributionRow` does; the database contract tests
-`TestContributionStoreAmendResubmitsChangedMarkers` and
-`TestContributionStoreAmendSendsAnUnsentManualCorrection` check that. The
+must hash exactly as `newContributionRow` does; the database contract test
+`TestContributionStoreAmendResubmitsChangedMarkers` checks that. The
 queries offer a marker again when it no longer matches its active claim.
 
 A save's background contribution tries each provider once and never waits,

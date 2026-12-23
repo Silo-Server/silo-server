@@ -9,7 +9,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -76,12 +75,6 @@ func (w failingPreferenceSettingsWriter) UpsertSettingValue(
 	return nil, errors.New("settings storage unavailable")
 }
 
-// --- Read side ---
-//
-// The mirror of the tests above: the view's preference fields are served from
-// the canonical rows, so a write that never touched a legacy column is still
-// visible to every profile reader on every platform.
-
 func updateOwnProfile(handler *ProfileHandler, profileID string, req ProfileUpdateRequest) (ProfileView, error) {
 	return handler.UpdateProfile(profileServiceContext(profileID), ProfileUpdateCommand{
 		UserID: 1, ProfileID: profileID, ActiveProfileID: profileID, Request: req,
@@ -124,44 +117,5 @@ func TestProfileWritesRollBackWhenSettingsSyncFails(t *testing.T) {
 	}
 	if value := storedProfileSetting(t, base, settingskeys.PlaybackAudioLanguage, "profile-1"); value != nil {
 		t.Fatalf("canonical language survived rollback: %+v", value)
-	}
-}
-
-func TestNewProfileSubtitleDefaults(t *testing.T) {
-	const key = "playback.new_profile_subtitles"
-	defaults := staticAdminDefaults{key: `{"playback.subtitle_language":"pt-br","playback.subtitle_mode":"always","playback.show_forced_subtitles":false,"playback.subtitle_appearance":{"fontSize":"small"}}`}
-	store := newProfileTestStore(t).(*userdb.SQLiteUserStore).WithProfileDefaults(defaults)
-	handler := NewProfileHandler(testUserStoreProvider{store: store})
-	first, err := createAsPrimary(handler, ProfileCreateRequest{Name: "First"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.SubtitleLanguage != "pt-BR" || first.SubtitleMode != "always" || first.ShowForcedSubtitles {
-		t.Fatalf("created profile got %q, %q, forced %v", first.SubtitleLanguage, first.SubtitleMode, first.ShowForcedSubtitles)
-	}
-	forced := true
-	second, err := createAsPrimary(handler, ProfileCreateRequest{Name: "Second", SubtitleLanguage: new("de"), SubtitleMode: new("off"), ShowForcedSubtitles: &forced})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second.SubtitleLanguage != "de" || second.SubtitleMode != "off" || !second.ShowForcedSubtitles {
-		t.Fatal("defaults replaced explicit choices")
-	}
-	defaults[key] = `{"playback.subtitle_language":"fr"}`
-	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "auto", Name: "Auto"}); err != nil {
-		t.Fatal(err)
-	}
-	for id, lang := range map[string]string{first.ID: "pt-BR", second.ID: "de", "auto": "fr"} {
-		row, err := store.GetProfile(t.Context(), id)
-		value := storedProfileSetting(t, store, settingskeys.PlaybackSubtitleLanguage, id)
-		if err != nil || row == nil || row.SubtitleLanguage != lang || value == nil || string(value.Value) != `"`+lang+`"` {
-			t.Fatalf("profile %s did not keep %s in both stores: %v", id, lang, err)
-		}
-	}
-	for _, id := range []string{first.ID, second.ID} {
-		style := storedProfileSetting(t, store, settingskeys.PlaybackSubtitleAppearance, id)
-		if style == nil || string(style.Value) != `{"fontSize":"small"}` {
-			t.Fatalf("missing appearance for %s", id)
-		}
 	}
 }

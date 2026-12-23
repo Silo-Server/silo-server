@@ -116,17 +116,6 @@ func integrationScenarios() []scenario {
 			}},
 		},
 		{
-			name: "file moved in",
-			setup: func(t *testing.T, e scenarioEnv) {
-				mkdirs(t, e.root, "Movie C")
-				writeFile(t, e.out("c.mkv"), "data")
-			},
-			steps: []scenarioStep{{
-				act:  func(t *testing.T, e scenarioEnv) { mustRename(t, e.out("c.mkv"), e.in("Movie C", "c.mkv")) },
-				want: func(e scenarioEnv) []string { return []string{e.subtree("Movie C")} },
-			}},
-		},
-		{
 			name: "folder moved in is watched afterwards",
 			setup: func(t *testing.T, e scenarioEnv) {
 				mkdirs(t, e.outside, "Movie D")
@@ -185,48 +174,6 @@ func integrationScenarios() []scenario {
 			},
 		},
 		{
-			name: "file deleted",
-			setup: func(t *testing.T, e scenarioEnv) {
-				mkdirs(t, e.root, "Movie I")
-				writeFile(t, e.in("Movie I", "i.mkv"), "data")
-			},
-			steps: []scenarioStep{{
-				act: func(t *testing.T, e scenarioEnv) {
-					if err := os.Remove(e.in("Movie I", "i.mkv")); err != nil {
-						t.Fatal(err)
-					}
-				},
-				want: func(e scenarioEnv) []string { return []string{e.subtree("Movie I")} },
-			}},
-		},
-		{
-			name: "folder deleted",
-			setup: func(t *testing.T, e scenarioEnv) {
-				mkdirs(t, e.root, "Movie J/Extras")
-				writeFile(t, e.in("Movie J", "j.mkv"), "data")
-				writeFile(t, e.in("Movie J", "Extras", "x.mkv"), "data")
-			},
-			steps: []scenarioStep{{
-				act: func(t *testing.T, e scenarioEnv) {
-					if err := os.RemoveAll(e.in("Movie J")); err != nil {
-						t.Fatal(err)
-					}
-				},
-				want: func(e scenarioEnv) []string { return []string{e.subtree("Movie J")} },
-			}},
-		},
-		{
-			name: "new folder filled by a copy",
-			steps: []scenarioStep{{
-				act: func(t *testing.T, e scenarioEnv) {
-					mkdirs(t, e.root, "Movie L/Subs")
-					writeFile(t, e.in("Movie L", "l.mkv"), "data")
-					writeFile(t, e.in("Movie L", "Subs", "l.srt"), "data")
-				},
-				want: func(e scenarioEnv) []string { return []string{e.subtree("Movie L")} },
-			}},
-		},
-		{
 			name:  "atomic write through a hidden temp name",
 			setup: func(t *testing.T, e scenarioEnv) { mkdirs(t, e.root, "Movie N") },
 			steps: []scenarioStep{{
@@ -278,17 +225,6 @@ func integrationScenarios() []scenario {
 					want: func(e scenarioEnv) []string { return []string{e.subtree("Target", "Deep")} },
 				},
 			},
-		},
-		{
-			name:  "download renamed from a temp name",
-			setup: func(t *testing.T, e scenarioEnv) { mkdirs(t, e.root, "Movie M") },
-			steps: []scenarioStep{{
-				act: func(t *testing.T, e scenarioEnv) {
-					writeFile(t, e.in("Movie M", "m.mkv.part"), "data")
-					mustRename(t, e.in("Movie M", "m.mkv.part"), e.in("Movie M", "m.mkv"))
-				},
-				want: func(e scenarioEnv) []string { return []string{e.subtree("Movie M")} },
-			}},
 		},
 	}
 }

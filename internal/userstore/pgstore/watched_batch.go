@@ -81,7 +81,7 @@ func (s *PostgresUserStore) applyWatchedBatchOnce(
 		slices.Sort(result.ClearedIDs)
 	}
 	if hasNonBlankWatchedTarget(watchedTargets) {
-		result.Entries, err = s.markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, nil)
+		result.Entries, err = s.markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, nil, false)
 		if err != nil {
 			return userstore.WatchedBatchResult{}, err
 		}
