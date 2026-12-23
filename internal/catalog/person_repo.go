@@ -599,7 +599,8 @@ func (r *PersonRepository) Get(ctx context.Context, id int64) (*models.Person, e
 
 // GetVisible retrieves a person by ID only when the viewer can see at least
 // one of the person's credits, using the predicate SearchScoped applies with
-// no media scope. A person the viewer cannot see answers pgx.ErrNoRows, the
+// no media scope, except that the playback-quality ceiling does not hide a
+// person from a read by ID. A person the viewer cannot see answers pgx.ErrNoRows, the
 // same as an unknown ID, so the answer does not reveal that the person exists.
 func (r *PersonRepository) GetVisible(ctx context.Context, id int64, filter AccessFilter) (*models.Person, error) {
 	var args []any
@@ -835,12 +836,13 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	// Episode access follows the parent series, while scope and excluded
 	// media types describe the credited item itself.
 	if scope.Listed {
-		appendListedLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
 		// Count only movies the filmography lists. A cast lookup for a
 		// specific item still shows its credits when opened from history.
-		if scope.ContentID == "" {
-			ApplyMovieCeilingFilter("access_item", filter, &conditions, args, argIdx)
+		listed := filter
+		if scope.ContentID != "" {
+			listed = filter.ForPersonalRecords()
 		}
+		appendListedLibraryAccessConditions("access_item.content_id", listed, &conditions, args, argIdx)
 	} else {
 		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
 	}
@@ -2095,8 +2097,8 @@ func spaceSeparatedTerm(term string) bool {
 
 // EnsureAccessible requires a credit on a visible video item before serving
 // person metadata or image bytes, including already cached derivatives. It
-// applies the SearchVisibleWithOptions rule, so a person the Jellyfin people
-// list shows also serves their photo.
+// applies the SearchVisibleWithOptions rule without the playback-quality
+// ceiling, so a person the Jellyfin people list shows also serves their photo.
 func (r *PersonRepository) EnsureAccessible(ctx context.Context, id int64, filter AccessFilter) error {
 	args := []any{id}
 	index := 2

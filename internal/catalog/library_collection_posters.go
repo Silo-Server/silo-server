@@ -73,11 +73,9 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	args := []any{collectionIDs, CollectionCollageSourceLimit}
 	argIdx := 3
 	var memberWhere strings.Builder
-	conditions := itemAccessConditions(access, &args, &argIdx)
 	// The member page leaves out a movie the viewer's ceiling rules out, so
 	// the collage does too.
-	ApplyMovieCeilingFilter("mi", access, &conditions, &args, &argIdx)
-	for _, condition := range conditions {
+	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
 	return `

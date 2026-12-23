@@ -987,11 +987,9 @@ func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []strin
 // out (see InSomeLibraryWhere), and it leaves out a movie the viewer's
 // quality ceiling rules out.
 func listedItemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
-	conditions := itemAccessConditions(access, args, argIdx)
-	ApplyMovieCeilingFilter("mi", access, &conditions, args, argIdx)
-	if access.AllowedLibraryIDs == nil && len(access.DisabledLibraryIDs) == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
-	}
+	var conditions []string
+	appendListedLibraryAccessConditions("mi.content_id", access, &conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -2365,7 +2363,7 @@ func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, condition
 	// no JOIN, and as a listing it leaves out an item in no library.
 	appendListedLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
 
-	applyAccessFilter("mi", filter, conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone search results.
@@ -2706,8 +2704,9 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	args = append(args, contentIDs)
 	argIdx++
 
+	// The IDs are named, so a movie above the viewer's quality ceiling stays.
 	if listed {
-		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
+		appendListedLibraryAccessConditions("mi.content_id", filter.ForPersonalRecords(), &conditions, &args, &argIdx)
 	} else {
 		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
 	}

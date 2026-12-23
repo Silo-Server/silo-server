@@ -1034,7 +1034,8 @@ func appendAudiobookAccessConditions(alias string, filter catalog.AccessFilter, 
 		*args = append(*args, filter.DisabledLibraryIDs)
 		*argIdx = *argIdx + 1
 	}
-	catalog.ApplySectionAccessFilter(alias, filter, conditions, args, argIdx)
+	// The playback-quality ceiling only hides movies.
+	catalog.ApplySectionAccessFilter(alias, filter.CeilingChecked(), conditions, args, argIdx)
 }
 
 func appendLibraryAccessConditions(alias string, filter catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {

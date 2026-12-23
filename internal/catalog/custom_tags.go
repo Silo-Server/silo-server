@@ -18,7 +18,7 @@ func (r *ItemRepository) ListCustomTags(ctx context.Context, filter AccessFilter
 	var args []any
 	argIdx := 1
 	appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", filter.CeilingChecked(), &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 		SELECT tag, COUNT(*)
 		FROM media_items mi, unnest(mi.custom_tags) AS tag

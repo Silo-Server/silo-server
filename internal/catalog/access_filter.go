@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -110,6 +111,25 @@ func (f AccessFilter) ForPersonalRecords() AccessFilter {
 	return f
 }
 
+// CeilingChecked is f for the row conditions of a listing whose library
+// condition already checks the playback-quality ceiling (MembershipCeilingSQL),
+// or whose rows are never movies.
+func (f AccessFilter) CeilingChecked() AccessFilter {
+	f.MaxPlaybackQuality = ""
+	return f
+}
+
+// CanUseLibraries reports whether the viewer's own library access allows every
+// one of the libraries ids; nil ids mean every library. A membership row of
+// such a library can check the ceiling (MembershipCeilingSQL).
+func (f AccessFilter) CanUseLibraries(ids []int) bool {
+	allowed := f.viewerLibraries().allowed
+	if allowed == nil {
+		return true
+	}
+	return ids != nil && !slices.ContainsFunc(ids, func(id int) bool { return !intInSlice(id, allowed) })
+}
+
 // viewerLibraries is the viewer's own library access: playableFiles once a
 // read has narrowed f, else f's library lists.
 func (f AccessFilter) viewerLibraries() *libraryAccess {
@@ -124,6 +144,17 @@ func (f AccessFilter) viewerLibraries() *libraryAccess {
 func (f AccessFilter) playableFileAccess() AccessFilter {
 	libraries := f.viewerLibraries()
 	return AccessFilter{AllowedLibraryIDs: libraries.allowed, DisabledLibraryIDs: libraries.disabled, MaxPlaybackQuality: f.MaxPlaybackQuality}
+}
+
+// playableFilesKey is the part of f that JSON and the library lists do not
+// show: the viewer's own libraries, which decide what plays under a
+// playback-quality ceiling once WithLibraryScope has narrowed f. Without a
+// ceiling they decide nothing and it is "", so viewers share an entry.
+func (f AccessFilter) playableFilesKey() string {
+	if f.playableFiles == nil || f.MaxPlaybackQuality == "" {
+		return ""
+	}
+	return fmt.Sprintf("|playable=%#v|%#v", sortedClone(f.playableFiles.allowed), sortedClone(f.playableFiles.disabled))
 }
 
 // WithoutPresentationLibrary is f read as if no library were named: no
@@ -186,22 +217,36 @@ func CanAccessLibraryCollection(collection *models.LibraryCollection, filter Acc
 	return !none
 }
 
-func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyAccessFilterKeyed(alias, alias+".content_id", filter, conditions, args, argIdx)
-	ApplyMovieCeilingFilter(alias, filter, conditions, args, argIdx)
+// argBinder returns the bind function of SQL builders that number their own
+// placeholders: it appends a value to args and returns its position, advancing
+// argIdx.
+func argBinder(args *[]any, argIdx *int) func(any) int {
+	return func(value any) int {
+		*args = append(*args, value)
+		*argIdx++
+		return *argIdx - 1
+	}
 }
 
-// ApplyMovieCeilingFilter leaves out of the media_items rows aliased alias a
-// movie with no present file within filter's playback-quality ceiling, for
-// readers that apply library and maturity access themselves.
-func ApplyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if playable := moviePlayableUnderCeilingSQL(alias, filter, func(value any) int {
-		*args = append(*args, value)
-		*argIdx = *argIdx + 1
-		return *argIdx - 1
-	}); playable != "" {
-		*conditions = append(*conditions, playable)
+func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	applyAccessFilterKeyed(alias, alias+".content_id", filter, conditions, args, argIdx)
+	applyMovieCeilingFilter(alias, filter, conditions, args, argIdx)
+}
+
+// applyMovieCeilingFilter leaves out of the media_items rows aliased alias a
+// movie with no present file the viewer may play under filter's
+// playback-quality ceiling. It looks up the movie's membership rows once more,
+// so a read that already has one checks the ceiling there instead
+// (MembershipCeilingSQL) and passes filter.CeilingChecked() on. The caller
+// applies the viewer's library access either way.
+func applyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	playable := movieCeilingSQL("ceiling_mil", filter, argBinder(args, argIdx))
+	if playable == "" {
+		return
 	}
+	*conditions = append(*conditions, fmt.Sprintf(
+		"NOT EXISTS (SELECT 1 FROM media_item_libraries ceiling_mil WHERE ceiling_mil.content_id = %s.content_id AND NOT %s)",
+		alias, playable))
 }
 
 // applyEpisodeRelationAccessFilter is applyAccessFilter for rows of
@@ -357,7 +402,8 @@ func maturityLimitConditions(alias string, limits access.MaturityLimits, args *[
 // "mi.content_id", or "e.series_id" for episode access resolved through the
 // parent series). allowedIdx and disabledIdx are 1-based SQL placeholder
 // positions for the allowed/disabled folder-ID arrays; 0 means that restriction
-// is not active.
+// is not active. ceiling is a MembershipCeilingSQL condition on the row mil, or
+// "" for a read that keeps a movie above the viewer's playback-quality ceiling.
 //
 // The predicates are independent EXISTS / NOT EXISTS subqueries — never
 // allow/deny checks against one joined membership row. The single-join form
@@ -369,19 +415,19 @@ func maturityLimitConditions(alias string, limits access.MaturityLimits, args *[
 // removed library, or metadata-refresh inserts not yet linked) must not become
 // visible to a restricted viewer through a vacuous NOT EXISTS. When an allowed
 // list is active it already implies membership, so no extra EXISTS is added.
-func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int) []string {
+func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int, ceiling string) []string {
 	var conditions []string
-	if allowedIdx > 0 {
+	switch {
+	case allowedIdx > 0:
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d))",
-			keyColumn, allowedIdx))
+			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d)%s)",
+			keyColumn, allowedIdx, ceiling))
+	case disabledIdx > 0 || ceiling != "":
+		conditions = append(conditions, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s%s)",
+			keyColumn, ceiling))
 	}
 	if disabledIdx > 0 {
-		if allowedIdx == 0 {
-			conditions = append(conditions, fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s)",
-				keyColumn))
-		}
 		conditions = append(conditions, fmt.Sprintf(
 			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d))",
 			keyColumn, disabledIdx))
@@ -390,20 +436,28 @@ func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int) []st
 }
 
 // appendLibraryAccessConditions binds the filter's library restrictions as args
-// and appends the matching libraryAccessConditions predicates for keyColumn.
+// and appends the matching libraryAccessConditions predicates for keyColumn. It
+// leaves the playback-quality ceiling out, which hides a movie from listings
+// but not from a read by ID.
 func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendLibraryAndCeilingConditions(keyColumn, filter.CeilingChecked(), conditions, args, argIdx)
+}
+
+// appendLibraryAndCeilingConditions is appendLibraryAccessConditions for a
+// listing: one membership lookup checks both the filter's library restrictions
+// and its playback-quality ceiling. Follow it with row conditions that leave
+// the ceiling out (CeilingChecked).
+func appendLibraryAndCeilingConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	bind := argBinder(args, argIdx)
 	var allowedIdx, disabledIdx int
 	if filter.AllowedLibraryIDs != nil {
-		*args = append(*args, filter.AllowedLibraryIDs)
-		allowedIdx = *argIdx
-		*argIdx = *argIdx + 1
+		allowedIdx = bind(filter.AllowedLibraryIDs)
 	}
 	if len(filter.DisabledLibraryIDs) > 0 {
-		*args = append(*args, filter.DisabledLibraryIDs)
-		disabledIdx = *argIdx
-		*argIdx = *argIdx + 1
+		disabledIdx = bind(filter.DisabledLibraryIDs)
 	}
-	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
+	ceiling := MembershipCeilingSQL("mil", filter, bind)
+	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx, ceiling)...)
 }
 
 // InSomeLibraryWhere requires the media item whose content ID is
@@ -417,15 +471,23 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
-// appendListedLibraryAccessConditions is appendLibraryAccessConditions for
+// inSomeLibraryUnderCeiling is InSomeLibraryWhere for a listing that names no
+// library for a viewer without a library allowlist: the same lookup leaves out a
+// movie the viewer's playback-quality ceiling rules out.
+func inSomeLibraryUnderCeiling(contentIDExpr string, filter AccessFilter, bind func(any) int) string {
+	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr +
+		MembershipCeilingSQL("in_library", filter, bind) + ")"
+}
+
+// appendListedLibraryAccessConditions is appendLibraryAndCeilingConditions for
 // listings such as search: with no library restriction it still applies
 // InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
 func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
+	before := len(*conditions)
+	appendLibraryAndCeilingConditions(keyColumn, filter, conditions, args, argIdx)
+	if len(*conditions) == before {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
-		return
 	}
-	appendLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
 }
 
 // ApplyLibraryAccessFilter appends the canonical item-level library allow/deny
@@ -433,6 +495,20 @@ func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, 
 // catalog package that must enforce the same dual-membership invariant.
 func ApplyLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	appendLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
+}
+
+// ApplyListedLibraryAccessFilter is ApplyLibraryAndCeilingFilter that also
+// requires the item to be in some library when the viewer has no library
+// restriction (InSomeLibraryWhere).
+func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendListedLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
+}
+
+// ApplyLibraryAndCeilingFilter is ApplyLibraryAccessFilter for a listing: the
+// same membership lookup also leaves out a movie the viewer's playback-quality
+// ceiling rules out. Follow it with row conditions for filter.CeilingChecked().
+func ApplyLibraryAndCeilingFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendLibraryAndCeilingConditions(keyColumn, filter, conditions, args, argIdx)
 }
 
 // episodeParentSeriesIDExpr resolves an episode row to its parent series for
@@ -569,34 +645,61 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
 }
 
-// moviePlayableUnderCeilingSQL renders, for the media_items row alias, the
-// condition that it is not a movie or has a present file that passes
-// FileAllowedByAccess under the viewer's own library access
-// (playableFileAccess), or "" when the filter sets no playback-quality ceiling.
-// It is the movie counterpart of EpisodePlayableUnderCeilingSQL: a movie whose
-// every file exceeds the ceiling has no version the viewer may play, so
-// listings leave it out rather than offer a title that cannot start.
+// movieCeilingSQL renders, for the media_item_libraries row membership, the
+// condition that its item is not a movie or has a present file that passes
+// FileAllowedByAccess under the viewer's own library access (viewerLibraries),
+// or "" when the filter sets no playback-quality ceiling. It is the movie
+// counterpart of EpisodePlayableUnderCeilingSQL: a movie whose every file
+// exceeds the ceiling has no version the viewer may play, so listings leave it
+// out rather than offer a title that cannot start.
 //
-// A movie's files normally name no episode, so the first check reads only
-// those, through idx_media_files_present_movie. A series turned into a movie by
-// a group override can keep its files' episode links, so a movie that fails the
-// first check is looked up once more by its linked files. That lookup is a
-// scalar subquery because PostgreSQL would hash an EXISTS over every episode
-// file. bind records a value and returns its placeholder position.
-func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(any) int) string {
-	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
+// The row must be of a library the viewer can use. Its column for the ceiling
+// is NULL when that library holds such a file, and otherwise lists the
+// libraries that do. Database triggers keep it with every write of the files
+// (migration store_movie_quality_by_library), under the rule of
+// access.QualityAllowed. bind records a value and returns its placeholder
+// position.
+//
+// The condition starts with the part that is the same for every viewer, written
+// so that the 1080p column's index and statistics apply: in a library where
+// little plays, a listing then starts from the titles that do.
+func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
+	column := membership + ".movie_1080p_libraries"
+	switch access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) {
+	case "":
 		return ""
+	case access.PlaybackQuality4K:
+		column = membership + ".movie_2160p_libraries"
 	}
-	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter.playableFileAccess(), bind), " AND ")
-	playableFiles := `SELECT TRUE FROM media_files mf
-		WHERE mf.content_id = ` + alias + `.content_id
-		  AND mf.missing_since IS NULL
-		  AND ` + fileAccess
-	return `(` + alias + `.type <> 'movie' OR EXISTS (
-		` + playableFiles + ` AND mf.episode_id IS NULL
-	) OR COALESCE((
-		` + playableFiles + ` AND mf.episode_id IS NOT NULL LIMIT 1
-	), FALSE))`
+	playsSomewhere := fmt.Sprintf("(%[1]s IS NULL OR %[1]s > '{}')", column)
+	libraries := filter.viewerLibraries()
+	switch {
+	case libraries.allowed != nil:
+		usable := make([]int, 0, len(libraries.allowed))
+		for _, id := range libraries.allowed {
+			if !intInSlice(id, libraries.disabled) {
+				usable = append(usable, id)
+			}
+		}
+		return fmt.Sprintf("(%[1]s AND (%[2]s IS NULL OR %[2]s && $%[3]d::int[]))", playsSomewhere, column, bind(usable))
+	case len(libraries.disabled) > 0:
+		return fmt.Sprintf("(%[1]s AND (%[2]s IS NULL OR NOT (%[2]s <@ $%[3]d::int[])))", playsSomewhere, column, bind(libraries.disabled))
+	default:
+		return playsSomewhere
+	}
+}
+
+// MembershipCeilingSQL renders filter's playback-quality ceiling as a further
+// " AND ..." condition on the media_item_libraries row aliased membership, or
+// "" without a ceiling. A listing adds it where it already reads a row of a
+// library the viewer can use, so the ceiling costs no lookup of its own, and
+// passes filter.CeilingChecked() to the access conditions that follow. bind
+// records a value and returns its placeholder position.
+func MembershipCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
+	if playable := movieCeilingSQL(membership, filter, bind); playable != "" {
+		return " AND " + playable
+	}
+	return ""
 }
 
 // MediaFileAccessSQL renders FileAllowedByAccess as SQL conditions over the

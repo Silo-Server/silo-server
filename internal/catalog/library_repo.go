@@ -375,8 +375,8 @@ func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, d
 	itemConds := []string{"mi.content_id = req.content_id"}
 	episodeConds := []string{"e.content_id = req.content_id"}
 
-	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx)...)
-	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx)...)
+	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx, "")...)
+	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx, "")...)
 	itemConds = append(itemConds, maturityConds...)
 	episodeConds = append(episodeConds, maturityConds...)
 

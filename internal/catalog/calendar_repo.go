@@ -181,14 +181,9 @@ func (r *CalendarRepository) buildMovieBranch(startArg, endArg, restrictArg int,
 		"mi.type = 'movie'",
 		fmt.Sprintf("%s BETWEEN $%d::date AND $%d::date", movieCalendarDateExpr, startArg, endArg),
 	}
-	r.appendLibraryExistsClauses("mi.content_id", f, &conditions, args, argIdx)
+	r.appendLibraryExistsClauses("mi.content_id", f, f.MaxPlaybackQuality, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
 	r.appendRestrictClause("mi.content_id", restrictArg, f, &conditions)
-	ApplyMovieCeilingFilter("mi", AccessFilter{
-		AllowedLibraryIDs:  f.AllowedLibraryIDs,
-		DisabledLibraryIDs: f.DisabledLibraryIDs,
-		MaxPlaybackQuality: f.MaxPlaybackQuality,
-	}, &conditions, args, argIdx)
 
 	return fmt.Sprintf(`SELECT mi.content_id, 'movie'::text AS type,
        mi.title, NULL::text AS episode_title, NULL::text AS series_id,
@@ -207,7 +202,7 @@ func (r *CalendarRepository) buildFilteredEpisodesCTE(startArg, endArg, restrict
 		"e.season_number > 0", // exclude specials
 		episodeShownSQL("e"),
 	}
-	r.appendLibraryExistsClauses("e.series_id", f, &conditions, args, argIdx)
+	r.appendLibraryExistsClauses("e.series_id", f, "", &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
 	r.appendRestrictClause("e.series_id", restrictArg, f, &conditions)
 
@@ -239,7 +234,7 @@ func (r *CalendarRepository) buildFilteredSeasonsCTE(startArg, endArg, restrictA
 		"s.season_number > 0", // exclude specials
 		"(NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number) OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND " + episodeShownSQL("e") + "))",
 	}
-	r.appendLibraryExistsClauses("s.series_id", f, &conditions, args, argIdx)
+	r.appendLibraryExistsClauses("s.series_id", f, "", &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
 	r.appendRestrictClause("s.series_id", restrictArg, f, &conditions)
 
@@ -275,8 +270,18 @@ func (r *CalendarRepository) appendContentRatingClause(miAlias string, f Calenda
 
 // appendLibraryExistsClauses adds library-scoping via EXISTS subqueries.
 // Using EXISTS instead of JOIN avoids row multiplication when an item
-// belongs to multiple libraries, eliminating the need for DISTINCT.
-func (r *CalendarRepository) appendLibraryExistsClauses(contentIDExpr string, f CalendarFilter, conditions *[]string, args *[]any, argIdx *int) {
+// belongs to multiple libraries, eliminating the need for DISTINCT. The lookup
+// also leaves out a movie with no file the viewer may play under
+// maxPlaybackQuality, which is "" for the episode and season branches.
+func (r *CalendarRepository) appendLibraryExistsClauses(contentIDExpr string, f CalendarFilter, maxPlaybackQuality string, conditions *[]string, args *[]any, argIdx *int) {
+	bind := argBinder(args, argIdx)
+	ceiling := func() string {
+		return MembershipCeilingSQL("mil", AccessFilter{
+			AllowedLibraryIDs:  f.AllowedLibraryIDs,
+			DisabledLibraryIDs: f.DisabledLibraryIDs,
+			MaxPlaybackQuality: maxPlaybackQuality,
+		}, bind)
+	}
 	if f.LibraryID != nil {
 		libraryAccess := AccessFilter{AllowedLibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs}
 		if _, none := libraryAccess.LibraryScope([]int{*f.LibraryID}); none {
@@ -285,27 +290,23 @@ func (r *CalendarRepository) appendLibraryExistsClauses(contentIDExpr string, f 
 		}
 
 		*conditions = append(*conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = $%d)",
-			contentIDExpr, *argIdx,
+			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = $%d%s)",
+			contentIDExpr, bind(*f.LibraryID), ceiling(),
 		))
-		*args = append(*args, *f.LibraryID)
-		*argIdx++
 	} else if f.AllowedLibraryIDs != nil {
 		if len(f.AllowedLibraryIDs) == 0 {
 			*conditions = append(*conditions, "1 = 0")
 			return
 		}
 		*conditions = append(*conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d))",
-			contentIDExpr, *argIdx,
+			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d)%s)",
+			contentIDExpr, bind(f.AllowedLibraryIDs), ceiling(),
 		))
-		*args = append(*args, f.AllowedLibraryIDs)
-		*argIdx++
 	} else {
 		// No library restrictions but still need to verify the item is in at least one library.
 		*conditions = append(*conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s)",
-			contentIDExpr,
+			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s%s)",
+			contentIDExpr, ceiling(),
 		))
 	}
 

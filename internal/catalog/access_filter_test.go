@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -104,5 +105,58 @@ func TestAccessFilterLibraryScope(t *testing.T) {
 				t.Fatalf("LibraryScope(%v) = (%v, none=%v), want (%v, none=%v)", tc.requested, ids, none, tc.wantIDs, tc.wantNone)
 			}
 		})
+	}
+}
+
+// A listing that checks the playback-quality ceiling reads what it reads
+// without one: the same membership lookups and no media file. Any lookup of its
+// own made every listing, count and filter value of a limited viewer several
+// times slower on a large catalog (#6164).
+func TestQualityCeilingAddsNoLookupToListings(t *testing.T) {
+	viewers := map[string]AccessFilter{
+		"every library":      {},
+		"allowed libraries":  {AllowedLibraryIDs: []int{1, 2}},
+		"disabled libraries": {DisabledLibraryIDs: []int{3}},
+	}
+	reads := map[string]func(AccessFilter) string{
+		"catalog count": func(f AccessFilter) string {
+			sql, _, _ := (&QueryExecutor{}).buildCountQuery(QueryDefinition{MediaScope: "movie"}, f)
+			return sql
+		},
+		"library page": func(f AccessFilter) string {
+			sql, _, _ := (&QueryExecutor{}).buildPreviewPageSQL(QueryDefinition{MediaScope: "movie", LibraryIDs: []int{2}}, f, 40, 0, false)
+			return sql
+		},
+		"browse": func(f AccessFilter) string {
+			plan, _, _ := (&BrowseRepository{}).buildBrowsePlan(BrowseFilters{Type: "movie", LibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs, MaxPlaybackQuality: f.MaxPlaybackQuality, Limit: 40})
+			return plan.fromClause + plan.whereClause
+		},
+		"filter values": func(f AccessFilter) string {
+			_, where, _, _ := filterWhereClause(BrowseFilters{LibraryID: 2, LibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs, MaxPlaybackQuality: f.MaxPlaybackQuality})
+			return where
+		},
+		"calendar": func(f AccessFilter) string {
+			sql, _ := (&CalendarRepository{}).buildListEventsQuery(CalendarFilter{AllowedLibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs, MaxPlaybackQuality: f.MaxPlaybackQuality})
+			return sql
+		},
+		"collection members": func(f AccessFilter) string {
+			sql, _ := buildCountVisibleStoredMembersSQL([]string{"c"}, f)
+			return sql
+		},
+	}
+	for viewer, filter := range viewers {
+		for name, read := range reads {
+			limited := filter
+			limited.MaxPlaybackQuality = "1080p"
+			unlimited, sql := read(filter), read(limited)
+			if !strings.Contains(sql, "movie_1080p_libraries") {
+				t.Errorf("%s for a 1080p viewer of %s ignores the limit:\n%s", name, viewer, sql)
+			}
+			for _, table := range []string{"media_files", "media_item_libraries"} {
+				if strings.Count(sql, table) != strings.Count(unlimited, table) {
+					t.Errorf("%s for a 1080p viewer of %s reads %s more than without a limit:\n%s", name, viewer, table, sql)
+				}
+			}
+		}
 	}
 }

@@ -17,10 +17,10 @@ design; it is never served.
 A collection without an assigned poster shows a collage of its members'
 posters. Each viewer sees the first four members it can access that have a poster, in
 collection order. Access uses the same predicates as the collection's member list
-(`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types),
-plus, for server collections, `ApplyMovieCeilingFilter`, which leaves out a movie with no file
-within the viewer's playback-quality ceiling, so the sources are chosen from titles the viewer's
-member list shows. A recorded smart collage keeps its sources until its next refresh. A smart collection lists
+(library allow and deny lists, maturity limits, excluded media types, and for server
+collections the viewer's playback-quality ceiling: `listedItemAccessConditions`), so the
+sources are chosen from titles the viewer's member list shows. A recorded smart collage keeps
+its sources until its next refresh. A smart collection lists
 its members from its query, so its sources are the first matches the viewer's list of it shows
 (see [Smart collections](#smart-collections)). Only `collection_type` makes a collection live: a
 query definition on any other type is ignored, and its members are its stored items
@@ -115,6 +115,16 @@ to the stored count. Whether a smart collection has members is counted live, nev
 cache. A collection empty for everyone stays listed. This covers the library Collections tab,
 server collections and Jellyfin BoxSets (list, by ID, detail and session-authorized images).
 Unrestricted viewers and the admin collection routes keep the stored count.
+
+A viewer whose only limit is a playback-quality ceiling gets its numbers without that extra
+work, except on Jellyfin, where every viewer is counted live. `ListLibraryCollectionsOptions.Viewer`
+has the list count stored members under the ceiling in the pass that counts them anyway.
+`SmartCountRefresher` keeps each smart collection's count for both ceilings in
+`library_collection_quality_counts` whenever it recounts the collection, for the ceilings some
+account, profile or access group sets. A row belongs to one `smart_rule_generation` and one
+`item_count_cached`. While a collection has no matching row, and whenever the kept number is zero,
+it is counted live. A scan also recounts collections drawing from a library that shares titles
+with the scanned one, because a 1080p copy there changes what plays here.
 
 ## Personal collections
 

@@ -118,4 +118,7 @@ func TestNarrowedScopeKeysSeparateViewerFileLibraries(t *testing.T) {
 	if collageAccessKey(IntersectAccess(one, owner)) == collageAccessKey(IntersectAccess(two, owner)) {
 		t.Error("the viewers share a collection poster")
 	}
+	if searchScopeDigest(CatalogSearchRequest{Access: IntersectAccess(one, owner)}) == searchScopeDigest(CatalogSearchRequest{Access: IntersectAccess(two, owner)}) {
+		t.Error("the viewers share a search's ranking")
+	}
 }

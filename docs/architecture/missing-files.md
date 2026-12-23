@@ -136,6 +136,32 @@ the delivery arrived is scanned as it stands. Deleting the last folder under a
 library root leaves that root suspect-empty, so its titles stay protected
 like any other emptied root.
 
+## Movie quality on memberships
+
+A viewer with a playback-quality ceiling is not listed a movie with no present file
+`FileAllowedByAccess` admits. Looking those files up for each movie made listings, counts and
+filter values several times slower, so the answer is kept on the membership row they read anyway:
+
+- `media_item_libraries.movie_1080p_libraries` is NULL when this library itself holds a present
+  file of the movie at 1080p or below, and for everything that is not a movie. Otherwise it lists
+  the libraries that do hold one, `{}` when none does. `movie_2160p_libraries` is the same for the
+  4K ceiling.
+- The viewer may play the movie when the value is NULL or names a library they can use. That
+  holds for any membership row of a library they can use, so a "Movies 4K" page needs no second
+  lookup to find the 1080p copy in "Movies". `catalog.MembershipCeilingSQL` renders it.
+- In a library of 4K releases, little may play for a viewer limited to 1080p. An index and extended
+  statistics on the 1080p column keep such a listing from walking the whole catalog in sort order.
+- Triggers on `media_files`, `media_item_libraries` and `media_items.type` keep both columns, so
+  every writer is covered, including a node still on an older version. They note the titles a
+  transaction touches in `movie_quality_pending`, and a deferred trigger there updates the columns
+  once, as the transaction commits. The rank they compare is
+  `playback_quality_rank`, the SQL form of `access.QualityAllowed`. Changing that rule needs a
+  migration that replaces the function and recomputes the columns.
+- A file and a membership can be written at once by two transactions that do not see each other.
+  `refresh_movie_quality_libraries` takes an advisory lock for the movie before it reads the files,
+  so the second one waits for the first to commit. Call it only at commit: held any earlier, that
+  lock deadlocks with the file, item and membership rows that scans and merges lock.
+
 ## Files without video
 
 A movie, series, or mixed library picks its files by extension, so it also

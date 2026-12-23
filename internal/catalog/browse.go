@@ -571,6 +571,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	// directly — turning a full-library scan + heapsort into a top-N index
 	// walk.
 	singleLibraryNoDedup := filters.LibraryID > 0 && scopeLibraryIDs == nil && !needsPersonJoin
+	bind := argBinder(&args, &argIdx)
 
 	if filters.PersonID > 0 {
 		conditions = append(conditions, fmt.Sprintf("ip.person_id = $%d", argIdx))
@@ -597,16 +598,23 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 			conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = ANY($%d)", argIdx))
 		} else {
 			allowedArgIdx = argIdx
-			conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0)...)
 		}
 		args = append(args, scopeLibraryIDs)
 		argIdx++
 	}
 
 	// Without the membership join or an allowance an item must still belong to
-	// some library; the allowance's EXISTS already requires that.
-	if !needsLibJoin && allowedArgIdx == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+	// some library; the allowance's EXISTS already requires that. Whichever
+	// membership row the browse reads also checks the playback-quality ceiling.
+	switch {
+	case needsLibJoin:
+		if playable := movieCeilingSQL("mil", browseCeilingAccess(filters), bind); playable != "" {
+			conditions = append(conditions, playable)
+		}
+	case allowedArgIdx > 0:
+		conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0, MembershipCeilingSQL("mil", browseCeilingAccess(filters), bind))...)
+	default:
+		conditions = append(conditions, inSomeLibraryUnderCeiling("mi.content_id", browseCeilingAccess(filters), bind))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
@@ -617,7 +625,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
-	applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
@@ -789,13 +797,22 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		args = append(args, filters.LibraryIDs)
 		argIdx++
 	}
+	// The membership lookup also leaves out a movie the viewer's
+	// playback-quality ceiling rules out.
+	membershipCeiling := func(membership string) string {
+		if isEpisodeCatalogScope(mediaScope) {
+			return ""
+		}
+		return MembershipCeilingSQL(membership, browseCeilingAccess(filters), argBinder(&args, &argIdx))
+	}
 	if len(positiveLibraryConditions) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND %s)",
+			"EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND %s%s)",
 			membershipTable,
 			membershipKey,
 			libraryContentExpr,
 			strings.Join(positiveLibraryConditions, " AND "),
+			membershipCeiling("mil_scope_in"),
 		))
 	}
 
@@ -804,10 +821,11 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	// listing leaves out. The membership table follows the scope here.
 	if len(positiveLibraryConditions) == 0 && (len(filters.DisabledLibraryIDs) > 0 || !isEpisodeCatalogScope(mediaScope)) {
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s)",
+			"EXISTS (SELECT 1 FROM %s mil_scope_any WHERE mil_scope_any.%s = %s%s)",
 			membershipTable,
 			membershipKey,
 			libraryContentExpr,
+			membershipCeiling("mil_scope_any"),
 		))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
@@ -832,7 +850,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		appendEpisodeParentLibraryAccessByEpisodeID(libraryContentExpr, parentAccess, &conditions, &args, &argIdx)
 		applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	} else {
-		applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
+		applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation
@@ -1873,18 +1891,15 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 	}
 }
 
-// browseRowAccess is the row-level access a browse applies to media items: the
-// maturity limits, and through the file-level access the playback-quality
-// ceiling, which leaves out a movie with no version the viewer may play.
-func browseRowAccess(filters BrowseFilters) AccessFilter {
-	rowAccess := compatMediaFileAccess(filters)
+// browseCeilingAccess is the access whose playback-quality ceiling decides
+// which movies a browse lists. Records keep a ruled-out movie; the language
+// filters still count only files within the ceiling (compatMediaFileAccess).
+func browseCeilingAccess(filters BrowseFilters) AccessFilter {
+	access := compatMediaFileAccess(filters)
 	if filters.KeepRuledOutMovies {
-		// Records keep a ruled-out movie; the language filters still count
-		// only files within the ceiling (compatMediaFileAccess).
-		rowAccess = rowAccess.ForPersonalRecords()
+		access = access.ForPersonalRecords()
 	}
-	rowAccess.MaturityLimits = filters.MaturityLimits
-	return rowAccess
+	return access
 }
 
 // compatMediaFileAccess is the file-level part of the viewer's access carried

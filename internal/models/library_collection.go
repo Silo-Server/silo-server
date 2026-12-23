@@ -41,7 +41,11 @@ type LibraryCollection struct {
 	LastSyncAt         *time.Time
 	SyncSchedule       *string
 	NextSyncAt         *time.Time
-	ItemCount          int
+	// ItemCount is how many members the collection has, or with
+	// ItemCountQuality set, how many of them have a version within that
+	// playback-quality ceiling.
+	ItemCount        int
+	ItemCountQuality string `json:"-"`
 	// HideWatched hides from each viewer the members its profile has
 	// watched. Membership stays shared; the filter applies per viewer.
 	HideWatched bool

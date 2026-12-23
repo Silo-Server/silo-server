@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -71,7 +72,30 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 	if len(libraryIDs) == 0 {
 		return 0, 0
 	}
-	return r.refreshMatching(ctx, libraryIDs)
+	return r.refreshMatching(ctx, r.withSharedTitles(ctx, libraryIDs))
+}
+
+// withSharedTitles adds to the scanned libraryIDs those that hold one of the
+// same titles. A 1080p copy added to one library changes which movies of
+// another play under a playback-quality ceiling.
+func (r *SmartCountRefresher) withSharedTitles(ctx context.Context, libraryIDs []int) []int {
+	if r == nil || r.Pool == nil {
+		return libraryIDs
+	}
+	rows, err := r.Pool.Query(ctx, `
+		SELECT f.id FROM media_folders f
+		WHERE f.id = ANY($1) OR EXISTS (
+			SELECT 1 FROM media_item_libraries scanned
+			JOIN media_item_libraries other ON other.content_id = scanned.content_id
+			WHERE scanned.media_folder_id = ANY($1) AND other.media_folder_id = f.id)`, libraryIDs)
+	if err == nil {
+		var ids []int
+		if ids, err = pgx.CollectRows(rows, pgx.RowTo[int]); err == nil {
+			return ids
+		}
+	}
+	slog.WarnContext(ctx, "smart-count refresher: finding libraries with shared titles failed", "component", "catalog", "error", err)
+	return libraryIDs
 }
 
 // refreshMatching refreshes every smart collection when libraryIDs is nil,
@@ -81,7 +105,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 		return 0, 0
 	}
 	rows, err := r.Pool.Query(ctx, `
-		SELECT id, query_definition
+		SELECT id, query_definition, smart_rule_generation
 		FROM library_collections
 		WHERE collection_type = 'smart'
 	`)
@@ -92,13 +116,14 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	defer rows.Close()
 
 	type entry struct {
-		id  string
-		def []byte
+		id         string
+		def        []byte
+		generation int64
 	}
 	var batch []entry
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.id, &e.def); err != nil {
+		if err := rows.Scan(&e.id, &e.def, &e.generation); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: scan failed", "component", "catalog", "error", err)
 			return refreshed, errs + 1
 		}
@@ -113,7 +138,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 
 	for _, e := range batch {
-		if err := r.refreshOne(ctx, e.id, e.def, true); err != nil {
+		if err := r.refreshOne(ctx, e.id, e.def, e.generation, true); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: collection failed", "component", "catalog", "collection_id", e.id, "error", err)
 			errs++
 			continue
@@ -140,11 +165,12 @@ func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID stri
 	}
 	var def []byte
 	var typ string
+	var generation int64
 	if err := r.Pool.QueryRow(ctx, `
-		SELECT collection_type, query_definition
+		SELECT collection_type, query_definition, smart_rule_generation
 		FROM library_collections
 		WHERE id = $1
-	`, collectionID).Scan(&typ, &def); err != nil {
+	`, collectionID).Scan(&typ, &def, &generation); err != nil {
 		return fmt.Errorf("loading collection: %w", err)
 	}
 	if typ != "smart" {
@@ -153,7 +179,7 @@ func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID stri
 		}
 		return nil
 	}
-	return r.refreshOne(ctx, collectionID, def, includeMembers)
+	return r.refreshOne(ctx, collectionID, def, generation, includeMembers)
 }
 
 // RefreshSmartMembers refreshes only collectionID's materialized rows in
@@ -271,8 +297,8 @@ func deleteSmartMembersIfAnyInTx(ctx context.Context, tx pgx.Tx, collectionID st
 	return nil
 }
 
-func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, includeMembers bool) error {
-	countErr := r.refreshCount(ctx, id, defJSON)
+func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, generation int64, includeMembers bool) error {
+	countErr := r.refreshCount(ctx, id, defJSON, generation)
 	var memberErr error
 	if includeMembers {
 		if err := r.RefreshSmartMembers(ctx, id); err != nil {
@@ -282,17 +308,48 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 	return errors.Join(countErr, memberErr)
 }
 
-func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte) error {
+// ceilingsInUse reads which playback-quality ceilings an account, a profile or
+// an access group sets.
+func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) (map[string]bool, error) {
+	rows, err := r.Pool.Query(ctx, `
+		SELECT max_playback_quality FROM users WHERE max_playback_quality <> ''
+		UNION SELECT max_playback_quality FROM user_profiles WHERE max_playback_quality <> ''
+		UNION SELECT max_playback_quality FROM access_groups WHERE max_playback_quality <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
+	}
+	values, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading playback-quality limits: %w", err)
+	}
+	inUse := make(map[string]bool, 2)
+	for _, value := range values {
+		inUse[access.NormalizePlaybackQuality(value)] = true
+	}
+	return inUse, nil
+}
+
+// refreshCount stores how many members the rules defJSON, of generation, match
+// for a viewer without limits and for one with each playback-quality ceiling in
+// use.
+func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte, generation int64) error {
 	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
 	if err != nil {
 		return fmt.Errorf("parse query_definition: %w", err)
 	}
 	previewDef := ApplySmartCollectionItemLimit(def.Normalize())
-	previewCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	_, total, err := r.Executor.Preview(previewCtx, previewDef, AccessFilter{}, 1)
-	cancel()
+	count := func(access AccessFilter) (int, error) {
+		previewCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, total, err := r.Executor.Preview(previewCtx, previewDef, access, 1)
+		if err != nil {
+			return 0, fmt.Errorf("preview: %w", err)
+		}
+		return total, nil
+	}
+	total, err := count(AccessFilter{})
 	if err != nil {
-		return fmt.Errorf("preview: %w", err)
+		return err
 	}
 	// Any write to the row advances the collection's revision, which ends open
 	// catalog cursors and fails editor saves, so an unchanged count is left
@@ -303,6 +360,41 @@ func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJS
 		WHERE id = $2 AND item_count_cached IS DISTINCT FROM $1
 	`, total, id); err != nil {
 		return fmt.Errorf("update cache: %w", err)
+	}
+
+	inUse, err := r.ceilingsInUse(ctx)
+	if err != nil {
+		return err
+	}
+	// NULL for a ceiling nobody has, which spares a count of the catalog.
+	within := func(quality string) (*int, error) {
+		if !inUse[quality] {
+			return nil, nil
+		}
+		if total == 0 || !MediaScopeMatchesItemType(previewDef.MediaScope, "movie") {
+			return &total, nil
+		}
+		n, err := count(AccessFilter{MaxPlaybackQuality: quality})
+		return &n, err
+	}
+	within1080p, err := within(access.PlaybackQualityStandard)
+	if err != nil {
+		return err
+	}
+	within2160p, err := within(access.PlaybackQuality4K)
+	if err != nil {
+		return err
+	}
+	// A recount that read older rules must not replace the current ones' row.
+	if _, err := r.Pool.Exec(ctx, `
+		INSERT INTO library_collection_quality_counts AS qc (collection_id, rule_generation, total, within_1080p, within_2160p)
+		SELECT lc.id, $2, $3, $4, $5 FROM library_collections lc WHERE lc.id = $1
+		ON CONFLICT (collection_id) DO UPDATE
+		SET rule_generation = EXCLUDED.rule_generation, total = EXCLUDED.total,
+		    within_1080p = EXCLUDED.within_1080p, within_2160p = EXCLUDED.within_2160p
+		WHERE qc.rule_generation <= EXCLUDED.rule_generation
+	`, id, generation, total, within1080p, within2160p); err != nil {
+		return fmt.Errorf("update counts by quality: %w", err)
 	}
 	return nil
 }

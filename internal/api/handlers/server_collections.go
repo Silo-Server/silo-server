@@ -76,7 +76,7 @@ func (h *LibraryCollectionHandler) ListServerCollections(ctx context.Context, ac
 
 		// ListByLibrary returns only visible collections, ordered
 		// featured-first, so the capped slice surfaces the best ones.
-		collections, err := h.repo.ListByLibrary(ctx, f.ID, catalog.ListLibraryCollectionsOptions{})
+		collections, err := h.repo.ListByLibrary(ctx, f.ID, catalog.ListLibraryCollectionsOptions{Viewer: access})
 		if err != nil {
 			return ServerCollectionsView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collections")
 		}
@@ -184,7 +184,7 @@ func (h *LibraryCollectionHandler) PageLibraryServerCollections(ctx context.Cont
 	if err := requireEnabledLibrary(ctx, h.FolderRepo, q.LibraryID); err != nil {
 		return LibraryServerCollectionsPage{}, err
 	}
-	collections, err := h.repo.ListByLibrary(ctx, q.LibraryID, catalog.ListLibraryCollectionsOptions{IncludeHidden: q.IncludeHidden})
+	collections, err := h.repo.ListByLibrary(ctx, q.LibraryID, catalog.ListLibraryCollectionsOptions{IncludeHidden: q.IncludeHidden, Viewer: q.Access})
 	if err != nil {
 		return LibraryServerCollectionsPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collections")
 	}

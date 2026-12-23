@@ -2191,11 +2191,11 @@ func (f *Fetcher) fetchFormatShowcase(ctx context.Context, s ResolvedSection, li
 
 	conditions = append(conditions, formatCond)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -2248,11 +2248,11 @@ func (f *Fetcher) fetchAdminCuratedList(ctx context.Context, s ResolvedSection, 
 	args = append(args, p.ItemIDs)
 	argIdx++
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
@@ -2451,11 +2451,11 @@ func (f *Fetcher) topPersonCandidates(ctx context.Context, kind int, libraryID *
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	whereClause := "WHERE 1=1"
 	if len(conditions) > 0 {
@@ -2501,11 +2501,11 @@ func (f *Fetcher) topStudioCandidates(ctx context.Context, libraryID *int, libra
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -2863,11 +2863,11 @@ func buildRecentlyAddedMultiLibraryQuery(s ResolvedSection, cfgFilters SectionCo
 
 	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -2918,9 +2918,18 @@ func buildRecentlyAddedSingleLibraryQuery(s ResolvedSection, cfgFilters SectionC
 	var args []any
 	argIdx := 1
 
-	conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = $%d", argIdx))
-	args = append(args, singleLibraryID)
-	argIdx++
+	bind := func(value any) int {
+		args = append(args, value)
+		argIdx++
+		return argIdx - 1
+	}
+	membership := fmt.Sprintf("mil.media_folder_id = $%d", bind(singleLibraryID))
+	rowFilter := filter
+	if filter.CanUseLibraries([]int{singleLibraryID}) {
+		membership += catalog.MembershipCeilingSQL("mil", filter, bind)
+		rowFilter = filter.CeilingChecked()
+	}
+	conditions = append(conditions, membership)
 
 	if libraryIDs != nil {
 		if len(libraryIDs) == 0 {
@@ -2946,7 +2955,7 @@ func buildRecentlyAddedSingleLibraryQuery(s ResolvedSection, cfgFilters SectionC
 	}
 
 	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -2968,11 +2977,11 @@ func buildRecentlyReleasedQuery(s ResolvedSection, libraryID *int, libraryIDs []
 
 	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -3110,11 +3119,11 @@ func buildRandomQuery(s ResolvedSection, libraryID *int, libraryIDs []int, filte
 
 	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -3282,11 +3291,11 @@ func contentIDScopeConditions(contentIDs []string, libraryID *int, libraryIDs []
 	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
 
 	effectiveLibraryIDs := effectiveFetchLibraryIDs(libraryIDs, filter)
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, effectiveLibraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, effectiveLibraryIDs, cfgFilters.LibraryIDs(), filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 	return conditions, args, fromClause
 }
 
@@ -3330,7 +3339,7 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 		return nil, nil, false
 	}
 
-	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("si", filter.CeilingChecked(), &conditions, &args, &argIdx)
 	bind := func(value any) int {
 		args = append(args, value)
 		return len(args)
@@ -3843,11 +3852,11 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -3997,11 +4006,11 @@ func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libr
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
 
@@ -4062,18 +4071,34 @@ func (f *Fetcher) fetchMostWatched(ctx context.Context, s ResolvedSection, libra
 // item must still belong to some library, so a stale or provisional
 // media_items row left without memberships (its files removed) never shows on
 // Home while its library pages already leave it out.
-func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int, disabledLibraryIDs []int, argIdx int) (string, []string, []any, int) {
+//
+// One of those lookups also checks filter's playback-quality ceiling. The last
+// result is filter for the row conditions that follow, without the ceiling once
+// a lookup has checked it.
+func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int, filter catalog.AccessFilter, argIdx int) (string, []string, []any, int, catalog.AccessFilter) {
 	fromClause := "media_items mi"
 	var conditions []string
 	var args []any
+	rowFilter := filter
 
+	bind := func(value any) int {
+		args = append(args, value)
+		argIdx++
+		return argIdx - 1
+	}
+	ceiling := func(ids []int) string {
+		if !filter.CanUseLibraries(ids) {
+			return ""
+		}
+		condition := catalog.MembershipCeilingSQL("mil_scope_in", rowFilter, bind)
+		rowFilter = filter.CeilingChecked()
+		return condition
+	}
 	memberOfAny := func(ids []int) {
 		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id AND mil_scope_in.media_folder_id = ANY($%d))",
-			argIdx,
+			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id AND mil_scope_in.media_folder_id = ANY($%d)%s)",
+			bind(append([]int(nil), ids...)), ceiling(ids),
 		))
-		args = append(args, append([]int(nil), ids...))
-		argIdx++
 	}
 
 	if libraryID != nil {
@@ -4087,27 +4112,26 @@ func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int,
 	if libraryIDs != nil {
 		if len(libraryIDs) == 0 {
 			conditions = append(conditions, "1 = 0")
-			return fromClause, conditions, args, argIdx
+			return fromClause, conditions, args, argIdx, rowFilter
 		}
 		memberOfAny(libraryIDs)
 	}
 
 	if libraryID == nil && libraryIDs == nil && len(configLibraryIDs) == 0 {
-		conditions = append(conditions,
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_any WHERE mil_scope_any.content_id = mi.content_id)",
-		)
+		conditions = append(conditions, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id%s)",
+			ceiling(nil),
+		))
 	}
 
-	if len(disabledLibraryIDs) > 0 {
+	if len(filter.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil_scope_out WHERE mil_scope_out.content_id = mi.content_id AND mil_scope_out.media_folder_id = ANY($%d))",
-			argIdx,
+			bind(append([]int(nil), filter.DisabledLibraryIDs...)),
 		))
-		args = append(args, append([]int(nil), disabledLibraryIDs...))
-		argIdx++
 	}
 
-	return fromClause, conditions, args, argIdx
+	return fromClause, conditions, args, argIdx, rowFilter
 }
 
 func fetchSortClause(sort, order string) string {
@@ -4359,11 +4383,11 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 		argIdx += 2
 	}
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	limit := s.ItemLimit
 	if limit <= 0 {
@@ -4459,11 +4483,11 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		)`, fileScopeCond),
 	)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 
 	limit := s.ItemLimit
 	if limit <= 0 {
@@ -4618,11 +4642,11 @@ func genreRouletteCandidatesQuery(minRating float64, libraryID *int, libraryIDs 
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
+	fromClause, libConditions, libArgs, newArgIdx, rowFilter := buildLibraryScope(libraryID, libraryIDs, nil, filter, argIdx)
 	conditions = append(conditions, libConditions...)
 	args = append(args, libArgs...)
 	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", rowFilter, &conditions, &args, &argIdx)
 	catalog.AppendContentScope(&conditions, &args, &argIdx, filter)
 	catalog.AppendTMDBRatingFloor(&conditions, &args, &argIdx, minRating, recipes.DiscoveryMinVotes)
 	conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))

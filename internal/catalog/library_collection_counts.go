@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -29,6 +30,15 @@ func (f AccessFilter) NarrowsCatalog() bool {
 	limits := f.MaturityLimits
 	return f.AllowedLibraryIDs != nil || len(f.DisabledLibraryIDs) > 0 || f.AllowedContentIDs != nil ||
 		limits.Active() || len(f.ExcludedMediaTypes) > 0 || access.NormalizePlaybackQuality(f.MaxPlaybackQuality) != ""
+}
+
+// onlyCeiling is f's playback-quality ceiling when nothing else narrows the
+// viewer's catalog, or "".
+func (f AccessFilter) onlyCeiling() string {
+	if f.CeilingChecked().NarrowsCatalog() {
+		return ""
+	}
+	return access.NormalizePlaybackQuality(f.MaxPlaybackQuality)
 }
 
 // ViewerCollectionCount is what one server collection shows a viewer.
@@ -151,29 +161,98 @@ func (r *LibraryCollectionRepository) countUnwatchedMembers(ctx context.Context,
 	return counts, errors.Join(append(failures, batchFailures...)...)
 }
 
+// cachedQualityCounts reads the counts SmartCountRefresher keeps of smart
+// collections for a viewer whose only limit is the playback-quality ceiling
+// quality. One it has not counted under its current rules and total is absent.
+func (r *LibraryCollectionRepository) cachedQualityCounts(ctx context.Context, collections []*models.LibraryCollection, quality string) (map[string]int, error) {
+	counts := make(map[string]int, len(collections))
+	if quality == "" {
+		return counts, nil
+	}
+	smart := slices.DeleteFunc(slices.Clone(collections), func(c *models.LibraryCollection) bool {
+		return c == nil || !collectionUsesLiveQuery(c)
+	})
+	if len(smart) == 0 {
+		return counts, nil
+	}
+	column := "within_1080p"
+	if quality == access.PlaybackQuality4K {
+		column = "within_2160p"
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT qc.collection_id, qc.`+column+`
+		FROM library_collection_quality_counts qc
+		JOIN library_collections lc ON lc.id = qc.collection_id
+			AND lc.smart_rule_generation = qc.rule_generation AND lc.item_count_cached = qc.total
+		WHERE qc.collection_id = ANY($1) AND qc.`+column+` IS NOT NULL`, collectionIDs(smart))
+	if err != nil {
+		return nil, fmt.Errorf("reading smart collection counts by quality: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("scanning smart collection count by quality: %w", err)
+		}
+		counts[id] = n
+	}
+	return counts, rows.Err()
+}
+
+func collectionIDs(collections []*models.LibraryCollection) []string {
+	ids := make([]string, 0, len(collections))
+	for _, c := range collections {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
 // accessCollectionCounts is ViewerCollectionCounts for a viewer whose access
 // narrows the catalog, before any collection hides watched titles.
+//
+// A viewer whose only limit is a playback-quality ceiling is shown the numbers
+// already at hand, as a viewer without limits is: the listing's own count of
+// stored members, and the refresher's count of smart ones. A collection where
+// those find nothing is counted live, since it may be hidden for it.
 func (r *LibraryCollectionRepository) accessCollectionCounts(ctx context.Context, collections []*models.LibraryCollection, access AccessFilter) (map[string]ViewerCollectionCount, error) {
 	counts := make(map[string]ViewerCollectionCount, len(collections))
 	var stored []*models.LibraryCollection
 	var smart []*models.LibraryCollection
+	var failures []error
+	var ruledOut []*models.LibraryCollection // stored ones the ceiling leaves nothing of
+	quality := access.onlyCeiling()
+	cached, err := r.cachedQualityCounts(ctx, collections, quality)
+	if err != nil {
+		failures = append(failures, err)
+	}
 	for _, c := range collections {
-		if c == nil {
-			continue
-		}
-		if collectionUsesLiveQuery(c) {
+		switch {
+		case c == nil:
+		case cached[c.ID] > 0:
+			counts[c.ID] = ViewerCollectionCount{Count: cached[c.ID]}
+		case collectionUsesLiveQuery(c):
 			smart = append(smart, c)
-		} else {
+		case quality == "" || c.ItemCountQuality != quality:
 			stored = append(stored, c)
+		case c.ItemCount > 0:
+			counts[c.ID] = ViewerCollectionCount{Count: c.ItemCount}
+		default:
+			ruledOut = append(ruledOut, c)
 		}
 	}
-	var failures []error
-	if len(stored) > 0 {
-		ids := make([]string, 0, len(stored))
-		for _, c := range stored {
-			ids = append(ids, c.ID)
+	if len(ruledOut) > 0 {
+		everyone, err := r.countVisibleStoredMembers(ctx, collectionIDs(ruledOut), AccessFilter{})
+		if err != nil {
+			failures = append(failures, err)
+		} else {
+			for _, c := range ruledOut {
+				counts[c.ID] = ViewerCollectionCount{HidesMembers: everyone[c.ID] > 0}
+			}
 		}
-		visible, err := r.countVisibleStoredMembers(ctx, ids, access)
+	}
+	if len(stored) > 0 {
+		visible, err := r.countVisibleStoredMembers(ctx, collectionIDs(stored), access)
 		if err != nil {
 			failures = append(failures, err)
 		} else {

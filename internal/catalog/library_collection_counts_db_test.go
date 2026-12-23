@@ -18,7 +18,9 @@ import (
 // nothing, and otherwise one statement for every stored collection plus at
 // most collectionCountConcurrency for the smart ones, and as many again to
 // recount without the viewer's access the smart ones it can open nothing in,
-// however many are listed.
+// however many are listed. A viewer whose only limit is a playback-quality
+// ceiling costs one read of the smart collections' kept counts, plus the live
+// counts of the collections where that ceiling leaves nothing.
 func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -45,6 +47,7 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup := context.Background()
 		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id=$1`, library)
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id=$1`, library)
 	})
@@ -56,6 +59,9 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id, library); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path,resolution) VALUES($1,$2,$1,CASE WHEN $3 = 7 THEN '2160p' ELSE '4320p' END)`, id, library, age); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -81,10 +87,19 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 			}
 		}
 	}
-	// Read back as a listing reads them, with their stored counts.
-	collections, err := repo.ListByLibrary(ctx, library, ListLibraryCollectionsOptions{})
-	if err != nil || len(collections) != storedCount+smartCount {
-		t.Fatalf("listed %d collections (%v), want %d", len(collections), err, storedCount+smartCount)
+	// The refresher keeps counts for the limits in use.
+	var limited int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,password_hash,role,max_playback_quality) VALUES($1,'hash','user','2160p') RETURNING id`, prefix).Scan(&limited); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, limited) })
+	(&SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}).RefreshLibraries(ctx, []int{library})
+	// A count of older rules, or from before another server's recount, is not read.
+	for i, stale := range []string{`rule_generation = rule_generation - 1`, `total = total + 1`} {
+		tag, err := pool.Exec(ctx, `UPDATE library_collection_quality_counts SET within_2160p = 99, `+stale+` WHERE collection_id = (SELECT id FROM library_collections WHERE slug = $1)`, fmt.Sprintf("%s-%d", prefix, storedCount+i))
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("aging a kept count changed %d rows (%v)", tag.RowsAffected(), err)
+		}
 	}
 
 	for _, tc := range []struct {
@@ -97,8 +112,15 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 		{"unrestricted", AccessFilter{}, 0, -1, false},
 		{"rating limited", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}, 1 + collectionCountConcurrency, 1, false},
 		{"every member hidden", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "G"}}, 1 + 2*collectionCountConcurrency, 0, true},
+		{"quality limited", AccessFilter{MaxPlaybackQuality: access.PlaybackQuality4K}, 3, 1, false},
+		{"every member above the quality limit", AccessFilter{MaxPlaybackQuality: access.PlaybackQualityStandard}, 2 + 2*collectionCountConcurrency, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Read as a listing for this viewer reads them.
+			collections, err := repo.ListByLibrary(ctx, library, ListLibraryCollectionsOptions{Viewer: tc.access})
+			if err != nil || len(collections) != storedCount+smartCount {
+				t.Fatalf("listed %d collections (%v), want %d", len(collections), err, storedCount+smartCount)
+			}
 			tracer.statements.Store(0)
 			counts, err := repo.ViewerCollectionCounts(ctx, collections, tc.access)
 			if err != nil {

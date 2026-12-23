@@ -96,6 +96,11 @@ type UpdateLibraryCollectionInput struct {
 
 type ListLibraryCollectionsOptions struct {
 	IncludeHidden bool
+	// Viewer is who the list is for. When a playback-quality ceiling is all
+	// that narrows their catalog, stored members are counted under it in the
+	// listing's own pass (LibraryCollection.ItemCountQuality), which spares
+	// ViewerCollectionCounts a second one.
+	Viewer AccessFilter
 }
 
 type LibraryCollectionItemInput struct {
@@ -489,6 +494,15 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 	if len(conditions) == 0 {
 		conditions = append(conditions, "1 = 1")
 	}
+	ceiling, chapters := "", ""
+	if opts.Viewer.onlyCeiling() != "" {
+		ceiling = MembershipCeilingSQL("in_library", opts.Viewer, func(value any) int {
+			args = append(args, value)
+			return len(args)
+		})
+		// The viewer's own count leaves out manga chapters, as the page does.
+		chapters = " AND NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = lci.media_item_id)"
+	}
 
 	// One aggregate counts the members of every listed collection that shows
 	// its own count; a smart one shows its cached count. A subquery per
@@ -499,7 +513,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 			SELECT lci.collection_id, COUNT(*) AS items
 			FROM library_collection_items lci
 			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
-			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
+			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id%s)%s
 			GROUP BY lci.collection_id
 		)
 		SELECT %s
@@ -508,7 +522,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
+	`, counted, ceiling, chapters, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
 		scopeJoin, strings.Join(conditions, " AND ")), args
 }
 
@@ -522,7 +536,17 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	}
 	defer rows.Close()
 
-	return scanLibraryCollections(rows)
+	collections, err := scanLibraryCollections(rows)
+	if err != nil {
+		return nil, err
+	}
+	quality := opts.Viewer.onlyCeiling()
+	for _, c := range collections {
+		if !collectionUsesLiveQuery(c) {
+			c.ItemCountQuality = quality
+		}
+	}
+	return collections, nil
 }
 
 // ListVisibleByIDs returns the visible collections among ids, in no

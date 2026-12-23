@@ -61,11 +61,8 @@ func tasteSeedQuery(filter catalog.AccessFilter) (string, []any) {
 	conditions := append(recommendableItemConditions(), "mi.poster_path IS NOT NULL", "mi.poster_path <> ''")
 	args := []any{recommendableMediaTypes}
 	argIdx := 2
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
-		conditions = append(conditions, catalog.InSomeLibraryWhere("mi.content_id"))
-	}
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", filter.CeilingChecked(), &conditions, &args, &argIdx)
 	catalog.AppendContentScope(&conditions, &args, &argIdx, filter)
 	return "FROM media_items mi WHERE " + strings.Join(conditions, " AND "), args
 }

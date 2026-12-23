@@ -195,7 +195,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	if !applyCompatLibraryAccess(&access, libraryID, "si.content_id", &conditions, &args, &argIdx) {
 		return map[string]compatEpisodeTarget{}, nil
 	}
-	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("si", access.CeilingChecked(), &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(`
 		SELECT

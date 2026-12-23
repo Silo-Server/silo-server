@@ -1638,8 +1638,8 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 	conditions := []string{"mi.content_id = episodes.series_id", "mi.type = 'series'"}
 	args := []any{since}
 	index := 2
-	appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &index)
-	applyAccessFilter("mi", filter, &conditions, &args, &index)
+	appendListedLibraryAccessConditions("mi.content_id", filter.CeilingChecked(), &conditions, &args, &index)
+	applyAccessFilter("mi", filter.CeilingChecked(), &conditions, &args, &index)
 	if libraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d)", index))
 		args = append(args, libraryID)
@@ -1701,7 +1701,7 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		conditions = append(conditions, playable)
 	}
 	appendLibraryAccessConditions("s.content_id", access, &conditions, &args, &index)
-	applyAccessFilter("s", access, &conditions, &args, &index)
+	applyAccessFilter("s", access.CeilingChecked(), &conditions, &args, &index)
 	if filters.ContentIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("e.content_id = ANY($%d::text[])", index))
 		args = append(args, filters.ContentIDs)

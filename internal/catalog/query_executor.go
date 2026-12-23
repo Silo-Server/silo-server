@@ -536,21 +536,24 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if !libraryScopeHandledInBaseRelation {
 		libScopeWhere, libScopeArgs, hasLibraryScope = buildLibraryScopeJoin(
 			libraryIDs,
-			access.DisabledLibraryIDs,
+			access,
 			argIdx,
 			def.MediaScope,
 			catalogLibraryContentExprForScope(def.MediaScope, "mi"),
 		)
 	}
+	rowAccess := access
 	if hasLibraryScope {
 		conditions = append(conditions, libScopeWhere)
 		args = append(args, libScopeArgs...)
 		argIdx += len(libScopeArgs)
+		rowAccess = access.CeilingChecked()
 	} else if baseRelation == mediaItemsBaseRelation {
 		// No library named or denied: a media item must still belong to one.
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+		conditions = append(conditions, inSomeLibraryUnderCeiling("mi.content_id", access, argBinder(&args, &argIdx)))
+		rowAccess = access.CeilingChecked()
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
@@ -568,7 +571,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if isEpisodeCatalogScope(effectiveScope) {
 		applyEpisodeRelationAccessFilter("mi", access, &conditions, &args, &argIdx)
 	} else {
-		applyAccessFilter("mi", access, &conditions, &args, &argIdx)
+		applyAccessFilter("mi", rowAccess, &conditions, &args, &argIdx)
 	}
 
 	if e.SnapshotAt != nil {
@@ -763,16 +766,21 @@ func escapeLikeLiteral(s string) string {
 // folder) PAIR, not on content alone. EXISTS is the canonical non-fanout
 // idiom and lets the planner hash-semi-join.
 //
+// The lookup of a media item's membership also checks access's
+// playback-quality ceiling, so the caller leaves it out of the row conditions
+// (CeilingChecked).
+//
 // Returns the WHERE clause (without a leading "AND"), the bound args, and a
 // boolean indicating whether scoping was applied. The caller appends the
 // clause to its conditions slice and the args to its arg list.
 func buildLibraryScopeJoin(
-	allowedLibraryIDs,
-	disabledLibraryIDs []int,
+	allowedLibraryIDs []int,
+	access AccessFilter,
 	argIdx int,
 	mediaScope string,
 	itemContentExpr string,
 ) (string, []any, bool) {
+	disabledLibraryIDs := access.DisabledLibraryIDs
 	if len(allowedLibraryIDs) == 0 && len(disabledLibraryIDs) == 0 {
 		return "", nil, false
 	}
@@ -785,13 +793,20 @@ func buildLibraryScopeJoin(
 	clauses := make([]string, 0, 2)
 	args := make([]any, 0, 2)
 
+	ceiling := func() string {
+		if isEpisodeCatalogScope(mediaScope) {
+			return ""
+		}
+		return MembershipCeilingSQL("mil_scope_in", access, argBinder(&args, &argIdx))
+	}
 	if len(allowedLibraryIDs) > 0 {
-		clauses = append(clauses, fmt.Sprintf(
-			`EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND mil_scope_in.media_folder_id = ANY($%d))`,
-			tableName, keyColumn, itemContentExpr, argIdx,
-		))
+		allowedIdx := argIdx
 		args = append(args, allowedLibraryIDs)
 		argIdx++
+		clauses = append(clauses, fmt.Sprintf(
+			`EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s AND mil_scope_in.media_folder_id = ANY($%d)%s)`,
+			tableName, keyColumn, itemContentExpr, allowedIdx, ceiling(),
+		))
 	}
 
 	if len(disabledLibraryIDs) > 0 {
@@ -799,8 +814,8 @@ func buildLibraryScopeJoin(
 		// items through a vacuous NOT EXISTS.
 		if len(allowedLibraryIDs) == 0 {
 			clauses = append(clauses, fmt.Sprintf(
-				`EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s)`,
-				tableName, keyColumn, itemContentExpr,
+				`EXISTS (SELECT 1 FROM %s mil_scope_in WHERE mil_scope_in.%s = %s%s)`,
+				tableName, keyColumn, itemContentExpr, ceiling(),
 			))
 		}
 		clauses = append(clauses, fmt.Sprintf(
