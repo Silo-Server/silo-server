@@ -89,9 +89,7 @@ describe("EngineClock stopping with output latency", () => {
     vi.useFakeTimers();
     audible = 9.8;
     clock = new EngineClock(() => audible, 69);
-    for (let t = 9; t < 10; t += 0.1) {
-      clock.onAnchor({ contextTime: t, mediaTime: 60 + t, advancing: true, rate: 1 });
-    }
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
     clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
   });
   afterEach(() => vi.useRealTimers());
@@ -136,7 +134,7 @@ describe("EngineClock stopping with output latency", () => {
     expect(clock.now()).toBe(70);
   });
 
-  it("forgets the stop on a seek", () => {
+  it("holds at the seek target until the new run reports", () => {
     clock.reset(20);
     play(0.1);
     expect(clock.now()).toBe(20);

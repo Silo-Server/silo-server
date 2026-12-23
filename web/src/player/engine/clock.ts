@@ -27,8 +27,11 @@ export class EngineClock {
    * clock reads from the newest anchor at or before the audible context time.
    */
   private history: AudioAnchor[] = [];
-  /** The audible context time when the newest anchor, a stop, arrived. */
-  private stopped: { audible: number; at: number } | null = null;
+  /**
+   * Set while the newest anchor is a stop: its media time, and the audible
+   * context time and `performance.now()` when it arrived.
+   */
+  private stopped: { mediaTime: number; audible: number; at: number } | null = null;
   private lastReading = 0;
   private wallBase = 0;
   private wallStartedAt: number | null = null;
@@ -66,7 +69,11 @@ export class EngineClock {
     if (!this.audible) return;
     this.stopped = anchor.advancing
       ? null
-      : { audible: this.audibleTime(this.audible), at: performance.now() };
+      : {
+          mediaTime: anchor.mediaTime,
+          audible: this.audibleTime(this.audible),
+          at: performance.now(),
+        };
     this.history.push(anchor);
     // Keep the newest anchor at or before the oldest time still worth reading.
     const oldest = anchor.contextTime - ANCHOR_HISTORY_SECONDS;
@@ -81,10 +88,9 @@ export class EngineClock {
    */
   detachAudio(running: boolean): void {
     if (!this.audible) return;
-    const last = this.history[this.history.length - 1];
     // Paused, nothing would carry the clock on to a stop still on its way to
     // the speakers.
-    this.wallBase = !running && last && !last.advancing ? last.mediaTime : this.now();
+    this.wallBase = !running && this.stopped ? this.stopped.mediaTime : this.now();
     this.audible = null;
     this.wallStartedAt = running ? performance.now() : null;
   }
