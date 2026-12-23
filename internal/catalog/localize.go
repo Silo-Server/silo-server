@@ -56,23 +56,27 @@ func applyItemLocalization(item *models.MediaItem, loc *models.MediaItemLocaliza
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" {
+	inRowLanguage := isLanguage(item.DefaultMetadataLanguage, loc.Language)
+	if !inRowLanguage && loc.Title != "" {
 		localized.Title = loc.Title
 	}
-	if loc.SortTitle != "" {
+	if !inRowLanguage && loc.SortTitle != "" {
 		localized.SortTitle = loc.SortTitle
 	}
-	if loc.Overview != "" {
+	if loc.Overview != "" && localizedTextApplies(item.OverviewTextLanguage(), item.DefaultMetadataLanguage, loc.Language, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
 		}
 	}
-	if loc.Tagline != "" {
+	if loc.Tagline != "" && localizedTextApplies(item.TaglineTextLanguage(), item.DefaultMetadataLanguage, loc.Language, loc.TaglineSource) {
 		localized.Tagline = loc.Tagline
 		if loc.TaglineSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedTagline)
 		}
+	}
+	if inRowLanguage {
+		return localized
 	}
 	// A locked slot shows the image the admin chose in every language.
 	locked := func(slotField int) bool { return artworkSlotLocked(item.LockedFields, slotField) }
@@ -110,17 +114,19 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) {
+	inRowLanguage := isLanguage(season.DefaultMetadataLanguage, loc.Language)
+	if !inRowLanguage && loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
-	if loc.Overview != "" && childOverviewApplies(season.LockedFields, loc.OverviewSource) {
+	if loc.Overview != "" && childOverviewApplies(season.LockedFields, loc.OverviewSource) &&
+		localizedTextApplies(season.OverviewTextLanguage(), season.DefaultMetadataLanguage, loc.Language, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
 		}
 	}
 	posterLocked := imagesLocked || slices.Contains(season.LockedFields, fieldPosterLocked)
-	if !posterLocked && loc.PosterPath != "" && !artworkkey.IsLocal(season.PosterPath) {
+	if !inRowLanguage && !posterLocked && loc.PosterPath != "" && !artworkkey.IsLocal(season.PosterPath) {
 		localized.PosterPath = loc.PosterPath
 		localized.PosterSourcePath = loc.PosterSourcePath
 		localized.PosterThumbhash = loc.PosterThumbhash
@@ -137,14 +143,48 @@ func applyEpisodeLocalization(episode *models.Episode, loc *models.EpisodeLocali
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" && !slices.Contains(episode.LockedFields, fieldNameLocked) {
+	if loc.Title != "" && !isLanguage(episode.DefaultMetadataLanguage, loc.Language) && !slices.Contains(episode.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
-	if loc.Overview != "" && childOverviewApplies(episode.LockedFields, loc.OverviewSource) {
+	if loc.Overview != "" && childOverviewApplies(episode.LockedFields, loc.OverviewSource) &&
+		localizedTextApplies(episode.OverviewTextLanguage(), episode.DefaultMetadataLanguage, loc.Language, loc.OverviewSource) {
 		localized.Overview = loc.Overview
 		if loc.OverviewSource == models.LocalizationSourceAI {
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
 		}
 	}
 	return localized
+}
+
+// baseItemReads reports whether the item's base row serves a reader of
+// language with no localization: its title and artwork, and its overview and
+// tagline, are all in it. baseSeasonReads and baseEpisodeReads do the same.
+func baseItemReads(item *models.MediaItem, language string) bool {
+	return sameMetadataLanguage(item.DefaultMetadataLanguage, language) &&
+		sameMetadataLanguage(item.OverviewTextLanguage(), language) &&
+		sameMetadataLanguage(item.TaglineTextLanguage(), language)
+}
+
+func baseSeasonReads(season *models.Season, language string) bool {
+	return sameMetadataLanguage(season.DefaultMetadataLanguage, language) &&
+		sameMetadataLanguage(season.OverviewTextLanguage(), language)
+}
+
+func baseEpisodeReads(episode *models.Episode, language string) bool {
+	return sameMetadataLanguage(episode.DefaultMetadataLanguage, language) &&
+		sameMetadataLanguage(episode.OverviewTextLanguage(), language)
+}
+
+// localizedTextApplies reports whether a localized overview or tagline shows
+// over the base one, written in textLanguage. Over text already in the
+// localization's language only another language's row takes it, and never a
+// machine translation, which was made while the text was in another language.
+func localizedTextApplies(textLanguage, rowLanguage, language, source string) bool {
+	return !isLanguage(textLanguage, language) ||
+		(!isLanguage(rowLanguage, language) && source != models.LocalizationSourceAI)
+}
+
+// isLanguage reports whether a stored language is known to be language.
+func isLanguage(stored, language string) bool {
+	return strings.TrimSpace(stored) != "" && sameMetadataLanguage(stored, language)
 }

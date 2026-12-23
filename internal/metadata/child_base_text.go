@@ -73,12 +73,14 @@ type childBaseText struct {
 	standIn         func(title string) bool
 	// originalLanguage is SeasonResult.originalLanguage.
 	originalLanguage string
+	// overviewLanguage is SeasonResult.OverviewLanguage.
+	overviewLanguage string
 }
 
 func seasonBaseText(season *SeasonResult) childBaseText {
 	return childBaseText{&season.Title, &season.Overview, func(title string) bool {
 		return titleutil.IsNumberedSeasonTitle(title, season.SeasonNumber)
-	}, season.originalLanguage}
+	}, season.originalLanguage, season.OverviewLanguage}
 }
 
 // storedSeasonBaseText is seasonBaseText for a stored season, whose "Specials"
@@ -95,7 +97,7 @@ func storedSeasonBaseText(season *SeasonResult) childBaseText {
 func episodeBaseText(episode *EpisodeResult) childBaseText {
 	return childBaseText{&episode.Title, &episode.Overview, func(title string) bool {
 		return realStoredText(title, episode.EpisodeNumber) == ""
-	}, episode.originalLanguage}
+	}, episode.originalLanguage, episode.OverviewLanguage}
 }
 
 func (t childBaseText) hasTitle() bool {
@@ -156,6 +158,9 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		}
 		return storedLanguage
 	}
+	// Fallback text is not the stored language's: it stays on the row, under its
+	// own language, until the provider has a description.
+	ownOverview := !isForeignText(*stored.overview, stored.overviewLanguage, storedLanguage)
 	if stored.hasText() {
 		// The provider may have nothing in language yet, or only a part. A
 		// locked value stays on the row, so it needs no saving.
@@ -165,7 +170,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 			// language's viewers and block that language's own.
 			title = *stored.title
 		}
-		if !overviewLocked {
+		if !overviewLocked && ownOverview {
 			overview = strings.TrimSpace(*stored.overview)
 		}
 		unanswered := (title != "" && !provider.hasTitle()) || (overview != "" && strings.TrimSpace(*provider.overview) == "")
@@ -178,7 +183,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 	if !titleLocked {
 		*stored.title = ""
 	}
-	if !overviewLocked {
+	if !overviewLocked && (ownOverview || strings.TrimSpace(*provider.overview) != "") {
 		*stored.overview = ""
 	}
 	return language

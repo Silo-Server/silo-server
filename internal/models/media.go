@@ -721,10 +721,14 @@ type MediaItem struct {
 	Title                   string
 	SortTitle               string
 	DefaultMetadataLanguage string
-	OriginalTitle           string
-	Year                    int
-	Genres                  []string
-	ContentRating           string // PG-13, TV-MA
+	// OverviewLanguage and TaglineLanguage are set when the text is not in
+	// DefaultMetadataLanguage; see OverviewTextLanguage.
+	OverviewLanguage string
+	TaglineLanguage  string
+	OriginalTitle    string
+	Year             int
+	Genres           []string
+	ContentRating    string // PG-13, TV-MA
 	// AdvisoryAge is a recommended minimum viewer age from an advisory service
 	// (Common Sense Media), distinct from the certification in ContentRating.
 	// It never feeds ContentRating or content_rating_age; a profile's
@@ -867,6 +871,7 @@ type Season struct {
 	Title                   string
 	DefaultMetadataLanguage string
 	Overview                string
+	OverviewLanguage        string // see OverviewTextLanguage
 	AirDate                 *time.Time
 	PosterPath              string
 	PosterSourcePath        string

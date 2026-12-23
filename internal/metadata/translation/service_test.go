@@ -326,6 +326,7 @@ func seriesContent() *fakeContent {
 		item: &ItemText{
 			ContentID: "series1", Type: "series", Title: "Test Show", Year: 2020,
 			Overview: "A show.", Tagline: "Watch it.", DefaultLanguage: "en",
+			OverviewLanguage: "en", TaglineLanguage: "en",
 		},
 		seasons: []ChildText{
 			{ContentID: "sea1", SeasonNumber: 1, Overview: "Season one."},
@@ -583,5 +584,32 @@ func TestTranslationRejectsSyntheticLanguageTags(t *testing.T) {
 		if job.TargetLanguage != want {
 			t.Errorf("Enqueue(%q) target = %q, want %q", in, job.TargetLanguage, want)
 		}
+	}
+}
+
+// A Slovak item can hold the fallback language's description next to a Slovak
+// tagline. Only the description is translated, from the language it is in.
+func TestFallbackDescriptionIsTranslatedFromItsOwnLanguage(t *testing.T) {
+	repo, locs := newFakeRepo(), &fakeLocs{}
+	content := &fakeContent{item: &ItemText{
+		ContentID: "movie1", Type: "movie", Title: "Prístav",
+		Overview: "The harbor closes.", Tagline: "Posledná loď.",
+		DefaultLanguage: "sk", OverviewLanguage: "en", TaglineLanguage: "sk",
+	}}
+	chat := &upperChat{}
+	var prompts []string
+	svc := newService(t, repo, content, locs, func(ctx context.Context, system, user string) (string, error) {
+		prompts = append(prompts, system+user)
+		return chat.fn(ctx, system, user)
+	}, jobrunner.NewSemaphore(1))
+	if _, err := svc.Enqueue(t.Context(), JobRequest{ContentID: "movie1", TargetLanguage: "sk"}); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, repo)
+	if writes := locs.allWrites(); len(writes) != 1 || writes[0].overview != "THE HARBOR CLOSES." {
+		t.Errorf("writes = %+v, want only the description", writes)
+	}
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "from English") {
+		t.Errorf("prompts %q, want one from English", prompts)
 	}
 }

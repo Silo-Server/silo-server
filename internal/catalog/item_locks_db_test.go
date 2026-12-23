@@ -17,6 +17,7 @@ func providerItem(contentID string) *models.MediaItem {
 		ContentID: contentID, Type: "series", Status: "matched", DefaultMetadataLanguage: "en",
 		Title: "Provider", SortTitle: "provider", OriginalTitle: "Provider original",
 		Overview: "Provider overview", Tagline: "Provider tagline",
+		OverviewLanguage: "fr", TaglineLanguage: "fr",
 		Year: 2001, Runtime: 100, ContentRating: "PG",
 		Genres: []string{"Drama"}, Studios: []string{"Provider studio"}, Networks: []string{"Provider network"},
 		Countries: []string{"US"}, Keywords: []string{"provider"},
@@ -106,6 +107,7 @@ func TestItemLockedFieldsSurviveUpsertDB(t *testing.T) {
 	assertColumns(t, pool, artworkItemsTable, contentID, map[string]string{
 		"title": "Edited", "sort_title": "edited", "original_title": "Edited original",
 		"overview": "Edited overview", "tagline": "Edited tagline", "default_metadata_language": "en",
+		"overview_language": "", "tagline_language": "",
 		"year": "1999", "runtime": "55", "content_rating": "R", "content_rating_age": storedAge("R"),
 		"genres": "{Comedy}", "studios": "{Edited}", "networks": "{Edited}", "countries": "{DE}", "keywords": "{edited}",
 		"rating_imdb": "NULL", "rating_tmdb": "5.5", "rating_rt_critic": "40", "rating_rt_audience": "45",

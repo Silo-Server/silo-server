@@ -726,7 +726,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 			return nil, meta, fmt.Errorf("%w: item not found", ErrInvalidRequest)
 		}
 		meta = jobMeta{title: item.Title, year: item.Year, srcLanguage: item.DefaultLanguage}
-		job.SourceLanguage = item.DefaultLanguage
+		job.SourceLanguage = item.OverviewLanguage
 
 		var fields []field
 		itemFields, err := s.itemFields(ctx, job, item)
@@ -756,6 +756,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if err != nil {
 			return nil, meta, err
 		}
+		job.SourceLanguage = season.DefaultLanguage
 		fields, err := s.filterSeasons(ctx, job, []ChildText{*season})
 		if err != nil || !job.IncludeChildren {
 			return fields, meta, err
@@ -782,6 +783,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if err != nil {
 			return nil, meta, err
 		}
+		job.SourceLanguage = episode.DefaultLanguage
 		fields, err := s.filterEpisodes(ctx, job, []ChildText{*episode})
 		return fields, meta, err
 
@@ -829,10 +831,6 @@ func translatableField(baseText, locValue, locSource string, force bool) bool {
 }
 
 func (s *Service) itemFields(ctx context.Context, job *Job, item *ItemText) ([]field, error) {
-	// Text already in the target language needs no translation.
-	if sameLanguage(item.DefaultLanguage, job.TargetLanguage) {
-		return nil, nil
-	}
 	loc, err := s.locs.ItemLocalization(ctx, item.ContentID, job.TargetLanguage)
 	if err != nil {
 		return nil, fmt.Errorf("load item localization: %w", err)
@@ -844,11 +842,12 @@ func (s *Service) itemFields(ctx context.Context, job *Job, item *ItemText) ([]f
 	}
 
 	var fields []field
-	if translatableField(item.Overview, locOverview, locOverviewSrc, job.Force) {
-		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, text: item.Overview})
+	// Text already in the target language needs no translation.
+	if !sameLanguage(item.OverviewLanguage, job.TargetLanguage) && translatableField(item.Overview, locOverview, locOverviewSrc, job.Force) {
+		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, text: item.Overview, srcLanguage: item.OverviewLanguage})
 	}
-	if translatableField(item.Tagline, locTagline, locTaglineSrc, job.Force) {
-		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, isTagline: true, text: item.Tagline})
+	if !sameLanguage(item.TaglineLanguage, job.TargetLanguage) && translatableField(item.Tagline, locTagline, locTaglineSrc, job.Force) {
+		fields = append(fields, field{kind: TargetItem, contentID: item.ContentID, isTagline: true, text: item.Tagline, srcLanguage: item.TaglineLanguage})
 	}
 	return fields, nil
 }

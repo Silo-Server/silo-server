@@ -20,17 +20,20 @@ const (
 	seasonsTable  = "seasons"
 	episodesTable = "episodes"
 
-	childColumnTitle         = "title"
-	childColumnOverview      = "overview"
-	childColumnRuntime       = "runtime"
-	childColumnSortTitle     = "sort_title"
-	childColumnOriginalTitle = "original_title"
-	childColumnTagline       = "tagline"
-	childColumnImdbID        = "imdb_id"
-	childColumnTmdbID        = "tmdb_id"
-	childColumnTvdbID        = "tvdb_id"
-	sqlEmptyText             = "''"
-	sqlNull                  = "NULL"
+	childColumnTitle    = "title"
+	childColumnOverview = "overview"
+	// The language of the overview when it is not the row's; it locks,
+	// clears and resets with the overview.
+	childColumnOverviewLanguage = "overview_language"
+	childColumnRuntime          = "runtime"
+	childColumnSortTitle        = "sort_title"
+	childColumnOriginalTitle    = "original_title"
+	childColumnTagline          = "tagline"
+	childColumnImdbID           = "imdb_id"
+	childColumnTmdbID           = "tmdb_id"
+	childColumnTvdbID           = "tvdb_id"
+	sqlEmptyText                = "''"
+	sqlNull                     = "NULL"
 
 	// The titles metadata's fallbackSeasonTitle and fallbackEpisodeTitle give a
 	// row the provider has no title for. A cleared row the new show doesn't
@@ -54,11 +57,13 @@ var (
 	seasonLockedColumns = []childLockedColumn{
 		{childColumnTitle, fieldNameLocked, sqlDefaultSeasonTitle},
 		{childColumnOverview, fieldOverviewLocked, sqlEmptyText},
+		{childColumnOverviewLanguage, fieldOverviewLocked, sqlEmptyText},
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 	}
 	episodeLockedColumns = []childLockedColumn{
 		{childColumnTitle, fieldNameLocked, sqlDefaultEpisodeTitle},
 		{childColumnOverview, fieldOverviewLocked, sqlEmptyText},
+		{childColumnOverviewLanguage, fieldOverviewLocked, sqlEmptyText},
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 		{childColumnRuntime, fieldRuntimeLocked, sqlNull},
 	}
@@ -87,6 +92,15 @@ func lockedAssignments(table string, columns []childLockedColumn) string {
 	})
 }
 
+// columnTaglineLanguage is the item tagline's childColumnOverviewLanguage.
+const columnTaglineLanguage = "tagline_language"
+
+// keepTextLanguageSQL is the assignment an edit setting text to argument arg
+// gives its language column: a changed text is in the row's language.
+func keepTextLanguageSQL(language, text string, arg int) string {
+	return fmt.Sprintf("%[1]s = CASE WHEN %[2]s = $%[3]d THEN %[1]s ELSE '' END", language, text, arg)
+}
+
 // lockedExpression is the value a refresh's conflict update gives c: the stored
 // value while the row locks the field, the incoming one otherwise.
 func lockedExpression(table string, c childLockedColumn) string {
@@ -107,7 +121,7 @@ func joinColumns(columns []childLockedColumn, sep string, render func(childLocke
 func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []int {
 	kept := []int{}
 	for _, c := range columns {
-		if slices.Contains(fields, c.field) {
+		if slices.Contains(fields, c.field) && !slices.Contains(kept, c.field) {
 			kept = append(kept, c.field)
 		}
 	}
@@ -245,7 +259,7 @@ func resetColumns(columns []childLockedColumn, keepText bool) []childLockedColum
 		return columns
 	}
 	return slices.DeleteFunc(slices.Clone(columns), func(c childLockedColumn) bool {
-		return c.column == childColumnTitle || c.column == childColumnOverview
+		return c.column == childColumnTitle || c.column == childColumnOverview || c.column == childColumnOverviewLanguage
 	})
 }
 

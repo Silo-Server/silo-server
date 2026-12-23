@@ -535,3 +535,30 @@ func TestLocalNumberedTitleStandsOverFallbackTitle(t *testing.T) {
 		t.Errorf("episode = %+v, %v, want the file's title with the English overview", episode, err)
 	}
 }
+
+// Fallback text belongs to neither the language a row leaves nor the one it
+// moves to: it is not saved as the old language's, and it stays, still marked,
+// until the new language has a description.
+func TestFallbackDescriptionOnARowChangingLanguage(t *testing.T) {
+	const seriesID = "series-fallback-changing"
+	service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	localizations := newFakeEpisodeLocalizationRepo()
+	service.episodeLocalizationRepo = localizations
+	for _, tc := range []struct{ language, title, overview, overviewLanguage, want, wantLanguage string }{
+		{"sk", "Búrka", "The harbor closes.", "en", "The harbor closes.", "en"},
+		{"fr", "La tempête", "", "", "The harbor closes.", "en"},
+		{"fr", "La tempête", "Le port ferme.", "", "Le port ferme.", ""},
+	} {
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, tc.language, tc.language, nil,
+			[]EpisodeResult{{SeasonNumber: 3, EpisodeNumber: 3, Title: tc.title, Overview: tc.overview, OverviewLanguage: tc.overviewLanguage}}, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+		episode := episodeRepo.episodes[episodeKey(seriesID, 3, 3)]
+		if episode.Overview != tc.want || episode.OverviewLanguage != tc.wantLanguage {
+			t.Errorf("%s: overview = %q in %q, want %q in %q", tc.language, episode.Overview, episode.OverviewLanguage, tc.want, tc.wantLanguage)
+		}
+		if saved, _ := localizations.Get(t.Context(), episode.ContentID, "sk"); saved != nil && saved.Overview != "" {
+			t.Errorf("Slovak row = %+v, want no English description", saved)
+		}
+	}
+}

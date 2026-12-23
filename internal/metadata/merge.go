@@ -24,8 +24,8 @@ func MergeMetadata(source, target *MetadataResult, locked []MetadataField, mode 
 		mergeScalar(&target.SortTitle, source.SortTitle, mode)
 	}
 	if !isLocked(FieldOverview) {
-		mergeScalar(&target.Overview, source.Overview, mode)
-		mergeScalar(&target.Tagline, source.Tagline, mode)
+		mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
+		mergeText(&target.Tagline, &target.taglineLanguage, source.Tagline, source.taglineLanguage, mode)
 	}
 	if !isLocked(FieldRuntime) {
 		mergeInt(&target.Runtime, source.Runtime, mode)
@@ -203,7 +203,7 @@ func MergeSeasonResult(source, target *SeasonResult, mode MergeMode) {
 	mergeScalar(&target.ContentID, source.ContentID, mode)
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeScalar(&target.Title, source.Title, mode)
-	mergeScalar(&target.Overview, source.Overview, mode)
+	mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
 	mergeScalar(&target.AirDate, source.AirDate, mode)
 	mergeScalar(&target.PosterPath, source.PosterPath, mode)
 	mergeScalar(&target.PosterThumbhash, source.PosterThumbhash, mode)
@@ -221,7 +221,7 @@ func MergeEpisodeResult(source, target *EpisodeResult, mode MergeMode) {
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeInt(&target.EpisodeNumber, source.EpisodeNumber, mode)
 	mergeScalar(&target.Title, source.Title, mode)
-	mergeScalar(&target.Overview, source.Overview, mode)
+	mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
 	mergeScalar(&target.AirDate, source.AirDate, mode)
 	mergeInt(&target.Runtime, source.Runtime, mode)
 	mergeFloat(&target.Ratings.IMDB, source.Ratings.IMDB, mode)
@@ -402,6 +402,13 @@ func mergeScalar(target *string, source string, mode MergeMode) {
 	}
 	if mode == MergeReplaceUnlocked || *target == "" {
 		*target = source
+	}
+}
+
+// mergeText is mergeScalar for text whose language goes with it.
+func mergeText(target, targetLanguage *string, source, sourceLanguage string, mode MergeMode) {
+	if source != "" && (mode == MergeReplaceUnlocked || *target == "") {
+		*target, *targetLanguage = source, sourceLanguage
 	}
 }
 

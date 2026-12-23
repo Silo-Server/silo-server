@@ -133,6 +133,10 @@ type ItemText struct {
 	Overview        string
 	Tagline         string
 	DefaultLanguage string
+	// OverviewLanguage and TaglineLanguage are the languages the texts are
+	// written in, which fallback text makes differ from DefaultLanguage.
+	OverviewLanguage string
+	TaglineLanguage  string
 }
 
 // ChildText is the translatable base-row text of a season or episode.
