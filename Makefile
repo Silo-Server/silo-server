@@ -400,7 +400,7 @@ verify-local-paths:
 # system (macOS, Windows), including JS/TS modules that differ only in case
 # once the extension an import omits is removed.
 verify-case-collisions:
-	go run ./scripts/ci/casecollisions
+	python3 scripts/ci/case_collisions.py
 
 # Create a timestamped Goose SQL migration. Usage: make migrate-create NAME=add_thing
 migrate-create:
