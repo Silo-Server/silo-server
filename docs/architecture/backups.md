@@ -1939,8 +1939,9 @@ encrypted `server_settings` row this key cannot open and prints their key
 names (never values) for the admin to enter again, except, on a replace, the
 server-specific ones: the replace then gives them the live server's value or
 none (below). Of those, it names only the outside services they belonged to,
-such as the search engine, as kept or for re-entry (below). Rows are only
-deleted, never renamed: a value is bound to its key name.
+such as the search engine, as kept or to set up again (below). An AI
+provider list alone names nothing: every server stores one, mostly empty.
+Rows are only deleted, never renamed: a value is bound to its key name.
 
 ### Connections to outside services
 
@@ -1968,11 +1969,11 @@ start would still build a provider from what remains, such as a legacy
 `ai.base_url` or recommendations turned on (`convertsAIProviders`). A
 full restore then takes the list and bindings from the live server with its
 server-specific settings (below), so it lists a cleared unit with a
-credential the live server supplies that way (`ServerSpecificSettingKeys`)
-as kept, not for re-entry. Only a connection counts: an empty value, an
-encrypted one this key cannot open, a provider list that does not parse or
-has no providers (as a server's first start writes it), ChatGPT credentials with no connected
-account, and a job binding, which only names a provider, supply nothing, and
+credential the live server supplies that way (`ServerSpecificSettingKeys`),
+or a search engine address, as kept, not for re-entry. Only a connection
+counts: an empty value, an encrypted one this key cannot open, a provider
+list that does not parse or has no providers (as a server's first start
+writes it), ChatGPT credentials with no connected account, and a job binding, which only names a provider, supply nothing, and
 a unit's other settings without its credential, such as a push relay waiting
 to be registered again, connect nowhere. `TestEveryCredentialSettingIsDecided`
 fails on an encrypted setting that is neither in a unit nor this server's
