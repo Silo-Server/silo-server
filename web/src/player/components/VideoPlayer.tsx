@@ -3085,6 +3085,7 @@ export function VideoPlayer({
 
     let hls: HlsType | null = null;
     let engineSession: BrowserEngineSession | null = null;
+    let engineFailureReported = false;
     let destroyed = false;
     // Set when startup recovery loads a failed manifest again, so the reload's
     // own failure is not swallowed by the recovery cooldown.
@@ -3220,6 +3221,8 @@ export function VideoPlayer({
           // The element is paused now, whatever happens next, so the transport
           // reflects that immediately.
           setPlaying(false);
+          // The start failed this transport, and its replacement starts itself.
+          if (engineFailureReported) return;
           if (roomPlaybackActiveRef.current && isAutoplayPolicyRejection(error)) {
             // The room's start needs a click in this browser, as when the
             // room's own play is refused.
@@ -3634,7 +3637,8 @@ export function VideoPlayer({
               onFailure: (failure) => {
                 if (destroyed) return;
                 const fail = () => {
-                  if (!reportCurrentPlanFailure(failure)) {
+                  engineFailureReported = reportCurrentPlanFailure(failure);
+                  if (!engineFailureReported) {
                     setError(
                       tRef.current("web.player.error.playbackError", {
                         message: failure.message ?? failure.classification,

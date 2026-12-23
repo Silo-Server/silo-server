@@ -3,6 +3,8 @@ import { outputChannelCount } from "./audioMix";
 import type { PageToWorkletMessage, WorkletToPageMessage } from "./protocol";
 
 const RESUME_TIMEOUT_MS = 1_500;
+/** For a start the browser allows: a Bluetooth output can take seconds to open. */
+export const ALLOWED_RESUME_TIMEOUT_MS = 5_000;
 
 /**
  * The page's side of the engine's audio: an AudioContext opened at the
@@ -80,13 +82,14 @@ export class EngineAudioOutput {
 
   /**
    * Starts the context. Browsers refuse without a recent user gesture; false
-   * then means autoplay was blocked, the same as a rejected media element play.
+   * then means autoplay was blocked, the same as a rejected media element play,
+   * or that the output did not open within `timeoutMs`.
    */
-  async resume(): Promise<boolean> {
+  async resume(timeoutMs = RESUME_TIMEOUT_MS): Promise<boolean> {
     if (this.context.state === "running") return true;
     await Promise.race([
       this.context.resume().catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
+      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
     ]);
     return (this.context.state as AudioContextState) === "running";
   }

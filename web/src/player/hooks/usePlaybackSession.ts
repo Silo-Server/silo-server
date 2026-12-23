@@ -28,6 +28,7 @@ import {
 import { useCodecDetection } from "./useCodecDetection";
 import { useBrowserEngineCapabilities } from "./useBrowserEngine";
 import type { EngineCapabilities } from "../engine/capabilities";
+import { ENGINE_DECODER_NAME } from "../engine/protocol";
 import type { NativeOriginalSupport } from "../engine/routing";
 import {
   buildClientCapabilitiesV3,
@@ -2380,6 +2381,13 @@ export function usePlaybackSession(
         failureClassification: failure.classification,
         ...(failure.message ? { diagnostics: { message: failure.message } } : {}),
       });
+      if (failure.decoder_name === ENGINE_DECODER_NAME) {
+        // A failed browser engine pauses itself, and that pause is not the
+        // viewer's. Until the replacement shows a frame, keep the intent at
+        // the failure.
+        if (planTransportShownRef.current) planAutoPlayRef.current = playbackPlayingRef.current;
+        planTransportShownRef.current = false;
+      }
       void replan(
         { operation: "failure_recovery", positionSeconds: currentPosition, failure },
         failurePolicy,

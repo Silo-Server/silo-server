@@ -170,9 +170,13 @@ VideoPlayer (page)
   to the worklet, because the worklet does not run while the AudioContext is
   suspended. `play()` refuses without events on a page that never had a user
   gesture, like a media element; a refused `AudioContext.resume()` settles the
-  player paused. While playing, the engine holds a screen wake lock and
-  answers the Media Session play and pause actions, which a playing `<video>`
-  gets from the browser.
+  player paused. If autoplay policy allows the start (Firefox's
+  `getAutoplayPolicy()`, or a recent gesture elsewhere) and the context has not
+  started within five seconds, the engine takes the audio output for broken and
+  fails over with `browser_engine_audio_output_failed`. A tab hidden or audio
+  interrupted during the wait settles paused instead. While playing, the
+  engine holds a screen wake lock and answers the Media Session play and pause
+  actions, which a playing `<video>` gets from the browser.
 
 ## HDR presentation
 

@@ -1335,6 +1335,43 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     vi.useRealTimers();
   });
 
+  it.each([true, false])(
+    "replaces a failed browser engine with the viewer's intent, playing: %s",
+    async (played) => {
+      let answer!: (response: Response) => void;
+      reconnectHarness({
+        initialPlan: fixturePlanV3({ delivery: "original_http" }),
+        replan: () => new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      const { result, unmount } = await startPlaying();
+      act(() => {
+        result.current.reportFirstFrame();
+        result.current.updatePlaybackState(120, played);
+      });
+
+      act(() =>
+        result.current.recoverFromFailure(
+          {
+            classification: "browser_engine_audio_output_failed",
+            decoder_name: "silo-web-engine",
+          },
+          120,
+        ),
+      );
+      // The failed engine pauses itself while the server still decides.
+      act(() => result.current.updatePlaybackState(120, false));
+      await advance(0);
+      answer(
+        jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" }))),
+      );
+      await advance(0);
+
+      expect(result.current.plan?.plan_id).toBe("plan:2222222222222222");
+      expect(result.current.shouldAutoPlay).toBe(played);
+      unmount();
+    },
+  );
+
   it("waits for the server and resumes the same route at the saved position", async () => {
     let serverUp = false;
     const harness = reconnectHarness({
