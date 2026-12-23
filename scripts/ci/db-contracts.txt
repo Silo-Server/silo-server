@@ -1178,10 +1178,6 @@
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
 
-# A series root job that stops or fails after it gives a file its series still
-# links the file's episode later, and leaves no queue row behind.
-./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
-
 # Access groups from sign-in provider groups: rules, pins, releases, provider switches.
 ./internal/auth TestExternalSignInGroupAccessDB
 ./internal/auth TestIdentityServiceUnlinkReleasesProviderAccessGroupDB

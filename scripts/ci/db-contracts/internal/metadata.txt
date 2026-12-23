@@ -1,0 +1,3 @@
+# A series root job that stops or fails after it gives a file its series still
+# links the file's episode later, and leaves no queue row behind.
+./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
