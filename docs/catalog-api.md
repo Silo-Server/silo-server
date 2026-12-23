@@ -1178,8 +1178,13 @@ such as a digit, a symbol, or another script.
 
 Recently added TV matches either the series sort key or the episode title.
 For example, `name_prefix=#` can return the episode "Alpha" from the series
-"1923". PostgreSQL cursor searches with `q` and no rule groups currently
-ignore `name_prefix` for every prefix, including `#`.
+"1923".
+
+With `q`, the search finds the same titles as without `name_prefix` and keeps
+only those that match the prefix. This holds whether PostgreSQL or Meilisearch
+serves the search. As in browse, `query_limit` and `group=work` apply after the
+prefix, so `group=work` can choose a different edition for a work than in the
+unprefixed search, one that matches the prefix.
 
 Jellyfin item and episode browses also treat `NameStartsWith=#` as the
 `#` group. An Episode browse matches the episode's own title. Genre,

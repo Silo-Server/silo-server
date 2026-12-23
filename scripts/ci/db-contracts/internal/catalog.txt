@@ -6,3 +6,7 @@
 
 # A scan waits on a title another transaction holds, or its stored quality is never corrected.
 ./internal/catalog TestStoredMovieQualityRepairDB
+
+# A letter jump inside a search lists titles filed under other letters, or
+# titles the search without the letter never finds.
+./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
