@@ -130,7 +130,7 @@ func TestLatePlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
 			}
 			written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: accepted.AcceptedAt},
 				attempt.ProfileID, mediaID, 600, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
-			if err != nil || written {
+			if !errors.Is(err, userstore.ErrPlaybackSampleNotLatest) || written {
 				t.Errorf("late report written = %t, %v, want it refused", written, err)
 			}
 			if saved, err := store.GetProgress(ctx, attempt.ProfileID, mediaID); err != nil || saved != nil {
@@ -194,18 +194,18 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat := func(wantWritten bool) {
+	writeHeartbeat := func(wantWritten bool, wantErr error) {
 		t.Helper()
 		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 2, AcceptedAt: receipt.AcceptedAt}, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
-		if err != nil || written != wantWritten {
-			t.Fatalf("heartbeat write = %v, %v, want %v", written, err, wantWritten)
+		if !errors.Is(err, wantErr) || written != wantWritten {
+			t.Fatalf("heartbeat write = %v, %v, want %v, %v", written, err, wantWritten, wantErr)
 		}
 	}
-	writeHeartbeat(true)
+	writeHeartbeat(true, nil)
 	assertPosition(600)
 	// The same sample now falls in the credits. A replay clears its own resume.
 	thresholds.CreditsStartSeconds = 590
-	writeHeartbeat(true)
+	writeHeartbeat(true, nil)
 	assertPosition(0)
 	thresholds.CreditsStartSeconds = 0
 
@@ -214,7 +214,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err := store.MarkWatched(ctx, attempt.ProfileID, mediaID, duration); err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat(false)
+	writeHeartbeat(false, nil)
 	assertPosition(0)
 
 	// Another replica wins the stop and stores its final position while
@@ -227,7 +227,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err := store.SetProgress(ctx, attempt.ProfileID, mediaID, final.Position, duration, thresholds); err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat(false)
+	writeHeartbeat(false, userstore.ErrPlaybackSampleNotLatest)
 	assertPosition(900)
 }
 

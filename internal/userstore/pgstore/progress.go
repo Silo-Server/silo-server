@@ -77,7 +77,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	raw := position
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip || sample.Holds(raw, completed) {
-		return false, false, nil
+		return false, false, s.checkLatestSample(ctx, sample, profileID)
 	}
 	write := progressWrite{position: position, duration: duration, completed: completed, sample: &sample, late: sample.Paused, hints: &hints}
 	// A write that passes a hold also releases it, so it takes the longer way.
@@ -93,7 +93,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	var current bool
 	err = tx.QueryRow(ctx, lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, false, nil
+		return false, false, userstore.ErrPlaybackSampleNotLatest
 	}
 	if err != nil {
 		return false, false, err
@@ -178,13 +178,27 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	return written && !wasCompleted, tx.Commit(ctx)
 }
 
-// lockSampleAttemptSQL locks the attempt while it is live and the sample is
-// still its latest.
-const lockSampleAttemptSQL = `
+// latestSampleSQL finds the attempt while it is live and the sample is still
+// its latest. lockSampleAttemptSQL also locks it.
+const (
+	latestSampleSQL = `
 		SELECT TRUE FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND last_sequence = $2 AND user_id = $3 AND profile_id = $4
-		  AND stopped_at IS NULL AND expires_at > NOW()
+		  AND stopped_at IS NULL AND expires_at > NOW()`
+	lockSampleAttemptSQL = latestSampleSQL + `
 		FOR UPDATE`
+)
+
+// checkLatestSample is for a sample that saves nothing: its caller still has to
+// know whether a newer one replaced it.
+func (s *PostgresUserStore) checkLatestSample(ctx context.Context, sample userstore.PlaybackSample, profileID string) error {
+	var latest bool
+	err := s.pool.QueryRow(ctx, latestSampleSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&latest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return userstore.ErrPlaybackSampleNotLatest
+	}
+	return err
+}
 
 // writeHeartbeat writes a resume point and its file hints in one round trip:
 // the batch is one implicit transaction. The first statement waits for the
@@ -194,7 +208,11 @@ const lockSampleAttemptSQL = `
 func (s *PostgresUserStore) writeHeartbeat(ctx context.Context, profileID, mediaItemID string, write progressWrite) (written bool, err error) {
 	sample := write.sample
 	batch := &pgx.Batch{}
-	batch.Queue(lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID)
+	latest := false
+	batch.Queue(lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Exec(func(tag pgconn.CommandTag) error {
+		latest = tag.RowsAffected() > 0
+		return nil
+	})
 	args := append(s.updateProgressArgs(profileID, mediaItemID, write), sample.Sequence)
 	batch.Queue(heartbeatSQL, args...).Exec(func(tag pgconn.CommandTag) error {
 		written = tag.RowsAffected() > 0
@@ -202,6 +220,9 @@ func (s *PostgresUserStore) writeHeartbeat(ctx context.Context, profileID, media
 	})
 	if err := s.pool.SendBatch(ctx, batch).Close(); err != nil {
 		return false, fmt.Errorf("writing playback heartbeat: %w", err)
+	}
+	if !latest {
+		return false, userstore.ErrPlaybackSampleNotLatest
 	}
 	return written, nil
 }

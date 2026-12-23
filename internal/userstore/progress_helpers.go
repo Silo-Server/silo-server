@@ -37,15 +37,20 @@ type SequencedPlaybackProgressWriter interface {
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
+// ErrPlaybackSampleNotLatest reports a sample whose attempt has accepted a
+// newer one or ended. Nothing was written.
+var ErrPlaybackSampleNotLatest = errors.New("playback sample is no longer its attempt's latest")
+
 // PlaybackSampleOrderer is a store whose WriteSequencedPlaybackProgress writes
 // a sample only while it is still its attempt's latest, whichever replica
-// accepted the newer one.
+// accepted the newer one. It returns ErrPlaybackSampleNotLatest otherwise, also
+// for a sample it would not have written anyway.
 type PlaybackSampleOrderer interface {
 	OrdersPlaybackSamples() bool
 }
 
-// OrdersPlaybackSamples reports whether a write that store reported written
-// left the resume point at its attempt's latest sample.
+// OrdersPlaybackSamples reports whether a write that store returned without an
+// error was of its attempt's latest sample.
 func OrdersPlaybackSamples(store UserStore) bool {
 	orderer, ok := store.(PlaybackSampleOrderer)
 	return ok && orderer.OrdersPlaybackSamples()

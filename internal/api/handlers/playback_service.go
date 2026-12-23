@@ -424,9 +424,9 @@ func latestAcceptedSampleV2(ctx context.Context, store playback.ProgressStoreV3,
 // persistProgressV2 runs the side effects of a sample its receipt just
 // reported as the attempt's latest, and reconciles them with the attempt row:
 // another replica can accept a newer sequence before or during the write. A
-// store that orders samples itself writes only while the sample is still the
-// latest, so a write it made needs no second look at the row; every other
-// outcome does. The user store also orders samples across attempts by
+// store that orders samples itself checks that the sample is still the latest,
+// so one it accepted needs no second look at the row, written or not; every
+// other outcome does. The user store also orders samples across attempts by
 // acceptance time.
 func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.ProgressStoreV3, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) {
 	// Within one replica the passes are serialized per session so two local
@@ -458,8 +458,8 @@ func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.
 
 // writeProgressSideEffectsV2 applies one sample to the live session when this
 // replica holds it and to the user-store writer either way. It reports
-// whether the sample was still the attempt's latest when its resume point was
-// written (see persistProgress).
+// whether the store found the sample still the attempt's latest (see
+// persistProgress).
 func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) bool {
 	session, err := h.sessionMgr.GetSession(sessionID)
 	if err == nil && session != nil {

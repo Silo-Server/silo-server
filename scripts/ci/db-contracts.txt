@@ -1842,6 +1842,7 @@
 ./internal/playback/planstore TestStalledAudiobookshelfPlayClosesDB
 ./internal/playback/planstore TestReportsAreNotSharedProgressDB
 ./internal/api/handlers TestLifecycleSweepEndsStalledPlaysDB
+./internal/api/handlers TestOvertakenReportAppliesTheLatestSampleDB
 ./internal/api/handlers TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB

@@ -1117,3 +1117,74 @@ func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
 		t.Fatalf("resume point = %v, %v; want 1200", position, err)
 	}
 }
+
+// overtakingStores runs before once, as the progress writer opens its store.
+type overtakingStores struct {
+	userstore.UserStoreProvider
+	before func()
+}
+
+func (s *overtakingStores) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
+	if before := s.before; before != nil {
+		s.before = nil
+		before()
+	}
+	return s.UserStoreProvider.ForUser(ctx, userID)
+}
+
+// TestOvertakenReportAppliesTheLatestSampleDB covers a report that saves
+// nothing of its own while another replica accepts a newer one: the replica
+// that holds the live session must still end at the newer sample.
+func TestOvertakenReportAppliesTheLatestSampleDB(t *testing.T) {
+	_, pool, account := lifecycleTestDB(t)
+	fileID := lifecycleTestFile(t, t.Context(), pool)
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: account}), "p-1")
+	caller := PlaybackCaller{UserID: account, ProfileID: "p-1", InstallationID: serviceInstallation}
+	for name, tc := range map[string]struct {
+		hold          float64
+		first, second PlaybackProgressCommand
+	}{
+		"paused":     {0, PlaybackProgressCommand{Sequence: 1, Position: 600, IsPaused: true}, PlaybackProgressCommand{Sequence: 2, Position: 605}},
+		"under hold": {3000, PlaybackProgressCommand{Sequence: 1, Position: 600}, PlaybackProgressCommand{Sequence: 2, Position: 605, IsPaused: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			manager := playback.NewSessionManager(0, 0)
+			session, err := manager.StartSession(account, "p-1", fileID, playback.PlayDirect, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record := playback.AttemptRecordV3{
+				PlaybackAttemptID: uuid.NewString(), SessionID: session.ID, UserID: account, ProfileID: "p-1",
+				RequestedMediaFileID: fileID, EffectiveMediaFileID: fileID, ExpiresAt: time.Now().Add(time.Hour),
+			}
+			record.NormalizedRequest.MultipartStart = &playback.MultipartStartV3{PartIndex: 1, HoldUntilSeconds: tc.hold}
+			if err := planstore.NewPostgres(pool).SaveAttempt(ctx, record); err != nil {
+				t.Fatal(err)
+			}
+			replica := func(manager *playback.SessionManager) *PlaybackHandler {
+				h := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: &models.MediaFile{ID: fileID, ContentID: "movie-overtaken", Duration: 3600}})
+				h.InstallationID = serviceInstallation
+				h.PlanStoreV3 = planstore.NewPostgres(pool)
+				h.StoreProvider = pgstore.NewPostgresProvider(pool)
+				return h
+			}
+			holder, other := replica(manager), replica(playback.NewSessionManager(0, 0))
+			stores := &overtakingStores{UserStoreProvider: holder.StoreProvider, before: func() {
+				if _, err := other.ApplyProgressV2(ctx, caller, session.ID, tc.second); err != nil {
+					t.Errorf("the other replica's report: %v", err)
+				}
+			}}
+			holder.StoreProvider = stores
+			if _, err := holder.ApplyProgressV2(ctx, caller, session.ID, tc.first); err != nil {
+				t.Fatal(err)
+			}
+			if stores.before != nil {
+				t.Fatal("precondition: the other replica did not report before the write")
+			}
+			live, err := manager.GetSession(session.ID)
+			if err != nil || live.Position != tc.second.Position || live.IsPaused != tc.second.IsPaused {
+				t.Fatalf("live session = %+v, %v; want the newer sample %+v", live, err, tc.second)
+			}
+		})
+	}
+}

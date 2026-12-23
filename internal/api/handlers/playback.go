@@ -1107,10 +1107,9 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
 // Errors are logged but do not fail the HTTP request. It reports whether the
-// attempt needs no second look: the store wrote the position and checked, as
-// it did, that sample was still its attempt's latest, or it had nothing to
-// save. A client that stays paused and a start below its hold (holdUntilV3)
-// send such samples every few seconds.
+// store checked, as it handled the sample, that it was still its attempt's
+// latest. The store may have saved nothing: a client that stays paused repeats
+// its position, and a start can be below its hold (holdUntilV3).
 func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time, holdUntil float64) bool {
 	if h.StoreProvider == nil || h.fileResolver == nil {
 		return false
@@ -1144,6 +1143,9 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	}
 	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt, HoldUntil: holdUntil, Paused: sample.IsPaused}
 	written, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, frame.hints)
+	if errors.Is(err, userstore.ErrPlaybackSampleNotLatest) {
+		return false
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
@@ -1162,8 +1164,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
 	}
-	settled := written || sample.IsPaused || holdUntil > 0
-	return err == nil && settled && userstore.OrdersPlaybackSamples(store)
+	return err == nil && userstore.OrdersPlaybackSamples(store)
 }
 
 type nativeStopKey struct{}
