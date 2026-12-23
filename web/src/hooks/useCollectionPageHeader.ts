@@ -47,10 +47,10 @@ function serverCollectionLibraryIds(
 }
 
 /**
- * The description, backdrop and default sort of the collection a catalog page shows. A
- * server collection reads them from its library's Collections tab, the query
- * that tab already makes; a personal collection, which has no backdrop, from
- * the snapshot the page's actions already load.
+ * The description, backdrop and default sort of the collection a catalog page
+ * shows. A server collection reads them from its library's Collections tab, the
+ * query that tab already makes; a personal collection, which has no backdrop,
+ * from the snapshot the page's actions already load.
  */
 export function useCollectionPageHeader(target: CollectionPageTarget | null): CollectionPageHeader {
   const isServer = target?.scope === "server";

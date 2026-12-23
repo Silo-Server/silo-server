@@ -286,8 +286,8 @@ export interface SortPreferenceTarget {
   collection_id?: string;
 }
 
-export interface ClearCollectionSortPreferenceInput extends SortPreferenceTarget {
-  /** Profile authority captured when the viewer picked this sort. */
+interface ClearCollectionSortPreferenceInput extends SortPreferenceTarget {
+  /** Profile authority captured when the viewer made this choice. */
   profileAuth: ProfileRequestContextSnapshot;
 }
 
@@ -303,7 +303,7 @@ export interface SetCollectionSortPreferenceInput extends ClearCollectionSortPre
 // chain keeps the ordering without ever putting credentials in cached state.
 const sortPreferenceWriteQueues = new WeakMap<object, { tail: Promise<unknown> }>();
 
-function sortPreferenceWriteQueue(queryClient: QueryClient) {
+function sortPreferenceWriteQueue(queryClient: object) {
   let queue = sortPreferenceWriteQueues.get(queryClient);
   if (!queue) {
     queue = { tail: Promise.resolve() };
