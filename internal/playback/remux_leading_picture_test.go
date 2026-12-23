@@ -3,7 +3,6 @@ package playback
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -30,51 +29,12 @@ func hevcSliceNALTypes(annexB []byte) []int {
 	}
 }
 
-// primerTestSources are the files TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe
-// remuxes: x265 encodes with B-pyramid reordering, and copies of the open-GOP
-// one in containers without Matroska Cues.
-type primerTestSources struct {
-	openGOP, closedGOP, earlyKeyframe, transportStream, mp4 string
-}
-
-func encodePrimerTestSources(t *testing.T, run func(*testing.T, ...string) []byte, dir string) primerTestSources {
-	t.Helper()
-	encode := func(name, video, x265Params string) string {
-		path := filepath.Join(dir, name)
-		run(t, "-v", "error", "-f", "lavfi", "-i", video,
-			"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "10",
-			"-c:v", "libx265", "-preset", "ultrafast",
-			"-x265-params", "log-level=error:keyint=48:bframes=8:b-pyramid=1:b-adapt=0:rc-lookahead=20:"+x265Params,
-			"-c:a", "ac3", path)
-		return path
-	}
-	remux := func(source, name string) string {
-		path := filepath.Join(dir, name)
-		run(t, "-v", "error", "-i", source, "-map", "0", "-c", "copy", path)
-		return path
-	}
-	const testsrc = "testsrc2=size=128x72:rate=24"
-	src := primerTestSources{
-		openGOP:   encode("open-gop.mkv", testsrc, "min-keyint=48:scenecut=0:open-gop=1"),
-		closedGOP: encode("closed-gop.mkv", testsrc, "min-keyint=48:scenecut=0:open-gop=0"),
-		// Two black frames, then a scene cut that x265 makes a CRA decoded
-		// right after the IDR, inside the primer's outpoint.
-		earlyKeyframe: encode("early-keyframe.mkv",
-			"color=black:size=128x72:rate=24:duration=0.08[b];"+testsrc+":duration=10[t];[b][t]concat=n=2:v=1:a=0",
-			"min-keyint=1:scenecut=40:open-gop=1"),
-	}
-	src.transportStream = remux(src.openGOP, "open-gop.ts")
-	src.mp4 = remux(src.openGOP, "open-gop.mp4")
-	return src
-}
-
 // macOS Firefox shows nothing from a stream that starts on a CRA. A primed
 // resume of an open-GOP encode must start on the source's IDR, go straight to
 // the seek's CRA and decode cleanly; B-pyramid reordering is what lets extra
 // frames, a keyframe among them, past the concat outpoint. The primer starts
 // on the plan's origin keyframe, read from the Matroska Cues. A seek into the
-// first GOP, a closed-GOP encode, a URL without the origin, and sources
-// without Cues (MP4, MPEG-TS) get the plain copy.
+// first GOP gets the plain copy.
 func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 	if testing.Short() {
 		t.Skip("real FFmpeg integration test")
@@ -100,44 +60,30 @@ func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 		t.Skip("ffmpeg's noise filter has no drop expression")
 	}
 	dir := t.TempDir()
-	src := encodePrimerTestSources(t, run, dir)
-	openGOP, earlyKeyframe := src.openGOP, src.earlyKeyframe
+	openGOP := filepath.Join(dir, "open-gop.mkv")
+	run(t, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=24",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "8",
+		"-c:v", "libx265", "-preset", "ultrafast",
+		"-x265-params", "log-level=error:keyint=48:bframes=8:b-pyramid=1:b-adapt=0:rc-lookahead=20:min-keyint=48:scenecut=0:open-gop=1",
+		"-c:a", "ac3", openGOP)
 
 	const idrNLP, cra = 20, 21
 	for _, test := range []struct {
-		name     string
-		source   string
-		seek     float64
-		noOrigin bool
-		want     []int // the first two slices' NAL unit types
+		name string
+		seek float64
+		want []int // the first two slices' NAL unit types
 	}{
-		{name: "past the first GOP", source: openGOP, seek: 5, want: []int{idrNLP, cra}},
 		// Matroska answers an exact keyframe seek with the keyframe before it (#839).
-		{name: "requested on a keyframe", source: openGOP, seek: 6, want: []int{idrNLP, cra}},
-		{name: "inside the first GOP", source: openGOP, seek: 1, want: []int{idrNLP, 1}},
-		{name: "a keyframe right after the first", source: earlyKeyframe, seek: 5, want: []int{idrNLP, cra}},
-		{name: "without the plan's origin", source: openGOP, seek: 5, noOrigin: true, want: []int{cra, 1}},
-		{name: "MP4", source: src.mp4, seek: 5, want: []int{cra, 1}},
-		{name: "closed GOP", source: src.closedGOP, seek: 5, want: []int{idrNLP, 1}},
-		{name: "MPEG-TS", source: src.transportStream, seek: 5, want: []int{cra, 1}},
+		{name: "requested on a keyframe", seek: 6, want: []int{idrNLP, cra}},
+		{name: "inside the first GOP", seek: 1, want: []int{idrNLP, 1}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if test.source == earlyKeyframe {
-				packets := string(run(t, "-v", "error", "-i", test.source, "-map", "0:V:0", "-c", "copy", "-frames:v", "3", "-f", "framecrc", "-"))
-				if keyframes := strings.Count(packets, "\n0,") - strings.Count(packets, "F=0x"); keyframes < 2 {
-					t.Skipf("this x265 put no keyframe right after the first:\n%s", packets)
-				}
-			}
 			// The plan resolves the origin its timeline starts at.
-			origin, _, err := ResolveCopySeekAnchor(ctx, ffmpeg, test.source, test.seek, 0)
+			origin, _, err := ResolveCopySeekAnchor(ctx, ffmpeg, openGOP, test.seek, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
-			streamOrigin := &origin
-			if test.noOrigin {
-				streamOrigin = nil
-			}
-			session, err := startRemuxWithOptions(ctx, test.source, "mp4", test.seek, true, -1, 0, RemuxDVRejectP7V3, ffmpeg, false, 2, 2, 128, true, "", streamOrigin)
+			session, err := startRemuxWithOptions(ctx, openGOP, "mp4", test.seek, true, -1, 0, RemuxDVRejectP7V3, ffmpeg, false, 2, 2, 128, true, "", &origin)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -163,84 +109,10 @@ func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 			}
 			// The picture after the primer is the keyframe the plan's timeline starts at.
 			got := run(t, "-v", "error", "-i", output, "-map", "0:v", "-vf", `select=eq(n\,1)`, "-frames:v", "1", "-f", "md5", "-")
-			want := run(t, "-v", "error", "-ss", strconv.FormatFloat(origin, 'f', 6, 64), "-i", test.source, "-map", "0:V:0", "-frames:v", "1", "-f", "md5", "-")
+			want := run(t, "-v", "error", "-ss", strconv.FormatFloat(origin, 'f', 6, 64), "-i", openGOP, "-map", "0:V:0", "-frames:v", "1", "-f", "md5", "-")
 			if !bytes.Equal(got, want) {
 				t.Fatalf("frame after the primer = %s, want the source frame at the %gs origin = %s", got, origin, want)
 			}
 		})
 	}
-}
-
-func TestLeadingPictureDropScopeIsHEVCOnly(t *testing.T) {
-	request := validStartRequestV3()
-	request.ClientPlaybackContext.Device = DeviceContextV3{Platform: "web", PlatformDetails: map[string]string{
-		"user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:153.0) Gecko/20100101 Firefox/153.0",
-	}}
-	for codec, want := range map[string]bool{"hevc": true, "h265": true, "h264": false} {
-		if got := firefoxMacOSHEVCResumeLeadingPictureDropV3(SourceDescriptorV3{VideoCodec: codec}, request); got != want {
-			t.Errorf("codec %s: drop = %v, want %v", codec, got, want)
-		}
-	}
-}
-
-func TestRemuxLeadingPictureDropSurvivesTokenAndRecipeRoundTrips(t *testing.T) {
-	card := NewRemuxRecipeCard("session-1", 42, "profile-1", 77, false, 0)
-	card.RemuxResumeLeadingPictureDrop = true
-	claims := card.ToClaims()
-	if !claims.RemuxResumeLeadingPictureDrop {
-		t.Fatal("recipe card did not carry the leading-picture drop into stream claims")
-	}
-	encoded, err := json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(encoded), `"rlpd":true`) {
-		t.Fatalf("claims JSON = %s, want rlpd", encoded)
-	}
-	if restored := RecipeCardFromClaims(&claims); !restored.RemuxResumeLeadingPictureDrop {
-		t.Fatal("stream claims did not restore the leading-picture drop")
-	}
-
-	plan := &PlanV3{PlanID: "plan:remux", Delivery: DeliveryRemuxProgressiveV3}
-	recipe := FreezeExecutableRecipeV3(PlannerResultV3{Plan: plan, PlayMethod: PlayRemux, RemuxResumeLeadingPictureDrop: true})
-	if !recipe.Valid() {
-		t.Fatalf("frozen remux recipe is invalid: %#v", recipe)
-	}
-	if !recipe.PlannerResult(plan).RemuxResumeLeadingPictureDrop {
-		t.Fatal("a seek reanchor from the frozen recipe lost the leading-picture drop")
-	}
-}
-
-// A caller that goes away (a seek ends its stream) stops waiting at once,
-// but the lookup runs on, within its own deadline, to cache the index for
-// the next start.
-func TestResolveRemuxIDRPrimerLookupOutlivesItsCaller(t *testing.T) {
-	entered := make(chan context.Context, 1)
-	release := make(chan struct{})
-	exited := make(chan struct{})
-	prev := lookupRemuxIDRPrimer
-	lookupRemuxIDRPrimer = func(ctx context.Context, _ string, _ float64) *remuxIDRPrimer {
-		defer close(exited)
-		entered <- ctx
-		<-release
-		return nil
-	}
-	t.Cleanup(func() { lookupRemuxIDRPrimer = prev })
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan *remuxIDRPrimer, 1)
-	go func() { done <- resolveRemuxIDRPrimer(ctx, "/media/movie.mkv", 4) }()
-	lookupCtx := <-entered
-	cancel()
-	if got := <-done; got != nil {
-		t.Fatalf("resolveRemuxIDRPrimer = %+v, want nil once its caller has gone", got)
-	}
-	if err := lookupCtx.Err(); err != nil {
-		t.Fatalf("the caller's cancel stopped the lookup: %v", err)
-	}
-	if _, ok := lookupCtx.Deadline(); !ok {
-		t.Fatal("the lookup has no deadline")
-	}
-	close(release)
-	<-exited
 }

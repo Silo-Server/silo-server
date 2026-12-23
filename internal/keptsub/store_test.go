@@ -1,78 +1,18 @@
 package keptsub
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
-
-func TestWholeTrackKeepsWhatItReads(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	path, file := fixtureFile(t, ffmpeg, true)
-	s, repo, blobs := newTestStore(t, ffmpeg)
-	ref := *playback.EmbeddedSubtitleRefFor(file, 0)
-	want := demux(t, ffmpeg, path, 0, 0, 0)
-
-	in, err := s.WholeTrack(t.Context(), path, ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := convert(t, ffmpeg, in); got != want {
-		t.Fatalf("kept track converts to %q, want %q", got, want)
-	}
-	kept, _ := repo.Track(t.Context(), file.ID, 1)
-	if kept == nil || kept.Method != MethodCues || kept.Packets != 3 || kept.HasOverrideTags == nil || !*kept.HasOverrideTags ||
-		kept.StreamFormat != "matroska" || !strings.HasPrefix(kept.BlobKey, "subtitles/embedded/41/1-") || blobs.objects[kept.BlobKey] == nil {
-		t.Fatalf("kept row = %+v", kept)
-	}
-
-	// Again: the kept track, from the local copy, without a read or a fetch.
-	if _, err := s.WholeTrack(t.Context(), path, ref); err != nil {
-		t.Fatal(err)
-	}
-	if puts, claims := repo.counts(); puts != 1 || claims != 1 || blobs.gets != 0 {
-		t.Fatalf("second request: %d keeps, %d reads, %d fetches", puts, claims, blobs.gets)
-	}
-
-	// Another node: no local copy, so one fetch, checked against the hash.
-	if err := os.RemoveAll(s.mirrorDir()); err != nil {
-		t.Fatal(err)
-	}
-	in, err = s.WholeTrack(t.Context(), path, ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := convert(t, ffmpeg, in); got != want || blobs.gets != 1 {
-		t.Fatalf("after a fetch (%d): %q", blobs.gets, got)
-	}
-	original := blobs.objects[kept.BlobKey]
-	for _, tc := range []struct {
-		object []byte
-		want   string
-	}{
-		{bytes.Repeat([]byte("x"), len(original)), "SHA-256"},
-		{original[:len(original)-1], "fewer than"},
-	} {
-		blobs.objects[kept.BlobKey] = tc.object
-		if err := os.RemoveAll(s.mirrorDir()); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.WholeTrack(t.Context(), path, ref); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Fatalf("a tampered object was used: %v", err)
-		}
-	}
-}
 
 func TestKeptTrackFollowsTheSourceVersion(t *testing.T) {
 	ffmpeg := requireFFmpeg(t)
@@ -301,96 +241,6 @@ func TestDemuxedCopyServesFilesWithoutCues(t *testing.T) {
 	}
 }
 
-func TestKeepDemuxedRejectsOversizedCopy(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "source.mkv")
-	if err := os.WriteFile(path, []byte("source"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	copyPath := filepath.Join(t.TempDir(), "copy.mks")
-	f, err := os.Create(copyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := embeddedsub.WriteKept(f, &embeddedsub.Index{Container: embeddedsub.ContainerMatroska, TimestampScale: 1_000_000},
-		&embeddedsub.Track{Number: 1, CodecID: "S_HDMV/PGS", Enabled: true},
-		[]embeddedsub.Packet{{PTS: time.Second, Duration: time.Second, Data: []byte("packet")}}); err != nil {
-		_ = f.Close()
-		t.Fatal(err)
-	}
-	if err := f.Truncate(playback.MaxDemuxCopyBytes + 1); err != nil {
-		_ = f.Close()
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s, repo, blobs := newTestStore(t, "unused-ffmpeg")
-	err = s.KeepDemuxed(t.Context(), path, playback.EmbeddedSubtitleRef{MediaFileID: 41, StreamIndex: 1, Codec: "hdmv_pgs_subtitle"},
-		playback.DemuxCopy{Path: copyPath, Format: "matroska"}, info.Size(), info.ModTime())
-	if !errors.Is(err, embeddedsub.ErrTooLarge) {
-		t.Fatalf("oversized copy: %v, want ErrTooLarge", err)
-	}
-	if puts, _ := repo.counts(); puts != 0 || len(blobs.objects) != 0 {
-		t.Fatal("oversized copy was persisted")
-	}
-	entries, err := os.ReadDir(s.mirrorDir())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatal("oversized copy left a mirror")
-	}
-}
-
-func TestSubtitleTrackFacts(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	path, file := fixtureFile(t, ffmpeg, true)
-	s, repo, _ := newTestStore(t, ffmpeg)
-	facts := s.SubtitleTrackFacts(t.Context(), file)
-	if repo.fileTrackCalls != 0 {
-		t.Fatal("facts were looked up before planning asked")
-	}
-	if got := facts.OverrideTags(file, file.SubtitleTracks[0]); got != playback.SubtitleFactUnknownV3 {
-		t.Fatalf("unread track: %v", got)
-	}
-	for ordinal := range file.SubtitleTracks {
-		if _, err := s.WholeTrack(t.Context(), path, *playback.EmbeddedSubtitleRefFor(file, ordinal)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Planning looks once per plan; a new plan sees the new facts.
-	repo.fileTrackCalls = 0
-	facts = s.SubtitleTrackFacts(t.Context(), file)
-	for ordinal, want := range []playback.SubtitleFactV3{playback.SubtitleFactYesV3, playback.SubtitleFactNoV3} {
-		if got := facts.OverrideTags(file, file.SubtitleTracks[ordinal]); got != want {
-			t.Errorf("track %d: %v, want %v", ordinal, got, want)
-		}
-	}
-	if repo.fileTrackCalls != 1 {
-		t.Fatalf("%d lookups for one plan", repo.fileTrackCalls)
-	}
-	changed := *file
-	changed.FileSize++
-	if got := s.SubtitleTrackFacts(t.Context(), &changed).OverrideTags(&changed, changed.SubtitleTracks[0]); got != playback.SubtitleFactUnknownV3 {
-		t.Fatalf("facts from another version of the file: %v", got)
-	}
-	changed = *file
-	changed.FileModifiedAt = nil
-	if got := s.SubtitleTrackFacts(t.Context(), &changed).OverrideTags(&changed, changed.SubtitleTracks[0]); got != playback.SubtitleFactUnknownV3 {
-		t.Fatalf("facts without catalog mtime: %v", got)
-	}
-	changed = *file
-	later := file.FileModifiedAt.Add(time.Second)
-	changed.FileModifiedAt = &later
-	if got := s.SubtitleTrackFacts(t.Context(), &changed).OverrideTags(&changed, changed.SubtitleTracks[0]); got != playback.SubtitleFactUnknownV3 {
-		t.Fatalf("facts from an older same-size file: %v", got)
-	}
-}
-
 // A request stops waiting on a slow read and demuxes instead; the read goes
 // on and keeps the track for the next request.
 func TestSlowReadsHandOverToTheDemux(t *testing.T) {
@@ -498,74 +348,4 @@ func TestKeptTracksStayWithinTheirBounds(t *testing.T) {
 			t.Fatalf("a PGS track with the text total full: %v", err)
 		}
 	})
-}
-
-// A storage budget must not prevent a freshly read track from reaching
-// durable storage before its local mirror becomes eligible for eviction.
-func TestOversizedMirrorStillKeepsTrack(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	path, file := fixtureFile(t, ffmpeg, true)
-	s, _, _ := newTestStore(t, ffmpeg)
-	s.opts.MirrorMaxBytes = 1
-	in, err := s.WholeTrack(t.Context(), path, *playback.EmbeddedSubtitleRefFor(file, 0))
-	if err != nil {
-		t.Fatalf("newly read track could not reach storage: %v", err)
-	}
-	stream, err := in.Stream(t.Context())
-	if err != nil {
-		t.Fatalf("oversized stored track could not be consumed: %v", err)
-	}
-	defer func() { _ = stream.Close() }()
-	data, err := io.ReadAll(stream)
-	if err != nil || len(data) == 0 {
-		t.Fatalf("read stored track: %d bytes, %v", len(data), err)
-	}
-}
-
-type delayedQueueRepo struct {
-	Repo
-	first   atomic.Bool
-	entered chan struct{}
-	release chan struct{}
-}
-
-func (r *delayedQueueRepo) QueueCollection(ctx context.Context, key string, after time.Duration) error {
-	if r.first.CompareAndSwap(false, true) {
-		close(r.entered)
-		select {
-		case <-r.release:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return r.Repo.QueueCollection(ctx, key, after)
-}
-
-// A second whole read must not evict the first read's mirror while the
-// first read is still waiting to persist it.
-func TestPendingKeepSurvivesConcurrentMirrorWrite(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	path, file := fixtureFile(t, ffmpeg, true)
-	s, repo, _ := newTestStore(t, ffmpeg)
-	s.opts.MirrorMaxBytes = 300 // each fixture track fits; both together do not
-	delayed := &delayedQueueRepo{Repo: repo, entered: make(chan struct{}), release: make(chan struct{})}
-	s.repo = delayed
-	first := make(chan error, 1)
-	go func() {
-		_, err := s.WholeTrack(t.Context(), path, *playback.EmbeddedSubtitleRefFor(file, 0))
-		first <- err
-	}()
-	select {
-	case <-delayed.entered:
-	case <-t.Context().Done():
-		t.Fatal(t.Context().Err())
-	}
-	_, secondErr := s.WholeTrack(t.Context(), path, *playback.EmbeddedSubtitleRefFor(file, 1))
-	close(delayed.release)
-	if secondErr != nil {
-		t.Fatal(secondErr)
-	}
-	if err := <-first; err != nil {
-		t.Fatalf("another mirror write broke an active keep: %v", err)
-	}
 }

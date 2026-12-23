@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,65 +11,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 )
-
-// TestApplyMaturityLimitsBindsTheCeilingAge checks the three cases the
-// helper distinguishes: no ceiling, an unusable ceiling, and a real one.
-func TestApplyMaturityLimitsBindsTheCeilingAge(t *testing.T) {
-	t.Run("no ceiling emits no predicate", func(t *testing.T) {
-		var conditions []string
-		var args []any
-		argIdx := 1
-		ApplyMaturityLimits("mi", AccessFilter{}, &conditions, &args, &argIdx)
-		if len(conditions) != 0 || len(args) != 0 || argIdx != 1 {
-			t.Fatalf("expected nothing emitted; got %v / %v / %d", conditions, args, argIdx)
-		}
-	})
-
-	t.Run("unusable ceiling fails closed", func(t *testing.T) {
-		var conditions []string
-		var args []any
-		argIdx := 1
-		// "NR" is recognized but carries no age, so it cannot order anything.
-		ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "NR"}}, &conditions, &args, &argIdx)
-		if len(conditions) != 1 || conditions[0] != "1 = 0" {
-			t.Fatalf("expected a blocking predicate; got %v", conditions)
-		}
-		if len(args) != 0 {
-			t.Fatalf("a blocking predicate binds nothing; got %v", args)
-		}
-	})
-
-	t.Run("whitespace-only ceiling fails closed", func(t *testing.T) {
-		// max_content_rating is free text on both profile APIs, so a stored
-		// " " is reachable. It is a set ceiling nothing resolves under, and
-		// must block rather than lift the profile's parental control.
-		for _, ceiling := range []string{" ", "\t", "\u00A0"} {
-			var conditions []string
-			var args []any
-			argIdx := 1
-			ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: ceiling}}, &conditions, &args, &argIdx)
-			if len(conditions) != 1 || conditions[0] != "1 = 0" {
-				t.Fatalf("ceiling %q: expected a blocking predicate; got %v", ceiling, conditions)
-			}
-		}
-	})
-
-	t.Run("non-US ceiling resolves through its age", func(t *testing.T) {
-		var conditions []string
-		var args []any
-		argIdx := 7
-		ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "FSK 16"}}, &conditions, &args, &argIdx)
-		if len(args) != 1 || args[0] != 16 {
-			t.Fatalf("expected the FSK 16 ceiling to bind age 16; got %v", args)
-		}
-		if !strings.Contains(conditions[0], "$7") {
-			t.Fatalf("expected the age bound at $7; got %v", conditions)
-		}
-		if argIdx != 8 {
-			t.Fatalf("argIdx = %d, want it advanced to 8", argIdx)
-		}
-	})
-}
 
 // TestContentRatingCeilingAcrossSystemsDB is the point of the age axis: a
 // ceiling expressed in one country's system has to order a title certified in

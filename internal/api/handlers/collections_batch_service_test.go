@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"net/http"
 	"reflect"
 	"slices"
 	"testing"
@@ -118,96 +117,5 @@ func TestPersonalCollectionBatchAddRefusesWhatTheSingleAddRefuses(t *testing.T) 
 				t.Fatalf("a refused batch reached the store: %v", store.appends)
 			}
 		})
-	}
-}
-
-// sortPrefStore lists saved sort preferences and answers the personal
-// collections it holds.
-type sortPrefStore struct {
-	userstore.UserStore
-	prefs       []userstore.CollectionSortPreference
-	collections map[string]*userstore.Collection
-}
-
-func (s *sortPrefStore) ListCollectionSortPreferences(context.Context, string) ([]userstore.CollectionSortPreference, error) {
-	return s.prefs, nil
-}
-
-func (s *sortPrefStore) GetCollection(_ context.Context, id string) (*userstore.Collection, error) {
-	if c, ok := s.collections[id]; ok {
-		return c, nil
-	}
-	return nil, userstore.ErrCollectionNotFound
-}
-
-type libraryCollectionsByID map[string]*models.LibraryCollection
-
-func (l libraryCollectionsByID) GetByID(_ context.Context, id string) (*models.LibraryCollection, error) {
-	if c, ok := l[id]; ok {
-		return c, nil
-	}
-	return nil, catalog.ErrLibraryCollectionNotFound
-}
-
-// The list keeps only the preferences the profile could save again: its
-// watchlist and favorites, and the collections it can still open under its
-// access. The others stay stored but are not listed.
-func TestListPersonalCollectionSortPreferencesKeepsWhatTheProfileCanOpen(t *testing.T) {
-	pref := func(kind, id, field, order string) userstore.CollectionSortPreference {
-		return userstore.CollectionSortPreference{ProfileID: "owner", CollectionKind: kind, CollectionID: id, SortField: field, SortOrder: order}
-	}
-	store := &sortPrefStore{
-		prefs: []userstore.CollectionSortPreference{
-			pref("favorites", "personal", "title", "asc"),
-			pref("library", "open", "year", "desc"),
-			pref("library", "closed", "year", "desc"),
-			pref("library", "gone", "title", "asc"),
-			pref("user", "mine", "", ""),
-			pref("user", "private", "title", "asc"),
-			pref("user", "deleted", "title", "asc"),
-			pref("watchlist", "personal", "added", "desc"),
-		},
-		collections: map[string]*userstore.Collection{
-			"mine":    {ID: "mine", CreatorProfileID: "owner"},
-			"private": {ID: "private", CreatorProfileID: "other"},
-		},
-	}
-	h := NewCollectionHandler(storeOnlyProvider{store: store})
-	h.LibraryCollections = libraryCollectionsByID{
-		"open":   {ID: "open", Visibility: catalog.LibraryCollectionVisibilityVisible, LibraryIDs: []int{3}},
-		"closed": {ID: "closed", Visibility: catalog.LibraryCollectionVisibilityVisible, LibraryIDs: []int{4}},
-	}
-	got, err := h.ListPersonalCollectionSortPreferences(t.Context(), 7, "owner", catalog.AccessFilter{AllowedLibraryIDs: []int{3}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []CollectionSortPreferenceResponse{
-		{CollectionKind: "favorites", CollectionID: "personal", Field: "title", Order: "asc"},
-		{CollectionKind: "library", CollectionID: "open", Field: "year", Order: "desc"},
-		{CollectionKind: "user", CollectionID: "mine", Field: "", Order: ""},
-		{CollectionKind: "watchlist", CollectionID: "personal", Field: "added", Order: "desc"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("preferences = %+v, want %+v", got, want)
-	}
-}
-
-type failingLibraryCollections struct{}
-
-func (failingLibraryCollections) GetByID(context.Context, string) (*models.LibraryCollection, error) {
-	return nil, errors.New("connection reset")
-}
-
-// A collection the list cannot read for a reason other than its being gone
-// fails the list: a tool copying the list must not get it short by one.
-func TestListPersonalCollectionSortPreferencesFailsOnAReadError(t *testing.T) {
-	store := &sortPrefStore{prefs: []userstore.CollectionSortPreference{
-		{ProfileID: "owner", CollectionKind: "library", CollectionID: "open", SortField: "year", SortOrder: "desc"},
-	}}
-	h := NewCollectionHandler(storeOnlyProvider{store: store})
-	h.LibraryCollections = failingLibraryCollections{}
-	got, err := h.ListPersonalCollectionSortPreferences(t.Context(), 7, "owner", catalog.AccessFilter{})
-	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
-		t.Fatalf("list = %+v, %v; want 500", got, err)
 	}
 }

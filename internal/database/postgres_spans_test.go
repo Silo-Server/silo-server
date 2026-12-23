@@ -170,27 +170,6 @@ func flushPostgresSummary() {
 	queryattr.RunSummary(ctx, "test-run", "test-build")
 }
 
-func postgresSummaryRowCalls(t *testing.T, data []byte, shape string) uint64 {
-	t.Helper()
-	var record struct {
-		TopCount map[string]struct {
-			Site  string `json:"site"`
-			Shape string `json:"shape"`
-			Calls uint64 `json:"calls"`
-		} `json:"top_count"`
-	}
-	if err := json.Unmarshal(bytes.TrimSpace(data), &record); err != nil {
-		t.Fatalf("decode summary: %v", err)
-	}
-	var calls uint64
-	for _, row := range record.TopCount {
-		if row.Site == "unknown" && (shape == "" || row.Shape == shape) {
-			calls += row.Calls
-		}
-	}
-	return calls
-}
-
 func postgresSiteMetrics(t *testing.T, gatherer prometheus.Gatherer) map[string]float64 {
 	t.Helper()
 	families, err := gatherer.Gather()

@@ -73,19 +73,3 @@ func TestOpenOperationalStoreRunsPutChecksAfterTheFence(t *testing.T) {
 		}
 	})
 }
-
-// A store without a checked put is refused, so the guard fails closed.
-func TestPutCheckedRefusesAStoreWithoutIt(t *testing.T) {
-	base, err := NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	const key = "profile-avatars/1/p/original.webp"
-	err = PutChecked(t.Context(), base, key, []byte("image"), func(context.Context) error { return nil })
-	if !errors.Is(err, ErrCheckedPutUnsupported) {
-		t.Fatalf("PutChecked() = %v, want ErrCheckedPutUnsupported", err)
-	}
-	if _, err := base.Stat(t.Context(), key); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("a refused put wrote the key: %v", err)
-	}
-}

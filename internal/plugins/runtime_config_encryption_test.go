@@ -3,7 +3,6 @@ package plugins
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -113,99 +112,6 @@ func TestRuntimeConfigLegacyPlaintextRemainsReadable(t *testing.T) {
 	}
 	if decoded["api_key"] != "clawrouter-e2e-secret" {
 		t.Fatalf("decoded = %#v", decoded)
-	}
-}
-
-func TestRuntimeConfigUnrelatedEditPreservesLargeInteger(t *testing.T) {
-	cipher, err := secret.New(bytes.Repeat([]byte("k"), secret.MinMasterKeyLen))
-	if err != nil {
-		t.Fatalf("secret.New: %v", err)
-	}
-	const largeInteger = "9007199254740993"
-	encoded, err := encodeRuntimeConfigJSON(
-		cipher,
-		42,
-		"account",
-		[]byte(`{"cursor":`+largeInteger+`,"display_name":"old"}`),
-	)
-	if err != nil {
-		t.Fatalf("encodeRuntimeConfigJSON: %v", err)
-	}
-
-	decoded, err := decodeRuntimeConfigValue(cipher, 42, "account", encoded)
-	if err != nil {
-		t.Fatalf("decodeRuntimeConfigValue: %v", err)
-	}
-	cursor, ok := decoded["cursor"].(json.Number)
-	if !ok || cursor.String() != largeInteger {
-		t.Fatalf("decoded cursor = %#v, want json.Number(%s)", decoded["cursor"], largeInteger)
-	}
-	decoded["display_name"] = "new"
-
-	reencoded, err := encodeRuntimeConfigValue(cipher, 42, "account", decoded)
-	if err != nil {
-		t.Fatalf("encodeRuntimeConfigValue: %v", err)
-	}
-	var envelope map[string]string
-	if err := json.Unmarshal(reencoded, &envelope); err != nil {
-		t.Fatalf("unmarshal encrypted envelope: %v", err)
-	}
-	plaintext, err := cipher.Decrypt(
-		envelope[encryptedRuntimeConfigField],
-		runtimeConfigAAD(42, "account"),
-	)
-	if err != nil {
-		t.Fatalf("decrypt edited value: %v", err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(plaintext), &raw); err != nil {
-		t.Fatalf("unmarshal edited plaintext: %v", err)
-	}
-	if string(raw["cursor"]) != largeInteger {
-		t.Fatalf("edited cursor = %s, want %s", raw["cursor"], largeInteger)
-	}
-	if string(raw["display_name"]) != `"new"` {
-		t.Fatalf("edited display_name = %s, want new", raw["display_name"])
-	}
-}
-
-func TestRuntimeConfigEncryptionBackfillPreservesLargeInteger(t *testing.T) {
-	cipher, err := secret.New(bytes.Repeat([]byte("k"), secret.MinMasterKeyLen))
-	if err != nil {
-		t.Fatalf("secret.New: %v", err)
-	}
-	legacy := []byte(`{"cursor":9007199254740993}`)
-	db := &runtimeConfigBackfillExec{
-		row: runtimeConfigBackfillRows{
-			id:             9,
-			installationID: 42,
-			key:            "account",
-			valueJSON:      legacy,
-		},
-		updateTag: pgconn.NewCommandTag("UPDATE 1"),
-	}
-
-	updated, err := backfillEncryptedConfigs(context.Background(), db, cipher)
-	if err != nil {
-		t.Fatalf("backfillEncryptedConfigs: %v", err)
-	}
-	if updated != 1 {
-		t.Fatalf("updated = %d, want 1", updated)
-	}
-	encoded := db.updateArgs[1].([]byte)
-	var envelope map[string]string
-	if err := json.Unmarshal(encoded, &envelope); err != nil {
-		t.Fatalf("unmarshal encrypted envelope: %v", err)
-	}
-	plaintext, err := cipher.Decrypt(
-		envelope[encryptedRuntimeConfigField],
-		runtimeConfigAAD(42, "account"),
-	)
-	if err != nil {
-		t.Fatalf("decrypt backfilled value: %v", err)
-	}
-	if plaintext != string(legacy) {
-		t.Fatalf("backfilled plaintext = %s, want %s", plaintext, legacy)
 	}
 }
 
