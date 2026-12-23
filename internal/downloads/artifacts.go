@@ -121,7 +121,10 @@ type ArtifactManager struct {
 	serverProber  *downloadstorage.Prober
 	// serverDir guards calls on the server's directory, listings and removals,
 	// one at a time and time-limited, so a hung mount cannot stall maintenance.
-	serverDir          downloadstorage.DirGuard
+	serverDir downloadstorage.DirGuard
+	// readyFiles guards the ready-file check of that directory the same way,
+	// apart from serverDir so that a check never makes a removal fail as busy.
+	readyFiles         downloadstorage.DirGuard
 	lastStorageSweep   time.Time
 	lastReconcile      time.Time
 	lastServerSampleAt time.Time
@@ -711,19 +714,22 @@ func (m *ArtifactManager) recoverReadyArtifacts(ctx context.Context) {
 		return
 	}
 	remoteGroups := make(map[string][]*Artifact)
+	dirStalled := false
 	for _, a := range ready {
 		if a.OriginArtifactID != "" {
 			key := fmt.Sprintf("%d\x00%s", a.OriginNodeID, a.OriginNodeURL)
 			remoteGroups[key] = append(remoteGroups[key], a)
 			continue
 		}
-		if a.OutputPath != "" {
-			if _, statErr := os.Stat(a.OutputPath); statErr != nil {
+		if a.OutputPath != "" && !dirStalled {
+			if statErr := m.readyFiles.Stat(ctx, storageDirTimeout, a.OutputPath); statErr != nil {
 				// Only a definite miss is recoverable. A transient error (EACCES,
 				// EIO, a stale mount) must not retire a row whose file still
 				// exists: cleanup walks rows, so that file would never be removed.
 				if !errors.Is(statErr, os.ErrNotExist) {
 					slog.WarnContext(ctx, "checking download artifact output failed", "component", "downloads", "artifact_id", a.ID, "path", a.OutputPath, "error", statErr)
+					// These would fail every file after this one too.
+					dirStalled = ctx.Err() != nil || errors.Is(statErr, downloadstorage.ErrDirBusy) || errors.Is(statErr, downloadstorage.ErrDirTimeout)
 					continue
 				}
 				switch linked, result, err := m.repo.RecoverMissing(ctx, a.ID, missingArtifactRetireGrace); {

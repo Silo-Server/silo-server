@@ -53,6 +53,18 @@ func (g *DirGuard) Remove(ctx context.Context, limit time.Duration, paths ...str
 	return err
 }
 
+// Stat checks that path exists, giving up after limit or when ctx ends.
+func (g *DirGuard) Stat(ctx context.Context, limit time.Duration, path string) error {
+	err, guardErr := guarded(ctx, g, limit, func() error {
+		_, err := os.Stat(path)
+		return err
+	})
+	if guardErr != nil {
+		return guardErr
+	}
+	return err
+}
+
 func guarded[T any](ctx context.Context, g *DirGuard, limit time.Duration, call func() T) (T, error) {
 	var zero T
 	if !g.inFlight.CompareAndSwap(false, true) {
