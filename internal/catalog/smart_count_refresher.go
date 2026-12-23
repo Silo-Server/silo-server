@@ -106,7 +106,11 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 	// The counts below read the quality stored on library memberships. Finish
 	// the updates that writers had to leave (movie_quality_retries) first.
-	if _, err := r.Pool.Exec(ctx, `SELECT public.retry_movie_quality_libraries()`); err != nil {
+	err := pgx.BeginTxFunc(ctx, r.Pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT public.retry_movie_quality_libraries()`)
+		return err
+	})
+	if err != nil {
 		slog.WarnContext(ctx, "smart-count refresher: updating stored movie quality failed", "component", "catalog", "error", err)
 	}
 	rows, err := r.Pool.Query(ctx, `

@@ -237,15 +237,19 @@ func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, 
 // movie with no present file the viewer may play under filter's
 // playback-quality ceiling. It looks up the movie's membership rows once more,
 // so a read that already has one checks the ceiling there instead
-// (MembershipCeilingSQL) and passes filter.CeilingChecked() on. The caller
-// applies the viewer's library access either way.
+// (MembershipCeilingSQL) and passes filter.CeilingChecked() on.
 func applyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	playable := movieCeilingSQL("ceiling_mil", filter, argBinder(args, argIdx))
+	bind := argBinder(args, argIdx)
+	playable := movieCeilingSQL("ceiling_mil", filter, bind)
 	if playable == "" {
 		return
 	}
+	// Only a row of a library the viewer can use answers for them.
+	if allowed := filter.viewerLibraries().allowed; allowed != nil {
+		playable = fmt.Sprintf("ceiling_mil.media_folder_id = ANY($%d) AND %s", bind(allowed), playable)
+	}
 	*conditions = append(*conditions, fmt.Sprintf(
-		"NOT EXISTS (SELECT 1 FROM media_item_libraries ceiling_mil WHERE ceiling_mil.content_id = %s.content_id AND NOT %s)",
+		"(%[1]s.type <> 'movie' OR EXISTS (SELECT 1 FROM media_item_libraries ceiling_mil WHERE ceiling_mil.content_id = %[1]s.content_id AND %[2]s))",
 		alias, playable))
 }
 

@@ -73,7 +73,7 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 		if i >= storedCount {
 			// Distinct definitions, so no two share a read.
 			input.CollectionType = "smart"
-			input.QueryDefinition = json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","match":"all","groups":[],"limit":%d}`, 100+i))
+			input.QueryDefinition = json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"media_scope":"movie","match":"all","groups":[],"limit":%d}`, library, 100+i))
 		}
 		c, err := repo.Create(ctx, input)
 		if err != nil {

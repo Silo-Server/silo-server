@@ -366,6 +366,7 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 		batchEquivExec(t, pool, addMembership, id(name), uhd)
 		batchEquivExec(t, pool, addMovieFileSQL, id(name), uhd, id(name)+"-uhd", "2160p")
 		if library != 0 {
+			batchEquivExec(t, pool, addMembership, id(name), library)
 			batchEquivExec(t, pool, addMovieFileSQL, id(name), library, id(name)+"-hd", "1080p")
 		}
 	}
@@ -403,6 +404,15 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 				t.Errorf("%s, %s = %v (total %d), want %v", tc.name, name, got, result.Total, tc.want)
 			}
 		}
+	}
+
+	// A search provider's hits have no library condition to check the ceiling
+	// in. Rows of the 4K library must not answer for a viewer without it.
+	hits := []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}
+	search := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
+	kept, err := search.filterRankingWindow(ctx, CatalogSearchRequest{Access: AccessFilter{AllowedLibraryIDs: []int{hd}, MaxPlaybackQuality: "1080p"}}, hits)
+	if want := []string{id("both"), id("linked")}; err != nil || !slices.Equal(kept, want) {
+		t.Errorf("search hits for a 1080p viewer of the HD library = %v (%v), want %v", kept, err, want)
 	}
 }
 
@@ -623,22 +633,16 @@ func TestStoredMovieQualityConcurrentWritesDB(t *testing.T) {
 	r.exec(retype, runCommitTriggers)
 	firstDone, secondDone := r.startCommit(first), r.startCommit(second)
 	r.commit(retype)
-	// Either may get the movie's lock first; the other waits for its commit.
-	select {
-	case err := <-firstDone:
-		if err != nil {
+	// Both share the lock, so neither sees the other's file.
+	for _, done := range []<-chan error{firstDone, secondDone} {
+		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		r.commit(first)
-		r.finishCommit(second, secondDone)
-	case err := <-secondDone:
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.commit(second)
-		r.finishCommit(first, firstDone)
 	}
-	r.wantListed("the last two 1080p files replaced at once", false)
+	r.commit(first)
+	r.commit(second)
+	(&SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}).RefreshLibraries(t.Context(), libraries)
+	r.wantListed("the last two 1080p files replaced as the title becomes a movie", false)
 }
 
 // TestStoredMovieQualityRetryDB covers the writes that cannot update the stored

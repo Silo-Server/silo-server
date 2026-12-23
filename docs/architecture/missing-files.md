@@ -161,10 +161,11 @@ filter values several times slower, so the answer is kept on the membership row 
   `refresh_movie_quality_libraries` takes an advisory lock for the movie before it reads the files,
   so the second one waits for the first to commit. Call it only at commit: held any earlier, that
   lock deadlocks with the file, item and membership rows that scans and merges lock.
-- At commit it waits for no other lock. A title whose membership row another transaction holds, or
-  whose writer runs at `REPEATABLE READ` and cannot see the latest files, goes to
-  `movie_quality_retries`. `SmartCountRefresher` retries those about 10 seconds after a scan, at
-  startup and every hour. Until then such a row can keep its old value.
+- At commit it waits for no other lock. A title goes to `movie_quality_retries` when another
+  transaction holds its membership row, when its writer runs at `REPEATABLE READ` and cannot see
+  the latest files, or when it became a movie at the same moment. `SmartCountRefresher` retries
+  those about 10 seconds after a scan, at startup and every hour. Until then such a row can keep
+  its old value.
 
 ## Files without video
 

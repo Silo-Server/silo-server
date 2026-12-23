@@ -26,13 +26,12 @@ ALTER TABLE public.media_item_libraries
 CREATE UNLOGGED TABLE IF NOT EXISTS public.movie_quality_pending (
     tx xid8 NOT NULL,
     content_id text COLLATE "C" NOT NULL,
-    retyped boolean NOT NULL,
     CONSTRAINT movie_quality_pending_pkey PRIMARY KEY (tx, content_id)
 );
 
 -- Items whose values could not be updated at commit, because another
 -- transaction held a membership row or the writer could not see the latest
--- files. catalog.SmartCountRefresher retries them after scans and every hour. An
+-- files or type. catalog.SmartCountRefresher retries them after scans and every hour. An
 -- item can be here twice: a unique key would make one writer wait for another.
 CREATE TABLE IF NOT EXISTS public.movie_quality_retries (
     content_id text COLLATE "C" NOT NULL
@@ -63,7 +62,8 @@ AS $$
         SELECT mil.content_id, mil.media_folder_id, mil.movie_1080p_libraries, mil.movie_2160p_libraries, mi.type = 'movie' AS movie
         FROM public.media_item_libraries mil
         JOIN public.media_items mi ON mi.content_id = mil.content_id
-        WHERE mil.content_id = ANY(item_ids)
+        -- On both tables, or a plan made without statistics reads every item.
+        WHERE mil.content_id = ANY(item_ids) AND mi.content_id = ANY(item_ids)
     ), playable AS (
         SELECT mf.content_id,
                COALESCE(array_agg(DISTINCT mf.media_folder_id) FILTER (WHERE public.playback_quality_rank(mf.resolution) <= 3), '{}') AS within_1080p,
@@ -86,29 +86,27 @@ AS $$
 $$;
 -- +goose StatementEnd
 
--- Brings the stored values of the given items up to date. retyped_ids are those
--- of them that became a movie or stopped being one.
+-- Brings the stored values of the given items up to date.
 --
 -- A file and a membership can be written at the same time by two transactions
 -- that do not see each other's row, for example by scans of a 1080p and a 2160p
--- library. So each takes the movie's lock and reads in a later statement: the
--- second one sees the first one's row. An item that does not exist yet may be a
--- movie another transaction is adding, so it counts as one. The first lock is
--- shared by writers of an item's files and exclusive for a change of its type,
--- so that a series' episodes do not wait for each other and still cannot miss it
--- becoming a movie.
+-- library. So each takes the title's lock and reads in a later statement: the
+-- second one sees the first one's row. Titles that are not movies, or that
+-- another transaction is still adding, only share the lock, so that a series'
+-- episodes do not wait for each other. One that turns out to be a movie once the
+-- lock is held needed it alone, so it is left for a retry.
 --
 -- This must run as the transaction commits. It then waits only for others that
 -- are committing too, and all take these locks in one order, so it cannot
 -- deadlock. For the same reason it does not wait for a membership row that
--- another transaction holds, but leaves the item in movie_quality_retries.
--- There are 512 of each lock so that a bulk write cannot fill the lock table.
+-- another transaction holds, but leaves the title for a retry. There are 512
+-- locks so that a bulk write cannot fill the lock table.
 --
 -- The plans are generic because planning again for each array would take most
 -- of the time of a write that changes one file. A plan kept from when a new
 -- library was still empty would scan the growing tables, so it may not.
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION public.refresh_movie_quality_libraries(item_ids text[], retyped_ids text[])
+CREATE OR REPLACE FUNCTION public.refresh_movie_quality_libraries(item_ids text[])
 RETURNS void
 LANGUAGE plpgsql
 SET plan_cache_mode = force_generic_plan
@@ -116,64 +114,67 @@ SET enable_seqscan = off
 AS $$
 DECLARE
     movie_ids text[];
+    other_ids text[];
 BEGIN
     IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
         -- This transaction cannot see what others committed, even under a lock.
-        INSERT INTO public.movie_quality_retries (content_id)
-        SELECT DISTINCT id FROM unnest(item_ids) AS id
-        WHERE id = ANY(retyped_ids)
-           OR NOT EXISTS (SELECT 1 FROM public.media_items mi WHERE mi.content_id = id AND mi.type <> 'movie');
+        INSERT INTO public.movie_quality_retries (content_id) SELECT unnest(item_ids);
         RETURN;
     END IF;
 
-    PERFORM CASE WHEN fence.retyped THEN pg_advisory_xact_lock(fence.key) ELSE pg_advisory_xact_lock_shared(fence.key) END
+    SELECT array_agg(item.id) FILTER (WHERE mi.type = 'movie'),
+           array_agg(item.id) FILTER (WHERE mi.type IS DISTINCT FROM 'movie')
+    INTO movie_ids, other_ids
+    FROM unnest(item_ids) AS item(id)
+    LEFT JOIN public.media_items mi ON mi.content_id = item.id;
+
+    PERFORM CASE WHEN title.alone THEN pg_advisory_xact_lock(title.key) ELSE pg_advisory_xact_lock_shared(title.key) END
     FROM (
-        SELECT hashtextextended('movie-quality-type:' || (hashtext(id) & 511), 0) AS key,
-               COALESCE(bool_or(id = ANY(retyped_ids)), false) AS retyped
-        FROM unnest(item_ids) AS id
+        SELECT hashtextextended('movie-quality:' || (hashtext(item.id) & 511), 0) AS key, bool_or(item.movie) AS alone
+        FROM (SELECT unnest(movie_ids), true UNION ALL SELECT unnest(other_ids), false) AS item(id, movie)
         GROUP BY 1
         ORDER BY 1
-    ) fence;
-
-    SELECT array_agg(id) INTO movie_ids
-    FROM unnest(item_ids) AS id
-    WHERE NOT EXISTS (SELECT 1 FROM public.media_items mi WHERE mi.content_id = id AND mi.type <> 'movie');
-
-    PERFORM pg_advisory_xact_lock(movie.key)
-    FROM (
-        SELECT DISTINCT hashtextextended('movie-quality:' || (hashtext(id) & 511), 0) AS key
-        FROM unnest(movie_ids) AS id
-        ORDER BY 1
-    ) movie;
-
-    -- Most writes change nothing here. Even an UPDATE of no rows would run the
-    -- membership table's statement triggers.
-    PERFORM 1 FROM public.stale_movie_quality_libraries(item_ids);
-    IF NOT FOUND THEN
-        RETURN;
-    END IF;
-    WITH stale AS MATERIALIZED (
-        SELECT * FROM public.stale_movie_quality_libraries(item_ids)
-    ), free AS MATERIALIZED (
-        SELECT mil.content_id, mil.media_folder_id
-        FROM public.media_item_libraries mil
-        JOIN stale ON stale.content_id = mil.content_id AND stale.media_folder_id = mil.media_folder_id
-        FOR NO KEY UPDATE OF mil SKIP LOCKED
-    )
-    UPDATE public.media_item_libraries mil
-    SET movie_1080p_libraries = stale.within_1080p,
-        movie_2160p_libraries = stale.within_2160p
-    FROM stale
-    JOIN free ON free.content_id = stale.content_id AND free.media_folder_id = stale.media_folder_id
-    WHERE mil.content_id = stale.content_id AND mil.media_folder_id = stale.media_folder_id;
+    ) title;
 
     INSERT INTO public.movie_quality_retries (content_id)
-    SELECT DISTINCT stale.content_id FROM public.stale_movie_quality_libraries(item_ids) stale;
+    SELECT mi.content_id FROM public.media_items mi
+    WHERE mi.content_id = ANY(other_ids) AND mi.type = 'movie';
+
+    -- In batches, because without statistics, as in a new database, the planner
+    -- expects one row and compares every row of a batch with every other.
+    FOR item_ids IN
+        SELECT array_agg(item.id)
+        FROM (SELECT id, (row_number() OVER () - 1) / 200 AS batch FROM unnest(item_ids) AS id) item
+        GROUP BY item.batch
+    LOOP
+        -- Most writes change nothing here. Even an UPDATE of no rows would run
+        -- the membership table's statement triggers.
+        PERFORM 1 FROM public.stale_movie_quality_libraries(item_ids);
+        CONTINUE WHEN NOT FOUND;
+
+        WITH stale AS MATERIALIZED (
+            SELECT * FROM public.stale_movie_quality_libraries(item_ids)
+        ), free AS MATERIALIZED (
+            SELECT mil.content_id, mil.media_folder_id
+            FROM public.media_item_libraries mil
+            JOIN stale ON stale.content_id = mil.content_id AND stale.media_folder_id = mil.media_folder_id
+            FOR NO KEY UPDATE OF mil SKIP LOCKED
+        )
+        UPDATE public.media_item_libraries mil
+        SET movie_1080p_libraries = stale.within_1080p,
+            movie_2160p_libraries = stale.within_2160p
+        FROM stale
+        JOIN free ON free.content_id = stale.content_id AND free.media_folder_id = stale.media_folder_id
+        WHERE mil.content_id = stale.content_id AND mil.media_folder_id = stale.media_folder_id;
+
+        INSERT INTO public.movie_quality_retries (content_id)
+        SELECT DISTINCT stale.content_id FROM public.stale_movie_quality_libraries(item_ids) stale;
+    END LOOP;
 END;
 $$;
 -- +goose StatementEnd
 
--- Run on its own, in a transaction that has written nothing else.
+-- Run on its own, in a READ COMMITTED transaction.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.retry_movie_quality_libraries()
 RETURNS void
@@ -182,14 +183,13 @@ AS $$
 DECLARE
     item_ids text[];
 BEGIN
-    SELECT array_agg(DISTINCT content_id) INTO item_ids FROM public.movie_quality_retries;
-    IF item_ids IS NULL THEN
-        RETURN;
+    WITH taken AS (
+        DELETE FROM public.movie_quality_retries RETURNING content_id
+    )
+    SELECT array_agg(DISTINCT content_id) INTO item_ids FROM taken;
+    IF item_ids IS NOT NULL THEN
+        PERFORM public.refresh_movie_quality_libraries(item_ids);
     END IF;
-    PERFORM public.refresh_movie_quality_libraries(item_ids, item_ids);
-    DELETE FROM public.movie_quality_retries retry
-    WHERE retry.content_id = ANY(item_ids)
-      AND retry.content_id NOT IN (SELECT stale.content_id FROM public.stale_movie_quality_libraries(item_ids) stale);
 END;
 $$;
 -- +goose StatementEnd
@@ -201,18 +201,15 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     item_ids text[];
-    retyped_ids text[];
 BEGIN
     WITH mine AS (
         DELETE FROM public.movie_quality_pending
         WHERE tx = pg_current_xact_id()
-        RETURNING content_id, retyped
+        RETURNING content_id
     )
-    SELECT array_agg(content_id), array_agg(content_id) FILTER (WHERE retyped)
-    INTO item_ids, retyped_ids
-    FROM mine WHERE content_id <> '';
+    SELECT array_agg(content_id) INTO item_ids FROM mine WHERE content_id <> '';
     IF item_ids IS NOT NULL THEN
-        PERFORM public.refresh_movie_quality_libraries(item_ids, retyped_ids);
+        PERFORM public.refresh_movie_quality_libraries(item_ids);
     END IF;
     RETURN NULL;
 END;
@@ -220,14 +217,15 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION public.note_movie_quality_item(item_id text, retyped boolean)
+CREATE OR REPLACE FUNCTION public.note_movie_quality_item(item_id text)
 RETURNS void
 LANGUAGE sql
 AS $$
-    INSERT INTO public.movie_quality_pending AS pending (tx, content_id, retyped)
-    VALUES (pg_current_xact_id(), '', false), (pg_current_xact_id(), item_id, retyped)
-    ON CONFLICT (tx, content_id) DO UPDATE SET retyped = true
-    WHERE EXCLUDED.retyped AND NOT pending.retyped;
+    INSERT INTO public.movie_quality_pending (tx, content_id)
+    SELECT pg_current_xact_id(), noted.content_id
+    FROM (VALUES (''), (item_id)) AS noted(content_id)
+    WHERE item_id <> ''
+    ON CONFLICT DO NOTHING;
 $$;
 -- +goose StatementEnd
 
@@ -237,26 +235,26 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF TG_OP <> 'INSERT' AND OLD.content_id <> '' THEN
-        PERFORM public.note_movie_quality_item(OLD.content_id, false);
+    IF TG_OP <> 'INSERT' THEN
+        PERFORM public.note_movie_quality_item(OLD.content_id);
     END IF;
-    IF TG_OP <> 'DELETE' AND NEW.content_id <> '' AND (TG_OP = 'INSERT' OR NEW.content_id IS DISTINCT FROM OLD.content_id) THEN
-        PERFORM public.note_movie_quality_item(NEW.content_id, false);
+    IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND NEW.content_id IS DISTINCT FROM OLD.content_id) THEN
+        PERFORM public.note_movie_quality_item(NEW.content_id);
     END IF;
     RETURN NULL;
 END;
 $$;
 -- +goose StatementEnd
 
--- For a new or moved membership, and with an argument for an item that becomes
--- a movie or stops being one.
+-- For a new or moved membership, and for an item that becomes a movie or stops
+-- being one.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.note_movie_quality_row()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    PERFORM public.note_movie_quality_item(NEW.content_id, TG_NARGS > 0);
+    PERFORM public.note_movie_quality_item(NEW.content_id);
     RETURN NULL;
 END;
 $$;
@@ -274,7 +272,7 @@ CREATE OR REPLACE TRIGGER media_items_movie_quality_type
 AFTER UPDATE OF type ON public.media_items
 FOR EACH ROW
 WHEN (OLD.type IS DISTINCT FROM NEW.type AND 'movie' IN (OLD.type, NEW.type))
-EXECUTE FUNCTION public.note_movie_quality_row('retyped');
+EXECUTE FUNCTION public.note_movie_quality_row();
 
 CREATE OR REPLACE TRIGGER media_item_libraries_movie_quality_insert
 AFTER INSERT ON public.media_item_libraries
@@ -324,7 +322,7 @@ BEGIN
     JOIN public.media_items mi ON mi.content_id = mil.content_id AND mi.type <> 'movie'
     WHERE mil.movie_1080p_libraries IS NOT NULL OR mil.movie_2160p_libraries IS NOT NULL;
     IF item_ids IS NOT NULL THEN
-        PERFORM public.refresh_movie_quality_libraries(item_ids, NULL);
+        PERFORM public.refresh_movie_quality_libraries(item_ids);
     END IF;
     COMMIT;
 
@@ -337,7 +335,7 @@ BEGIN
         ) batch;
         EXIT WHEN item_ids IS NULL;
 
-        PERFORM public.refresh_movie_quality_libraries(item_ids, NULL);
+        PERFORM public.refresh_movie_quality_libraries(item_ids);
         last_content_id := item_ids[cardinality(item_ids)];
         COMMIT;
     END LOOP;
@@ -374,10 +372,10 @@ DROP TRIGGER IF EXISTS media_items_movie_quality_type ON public.media_items;
 DROP TABLE IF EXISTS public.movie_quality_pending;
 DROP FUNCTION IF EXISTS public.note_movie_quality_row();
 DROP FUNCTION IF EXISTS public.note_movie_quality_file();
-DROP FUNCTION IF EXISTS public.note_movie_quality_item(text, boolean);
+DROP FUNCTION IF EXISTS public.note_movie_quality_item(text);
 DROP FUNCTION IF EXISTS public.apply_movie_quality_pending();
 DROP FUNCTION IF EXISTS public.retry_movie_quality_libraries();
-DROP FUNCTION IF EXISTS public.refresh_movie_quality_libraries(text[], text[]);
+DROP FUNCTION IF EXISTS public.refresh_movie_quality_libraries(text[]);
 DROP FUNCTION IF EXISTS public.stale_movie_quality_libraries(text[]);
 DROP FUNCTION IF EXISTS public.playback_quality_rank(text);
 DROP TABLE IF EXISTS public.movie_quality_retries;
