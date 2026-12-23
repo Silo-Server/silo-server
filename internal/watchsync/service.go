@@ -959,30 +959,39 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			break
 		}
 		caps := provider.Capabilities()
-		importFailed := false
-		if b.importEnabled(conn) && b.capImport(caps) {
-			result, err := s.importList(ctx, conn, cfg, provider, b)
-			b.setImportCounts(&run, result.Found, result.Imported)
-			signalsChanged = signalsChanged || result.changedLocalList()
-			run.Warning = appendWarning(run.Warning, result.Warnings)
-			importFailed = err != nil
-			afterFlow(string(b.kind)+" import", err)
+		if (!b.importEnabled(conn) || !b.capImport(caps)) && (!b.exportEnabled(conn) || !b.capExport(caps)) &&
+			(!b.removalsEnabled(conn) || !b.capRemove(caps)) {
+			continue
 		}
-		if !halted() && b.exportEnabled(conn) && b.capExport(caps) {
-			result, err := s.exportList(ctx, conn, cfg, provider, b)
-			b.setExportCounts(&run, result.LocalFound, result.Sent)
-			run.Warning = appendWarning(run.Warning, result.Warnings)
-			afterFlow(string(b.kind)+" export", err)
-		}
-		// The import decides which pending removals a newer provider listing
-		// supersedes. One that failed partway may not have reached that
-		// listing, so the removals wait for a run whose import completes.
-		if !halted() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
-			removed, err := s.removePendingListItems(ctx, conn, cfg, provider, b)
-			b.setRemovalCount(&run, removed)
-			if err != nil {
-				recordFlowError(string(b.kind)+" removal", err)
+		if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
+			importFailed := false
+			if b.importEnabled(conn) && b.capImport(caps) {
+				result, err := s.importList(ctx, conn, cfg, provider, b)
+				b.setImportCounts(&run, result.Found, result.Imported)
+				signalsChanged = signalsChanged || result.changedLocalList()
+				run.Warning = appendWarning(run.Warning, result.Warnings)
+				importFailed = err != nil
+				afterFlow(string(b.kind)+" import", err)
 			}
+			if !halted() && b.exportEnabled(conn) && b.capExport(caps) {
+				result, err := s.exportList(ctx, conn, cfg, provider, b)
+				b.setExportCounts(&run, result.LocalFound, result.Sent)
+				run.Warning = appendWarning(run.Warning, result.Warnings)
+				afterFlow(string(b.kind)+" export", err)
+			}
+			// The import decides which pending removals a newer provider listing
+			// supersedes. One that failed partway may not have reached that
+			// listing, so the removals wait for a run whose import completes.
+			if !halted() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
+				removed, err := s.removePendingListItems(ctx, conn, cfg, provider, b)
+				b.setRemovalCount(&run, removed)
+				if err != nil {
+					recordFlowError(string(b.kind)+" removal", err)
+				}
+			}
+			return nil
+		}); err != nil {
+			recordFlowError(string(b.kind)+" lock", err)
 		}
 	}
 	if !halted() && (conn.ImportRatingsEnabled || conn.ExportRatingsEnabled) &&

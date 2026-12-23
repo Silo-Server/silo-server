@@ -78,6 +78,7 @@ type Repository interface {
 	ClearRatingSyncStates(ctx context.Context, connectionID, keepAccountID string) error
 	UpdateRatingCursors(ctx context.Context, connectionID, providerAccountID string, remove []string, set map[string]string) error
 	WithRatingSyncLock(ctx context.Context, connectionID string, wait bool, fn func(context.Context) error) (bool, error)
+	WithListSyncLock(ctx context.Context, connectionID string, kind ListKind, fn func(context.Context) error) error
 	WithTokenRefreshLock(ctx context.Context, connectionID string, fn func(context.Context) error) error
 	ListDroppedEventConnections(ctx context.Context, userID int, profileID string) ([]Connection, error)
 	ListDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error)
@@ -170,6 +171,7 @@ type PostgresRepository struct {
 	// ratingLock serializes a connection's rating reconciliation; see
 	// WithRatingSyncLock.
 	ratingLock connectionLock
+	listLock   connectionLock
 	// tokenRefreshLock serializes a connection's token refresh; see
 	// WithTokenRefreshLock.
 	tokenRefreshLock connectionLock
@@ -216,6 +218,7 @@ func NewPostgresRepository(pool *pgxpool.Pool, cipher *secret.Cipher) *PostgresR
 	r := &PostgresRepository{pool: pool, cipher: cipher, now: time.Now}
 	r.scrobbleSweepLock.class, r.scrobbleSweepLock.name = scrobbleSweepLockClass, "scrobble sweep"
 	r.ratingLock.class, r.ratingLock.name = ratingSyncLockClass, "rating sync"
+	r.listLock.class, r.listLock.name = listSyncLockClass, "list sync"
 	r.tokenRefreshLock.class, r.tokenRefreshLock.name = tokenRefreshLockClass, "token refresh"
 	return r
 }
@@ -1001,6 +1004,7 @@ func (r *PostgresRepository) DeleteRatingSyncStates(ctx context.Context, connect
 // Advisory lock classes, one per connectionLock.
 const (
 	ratingSyncLockClass   = 0x57535254
+	listSyncLockClass     = 0x57534C53
 	tokenRefreshLockClass = 0x57535446
 )
 
@@ -1013,6 +1017,18 @@ const (
 // true it blocks until the lock is free or ctx ends.
 func (r *PostgresRepository) WithRatingSyncLock(ctx context.Context, connectionID string, wait bool, fn func(context.Context) error) (bool, error) {
 	return r.withConnectionLock(ctx, &r.ratingLock, connectionID, wait, fn)
+}
+
+// WithListSyncLock keeps a reconciliation or event on this list from seeing
+// another operation's provider changes before its confirmations are recorded.
+// Bound admission without shortening the caller's deadline once the lock is held.
+func (r *PostgresRepository) WithListSyncLock(ctx context.Context, connectionID string, kind ListKind, fn func(context.Context) error) error {
+	waitCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	_, err := r.withConnectionLock(waitCtx, &r.listLock, connectionID+":"+string(kind), true, func(context.Context) error {
+		return fn(ctx)
+	})
+	return err
 }
 
 // WithTokenRefreshLock runs fn while holding a cluster-wide advisory lock for

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -591,6 +592,8 @@ func testOneWayImportRemovalsOffDB(t *testing.T) {
 // listed, so consecutive syncs see what earlier ones changed. Both lists share
 // the set; a test enables one of them on its connections.
 type listAccountStub struct {
+	mu sync.Mutex // protects provider state when two workers share the stub
+
 	key    string
 	listed map[string]time.Time // TMDB ID to when it was listed
 	// beforeExport runs ahead of each export and can fail it.
@@ -619,6 +622,8 @@ func (p *listAccountStub) Capabilities() Capabilities {
 }
 
 func (p *listAccountStub) FetchFavorites(context.Context, ServerConfig, Connection) ([]RemoteFavorite, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	rows := make([]RemoteFavorite, 0, len(p.listed))
 	for id, at := range p.listed {
 		rows = append(rows, RemoteFavorite{ProviderItemKey: "tmdb:" + id, Kind: historyimport.KindMovie, TMDBID: id, FavoritedAt: at})
@@ -645,7 +650,9 @@ func (p *listAccountStub) ExportFavorites(ctx context.Context, _ ServerConfig, _
 		if err := p.listItemError(ctx, item); err != nil {
 			return result, err
 		}
+		p.mu.Lock()
 		p.listed[item.TMDBID] = item.FavoritedAt
+		p.mu.Unlock()
 		result.Sent = append(result.Sent, item.MediaItemID)
 	}
 	return result, nil
@@ -660,8 +667,10 @@ func (p *listAccountStub) RemoveFavorites(ctx context.Context, _ ServerConfig, _
 		if err := p.listItemError(ctx, item); err != nil {
 			return result, err
 		}
+		p.mu.Lock()
 		delete(p.listed, strings.TrimPrefix(item.ProviderItemKey, "tmdb:"))
 		p.removed = append(p.removed, item.MediaItemID)
+		p.mu.Unlock()
 		result.Sent = append(result.Sent, item.MediaItemID)
 	}
 	return result, nil
@@ -759,7 +768,7 @@ func TestUnsendableListExportEndsAndRecoversDB(t *testing.T) {
 	t.Run("favorite without provider IDs", func(t *testing.T) { testExportWithoutProviderIDsDB(t, ListKindFavorites) })
 	t.Run("watchlist item without provider IDs", func(t *testing.T) { testExportWithoutProviderIDsDB(t, ListKindWatchlist) })
 	t.Run("deleted catalog item", testExportOfDeletedCatalogItemDB)
-	t.Run("item added during the run whose own export fails", testExportOfItemAddedDuringRunDB)
+	t.Run("item added during the run with a pending export", testExportOfItemAddedDuringRunDB)
 	t.Run("item off the local list is a local removal", testExportOfItemOffLocalListDB)
 	t.Run("favorite listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindFavorites) })
 	t.Run("watchlist item listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindWatchlist) })
@@ -853,6 +862,7 @@ func testExportOfItemAddedDuringRunDB(t *testing.T) {
 	added := false
 	account.beforeExport = func(items []LocalFavorite) error {
 		if items[0].MediaItemID == second {
+			t.Error("the earlier snapshot should not export the later addition")
 			return errors.New("provider unavailable")
 		}
 		if added {
@@ -860,10 +870,8 @@ func testExportOfItemAddedDuringRunDB(t *testing.T) {
 		}
 		added = true
 		h.addLocal(t, ListKindFavorites, second, time.Now().UTC())
-		return svc.processLocalListEvent(t.Context(), LocalListEvent{
-			List: ListKindFavorites, Change: ListChangeAdded, UserID: h.userID, ProfileID: h.profileID,
-			Items: []LocalFavorite{{MediaItemID: second, Kind: historyimport.KindMovie, TMDBID: "612"}},
-		})
+		h.seedPendingExport(t, conn, ListKindFavorites, second)
+		return nil
 	}
 
 	syncWithin(t, svc, conn)

@@ -222,11 +222,29 @@ func (r *removalRace) event(t *testing.T, change ListChange) {
 // write; with SQLite only the removal event does.
 func (r *removalRace) remove(t *testing.T) {
 	t.Helper()
+	r.removeFavorite(t)
+	if r.sqlite {
+		r.event(t, ListChangeRemoved)
+	}
+}
+
+func (r *removalRace) removeFavorite(t *testing.T) {
+	t.Helper()
 	if removed, err := r.list.RemoveFavorite(t.Context(), r.profileID, r.id); err != nil || !removed {
 		t.Fatalf("RemoveFavorite = (%v, %v), want (true, nil)", removed, err)
 	}
+}
+
+// An event can record its SQLite removal during an export. Its provider call
+// waits for the in-flight export, which these synchronous hooks cannot do.
+func (r *removalRace) removeDuringExport(t *testing.T) {
+	t.Helper()
+	r.removeFavorite(t)
 	if r.sqlite {
-		r.event(t, ListChangeRemoved)
+		items := []LocalFavorite{{MediaItemID: r.id, Kind: historyimport.KindMovie, TMDBID: "801"}}
+		if _, err := r.svc.markAbsentListItems(t.Context(), r.conn, r.svc.favoritesBinding(), items, time.Now()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -250,7 +268,7 @@ func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
 	r := newRemovalRace(t, sqlite)
 	r.account.beforeExport = func(items []LocalFavorite) error {
 		r.account.beforeExport = nil
-		r.remove(t)
+		r.removeDuringExport(t)
 		// The provider dates the listing when it receives it. PostgreSQL keeps
 		// microseconds, so a finer time could pass the export's own.
 		items[0].FavoritedAt = time.Now().UTC().Truncate(time.Microsecond)
@@ -288,7 +306,7 @@ func testRemovalBeforeExportDB(t *testing.T, sqlite, fromEvent, beforeUpsert boo
 		return nil
 	}
 	if beforeUpsert {
-		r.repo.beforeUpsert = func() { r.remove(t) }
+		r.repo.beforeUpsert = func() { r.removeDuringExport(t) }
 	} else {
 		r.remove(t)
 	}

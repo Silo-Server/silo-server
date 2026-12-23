@@ -59,12 +59,14 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 			if !b.capExport(provider.Capabilities()) {
 				continue
 			}
-			if err := s.exportLocalListItems(ctx, conn, cfg, provider, b, event.Items); err != nil {
+			if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
+				return s.exportLocalListItems(ctx, conn, cfg, provider, b, event.Items)
+			}); err != nil {
 				s.recordLocalWatchEventError(ctx, conn, err)
 			}
 		case ListChangeRemoved:
 			now := s.now()
-			// An item re-added after this can still be removed from the provider.
+			// Record the local removal even if waiting for the provider lock times out.
 			items, err := s.markAbsentListItems(ctx, conn, b, event.Items, now)
 			if err != nil {
 				// With a SQLite list only this event knows of the removal, so
@@ -81,29 +83,36 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 			if len(items) == 0 || !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
 				continue
 			}
-			toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, items)
-			if err != nil {
+			if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
+				return s.removeLocalListItems(ctx, conn, cfg, provider, b, items, now)
+			}); err != nil {
 				return err
-			}
-			if len(toRemove) == 0 {
-				continue
-			}
-			result, ok, err := b.removeItems(ctx, cfg, conn, provider, toRemove)
-			if !ok {
-				continue
-			}
-			_, recordErr := s.recordRemovedListItems(ctx, conn, b, toRemove, result, now)
-			if err != nil {
-				// The other rows keep remote_present, so the scheduled
-				// reconcile retries them.
-				s.recordLocalWatchEventError(ctx, conn, err)
-			}
-			if recordErr != nil {
-				return recordErr
 			}
 		}
 	}
 	return nil
+}
+
+func (s *Service) removeLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite, markedAt time.Time) error {
+	// A re-add can commit while the removal waits for the provider lock.
+	items, err := s.undoReAddedListItems(ctx, conn, b, items, markedAt)
+	if err != nil {
+		return err
+	}
+	toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, items)
+	if err != nil || len(toRemove) == 0 {
+		return err
+	}
+	result, ok, err := b.removeItems(ctx, cfg, conn, provider, toRemove)
+	if !ok {
+		return nil
+	}
+	_, recordErr := s.recordRemovedListItems(ctx, conn, b, toRemove, result, markedAt)
+	if err != nil {
+		// The other rows keep remote_present, so the scheduled reconcile retries them.
+		s.recordLocalWatchEventError(ctx, conn, err)
+	}
+	return recordErr
 }
 
 // stillAbsentLocally drops the library items the profile's own list store

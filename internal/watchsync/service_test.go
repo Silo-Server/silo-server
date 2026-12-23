@@ -776,6 +776,10 @@ func (r *serviceFakeRepo) WithRatingSyncLock(ctx context.Context, connectionID s
 	return true, fn(ctx)
 }
 
+func (r *serviceFakeRepo) WithListSyncLock(ctx context.Context, _ string, _ ListKind, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func (r *serviceFakeRepo) WithTokenRefreshLock(ctx context.Context, _ string, fn func(context.Context) error) error {
 	if r.onTokenRefreshWait != nil {
 		r.onTokenRefreshWait()
