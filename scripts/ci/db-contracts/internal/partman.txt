@@ -1,0 +1,8 @@
+# Creating a partition, or draining the default one into it, gives up on a busy table and succeeds on retry.
+./internal/partman TestEnsureFuturePartitionsGivesUpOnABusyTableDB
+
+# Servers creating the same partitions together all succeed, including when rows must leave the default partition.
+./internal/partman TestEnsureFuturePartitionsOnTwoServersDB
+
+# A row written while the default partition is drained lands in the new partition instead of failing.
+./internal/partman TestHealDefaultConflictKeepsConcurrentWritesDB

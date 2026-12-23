@@ -170,7 +170,11 @@ func TestLongTitlePlaylistsCarryTheSignedQueryOnce(t *testing.T) {
 			name: "node playlist relayed by the API",
 			render: func(t *testing.T) []byte {
 				node := relayedNodePlaylist(t, ffmpegPlaylistFixture(7200, ext, true))
-				return AppendManifestQueryParamWithSubstitution(node, "st", strings.TrimPrefix(rawQuery, "st="))
+				manifest, err := AppendManifestQueryParamWithSubstitution(node, "st", strings.TrimPrefix(rawQuery, "st="))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return manifest
 			},
 			want: literalSegmentURIs(7200, "segment/", ext, "?"+rawQuery, true),
 		},
@@ -248,7 +252,10 @@ func TestPlaylistsStayLiteralWithoutSubstitutionFeature(t *testing.T) {
 	if want := literal(string(stabilizeCopyHLSRemountTimeline([]byte(fixture), opts)), "segment/", "?st="+token); string(event) != want {
 		t.Fatal("copy EVENT playlist differs from the literal form")
 	}
-	relayed := AppendManifestQueryParam(relayedNodePlaylist(t, fixture), "st", token)
+	relayed, err := AppendManifestQueryParam(relayedNodePlaylist(t, fixture), "st", token)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if want := literal(fixture, "segment/", "?st="+token); string(relayed) != want {
 		t.Fatal("relayed node playlist differs from the literal form")
 	}
@@ -349,6 +356,29 @@ func resolvePlaylistURIs(t *testing.T, manifest string) []string {
 		}))
 	}
 	return uris
+}
+
+// TestLongestTitleRefusesOnlyAnOversizedQuery: a query within
+// maxManifestQueryBytes still adds up to 800 MB on the longest title for a
+// client that gets it on every URI, so the playlist is refused instead of
+// built. The largest real query fits there, and a client that gets the query
+// once through EXT-X-DEFINE is never refused for a size it doesn't receive.
+func TestLongestTitleRefusesOnlyAnOversizedQuery(t *testing.T) {
+	const segments = maxSyntheticManifestSegments
+	oversized := "token=" + strings.Repeat("a", 16_000)
+	session := &TranscodeSession{opts: TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: 2 * segments}}
+	if manifest, err := session.BuildPlaybackManifest("segment/", oversized); !errors.Is(err, ErrManifestQueryTooLong) {
+		t.Errorf("oversized query = %d bytes, %v; want ErrManifestQueryTooLong", len(manifest), err)
+	}
+	// A stream token with every claim set and a 400-byte media path. Only the
+	// size is worked out: the playlist itself would be 128 MB.
+	if _, _, _, err := syntheticManifestQuery(segments, "st="+strings.Repeat("a", 2_500), false); err != nil {
+		t.Errorf("largest real query: %v", err)
+	}
+	session.opts.HLSVariableSubstitution = true
+	if _, err := session.BuildPlaybackManifest("segment/", oversized); err != nil {
+		t.Errorf("oversized query carried once: %v", err)
+	}
 }
 
 func TestBuildSourceAlignedPlaybackManifestAnchorsSeekedRealPlaylist(t *testing.T) {
