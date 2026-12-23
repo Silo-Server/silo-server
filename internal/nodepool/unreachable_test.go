@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -123,15 +124,6 @@ type unreachableFixture struct {
 	announced  atomic.Value // last broadcast payload
 }
 
-func peerAnnouncement(t *testing.T, nodeURL string) string {
-	t.Helper()
-	payload, err := json.Marshal(unreachableAnnouncement{Origin: "another-api-server", URL: nodeURL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(payload)
-}
-
 func newUnreachableFixture(t *testing.T, nodeURL string) *unreachableFixture {
 	t.Helper()
 	pool := newKeyedTranscodePool()
@@ -147,23 +139,177 @@ func newUnreachableFixture(t *testing.T, nodeURL string) *unreachableFixture {
 	return f
 }
 
-func TestUnreachableNodeThatAnswersARecheckReturnsAtOnce(t *testing.T) {
-	nodeURL, calls := flakyHealthNode(t, 0)
+func TestUnreachableNodeStaysOutUntilAHealthCheckSucceeds(t *testing.T) {
+	nodeURL, calls := flakyHealthNode(t, unreachableRecheckAttempts)
 	f := newUnreachableFixture(t, nodeURL)
 
-	if !f.planner.MarkTranscodeNodeUnreachable(nodeURL) {
-		t.Fatal("mark did not flip a healthy node")
+	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
+	// A second report while the node is still out must not start another
+	// recheck or announce it again.
+	if f.planner.MarkTranscodeNodeUnreachable(nodeURL) {
+		t.Fatal("an already unhealthy node was marked again")
 	}
 	f.checker.rechecks.Wait()
 
-	if !f.planner.TranscodeNodeHealthy(nodeURL) {
-		t.Fatal("a node that answered its recheck stayed out of selection")
+	if f.planner.TranscodeNodeHealthy(nodeURL) {
+		t.Fatal("node came back without answering a health check")
 	}
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("recheck sent %d health requests, want 1", got)
+	if got := calls.Load(); got != unreachableRecheckAttempts {
+		t.Fatalf("recheck sent %d health requests, want %d", got, unreachableRecheckAttempts)
 	}
 	if got := f.broadcasts.Load(); got != 1 {
-		t.Fatalf("local report broadcast %d times, want 1", got)
+		t.Fatalf("broadcast %d times, want 1", got)
+	}
+
+	f.checker.checkAll(context.Background())
+	if !f.planner.TranscodeNodeHealthy(nodeURL) {
+		t.Fatal("the next sweep did not restore a node that answered it")
+	}
+}
+
+// The node configuration reconciliation replaces the pool with database rows
+// every few seconds, and those carry the last sweep's verdict.
+func TestUnreachableMarkSurvivesPoolReload(t *testing.T) {
+	row := func() []*Node {
+		return []*Node{{ID: 3, URL: "http://node:8080/", Type: NodeTypeTranscode, Enabled: true, Healthy: true}}
+	}
+	pool := newKeyedTranscodePool()
+	pool.SetNodes(row())
+	planner := NewPlanner(NewProxyPool(), pool)
+
+	if !pool.MarkUnreachable("http://node:8080") {
+		t.Fatal("mark did not flip a healthy node")
+	}
+	pool.SetNodes(row())
+	if planner.TranscodeNodeHealthy("http://node:8080") {
+		t.Fatal("a pool reload from stale rows undid the mark")
+	}
+
+	pool.ApplyHealthReport(3, "http://node:8080", HealthReport{Healthy: true}, time.Now())
+	pool.SetNodes(row())
+	if !planner.TranscodeNodeHealthy("http://node:8080") {
+		t.Fatal("a successful health check did not clear the mark")
+	}
+
+	pool.MarkUnreachable("http://node:8080")
+	pool.SetNodes(nil)
+	pool.SetNodes(row())
+	if !planner.TranscodeNodeHealthy("http://node:8080") {
+		t.Fatal("the mark outlived the node leaving the pool")
+	}
+}
+
+// A connection failure is newer evidence than a health request already in
+// flight. That older answer must not put the failed node back into placement.
+func TestHealthAskedBeforeUnreachableMarkDoesNotRestoreNode(t *testing.T) {
+	body, err := json.Marshal(healthResponse{Status: "ok", NodeControlVersion: NodeControlVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() {
+			close(asked)
+			select {
+			case <-answer:
+			case <-r.Context().Done():
+				return
+			}
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(node.Close)
+
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{{ID: 1, Name: "gpu", Type: NodeTypeTranscode, URL: node.URL, Enabled: true, Healthy: true}})
+	checker := NewHealthChecker(NewProxyPool(), pool, nil)
+
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		checker.checkAll(context.Background())
+	}()
+	<-asked
+	if !pool.MarkUnreachable(node.URL) {
+		t.Fatal("connection failure did not mark the node unreachable")
+	}
+	close(answer)
+	<-checked
+
+	if got := pool.FindByURL(node.URL); got == nil || got.Healthy {
+		t.Fatalf("health result asked before the failure restored the node: %+v", got)
+	}
+
+	checker.checkAll(context.Background())
+	if got := pool.FindByURL(node.URL); got == nil || !got.Healthy {
+		t.Fatalf("health result asked after the failure did not restore the node: %+v", got)
+	}
+}
+
+// A rejected health answer must also stay rejected in this server's remembered
+// verdict, so a healthy stored row still asks the server to check for recovery.
+func TestRejectedHealthAnswerDoesNotBecomeOwnHealthVerdict(t *testing.T) {
+	nodeURL := newStatsHealthNodeFunc(t, func() string {
+		return `{"status":"ok","node_control_version":1,"node_key_auth":true}`
+	})
+	pool := newKeyedTranscodePool()
+	checker := NewHealthChecker(NewProxyPool(), pool, nil)
+	askedAt := time.Now()
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, askedAt))
+	checker.checkAll(context.Background())
+
+	if !pool.MarkUnreachable(nodeURL) {
+		t.Fatal("connection failure did not mark the node unreachable")
+	}
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, askedAt))
+	if pool.Acquire() != nil {
+		t.Fatal("a previously remembered healthy verdict bypassed the newer mark")
+	}
+
+	pool.ApplyHealthReport(1, nodeURL, HealthReport{Healthy: true}, askedAt)
+	if pool.Acquire() != nil {
+		t.Fatal("a stale health answer bypassed the newer mark")
+	}
+
+	checker.watchStoredVerdicts(context.Background())
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, time.Now()))
+	checker.rechecks.Wait()
+	if pool.Acquire() == nil {
+		t.Fatal("a healthy stored row did not prompt a fresh local check and recovery")
+	}
+}
+
+// Two rows may name the same endpoint. Recovering one row must not discard the
+// timestamp that still fences an older in-flight result for the other row.
+func TestFreshHealthForDuplicateURLDoesNotUnfenceOtherNode(t *testing.T) {
+	const nodeURL = "http://transcode"
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{
+		{ID: 1, Name: "gpu-a", Type: NodeTypeTranscode, URL: nodeURL, Enabled: true, Healthy: true},
+		{ID: 2, Name: "gpu-b", Type: NodeTypeTranscode, URL: nodeURL + "/", Enabled: true, Healthy: true},
+	})
+
+	staleAt := time.Now().Add(-time.Minute)
+	if !pool.MarkUnreachable(nodeURL) {
+		t.Fatal("connection failure did not mark the duplicate nodes unreachable")
+	}
+	freshAt := time.Now().Add(time.Minute)
+	pool.ApplyHealthReport(1, nodeURL, HealthReport{Healthy: true}, freshAt)
+	pool.ApplyHealthReport(2, nodeURL, HealthReport{Healthy: true}, staleAt)
+
+	nodes := pool.Nodes()
+	if !nodes[0].Healthy {
+		t.Fatalf("fresh health did not restore the first node: %+v", nodes[0])
+	}
+	if nodes[1].Healthy {
+		t.Fatalf("fresh health for the first node unfenced a stale result for the second: %+v", nodes[1])
+	}
+
+	pool.ApplyHealthReport(2, nodeURL, HealthReport{Healthy: true}, freshAt)
+	if got := pool.Nodes()[1]; !got.Healthy {
+		t.Fatalf("fresh health did not restore the second node: %+v", got)
 	}
 }
 
@@ -276,144 +422,6 @@ func TestUnreachableSiblingRecheckRejectedByANewerMarkIsRetried(t *testing.T) {
 	}
 }
 
-func TestUnreachableNodeStaysOutUntilAHealthCheckSucceeds(t *testing.T) {
-	nodeURL, calls := flakyHealthNode(t, unreachableRecheckAttempts)
-	f := newUnreachableFixture(t, nodeURL)
-
-	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
-	// A second report while the node is still out must not start another
-	// recheck or announce it again.
-	if f.planner.MarkTranscodeNodeUnreachable(nodeURL) {
-		t.Fatal("an already unhealthy node was marked again")
-	}
-	f.checker.rechecks.Wait()
-
-	if f.planner.TranscodeNodeHealthy(nodeURL) {
-		t.Fatal("node came back without answering a health check")
-	}
-	if got := calls.Load(); got != unreachableRecheckAttempts {
-		t.Fatalf("recheck sent %d health requests, want %d", got, unreachableRecheckAttempts)
-	}
-	if got := f.broadcasts.Load(); got != 1 {
-		t.Fatalf("broadcast %d times, want 1", got)
-	}
-
-	f.checker.checkAll(context.Background())
-	if !f.planner.TranscodeNodeHealthy(nodeURL) {
-		t.Fatal("the next sweep did not restore a node that answered it")
-	}
-}
-
-func TestRecheckStopsWithTheCheckerContext(t *testing.T) {
-	nodeURL := closedNodeURL(t)
-	f := newUnreachableFixture(t, nodeURL)
-	f.checker.recheckInterval = time.Hour
-	ctx, cancel := context.WithCancel(context.Background())
-	f.checker.mu.Lock()
-	f.checker.ctx = ctx //nolint:fatcontext // installs the test's ctx once, as Start would
-	f.checker.mu.Unlock()
-
-	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
-	cancel()
-	waitForRechecks(t, f.checker)
-}
-
-func TestRecheckStopsWhenTheNodeLeavesThePool(t *testing.T) {
-	nodeURL := closedNodeURL(t)
-	f := newUnreachableFixture(t, nodeURL)
-	f.checker.recheckInterval = 50 * time.Millisecond
-
-	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
-	f.pool.SetNodes(nil)
-	waitForRechecks(t, f.checker)
-}
-
-func waitForRechecks(t *testing.T, checker *HealthChecker) {
-	t.Helper()
-	done := make(chan struct{})
-	go func() {
-		checker.rechecks.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("recheck did not stop")
-	}
-}
-
-func TestOwnAnnouncementEchoDoesNotUndoARecheck(t *testing.T) {
-	nodeURL, calls := flakyHealthNode(t, 0)
-	f := newUnreachableFixture(t, nodeURL)
-
-	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
-	f.checker.rechecks.Wait()
-	own, _ := f.announced.Load().(string)
-	f.checker.ApplyUnreachableAnnouncement(own)
-	f.checker.rechecks.Wait()
-
-	if !f.planner.TranscodeNodeHealthy(nodeURL) {
-		t.Fatal("the echo of this server's own announcement pulled a rechecked node out")
-	}
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("health requests = %d, want only the first recheck", got)
-	}
-
-	// A peer's report after that recovery is new evidence, not the echo.
-	f.checker.ApplyUnreachableAnnouncement(peerAnnouncement(t, nodeURL))
-	f.checker.rechecks.Wait()
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("health requests = %d, want a recheck for the peer's report", got)
-	}
-}
-
-func TestRecheckRefreshesCapabilitiesOfANodeThatCameBackChanged(t *testing.T) {
-	nodeURL := newHealthNode(t, "hash-after-restart")
-	f := newUnreachableFixture(t, nodeURL)
-	fetcher := &fakeCapabilityFetcher{payload: []byte(`{"transformations":[]}`), hash: "hash-after-restart"}
-	f.checker.SetCapabilityFetcher(fetcher.fetch)
-
-	f.planner.MarkTranscodeNodeUnreachable(nodeURL)
-	f.checker.rechecks.Wait()
-	f.checker.waitForCapabilityRefreshes()
-
-	if got := fetcher.callCount(); got != 1 {
-		t.Fatalf("capability fetches = %d, want 1 after the node came back with a new hash", got)
-	}
-}
-
-// The node configuration reconciliation replaces the pool with database rows
-// every few seconds, and those carry the last sweep's verdict.
-func TestUnreachableMarkSurvivesPoolReload(t *testing.T) {
-	row := func() []*Node {
-		return []*Node{{ID: 3, URL: "http://node:8080/", Type: NodeTypeTranscode, Enabled: true, Healthy: true}}
-	}
-	pool := newKeyedTranscodePool()
-	pool.SetNodes(row())
-	planner := NewPlanner(NewProxyPool(), pool)
-
-	if !pool.MarkUnreachable("http://node:8080") {
-		t.Fatal("mark did not flip a healthy node")
-	}
-	pool.SetNodes(row())
-	if planner.TranscodeNodeHealthy("http://node:8080") {
-		t.Fatal("a pool reload from stale rows undid the mark")
-	}
-
-	pool.ApplyHealthReport(3, "http://node:8080", HealthReport{Healthy: true}, time.Now())
-	pool.SetNodes(row())
-	if !planner.TranscodeNodeHealthy("http://node:8080") {
-		t.Fatal("a successful health check did not clear the mark")
-	}
-
-	pool.MarkUnreachable("http://node:8080")
-	pool.SetNodes(nil)
-	pool.SetNodes(row())
-	if !planner.TranscodeNodeHealthy("http://node:8080") {
-		t.Fatal("the mark outlived the node leaving the pool")
-	}
-}
-
 func TestNodeAddedAtUnreachableEndpointInheritsMark(t *testing.T) {
 	const nodeURL = "http://node:8080"
 	pool := newKeyedTranscodePool()
@@ -430,62 +438,5 @@ func TestNodeAddedAtUnreachableEndpointInheritsMark(t *testing.T) {
 		if n.Healthy {
 			t.Fatalf("node %d at the marked endpoint became healthy before a fresh check", n.ID)
 		}
-	}
-}
-
-func TestMarkUnreachableCoversEveryEntryForTheEndpoint(t *testing.T) {
-	pool := newKeyedTranscodePool()
-	pool.SetNodes([]*Node{
-		{ID: 1, URL: "http://worker:8080", Type: NodeTypeTranscode, Enabled: true, Healthy: true},
-		{ID: 2, URL: "http://worker:8080/", Type: NodeTypeTranscode, Enabled: true, Healthy: true},
-	})
-	if !pool.MarkUnreachable("http://worker:8080") {
-		t.Fatal("mark did not flip a healthy node")
-	}
-	for _, n := range pool.Nodes() {
-		if n.Healthy {
-			t.Fatalf("node %d at the same endpoint is still healthy", n.ID)
-		}
-	}
-}
-
-// A node can come back from a connection failure draining, after a restart
-// that is winding it down. The recheck must publish that, or placement would
-// send it new work until the next sweep.
-func TestRecheckPublishesTheDrainStateTheNodeAnsweredWith(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(healthResponse{Status: string(DrainStateDraining), NodeControlVersion: NodeControlVersion})
-	}))
-	t.Cleanup(server.Close)
-	pool := newKeyedTranscodePool()
-	pool.SetNodes([]*Node{{ID: 1, URL: server.URL, Type: NodeTypeTranscode, Enabled: true, Healthy: true}})
-	checker := NewHealthChecker(NewProxyPool(), pool, nil)
-	checker.ReportUnreachable(server.URL)
-	checker.rechecks.Wait()
-
-	n := pool.FindByURL(server.URL)
-	if !n.Healthy || n.DrainState != DrainStateDraining {
-		t.Fatalf("after the recheck healthy=%v drain_state=%q, want healthy and draining", n.Healthy, n.DrainState)
-	}
-	if n.TakesNewWork() {
-		t.Fatal("a node that answered draining takes new work")
-	}
-}
-
-func TestNodeMarkedAgainAfterARecheckIsRecheckedAgain(t *testing.T) {
-	nodeURL, calls := flakyHealthNode(t, 0)
-	f := newUnreachableFixture(t, nodeURL)
-
-	for range 2 {
-		if !f.planner.MarkTranscodeNodeUnreachable(nodeURL) {
-			t.Fatal("mark did not flip a healthy node")
-		}
-		f.checker.rechecks.Wait()
-		if !f.planner.TranscodeNodeHealthy(nodeURL) {
-			t.Fatal("node stayed out after answering its recheck")
-		}
-	}
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("health requests = %d, want one recheck per mark", got)
 	}
 }

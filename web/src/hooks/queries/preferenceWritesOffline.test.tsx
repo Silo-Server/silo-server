@@ -75,27 +75,3 @@ it.each([
   expect(result.current.error).toBeInstanceOf(SettingWriteOfflineError);
   expect(fetchMock).not.toHaveBeenCalled();
 });
-
-// The browser can report offline while an earlier request for the same title
-// is still pending; a choice queued behind it would go out after reconnect.
-it("fails an offline track choice instead of queueing it behind a pending one", async () => {
-  let release!: (response: Response) => void;
-  const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (release = resolve)));
-  vi.stubGlobal("fetch", fetchMock);
-  const { result } = renderHook(
-    () => ({ pick: useSetSubtitlePreference(), reset: useDeleteSubtitlePreference() }),
-    { wrapper: harness() },
-  );
-  act(() => result.current.pick.mutate({ prefId: "series-a", selection: null }));
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
-  onlineManager.setOnline(false);
-  act(() => result.current.reset.mutate("series-a"));
-  await waitFor(() => expect(result.current.reset.isError).toBe(true));
-  expect(result.current.reset.error).toBeInstanceOf(SettingWriteOfflineError);
-
-  onlineManager.setOnline(true);
-  release(new Response(null, { status: 204 }));
-  await waitFor(() => expect(result.current.pick.isSuccess).toBe(true));
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-});

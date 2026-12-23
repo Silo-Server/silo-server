@@ -260,14 +260,15 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth          int
-	PresentationGroupKey   string
-	EditionKey             string
-	AudioLanguage          string
-	Chapters               []models.MediaChapter
-	ChaptersHash           string
-	SubtitleTracks         []models.SubtitleTrack
-	ExternalSubtitles      []models.ExternalSubtitle
+	VideoBitDepth        int
+	PresentationGroupKey string
+	EditionKey           string
+	AudioLanguage        string
+	Chapters             []models.MediaChapter
+	ChaptersHash         string
+	// SubtitleInventory lists the file's subtitles for InputSignature
+	// (subtitleInventory).
+	SubtitleInventory      string
 	IntroStart             *float64
 	IntroEnd               *float64
 	IntroMarkersSource     *string
@@ -329,7 +330,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return strings.Join([]string{group, edition, audio}, "|")
+	return group + "|" + edition + "|" + audio
 }
 
 type Segment struct {
@@ -419,6 +420,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	}
 }
 
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
+}
+
 const (
 	silenceAttemptNoImprovement = "no_improvement"
 	silenceAttemptFailed        = "failed"
@@ -455,6 +462,9 @@ func (a SilenceRefinementAttempt) sameInputs(other SilenceRefinementAttempt) boo
 }
 
 type RunSummary struct {
+	// failedSeasons are the seasons of the files addFileError noted.
+	failedSeasons map[string]struct{}
+
 	LibrariesScanned            int      `json:"libraries_scanned"`
 	FilesConsidered             int      `json:"files_considered"`
 	SeasonGroupsConsidered      int      `json:"season_groups_considered"`
@@ -516,4 +526,14 @@ type RunSummary struct {
 	// leave the movies their share of the run's time limit; the rest wait
 	// for the next run.
 	EpisodeBudgetExhausted bool `json:"episode_budget_exhausted"`
+}
+
+// addFileError records an error that left work on c's file undone, so its
+// season has to be checked again by the next run.
+func (s *RunSummary) addFileError(c Candidate, err error) {
+	s.Errors = append(s.Errors, fmt.Sprintf("file %d: %v", c.FileID, err))
+	if s.failedSeasons == nil {
+		s.failedSeasons = map[string]struct{}{}
+	}
+	s.failedSeasons[c.SeasonID] = struct{}{}
 }

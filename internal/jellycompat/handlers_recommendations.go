@@ -117,7 +117,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 	}
 	// The Because You Watched rows and the page rows each leave out what the
 	// profile watched; read that once.
-	r = r.WithContext(recommendations.WithWatchedSetMemo(r.Context()))
+	r = r.WithContext(recommendations.WithSignalMemo(r.Context()))
 
 	if h.reader == nil || h.items == nil {
 		writeJSONWithETag(w, r, []recommendationDTO{})

@@ -1263,12 +1263,31 @@ func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connect
 }
 
 func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string) (float64, error) {
-	var duration float64
-	err := r.pool.QueryRow(ctx, mediaDurationQuery, mediaItemID).Scan(&duration)
+	durations, err := r.GetMediaDurations(ctx, []string{mediaItemID})
+	return durations[mediaItemID], err
+}
+
+// GetMediaDurations returns GetMediaDuration for many items in one read. An
+// item without a present file is absent.
+func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
+	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs)
 	if err != nil {
-		return 0, fmt.Errorf("get media duration: %w", err)
+		return nil, fmt.Errorf("get media durations: %w", err)
 	}
-	return duration, nil
+	defer rows.Close()
+	durations := make(map[string]float64, len(mediaItemIDs))
+	for rows.Next() {
+		var mediaItemID string
+		var duration float64
+		if err := rows.Scan(&mediaItemID, &duration); err != nil {
+			return nil, fmt.Errorf("scan media duration: %w", err)
+		}
+		durations[mediaItemID] = duration
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate media durations: %w", err)
+	}
+	return durations, nil
 }
 
 func (r *PostgresRepository) GetListMediaItems(ctx context.Context, mediaItemIDs []string) (map[string]LocalFavorite, error) {
@@ -1337,10 +1356,27 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 	return result, nil
 }
 
-const mediaDurationQuery = `
-		SELECT COALESCE(MAX(duration), 0)
-		FROM media_files
-		WHERE content_id = $1 AND missing_since IS NULL
+// mediaDurationsQuery is how long each item plays: its longest file, or for a
+// multipart movie the sum of its parts, each as long as its longest copy.
+const mediaDurationsQuery = `
+		WITH part AS (
+			SELECT content_id, media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
+			FROM (
+				-- A whole movie with a part number in its name is a multipart_movie without a total.
+				SELECT *, COALESCE(presentation_kind = 'multipart_movie' AND presentation_part_total > 1, FALSE) AS multipart,
+				       CASE WHEN presentation_kind = 'multipart_movie' THEN presentation_part_index END AS part_index
+				FROM media_files
+				WHERE content_id = ANY($1) AND missing_since IS NULL
+			) file
+			GROUP BY 1, 2, 3, 4, 5, 6
+		)
+		SELECT content_id, COALESCE(MAX(duration), 0)
+		FROM (
+			SELECT content_id, SUM(duration) AS duration FROM part WHERE multipart GROUP BY content_id, media_folder_id, edition_key, presentation_group_key
+			UNION ALL
+			SELECT content_id, duration FROM part WHERE NOT multipart
+		) presentation
+		GROUP BY content_id
 	`
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
