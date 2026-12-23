@@ -1876,24 +1876,63 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int, checkCh
 		return markerMutationState{}, fmt.Errorf("load existing marker source: %w", err)
 	}
 	state.file.Duration = int(state.duration)
+	state.setRanges(ranges)
+	return state, nil
+}
+
+// setRanges groups the file's marker occurrences by kind.
+func (s *markerMutationState) setRanges(ranges []models.MarkerSegment) {
 	for _, segment := range models.EffectiveMarkerSegments(&models.MediaFile{
-		MarkerSegments: ranges, IntroStart: state.intro.start, IntroEnd: state.intro.end,
-		CreditsStart: state.credits.start, CreditsEnd: state.credits.end,
-		RecapStart: state.recap.start, RecapEnd: state.recap.end,
-		PreviewStart: state.preview.start, PreviewEnd: state.preview.end,
+		MarkerSegments: ranges, IntroStart: s.intro.start, IntroEnd: s.intro.end,
+		CreditsStart: s.credits.start, CreditsEnd: s.credits.end,
+		RecapStart: s.recap.start, RecapEnd: s.recap.end,
+		PreviewStart: s.preview.start, PreviewEnd: s.preview.end,
 	}) {
 		switch segment.Kind {
 		case "intro":
-			state.intro.ranges = append(state.intro.ranges, segment)
+			s.intro.ranges = append(s.intro.ranges, segment)
 		case "credits":
-			state.credits.ranges = append(state.credits.ranges, segment)
+			s.credits.ranges = append(s.credits.ranges, segment)
 		case "recap":
-			state.recap.ranges = append(state.recap.ranges, segment)
+			s.recap.ranges = append(s.recap.ranges, segment)
 		case "preview":
-			state.preview.ranges = append(state.preview.ranges, segment)
+			s.preview.ranges = append(s.preview.ranges, segment)
 		}
 	}
-	return state, nil
+}
+
+// markerStateOfFile is the state loadMarkerMutationState reads for a file that
+// is already loaded.
+func markerStateOfFile(file *models.MediaFile) markerMutationState {
+	state := markerMutationState{
+		file: *file, duration: float64(file.Duration),
+		existingSource: file.MarkersSource, existingConfidence: file.MarkersConfidence,
+		intro: segmentState{start: file.IntroStart, end: file.IntroEnd, source: file.IntroMarkersSource, provider: file.IntroMarkersProvider,
+			confidence: file.IntroMarkersConfidence, algorithm: file.IntroMarkersAlgorithm, detectedAt: file.IntroMarkersDetectedAt},
+		credits: segmentState{start: file.CreditsStart, end: file.CreditsEnd, source: file.CreditsMarkersSource, provider: file.CreditsMarkersProvider,
+			confidence: file.CreditsMarkersConfidence, algorithm: file.CreditsMarkersAlgorithm, detectedAt: file.CreditsMarkersDetectedAt},
+		recap: segmentState{start: file.RecapStart, end: file.RecapEnd, source: file.RecapMarkersSource, provider: file.RecapMarkersProvider,
+			confidence: file.RecapMarkersConfidence, algorithm: file.RecapMarkersAlgorithm, detectedAt: file.RecapMarkersDetectedAt},
+		preview: segmentState{start: file.PreviewStart, end: file.PreviewEnd, source: file.PreviewMarkersSource, provider: file.PreviewMarkersProvider,
+			confidence: file.PreviewMarkersConfidence, algorithm: file.PreviewMarkersAlgorithm, detectedAt: file.PreviewMarkersDetectedAt},
+	}
+	state.setRanges(file.MarkerSegments)
+	return state
+}
+
+// MarkersCurrent reports whether UpsertMarkers would leave the markers of
+// file, as loaded, unchanged. It decides with the write's own rules and
+// writes nothing.
+func MarkersCurrent(file *models.MediaFile, update MarkerUpdate) bool {
+	if file == nil || update.IntroCopySource != nil || update.ReplaceScannerIntro {
+		return false
+	}
+	if !update.HasAnySegment() {
+		return true
+	}
+	state := markerStateOfFile(file)
+	changed, err := applyMarkerMutation(&update, markerSegmentFlags{}, &state, time.Now())
+	return err == nil && !changed.any()
 }
 
 func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutationState, mutationAt time.Time) (markerSegmentFlags, error) {
@@ -2608,6 +2647,31 @@ func (r *FileRepository) ClaimUnmatchedNonSeries(ctx context.Context, limit int)
 	return scanMediaFiles(rows)
 }
 
+// unmatchedMixedCond selects the files ClaimUnmatchedMixed takes, from
+// media_files mf joined to media_folders folders.
+const unmatchedMixedCond = `(mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
+			  AND mf.missing_since IS NULL
+			  AND mf.match_suppressed_at IS NULL
+			  AND folders.enabled = true
+			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows', 'movie', 'movies')
+			  AND lower(trim(COALESCE(mf.base_type, ''))) NOT IN ('series', 'movie')`
+
+// HasUnmatchedMixed reports whether ClaimUnmatchedMixed could claim a file.
+func (r *FileRepository) HasUnmatchedMixed(ctx context.Context) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM media_files mf
+			JOIN media_folders folders ON folders.id = mf.media_folder_id
+			WHERE `+unmatchedMixedCond+`
+		)`).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for unmatched mixed files: %w", err)
+	}
+	return found, nil
+}
+
 // ClaimUnmatchedMixed atomically selects unmatched files for mixed libraries
 // only, excluding movie and TV libraries that are routed through dedicated
 // durable queues.
@@ -2621,12 +2685,7 @@ func (r *FileRepository) ClaimUnmatchedMixed(ctx context.Context, limit int) ([]
 			SELECT mf.id
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
-			WHERE (mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
-			  AND mf.missing_since IS NULL
-			  AND mf.match_suppressed_at IS NULL
-			  AND folders.enabled = true
-			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows', 'movie', 'movies')
-			  AND lower(trim(COALESCE(mf.base_type, ''))) NOT IN ('series', 'movie')
+			WHERE `+unmatchedMixedCond+`
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED

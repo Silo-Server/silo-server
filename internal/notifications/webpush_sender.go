@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -251,14 +252,15 @@ type WebPushDispatcher struct {
 
 func newWebPushDispatcher(sender *webPushSender) *WebPushDispatcher {
 	return &WebPushDispatcher{core: channelDispatcher[DeliveryAttempt]{
-		channel:      "web push",
-		queue:        make(chan string, webhookDispatchQueue),
-		logger:       slog.Default().With("component", "notifications.webpush.dispatch"),
-		claimPending: sender.subscriptions.ClaimPendingForDelivery,
-		process:      sender.processAttempt,
-		enabled:      sender.settings.WebPushEnabled,
-		claimDue:     sender.subscriptions.ClaimDue,
-		claimLimit:   webhookRetryClaimLimit,
+		channel:       "web push",
+		queue:         make(chan string, webhookDispatchQueue),
+		logger:        slog.Default().With("component", "notifications.webpush.dispatch"),
+		claimPending:  sender.subscriptions.ClaimPendingForDelivery,
+		process:       sender.processAttempt,
+		enabled:       sender.settings.WebPushEnabled,
+		attemptsTable: "web_push_delivery_attempts",
+		claimDue:      sender.subscriptions.ClaimDue,
+		claimLimit:    webhookRetryClaimLimit,
 	}}
 }
 
@@ -273,6 +275,6 @@ func (d *WebPushDispatcher) Dispatch(_ context.Context, delivery DeliveryRow) er
 
 // Run consumes the dispatch queue and the retry/recovery sweep until ctx is
 // canceled.
-func (d *WebPushDispatcher) Run(ctx context.Context) {
-	d.core.run(ctx)
+func (d *WebPushDispatcher) Run(ctx context.Context, queues *workpoll.Poller) {
+	d.core.run(ctx, queues)
 }

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -1677,7 +1678,7 @@ func TestStartTerminalScrobbleRecoverySignalsInitialScanCompletion(t *testing.T)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	initialScanDone := StartTerminalScrobbleRecovery(ctx, store, scrobbler, time.Hour)
+	initialScanDone := StartTerminalScrobbleRecovery(ctx, store, scrobbler, workpoll.Signal{Interval: time.Hour})
 	select {
 	case <-initialScanDone:
 	case <-time.After(time.Second):

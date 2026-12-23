@@ -1,6 +1,7 @@
 package watchstate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -87,9 +88,65 @@ func (e watchHiddenEntry) removedBefore() pgtype.Timestamptz {
 	return e.RemovedBefore
 }
 
+// watchHistoryWriter writes a watchHistoryDocument one entry at a time, byte
+// for byte as json.Marshal writes the whole. Years of imported plays decode
+// to several times their JSON, so an export never holds them as entries.
+type watchHistoryWriter struct {
+	buf      bytes.Buffer
+	enc      *json.Encoder
+	maxBytes int
+	count    int
+	// lists is how many lists were begun, and entries how many entries the
+	// current one has.
+	lists, entries int
+}
+
+func newWatchHistoryWriter(maxBytes int) *watchHistoryWriter {
+	w := &watchHistoryWriter{maxBytes: maxBytes}
+	w.enc = json.NewEncoder(&w.buf)
+	return w
+}
+
+// list begins the document's next list; every list of the document is
+// begun, in its fields' order.
+func (w *watchHistoryWriter) list(name string) {
+	if w.lists == 0 {
+		w.buf.WriteByte('{')
+	} else {
+		w.buf.WriteString("],")
+	}
+	w.buf.WriteString(`"` + name + `":[`)
+	w.lists++
+	w.entries = 0
+}
+
+// add writes an entry to the current list, refusing one that takes the
+// document over its limit.
+func (w *watchHistoryWriter) add(entry any) error {
+	if w.entries > 0 {
+		w.buf.WriteByte(',')
+	}
+	if err := w.enc.Encode(entry); err != nil {
+		return err
+	}
+	w.buf.Truncate(w.buf.Len() - 1) // Encode ends each value with a newline
+	w.entries++
+	w.count++
+	if w.maxBytes > 0 && w.buf.Len() > w.maxBytes {
+		return userdata.ErrTooLarge
+	}
+	return nil
+}
+
+func (w *watchHistoryWriter) finish() json.RawMessage {
+	w.buf.WriteString("]}")
+	return w.buf.Bytes()
+}
+
 func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, keep userdata.Keep) (userdata.Export, error) {
-	doc := watchHistoryDocument{Progress: []watchProgressEntry{}, History: []watchPlayEntry{}, Hidden: []watchHiddenEntry{}}
+	doc := newWatchHistoryWriter(keep.MaxBytes)
 	items := map[string]bool{}
+	doc.list("progress")
 	rows, err := tx.Query(ctx, `
 		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, hide_from_continue,
 			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
@@ -107,13 +164,17 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Progress = append(doc.Progress, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("history")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, watched_at, duration_seconds, completed, source, watch_identity::text
 		FROM user_watch_history WHERE user_id = $1 AND profile_id = $2 ORDER BY watched_at, id`, owner.UserID, owner.ProfileID)
@@ -138,13 +199,17 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.History = append(doc.History, e)
+		if err := doc.add(e); err != nil {
+			rows.Close()
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
+	doc.list("hidden")
 	rows, err = tx.Query(ctx, `
 		SELECT media_item_id, hidden_before, updated_at, COALESCE(removed_before, hidden_before)
 		FROM user_history_hidden_items WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
@@ -160,17 +225,15 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 		if !keep.Has(e.Item) {
 			continue
 		}
-		doc.Hidden = append(doc.Hidden, e)
+		if err := doc.add(e); err != nil {
+			return userdata.Export{}, err
+		}
 		items[e.Item] = true
 	}
 	if err := rows.Err(); err != nil {
 		return userdata.Export{}, err
 	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return userdata.Export{}, err
-	}
-	out := userdata.Export{Data: data, Count: len(doc.Progress) + len(doc.History) + len(doc.Hidden)}
+	out := userdata.Export{Data: doc.finish(), Count: doc.count, Items: make([]string, 0, len(items))}
 	for id := range items {
 		out.Items = append(out.Items, id)
 	}

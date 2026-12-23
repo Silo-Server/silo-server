@@ -270,6 +270,23 @@
 ./internal/catalog TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB
 ./internal/catalog TestSearchIndexSyncCapsFanOutPerRunDB
 
+# The sync skips what the index already holds and sends the rest without a
+# vector it already has. A title whose earlier write may still apply is written
+# in full until the write is seen to finish, and a failed document fetch
+# degrades to writing every title. A rebuild marks exactly the events pending
+# when it started. Producers queue events only for changes the search document
+# reads.
+./internal/catalog TestSearchSyncSendsOnlyWhatTheIndexLacksDB
+./internal/catalog TestSearchSyncWritesATitleWhoseEarlierWriteIsUnconfirmedDB
+./internal/catalog TestSearchSyncFetchFailureWritesEveryTitleAsBeforeDB
+./internal/catalog TestSettleUnconfirmedWritesDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheNewerWritesSettleFailsDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheAcknowledgmentHasNoTaskDB
+./internal/catalog TestSearchSyncWithALostLockLeavesTheNextRunsPinDB
+./internal/catalog TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB
+./internal/catalog TestSearchRebuildWatermarkCoversEveryEventItMarksDB
+./internal/catalog TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB
+
 # Sorting by latest episode added works when episodes can appear: mixed search
 # and the episode scope, in search and browse, with episodes and movies last.
 ./internal/catalog TestSortLatestEpisodeAddedWithEpisodesDB
@@ -381,6 +398,23 @@
 # A manga chapter left without its chapter link by an interrupted scan is not
 # held as an ebook; it is deleted when its file vanishes.
 ./internal/scanner TestMangaChapterWithoutChapterLinkIsNotHeldDB
+
+# Ebook renames preserve the file row and reader state in any scan order.
+# Copies, unavailable storage, ambiguous moves and other libraries stay separate.
+./internal/scanner TestEbookRenameKeepsReaderStateDB
+./internal/scanner TestEbookRenameLeavesSeparateCopiesDB
+./internal/scanner TestEbookRenameLeavesAmbiguousFilesDB
+./internal/scanner TestEbookReplacementFormatUsesExistingGroupingDB
+./internal/scanner TestEbookISBNMoveDB
+./internal/scanner TestEbookMoveLeavesFilesUnderEmptyNestedMountDB
+./internal/scanner TestEbookMoveKeepsBothFilesFromEmptiedDirectoryDB
+./internal/scanner TestEbookMoveCandidateCapDB
+./internal/scanner TestEbookMoveExcludesMangaChapterDB
+./internal/scanner TestEbookMoveRechecksCandidatesAfterProbeDB
+./internal/scanner TestEbookMoveIgnoresVersionChangesOnPresentCopyDB
+./internal/scanner TestEbookMoveWithNilGroupLocksDB
+./internal/scanner TestEbookMoveRetakesGroupLockAfterProbePanicDB
+./internal/scanner TestEbookMoveRejectsChangedRowsDB
 
 # A rescan of a retagged, unmatched ebook keeps the fields and author credits an
 # admin locked, including locked fields left empty.
@@ -947,6 +981,10 @@
 ./internal/metadata TestImageLadderBackfillLateOldArtworkReopensCompletedVersion
 ./internal/metadata TestImageLadderBackfillCurrentArtworkKeepsCompletedVersion
 ./internal/metadata TestImageLadderBackfillLateOldBackdropReopensCompletedVersion
+# The confirmation that ends a backfill sees artwork without the new rung, also
+# when an older server publishes it meanwhile, does not hold up publications while
+# it checks the catalog, and is not held up by an image whose source is gone.
+./internal/metadata TestLadderBackfillConfirmationDB
 
 # A refresh write keeps artwork an admin published after the refresh read the
 # item, season or episode, including a publication still committing and a row
@@ -1007,6 +1045,8 @@
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
 ./internal/markers TestPopulationStoreReleaseKeepsFetchState
+./internal/markers TestPopulationStoreSettledAgreesWithClaimDB
+./internal/scanner TestMarkersCurrentAgreesWithTheWriteDB
 ./internal/markers TestContributionStoreAllowsOnlyOneConcurrentStaleTakeover
 ./internal/markers TestContributionStoreBlocksSameTargetWithDifferentTimes
 ./internal/markers TestContributionStoreCandidatesApplyEachProvidersRules
@@ -1205,6 +1245,13 @@
 
 # The nightly episode pass loads whole seasons a page at a time.
 ./internal/intromarkers TestEligibleCandidatePagesHoldWholeSeasonsPostgres
+
+# The nightly episode pass skips a season until something it read changes.
+./internal/intromarkers TestScheduledRunLoadsOnlyChangedSeasonsPostgres
+./internal/intromarkers TestScheduledRunKeepsSeasonRetriesPostgres
+./internal/intromarkers TestChapterOnlyRunLeavesComparisonsToOthersPostgres
+./internal/intromarkers TestRecordingSeasonChecksDoesNotWaitForADeletedSeasonPostgres
+./internal/intromarkers TestSeasonRecordMatchesTheFilesLoadedPostgres
 
 # A season scan repairs displaced intro chapters and duplicate online timings.
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
@@ -2335,6 +2382,9 @@
 # node_pool_changed, and another API server's through its reconciliation.
 ./cmd/silo TestNodeWritesReachEveryCredentialRegistryDB
 
+# Conditions the shared work queue poller asks for every worker.
+./cmd/silo TestWorkQueueConditionsRunDB
+
 # Transcode node control plane: the core authenticates node calls against the
 # real credential registry (a disabled node keeps its access; a proxy row, a
 # keyless or deleted node is refused), and stores a node's shipped log entries
@@ -2537,6 +2587,12 @@
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# Writing a show's seasons and episodes leaves the pool usable: its transactions
+# run on the one connection they hold, waits for the episode order writes lock
+# hold none, and refreshes finish on a pool of one, two or three connections.
+./internal/metadata TestEpisodeOrderTransactionsNeedOneConnectionDB
+./internal/metadata TestEpisodeOrderLockWaitsHoldNoConnectionDB
+./internal/metadata TestSeriesRefreshesFinishOnASmallPoolDB
 # A save waits for a refresh's season and episode writes, and a series merge
 # gives each target episode at most one source episode. A parked (unlisted)
 # episode that kept an earlier order's file place gets no state from a split,
@@ -2668,6 +2724,14 @@
 ./internal/metadata TestLocalArtworkReplayAfterDrainDB
 ./internal/metadata TestExplicitRereadStartsFreshCopyDB
 ./internal/worker TestHeartbeatWritesBuildRevisionDB
+
+# Four frequent tasks run only when these checks find work, so each check is
+# true for every row its task takes. TestMatchQueuesSkipIgnoredItemsDB covers the
+# match queues.
+./internal/autoscan TestHasDueWebhookDeliveriesDB
+./internal/downloads TestHasQueuedWorkDB
+./internal/metadata TestImageCacheHasDrainWorkDB
+./internal/scanner TestHasUnmatchedMixedDB
 
 # Admin Problems view evidence: each stored route event that carries evidence
 # folds into its plan's row, in any arrival order and once per event, and a

@@ -1011,7 +1011,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 	},
 	{
 		// NVENC GPU bitmap burn-in keeps 10-bit HEVC frames on CUDA: bwdif_cuda,
-		// then scale_cuda=format=yuv420p and overlay_cuda, with no hwdownload.
+		// scale_cuda, then a yuv420p picture of its own for overlay_cuda to draw on,
+		// with no hwdownload.
 		name: "bitmap burn-in NVENC fits PGS on GPU with overlay_cuda",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-pgs-nvenc-10bit", SourceVideoCodec: "hevc",
@@ -1020,9 +1021,9 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{
 			"-init_hw_device cuda=cu:1 -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
-			"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=w=-2:h=720:format=yuv420p,split=3[bsmain][bsref1][bsref2];" +
+			"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
 				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
-				"[bsmain][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[vout]",
+				"[bsmain]scale_cuda=format=yuv420p:passthrough=0[bsdraw];[bsdraw][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[vout]",
 			"-map [vout]", "-c:v h264_nvenc",
 		},
 		forbid: []string{"hwdownload", "hwupload_cuda", "-vf "},
@@ -1060,9 +1061,9 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		want: []string{
 			"-init_hw_device cuda=cu:GPU-test-uuid -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
 			"-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," + tonemap.CUDAFilter(tonemap.SourcePQ) +
-				",scale_cuda=w=-2:h=1080:format=yuv420p,split=3[bsmain][bsref1][bsref2];" +
+				",scale_cuda=w=-2:h=1080:format=nv12,split=3[bsmain][bsref1][bsref2];" +
 				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
-				"[bsmain][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + "[vout]",
+				"[bsmain]scale_cuda=format=yuv420p:passthrough=0[bsdraw];[bsdraw][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + "[vout]",
 			"-c:v h264_nvenc", "-color_range tv", "-color_primaries bt709", "-color_trc bt709",
 		},
 		forbid: []string{"hwdownload", "hwupload_cuda", "-colorspace bt709"},
@@ -1103,7 +1104,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
 		want: []string{
-			"[bsmain][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + ",hwdownload,format=nv12[vout]",
+			"[bsmain]scale_cuda=format=yuv420p:passthrough=0[bsdraw];[bsdraw][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + ",hwdownload,format=nv12[vout]",
 			"-c:v libx265",
 		},
 		forbid: []string{"hwupload_cuda"},

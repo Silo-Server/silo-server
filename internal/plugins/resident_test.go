@@ -388,7 +388,7 @@ func fixtureArchive(t *testing.T, bin string, installationID int) *InstallationA
 	if err != nil {
 		t.Fatal(err)
 	}
-	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryData)
+	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryOf(binaryData))
 	if err != nil {
 		t.Fatal(err)
 	}

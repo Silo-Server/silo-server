@@ -102,9 +102,9 @@ func TestConsumerFailureDoesNotFeedThePipeline(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	dropped := insertFailedDrops(t)
-	ch := make(chan Entry, 3)
+	ch := make(chan *Entry, 3)
 	for range 3 {
-		ch <- Entry{Level: "info", Component: "probe", Message: "probe"}
+		ch <- &Entry{Level: "info", Component: "probe", Message: "probe"}
 	}
 	close(ch)
 	NewConsumer(pool, logstream.NewHub("node-a", nil)).Run(context.Background(), ch)

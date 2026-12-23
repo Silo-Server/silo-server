@@ -192,8 +192,10 @@ export function SessionDetailSheet({
         onNext();
       }
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Capture runs before spatial navigation's window listener, which would
+    // otherwise move focus on the same press.
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [open, hasPrevious, hasNext, onPrevious, onNext]);
 
   const adminSession = useMemo(

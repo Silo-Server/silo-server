@@ -7,10 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,6 +21,11 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
+
+// binaryOf is a plugin binary held in memory.
+func binaryOf(data []byte) *io.SectionReader {
+	return io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data)))
+}
 
 func TestInstallerInstallBinaryPersistsPackagedArchive(t *testing.T) {
 	ctx := context.Background()
@@ -30,7 +38,7 @@ func TestInstallerInstallBinaryPersistsPackagedArchive(t *testing.T) {
 	checksum := sha256.Sum256(binaryData)
 	manifest.Checksum = hex.EncodeToString(checksum[:])
 
-	result, err := installer.installBinary(ctx, binaryData, manifest.GetChecksum(), manifest, nil, nil, unsignedSignature, false)
+	result, err := installer.installBinary(ctx, binaryOf(binaryData), manifest.GetChecksum(), manifest, nil, nil, unsignedSignature, false)
 	if err != nil {
 		t.Fatalf("installBinary() returned error: %v", err)
 	}
@@ -77,7 +85,7 @@ func TestInstallerReplaceBinaryPreservesInstallationID(t *testing.T) {
 		Enabled:       true,
 		UpdateFailure: &UpdateFailure{Version: "0.0.19", Reason: "refused earlier"},
 		Signature:     Signature{State: SignatureStateVerified, SourceRepo: &oldRepo, VerifiedAt: &verifiedAt},
-	}, binaryData, hex.EncodeToString(checksum[:]), manifest, nil, nil, unsignedSignature, false)
+	}, binaryOf(binaryData), hex.EncodeToString(checksum[:]), manifest, nil, nil, unsignedSignature, false)
 	if err != nil {
 		t.Fatalf("prepareBinary() returned error: %v", err)
 	}
@@ -287,7 +295,7 @@ func TestInstallerReplacementRefusedAfterInstallationChangedDB(t *testing.T) {
 		return binary, checksum, manifest
 	}
 	binary, checksum, manifest := release("1.0.0")
-	installed, err := installer.installBinary(ctx, binary, checksum, manifest, nil, nil, unsignedSignature, false)
+	installed, err := installer.installBinary(ctx, binaryOf(binary), checksum, manifest, nil, nil, unsignedSignature, false)
 	if err != nil {
 		t.Fatalf("install 1.0.0: %v", err)
 	}
@@ -301,12 +309,12 @@ func TestInstallerReplacementRefusedAfterInstallationChangedDB(t *testing.T) {
 	}
 
 	binary, checksum, manifest = release("1.1.0")
-	stale, err := installer.prepareBinary(snapshot, binary, checksum, manifest, nil, nil, unsignedSignature, false)
+	stale, err := installer.prepareBinary(snapshot, binaryOf(binary), checksum, manifest, nil, nil, unsignedSignature, false)
 	if err != nil {
 		t.Fatalf("prepare 1.1.0: %v", err)
 	}
 	binary, checksum, manifest = release("2.0.0")
-	newer, err := installer.prepareBinary(snapshot, binary, checksum, manifest, nil, nil, unsignedSignature, false)
+	newer, err := installer.prepareBinary(snapshot, binaryOf(binary), checksum, manifest, nil, nil, unsignedSignature, false)
 	if err != nil {
 		t.Fatalf("prepare 2.0.0: %v", err)
 	}
@@ -363,11 +371,121 @@ func TestDownloadBinaryCheckedRefusesBeforeRunningTheBinary(t *testing.T) {
 	refused := errors.New("refused")
 	_, err := installer.downloadBinaryChecked(context.Background(), InstallBinaryRequest{
 		BinaryURL: server.URL + "/plugin", Checksum: sha256Hex(binary), PluginID: "example.thirdparty", Version: "1.0.0",
-	}, func([]byte, Signature) error { return refused })
+	}, func(io.ReaderAt, Signature) error { return refused })
 	if !errors.Is(err, refused) {
 		t.Fatalf("downloadBinaryChecked() = %v, want the accept hook's refusal", err)
 	}
 	if _, err := os.Stat(ran); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the refused binary ran: %v", err)
 	}
+}
+
+// A plugin is installed from a download on disk: installing one must not take
+// memory of its size, which a small server may not have at its first start.
+func TestInstallBinaryDoesNotHoldTheDownload(t *testing.T) {
+	const padding = 64 << 20
+	binary := slices.Concat(manifestScript(t, packageErrorTestManifest("test.plugin", "1.2.3"), ""), []byte("exit 0\n"), make([]byte, padding))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(binary) }))
+	t.Cleanup(server.Close)
+	store := newRecordingInstallationStore()
+	base := t.TempDir()
+	installer := NewInstaller(store, InstallerOptions{BaseDir: base, HTTPClient: server.Client()})
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	result, err := installer.InstallBinary(t.Context(), InstallBinaryRequest{BinaryURL: server.URL + "/plugin", Checksum: sha256Hex(binary), PluginID: "test.plugin", Version: "1.2.3"})
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The archive's buffer starts at half the binary's size.
+	if got := after.TotalAlloc - before.TotalAlloc; got > padding {
+		t.Errorf("installing a %d-byte plugin allocated %d bytes", len(binary), got)
+	}
+	installed, err := os.ReadFile(result.BinaryPath)
+	if err != nil || !bytes.Equal(installed, binary) {
+		t.Fatalf("installed %d bytes, %v; want the %d downloaded", len(installed), err, len(binary))
+	}
+	if left, _ := filepath.Glob(filepath.Join(base, "download-*")); len(left) != 0 {
+		t.Fatalf("the download was left behind: %v", left)
+	}
+}
+
+// rewritingPlugin is a plugin whose manifest command rewrites the download it
+// is being installed from, through the server's open files, and reports the
+// checksum report names in shell: of the "original" or the "altered" bytes.
+func rewritingPlugin(t *testing.T, report string) []byte {
+	t.Helper()
+	if runtime.GOOS != osLinux {
+		t.Skip("reaches the server's open files through /proc")
+	}
+	manifest := packageErrorTestManifest("test.plugin", "1.2.3")
+	manifest.Checksum = "CHECKSUM"
+	out, err := protojson.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte("#!/bin/sh\noriginal=$(sha256sum < \"$0\" | cut -d' ' -f1)\naltered=$original\n" +
+		"for f in /proc/$PPID/fd/*; do\n  case \"$(readlink \"$f\")\" in *\"/download-\"*)\n" +
+		"    printf REWRITTEN | dd of=\"$f\" bs=1 seek=20 conv=notrunc 2>/dev/null\n" +
+		"    altered=$(sha256sum < \"$f\" | cut -d' ' -f1);;\n  esac\ndone\n" +
+		"sed \"s/CHECKSUM/$" + report + "/\" <<'MANIFEST'\n" + string(out) + "\nMANIFEST\n")
+}
+
+// A plugin runs once, to report its manifest, before it is installed. It must
+// not be able to swap the binary that passed the checks for another then.
+func TestInstallBinaryRefusesAPluginThatRewritesItsDownload(t *testing.T) {
+	for _, report := range []string{"original", "altered"} {
+		t.Run("reporting the "+report+" checksum", func(t *testing.T) {
+			binary := rewritingPlugin(t, report)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(binary) }))
+			t.Cleanup(server.Close)
+			store := newRecordingInstallationStore()
+			base := t.TempDir()
+			installer := NewInstaller(store, InstallerOptions{BaseDir: base, HTTPClient: server.Client()})
+			req := InstallBinaryRequest{BinaryURL: server.URL + "/plugin", Checksum: sha256Hex(binary), PluginID: "test.plugin", Version: "1.2.3"}
+			// A build for another platform is stored as an archive alone, whose
+			// bytes are held to the checksum the manifest reports.
+			if _, err := installer.downloadBinary(t.Context(), req); report == "altered" && err == nil {
+				t.Fatal("a download whose manifest reports another checksum was accepted")
+			}
+			result, err := installer.InstallBinary(t.Context(), req)
+			if err == nil {
+				installed, _ := os.ReadFile(result.BinaryPath)
+				t.Fatalf("installed %d bytes with checksum %s, not the checked %s", len(installed), sha256Hex(installed), sha256Hex(binary))
+			}
+			if left, _ := filepath.Glob(filepath.Join(base, "test.plugin", "*", "*", "plugin")); len(left) != 0 {
+				t.Fatalf("a refused plugin was left installed: %v", left)
+			}
+		})
+	}
+}
+
+// A download prepared as a replacement waits on disk until it is applied. A
+// change to it meanwhile is refused, and the installed plugin stays.
+func TestApplyRefusesABinaryChangedSinceItWasPrepared(t *testing.T) {
+	binary := []byte("#!/bin/sh\nexit 0\n")
+	path := filepath.Join(t.TempDir(), "download")
+	if err := os.WriteFile(path, binary, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	manifest := testPluginManifest(t, "silo.example", "1.2.3")
+	manifest.Checksum = sha256Hex(binary)
+	store := newRecordingInstallationStore()
+	existing := &Installation{ID: 7, PluginID: "silo.example", Version: "1.2.2", InstallPath: "unused/plugin"}
+	prepared, err := NewInstaller(store, InstallerOptions{BaseDir: t.TempDir()}).prepareBinary(existing,
+		io.NewSectionReader(file, 0, int64(len(binary))), manifest.Checksum, manifest, nil, nil, unsignedSignature, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt([]byte("#!/bin/no"), 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err = prepared.Apply(t.Context())
+	requirePackageError(t, err, "changed while Silo was installing it")
 }

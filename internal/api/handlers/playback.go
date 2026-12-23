@@ -253,7 +253,8 @@ type PlaybackHandler struct {
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
 	WatchPartyRooms        partyRoomReader
-	partyPreparations      sync.Map // local session IDs, until the first advancing frame or stop
+	partyPreparations      sync.Map      // local session IDs, until the first advancing frame or stop
+	partyPrepared          chan struct{} // tells the preparation sweep that partyPreparations gained one
 	// progressSideEffectLocks serializes v2 progress side effects per session
 	// (see persistProgressV2).
 	progressSideEffectLocks sync.Map
@@ -413,6 +414,7 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	h := &PlaybackHandler{
 		sessionMgr:       sessionMgr,
 		realtimeCommands: make(map[string]playbackCommandRecord),
+		partyPrepared:    make(chan struct{}, 1),
 		tm:               playback.NewTranscodeManager(),
 		PlanStoreV3:      playback.NewMemoryPlanStoreV3(),
 	}

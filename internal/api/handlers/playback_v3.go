@@ -2441,6 +2441,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	// uses them.
 	speculativeCtx, cancelSpeculative := context.WithCancel(r.Context())
 	defer cancelSpeculative()
+	// They can still run after an early return, when the request's headers are
+	// the caller's again, so the read that uses them gets a copy.
+	fileRequest := r.Clone(speculativeCtx)
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
@@ -2448,7 +2451,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}()
 	go func() {
 		defer wave1.Done()
-		requestedFile, fileErr = h.loadAuthorizedFile(r.WithContext(speculativeCtx), req.FileID)
+		requestedFile, fileErr = h.loadAuthorizedFile(fileRequest, req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()

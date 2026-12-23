@@ -120,7 +120,7 @@ func TestLifecycleFollowerRebindsLazyAuthAfterMissedEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archived, err := buildBinaryPluginArchive(raw, binary)
+	archived, err := buildBinaryPluginArchive(raw, binaryOf(binary))
 	if err != nil {
 		t.Fatal(err)
 	}

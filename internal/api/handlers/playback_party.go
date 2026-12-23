@@ -9,12 +9,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
-const partyCleanupTimeout = 5 * time.Second
+const (
+	partyCleanupTimeout = 5 * time.Second
+	// partyPreparationSweepInterval paces StartPartyPreparationSweep while
+	// there is something to sweep.
+	partyPreparationSweepInterval = 2 * time.Second
+)
 
 // partyPreparationStore is separate from PlanStoreV3 so playback
 // stores without a room coordinator cannot accidentally start preparations.
@@ -79,6 +85,10 @@ func connectedPartyMember(room watchtogether.Snapshot, userID int, profileID str
 
 func (h *PlaybackHandler) trackPartyPreparation(sessionID string) {
 	h.partyPreparations.Store(sessionID, struct{}{})
+	select {
+	case h.partyPrepared <- struct{}{}:
+	default: // The sweep has yet to act on the last one.
+	}
 }
 
 // A stop may have committed while a worker was opening the transport. Check
@@ -334,29 +344,44 @@ func (h *PlaybackHandler) discardPartyPreparation(ctx context.Context, sessionID
 // StartPartyPreparationSweep checks for abandoned preparations. The durable
 // store preserves slow viewers with a current room membership and selection.
 // Also release local streams promptly when another server accepted the first
-// frame or canceled the transition.
-func (h *PlaybackHandler) StartPartyPreparationSweep(ctx context.Context) {
+// frame or canceled the transition: from the moment this server holds a
+// prepared stream the sweep keeps its pace, whatever the store says.
+func (h *PlaybackHandler) StartPartyPreparationSweep(ctx context.Context, queues *workpoll.Poller) {
 	store, ok := h.PlanStoreV3.(partyPreparationStore)
 	if ctx == nil || !ok {
 		return
 	}
+	pending := queues.Watch(workpoll.Queue{
+		Name: "party_preparations",
+		HasWork: `EXISTS (SELECT 1 FROM playback_v3_attempts WHERE party_preparation_revision IS NOT NULL AND stopped_at IS NULL)
+			OR EXISTS (SELECT 1 FROM watch_provider_scrobble_sessions WHERE last_action IN ('party_start_pending', 'party_start_sending') AND stop_sent_at IS NULL)
+			OR EXISTS (SELECT 1 FROM watch_provider_scrobble_sessions WHERE last_action IN ('party_stop_pending', 'party_stop_sending') AND stop_sent_at IS NULL)`,
+		Every: partyPreparationSweepInterval,
+	})
 	go func() {
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
 		var nextSweep time.Time
+		wait := partyPreparationSweepInterval
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case now := <-ticker.C:
-				cycle, cancel := context.WithTimeout(ctx, 5*time.Second)
-				if !now.Before(nextSweep) {
-					h.cancelPreparations(cycle, "", "", now.Add(-45*time.Second))
-					nextSweep = now.Add(10 * time.Second)
-				}
-				h.reconcilePartyPreparations(cycle, store)
-				cancel()
+			case <-pending.C:
+			case <-h.partyPrepared:
+			case <-time.After(wait):
 			}
+			now := time.Now()
+			cycle, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if !now.Before(nextSweep) {
+				h.cancelPreparations(cycle, "", "", now.Add(-45*time.Second))
+				nextSweep = now.Add(10 * time.Second)
+			}
+			h.reconcilePartyPreparations(cycle, store)
+			cancel()
+			wait = pending.Interval
+			h.partyPreparations.Range(func(any, any) bool {
+				wait = partyPreparationSweepInterval
+				return false
+			})
 		}
 	}()
 }
