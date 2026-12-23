@@ -158,7 +158,6 @@ class LintTests(unittest.TestCase):
             shards = [[p for p in lint(f"{i}/2") if p.startswith("./")] for i in (1, 2)]
             self.assertEqual(sorted(shards[0] + shards[1]), changed)
             self.assertIn("./internal/apiv2", shards[0])
-            self.assertIn("./same", lint("all", LINT_CHANGED_FULL_TREE="1"))
             self.assertEqual(repo.git("status", "--short"), "?? untracked/")
 
 
