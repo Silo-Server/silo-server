@@ -343,13 +343,40 @@ func testProbeRepairNormalWithoutConcurrentWrite(t *testing.T, pool *pgxpool.Poo
 	}
 }
 
+// The replacement has the old file's size, so only its hash shows the database
+// that the old file's subtitle timing no longer applies. The next scan cannot
+// show it: by then the row describes the replacement.
 func testProbeRepairOfReplacedFile(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
 	ctx := context.Background()
-	fileID, filePath, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-replaced", "replaced.mkv", repairableTracks)
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET file_hash = 'scanned' WHERE id = $1`, fileID); err != nil {
+	fileID, filePath, _ := seedRepairRaceFile(t, pool, repo, "probe-repair-replaced", "replaced.mkv", repairableTracks)
+	const size = 2 * oshashMinFileSize
+	media := make([]byte, size)
+	if err := os.WriteFile(filePath, media, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filePath, make([]byte, 2000), 0o600); err != nil {
+	scannedHash, err := ComputeOSHash(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET file_hash = $2, file_size = $3 WHERE id = $1`, fileID, scannedHash, size); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key, timing_offset_ms)
+		VALUES ($1, 'test', 'en', 'srt', $2, 1500)`, fileID, fmt.Sprintf("replaced-%d", fileID)); err != nil {
+		t.Fatalf("seed corrected subtitle: %v", err)
+	}
+	media[0] = 1
+	if err := os.WriteFile(filePath, media, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	replacementHash, err := ComputeOSHash(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	initial, err := repo.GetByID(ctx, fileID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	ensurer := NewPlaybackProbeEnsurer(repo, "ffprobe", "", 5*time.Second)
@@ -361,9 +388,16 @@ func testProbeRepairOfReplacedFile(t *testing.T, pool *pgxpool.Pool, repo *FileR
 	if err != nil {
 		t.Fatalf("read stored row: %v", err)
 	}
-	if stored.Bitrate != 1000 || stored.FileSize != 2000 || stored.FileModifiedAt != nil || stored.FileHash != "" {
-		t.Fatalf("stored bitrate %d, size %d, mtime %v, hash %q; want the replacement's probe and size and no mtime or hash",
-			stored.Bitrate, stored.FileSize, stored.FileModifiedAt, stored.FileHash)
+	if stored.Bitrate != 1000 || stored.FileSize != size || stored.FileModifiedAt != nil || stored.FileHash != replacementHash {
+		t.Fatalf("stored bitrate %d, size %d, mtime %v, hash %q; want the replacement's probe, size and hash %q and no mtime",
+			stored.Bitrate, stored.FileSize, stored.FileModifiedAt, stored.FileHash, replacementHash)
+	}
+	var offset int
+	if err := pool.QueryRow(ctx, `SELECT timing_offset_ms FROM downloaded_subtitles WHERE media_file_id = $1`, fileID).Scan(&offset); err != nil {
+		t.Fatal(err)
+	}
+	if offset != 0 {
+		t.Errorf("subtitle timing offset = %d, want the old file's correction reset", offset)
 	}
 }
 

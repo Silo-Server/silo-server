@@ -567,6 +567,13 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil || probe == nil {
 			return nil, err
 		}
+		replacementHash := ""
+		if onDisk != nil && !matchesRow {
+			hash, hashed, err := readBoundedProbeFile(sharedCtx, current.FilePath, osHash, true)
+			if err == nil && hashed.Size() == onDisk.Size() && hashed.ModTime().Equal(onDisk.ModTime()) {
+				replacementHash = hash
+			}
+		}
 		var unsaved *models.MediaFile
 		// The probe may have used all of probeCtx, its end read included;
 		// the write it earned gets its own deadline. Reconcile against the
@@ -592,11 +599,12 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 				return &updated, true
 			}
 			// The file was replaced and no scan has seen it. The row takes the
-			// replacement's size with its probe, so the two never describe
-			// different files, and no modification time or hash, so the next
-			// scan reads the file as changed.
+			// replacement's size and hash with its probe, so they never
+			// describe different files. The hash also resets the old file's
+			// subtitle timing when the sizes are equal. Without a modification
+			// time, the next scan reads the file as changed.
 			updated.FileModifiedAt = nil
-			updated.FileHash = ""
+			updated.FileHash = replacementHash
 			if onDisk == nil {
 				unsaved = &updated
 				return nil, false

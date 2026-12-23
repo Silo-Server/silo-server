@@ -3,6 +3,7 @@ package scanner
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
@@ -37,9 +38,17 @@ func ComputeOSHash(path string) (string, error) {
 		return "", fmt.Errorf("oshash: stat %s: %w", path, err)
 	}
 
-	fileSize := fi.Size()
+	hash, err := osHash(f, fi.Size())
+	if err != nil {
+		return "", fmt.Errorf("oshash: %s: %w", path, err)
+	}
+	return hash, nil
+}
+
+// osHash is ComputeOSHash for an open file of fileSize bytes.
+func osHash(f io.ReaderAt, fileSize int64) (string, error) {
 	if fileSize < oshashMinFileSize {
-		return "", fmt.Errorf("oshash: file %s is too small (%d bytes, minimum %d)", path, fileSize, oshashMinFileSize)
+		return "", fmt.Errorf("file is too small (%d bytes, minimum %d)", fileSize, oshashMinFileSize)
 	}
 
 	var hash uint64
@@ -47,13 +56,13 @@ func ComputeOSHash(path string) (string, error) {
 	// Read first 65536 bytes.
 	buf := make([]byte, oshashBlockSize)
 	if _, err := f.ReadAt(buf, 0); err != nil {
-		return "", fmt.Errorf("oshash: read head of %s: %w", path, err)
+		return "", fmt.Errorf("read head: %w", err)
 	}
 	hash += sumUint64Block(buf)
 
 	// Read last 65536 bytes.
 	if _, err := f.ReadAt(buf, fileSize-oshashBlockSize); err != nil {
-		return "", fmt.Errorf("oshash: read tail of %s: %w", path, err)
+		return "", fmt.Errorf("read tail: %w", err)
 	}
 	hash += sumUint64Block(buf)
 

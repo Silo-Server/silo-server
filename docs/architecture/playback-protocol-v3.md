@@ -727,8 +727,8 @@ playback's probe repair rewrote it; the repair skips the frame read to stay
 within its budget and keeps a recorded status only when the reprobed stream
 is unchanged and the file on disk still has the size and modification time in
 its row. For a file replaced since its scan, the repair saves the new file's
-probe and size and clears the row's modification time and hash, so the next
-scan reads the file as changed. A probe of a file that is still changing is
+probe, size and hash and clears the row's modification time, so the next scan
+reads the file as changed. A probe of a file that is still changing is
 used for that request only. A failed read is never recorded as "not HDR10+", so a
 misbehaving ffprobe cannot mark the library that way. The
 `backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
