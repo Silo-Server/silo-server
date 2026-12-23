@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,12 +153,35 @@ func sameProbeFileRevision(a, b *models.MediaFile) bool {
 	return normalizeFileModifiedAt(*a.FileModifiedAt).Equal(normalizeFileModifiedAt(*b.FileModifiedAt))
 }
 
-// fileOnDiskMatchesRow reports whether the file on disk still has the size and
-// modification time its row was written from. A file that cannot be checked
-// does not match.
-func fileOnDiskMatchesRow(ctx context.Context, file *models.MediaFile) bool {
-	info, err := probeFileInfo(ctx, file.FilePath)
-	return err == nil && sameFileOnDisk(file.FileSize, file.FileModifiedAt, info)
+// probeSettledFile runs probe and returns the file it read. A file replaced or
+// written to meanwhile is probed once more, so the caller does not get the
+// previous file's streams. The file is nil when it is still changing or cannot
+// be checked.
+func probeSettledFile(ctx context.Context, path string, probe func() (*ProbeData, error)) (*ProbeData, os.FileInfo, error) {
+	before, err := probeFileInfo(ctx, path)
+	if err != nil {
+		slog.WarnContext(ctx, "playback probe repair: could not check the file on disk",
+			"component", "scanner", "path", path, "error", err)
+		data, err := probe()
+		return data, nil, err
+	}
+	data, probeErr := probe()
+	for attempt := 0; ; attempt++ {
+		after, err := probeFileInfo(ctx, path)
+		if err != nil {
+			slog.WarnContext(ctx, "playback probe repair: could not check the file on disk",
+				"component", "scanner", "path", path, "error", err)
+			return data, nil, probeErr
+		}
+		if after.Size() == before.Size() && after.ModTime().Equal(before.ModTime()) {
+			return data, after, probeErr
+		}
+		if attempt > 0 {
+			return data, nil, probeErr
+		}
+		before = after
+		data, probeErr = probe()
+	}
 }
 
 // videoTracksHaveLegacyDVProvenance reports whether a Dolby Vision track was
@@ -530,9 +554,12 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 				probeFile = probeFileStreamsOnly
 			}
 		}
-		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
+		probe, onDisk, err := probeSettledFile(sharedCtx, current.FilePath, func() (*ProbeData, error) {
+			return probeFile(probeCtx, ffprobePath, current.FilePath)
+		})
+		matchesRow := onDisk != nil && sameFileOnDisk(current.FileSize, current.FileModifiedAt, onDisk)
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
-			if !fileOnDiskMatchesRow(sharedCtx, current) {
+			if !matchesRow {
 				return nil, err
 			}
 			return e.recordProbeRejection(sharedCtx, current, err)
@@ -540,11 +567,6 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil || probe == nil {
 			return nil, err
 		}
-		// ffprobe read whatever is at the path now, and no scan may have seen
-		// a replacement yet. Checked after the probe, this covers a file
-		// replaced before it or during it. The replacement plays from its own
-		// probe, but only a scan may write that to the row.
-		matchesRow := fileOnDiskMatchesRow(sharedCtx, current)
 		var unsaved *models.MediaFile
 		// The probe may have used all of probeCtx, its end read included;
 		// the write it earned gets its own deadline. Reconcile against the
@@ -561,11 +583,25 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			// Chapters named after a book's parts hold for a replaced part
 			// too; frame metadata holds only for the file it was read from.
 			carryUnprobedChapters(latest.Chapters, &updated)
-			if !matchesRow {
+			if matchesRow {
+				// Size alone does not show that this is the file whose
+				// frame was read.
+				if latest.FileModifiedAt != nil {
+					carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
+				}
+				return &updated, true
+			}
+			// The file was replaced and no scan has seen it. The row takes the
+			// replacement's size with its probe, so the two never describe
+			// different files, and no modification time or hash, so the next
+			// scan reads the file as changed.
+			updated.FileModifiedAt = nil
+			updated.FileHash = ""
+			if onDisk == nil {
 				unsaved = &updated
 				return nil, false
 			}
-			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
+			updated.FileSize = onDisk.Size()
 			return &updated, true
 		})
 		if err == nil && unsaved != nil {

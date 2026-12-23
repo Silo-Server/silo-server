@@ -1121,8 +1121,9 @@ func (r *FileRepository) MarkProbeFailed(ctx context.Context, fileID int, probed
 // committed row to build, and writes the probe fields of the row build returns
 // in the same transaction, unless build reports that no write is needed.
 //
-// Only probe columns are written, so what a scan, match, or library move wrote
-// while the file was probed stays. Unlike Upsert it leaves missing_since,
+// Only probe columns and the file's size, modification time and hash are
+// written, so what a scan, match, or library move wrote while the file was
+// probed stays. Unlike Upsert it leaves missing_since,
 // match_suppressed_at and stand_in_for_file_id alone. Of the probe columns,
 // only what build carries over from the locked row survives: chapter
 // thumbnails and a duration lowered by ShortenDuration are replaced by the
@@ -1202,6 +1203,9 @@ func (r *FileRepository) updateProbeRepairTx(ctx context.Context, tx pgx.Tx, mf 
 		    chapters = $15,
 		    probe_source = $16,
 		    probe_updated_at = $17,
+		    file_size = $18,
+		    file_modified_at = $19,
+		    file_hash = $20,
 		    probe_failed_at = NULL,
 		    updated_at = NOW()
 		WHERE id = $1
@@ -1223,6 +1227,9 @@ func (r *FileRepository) updateProbeRepairTx(ctx context.Context, tx pgx.Tx, mf 
 		chaptersJSON,
 		nilIfEmpty(mf.ProbeSource),
 		mf.ProbeUpdatedAt,
+		mf.FileSize,
+		mf.FileModifiedAt,
+		nilIfEmpty(mf.FileHash),
 	))
 }
 

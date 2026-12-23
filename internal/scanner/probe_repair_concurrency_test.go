@@ -399,49 +399,56 @@ func TestPlaybackProbeEnsurerBoundsDistinctRepairs(t *testing.T) {
 	}
 }
 
-// A file replaced since its scan plays from its own probe. The old file's frame
-// metadata must not reach it, and its probe must not reach the old file's row.
-func TestPlaybackProbeEnsurerKeepsReplacedFileOffTheRow(t *testing.T) {
+// A file replaced since its scan plays from its own probe, without the old
+// file's frame metadata. Its row never pairs one file's probe with another's
+// identity, and the next scan reads the replacement as changed.
+func TestPlaybackProbeEnsurerRepairsReplacedFile(t *testing.T) {
 	modified := time.Date(2026, time.August, 14, 12, 0, 0, 0, time.UTC)
-	replace := func(t *testing.T, path string, size int, mtime time.Time) {
-		writeProbeRepairMedia(t, &models.MediaFile{FilePath: path, FileSize: int64(size), FileModifiedAt: &mtime})
-	}
+	const scannedSize, replacedSize = 1000, 2000
 	tests := []struct {
-		name           string
-		before, during func(t *testing.T, path string)
-		wantCarried    bool
+		name             string
+		rowWithoutMtime  bool
+		onDisk           int64
+		onDiskModifiedAt time.Time
+		// replaceDuring grows the file during this many probes.
+		replaceDuring int
+		wantCarried   bool
+		wantSaved     bool
 	}{
-		{name: "unchanged, with a finer mtime than the row stores", wantCarried: true,
-			before: func(t *testing.T, path string) { replace(t, path, 1000, modified.Add(123)) }},
-		{name: "replaced before the probe",
-			before: func(t *testing.T, path string) { replace(t, path, 2000, modified) }},
-		{name: "replaced by a file of the same size",
-			before: func(t *testing.T, path string) { replace(t, path, 1000, modified.Add(time.Minute)) }},
-		{name: "replaced during the probe",
-			during: func(t *testing.T, path string) { replace(t, path, 2000, modified.Add(time.Minute)) }},
+		{name: "unchanged, with a finer mtime than the row stores", onDisk: scannedSize, onDiskModifiedAt: modified.Add(123), wantCarried: true, wantSaved: true},
+		{name: "row without an mtime", rowWithoutMtime: true, onDisk: scannedSize, onDiskModifiedAt: modified, wantSaved: true},
+		{name: "replaced before the probe", onDisk: replacedSize, onDiskModifiedAt: modified, wantSaved: true},
+		{name: "replaced by a file of the same size", onDisk: scannedSize, onDiskModifiedAt: modified.Add(time.Minute), wantSaved: true},
+		{name: "replaced during the probe", onDisk: scannedSize, onDiskModifiedAt: modified, replaceDuring: 1, wantSaved: true},
+		{name: "still being written", onDisk: scannedSize, onDiskModifiedAt: modified, replaceDuring: 10},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			probedAt := modified.Add(time.Hour)
 			row := &models.MediaFile{
-				ID: 42, FilePath: filepath.Join(t.TempDir(), "movie.mkv"), FileSize: 1000, FileModifiedAt: &modified,
+				ID: 42, FilePath: filepath.Join(t.TempDir(), "movie.mkv"), FileSize: scannedSize, FileModifiedAt: &modified, FileHash: "scanned",
 				ProbeSource: "local", ProbeUpdatedAt: &probedAt, Duration: 3600, Container: "mkv", CodecVideo: "hevc",
 				VideoTracks: []models.VideoTrack{{Codec: "hevc", HDR10Plus: true, FrameColorRange: "pc"}},
 				Chapters:    []models.MediaChapter{},
 			}
-			writeProbeRepairMedia(t, row)
-			if tt.before != nil {
-				tt.before(t, row.FilePath)
+			if tt.rowWithoutMtime {
+				row.FileModifiedAt = nil
 			}
+			size := tt.onDisk
+			writeProbeRepairMedia(t, &models.MediaFile{FilePath: row.FilePath, FileSize: size, FileModifiedAt: &tt.onDiskModifiedAt})
 			repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{row.ID: row}}
+			probes := 0
 			ensurer := &PlaybackProbeEnsurer{
 				fileRepo: repo, ffprobePath: "ffprobe", timeout: 5 * time.Second,
 				probeFile: func(context.Context, string, string) (*ProbeData, error) {
-					if tt.during != nil {
-						tt.during(t, row.FilePath)
-					}
+					// The duration tells which file was read.
 					probe := completeProbeRepairTestData()
+					probe.Duration = int(size)
 					probe.VideoTracks[0].HDR10PlusUnchecked = true
+					if probes++; probes <= tt.replaceDuring {
+						size += scannedSize
+						writeProbeRepairMedia(t, &models.MediaFile{FilePath: row.FilePath, FileSize: size, FileModifiedAt: &modified})
+					}
 					return probe, nil
 				},
 			}
@@ -457,8 +464,25 @@ func TestPlaybackProbeEnsurerKeepsReplacedFileOffTheRow(t *testing.T) {
 			if track.HDR10Plus != tt.wantCarried || track.HDR10PlusUnchecked == tt.wantCarried || (track.FrameColorRange == "pc") != tt.wantCarried {
 				t.Errorf("frame metadata carried = %+v, want carried %v", track, tt.wantCarried)
 			}
-			if repaired := !NeedsCriticalProbeRepair(repo.files[row.ID]); repaired != tt.wantCarried {
-				t.Errorf("row repaired = %v, want %v", repaired, tt.wantCarried)
+			stored := repo.files[row.ID]
+			if !tt.wantSaved {
+				if stored != row {
+					t.Errorf("stored %+v, want the row untouched", stored)
+				}
+				return
+			}
+			if int64(stored.Duration) != size || stored.FileSize != size {
+				t.Errorf("stored probe of a %d byte file with size %d, want both from the %d byte file on disk", stored.Duration, stored.FileSize, size)
+			}
+			info, err := os.Stat(row.FilePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if unchanged := sameFileModifiedAt(stored.FileModifiedAt, info.ModTime()); unchanged != tt.wantCarried {
+				t.Errorf("next scan reads the file as unchanged = %v, want %v", unchanged, tt.wantCarried)
+			}
+			if (stored.FileHash == "") != (!tt.wantCarried && !tt.rowWithoutMtime) {
+				t.Errorf("stored hash = %q", stored.FileHash)
 			}
 		})
 	}

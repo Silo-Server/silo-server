@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,6 +35,9 @@ func TestPlaybackProbeRepairPreservesConcurrentBackfillDB(t *testing.T) {
 	})
 	t.Run("does not carry frame metadata when primary video stream changes", func(t *testing.T) {
 		testProbeRepairSkipsFrameCarryOnStreamChange(t, pool, repo)
+	})
+	t.Run("gives a replaced file's row the replacement's identity", func(t *testing.T) {
+		testProbeRepairOfReplacedFile(t, pool, repo)
 	})
 	t.Run("repairs missing metadata when there is no concurrent write", func(t *testing.T) {
 		testProbeRepairNormalWithoutConcurrentWrite(t, pool, repo)
@@ -68,9 +72,10 @@ func startPausedProbeRepair(t *testing.T, repo *FileRepository, initial *models.
 	t.Helper()
 	probeStarted := make(chan struct{})
 	releaseProbe := make(chan struct{})
+	var startOnce sync.Once // a file replaced meanwhile is probed again
 	ensurer := NewPlaybackProbeEnsurer(repo, "ffprobe", "", 5*time.Second)
 	ensurer.probeFile = func(probeCtx context.Context, _, _ string) (*ProbeData, error) {
-		close(probeStarted)
+		startOnce.Do(func() { close(probeStarted) })
 		select {
 		case <-releaseProbe:
 			return probe, nil
@@ -335,6 +340,30 @@ func testProbeRepairNormalWithoutConcurrentWrite(t *testing.T, pool *pgxpool.Poo
 	}
 	if stored.VideoTracks[0].ColorRange != "tv" {
 		t.Fatalf("stored ColorRange = %q, want tv", stored.VideoTracks[0].ColorRange)
+	}
+}
+
+func testProbeRepairOfReplacedFile(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
+	ctx := context.Background()
+	fileID, filePath, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-replaced", "replaced.mkv", repairableTracks)
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET file_hash = 'scanned' WHERE id = $1`, fileID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filePath, make([]byte, 2000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ensurer := NewPlaybackProbeEnsurer(repo, "ffprobe", "", 5*time.Second)
+	ensurer.probeFile = func(context.Context, string, string) (*ProbeData, error) { return repairableProbe(1000), nil }
+	if _, err := ensurer.EnsureProbeOnly(ctx, initial); err != nil {
+		t.Fatalf("EnsureProbeOnly: %v", err)
+	}
+	stored, err := repo.GetByID(ctx, fileID)
+	if err != nil {
+		t.Fatalf("read stored row: %v", err)
+	}
+	if stored.Bitrate != 1000 || stored.FileSize != 2000 || stored.FileModifiedAt != nil || stored.FileHash != "" {
+		t.Fatalf("stored bitrate %d, size %d, mtime %v, hash %q; want the replacement's probe and size and no mtime or hash",
+			stored.Bitrate, stored.FileSize, stored.FileModifiedAt, stored.FileHash)
 	}
 }
 
