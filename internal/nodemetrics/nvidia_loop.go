@@ -32,6 +32,7 @@ func runNVIDIALoop(ctx context.Context, interval time.Duration, compat bool, out
 type nvidiaReading struct {
 	at       time.Time
 	gpus     []nvidiaGPU
+	expected int
 	complete bool
 }
 
@@ -77,9 +78,8 @@ func (s *Sampler) startNVIDIALoop(ctx context.Context, interval time.Duration) *
 	return loop
 }
 
-// NVIDIA prints a row per GPU. When the count is missing or a card
-// disappears, allow a short gap for the remaining rows and keep the
-// healthy cards within the current pass's deadline.
+// Allow a short gap for extra rows when the driver omits the GPU count
+// or a reader is waiting for the sampler to wake from idle.
 const nvidiaRowGrace = 100 * time.Millisecond
 
 func (loop *nvidiaLoop) fresh(reading nvidiaReading) bool {
@@ -98,6 +98,7 @@ func (loop *nvidiaLoop) accept(ctx context.Context, reading nvidiaReading) []nvi
 
 func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, error) {
 	loop := s.nvidiaLoop
+	waking := !s.rest && s.Snapshot().resting
 	var partial nvidiaReading
 	var flush <-chan time.Time
 	for {
@@ -131,7 +132,15 @@ func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, er
 			}
 			if loop.fresh(reading) {
 				partial = reading
-				flush = time.After(min(nvidiaRowGrace, loop.interval/2))
+				// Wait for expected cards until the query deadline, leaving
+				// time to publish buffered rows before they expire. On wake
+				// Fresh has a shorter deadline, so keep the short grace.
+				grace := min(nvidiaRowGrace, loop.interval/2)
+				delay := grace
+				if !waking && len(reading.gpus) < reading.expected {
+					delay = max(grace, loop.interval-time.Since(reading.at)-grace)
+				}
+				flush = time.After(delay)
 			}
 		}
 	}
@@ -161,7 +170,14 @@ func (loop *nvidiaLoop) scan(r io.Reader) {
 		gpu := gpus[0]
 		n := len(batch.gpus)
 		if n == 0 || batch.complete || gpu.Index <= batch.gpus[n-1].Index || time.Since(batch.at) >= loop.interval {
-			batch = nvidiaReading{at: time.Now()}
+			// The compatibility command omits the count. Use the size
+			// of the previous listing, including rows that arrived after
+			// it was sampled, without reusing any of its measurements.
+			expected := count
+			if loop.compat {
+				expected = n
+			}
+			batch = nvidiaReading{at: time.Now(), expected: expected}
 		}
 		batch.gpus = append(batch.gpus, gpu)
 		batch.complete = len(batch.gpus) == count

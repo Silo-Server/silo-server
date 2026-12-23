@@ -81,13 +81,15 @@ func TestNVIDIAWSLStalledReader(t *testing.T) {
 		defer release()
 		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, compat bool, out io.Writer) error {
 			starts++
-			if starts == 2 {
-				return errors.New("driver reset")
+			if compat {
+				return errors.New("seconds-based loop unsupported")
 			}
-			data := nvidiaSMIOutput
-			if !compat {
+			data := "2, 0, GPU-A, , 71, 63, 12, 812, 8192\n"
+			if starts == 1 {
 				// A damaged row on the second card must not hide the first one.
-				data = "2, 0, GPU-A, , 71, 63, 12, 812, 8192\n2, 1, invalid\n"
+				data += "2, 1, invalid\n"
+			} else {
+				data += "2, 1, GPU-B, , 5, 0, 0, 100, 8192\n"
 			}
 			if _, err := io.WriteString(out, data); err != nil {
 				return err
@@ -116,10 +118,10 @@ func TestNVIDIAWSLStalledReader(t *testing.T) {
 		}
 		release()
 		if len(s.queryNVIDIA(ctx)) != 0 {
-			t.Fatal("unexpected reading during driver reset")
+			t.Fatal("expected an unsuccessful compatibility attempt after the stall")
 		}
-		if gpus := s.queryNVIDIA(ctx); len(gpus) != 2 || gpus[1].UUID != "GPU-5678efgh" || starts != 3 {
-			t.Fatalf("did not recover with original query fields, starts = %d, GPUs = %+v", starts, gpus)
+		if gpus := s.queryNVIDIA(ctx); len(gpus) != 2 || gpus[1].UUID != "GPU-B" || starts != 3 {
+			t.Fatalf("did not retry the recovered default stream, starts = %d, GPUs = %+v", starts, gpus)
 		}
 	})
 }
@@ -203,13 +205,15 @@ func TestNVIDIACircuitBreakerHalfOpensAfterItsRetryInterval(t *testing.T) {
 	}
 }
 
-// One card is missing. The remaining rows arrive less than one grace
+// The first sample after waking must finish before Fresh times out even
+// if one card is missing. The remaining rows arrive less than one grace
 // period apart, but the whole listing takes longer than that period.
 func TestNVIDIAWSLMissingCard(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tree := newProcTree(t)
 		tree.write("dxg", "")
 		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		s.snapshot.Store(&Snapshot{resting: true})
 		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, _ bool, out io.Writer) error {
 			for i := 1; i <= 3; i++ {
 				if i > 1 {
@@ -234,6 +238,56 @@ func TestNVIDIAWSLMissingCard(t *testing.T) {
 			t.Fatalf("missing healthy GPU after %v: %+v", time.Since(start), gpus)
 		}
 	})
+}
+
+// The second card consistently answers after the grace period. A counted
+// listing can wait for it immediately. Without a count, the next listing
+// can use the size of the first one.
+func TestNVIDIAWSLSlowCard(t *testing.T) {
+	for _, compat := range []bool{false, true} {
+		t.Run(fmt.Sprintf("compat=%t", compat), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tree := newProcTree(t)
+				tree.write("dxg", "")
+				s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+				s.nvidiaCompat = compat
+				s.runNVIDIALoop = func(ctx context.Context, interval time.Duration, compat bool, out io.Writer) error {
+					prefix := "2, "
+					if compat {
+						prefix = ""
+					}
+					for i := 1; i <= 2; i++ {
+						if _, err := fmt.Fprintf(out, "%s0, GPU-A, , %d, 1, 3, 10, 20\n", prefix, i); err != nil {
+							return err
+						}
+						select {
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-time.After(2 * nvidiaRowGrace):
+						}
+						if _, err := fmt.Fprintf(out, "%s1, GPU-B, , %d, 1, 3, 10, 20\n", prefix, i); err != nil {
+							return err
+						}
+						select {
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-time.After(interval):
+						}
+					}
+					return nil
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if gpus := s.queryNVIDIA(ctx); !compat && len(gpus) != 2 {
+					t.Fatalf("missing slow GPU in counted listing: %+v", gpus)
+				}
+				time.Sleep(s.nextSampleDelay()) //nolint:forbidigo // Advance the synctest clock to the next pass.
+				if gpus := s.queryNVIDIA(ctx); len(gpus) != 2 || *gpus[1].GPUUtil != 2 {
+					t.Fatalf("missing fresh reading for slow GPU: %+v", gpus)
+				}
+			})
+		})
+	}
 }
 
 // The last healthy row can arrive too late to wait a full grace period.
@@ -433,8 +487,8 @@ func TestNVIDIAWSLReaderExits(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		for i := range sourceFailureLimit {
-			if got := len(s.queryNVIDIA(ctx)); got != min(i+1, 2) {
-				t.Fatalf("expected compatibility readings after the first exit, pass %d got %d GPUs", i, got)
+			if got := len(s.queryNVIDIA(ctx)); got != 1+i%2 {
+				t.Fatalf("expected the other stream after each exit, pass %d got %d GPUs", i, got)
 			}
 			exit <- struct{}{}
 			synctest.Wait()

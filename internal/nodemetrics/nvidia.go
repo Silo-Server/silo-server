@@ -176,7 +176,7 @@ func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
 			s.nvidiaLoop = nil
 			// An exit between passes calls for the same fallback as an
 			// exit during a read, even if we can use the last GPU rows.
-			s.nvidiaCompat = true
+			s.nvidiaCompat = !loop.compat
 			s.nvidiaBreaker.failed(now, loop.err)
 			if !s.restartNVIDIA.Load() && loop.interval == s.sampleInterval() {
 				if gpus := loop.accept(ctx, <-loop.latest); gpus != nil {
@@ -233,9 +233,9 @@ func (s *Sampler) readNVIDIA(ctx, queryCtx context.Context) ([]nvidiaGPU, error)
 		}
 		gpus, err := s.readNVIDIALoop(ctx, queryCtx)
 		if len(gpus) == 0 {
-			// Try the original query fields and seconds-based loop on the
-			// next attempt. Never fall back to an exec every five seconds.
-			s.nvidiaCompat = true
+			// Try the other format on the next scheduled attempt. A
+			// transient failure must not pin us to an unsupported format.
+			s.nvidiaCompat = !s.nvidiaCompat
 		}
 		return gpus, err
 	}
