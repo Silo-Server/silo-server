@@ -392,9 +392,6 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 	}
 }
 
-// Recently added TV rows hold only arrivals within the viewer's playback
-// quality ceiling, so a row cached for a viewer with one must not be served
-// to a viewer with another, or to one with none.
 // Without Redis no subscriber hears a scan finish, so the publish itself must
 // make the next read rebuild Recently Added.
 func TestScanWithoutRedisRefreshesRecentlyAdded(t *testing.T) {
@@ -428,6 +425,9 @@ func TestScanWithoutRedisRefreshesRecentlyAdded(t *testing.T) {
 	}
 }
 
+// Recently added TV rows hold only arrivals within the viewer's playback
+// quality ceiling, so a row cached for a viewer with one must not be served
+// to a viewer with another, or to one with none.
 func TestRecentlyAddedCacheKeySeparatesQualityCeilings(t *testing.T) {
 	recent := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	keys := map[string]string{}
