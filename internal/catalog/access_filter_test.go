@@ -152,6 +152,12 @@ func TestQualityCeilingAddsNoLookupToListings(t *testing.T) {
 			if !strings.Contains(sql, "movie_1080p_libraries") {
 				t.Errorf("%s for a 1080p viewer of %s ignores the limit:\n%s", name, viewer, sql)
 			}
+			// The partial index makes one 4K library's page 50 times faster, and
+			// a listing across a viewer's own libraries half again as slow.
+			wantIndex := viewer == "every library" || name == "library page" || name == "filter values"
+			if got := strings.Contains(sql, "movie_1080p_libraries > '{}'"); got != wantIndex {
+				t.Errorf("%s for a 1080p viewer of %s matches the partial index: %t, want %t", name, viewer, got, wantIndex)
+			}
 			for _, table := range []string{"media_files", "media_item_libraries"} {
 				if strings.Count(sql, table) != strings.Count(unlimited, table) {
 					t.Errorf("%s for a 1080p viewer of %s reads %s more than without a limit:\n%s", name, viewer, table, sql)

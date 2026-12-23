@@ -233,7 +233,7 @@ func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, 
 // (MembershipCeilingSQL) and passes filter.CeilingChecked() on.
 func applyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	bind := argBinder(args, argIdx)
-	playable := movieCeilingSQL("ceiling_mil", filter, bind)
+	playable := movieCeilingSQL("ceiling_mil", nil, filter, bind)
 	if playable == "" {
 		return
 	}
@@ -457,7 +457,7 @@ func appendLibraryAndCeilingConditions(keyColumn string, filter AccessFilter, co
 	if len(filter.DisabledLibraryIDs) > 0 {
 		disabledIdx = bind(filter.DisabledLibraryIDs)
 	}
-	ceiling := MembershipCeilingSQL("mil", filter, bind)
+	ceiling := MembershipCeilingSQL("mil", filter.AllowedLibraryIDs, filter, bind)
 	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx, ceiling)...)
 }
 
@@ -477,7 +477,7 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 // movie the viewer's playback-quality ceiling rules out.
 func inSomeLibraryUnderCeiling(contentIDExpr string, filter AccessFilter, bind func(any) int) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr +
-		MembershipCeilingSQL("in_library", filter, bind) + ")"
+		MembershipCeilingSQL("in_library", nil, filter, bind) + ")"
 }
 
 // appendListedLibraryAccessConditions is appendLibraryAndCeilingConditions for
@@ -661,11 +661,13 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 // access.QualityAllowed. bind records a value and returns its placeholder
 // position.
 //
-// The condition starts with the part that is the same for every viewer, written
-// as the condition of the 1080p column's partial index, so that the index and
-// the column's statistics apply: in a library where little plays, a listing then
-// starts from the titles that do.
-func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
+// listed are the libraries whose rows the read looks up, nil for every one.
+// When it lists a single library, the condition includes that of the 1080p
+// column's partial index: where little plays, as in a library of 4K releases,
+// the listing then starts from the titles that do. Across several libraries the
+// planner would give up a better plan for that index, so a viewer's own
+// libraries are checked in a form it does not match.
+func movieCeilingSQL(membership string, listed []int, filter AccessFilter, bind func(any) int) string {
 	column := membership + ".movie_1080p_libraries"
 	switch access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) {
 	case "":
@@ -674,6 +676,7 @@ func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int)
 		column = membership + ".movie_2160p_libraries"
 	}
 	playsSomewhere := fmt.Sprintf("(%[1]s IS NULL OR %[1]s > '{}')", column)
+	var playsForViewer string
 	libraries := filter.viewerLibraries()
 	switch {
 	case libraries.allowed != nil:
@@ -687,22 +690,27 @@ func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int)
 			// The row is of that library, so only its own files count.
 			return column + " IS NULL"
 		}
-		return fmt.Sprintf("(%[1]s AND (%[2]s IS NULL OR %[2]s && $%[3]d::int[]))", playsSomewhere, column, bind(usable))
+		playsForViewer = fmt.Sprintf("COALESCE(%s && $%d::int[], TRUE)", column, bind(usable))
 	case len(libraries.disabled) > 0:
-		return fmt.Sprintf("(%[1]s AND (%[2]s IS NULL OR NOT (%[2]s <@ $%[3]d::int[])))", playsSomewhere, column, bind(libraries.disabled))
+		playsForViewer = fmt.Sprintf("COALESCE(NOT (%s <@ $%d::int[]), TRUE)", column, bind(libraries.disabled))
 	default:
 		return playsSomewhere
 	}
+	if len(listed) == 1 {
+		return "(" + playsSomewhere + " AND " + playsForViewer + ")"
+	}
+	return playsForViewer
 }
 
 // MembershipCeilingSQL renders filter's playback-quality ceiling as a further
 // " AND ..." condition on the media_item_libraries row aliased membership, or
 // "" without a ceiling. A listing adds it where it already reads a row of a
 // library the viewer can use, so the ceiling costs no lookup of its own, and
-// passes filter.CeilingChecked() to the access conditions that follow. bind
-// records a value and returns its placeholder position.
-func MembershipCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
-	if playable := movieCeilingSQL(membership, filter, bind); playable != "" {
+// passes filter.CeilingChecked() to the access conditions that follow. listed
+// are the libraries that lookup is limited to, nil for every one. bind records
+// a value and returns its placeholder position.
+func MembershipCeilingSQL(membership string, listed []int, filter AccessFilter, bind func(any) int) string {
+	if playable := movieCeilingSQL(membership, listed, filter, bind); playable != "" {
 		return " AND " + playable
 	}
 	return ""

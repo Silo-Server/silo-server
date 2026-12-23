@@ -797,7 +797,7 @@ func buildLibraryScopeJoin(
 		if isEpisodeCatalogScope(mediaScope) {
 			return ""
 		}
-		return MembershipCeilingSQL("mil_scope_in", access, argBinder(&args, &argIdx))
+		return MembershipCeilingSQL("mil_scope_in", allowedLibraryIDs, access, argBinder(&args, &argIdx))
 	}
 	if len(allowedLibraryIDs) > 0 {
 		allowedIdx := argIdx

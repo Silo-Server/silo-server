@@ -512,7 +512,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 		playableMembers = fmt.Sprintf(`, COUNT(*) FILTER (WHERE
 				EXISTS (SELECT 1 FROM media_item_libraries playable WHERE playable.content_id = lci.media_item_id%s)
 				AND NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = lci.media_item_id)) AS playable`,
-			MembershipCeilingSQL("playable", opts.Viewer, bind))
+			MembershipCeilingSQL("playable", nil, opts.Viewer, bind))
 		playableItems = fmt.Sprintf(`CASE WHEN lc.collection_type <> 'smart' THEN COALESCE(members.playable, 0) ELSE (
 			SELECT kept.playable FROM library_collection_quality_counts kept
 			WHERE kept.collection_id = lc.id AND kept.quality = $%d AND kept.total = lc.item_count_cached) END`, bind(quality))

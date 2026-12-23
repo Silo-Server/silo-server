@@ -2926,7 +2926,7 @@ func buildRecentlyAddedSingleLibraryQuery(s ResolvedSection, cfgFilters SectionC
 	membership := fmt.Sprintf("mil.media_folder_id = $%d", bind(singleLibraryID))
 	rowFilter := filter
 	if filter.CanUseLibraries([]int{singleLibraryID}) {
-		membership += catalog.MembershipCeilingSQL("mil", filter, bind)
+		membership += catalog.MembershipCeilingSQL("mil", []int{singleLibraryID}, filter, bind)
 		rowFilter = filter.CeilingChecked()
 	}
 	conditions = append(conditions, membership)
@@ -4090,7 +4090,7 @@ func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int,
 		if !filter.CanUseLibraries(ids) {
 			return ""
 		}
-		condition := catalog.MembershipCeilingSQL("mil_scope_in", rowFilter, bind)
+		condition := catalog.MembershipCeilingSQL("mil_scope_in", ids, rowFilter, bind)
 		rowFilter = filter.CeilingChecked()
 		return condition
 	}
