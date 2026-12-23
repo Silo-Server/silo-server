@@ -456,6 +456,22 @@ func (s *PGPlaybackAdminStore) SessionWatch(ctx context.Context, sessionID strin
 	return watch, watch.Measured, nil
 }
 
+// SessionKeepsProgress reports whether a live session started with its
+// progress persisted. It is false when that is unknown. A stopped row counts
+// as unknown: one an end inserted before the start holds only the column's
+// default.
+func (s *PGPlaybackAdminStore) SessionKeepsProgress(ctx context.Context, sessionID string) (keeps bool, err error) {
+	id := lifecycleIDParam(sessionID)
+	if s == nil || s.pool == nil || id == nil {
+		return false, nil
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM playback_session_lifecycle
+		WHERE session_id = $1 AND state <> 'stopped' AND NOT progress_persistence_disabled)`, id).Scan(&keeps); err != nil {
+		return false, fmt.Errorf("reading a session's progress policy: %w", err)
+	}
+	return keeps, nil
+}
+
 // nullableJSON stores an absent document as NULL.
 func nullableJSON(data json.RawMessage) any {
 	if len(data) == 0 {

@@ -295,9 +295,34 @@ func (h *PlaybackHandler) recordRemoteCompatEnd(ctx context.Context, sessionID s
 
 // fillFromSharedFacts completes a Jellyfin session whose progress, if any,
 // another replica's copy saw: its position is the one that copy last synced.
+// Like compatDetachedSnapshot, it keeps the play out of watch history and
+// from providers unless the play is known to keep its progress.
 func (h *PlaybackHandler) fillFromSharedFacts(ctx context.Context, session *playback.Session) {
 	session.Position = playback.PositionUnknown
 	h.fillDetachedSession(ctx, session, time.Time{})
+	if !h.keepsProgress(ctx, session.ID) {
+		session.DisableProgressPersistence = true
+	}
+}
+
+// progressPolicyReader reads the progress policy a session started with
+// (PGPlaybackAdminStore.SessionKeepsProgress).
+type progressPolicyReader interface {
+	SessionKeepsProgress(ctx context.Context, sessionID string) (bool, error)
+}
+
+var _ progressPolicyReader = (*PGPlaybackAdminStore)(nil)
+
+func (h *PlaybackHandler) keepsProgress(ctx context.Context, sessionID string) bool {
+	reader, ok := h.AdminStore.(progressPolicyReader)
+	if !ok {
+		return false
+	}
+	keeps, err := reader.SessionKeepsProgress(ctx, sessionID)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to read a session's progress policy", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
+	}
+	return err == nil && keeps
 }
 
 // ErrSessionEndedByAdmin means the server already ended the session for an

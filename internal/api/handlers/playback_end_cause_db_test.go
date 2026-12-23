@@ -244,6 +244,7 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 		mediaOnly       bool    // the ending server's copy saw no reports
 		lateReport      bool
 		writeFails      bool
+		policy          string // changes the stored progress policy, so the play stays out of watch history and providers
 		want            recordedEnd
 		watched, pauses int
 	}{
@@ -256,10 +257,21 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 		{name: "held by no server", remote: true, position: 1200, want: terminated, watched: 1},
 		{name: "no progress yet", remote: true, holders: 1, want: terminated},
 		{name: "failed write", remote: true, holders: 1, position: 1200, writeFails: true, want: recordedEnd{reason: "expired"}, watched: 1, pauses: 1},
+		{name: "progress persistence disabled", remote: true, holders: 1, position: 1200, want: terminated,
+			policy: `UPDATE playback_session_lifecycle SET progress_persistence_disabled = TRUE WHERE session_id = $1`},
+		{name: "progress persistence unknown", remote: true, holders: 1, position: 1200, want: terminated,
+			policy: `DELETE FROM playback_session_lifecycle WHERE session_id = $1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newEndCauseFixture(t)
 			play := f.jellyfinPlay(t, time.Second)
+			stops := 1
+			if tc.policy != "" {
+				stops = 0
+				if _, err := f.pool.Exec(t.Context(), tc.policy, play.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_sessions_sync
 				(session_id, user_id, profile_id, media_file_id, play_method, started_at, position_seconds, compat_origin, last_sync_at)
 				VALUES ($1, $2, 'p-1', $3, 'transcode', NOW() - interval '1 hour', $4, TRUE, NOW())`, play.ID, f.account, f.file, tc.position); err != nil {
@@ -303,8 +315,8 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != tc.watched {
 				t.Errorf("watch history rows = %d, %v; want %d", watched, err, tc.watched)
 			}
-			if len(scrobbler.stops) != 1 || len(scrobbler.pauses) != tc.pauses {
-				t.Errorf("provider events = %d stops, %d pauses; want 1 and %d", len(scrobbler.stops), len(scrobbler.pauses), tc.pauses)
+			if len(scrobbler.stops) != stops || len(scrobbler.pauses) != tc.pauses {
+				t.Errorf("provider events = %d stops, %d pauses; want %d and %d", len(scrobbler.stops), len(scrobbler.pauses), stops, tc.pauses)
 			}
 		})
 	}
