@@ -467,15 +467,18 @@ export default function Layout({ children }: LayoutProps) {
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           {/* Mobile header — visible below lg, pinned below any impersonation
           banner. Slides up on scroll-down within the Calendar route to free
-          vertical space; pulling up reveals it. */}
+          vertical space; pulling up reveals it.
+          The buttons grow with Text Size, so the row tightens by the space it
+          has rather than the window's width: smaller gaps and wordmark under
+          18rem, and the mark in place of the wordmark under 15rem. */}
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none max-[359px]:px-2 lg:hidden ${
+            className={`mobile-header glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
               mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
             }`}
           >
-            <div className="flex items-center gap-3 max-[359px]:gap-1">
+            <div className="flex items-center gap-3 @max-[18rem]:-ms-2 @max-[18rem]:gap-1">
               <SheetTrigger asChild>
                 <button
                   className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
@@ -485,10 +488,11 @@ export default function Layout({ children }: LayoutProps) {
                 </button>
               </SheetTrigger>
               <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px] max-[359px]:w-20" />
+                <SiloBrand className="h-10 w-[94px] @max-[18rem]:w-20 @max-[15rem]:hidden" />
+                <SiloBrand variant="mark" className="hidden h-10 w-6 @max-[15rem]:block" />
               </ViewTransitionLink>
             </div>
-            <div className="flex items-center gap-2 max-[359px]:gap-1">
+            <div className="flex items-center gap-2 @max-[18rem]:-me-2 @max-[18rem]:gap-1">
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}
