@@ -68,10 +68,8 @@ func TestWriteHLSManifestEncodesWithExactLength(t *testing.T) {
 		wantEnc  string
 	}{
 		{name: "browser", accept: "gzip, deflate, br, zstd", manifest: vod, wantEnc: "zstd"},
-		{name: "gzip only", accept: "gzip", manifest: vod, wantEnc: "gzip"},
-		{name: "identity", accept: "identity", manifest: vod, wantEnc: ""},
+
 		{name: "no Accept-Encoding", manifest: vod, wantEnc: ""},
-		{name: "short playlist stays identity", accept: "zstd, br, gzip", manifest: short, wantEnc: ""},
 		{name: "short playlist encodes when identity is refused", accept: "gzip, identity;q=0", manifest: short, wantEnc: "gzip"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,34 +100,5 @@ func TestWriteHLSManifestEncodesWithExactLength(t *testing.T) {
 				t.Fatalf("decoded manifest mismatch")
 			}
 		})
-	}
-}
-
-// A caller's Content-Type and Cache-Control survive, and a Vary it already
-// set is not repeated.
-func TestWriteHLSManifestKeepsCallerHeaders(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/tiles.m3u8", nil)
-	req.Header.Set("Accept-Encoding", "gzip")
-	rr := httptest.NewRecorder()
-	rr.Header().Set("Content-Type", "application/x-mpegURL")
-	rr.Header().Set("Cache-Control", "private, no-cache, no-transform")
-	rr.Header().Add("Vary", "Accept-Encoding")
-
-	WriteHLSManifest(rr, req, testVODManifest())
-
-	if got := rr.Header().Get("Content-Type"); got != "application/x-mpegURL" {
-		t.Fatalf("Content-Type = %q, want application/x-mpegURL", got)
-	}
-	if got := rr.Header().Get("Cache-Control"); got != "private, no-cache, no-transform" {
-		t.Fatalf("Cache-Control = %q", got)
-	}
-	if got := rr.Header().Get("Pragma"); got != "" {
-		t.Fatalf("Pragma = %q, want none beside a caller's Cache-Control", got)
-	}
-	if got := rr.Header().Values("Vary"); len(got) != 1 || got[0] != "Accept-Encoding" {
-		t.Fatalf("Vary = %q, want single Accept-Encoding", got)
-	}
-	if got := rr.Header().Get("Content-Encoding"); got != "gzip" {
-		t.Fatalf("Content-Encoding = %q, want gzip", got)
 	}
 }

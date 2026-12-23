@@ -4,9 +4,12 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -115,3 +118,53 @@ func TestHomeRecommendationRowsShareTheirReadsPostgres(t *testing.T) {
 		t.Errorf("the two rows sent %d statements, want %d:\n%s", got, homeRecommendationStatements, strings.Join(log.statements, "\n"))
 	}
 }
+
+// statementLog records the statements a pool sends while it is on, each
+// statement of a batch on its own, leaving out those that set up a new
+// connection: how many connections a run opens varies.
+type statementLog struct {
+	on         atomic.Bool
+	connecting sync.Map // *pgx.Conn in AfterConnect
+	mu         sync.Mutex
+	statements []string
+}
+
+// install makes l cfg's tracer.
+func (l *statementLog) install(cfg *pgxpool.Config) {
+	cfg.ConnConfig.Tracer = l
+	setup := cfg.AfterConnect
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		if setup == nil {
+			return nil
+		}
+		l.connecting.Store(conn, true)
+		defer l.connecting.Delete(conn)
+		return setup(ctx, conn)
+	}
+}
+
+func (l *statementLog) record(conn *pgx.Conn, sql string) {
+	if _, ok := l.connecting.Load(conn); ok || !l.on.Load() {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.statements = append(l.statements, strings.Join(strings.Fields(sql), " "))
+}
+
+func (l *statementLog) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	l.record(conn, data.SQL)
+	return ctx
+}
+
+func (*statementLog) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (*statementLog) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return ctx
+}
+
+func (l *statementLog) TraceBatchQuery(_ context.Context, conn *pgx.Conn, data pgx.TraceBatchQueryData) {
+	l.record(conn, data.SQL)
+}
+
+func (*statementLog) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}

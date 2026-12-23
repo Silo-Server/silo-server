@@ -12,7 +12,7 @@ const MIN_THROUGHPUT_SAMPLE_MS = 1_000;
  * least this large and its own receiving span, first byte to last, is at
  * least MIN_HEADROOM_SEGMENT_MS: a shorter span is clock quantization.
  */
-export const MIN_HEADROOM_SEGMENT_BYTES = 262_144;
+const MIN_HEADROOM_SEGMENT_BYTES = 262_144;
 const MIN_HEADROOM_SEGMENT_MS = 10;
 /**
  * Segment headroom needs this many counted segments, receiving for at least

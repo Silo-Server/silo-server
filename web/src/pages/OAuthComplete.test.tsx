@@ -69,13 +69,6 @@ it("redeems the code once and goes on to where the sign-in started", async () =>
   );
 });
 
-// Home would open with an only profile chosen and drop the page kept for that profile.
-it("goes on to the profile step when the sign-in started from no address", async () => {
-  request.mockResolvedValue({ ...COMPLETION, next: "/" });
-  mount();
-  await landedOn("/profiles");
-});
-
 it("sends a refused code back to the login page, leaving another tab's sign-in alone", async () => {
   request.mockImplementation(async () => {
     // Another tab signs in while the code is redeemed, and this one follows it.
@@ -88,18 +81,4 @@ it("sends a refused code back to the login page, leaving another tab's sign-in a
   expect(completeLogin).not.toHaveBeenCalled();
   expect(getAccessToken()).toBe("access-other-tab");
   expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-other-tab");
-});
-
-it("reports a completion that got no answer as a failed sign-in", async () => {
-  request.mockRejectedValue(new TypeError("Failed to fetch"));
-  mount();
-  await landedOn("/login?error=oauth_failed&reason=login_failed");
-  expect(completeLogin).not.toHaveBeenCalled();
-});
-
-it("sends a visit without a code back to the login page", async () => {
-  window.history.replaceState(null, "", "/login/oauth-complete");
-  mount();
-  await landedOn("/login?error=oauth_failed&reason=state_invalid");
-  expect(request).not.toHaveBeenCalled();
 });

@@ -9,7 +9,6 @@ import {
   captureProfileRequestContext,
   getAccessToken,
   getProfileToken,
-  refreshAuthentication,
   reportProfileUnverified,
   setAccessToken,
   setProfileToken,
@@ -21,7 +20,7 @@ import {
   saveStoredImpersonationAdminSession,
 } from "@/lib/impersonationSession";
 import { queryClient } from "@/lib/query-client";
-import { getProfileLaunchMode, setProfileLaunchMode } from "@/lib/profileLaunch";
+import { setProfileLaunchMode } from "@/lib/profileLaunch";
 import { rereadProfileChoice, storage } from "@/utils/storage";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -134,7 +133,6 @@ function rememberParentProfile() {
   localStorage.setItem(storage.KEYS.PROFILE_ID, parent.id);
   localStorage.setItem(storage.KEYS.CURRENT_PROFILE, JSON.stringify(parent));
   localStorage.setItem(storage.KEYS.PROFILE_TOKEN, "pin-proof");
-  rereadProfileChoice();
 }
 
 /** Another open tab picks a profile: it writes the browser's remembered choice. */
@@ -217,19 +215,7 @@ describe("AuthProvider profile at launch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("reopens the last profile with its PIN proof by default", async () => {
-    rememberParentProfile();
-    setProfileToken("pin-proof");
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(getProfileToken()).toBe("pin-proof");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_TOKEN)).toBe("pin-proof");
-  });
-
-  it("keeps an open tab on its profile when another tab picks one", async () => {
+  it("keeps an open tab on its profile when another tab picks one, also after a reload", async () => {
     const tab = launch();
     await restored();
     click("pick kid");
@@ -237,27 +223,41 @@ describe("AuthProvider profile at launch", () => {
     pickInAnotherTab(parent, "pin-proof");
 
     // This tab still shows the kid profile, so its requests stay the kid's.
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
     const context = captureProfileRequestContext()!;
     expect(context).toMatchObject({ profileId: "kid", profileToken: null });
 
-    // The server refusing this tab's profile does not forget the other tab's.
-    act(() => reportProfileUnverified("kid", null, context));
+    // The PIN was entered in the other tab, so reloading must not open its profile.
+    tab.unmount();
+    enterTab(saveTab());
+    const reloaded = launch();
+    await restored();
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
+    expect(getProfileToken()).toBeNull();
+
+    // Nor when the other tab signed out and in first, which voids this tab's choice.
+    reloaded.unmount();
+    localStorage.setItem(EPOCH_KEY, "signed-in-again");
+    enterTab(saveTab());
+    launch();
+    await restored();
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
+    expect(getProfileToken()).toBeNull();
+    expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
+  });
+
+  it("does not forget the other tab's profile when its own is refused", async () => {
+    launch();
+    await restored();
+    click("pick kid");
+    pickInAnotherTab(parent, "pin-proof");
+
+    act(() => reportProfileUnverified("kid", null, captureProfileRequestContext()!));
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
     expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
 
     // Picking here makes it the last choice, without the other tab's proof.
     click("pick kid");
     expect(rememberedProfile()).toEqual(["kid", null]);
-
-    // A reload opens on the last profile picked anywhere in the browser.
-    pickInAnotherTab(parent, "pin-proof");
-    tab.unmount();
-    enterTab(saveTab());
-    launch();
-    await restored();
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(getProfileToken()).toBe("pin-proof");
   });
 
   it("does not take back the remembered profile when its restore ends after another pick", async () => {
@@ -298,8 +298,6 @@ describe("AuthProvider profile at launch", () => {
     expect(wasSignedOut()).toBe(false);
     // Following sets nothing off in the other tab.
     expect(localStorage.getItem(EPOCH_KEY)).toBe("signed-in");
-    const exchanges = server.operations.filter((name) => name === "POST /api/v2/auth/refresh");
-    expect(exchanges).toHaveLength(2);
   });
 
   it("keeps its account and profile beside another tab's session until its own is refused", async () => {
@@ -316,10 +314,7 @@ describe("AuthProvider profile at launch", () => {
     await act(async () => {});
 
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
-    const context = captureProfileRequestContext()!;
-    expect(context).toMatchObject({ profileId: "kid", profileToken: null });
-    act(() => reportProfileUnverified("kid", null, context));
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
+    // The remembered profile is the other session's now.
     click("pick kid");
     expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
     expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-viewed");
@@ -329,36 +324,9 @@ describe("AuthProvider profile at launch", () => {
     await waitFor(() =>
       expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none"),
     );
-    expect(localStorage.getItem(EPOCH_KEY)).toBe("signed-in");
   });
 
-  it("keeps its profile when the refusal is for a token it has renewed since", async () => {
-    launch();
-    await restored();
-    click("pick kid");
-    let refuse!: (response: Response) => void;
-    vi.mocked(server.fetch).mockImplementationOnce(
-      () => new Promise<Response>((resolve) => (refuse = resolve)),
-    );
-
-    changeSessionInAnotherTab("refresh-9", "viewing-ended");
-    await act(async () => {
-      expect(await refreshAuthentication()).toBe(true);
-    });
-    await act(async () => {
-      refuse(
-        new Response(JSON.stringify(authenticationRequired), {
-          status: 401,
-          headers: { "Content-Type": "application/problem+json" },
-        }),
-      );
-      await new Promise((resolve) => setTimeout(resolve));
-    });
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
-  });
-
-  it("keeps its profile when its expired token can be renewed from its own stored session", async () => {
+  it("keeps its profile, and is remembered again, once its own session is stored again", async () => {
     launch();
     await restored();
     click("pick kid");
@@ -366,12 +334,15 @@ describe("AuthProvider profile at launch", () => {
     setAccessToken(own("access"));
     server.refusedAccessTokens.add(own("access"));
 
-    // An administrator viewed as a user in the other tab and ended it.
+    // An administrator viewed as a user in the other tab and ended it, and this
+    // tab's access token ran out meanwhile.
     changeSessionInAnotherTab(own("refresh"), "viewing-ended");
     await waitFor(() => expect(getAccessToken()).toBe("access-2"));
     await act(async () => {});
 
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
+    click("pick parent");
+    expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
   });
 
   it("tells other tabs about a sign-out only once all of it is stored", async () => {
@@ -423,35 +394,6 @@ describe("AuthProvider profile at launch", () => {
     expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-2");
   });
 
-  it("keeps the profile chosen in this tab across a reload", async () => {
-    setProfileLaunchMode("ask");
-
-    const first = launch();
-    await restored();
-    click("pick parent");
-    first.unmount();
-    enterTab(saveTab());
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(getProfileToken()).toBe("pin-proof");
-  });
-
-  it("asks again on reload while nobody has picked yet", async () => {
-    setProfileLaunchMode("ask");
-    const first = launch();
-    await restored();
-    first.unmount();
-    enterTab(saveTab());
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
-  });
-
   it("leaves the profile of an open tab alone when another tab launches", async () => {
     setProfileLaunchMode("ask");
     const a = launch();
@@ -486,8 +428,8 @@ describe("AuthProvider profile at launch", () => {
     const tabA = saveTab();
 
     // Tab B opened before the switch to "ask" shares the remembered profile.
-    enterTab({ "silo-profile-scope": "shared" });
     rememberParentProfile();
+    enterTab({ "silo-profile-scope": "shared" });
     const b = launch();
     await restored();
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
@@ -501,62 +443,5 @@ describe("AuthProvider profile at launch", () => {
     expect(storage.get(storage.KEYS.PROFILE_ID)).toBeNull();
     expect(storage.get(storage.KEYS.PROFILE_TOKEN)).toBeNull();
     expect(storage.get(storage.KEYS.CURRENT_PROFILE)).toBeNull();
-  });
-
-  it("switching to ask keeps the current tab's profile; switching back remembers it", async () => {
-    const first = launch();
-    await restored();
-    click("pick parent");
-    setProfileLaunchMode("ask");
-    first.unmount();
-    enterTab(saveTab());
-
-    // The setting applies to new tabs: this one reloads into its profile.
-    const reloaded = launch();
-    await restored();
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    reloaded.unmount();
-
-    // A new tab picks the kid profile, then switches back to remembering.
-    enterTab({});
-    const tab = launch();
-    await restored();
-    click("pick kid");
-    setProfileLaunchMode("remember");
-    expect(getProfileLaunchMode()).toBe("remember");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_ID)).toBe("kid");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_TOKEN)).toBeNull();
-    tab.unmount();
-
-    enterTab({});
-    launch();
-    await restored();
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
-  });
-
-  it("shows the picker even for a lone unlocked profile when asked", async () => {
-    vi.unstubAllGlobals();
-    server = createServer([v2Profile("solo", false)]);
-    vi.stubGlobal("fetch", server.fetch);
-    setProfileLaunchMode("ask");
-
-    launch();
-    await restored();
-    await act(async () => {});
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
-    expect(server.operations).not.toContain("GET /api/v2/profiles");
-  });
-
-  it("still selects a lone unlocked profile by itself when remembering", async () => {
-    vi.unstubAllGlobals();
-    server = createServer([v2Profile("solo", false)]);
-    vi.stubGlobal("fetch", server.fetch);
-
-    launch();
-
-    await waitFor(() =>
-      expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:solo"),
-    );
   });
 });

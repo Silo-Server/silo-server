@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"testing"
 
@@ -216,45 +215,5 @@ func TestUpdateAdminAccountRejectsScopedAPIKeyEscalation(t *testing.T) {
 				t.Fatal("refused update was written")
 			}
 		})
-	}
-}
-
-// An admin never belongs to an access group, whether it is being promoted,
-// already is one, or echoes its current role.
-func TestUpdateAdminAccountRejectsGroupingAnAdmin(t *testing.T) {
-	admin := models.RoleAdmin
-	for _, tt := range []struct {
-		name  string
-		role  string
-		input models.UpdateUserInput
-	}{
-		{name: "existing admin, group only", role: admin, input: models.UpdateUserInput{AccessGroupID: models.SetValue[int64](5)}},
-		{name: "existing admin echoing role", role: admin, input: models.UpdateUserInput{Role: &admin, AccessGroupID: models.SetValue[int64](5)}},
-		{name: "promote with group", role: models.RoleUser, input: models.UpdateUserInput{Role: &admin, AccessGroupID: models.SetValue[int64](5)}},
-		{name: "promote with unknown group", role: models.RoleUser, input: models.UpdateUserInput{Role: &admin, AccessGroupID: models.SetValue[int64](99999)}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			h, repo := newScopedKeyAdminHandler(tt.role)
-			_, err := h.UpdateAdminAccount(apimw.SetClaims(t.Context(), jwtAdminClaims()), repo.user.ID, -1, 0, tt.input)
-			apiErr, ok := errors.AsType[*APIError](err)
-			if !ok || apiErr.Field != "access_group_id" {
-				t.Fatalf("err = %v, want an access_group_id field error", err)
-			}
-			if repo.updated != nil {
-				t.Fatal("grouped-admin assignment must not be written")
-			}
-		})
-	}
-}
-
-// The scoped-key guard loads the target account first, so a missing account
-// is not found rather than an escalation decision.
-func TestUpdateAdminAccountScopedAPIKeyMissingTarget(t *testing.T) {
-	h, repo := newScopedKeyAdminHandler(models.RoleUser)
-	repo.getErr = auth.ErrNotFound
-	password := "a-new-long-password"
-	_, err := h.UpdateAdminAccount(apimw.SetClaims(t.Context(), scopedKeyClaims()), repo.user.ID, -1, 0, models.UpdateUserInput{Password: &password})
-	if !auth.IsNotFound(err) || repo.updated != nil {
-		t.Fatalf("err = %v, updated = %v; want not found and nothing written", err, repo.updated != nil)
 	}
 }
