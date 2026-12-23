@@ -224,7 +224,7 @@ function attachAudio(
 /** Mounts the hook against a real audio element and records each playback state. */
 async function renderAudioHarness(initialPositionSeconds = 0) {
   const onPlayback = vi.fn<(playback: AudiobookPlayback) => void>();
-  function Harness() {
+  function Harness({ initialPositionSeconds }: { initialPositionSeconds: number }) {
     const playback = useAudiobookPlayback({ contentId: "c", files, initialPositionSeconds });
     useEffect(() => {
       onPlayback(playback);
@@ -234,11 +234,15 @@ async function renderAudioHarness(initialPositionSeconds = 0) {
       src: playback.streamUrl || undefined,
     });
   }
-  const { container } = render(createElement(Harness), { wrapper });
+  const { container, rerender } = render(createElement(Harness, { initialPositionSeconds }), {
+    wrapper,
+  });
   await flushAsyncWork();
   const audio = container.querySelector("audio");
   if (!audio) throw new Error("expected audio element");
-  return { audio, onPlayback };
+  const startAt = (seconds: number) =>
+    rerender(createElement(Harness, { initialPositionSeconds: seconds }));
+  return { audio, onPlayback, startAt };
 }
 
 describe("useAudiobookPlayback", () => {
@@ -351,7 +355,7 @@ describe("useAudiobookPlayback", () => {
       }),
     );
 
-    const { audio, onPlayback } = await renderAudioHarness(300);
+    const { audio, onPlayback, startAt } = await renderAudioHarness(300);
     act(() => {
       audio.currentTime = 5;
       fireEvent.timeUpdate(audio);
@@ -366,5 +370,22 @@ describe("useAudiobookPlayback", () => {
       start_position: 360,
       progress_persistence: "client",
     });
+
+    // A chapter picked on the book page.
+    startAt(500);
+    await flushAsyncWork();
+    expect(JSON.parse(String(startCalls()[2]?.[1]?.body))).toMatchObject({ start_position: 500 });
+
+    // Smart rewind on resume: the stream it starts must play.
+    const play = vi.spyOn(audio, "play").mockResolvedValue(undefined);
+    fireEvent.loadedMetadata(audio);
+    fireEvent.pause(audio);
+    vi.advanceTimersByTime(60_000);
+    act(() => onPlayback.mock.lastCall?.[0].togglePlay());
+    await flushAsyncWork();
+    expect(startCalls()).toHaveLength(4);
+    play.mockClear();
+    fireEvent.loadedMetadata(audio);
+    expect(play).toHaveBeenCalledOnce();
   });
 });

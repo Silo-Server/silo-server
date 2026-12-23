@@ -565,6 +565,10 @@ export function useAudiobookPlayback({
       reportRef.current(target);
       return;
     }
+    if (samePart && !canSeekAnywhereRef.current) {
+      // A forward-only stream reaches the new position only by starting again.
+      setSourceRevision((revision) => revision + 1);
+    }
     pendingLocalSeekRef.current = local;
     timelineOffsetSecondsRef.current = 0;
     canSeekAnywhereRef.current = true;
@@ -923,9 +927,10 @@ export function useAudiobookPlayback({
         const target = clampedBookTime(currentTimeRef.current - rewind, duration);
         const targetIndex = findPartIndex(parts, target);
         seekTo(target);
-        if (targetIndex !== activeFileIndex) {
-          // The rewind crossed a file boundary; playback resumes once the new
-          // source is ready instead of racing the source switch.
+        if (targetIndex !== activeFileIndex || !canSeekAnywhereRef.current) {
+          // The rewind crossed a file boundary or restarted a forward-only
+          // stream; playback resumes once the new source is ready instead of
+          // racing the source switch.
           playAfterSourceSwitchRef.current = true;
           return Promise.resolve();
         }

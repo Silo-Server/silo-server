@@ -75,33 +75,39 @@ func TestPreferUnconvertedAudioTrackV3FollowsThePlanner(t *testing.T) {
 	}
 }
 
-// Browsers do not agree on playing a default track that is not the first, so an
-// original must not reach a web player that cannot select it.
+// Browsers do not agree on which track of a file whose default is not the first
+// they play, so its original must not reach a web player that cannot select one.
 func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
 	video := detailedFixtureFileV3()
 	video.VideoTracks[0].VideoRange, video.VideoTracks[0].VideoRangeType = "SDR", "SDR"
+	selects := []string{ClaimClientSelectedAudioTrackV3}
 	for name, tc := range map[string]struct {
-		file         *models.MediaFile
-		platform     string
-		defaultTrack int
-		want         DeliveryV3
+		file     *models.MediaFile
+		platform string
+		selected int
+		claims   []string
+		want     DeliveryV3
 	}{
-		"web, second default":            {video, "web", 1, DeliveryRemuxProgressiveV3},
-		"web, first default":             {video, "web", 0, DeliveryOriginalHTTPV3},
-		"web audio-only, second default": {audioOnlyFixtureFileV3(), "web", 1, DeliveryRemuxProgressiveV3},
-		"android, second default":        {video, "android", 1, DeliveryOriginalHTTPV3},
+		"web, default":                 {video, "web", 1, nil, DeliveryRemuxProgressiveV3},
+		"web, first track":             {video, "web", 0, nil, DeliveryRemuxProgressiveV3},
+		"web, default, selects tracks": {video, "web", 1, selects, DeliveryOriginalHTTPV3},
+		"web audio-only, default":      {audioOnlyFixtureFileV3(), "web", 1, nil, DeliveryRemuxProgressiveV3},
+		"android, default":             {video, "android", 1, nil, DeliveryOriginalHTTPV3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := *tc.file
 			track := file.AudioTracks[0]
 			file.AudioTracks = []models.AudioTrack{track, track}
-			file.AudioTracks[tc.defaultTrack].Default = true
+			file.AudioTracks[1].Default = true
 			req := validStartRequestV3()
 			req.FileID = file.ID
 			req.Capabilities.VideoDecode = hevcMain10DecodeV3()
 			req.Capabilities.Containers = []string{"mkv", "mp4"}
 			req.ClientPlaybackContext.Device.Platform = tc.platform
-			result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: &file, EffectiveFile: &file, AudioTrackIndex: tc.defaultTrack, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()})
+			original := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			original.ValidatedClaims = tc.claims
+			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = original
+			result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: &file, EffectiveFile: &file, AudioTrackIndex: tc.selected, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()})
 			if result.Plan == nil || result.Plan.Delivery != tc.want {
 				t.Fatalf("want %s, got %s", tc.want, ExplainPlannerResultV3(result))
 			}

@@ -72,7 +72,7 @@ describe("resolveOriginalPlaybackRoute", () => {
         engine,
         audioTracks: defaults.map((isDefault, index) => ({ index, default: isDefault })),
       });
-    expect(routeOf(0, [true, false]).kind).toBe("native");
+    expect(routeOf(0, [false, true]).kind).toBe("engine");
     expect(routeOf(1, [false, true])).toMatchObject({
       kind: "engine",
       source: { audio: { ordinal: 1 } },
