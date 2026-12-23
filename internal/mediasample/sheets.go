@@ -210,8 +210,8 @@ func buildSheetsGraph(out SheetsOutput, accel string, intel bool, toneMap sheets
 // while the decoder closes at the end of the input: Intel's driver then reads
 // the decoder's freed context and ffmpeg crashes (intel/media-driver#2091).
 // Naming any output color property turns the pass-through off. Left is where
-// ffmpeg takes 4:2:0 chroma to be when a file does not say, and the pictures
-// do not change.
+// ffmpeg takes 4:2:0 chroma to be when a file does not say. A source sited
+// elsewhere has its color shifted by less than a pixel when the GPU scales it.
 const intelFrameCopy = ":out_chroma_location=left"
 
 // gpuScaleFilter scales GPU surfaces of accel to gpuScaleFactor times the

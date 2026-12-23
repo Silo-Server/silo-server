@@ -442,7 +442,9 @@ must use the returned height and reject chunks whose geometry differs.
   A frame that already fits would otherwise pass through unscaled, and
   downloading the decoder's own surface while the decoder closes crashes
   Intel's driver (intel/media-driver#2091). The option makes the filter copy
-  every frame and leaves the picture unchanged.
+  every frame. It also has the GPU place chroma to the left when it scales, so
+  on an Intel Arc the color of center- and top-left-sited sources shifted by
+  less than a source pixel. Brightness and left-sited sources did not change.
 - HDR sources are tone mapped in software after scaling, so the tone map
   only handles thumbnail-sized frames, followed by
   `scale=out_range=full:out_color_matrix=bt601`.
