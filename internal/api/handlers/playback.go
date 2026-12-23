@@ -1642,7 +1642,7 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 		return watchstate.PlaybackStopResult{}
 	}
 	if end.Reason == PlaybackEndAborted || end.Reason == PlaybackEndReplaced {
-		h.recordAdminStopHistory(ctx, session, end)
+		_ = h.recordAdminStopHistory(ctx, session, end)
 		return watchstate.PlaybackStopResult{}
 	}
 	result := h.persistStopAndHistory(ctx, session)

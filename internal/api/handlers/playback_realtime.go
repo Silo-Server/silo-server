@@ -138,7 +138,7 @@ func (h *PlaybackHandler) stopPlaybackSessionByID(ctx context.Context, sessionID
 func (h *PlaybackHandler) recordRealtimeStoppedSession(ctx context.Context, session *playback.Session, meta playback.StopMetadata) {
 	outcome := h.realtimeStopHistory(ctx, session, meta)
 	if outcome.adminLog {
-		h.recordAdminStopHistory(ctx, session, outcome.end)
+		_ = h.recordAdminStopHistory(ctx, session, outcome.end)
 	}
 	if outcome.notify {
 		h.notifyStoppedSession(ctx, session, outcome.result, outcome.end.Reason)

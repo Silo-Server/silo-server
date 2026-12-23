@@ -18,7 +18,6 @@ import (
 
 // endCauseFixture is servers sharing one Postgres, with a play per case.
 type endCauseFixture struct {
-	ctx      context.Context
 	pool     *pgxpool.Pool
 	plans    *planstore.Postgres
 	account  int
@@ -29,7 +28,7 @@ type endCauseFixture struct {
 func newEndCauseFixture(t *testing.T) *endCauseFixture {
 	t.Helper()
 	ctx, pool, account := lifecycleTestDB(t)
-	f := &endCauseFixture{ctx: ctx, pool: pool, plans: planstore.NewPostgres(pool), account: account,
+	f := &endCauseFixture{pool: pool, plans: planstore.NewPostgres(pool), account: account,
 		file: lifecycleTestFile(t, ctx, pool), provider: pgstore.NewPostgresProvider(pool)}
 	store, err := f.provider.ForUser(ctx, account)
 	if err != nil {
@@ -62,7 +61,7 @@ func (f *endCauseFixture) server() *PlaybackHandler {
 func (f *endCauseFixture) nativePlay(t *testing.T, stalled bool) string {
 	t.Helper()
 	session := uuid.NewString()
-	seedAbandonedNativePlay(t, f.ctx, f.pool, f.plans, f.account, f.file, session, 1095, stalled)
+	seedAbandonedNativePlay(t, t.Context(), f.pool, f.plans, f.account, f.file, session, 1095, stalled)
 	return session
 }
 
@@ -72,7 +71,7 @@ func (f *endCauseFixture) jellyfinPlay(t *testing.T, contactAgo time.Duration) p
 	t.Helper()
 	session := playback.Session{ID: uuid.NewString(), UserID: f.account, ProfileID: "p-1", MediaFileID: f.file,
 		RequestedMediaFileID: f.file, IsJellyfinCompat: true, PlayMethod: playback.PlayTranscode, StartedAt: time.Now().Add(-time.Hour)}
-	if _, err := f.pool.Exec(f.ctx, `INSERT INTO playback_session_lifecycle
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_session_lifecycle
 		(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at, start_facts)
 		VALUES ($1, 'jellyfin', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '1 hour',
 			NOW() - make_interval(secs => $4), NOW() - interval '1 hour', '{"compat_origin": true, "position_seconds": 1000, "play_method": "transcode"}')`,
@@ -90,7 +89,7 @@ func (f *endCauseFixture) wantEnd(t *testing.T, session string, want recordedEnd
 	t.Helper()
 	for _, table := range []string{"admin_playback_history", "playback_session_lifecycle"} {
 		var got recordedEnd
-		if err := f.pool.QueryRow(f.ctx, `SELECT end_reason, COALESCE(NULLIF(end_cause, ''), CASE WHEN end_cause IS NULL THEN '' ELSE 'empty' END),
+		if err := f.pool.QueryRow(t.Context(), `SELECT end_reason, COALESCE(NULLIF(end_cause, ''), CASE WHEN end_cause IS NULL THEN '' ELSE 'empty' END),
 			COALESCE(NULLIF(end_note, ''), CASE WHEN end_note IS NULL THEN '' ELSE 'empty' END) FROM `+table+` WHERE session_id = $1`, session).
 			Scan(&got.reason, &got.cause, &got.note); err != nil {
 			t.Fatalf("%s: %v", table, err)
@@ -108,7 +107,7 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 	f := newEndCauseFixture(t)
 	stop := func(t *testing.T, session, stopID string, meta playback.StopMetadata) playback.StopReceiptV3 {
 		t.Helper()
-		receipt, first, err := f.plans.StopAttempt(f.ctx, session, stopID, nil, meta)
+		receipt, first, err := f.plans.StopAttempt(t.Context(), session, stopID, nil, meta)
 		if err != nil || !first {
 			t.Fatalf("stop = first %v, %v", first, err)
 		}
@@ -116,11 +115,11 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 	}
 	admin := func(t *testing.T, h *PlaybackHandler, session, reason string) {
 		t.Helper()
-		if err := h.endSessionAsAdmin(f.ctx, session, playback.AdminStopMetadata(playback.EndCauseAdminStop, reason)); err != nil {
+		if err := h.endSessionAsAdmin(t.Context(), session, playback.AdminStopMetadata(playback.EndCauseAdminStop, reason)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	sweep := func() { f.server().sweepLifecycle(f.ctx, f.pool, time.Now()) }
+	sweep := func() { f.server().sweepLifecycle(t.Context(), f.pool, time.Now()) }
 	house := playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")
 
 	// A reason the database refuses, or one with nothing in it, must not make
@@ -160,7 +159,7 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 		session := f.nativePlay(t, false)
 		receipt := stop(t, session, adminStopID(session), house)
 		receipt.Finalized = true
-		if err := f.plans.RecordStopReceipt(f.ctx, session, receipt); err != nil {
+		if err := f.plans.RecordStopReceipt(t.Context(), session, receipt); err != nil {
 			t.Fatal(err)
 		}
 		sweep()
@@ -181,12 +180,12 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 		session, at := uuid.NewString(), time.Now().UTC()
 		record := func(reason PlaybackEndReason, after time.Duration, meta playback.StopMetadata) (got recordedEnd) {
 			t.Helper()
-			if err := store.RecordHistory(f.ctx, AdminPlaybackHistoryEntry{SessionID: session, UserID: f.account, ProfileID: "p-1",
+			if err := store.RecordHistory(t.Context(), AdminPlaybackHistoryEntry{SessionID: session, UserID: f.account, ProfileID: "p-1",
 				MediaFileID: f.file, PlayMethod: "direct_play", StartedAt: at.Add(-time.Hour).Format(time.RFC3339Nano),
 				EndedAt: at.Add(after).Format(time.RFC3339Nano), EndPositionSeconds: 60, EndReason: reason, EndMetadata: meta}); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.pool.QueryRow(f.ctx, `SELECT end_reason, COALESCE(end_cause, ''), COALESCE(end_note, '') FROM admin_playback_history
+			if err := f.pool.QueryRow(t.Context(), `SELECT end_reason, COALESCE(end_cause, ''), COALESCE(end_note, '') FROM admin_playback_history
 				WHERE session_id = $1`, session).Scan(&got.reason, &got.cause, &got.note); err != nil {
 				t.Fatal(err)
 			}
@@ -231,17 +230,21 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 				ending = f.server()
 			}
 			ending.sessionMgr.(*playback.SessionManager).SetCompatAdminEnd(func(context.Context, string) bool { return true })
-			if err := ending.endSessionAsAdmin(f.ctx, play.ID, playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")); err != nil {
+			if err := ending.endSessionAsAdmin(t.Context(), play.ID, playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")); err != nil {
 				t.Fatal(err)
 			}
 			want := recordedEnd{"terminated", playback.EndCauseAdminStop, "House rules"}
 			f.wantEnd(t, play.ID, want)
 			if ending != holder {
-				holder.expireSessionCopy(f.ctx, held)
+				holder.expireSessionCopy(t.Context(), held)
 				f.wantEnd(t, play.ID, want)
 			}
+			// The client's own stop report arrives after the end.
+			held.Position = 1300
+			sessions.FinishDetached(t.Context(), *held)
+			f.wantEnd(t, play.ID, want)
 			var watched int
-			if err := f.pool.QueryRow(f.ctx, `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != 1 {
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != 1 {
 				t.Errorf("watch history rows = %d, %v; want 1", watched, err)
 			}
 			if len(scrobbler.stops) != 1 || len(scrobbler.pauses) != 0 {
