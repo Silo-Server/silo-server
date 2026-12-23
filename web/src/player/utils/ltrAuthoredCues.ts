@@ -14,7 +14,8 @@ const LEFT_TO_RIGHT_MARK = "\u200e";
 const MINIMUM_SIGNALS = 3;
 const DOMINANCE_RATIO = 3;
 
-const FIRST_STRONG = /[\p{L}\u200e\u200f\u061c]/u;
+// Letters, direction marks, and the Arabic semicolon, question mark and full stop.
+const FIRST_STRONG = /[\p{L}\u200e\u200f\u061b\u061c\u061f\u06d4]/u;
 const RIGHT_TO_LEFT =
   /[\u0590-\u08ff\u200f\ufb1d-\ufdff\ufe70-\ufefe\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 // The Arabic question mark and full stop are strong right-to-left characters,
@@ -33,8 +34,17 @@ export class LtrAuthoredTrack {
   private moved = 0;
   private logical = 0;
 
-  /** Counts each cue once, so a window fetched twice weighs no more. */
-  observe(cues: ParsedCue[], visibleText: (text: string) => string): void {
+  private get ltrAuthored(): boolean {
+    return this.moved >= MINIMUM_SIGNALS && this.moved > DOMINANCE_RATIO * this.logical;
+  }
+
+  /**
+   * Counts each cue once, so a window fetched twice weighs no more. Returns
+   * whether the evidence now points the other way, which changes how cues
+   * already on screen should be laid out.
+   */
+  observe(cues: ParsedCue[], visibleText: (text: string) => string): boolean {
+    const before = this.ltrAuthored;
     for (const cue of cues) {
       const key = `${cue.start}|${cue.text}`;
       if (this.counted.has(key)) continue;
@@ -45,11 +55,12 @@ export class LtrAuthoredTrack {
         if (LOGICAL_PUNCTUATION.test(line.trim())) this.logical += 1;
       }
     }
+    return this.ltrAuthored !== before;
   }
 
   /** The text as its author laid it out: unchanged unless the track is LTR-authored. */
   layOut(text: string): string {
-    if (this.moved < MINIMUM_SIGNALS || this.moved <= DOMINANCE_RATIO * this.logical) return text;
+    if (!this.ltrAuthored) return text;
     return text
       .split("\n")
       .map((line) => (isRightToLeft(line) ? LEFT_TO_RIGHT_MARK + line : line))
