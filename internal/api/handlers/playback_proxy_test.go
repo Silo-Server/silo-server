@@ -180,6 +180,44 @@ func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 	}
 }
 
+// TestRelayToTranscodeNodeRefusesAnOversizedManifest covers the two playlists
+// the node's own size limit can't: one from a node that predates it, and one
+// that only the stream token added here makes too large. Both answer 400, not
+// the 502 of a failed node.
+func TestRelayToTranscodeNodeRefusesAnOversizedManifest(t *testing.T) {
+	const secret = "proxy-test-secret"
+	for _, tc := range []struct {
+		name, mediaPath string
+		node            http.HandlerFunc
+	}{
+		{name: "node predates the limit", mediaPath: "/media/movie.mkv", node: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "800000000")
+			_, _ = io.WriteString(w, "#EXTM3U\n")
+		}},
+		{name: "token makes it too large", mediaPath: "/" + strings.Repeat("m", 4000), node: func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, "#EXTM3U\n"+strings.Repeat("#EXTINF:2,\ns.ts\n", 50_000))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := httptest.NewServer(tc.node)
+			defer node.Close()
+			token, err := streamtoken.Sign(streamtoken.Claims{SessionID: "public", MediaPath: tc.mediaPath}, secret, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler := &PlaybackHandler{JWTSecret: secret, NodeKeys: nodeauthtest.SameKey(secret)}
+			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, "/playback/transcode/public/master.m3u8?st="+token, nil), "session_id", "public")
+			rr := httptest.NewRecorder()
+			if err := handler.relayToTranscodeNode(rr, req, node.URL, "/transcode/remote/master.m3u8"); err != nil {
+				t.Fatalf("relay error = %v", err)
+			}
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d with %d bytes, want 400", rr.Code, rr.Body.Len())
+			}
+		})
+	}
+}
+
 // TestRelayToTranscodeNodeRefusesNodeRedirectsOnNativeV2: a node redirect
 // relayed verbatim sends the client, and the credentials it attached for this
 // server, to another origin. Routes wrapped in RefuseRelayRedirects answer 502
