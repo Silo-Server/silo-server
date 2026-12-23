@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"time"
 
@@ -236,3 +237,18 @@ func TestFetchPackageResourceAllowsSlowSingleChunkBody(t *testing.T) {
 		t.Fatalf("downloaded %d bytes, want %d", len(data), total)
 	}
 }
+
+// A body that can't be stored is the server's disk, not the download: the
+// administrator is not told to try the download again.
+func TestFetchPackageBodyReportsAFullDisk(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("plugin")) }))
+	t.Cleanup(server.Close)
+	_, err := fetchPackageBody(t.Context(), server.Client(), server.URL, "the plugin", time.Second, 0, packageResourceValidator{}, fullDisk{})
+	if _, blamed := AsPackageError(err); blamed || !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("fetch to a full disk = %v, want the disk's error and no PackageError", err)
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, syscall.ENOSPC }

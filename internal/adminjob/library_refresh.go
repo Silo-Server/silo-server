@@ -101,7 +101,6 @@ type libraryRefreshAudiobookRequeuer interface {
 }
 
 type libraryRefreshRefresher interface {
-	RefreshItem(ctx context.Context, contentID string) error
 	RefreshItemForLibrary(ctx context.Context, contentID string, folderID int) error
 }
 

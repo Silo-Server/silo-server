@@ -29,6 +29,31 @@ func MatchAllOn(ctx context.Context, q lookupQuerier, records []Record) ([]*Matc
 	return matches, err
 }
 
+// MatchAll matches every record as Match does and says why each unmatched one
+// did not match. On a database repository the catalog is read in batches, as
+// in MatchAllOn, so a long provider history costs a few queries rather than
+// several per record.
+func (m *Matcher) MatchAll(ctx context.Context, records []Record) ([]*Match, []string, error) {
+	if repo, ok := m.repo.(interface{ lookupOn() lookupQuerier }); ok {
+		matches, reasons, err := matchAllWithReasons(ctx, repo.lookupOn(), records)
+		if !errors.Is(err, errMatchUnsettled) {
+			return matches, reasons, err
+		}
+	}
+	matches, reasons := make([]*Match, len(records)), make([]string, len(records))
+	for i, record := range records {
+		var err error
+		if matches[i], reasons[i], err = m.Match(ctx, record); err != nil {
+			return nil, nil, err
+		}
+	}
+	return matches, reasons, nil
+}
+
+func (l catalogLookup) lookupOn() lookupQuerier { return l.q }
+
+func (r *Repository) lookupOn() lookupQuerier { return r.pool }
+
 // errMatchUnsettled reports a batch whose lookups kept asking for more after
 // maxMatchPasses reads. Reading the same records again would not settle it.
 var errMatchUnsettled = errors.New("matching items did not settle")

@@ -127,3 +127,83 @@ func TestProbeLimitsScalePacketScanWithFileSize(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataFallbackAfterTailTimeout(t *testing.T) {
+	t.Parallel()
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+if [ "$1" = "-read_intervals" ]; then
+    : > "$0.tail"
+    exec sleep 20
+fi
+test -e "$0.tail" || exit 1
+printf '%s\n' '{"streams":[{"codec_type":"video","codec_name":"h264"}]}'
+`)
+
+	raw, err := probeStreamMetadata(t.Context(), ffprobe, "movie.mkv", shortProbeLimits, preverifiedTail{seek: 5})
+	if err != nil {
+		t.Fatalf("metadata fallback after a stalled tail read: %v", err)
+	}
+	if len(raw.Streams) != 1 || raw.Streams[0].CodecName != "h264" {
+		t.Fatalf("fallback returned %+v, want the opening video stream", raw.Streams)
+	}
+}
+
+// The optional read shares one budget across all delayed video tracks.
+// Its expiry must not turn usable metadata into a failed library scan.
+func TestDelayedMP4RecoveryRespectsCallerDeadline(t *testing.T) {
+	raw := ffprobeOutput{
+		Format:  ffprobeFormat{Duration: "12"},
+		Streams: []ffprobeStream{{CodecType: "video", CodecName: "h264", StartTime: "7"}},
+	}
+	tail := preverifiedTail{whole: true}
+	// A zero budget expires before FFprobe can start.
+	if err := recoverDelayedMP4Video(t.Context(), "ffprobe", "late.mp4", &raw, tail, 0); err != nil {
+		t.Errorf("expired picture budget discarded the opening: %v", err)
+	}
+	expired, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if err := recoverDelayedMP4Video(expired, "ffprobe", "late.mp4", &raw, tail, frameSideDataProbeTimeout); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("scan deadline returned %v", err)
+	}
+}
+
+// SMB, FUSE and mergerfs can renumber an unchanged file. That must not throw
+// away a finished probe, which would store the file without codec or tracks.
+func TestMP4ProbeSurvivesARenumberedFile(t *testing.T) {
+	ffmpeg, installed := containerProbeTools(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "movie.mp4")
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-movflags", "+faststart"})
+	ffprobe := filepath.Join(dir, "ffprobe")
+	// Give the file a new inode with the same bytes, size and time after
+	// each read. Keep the old one linked so its number is not reused.
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+"`+installed+`" "$@"
+status=$?
+ln "`+path+`" "`+path+`.$$" && cp -p "`+path+`" "`+path+`.next" && mv "`+path+`.next" "`+path+`"
+exit $status
+`)
+	probe, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path)
+	if err != nil {
+		t.Fatalf("a new inode discarded the probe: %v", err)
+	}
+	if len(probe.VideoTracks) != 1 || len(probe.AudioTracks) != 1 {
+		t.Fatalf("probe = %d video and %d audio tracks, want one of each", len(probe.VideoTracks), len(probe.AudioTracks))
+	}
+	// Different content still has to be probed again.
+	info, err := probeFileInfo(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opening := preverifiedTail{info: info}
+	if later := info.ModTime().Add(time.Minute); os.Chtimes(path, later, later) != nil || !opening.changed(t.Context(), path) {
+		t.Error("missed a new modification time")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if opening.changed(t.Context(), path) {
+		t.Error("a failed stat counted as a change")
+	}
+}

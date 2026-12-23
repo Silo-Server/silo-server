@@ -495,6 +495,9 @@ func TestRefreshCountsPositiveTitlesForTheLevelPostgres(t *testing.T) {
 	cleanupRecoMediaItems(t, pool, prefix)
 	repo := NewRepo(pool)
 	engine := newTasteTestEngine(pool)
+	pageSize := watchProgressPageSize
+	watchProgressPageSize = 2
+	t.Cleanup(func() { watchProgressPageSize = pageSize })
 
 	movies := make([]string, 6)
 	for i := range movies {
@@ -575,6 +578,13 @@ func TestRefreshCountsPositiveTitlesForTheLevelPostgres(t *testing.T) {
 			wantVector: true,
 			wantCounts: map[string]int{"watch_high": 1, "favorited": 1, signalCountPositiveTitles: 1},
 			wantLevel:  1,
+		},
+		{
+			name:       "titles finished over several pages of progress",
+			seed:       func(u int, p string) { finish(u, p, movies...) },
+			wantVector: true,
+			wantCounts: map[string]int{"watch_high": 6, signalCountPositiveTitles: 6},
+			wantLevel:  2,
 		},
 		{
 			name:       "watchlist only",

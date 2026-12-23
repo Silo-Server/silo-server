@@ -520,6 +520,219 @@ func TestRetryDropsFailedTargetForUnwantedQuality(t *testing.T) {
 	}
 }
 
+// A plugin read that fails once while Retry picks the servers leaves out one
+// that needs no API key. With an HD server left, the read succeeding afterwards
+// must not make Retry take 4K for unwanted and drop its failure. With no server
+// left, Retry is put off rather than failed again.
+func TestRetryWhenPluginReadFailsOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		keyless string
+		uhd     bool
+		status  Status
+		outcome Outcome
+	}{
+		{"4K server left out", "radarr-4k", true, StatusQueued, OutcomeFailed},
+		{"only server left out", "radarr-hd", false, StatusApproved, OutcomeActive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			hd := routerInst("radarr-hd")
+			hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+			store.integrations = []Integration{hd}
+			if tc.uhd {
+				uhd := routerInst("radarr-4k")
+				uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+				store.integrations = append(store.integrations, uhd)
+			}
+			for i := range store.integrations {
+				if store.integrations[i].ID == tc.keyless {
+					store.integrations[i].APIKeyRef = ""
+				}
+			}
+			store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeFailed}
+			store.targets = map[string][]Target{"r1": {
+				{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusCompleted},
+				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
+			}}
+			store.targetSeq = 2
+			svc, router := newRoutedService(store)
+			svc.SetEntitlementResolver(fixedCeiling{})
+			router.keyOptional = map[int]bool{1: true}
+			router.featuresErrOnce = errors.New("plugin restarting")
+
+			req, err := svc.Retry(context.Background(), Viewer{UserID: 1, IsAdmin: true}, "r1")
+			if err != nil {
+				t.Fatalf("Retry returned error: %v", err)
+			}
+			if req.Status != tc.status || req.Outcome != tc.outcome || len(store.targets["r1"]) != 2 {
+				t.Fatalf("request = %s/%s with targets %+v, want %s/%s with both", req.Status, req.Outcome, store.targets["r1"], tc.status, tc.outcome)
+			}
+		})
+	}
+}
+
+// Standard routing leaves a disabled server out as if its quality were turned
+// off. A failure is kept while the server for its quality may come back, and
+// dropped once there is none.
+func TestReconcileKeepsFailedTargetOfDisabledServer(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		failed, live    Quality
+		hdOff, uhdOff   bool
+		noUHD, wantKept bool
+	}{
+		{name: "4K server disabled", failed: Quality2160p, live: Quality1080p, uhdOff: true, wantKept: true},
+		{name: "HD server disabled", failed: Quality1080p, live: Quality2160p, hdOff: true, wantKept: true},
+		{name: "no 4K server", failed: Quality2160p, live: Quality1080p, noUHD: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			hd, uhd := routerInst("radarr-hd"), routerInst("radarr-4k")
+			hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+			uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+			hd.Enabled, uhd.Enabled = !tc.hdOff, !tc.uhdOff
+			store.integrations = []Integration{hd}
+			if !tc.noUHD {
+				store.integrations = append(store.integrations, uhd)
+			}
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeActive, RoutingFacts: capturedFacts(RoutingFacts{})}
+			store.requests["r1"] = req
+			store.candidates = []*Request{req}
+			store.targets = map[string][]Target{"r1": {
+				{ID: 1, RequestID: "r1", Quality: tc.live, Status: StatusQueued},
+				{ID: 2, RequestID: "r1", Quality: tc.failed, Status: StatusFailed, LastError: "refused"},
+			}}
+			svc, _ := newRoutedService(store)
+			svc.store = standardStore{store}
+			svc.SetEntitlementResolver(fixedCeiling{})
+
+			if _, err := svc.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatal(err)
+			}
+			if kept := len(store.targets["r1"]) == 2; kept != tc.wantKept {
+				t.Fatalf("targets = %+v, failure kept = %v, want %v", store.targets["r1"], kept, tc.wantKept)
+			}
+		})
+	}
+}
+
+// standardStore is a fakeStore whose routing mode is Standard.
+type standardStore struct{ *fakeStore }
+
+func (standardStore) GetRoutingSettings(context.Context) (RoutingSettings, error) {
+	return RoutingSettings{Mode: RoutingStandard}, nil
+}
+
+func (standardStore) UpdateRoutingModeConditional(context.Context, RoutingMode, int64) (RoutingSettings, error) {
+	return RoutingSettings{}, errors.New("not used")
+}
+
+// ceilingFunc is an entitlement resolver with no limit that runs itself on
+// each lookup, to change something while a pass is deciding.
+type ceilingFunc func()
+
+func (f ceilingFunc) MaxPlaybackQuality(context.Context, int, string) (string, error) {
+	f()
+	return "", nil
+}
+
+// Issue #6558: once a request no longer wants its failed 4K target, reconcile
+// drops it while the HD copy is still on its way, so the request completes
+// with that copy instead of failing until an admin presses Retry. A failure
+// the request still wants, or may still want, is kept.
+func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
+	noLimit := fixedCeiling{}
+	for _, tc := range []struct {
+		name string
+		// uhd is the Everything else route's 4K destination; unrouted
+		// leaves routing to the plugin, whose usable server is HD only.
+		uhd      RouteDestination
+		unrouted bool
+		// keyless adds a 4K server with no API key. noFacts leaves out the
+		// routing facts another route needs, while TMDB does not answer.
+		keyless bool
+		noFacts bool
+		ceiling EntitlementResolver
+		// gone fails the 4K target because its server was deleted.
+		gone bool
+		// restored has an admin give 4K its destination back once the pass
+		// has read the routes.
+		restored bool
+		// stalled has the library complete the HD target, not the router.
+		stalled bool
+		dropped bool
+	}{
+		{name: "4K destination removed", ceiling: noLimit, dropped: true},
+		{name: "4K destination removed, HD completed by the library", ceiling: noLimit, stalled: true, dropped: true},
+		{name: "no 4K server, plugin routes", unrouted: true, ceiling: noLimit, dropped: true},
+		{name: "4K still wanted", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: noLimit},
+		{name: "requester's limit unknown", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: failingCeiling{}},
+		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
+		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
+		{name: "4K server deleted", gone: true, ceiling: noLimit},
+		{name: "4K restored during the pass", restored: true, ceiling: noLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			hd := routerInst("radarr-hd")
+			hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+			store.integrations = []Integration{hd}
+			if !tc.unrouted {
+				store.integrations = append(store.integrations, routerInst("radarr-4k"))
+				store.routes = []Route{{ID: "fallback", MediaType: MediaTypeMovie, Name: "Everything else", Enabled: true, IsFallback: true, HD: RouteDestination{IntegrationID: "radarr-hd"}, UHD: tc.uhd}}
+			}
+			if tc.keyless {
+				uhd := routerInst("radarr-4k")
+				uhd.APIKeyRef = ""
+				uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+				store.integrations = append(store.integrations, uhd)
+			}
+			store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeActive, RoutingFacts: capturedFacts(RoutingFacts{})}
+			if tc.noFacts {
+				store.requests["r1"].RoutingFacts = RoutingFacts{}
+				store.routes = append(store.routes, Route{ID: "anime", MediaType: MediaTypeMovie, Name: "Anime", Enabled: true,
+					Conditions: RouteConditions{Anime: boolPtr(true)}, UHD: RouteDestination{IntegrationID: "radarr-4k"}})
+			}
+			store.candidates = []*Request{store.requests["r1"]}
+			svc, router := newRoutedService(store)
+			store.targets = map[string][]Target{"r1": {
+				{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusQueued, UpdatedAt: svc.now()},
+				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
+			}}
+			if tc.gone {
+				store.targets["r1"][1].LastError = msgServerDeleted
+			}
+			svc.SetEntitlementResolver(tc.ceiling)
+			if tc.restored {
+				svc.SetEntitlementResolver(ceilingFunc(func() {
+					store.mu.Lock()
+					defer store.mu.Unlock()
+					store.routes[0].UHD = RouteDestination{IntegrationID: "radarr-4k"}
+				}))
+			}
+			if tc.stalled {
+				store.targets["r1"][0].UpdatedAt = svc.now().Add(-2 * stalledTargetHorizon)
+				svc.presence = &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {550: true}}}
+			} else {
+				router.statuses = []RouterTargetStatus{{Quality: Quality1080p, ConnectionID: "radarr-hd", Status: StatusCompleted}}
+			}
+
+			if _, err := svc.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatal(err)
+			}
+			wantStatus, wantOutcome, wantTargets := StatusQueued, OutcomeFailed, 2
+			if tc.dropped {
+				wantStatus, wantOutcome, wantTargets = StatusCompleted, OutcomeActive, 1
+			}
+			got := store.requests["r1"]
+			if got.Status != wantStatus || got.Outcome != wantOutcome || len(store.targets["r1"]) != wantTargets {
+				t.Fatalf("request = %s/%s with targets %+v, want %s/%s with %d", got.Status, got.Outcome, store.targets["r1"], wantStatus, wantOutcome, wantTargets)
+			}
+		})
+	}
+}
+
 // reclaimingRouter fails every submission and, while the call is in flight,
 // lets the claim lapse and another server claim the request again.
 type reclaimingRouter struct {
@@ -749,6 +962,90 @@ func TestDeleteTargetWaitsForAConcurrentReclaimDatabase(t *testing.T) {
 	}
 	if got, err := repo.ListTargets(ctx, "r1"); err != nil || len(got) != 1 {
 		t.Fatalf("targets after the stale delete = %+v err = %v, want the target kept", got, err)
+	}
+}
+
+// DeleteUnwantedTargets removes only the targets it is given that are still
+// failed, so a failure a Retry records meanwhile is kept, and only while the
+// request is still queued or downloading: it locks the request first, so when
+// the last live target settles the request meanwhile, the failure that settled
+// it is kept.
+func TestDeleteUnwantedTargetsDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	ids := map[string][]int64{}
+	for i, id := range []string{"open", "settling"} {
+		insertLifecycleRequest(t, repo, id, 1, 101+i, StatusApproved)
+		if _, err := pool.Exec(ctx, `UPDATE media_requests SET status = 'queued' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range []Target{
+			{RequestID: id, Quality: Quality1080p, Status: StatusQueued},
+			{RequestID: id, Quality: Quality2160p, Status: StatusFailed, LastError: "radarr 4k unreachable"},
+		} {
+			created, err := repo.CreateTarget(ctx, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids[id] = append(ids[id], created.ID)
+		}
+	}
+	// A Retry replaces the failed target after the pass read it.
+	stale := ids["open"]
+	if _, err := pool.Exec(ctx, `DELETE FROM media_request_targets WHERE id = $1`, stale[1]); err != nil {
+		t.Fatal(err)
+	}
+	retried, err := repo.CreateTarget(ctx, Target{RequestID: "open", Quality: Quality2160p, Status: StatusFailed, LastError: "radarr 4k refused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		ids  []int64
+		left int
+	}{
+		{stale, 2}, // the live target is not failed, and the other was replaced
+		{[]int64{retried.ID}, 1},
+	} {
+		if err := repo.DeleteUnwantedTargets(ctx, "open", step.ids); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := repo.ListTargets(ctx, "open"); err != nil || len(got) != step.left {
+			t.Fatalf("deleting %v: targets = %+v err = %v, want %d", step.ids, got, err, step.left)
+		}
+	}
+
+	settle, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = settle.Rollback(ctx) }()
+	if _, err := settle.Exec(ctx, `UPDATE media_requests SET outcome = 'failed' WHERE id = 'settling'`); err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- repo.DeleteUnwantedTargets(ctx, "settling", ids["settling"]) }()
+	// Wait until the delete is blocked by settle itself: tests sharing the
+	// Postgres server can have lock waits of their own.
+	settlePID := settle.Conn().PgConn().PID()
+	for blocked := false; !blocked; {
+		select {
+		case err := <-deleted:
+			t.Fatalf("delete finished while the request was being settled (err = %v); want it to wait for the request lock", err)
+		default:
+		}
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, settlePID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		runtime.Gosched()
+	}
+	if err := settle.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.ListTargets(ctx, "settling"); err != nil || len(got) != 2 {
+		t.Fatalf("targets of the failed request = %+v err = %v, want both kept", got, err)
 	}
 }
 

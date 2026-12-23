@@ -86,10 +86,8 @@ type fanoutProvider struct {
 	searchIDs []map[string]string
 }
 
-func (p *fanoutProvider) Slug() string       { return p.slug }
-func (p *fanoutProvider) Name() string       { return p.slug }
-func (p *fanoutProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *fanoutProvider) Slug() string { return p.slug }
+func (p *fanoutProvider) Name() string { return p.slug }
 func (p *fanoutProvider) finish(gate *fetchGate) {
 	gate.wait()
 	time.Sleep(p.delay) //nolint:forbidigo // fake time in a synctest bubble orders the calls' finish
@@ -166,9 +164,8 @@ type localEpisodeReader struct {
 	delay      map[int]time.Duration
 }
 
-func (p *localEpisodeReader) Slug() string       { return "nfo" }
-func (p *localEpisodeReader) Name() string       { return "NFO Files" }
-func (p *localEpisodeReader) ForTypes() []string { return []string{"series"} }
+func (p *localEpisodeReader) Slug() string { return "nfo" }
+func (p *localEpisodeReader) Name() string { return "NFO Files" }
 func (p *localEpisodeReader) IdentityHints(context.Context, SearchQuery) map[string]string {
 	return maps.Clone(p.hints)
 }

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -78,6 +79,81 @@ func writeManifestFixture(t *testing.T, dir, manifest string, files ...string) {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
+}
+
+// A wakeup should find complete output immediately. If the playlist
+// arrives before its media, the original poll must still run on time.
+func TestCopyPlaylistWakeup(t *testing.T) {
+	for _, tc := range []struct {
+		generation       bool
+		mediaAt, readyAt time.Duration
+	}{
+		{false, 7 * time.Millisecond, 8 * time.Millisecond}, // ordinary playlist request
+		{true, 7 * time.Millisecond, 8 * time.Millisecond},  // startup checks this generation
+		{true, 9 * time.Millisecond, 10 * time.Millisecond}, // a regular poll finds the segment
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			hint := make(chan struct{}, 1)
+			s := &TranscodeSession{
+				outputDir: dir, running: true, firstPlaylist: hint,
+				opts: TranscodeOpts{TargetCodecVideo: "copy", FastStart: true},
+			}
+			start := time.Now()
+			done := make(chan error, 1)
+			wait := s.WaitForManifestContext
+			if tc.generation {
+				wait = s.WaitForGenerationManifestContext
+			}
+			go func() {
+				_, err := wait(t.Context(), 11*time.Millisecond)
+				done <- err
+			}()
+			synctest.Wait()
+			writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+			time.AfterFunc(8*time.Millisecond, func() { hint <- struct{}{} })
+			select {
+			case err := <-done:
+				t.Fatalf("completed before media: %v", err)
+			case <-time.After(tc.mediaAt):
+			}
+			if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got := time.Since(start); got != tc.readyAt {
+				t.Fatalf("media at %v: wait took %v, want %v", tc.mediaAt, got, tc.readyAt)
+			}
+		})
+	}
+}
+
+// A fast remux can publish after the first poll, with less than a whole
+// interval left on the request. Wait for the actual media file.
+func TestCopyManifestFindsMediaInTheSecondInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := &TranscodeSession{outputDir: dir, running: true, opts: TranscodeOpts{TargetCodecVideo: "copy"}}
+		writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.WaitForGenerationManifestContext(t.Context(), 19*time.Millisecond)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			t.Fatalf("ready without a segment: %v", err)
+		case <-time.After(11 * time.Millisecond):
+		}
+		if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestBuildPlaybackManifest_AdvancedCopyGenerationKeepsHistoricalRemountPosition(t *testing.T) {
@@ -171,10 +247,9 @@ func TestLongTitlePlaylistsCarryTheSignedQueryOnce(t *testing.T) {
 		maxBytes  = 1 << 20
 	)
 	rawQuery := "st=" + strings.Repeat("eyJzaWQiOi", 165)
-	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: fourHours}
-	copyOpts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: fourHours, KeyframePlaylist: true}
+	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: fourHours, HLSVariableSubstitution: true}
+	copyOpts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: fourHours, KeyframePlaylist: true, HLSVariableSubstitution: true}
 	growing := copyOpts
-	growing.HLSVariableSubstitution = true
 	growing.TotalDuration = 0
 	ext := hlsSegmentExtension(copyOpts)
 	keyframeDurations := slices.Repeat([]float64{2.002}, 7200)
@@ -350,15 +425,32 @@ func joinQuery(a, b string) string {
 	return a + "&" + b
 }
 
-// TestRewrittenPlaylistsStayLiteralWithoutSubstitutionFeature pins the
-// playlists the server rewrites for a client that did not negotiate
+// TestPlaylistsStayLiteralWithoutSubstitutionFeature pins the playlists the
+// server builds or rewrites for a client that did not negotiate
 // hls_variable_substitution_v1 (AetherEngine on Apple platforms parses them
-// itself and has no EXT-X-DEFINE support): however long the title, every URI
-// keeps the literal query, byte for byte.
-func TestRewrittenPlaylistsStayLiteralWithoutSubstitutionFeature(t *testing.T) {
+// itself, and the webOS and Tizen AVPlay native players do not resolve
+// EXT-X-DEFINE): however long the title, every URI keeps the literal query,
+// byte for byte.
+func TestPlaylistsStayLiteralWithoutSubstitutionFeature(t *testing.T) {
 	token := strings.Repeat("eyJzaWQiOi", 165)
 	opts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: 4 * 60 * 60}
 	ext := hlsSegmentExtension(opts)
+
+	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: 4 * 60 * 60}
+	keyframeOpts := opts
+	keyframeOpts.KeyframePlaylist = true
+	for name, session := range map[string]*TranscodeSession{
+		"encoded transcode, synthetic VOD":       {opts: encoded},
+		"copy remux, complete keyframe playlist": {opts: keyframeOpts, copyPlan: &copySegmentPlan{durations: slices.Repeat([]float64{2.002}, 7200)}},
+	} {
+		manifest := buildManifestForTest(t, session, "st="+token)
+		if bytes.Contains(manifest, []byte("#EXT-X-DEFINE")) || bytes.Contains(manifest, []byte("#EXT-X-VERSION:8")) {
+			t.Fatalf("%s: playlist uses EXT-X-DEFINE without the feature", name)
+		}
+		if got := bytes.Count(manifest, []byte("?st="+token+"\n")); got != 7200 {
+			t.Fatalf("%s: %d segment URIs carry the literal query, want 7200", name, got)
+		}
+	}
 	fixture := ffmpegPlaylistFixture(7200, ext, true)
 	literal := func(playlist, prefix, suffix string) string {
 		lines := strings.Split(playlist, "\n")
@@ -647,6 +739,62 @@ func TestRewriteManifestPaths_RejectsInvalidManifest(t *testing.T) {
 				t.Fatalf("expected RewriteManifestPaths to fail for %s", tc.name)
 			}
 		})
+	}
+}
+
+func TestSegmentProgressRefreshesReplacedPlaylistAndTail(t *testing.T) {
+	dir := t.TempDir()
+	opts := TranscodeOpts{TargetCodecVideo: "copy"}
+	session := &TranscodeSession{outputDir: dir, opts: opts}
+	path := filepath.Join(dir, "stream.m3u8")
+	stamp := time.Unix(1000, 0)
+	publish := func(data string) {
+		t.Helper()
+		writePrunerTestFile(t, path+".tmp", []byte(data), stamp)
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		if got := session.SegmentProgress(time.Now()); !got.HasManifest || got.ProducedHead != want || !got.ManifestModTime.Equal(stamp) {
+			t.Fatalf("segment progress = %+v, want head %d", got, want)
+		}
+	}
+	const last = 1023
+	for n := last - 1; n <= last+1; n++ {
+		writePrunerTestFile(t, filepath.Join(dir, segmentFilename(n, opts)), []byte("x"), stamp)
+	}
+	manifest := copyPrunerManifest(opts, 0, last)
+	publish(manifest)
+	// Repeated checks should allocate by playlist, not by line.
+	if allocations := testing.AllocsPerRun(3, func() { check(last) }); allocations > 64 {
+		t.Fatalf("checking %d segments allocated %.0f objects", last+1, allocations)
+	}
+	if err := os.Truncate(filepath.Join(dir, segmentFilename(last, opts)), 0); err != nil {
+		t.Fatal(err)
+	}
+	check(last - 1)
+	// Keep the length and timestamp while changing both the head and
+	// an earlier duration used by copy recovery.
+	changed := strings.Replace(manifest, "#EXTINF:2.0,", "#EXTINF:3.0,", 1)
+	changed = strings.Replace(changed, segmentFilename(last, opts), segmentFilename(last+1, opts), 1)
+	publish(changed)
+	check(last + 1)
+	if got, ok, err := session.SegmentStartTime(1); err != nil || !ok || got != 3 {
+		t.Fatalf("segment 1 starts at %g, found=%v, err=%v", got, ok, err)
+	}
+	publish(strings.Replace(changed, "#EXTINF:3.0,", "#EXTINF:x.0,", 1))
+	check(-1)
+	if _, _, err := session.SegmentStartTime(1); err == nil {
+		t.Fatal("accepted corrupt replacement")
+	}
+}
+
+func TestSubtitlePlaylistRangeIgnoresCommentPaths(t *testing.T) {
+	manifest := []byte(copyFragmentTimelineManifest + "# omitted /seg_00088.m4s\n")
+	if first, head, ok := playlistSegmentRange(manifest); !ok || first != 9 || head != 11 {
+		t.Fatalf("range = %d..%d, found = %v", first, head, ok)
 	}
 }
 
@@ -1500,12 +1648,12 @@ func TestTranscodeThrottlerIgnoresOutputFromAnEarlierGeneration(t *testing.T) {
 
 // A header-authenticated plan's URL carries no credential, only the short
 // silo_transport marker. However long the title, the playlists the server
-// builds keep that query literal on every URI, so a player without
-// EXT-X-DEFINE support (AetherEngine) is not served a version 8 playlist it
-// cannot resolve.
+// builds keep that query literal on every URI, even for a client that
+// negotiated hls_variable_substitution_v1: substituting it saves nothing worth
+// a version 8 playlist.
 func TestShortQueryStaysLiteralOnLongSyntheticPlaylists(t *testing.T) {
 	rawQuery := TransportQueryParam + "=0123456789ab-89abcdef"
-	session := &TranscodeSession{opts: TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: 4 * 60 * 60}}
+	session := &TranscodeSession{opts: TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: 4 * 60 * 60, HLSVariableSubstitution: true}}
 	manifest, err := session.BuildPlaybackManifest("segment/", rawQuery)
 	if err != nil {
 		t.Fatal(err)

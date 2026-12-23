@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -38,7 +40,7 @@ func insightsTestPool(t *testing.T) *pgxpool.Pool {
 	})
 	tables := []string{
 		"users", "media_folders", "media_items", "episodes", "media_item_libraries",
-		"media_files", "stream_nodes", "admin_playback_history", "playback_sessions_sync",
+		"media_files", "stream_nodes", "admin_playback_history", "playback_sessions_sync", "user_profiles",
 		"dashboard_metric_samples", "dashboard_node_egress_samples",
 		"dashboard_metric_daily", "dashboard_node_egress_daily", "ai_usage_daily",
 	}
@@ -194,6 +196,136 @@ func TestAdminInsightsQueriesAndHistoryFiltersDB(t *testing.T) {
 	t.Run("ai_usage_window", func(t *testing.T) { assertInsightsAIWindowDB(t, pool, h) })
 	t.Run("history_filters_and_detail", func(t *testing.T) { assertInsightsHistoryFiltersAndDetailDB(t, h, seed) })
 	t.Run("edge_cases", func(t *testing.T) { assertInsightsEdgeCasesDB(t, pool, h) })
+	t.Run("renamed_profile", func(t *testing.T) { assertHistoryNamesProfilesAsTheyAreNowDB(t, pool, h) })
+}
+
+// A profile renamed after its plays were recorded lists under its new name in
+// the history, the history search and People; a profile that no longer exists
+// keeps the name its plays recorded (#3450).
+func assertHistoryNamesProfilesAsTheyAreNowDB(t *testing.T, pool *pgxpool.Pool, h *AdminHandler) {
+	t.Helper()
+	ctx := t.Context()
+	// The fixture recorded p-alice's plays as "Alice" and p-kids' as "Kids",
+	// and p-kids has no profile row.
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name)
+		SELECT 'p-alice', id, 'Alicia' FROM users WHERE username = 'alice'`); err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: "alicia", ClientName: "Silo Apple"}, nil, 50)
+	if err != nil || len(renamed.Items) == 0 {
+		t.Fatalf("search for the new name found %d plays, err=%v", len(renamed.Items), err)
+	}
+	for _, item := range renamed.Items {
+		if item.ProfileID != "p-alice" || item.ProfileName != "Alicia" {
+			t.Fatalf("search for the new name listed %s as %q", item.ProfileID, item.ProfileName)
+		}
+	}
+	deleted, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{ProfileID: "p-kids"}, nil, 50)
+	if err != nil || len(deleted.Items) == 0 || deleted.Items[0].ProfileName != "Kids" {
+		t.Fatalf("deleted profile plays = %+v, err=%v, want the recorded name", deleted.Items, err)
+	}
+
+	people, err := h.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{
+		AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"},
+		Sort:                     "watch_time", Dir: "desc",
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, account := range people.Accounts {
+		for _, profile := range account.Profiles {
+			names[profile.ProfileID] = profile.ProfileName
+		}
+	}
+	if names["p-alice"] != "Alicia" || names["p-kids"] != "Kids" {
+		t.Fatalf("people profile names = %v, want p-alice as Alicia and p-kids as Kids", names)
+	}
+	assertPeopleRenameSearchDB(t, pool)
+
+	// A legacy Postgres profile can have the same ID as a SQLite profile.
+	// Its name must not replace the recorded name or match a history search.
+	sqlite := &AdminHandler{pool: pool, Config: &config.Config{}}
+	sqlite.Config.UserDB.Backend = "sqlite"
+	page, err := sqlite.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: "alicia"}, nil, 50)
+	if err != nil || len(page.Items) != 0 {
+		t.Errorf("search for inactive Postgres name found %d plays, err=%v", len(page.Items), err)
+	}
+	entry, err := sqlite.ReadAdminPlaybackHistoryEntry(ctx, renamed.Items[0].SessionID)
+	if err != nil || entry == nil || entry.ProfileName != "Alice" {
+		t.Errorf("SQLite history entry = %+v, err=%v, want recorded name Alice", entry, err)
+	}
+	people, err = sqlite.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{
+		AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"},
+		Search:                   "alicia",
+	}, false)
+	if err != nil || len(people.Accounts) != 0 {
+		t.Errorf("SQLite People matched inactive Postgres name, err=%v", err)
+	}
+}
+
+func assertPeopleRenameSearchDB(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	// Unlike "Alice", the recorded name "Kids" cannot match the username.
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name)
+		SELECT 'p-kids', id, 'Junior' FROM users WHERE username = 'alice'`); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := NewAdminInsightsProvider(ctx, pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provider.Close()
+	h := &AdminHandler{pool: pool, InsightsSource: provider}
+	search := func(term string) *AdminInsightsPeople {
+		t.Helper()
+		got, err := h.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{
+			AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"},
+			Search:                   term,
+		}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	all := search("")
+	idx := slices.IndexFunc(all.Accounts, func(a AdminInsightsPersonAccount) bool { return a.Username == "alice" })
+	if idx < 0 || !slices.ContainsFunc(all.Accounts[idx].Profiles, func(p AdminInsightsPersonProfile) bool {
+		return p.ProfileID == "p-kids" && p.ProfileName == "Junior"
+	}) {
+		t.Fatalf("missing renamed profile in %+v", all.Accounts)
+	}
+	assertHousehold := func(term string) {
+		t.Helper()
+		got := search(term)
+		if got.TotalAccounts != 1 || len(got.Accounts) != 1 || !reflect.DeepEqual(got.Accounts[0], all.Accounts[idx]) {
+			t.Errorf("search %q returned %+v, want the full account with its current profile names", term, got.Accounts)
+		}
+	}
+	assertHousehold("junior")
+	assertHousehold(" KiD ")
+	// History finds the plays under the recorded name too, and lists them under the current one.
+	page, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: " KiD "}, nil, 50)
+	if err != nil || len(page.Items) == 0 {
+		t.Errorf("history search for the recorded name found %d plays, err=%v", len(page.Items), err)
+	}
+	for _, item := range page.Items {
+		if item.ProfileID != "p-kids" || item.ProfileName != "Junior" {
+			t.Errorf("history search for the recorded name listed %s as %q", item.ProfileID, item.ProfileName)
+		}
+	}
+	if got := search("p-kids"); got.TotalAccounts != 0 || len(got.Accounts) != 0 {
+		t.Errorf("profile ID matched despite recorded name Kids: %+v", got.Accounts)
+	}
+
+	// Before current names were available, an unnamed profile listed under its ID.
+	if _, err := pool.Exec(ctx, `UPDATE admin_playback_history SET profile_name = ''
+		WHERE user_id = $1 AND profile_id = 'p-kids'`, all.Accounts[idx].UserID); err != nil {
+		t.Fatal(err)
+	}
+	assertHousehold("p-kids")
+	assertHousehold("junior")
 }
 
 func assertInsightsActivityDB(t *testing.T, h *AdminHandler, seed insightsTestSeed) {

@@ -912,10 +912,10 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"merge progress", `
 			INSERT INTO user_watch_progress (
 				user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
-				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			)
 			SELECT user_id, profile_id, $2, position_seconds, duration_seconds, completed,
-			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			FROM user_watch_progress
 			WHERE media_item_id = $1
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
@@ -927,7 +927,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    last_resolution = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_resolution ELSE user_watch_progress.last_resolution END,
 			    last_hdr = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_hdr ELSE user_watch_progress.last_hdr END,
 			    last_codec_video = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_codec_video ELSE user_watch_progress.last_codec_video END,
-			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END`},
+			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END,
+			    last_file_position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_position_seconds ELSE user_watch_progress.last_file_position_seconds END`},
 	{"delete source progress", `DELETE FROM user_watch_progress WHERE media_item_id = $1`},
 	{"merge ebook reader progress", `
 			INSERT INTO ebook_reader_progress (
@@ -1052,7 +1053,17 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET first_seen_at = LEAST(stale_media_ids.first_seen_at, EXCLUDED.first_seen_at),
 			    last_seen_at = GREATEST(stale_media_ids.last_seen_at, EXCLUDED.last_seen_at)`},
 	{"delete source stale media ids", `DELETE FROM stale_media_ids WHERE content_id = $1`},
-	{"move watch provider history exports", `UPDATE watch_provider_history_exports SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
+	// Locked in the order a provider sync locks them, so the two cannot deadlock,
+	// and in one statement, so a play added meanwhile is not locked out of order.
+	{"move watch provider history exports", `
+			WITH locked AS (
+				SELECT id FROM watch_provider_history_exports
+				WHERE media_item_id = $1
+				ORDER BY connection_id, history_id
+				FOR NO KEY UPDATE
+			)
+			UPDATE watch_provider_history_exports e SET media_item_id = $2, updated_at = NOW()
+			FROM locked WHERE e.id = locked.id`},
 	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `
 			UPDATE watch_provider_list_items dest

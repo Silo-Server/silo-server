@@ -2,8 +2,12 @@ package playback
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +55,46 @@ func TestPrepareFileResolvesOneDeviceAndReleasesAfterExit(t *testing.T) {
 	}
 	if count := hwDeviceActiveCount(devA); count != 0 {
 		t.Fatalf("active count after PrepareFile returned = %d, want 0", count)
+	}
+}
+
+// A download's encoder uses every core, so it must give way to playback. The
+// fake FFmpeg runs its work in a child, as a wrapper script does, and that
+// child has to run at the lower priority too.
+func TestPrepareFileRunsBelowPlaybackPriority(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script fake ffmpeg")
+	}
+	niceOf := func(pid string) string {
+		out, err := exec.Command("ps", "-o", "nice=", "-p", pid).Output()
+		if err != nil {
+			t.Skipf("ps cannot report a nice value here: %v", err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if own, err := strconv.Atoi(niceOf(strconv.Itoa(os.Getpid()))); err != nil || own >= prepareFileNice {
+		t.Skipf("the test already runs at nice %d", own)
+	}
+	dir := t.TempDir()
+	niceFile, script := filepath.Join(dir, "nice"), filepath.Join(dir, "ffmpeg")
+	// PrepareFile sets the priority just after the start, so wait for it.
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(`#!/bin/sh
+sh -c 'for i in $(seq 100); do n=$(ps -o nice= -p $$ | tr -d " "); [ "$n" = %d ] && break; sleep 0.05; done; echo "$n" > %s'
+eval "touch \${$#}"
+`, prepareFileNice, niceFile)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareFile(t.Context(), TranscodeOpts{
+		InputPath: "/nonexistent/input.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac", FFmpegPath: script, HWAccel: HWAccelNone,
+	}, filepath.Join(dir, "artifact.mp4")); err != nil {
+		t.Fatalf("PrepareFile: %v", err)
+	}
+	got, err := os.ReadFile(niceFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(got)) != strconv.Itoa(prepareFileNice) {
+		t.Fatalf("the encoder's child ran at nice %s, want %d", got, prepareFileNice)
 	}
 }
 

@@ -177,6 +177,20 @@ func TestMatchQueuesSkipIgnoredItemsDB(t *testing.T) {
 	if m, s := queued(); m != 1 || s != 1 {
 		t.Fatalf("not ignored: movie rows = %d, series rows = %d, want one each", m, s)
 	}
+	// The match task runs only when a queue says it has due work. Rows other
+	// tests left in this package's database would count too.
+	exec(`DELETE FROM movie_match_queue WHERE media_folder_id <> $1`, movieFolder)
+	exec(`DELETE FROM series_root_match_queue WHERE media_folder_id <> $1`, seriesFolder)
+	exec(`UPDATE movie_match_queue SET available_at = NOW()`)
+	exec(`UPDATE series_root_match_queue SET available_at = NOW()`)
+	for _, enabled := range []bool{false, true} {
+		exec(`UPDATE media_folders SET enabled = $2 WHERE id = ANY($1)`, []int{movieFolder, seriesFolder}, enabled)
+		for name, queue := range map[string]dueWorkChecker{"movie": movies, "series": series} {
+			if due, err := queue.HasDue(ctx); err != nil || due != enabled {
+				t.Fatalf("%s queue with a due row, library enabled %v: HasDue = (%v, %v)", name, enabled, due, err)
+			}
+		}
+	}
 
 	// Rows queued before the mark, even parked ones asked to rerun, drain on
 	// the next sync.

@@ -374,7 +374,7 @@ func TestServiceInstallBinaryUploadRefusesBeforeStoppingInstalledPlugin(t *testi
 		installer:     NewInstaller(store, InstallerOptions{BaseDir: t.TempDir()}),
 		host:          &fakeServiceHost{events: &events},
 	}
-	if _, err := service.InstallBinaryUpload(context.Background(), binary); err == nil {
+	if _, err := service.InstallBinaryUpload(context.Background(), binaryOf(binary)); err == nil {
 		t.Fatal("InstallBinaryUpload() accepted a binary it can't store")
 	}
 	if len(events) != 0 {
@@ -419,15 +419,15 @@ func TestLoadManifestFromBinaryClassifiesRunFailures(t *testing.T) {
 		t.Skip("uses shell scripts")
 	}
 	installer := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir()})
-	_, _, err := installer.loadManifestFromBinary(t.Context(), []byte("#!/bin/sh\nexit 3\n"))
+	_, _, err := installer.loadManifestFromBinary(t.Context(), binaryOf([]byte("#!/bin/sh\nexit 3\n")), sha256Hex([]byte("#!/bin/sh\nexit 3\n")))
 	requirePackageError(t, err, "couldn't run the plugin")
 
-	_, _, err = installer.loadManifestFromBinary(t.Context(), []byte("not an executable"))
+	_, _, err = installer.loadManifestFromBinary(t.Context(), binaryOf([]byte("not an executable")), sha256Hex([]byte("not an executable")))
 	requirePackageError(t, err, "couldn't run the plugin")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, _, err = installer.loadManifestFromBinary(ctx, []byte("#!/bin/sh\nexit 0\n"))
+	_, _, err = installer.loadManifestFromBinary(ctx, binaryOf([]byte("#!/bin/sh\nexit 0\n")), sha256Hex([]byte("#!/bin/sh\nexit 0\n")))
 	if _, ok := AsPackageError(err); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled manifest read = %v, want context.Canceled and no PackageError", err)
 	}
@@ -438,7 +438,7 @@ func TestLoadManifestFromBinaryUsesExecutableCache(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(base, "unavailable"))
 	installer := NewInstaller(nil, InstallerOptions{BaseDir: base})
 	binary := manifestScript(t, packageErrorTestManifest("test.plugin", "1.2.3"), "")
-	manifest, _, err := installer.loadManifestFromBinary(t.Context(), binary)
+	manifest, _, err := installer.loadManifestFromBinary(t.Context(), binaryOf(binary), sha256Hex(binary))
 	if err != nil || manifest.GetPluginId() != "test.plugin" {
 		t.Fatalf("manifest in executable cache = %v, %v", manifest, err)
 	}
@@ -467,7 +467,7 @@ func TestLoadManifestFromBinaryWithholdsServerEnvironment(t *testing.T) {
 		seen := filepath.Join(t.TempDir(), "seen")
 		script := "#!/bin/sh\nprintf '%s' \"${SILO_TEST_HOST_ONLY-absent}\" > '" + seen + "'\n"
 		installer := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir()})
-		_, _, _ = installer.loadManifestFromBinary(t.Context(), []byte(script))
+		_, _, _ = installer.loadManifestFromBinary(t.Context(), binaryOf([]byte(script)), sha256Hex([]byte(script)))
 		got, err := os.ReadFile(seen)
 		if err != nil {
 			t.Fatalf("only host variable %v: manifest command did not run: %v", onlyHostVariable, err)

@@ -49,10 +49,8 @@ type stubTMDB struct {
 	searches int
 }
 
-func (p *stubTMDB) Slug() string       { return "tmdb" }
-func (p *stubTMDB) Name() string       { return "The Movie Database" }
-func (p *stubTMDB) ForTypes() []string { return []string{"movie"} }
-
+func (p *stubTMDB) Slug() string { return "tmdb" }
+func (p *stubTMDB) Name() string { return "The Movie Database" }
 func (p *stubTMDB) find(ids map[string]string) (catalogMovie, bool) {
 	for _, key := range []string{"tmdb", "imdb", "tvdb"} {
 		value := ids[key]
@@ -879,8 +877,8 @@ func (h *ingestHarness) checkTrailerAfterClaim(t *testing.T, worker *metadata.Ma
 		t.Fatalf("independent match processed %d: %v", n, err)
 	}
 	if scenario == "misplaced series" {
-		if pending, parked, err := queue.CountStatesByFolder(ctx, folder.ID); err != nil || pending+parked != 0 {
-			t.Fatalf("skipped series left %d pending and %d parked movies: %v", pending, parked, err)
+		if n := movieQueueCounts(t, queue, folder.ID); n != (metadata.MatchQueueStateCounts{}) {
+			t.Fatalf("skipped series left %d pending and %d parked movies", n.Pending, n.Parked)
 		}
 		return
 	}
@@ -893,8 +891,8 @@ func (h *ingestHarness) checkTrailerAfterClaim(t *testing.T, worker *metadata.Ma
 		}
 		return
 	}
-	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
-		t.Fatalf("pending after match: %d, %v", n, err)
+	if n := movieQueueCounts(t, queue, folder.ID); n.Pending != 0 {
+		t.Fatalf("queue after match: %+v", n)
 	}
 }
 
@@ -1036,8 +1034,8 @@ func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWor
 			t.Fatal(err)
 		}
 	}
-	if n, err := queue.CountByFolderAndState(ctx, id, "parked"); err != nil || n != 1 {
-		t.Fatalf("parked after three failures: %d, %v", n, err)
+	if n := movieQueueCounts(t, queue, id); n.Parked != 1 {
+		t.Fatalf("queue after three failures: %+v", n)
 	}
 	if !attachment {
 		// Identify the movie outside the queue after matching has parked.
@@ -1047,12 +1045,12 @@ func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWor
 	if err := queue.SyncForFolder(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	state := "pending"
+	want := metadata.MatchQueueStateCounts{Pending: 1}
 	if attachment {
-		state = "parked"
+		want = metadata.MatchQueueStateCounts{Parked: 1}
 	}
-	if n, err := queue.CountByFolderAndState(ctx, id, state); err != nil || n != 1 {
-		t.Fatalf("%s after sync: %d, %v", state, n, err)
+	if n := movieQueueCounts(t, queue, id); n != want {
+		t.Fatalf("queue after sync: %+v, want %+v", n, want)
 	}
 	if _, err := queue.RetryNowByFolder(ctx, id); err != nil {
 		t.Fatal(err)
@@ -1070,8 +1068,8 @@ func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWor
 	if err := queue.Delete(ctx, job.File.ID, jobs[0].LeaseToken); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := queue.CountByFolder(ctx, id); err != nil || n != 0 {
-		t.Fatalf("queue after trailer rename: %d, %v", n, err)
+	if n := movieQueueCounts(t, queue, id); n != (metadata.MatchQueueStateCounts{}) {
+		t.Fatalf("queue after trailer rename: %+v", n)
 	}
 }
 
@@ -1184,8 +1182,8 @@ func checkFlatMovieTrailer(t *testing.T, ownerReady, dotted bool) {
 			t.Fatal(err)
 		}
 	}
-	if pending, parked, err := queue.CountStatesByFolder(ctx, folder.ID); err != nil || pending+parked != 0 {
-		t.Fatalf("ambiguous teaser left %d pending and %d parked movies: %v", pending, parked, err)
+	if n := movieQueueCounts(t, queue, folder.ID); n != (metadata.MatchQueueStateCounts{}) {
+		t.Fatalf("ambiguous teaser left %d pending and %d parked movies", n.Pending, n.Parked)
 	}
 }
 
@@ -1203,8 +1201,8 @@ func (h *ingestHarness) parkTrailerOwner(t *testing.T, queue *metadata.MovieMatc
 			t.Fatal(err)
 		}
 	}
-	if n, err := queue.CountByFolderAndState(ctx, job.File.MediaFolderID, "parked"); err != nil || n != 1 {
-		t.Fatalf("parked movies: %d, %v", n, err)
+	if n := movieQueueCounts(t, queue, job.File.MediaFolderID); n.Parked != 1 {
+		t.Fatalf("movie queue: %+v", n)
 	}
 }
 
@@ -1279,8 +1277,8 @@ func checkExactTrailer(t *testing.T, action string) {
 	if parked {
 		item := h.expectMatched(t, movie, batman)
 		h.expectSingleTrailer(t, item.contentID)
-		if pending, parked, err := queue.CountStatesByFolder(ctx, folder.ID); err != nil || pending+parked != 0 {
-			t.Fatalf("remaining jobs: %d pending %d parked: %v", pending, parked, err)
+		if n := movieQueueCounts(t, queue, folder.ID); n != (metadata.MatchQueueStateCounts{}) {
+			t.Fatalf("remaining jobs: %d pending %d parked", n.Pending, n.Parked)
 		}
 		return
 	}
@@ -1324,8 +1322,8 @@ func (h *ingestHarness) checkParkedTrailerInPlace(t *testing.T, queue *metadata.
 	if err := queue.SyncForFolder(ctx, file.MediaFolderID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := queue.CountByFolder(ctx, file.MediaFolderID); err != nil || n != 0 {
-		t.Fatalf("already attached trailer left %d jobs: %v", n, err)
+	if n := movieQueueCounts(t, queue, file.MediaFolderID); n != (metadata.MatchQueueStateCounts{}) {
+		t.Fatalf("already attached trailer left jobs: %+v", n)
 	}
 }
 
@@ -1510,4 +1508,13 @@ func checkUnmatchedTrailer(t *testing.T) {
 	process(h.reclaimMovie(t, queue, dir, job))
 	h.expectMatched(t, movie, batman)
 	h.expectSingleTrailer(t, owner.contentID)
+}
+
+func movieQueueCounts(t *testing.T, queue *metadata.MovieMatchQueueRepository, folderID int) metadata.MatchQueueStateCounts {
+	t.Helper()
+	counts, err := queue.CountStatesByFolders(t.Context(), []int{folderID})
+	if err != nil {
+		t.Fatalf("count movie queue: %v", err)
+	}
+	return counts[folderID]
 }

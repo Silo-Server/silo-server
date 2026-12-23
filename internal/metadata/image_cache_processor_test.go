@@ -349,7 +349,7 @@ func TestImageCacheProcessorMarksSkippedWhenSourceNoLongerMatches(t *testing.T) 
 	resolver := &fakeImageResolver{url: "https://artworks.thetvdb.com/banners/episode.jpg"}
 	episodes := &fakeEpisodeStillUpdater{updated: false}
 
-	processor := NewImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
+	processor := newTestImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
 	stats, err := processor.RunOnce(context.Background(), "test-worker", 10, 1)
 	if err != nil {
 		t.Fatalf("RunOnce() error = %v", err)
@@ -385,7 +385,7 @@ func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T
 	resolver := &fakeImageResolver{url: "https://artworks.thetvdb.com/banners/episode.jpg"}
 	episodes := &fakeEpisodeStillUpdater{updated: true}
 
-	processor := NewImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
+	processor := newTestImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
 	var progressUpdates []ImageCacheRunStats
 	stats, err := processor.RunUntilIdle(
 		context.Background(),
@@ -476,7 +476,7 @@ func TestImageCacheProcessorDiscoveryWrapsForConcurrentUpdates(t *testing.T) {
 		},
 		claimedResults: [][]*models.MetadataImageCacheJob{{}, {job}, {}},
 	}
-	processor := NewImageCacheProcessor(
+	processor := newTestImageCacheProcessor(
 		jobs,
 		&fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/2/still", Ext: ".webp"}},
 		&fakeImageResolver{url: "https://artworks.thetvdb.com/episode-2.jpg"},
@@ -518,7 +518,7 @@ func TestImageCacheProcessorDiscoveryRetryStartsFromDurableState(t *testing.T) {
 			{},
 		},
 	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	processor := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 
 	if _, err := processor.RunUntilIdle(context.Background(), "test-worker", 1000, 2, 0, nil); !errors.Is(err, discoveryErr) {
 		t.Fatalf("first RunUntilIdle() error = %v, want %v", err, discoveryErr)
@@ -533,7 +533,7 @@ func TestImageCacheProcessorDiscoveryRetryStartsFromDurableState(t *testing.T) {
 
 func TestImageCacheProcessorManualBackfillFailsClosedWhenDisabled(t *testing.T) {
 	jobs := &loopingImageCacheJobs{}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	processor := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 	processor.SetEnabled(false)
 	_, err := processor.RunUntilIdle(context.Background(), "test-worker", 2, 2, 0, nil)
 	if !errors.Is(err, ErrImageCachingDisabled) {
@@ -548,7 +548,7 @@ func TestImageCacheProcessorManualBackfillStopsDiscoveryWhenDisabledMidRun(t *te
 	job := testEpisodeStillJob(91, 1, "tvdb://banners/episode-1.jpg", false)
 	jobs := &loopingImageCacheJobs{claimedResults: [][]*models.MetadataImageCacheJob{{job}}}
 	cacher := &fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/1/still", Ext: ".webp"}}
-	processor := NewImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
+	processor := newTestImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
 	cacher.after = func() { processor.SetEnabled(false) }
 	_, err := processor.RunUntilIdle(context.Background(), "test-worker", 2, 2, 0, nil)
 	if !errors.Is(err, ErrImageCachingDisabled) {
@@ -565,7 +565,7 @@ func TestImageCacheProcessorRequeuesClaimedTailWhenDisabled(t *testing.T) {
 		jobs.claimed = append(jobs.claimed, testEpisodeStillJob(i, 1, "tvdb://banners/episode-1.jpg", false))
 	}
 	cacher := &fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/1/still", Ext: ".webp"}}
-	processor := NewImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
+	processor := newTestImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
 	cacher.after = func() { processor.SetEnabled(false) }
 	stats, err := processor.RunOnce(context.Background(), "test-worker", 4, 1)
 	if err != nil {
@@ -588,7 +588,7 @@ func TestImageCacheProcessorSerializesDrainAndBackfill(t *testing.T) {
 		secondEntered: make(chan struct{}),
 		releaseFirst:  make(chan struct{}),
 	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	processor := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 	firstDone := make(chan error, 1)
 	go func() {
 		_, err := processor.DrainUntilIdle(context.Background(), "drain-worker", 1000, 2, time.Minute, nil)
@@ -626,7 +626,7 @@ func TestImageCacheProcessorCancelsWhileWaitingForRunGate(t *testing.T) {
 		secondEntered: make(chan struct{}),
 		releaseFirst:  make(chan struct{}),
 	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	processor := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 	firstDone := make(chan error, 1)
 	go func() {
 		_, err := processor.DrainUntilIdle(context.Background(), "drain-worker", 2, 2, time.Minute, nil)
@@ -1023,5 +1023,20 @@ func TestImageCacheProcessorDrainClaimsAgainAfterPageRequeues(t *testing.T) {
 		if !slices.Contains(jobs.succeeded, 9) || len(jobs.requeued) != 0 {
 			t.Fatalf("succeeded=%v still queued=%d claims=%d stats=%+v, want the requeued job 9 claimed again and cached", jobs.succeeded, len(jobs.requeued), jobs.claims, stats)
 		}
+	})
+}
+
+func newTestImageCacheProcessor(
+	jobs ImageCacheJobClaimer,
+	cacher ImageCacher,
+	resolver interface {
+		ResolveImageURL(ctx context.Context, path string, variant string) string
+	},
+	seasons SeasonArtworkUpdater,
+	episodes EpisodeStillUpdater,
+) *ImageCacheProcessor {
+	return NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{
+		Seasons:  seasons,
+		Episodes: episodes,
 	})
 }

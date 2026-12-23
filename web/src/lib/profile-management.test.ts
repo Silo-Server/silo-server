@@ -85,6 +85,13 @@ describe("profile-management", () => {
     expect(avatarCategories({ categories })).toEqual(categories);
     const profile = makeProfile({ avatar: avatarPresetRef(id) });
     expect(buildProfileUpdateFromDraft(createProfileDraft(profile)).avatar).toBe(profile.avatar);
+    const signed = `/api/v2/profile-avatars/${id}.0f.png?exp=1&sig=a`;
+    const picture = (image_url: string) =>
+      avatarCategories({
+        categories: [{ ...categories[0]!, presets: [{ ...preset, image_url }] }],
+      })[0]!.presets[0]!.url;
+    expect(picture(signed)).toBe(signed);
+    expect(picture(`https://other.example${signed}`)).toBe(preset.url);
     preset.url = "/profile-avatars/farm-cow.png";
     expect(avatarCategories({ categories })).toEqual(legacyAvatarCategories);
   });

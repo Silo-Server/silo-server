@@ -192,11 +192,8 @@ func TestShutdownRequeuesRunningScanWithFollowUpDB(t *testing.T) {
 	if got, err := repo.GetByID(ctx, run.ID); err != nil || got.Status != StatusCompleted {
 		t.Fatalf("requeued run after restart = %#v, %v; want completed", got, err)
 	}
-	followUp, err := repo.GetActiveByScope(ctx, folderID, ModeLibrary, "")
-	if err != nil {
-		t.Fatalf("load follow-up run: %v", err)
-	}
-	if followUp.ID == run.ID || followUp.Status != StatusAccepted || followUp.Trigger != "autoscan:sonarr" {
+	followUp := activeLibraryRun(t, repo, folderID)
+	if followUp == nil || followUp.ID == run.ID || followUp.Status != StatusAccepted || followUp.Trigger != "autoscan:sonarr" {
 		t.Fatalf("follow-up run = %#v, want a new accepted autoscan:sonarr run", followUp)
 	}
 }
@@ -247,8 +244,8 @@ func TestCancelByLibraryStillCancelsRunningScanDB(t *testing.T) {
 	if got.Status != StatusCancelled {
 		t.Fatalf("run after cancel = status %s, want %s", got.Status, StatusCancelled)
 	}
-	if active, err := repo.GetActiveByScope(ctx, folderID, ModeLibrary, ""); !errors.Is(err, ErrScanRunNotFound) {
-		t.Fatalf("active run after cancel = %#v, %v; want none", active, err)
+	if active := activeLibraryRun(t, repo, folderID); active != nil {
+		t.Fatalf("active run after cancel = %#v, want none", active)
 	}
 }
 
@@ -563,4 +560,18 @@ func TestExplicitFileRequestJoinsActiveRunAsFollowUpDB(t *testing.T) {
 	if owed, _, err := repo.Create(ctx, explicit); err != nil || owed.FollowupTrigger != "path" {
 		t.Fatalf("admin request on running admin run: err=%v run=%#v", err, owed)
 	}
+}
+
+func activeLibraryRun(t *testing.T, repo *Repository, folderID int) *models.ScanRun {
+	t.Helper()
+	runs, err := repo.ListActive(t.Context())
+	if err != nil {
+		t.Fatalf("list active runs: %v", err)
+	}
+	for _, run := range runs {
+		if run.MediaFolderID == folderID && run.Mode == ModeLibrary {
+			return run
+		}
+	}
+	return nil
 }

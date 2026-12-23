@@ -17,9 +17,8 @@ type movieAliasProvider struct {
 	queries []SearchQuery
 }
 
-func (p *movieAliasProvider) Slug() string       { return p.slug }
-func (p *movieAliasProvider) Name() string       { return p.slug }
-func (p *movieAliasProvider) ForTypes() []string { return []string{"movie"} }
+func (p *movieAliasProvider) Slug() string { return p.slug }
+func (p *movieAliasProvider) Name() string { return p.slug }
 func (p *movieAliasProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.queries = append(p.queries, query)
 	return p.results[query.Title], p.err
@@ -36,8 +35,7 @@ func newMovieAliasHarness(t *testing.T) (*testHarness, *models.MediaFile, *movie
 		ID: 10, Type: "movies", Enabled: true, Paths: []string{"/movies"}, MetadataLanguage: "en",
 	}}}
 	path := "/movies/Lantern Voyage (2020)/Another Story (2020).mkv"
-	_, assignments := naming.InferRootAssignments([]string{path}, "movies", 10, nil, "/movies")
-	identity := naming.InferGroupIdentity(path, "movies", assignments[path])
+	identity := naming.InferGroupIdentity(path, "movies", naming.NewRootInference("movies", "/movies").Add(path))
 	if identity.State != "ambiguous" {
 		t.Fatalf("fixture must have a title conflict: %+v", identity)
 	}

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -108,24 +107,6 @@ func TestCollectLogicalFilePaths_DedupesSharedPhysicalDirsAndCycles(t *testing.T
 	}
 }
 
-func TestShouldSkipStableConfirmedFile_DoesNotSkipAssignmentChanges(t *testing.T) {
-	t.Parallel()
-
-	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
-	existing := &models.MediaFile{
-		ContentID:      "matched-content",
-		FileSize:       1_000,
-		FileModifiedAt: &modifiedAt,
-	}
-
-	if shouldSkipStableConfirmedFile(existing, "matched", 1_000, modifiedAt, []string{"root_assignment_changed"}, false) {
-		t.Fatal("expected assignment changes to bypass stable-file skip")
-	}
-	if !shouldSkipStableConfirmedFile(existing, "matched", 1_000, modifiedAt, nil, false) {
-		t.Fatal("expected unchanged matched file to use stable-file skip")
-	}
-}
-
 func TestFailedProbeRepairPreservesExistingProbe(t *testing.T) {
 	if !shouldPreserveExistingProbeAfterProbeFailure([]string{"probe_repair"}, nil, false) {
 		t.Fatal("migration-triggered repair failure would overwrite existing probe metadata")
@@ -193,4 +174,24 @@ func TestSyncVanishedVideoQueuesUsesParentAndExactFileScopes(t *testing.T) {
 	if movie.folderID != 17 || movie.scope != filepath.Clean(filePath) {
 		t.Fatalf("movie sync = folder %d scope %q", movie.folderID, movie.scope)
 	}
+}
+
+// collectLogicalFilePaths walks the given roots and returns the media files
+// found, plus how many entries the walk could not read or resolve.
+//
+// walkLogicalTree deliberately swallows per-entry Lstat/ReadDir failures so one
+// bad file cannot abort a scan of a million. That makes the returned list
+// non-authoritative wherever a failure occurred: a mount that dies partway
+// through traversal yields a short list that looks exactly like a large
+// deletion.
+//
+// The second return value is the logical path of every entry the walk could
+// not read or resolve. Callers must treat those paths as unreconcilable —
+// anything cataloged at or under one of them may exist without having been
+// seen. Scoping the protection to those paths rather than to the whole root
+// matters: a dangling symlink is permanent, and protecting its entire library
+// root would suppress missing-file reconciliation there on every future scan.
+func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, error) {
+	filePaths, walkFailures, _, err := collectLogicalFilePathsAndSidecars(ctx, walkRoots, libraryType, libraryRoots)
+	return filePaths, walkFailures, err
 }

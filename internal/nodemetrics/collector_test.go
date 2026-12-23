@@ -3,6 +3,7 @@ package nodemetrics
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -44,4 +45,38 @@ func TestCollectorDoesNotBlockOnAWedgedMount(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("scrape blocked behind a wedged mount")
 	}
+}
+
+// A Prometheus server is a reader like any other. A scrape that took the last
+// sample of a resting sampler would graph figures up to a minute old, with
+// nothing in them to say so.
+func TestScrapeOfARestingSamplerIsFresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.writeIdleHost()
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now, RestUnread: true})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s.Start(ctx)
+		time.Sleep(10*time.Minute + 30*time.Second) //nolint:forbidigo // synctest's fake clock: unread, and between two samples.
+		synctest.Wait()
+		tree.write("loadavg", "3.5 0 0 0/0 0\n")
+
+		registry := prometheus.NewRegistry()
+		registry.MustRegister(collector{sampler: s})
+		families, err := registry.Gather()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, family := range families {
+			if family.GetName() != "streamapp_node_load1" {
+				continue
+			}
+			if load := family.GetMetric()[0].GetGauge().GetValue(); load != 3.5 {
+				t.Errorf("scraped load %v, want 3.5, the load at the time of the scrape", load)
+			}
+			return
+		}
+		t.Error("the scrape has no load")
+	})
 }

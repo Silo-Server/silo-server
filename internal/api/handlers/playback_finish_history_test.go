@@ -230,25 +230,11 @@ func TestFailedJellyfinHistoryWriteIsRecoveredByAnotherCopy(t *testing.T) {
 	assertOneCompletedPlay(t, sqlite)
 }
 
-// failingHintsStore fails version-hint writes, as a dropped database
-// connection after the history insert would.
-type failingHintsStore struct{ userstore.UserStore }
-
-func (s failingHintsStore) AddVisibleHistory(ctx context.Context, entry userstore.WatchHistoryEntry) (userstore.WatchHistoryEntry, error) {
-	return userstore.AddVisibleHistory(ctx, s.UserStore, entry)
-}
-
-func (failingHintsStore) UpdateProgressHints(context.Context, string, string, userstore.VersionHints) error {
-	return errors.New("connection reset")
-}
-
-// TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints covers a stop
-// whose history row commits and whose hints write then fails: the profile is
-// still refreshed for the new play, once, since later copies find the play
-// already recorded.
-func TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints(t *testing.T) {
-	sqlite := newPlaybackTestStore(t)
-	store := failingHintsStore{sqlite}
+// TestRecordedJellyfinPlayRefreshesProfileOnce covers two copies of one play:
+// the stop records it and refreshes the profile, and the copy that expires
+// later finds the play recorded and doesn't refresh it again.
+func TestRecordedJellyfinPlayRefreshesProfileOnce(t *testing.T) {
+	store := newPlaybackTestStore(t)
 	admin := &recordingPlaybackAdminStore{}
 	stopped := newFinishHistoryReplica(store, admin, finishHistoryFile())
 	stale := newFinishHistoryReplica(store, admin, finishHistoryFile())
@@ -264,7 +250,7 @@ func TestRecordedJellyfinPlayRefreshesProfileDespiteFailedHints(t *testing.T) {
 	}
 	stale.expire(staleCopy)
 
-	assertOneCompletedPlay(t, sqlite)
+	assertOneCompletedPlay(t, store)
 	if notifier.calls != 1 {
 		t.Fatalf("profile refreshes = %d, want 1", notifier.calls)
 	}
@@ -444,8 +430,8 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	// its reason; an admin terminate and a delayed expiry recorded with
 	// earlier ends do not replace the stop.
 	finalize(600, 10*time.Minute, AdminPlaybackHistoryEntry{EndReason: PlaybackEndExpired})
-	finalize(500, 9*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-1", DevicePlatform: "tvOS", ClientName: "Silo tvOS", ClientVersion: "2.1.0", VideoDecision: "direct", AudioDecision: "transcode"})
-	finalize(700, 12*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-2", DevicePlatform: "iOS", ClientName: "Other", ClientVersion: "9", VideoDecision: "transcode", AudioDecision: "direct", EndReason: PlaybackEndStopped})
+	finalize(500, 9*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-1", DevicePlatform: "tvOS", ClientName: "Silo tvOS", ClientVersion: "2.1.0", ClientBuild: "31", VideoDecision: "direct", AudioDecision: "transcode"})
+	finalize(700, 12*time.Minute, AdminPlaybackHistoryEntry{DeviceID: "tv-2", DevicePlatform: "iOS", ClientName: "Other", ClientVersion: "9", ClientBuild: "90", VideoDecision: "transcode", AudioDecision: "direct", EndReason: PlaybackEndStopped})
 	finalize(700, 11*time.Minute, AdminPlaybackHistoryEntry{EndReason: PlaybackEndTerminated})
 	// The same holds when the stop got no further, so ended_at never moved
 	// past the expiry.
@@ -533,6 +519,7 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 		{"device_platform", text(got.DevicePlatform), "tvOS"},
 		{"client_name", text(got.ClientName), "Silo tvOS"},
 		{"client_version", text(got.ClientVersion), "2.1.0"},
+		{"client_build", text(got.ClientBuild), "31"},
 		{"video_decision", text(got.VideoDecision), "direct"},
 		{"audio_decision", text(got.AudioDecision), "transcode"},
 		{"end_reason", text(got.EndReason), "stopped"},

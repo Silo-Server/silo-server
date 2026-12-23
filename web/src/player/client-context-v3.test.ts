@@ -256,6 +256,27 @@ describe("browser decode engine capabilities", () => {
     );
   });
 
+  it("identifies HEVC that only the media element decodes", () => {
+    const claims = (hevc: string[], engineCodecs: string[]) =>
+      buildDeliveriesV3({ ...probe, codecsVideo: hevc }, "test", {
+        ...engine,
+        videoCodecs: engineCodecs,
+      }).original_http?.validated_claims;
+    expect(claims(["hevc"], ["h264"])).toContain("native_only_hevc_v1");
+    expect(claims(["hevc"], ["hevc"])).not.toContain("native_only_hevc_v1");
+    expect(claims([], ["h264"])).not.toContain("native_only_hevc_v1");
+  });
+
+  it("offers MP3 in MP4 files but not in native HLS", () => {
+    const mp3 = { ...probe, progressiveCodecsAudio: ["aac", "mp3"], nativeHLS: true };
+    delete (mp3 as { mseCodecsVideo?: string[] }).mseCodecsVideo;
+    const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15";
+    const deliveries = buildDeliveriesV3(mp3, safari, engine);
+    expect(deliveries.progressive?.audio_decode_codecs).toContain("mp3");
+    expect(deliveries.hls?.features).toContain("native_hls_playback_v1");
+    expect(deliveries.hls?.audio_decode_codecs).toEqual(["aac"]);
+  });
+
   it("claims managed range only when WebGPU can tone-map", () => {
     const deliveries = buildDeliveriesV3(probe, "test", { ...engine, hdr: false });
     expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);

@@ -139,8 +139,6 @@ test-go: embed-stub
 # DATABASE_URL=<url> SECRET_KEY=<32+ chars> go run ./cmd/silo/ --migrate-only.
 DB_PINS := scripts/ci/db-pins.txt
 DB_CONTRACTS := scripts/ci/db-contracts.txt
-# Older branches ignore CI_DB_PINS_SHARD and run the full list when the
-# reusable workflow on main requests more shards than their runner supports.
 DB_PINS_SHARD ?= $(or $(CI_DB_PINS_SHARD),all)
 test-db-pins: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
@@ -398,11 +396,17 @@ verify-apiv2-fixtures-siblings:
 verify-local-paths:
 	scripts/check-local-path-leaks.sh
 
+# Type-check the macOS node and its installer's tests, which Linux never
+# compiles. `make build-node-darwin` builds the real binary.
+.PHONY: verify-darwin-node
+verify-darwin-node: embed-stub
+	go run ./scripts/ci/darwincheck
+
 # Fail on tracked paths that name the same file on a case-insensitive file
 # system (macOS, Windows), including JS/TS modules that differ only in case
 # once the extension an import omits is removed.
 verify-case-collisions:
-	go run ./scripts/ci/casecollisions
+	python3 scripts/ci/case_collisions.py
 
 # Create a timestamped Goose SQL migration. Usage: make migrate-create NAME=add_thing
 migrate-create:

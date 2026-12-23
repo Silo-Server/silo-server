@@ -13,6 +13,7 @@ import {
   buildWatchHref,
   buildWatchPageProps,
   buildWatchRouteRequest,
+  parseWatchHref,
 } from "./watchRouteHelpers";
 
 const profile = {
@@ -89,6 +90,103 @@ describe("buildWatchRouteRequest", () => {
 });
 
 describe("buildWatchPageProps", () => {
+  /** CD1 (file 11) and CD2 (file 21), and the same movie as one file (31). */
+  function splitDetail(lastFileId?: number) {
+    const version = (file_id: number) => ({ file_id, resolution: "1080p" }) as FileVersion;
+    return makeWatchDetail({
+      versions: [11, 21, 31].map(version),
+      playback_variants: [
+        {
+          variant_id: "parts",
+          part_count: 2,
+          parts: [
+            { part_index: 1, total_duration: 120, versions: [version(11)] },
+            { part_index: 2, total_duration: 120, versions: [version(21)] },
+          ],
+        },
+        {
+          variant_id: "single",
+          part_count: 1,
+          parts: [{ part_index: 1, total_duration: 240, versions: [version(31)] }],
+        },
+      ],
+      user_data: {
+        played: true,
+        is_in_progress: true,
+        position_seconds: 155,
+        duration_seconds: 240,
+        last_file_id: lastFileId,
+      },
+    });
+  }
+
+  it.each([
+    ["leaves a part to the server", "fileId=11", 21, 0, false],
+    ["leaves the last played part to the server", "", 21, 0, false],
+    ["leaves an unknown file to the server", "", 999, 0, false],
+    ["starts over at zero", "fileId=11&restart=1", 21, 0, true],
+    ["resumes a single file at the saved position", "fileId=31", 21, 155, false],
+  ] as const)("%s", (_name, query, lastFileId, initialPosition, forceInitialPosition) => {
+    const props = buildWatchPageProps({
+      request: makeRequest(query),
+      item: splitDetail(lastFileId),
+      currentProfile: profile,
+    });
+    expect(props).toMatchObject({ initialPosition, forceInitialPosition });
+  });
+
+  it.each([
+    ["restarting without a file", "restart=1", 155, 11],
+    ["with nothing saved", "", 0, 11],
+    ["resuming without a file", "", 155, undefined],
+    ["restarting a file the viewer named", "restart=1&fileId=21", 155, 21],
+  ] as const)("opens the first part when %s", (_name, query, saved, fileId) => {
+    const item = splitDetail(21);
+    item.user_data!.position_seconds = saved;
+    const props = buildWatchPageProps({
+      request: makeRequest(query),
+      item,
+      currentProfile: profile,
+    });
+    expect(props.fileId).toBe(fileId);
+  });
+
+  // The player refreshes the detail its page reads, whichever file it starts.
+  it.each([
+    ["the last played single file", "restart=1", 31, undefined, undefined],
+    ["the first part", "restart=1", 21, 11, undefined],
+    ["a file the viewer named", "restart=1&fileId=21", 11, 21, 21],
+  ] as const)(
+    "keys its refreshes by the page's file when starting %s",
+    (_name, query, last, fileId, detailFileId) => {
+      const props = buildWatchPageProps({
+        request: makeRequest(query),
+        item: splitDetail(last),
+        currentProfile: profile,
+      });
+      expect(props).toMatchObject({ fileId, detailFileId });
+    },
+  );
+
+  it("starts the next part at zero on handoff and resumes it after reload", () => {
+    const request = createWatchRouteRequest({
+      contentId: "movie-1",
+      fileId: 21,
+      startNextPart: true,
+    });
+    const item = splitDetail(11);
+    expect(buildWatchPageProps({ request, item, currentProfile: profile })).toMatchObject({
+      fileId: 21,
+      initialPosition: 0,
+      forceInitialPosition: true,
+    });
+    const reloaded = parseWatchHref(buildWatchHref(request))!;
+    expect(reloaded.requestKey).toBe(request.requestKey);
+    expect(buildWatchPageProps({ request: reloaded, item, currentProfile: profile })).toMatchObject(
+      { fileId: 21, forceInitialPosition: false },
+    );
+  });
+
   it("prefers effective subtitle defaults from watch detail over raw profile values", () => {
     const props = buildWatchPageProps({
       request: makeRequest(),

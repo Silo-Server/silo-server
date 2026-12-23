@@ -199,7 +199,7 @@ func TestAudiobookMarkListenedPostgres(t *testing.T) {
 	}
 	listen := func(at time.Time) {
 		t.Helper()
-		if _, err := handler.watchState.RecordPlaybackStop(ctx, f.userID, f.profileID, book, 4200, 1200, at, userstore.VersionHints{}, userstore.ProgressThresholds{}); err != nil {
+		if _, err := handler.watchState.RecordPlaybackStop(ctx, f.userID, f.profileID, book, 4200, 1200, at, nil, userstore.VersionHints{}, userstore.ProgressThresholds{}); err != nil {
 			t.Fatal(err)
 		}
 	}
