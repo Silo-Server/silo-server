@@ -187,6 +187,12 @@ type preparedTransportV3 struct {
 	rollbackRequired   func() error
 	applySession       func() (func() error, error)
 	afterDurableCommit func()
+	// completeBy is when a replan's shared encoder claim expires, so its plan
+	// must be durable before then. Zero when it holds none.
+	completeBy time.Time
+	// endPreparation frees the context the transport was prepared under, once
+	// the replan has been committed or rolled back.
+	endPreparation context.CancelFunc
 	// sessionRecipe is the recovery card of a header-authenticated transport,
 	// recorded once the transport commits (recordSessionRecipeV3). Nil for a
 	// token-bearing attempt, whose URLs carry the recipe themselves.
@@ -194,6 +200,15 @@ type preparedTransportV3 struct {
 	// keyframePlan is what the executor reported about a copy's keyframe
 	// plan (configurePlannedCopyTimelineV3).
 	keyframePlan keyframePlanV3
+}
+
+// completionContext bounds the durable commit of a replan to its shared
+// encoder claim, when it holds one.
+func (t *preparedTransportV3) completionContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if t == nil || t.completeBy.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithDeadline(ctx, t.completeBy)
 }
 
 // keyframePlanV3 is an executor's report on a keyframe-planned copy remux
@@ -515,6 +530,10 @@ type replacementAdmissionCheckerV3 interface {
 
 type replacementReservationCancellerV3 interface {
 	CancelReplacementReservation(string)
+}
+
+type replacementDeadlineV3 interface {
+	ReplacementDeadline(string) time.Time
 }
 
 type replacementStateManagerV3 interface {
@@ -6189,6 +6208,9 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "The failed plan is no longer current")
 	}
 	response, updated, transport, replanErr := h.executeReplanWithRetryV3(r, record, req)
+	if transport != nil && transport.endPreparation != nil {
+		defer transport.endPreparation()
+	}
 	if replanErr != nil {
 		if transport != nil {
 			transport.rollback()
@@ -6233,7 +6255,9 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to commit the live replacement session")
 		}
 	}
-	if err := h.PlanStoreV3.CompleteReplan(r.Context(), sessionID, req.ReplanRequestID, lease.LeaseToken, record.CurrentReplanRequestID, encoded, updated); err != nil {
+	completeCtx, cancelComplete := transport.completionContext(r.Context())
+	defer cancelComplete()
+	if err := h.PlanStoreV3.CompleteReplan(completeCtx, sessionID, req.ReplanRequestID, lease.LeaseToken, record.CurrentReplanRequestID, encoded, updated); err != nil { //nolint:nestif // each rollback failure is handled where it happens
 		if errors.Is(err, playback.ErrAttemptStoppedV3) {
 			// A stop landed on another replica while this replan ran: tear the
 			// replacement transport and the local session down and report the
@@ -7169,6 +7193,17 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	var artifactRecipe playback.ExecutableRecipeV3
 	var transport preparedTransportV3
 	var transportReused bool
+	// A sequence of slow route attempts can outlast a shared encoder claim.
+	// Bound preparation and the durable commit to it; publication and rollback
+	// still use the original request.
+	request := r
+	var completeBy time.Time
+	endPreparation := func() {}
+	defer func() {
+		if !reservationHandedOff {
+			endPreparation()
+		}
+	}()
 	for {
 		admissionErr := h.checkReplacementAdmissionV3(r.Context(), session, result)
 		if fallback, ok := surroundFallback(admissionErr); ok {
@@ -7179,6 +7214,14 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return playback.DecisionResponseV3{}, *record, nil, admissionErr
 		}
 		_, reservationHeld = h.sessionMgr.(replacementReservationCancellerV3)
+		if bounded, ok := h.sessionMgr.(replacementDeadlineV3); ok {
+			completeBy = bounded.ReplacementDeadline(session.ID)
+		}
+		if !completeBy.IsZero() {
+			preparation, cancel := context.WithDeadline(request.Context(), completeBy)
+			endPreparation = cancel
+			r = request.WithContext(preparation)
+		}
 		result.Plan.SessionID = session.ID
 		artifactRecipe = record.FrozenRecipe
 		if !seekReanchor {
@@ -7233,7 +7276,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
+			r = request
 			if fallback, ok := surroundFallback(routePreparationErrorV3(transportErr)); ok {
+				endPreparation()
 				result = fallback
 				continue
 			}
@@ -7249,6 +7294,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		}
 		break
 	}
+	r = request
+	transport.completeBy, transport.endPreparation = completeBy, endPreparation
 	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, record.LoginSessionID != "")
 	var keptSession *playback.Session
 	if transportReused || seekReanchor {

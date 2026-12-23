@@ -34,6 +34,7 @@ func ReplacedSession(ctx context.Context) string {
 type replacementReservation struct {
 	method PlayMethod
 	undo   func()
+	until  time.Time // set only while a shared claim holds an additional encoder
 }
 
 func (m *SessionManager) SetSharedAdmission(admit SharedAdmission, release func(context.Context, *Session)) {
@@ -47,6 +48,18 @@ func (m *SessionManager) SetSharedAdmission(admit SharedAdmission, release func(
 // when a new start actually reserved capacity on other replicas.
 func (s *Session) StartupDeadline() time.Time {
 	return s.sharedStartupUntil
+}
+
+// ReplacementDeadline bounds a replan that took an additional encoder on the
+// other replicas. Its claim expires then, and only the durable plan can keep
+// the encoder counted afterwards. Zero when the replan holds no such claim.
+func (m *SessionManager) ReplacementDeadline(sessionID string) time.Time {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if session := m.sessions[sessionID]; session != nil && session.replacement != nil {
+		return session.replacement.until
+	}
+	return time.Time{}
 }
 
 func (m *SessionManager) admitShared(ctx context.Context, session *Session, replacement *replacementReservation, limits SessionLimits) error {
@@ -91,6 +104,9 @@ func (m *SessionManager) admitShared(ctx context.Context, session *Session, repl
 		session.sharedStartupUntil = deadline
 	case replacement != nil && claim.Restore != nil && (original == PlayTranscode) != (replacement.method == PlayTranscode):
 		replacement.undo = func() { claim.Restore(original) }
+		if replacement.method == PlayTranscode {
+			replacement.until = deadline
+		}
 	}
 	m.mu.Unlock()
 	return err
