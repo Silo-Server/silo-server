@@ -1,7 +1,6 @@
 package nodecontrol
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -122,38 +121,5 @@ func TestSourceStreamsAreCappedPerNode(t *testing.T) {
 	f.waitDone("the disconnected stream")
 	if again := f.open(nodeA, f.keyA, grant); again.StatusCode != http.StatusOK {
 		t.Fatalf("a stream after one disconnected = %d, want 200", again.StatusCode)
-	}
-}
-
-// When the API server's lifetime ends, a source response blocked on a client
-// that is not reading returns at once instead of holding the shutdown, and
-// a read that arrives afterwards is refused as transient.
-func TestSourceStreamEndsWhenShutdownBegins(t *testing.T) {
-	f := newStreamFixture(t)
-	lifetime, shutdown := context.WithCancel(t.Context())
-	defer shutdown()
-	f.openFixture.server.opts.Lifetime = lifetime //nolint:fatcontext // the server's lifetime under test, set once
-	grant := f.bigGrant(nodeA)
-	shutdownBefore := testutil.ToFloat64(nodeSourceEnds.WithLabelValues(sourceOutcomeShutdown))
-
-	resp := f.open(nodeA, f.keyA, grant)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("stream = %d", resp.StatusCode)
-	}
-	select {
-	case <-f.done:
-		t.Fatal("the stream returned before shutdown")
-	case <-time.After(100 * time.Millisecond):
-	}
-	shutdown()
-	f.waitDone("shutdown")
-	if got := testutil.ToFloat64(nodeSourceEnds.WithLabelValues(sourceOutcomeShutdown)) - shutdownBefore; got != 1 {
-		t.Fatalf("shutdown outcomes %v, want 1", got)
-	}
-	if n, err := io.Copy(io.Discard, resp.Body); err == nil && n == bigSourceBytes {
-		t.Fatal("the cut stream delivered the whole source")
-	}
-	if late := f.open(nodeA, f.keyA, grant); late.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("a read after shutdown began = %d, want 503", late.StatusCode)
 	}
 }

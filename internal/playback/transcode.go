@@ -318,9 +318,10 @@ type TranscodeOpts struct {
 	FFmpegLogSink   FFmpegLogSink
 
 	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
-	// delivery feature: FFmpeg's real playlist carries a credential-sized
-	// query once through EXT-X-DEFINE instead of on every segment URI. It
-	// changes playlist text only, never media bytes.
+	// delivery feature: the playlists the server builds and FFmpeg's real
+	// playlist carry a credential-sized query once through EXT-X-DEFINE
+	// instead of on every segment URI. Without it every playlist stays
+	// literal. It changes playlist text only, never media bytes.
 	HLSVariableSubstitution bool
 	// PrepareProgressSink receives PrepareFile's live encode progress. Like
 	// the log sink it is process-local and never frozen into a recipe.
@@ -4733,20 +4734,15 @@ func sameManifestFile(current, inherited os.FileInfo) bool {
 // at 10 ms.
 const outputPollInterval = 10 * time.Millisecond
 
-// WaitForManifest polls until the manifest is ready for playback or the timeout
-// expires. It keeps the initial request open long enough for FFmpeg to write
-// the first safe playback window instead of forcing the client to race a 503.
-func (s *TranscodeSession) WaitForManifest(timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(context.Background(), timeout, false)
-}
-
-// WaitForManifestContext is WaitForManifest that also returns ctx.Err() as
-// soon as ctx ends. It does not stop FFmpeg.
+// WaitForManifestContext polls until the manifest is ready for playback or the
+// timeout expires. It keeps the initial request open long enough for FFmpeg to
+// write the first safe playback window instead of forcing the client to race a
+// 503. It returns ctx.Err() as soon as ctx ends, and does not stop FFmpeg.
 func (s *TranscodeSession) WaitForManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
 	return s.waitForManifest(ctx, timeout, false)
 }
 
-// WaitForGenerationManifest is WaitForManifest for startup readiness: it
+// WaitForGenerationManifest is WaitForManifestContext for startup readiness: it
 // accepts only a manifest the current FFmpeg generation wrote. A reconstruct
 // or replacement that reuses an output directory still holds the previous
 // generation's stream.m3u8 and segments, which would otherwise report a
@@ -5728,7 +5724,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 	segCount := syntheticSegmentCount(totalDur, segDur)
 
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery)
+	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
 
 	hlsVersion := 3
 	if initMap {
@@ -6768,16 +6764,11 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 	}
 }
 
-// WaitForOpenSegment is the opened-file counterpart to WaitForSegment. It
-// closes the stat-to-open race for HTTP serving while preserving the same
-// restart and ffmpeg-exit error contract.
-func (s *TranscodeSession) WaitForOpenSegment(name string, timeout time.Duration) (*SegmentLease, error) {
-	return s.WaitForOpenSegmentContext(context.Background(), name, timeout)
-}
-
-// WaitForOpenSegmentContext is WaitForOpenSegment that also returns ctx.Err()
-// as soon as ctx ends, so a request the client abandoned stops polling. It
-// does not stop FFmpeg.
+// WaitForOpenSegmentContext is the opened-file counterpart to WaitForSegment.
+// It closes the stat-to-open race for HTTP serving while preserving the same
+// restart and ffmpeg-exit error contract. It returns ctx.Err() as soon as ctx
+// ends, so a request the client abandoned stops polling, and does not stop
+// FFmpeg.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
@@ -7232,15 +7223,6 @@ func (s *TranscodeSession) ReportSegmentDownloaded(segNum int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reportSegmentDownloadedLocked(segNum)
-}
-
-// SegmentGeneration identifies the current ffmpeg timeline. Callers that hold
-// an open segment across a restart use it to prevent the old response from
-// advancing the replacement process's download position.
-func (s *TranscodeSession) SegmentGeneration() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.segmentGeneration
 }
 
 // ReportSegmentDownloadedForGeneration records completion only if the served
