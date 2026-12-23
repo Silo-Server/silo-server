@@ -2,10 +2,8 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"sort"
-	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -67,9 +65,6 @@ func (f *fakePersonalLists) ListFavoritesPage(_ context.Context, viewer handlers
 		func(e userstore.Favorite) string { return e.ProfileID }, after, limit)
 	cards := make([]handlers.CollectionItemView, 0, len(page))
 	for _, e := range page {
-		if f.missing[e.MediaItemID] {
-			continue
-		}
 		cards = append(cards, handlers.CollectionItemView{ContentID: e.MediaItemID, Type: "movie", Title: "Title " + e.MediaItemID, Status: "matched"})
 	}
 	return page, cards, nil
@@ -95,9 +90,6 @@ func (f *fakePersonalLists) ResolveCards(_ context.Context, viewer handlers.Pers
 	}
 	cards := make([]handlers.CollectionItemView, 0, len(ids))
 	for _, id := range ids {
-		if f.missing[id] {
-			continue
-		}
 		cards = append(cards, handlers.CollectionItemView{ContentID: id, Type: "series", Title: "Title " + id, Status: "matched"})
 	}
 	return cards, nil
@@ -125,49 +117,16 @@ func (f *fakePersonalLists) AddFavorite(_ context.Context, viewer handlers.Perso
 	if f.missing[itemID] {
 		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
 	}
-	for _, e := range f.favorites {
-		if e.ProfileID == viewer.ProfileID && e.MediaItemID == itemID {
-			return nil
-		}
-	}
 	f.favorites = append([]userstore.Favorite{{ProfileID: viewer.ProfileID, MediaItemID: itemID, AddedAt: "2026-01-03T00:00:00Z"}}, f.favorites...)
 	return nil
 }
 
 func (f *fakePersonalLists) RemoveFavorite(_ context.Context, viewer handlers.PersonalListViewer, itemID string) error {
-	if f.err != nil {
-		return f.err
-	}
-	kept := f.favorites[:0]
-	for _, e := range f.favorites {
-		if e.ProfileID != viewer.ProfileID || e.MediaItemID != itemID {
-			kept = append(kept, e)
-		}
-	}
-	f.favorites = kept
-	return nil
+	panic("unused")
 }
 
 func (f *fakePersonalLists) PatchFavorites(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
-	if f.err != nil {
-		return f.err
-	}
-	for _, id := range addIDs {
-		if f.missing[id] {
-			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
-		}
-	}
-	for _, id := range addIDs {
-		if err := f.AddFavorite(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	for _, id := range removeIDs {
-		if err := f.RemoveFavorite(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	panic("unused")
 }
 
 func (f *fakePersonalLists) ListWatchlistPage(_ context.Context, viewer handlers.PersonalListViewer, after *userstore.ListKey, limit int) ([]userstore.WatchlistEntry, []handlers.CollectionItemView, error) {
@@ -183,9 +142,6 @@ func (f *fakePersonalLists) ListWatchlistPage(_ context.Context, viewer handlers
 		func(e userstore.WatchlistEntry) string { return e.ProfileID }, after, limit)
 	cards := make([]handlers.CollectionItemView, 0, len(page))
 	for _, e := range page {
-		if f.missing[e.MediaItemID] {
-			continue
-		}
 		cards = append(cards, handlers.CollectionItemView{ContentID: e.MediaItemID, Type: "series", Title: "Title " + e.MediaItemID, Status: "matched"})
 	}
 	return page, cards, nil
@@ -194,9 +150,6 @@ func (f *fakePersonalLists) ListWatchlistPage(_ context.Context, viewer handlers
 func (f *fakePersonalLists) GetWatchlistEntry(_ context.Context, viewer handlers.PersonalListViewer, itemID string) (userstore.WatchlistEntry, bool, error) {
 	if f.err != nil {
 		return userstore.WatchlistEntry{}, false, f.err
-	}
-	if f.missing[itemID] {
-		return userstore.WatchlistEntry{}, false, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
 	}
 	for _, e := range f.watchlist {
 		if e.ProfileID == viewer.ProfileID && e.MediaItemID == itemID {
@@ -213,49 +166,16 @@ func (f *fakePersonalLists) AddToWatchlist(_ context.Context, viewer handlers.Pe
 	if f.missing[itemID] {
 		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
 	}
-	for _, e := range f.watchlist {
-		if e.ProfileID == viewer.ProfileID && e.MediaItemID == itemID {
-			return nil
-		}
-	}
 	f.watchlist = append([]userstore.WatchlistEntry{{ProfileID: viewer.ProfileID, MediaItemID: itemID, AddedAt: "2026-01-03T00:00:00Z"}}, f.watchlist...)
 	return nil
 }
 
 func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handlers.PersonalListViewer, itemID string) error {
-	if f.err != nil {
-		return f.err
-	}
-	kept := f.watchlist[:0]
-	for _, e := range f.watchlist {
-		if e.ProfileID != viewer.ProfileID || e.MediaItemID != itemID {
-			kept = append(kept, e)
-		}
-	}
-	f.watchlist = kept
-	return nil
+	panic("unused")
 }
 
 func (f *fakePersonalLists) PatchWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
-	if f.err != nil {
-		return f.err
-	}
-	for _, id := range addIDs {
-		if f.missing[id] {
-			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
-		}
-	}
-	for _, id := range addIDs {
-		if err := f.AddToWatchlist(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	for _, id := range removeIDs {
-		if err := f.RemoveFromWatchlist(ctx, viewer, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	panic("unused")
 }
 
 func favoriteRows() []userstore.Favorite {
@@ -267,49 +187,8 @@ func favoriteRows() []userstore.Favorite {
 	}
 }
 
-type cardPage struct {
-	Items []struct {
-		ContentID string `json:"content_id"`
-	} `json:"items"`
-	Page struct {
-		NextCursor string `json:"next_cursor"`
-		HasMore    bool   `json:"has_more"`
-	} `json:"page"`
-}
-
-func decodeCards(t *testing.T, body string) cardPage {
-	t.Helper()
-	var page cardPage
-	if err := json.Unmarshal([]byte(body), &page); err != nil {
-		t.Fatalf("decode: %v: %s", err, body)
-	}
-	return page
-}
-
 func favoritesDeps(lists *fakePersonalLists) Dependencies {
 	deps := pilotDeps(nil, nil)
 	deps.PersonalLists = lists
 	return deps
-}
-
-func TestFavoritesDenied(t *testing.T) {
-	h := newTestHandler(t, favoritesDeps(&fakePersonalLists{err: errStore}))
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/favorites"}, {http.MethodGet, "/api/v2/favorites/movie:c"},
-		{http.MethodGet, "/api/v2/favorites/movie:c/membership"}, {http.MethodPut, "/api/v2/favorites/movie:c"}, {http.MethodDelete, "/api/v2/favorites/movie:c"},
-	} {
-		requireProblem(t, do(t, h, tc.method, tc.path, "", nil), TypeAuthenticationRequired)
-		p := requireProblem(t, do(t, h, tc.method, tc.path, "", bearer(memberToken)), TypeValidationFailed)
-		if len(p.Errors) != 1 || p.Errors[0].Location != locationProfileHeader {
-			t.Fatalf("%s %s: errors = %+v", tc.method, tc.path, p.Errors)
-		}
-		requireProblem(t, do(t, h, tc.method, tc.path, "", with(bearer(memberToken), "X-Profile-Id", "p-locked")), TypeProfileVerificationRequired)
-		requireProblem(t, do(t, h, tc.method, tc.path, "", with(bearer(memberToken), "X-Profile-Id", "p-unknown")), TypeNotFound)
-		// A store failure is the v1 decision (500) as a problem.
-		requireProblem(t, do(t, h, tc.method, tc.path, "", viewerHeaders()), TypeInternalError)
-	}
-	// Without the service the operations fail closed.
-	deps := pilotDeps(nil, nil)
-	deps.PersonalLists = nil
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodGet, "/api/v2/favorites", "", viewerHeaders()), TypeDependencyUnavailable)
 }

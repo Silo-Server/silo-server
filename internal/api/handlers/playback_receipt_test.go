@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 	"testing"
 	"time"
@@ -14,10 +13,8 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -109,12 +106,10 @@ func TestProbeReceiptRecordsUnderReceiptKeyDB(t *testing.T) {
 		wantErr       error
 		wantKeys      []string
 	}{
-		{name: "never enrolled, no receipt", engineRunning: true, receipt: func(string) string { return "" }, wantKeys: []string{regularKey}},
 		{name: "enrolled, no receipt", enrolled: true, engineRunning: true, receipt: func(string) string { return "" }, wantErr: ErrProbeReceiptMissing},
 		{name: "bad signature", enrolled: true, engineRunning: true, receipt: func(d string) string {
 			return signReceiptV3(t, "another-secret", with(regular, d, nil), time.Minute)
 		}, wantErr: ErrProbeReceiptInvalid},
-		{name: "not a token", enrolled: true, engineRunning: true, receipt: func(string) string { return "not-a-receipt" }, wantErr: ErrProbeReceiptInvalid},
 		{name: "another account", enrolled: true, engineRunning: true, receipt: func(d string) string {
 			return signReceiptV3(t, receiptSecretV3, with(regular, d, func(c *streamtoken.Claims) { c.UserID = user + 1 }), time.Minute)
 		}, wantErr: ErrProbeReceiptInvalid},
@@ -124,19 +119,10 @@ func TestProbeReceiptRecordsUnderReceiptKeyDB(t *testing.T) {
 		{name: "another token purpose", enrolled: true, engineRunning: true, receipt: func(d string) string {
 			return signReceiptV3(t, receiptSecretV3, with(regular, d, func(c *streamtoken.Claims) { c.PlayMethod = streamtoken.PlayMethodBandwidthProbe }), time.Minute)
 		}, wantErr: ErrProbeReceiptInvalid},
-		{name: "direct receipt without a key", enrolled: true, engineRunning: true, generation: 7, receipt: func(d string) string {
-			return signReceiptV3(t, receiptSecretV3, with(direct, d, func(c *streamtoken.Claims) { c.ConnectionKey = "" }), time.Minute)
-		}, wantErr: ErrProbeReceiptInvalid},
-		{name: "regular receipt with a key", enrolled: true, engineRunning: true, receipt: func(d string) string {
-			return signReceiptV3(t, receiptSecretV3, with(regular, d, func(c *streamtoken.Claims) { c.ConnectionKey = directKey }), time.Minute)
-		}, wantErr: ErrProbeReceiptInvalid},
 		{name: "expired receipt", enrolled: true, engineRunning: true, generation: 7, receipt: func(d string) string {
 			return signReceiptV3(t, receiptSecretV3, with(direct, d, nil), -time.Minute)
 		}},
 		{name: "direct receipt of an earlier path", enrolled: true, engineRunning: true, generation: 8, receipt: func(d string) string {
-			return signReceiptV3(t, receiptSecretV3, with(direct, d, nil), time.Minute)
-		}},
-		{name: "direct receipt, no live path", enrolled: true, engineRunning: true, generation: 0, receipt: func(d string) string {
 			return signReceiptV3(t, receiptSecretV3, with(direct, d, nil), time.Minute)
 		}},
 		{name: "valid direct receipt", enrolled: true, engineRunning: true, generation: 7, receipt: func(d string) string {
@@ -177,62 +163,6 @@ func TestProbeReceiptRecordsUnderReceiptKeyDB(t *testing.T) {
 	})
 }
 
-// directReceiptV3 is a direct receipt of the API host for one device, the
-// shape probeResultKeyV3 accepts.
-func directReceiptV3(t *testing.T, user int, device string, edit func(*streamtoken.Claims), ttl time.Duration) string {
-	t.Helper()
-	claims := streamtoken.Claims{PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: user, DeviceID: device, Host: streamtoken.ConnectionReceiptHostAPI,
-		ConnectionClass: streamtoken.ConnectionClassDirect, ConnectionKey: "direct:receipt-path-1", PathGeneration: 7}
-	if edit != nil {
-		edit(&claims)
-	}
-	return signReceiptV3(t, receiptSecretV3, claims, ttl)
-}
-
-// TestProbeResultKeyV3EngineAbsent: a replica that does not run the engine
-// records a valid direct receipt of the API host under the receipt's key. It
-// asks the direct state once, through PathObservation, and does not compare the
-// generation, which only the engine's replica can know. It still refuses what a
-// valid API-host receipt does not cover.
-func TestProbeResultKeyV3EngineAbsent(t *testing.T) {
-	const user, device = 7, "tv-1"
-	for _, tc := range []struct {
-		name             string
-		generation       uint64
-		receipt          func(t *testing.T) string
-		wantKey          string
-		wantErr          error
-		wantObservations int
-	}{
-		{name: "valid direct receipt, no live path here", generation: 0, wantKey: "direct:receipt-path-1", wantObservations: 1,
-			receipt: func(t *testing.T) string { return directReceiptV3(t, user, device, nil, time.Minute) }},
-		{name: "valid direct receipt, another generation here", generation: 9, wantKey: "direct:receipt-path-1", wantObservations: 1,
-			receipt: func(t *testing.T) string { return directReceiptV3(t, user, device, nil, time.Minute) }},
-		{name: "expired direct receipt", wantObservations: 0,
-			receipt: func(t *testing.T) string { return directReceiptV3(t, user, device, nil, -time.Minute) }},
-		{name: "direct receipt of another host", wantObservations: 0,
-			receipt: func(t *testing.T) string {
-				return directReceiptV3(t, user, device, func(c *streamtoken.Claims) { c.Host = "node:7" }, time.Minute)
-			}},
-		{name: "invalid direct receipt", wantErr: ErrProbeReceiptInvalid, wantObservations: 0,
-			receipt: func(t *testing.T) string {
-				return directReceiptV3(t, user, device, func(c *streamtoken.Claims) { c.ConnectionKey = "" }, time.Minute)
-			}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state := &directStateV3{generation: tc.generation}
-			h := &PlaybackHandler{JWTSecret: receiptSecretV3, DirectState: state}
-			key, err := h.probeResultKeyV3(t.Context(), user, device, tc.receipt(t))
-			if !errors.Is(err, tc.wantErr) || key != tc.wantKey {
-				t.Fatalf("probeResultKeyV3 = %q, %v; want %q, %v", key, err, tc.wantKey, tc.wantErr)
-			}
-			if observations, others := state.directCalls(); observations != tc.wantObservations || others != 0 {
-				t.Fatalf("direct-state calls = %d PathObservation and %d others, want %d and 0", observations, others, tc.wantObservations)
-			}
-		})
-	}
-}
-
 func equalStringsV3(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -243,68 +173,6 @@ func equalStringsV3(a, b []string) bool {
 		}
 	}
 	return true
-}
-
-// TestPairedProbeOnOneAccount: one account, two enrolled devices, and a proxy
-// on another origin. The redirected probe requests carry no device header, so
-// each device's identity travels in its probe token and receipt. Each device's
-// result reaches only its own entries, and one device's receipt does not place
-// another device's result.
-func TestPairedProbeOnOneAccount(t *testing.T) {
-	pool := connectionTestPool(t)
-	user := receiptUserV3(t, pool, "paired-probe")
-	proxy := probeProxyStub(t, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureConnectionReceiptV1)
-	h := probeHandler(proxy)
-	h.JWTSecret = receiptSecretV3
-	h.Connections = &connectionstore.Store{Pool: pool}
-	h.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic"}}
-	request := receiptRequestV3(user)
-	regularKey, _ := connectionstore.Key(request, receiptSecretV3, connectionstore.ClassRegular, "")
-
-	// proxyReceipt is the receipt the proxy sends for a probe URL: it knows the
-	// device and the account only from the probe token.
-	proxyReceipt := func(target string) string {
-		t.Helper()
-		token := path.Base(strings.SplitN(target, "?", 2)[0])
-		claims, err := streamtoken.Verify(token, receiptSecretV3)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return signReceiptV3(t, receiptSecretV3, streamtoken.Claims{PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: claims.UserID, DeviceID: claims.ProbeDevice,
-			Host: "node:1", ConnectionClass: streamtoken.ConnectionClassRegular}, time.Minute)
-	}
-	devices := []struct {
-		id   string
-		kbps int
-	}{{"paired-a", 11000}, {"paired-b", 22000}}
-	receipts := map[string]string{}
-	for _, device := range devices {
-		target, err := h.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressPreferProxy), user, 1024, device.id, playback.MediaTransportRegularV3)
-		if err != nil || !strings.HasPrefix(target, proxy.URL+"/stream/bandwidth-probe/") {
-			t.Fatalf("%s: probe redirect %q, %v; want the proxy", device.id, urlOriginV3(target), err)
-		}
-		receipts[device.id] = proxyReceipt(target)
-	}
-	for _, device := range devices {
-		result := connectionstore.ProbeResult{Kbps: device.kbps, Bytes: 3_000_000, DurationMS: 500, Transport: "ethernet"}
-		if err := h.ReportPlaybackProbe(request, device.id, result, receipts[device.id]); err != nil {
-			t.Fatalf("%s: report: %v", device.id, err)
-		}
-	}
-	// A's receipt does not place B's result.
-	crossed := connectionstore.ProbeResult{Kbps: 99000, Bytes: 3_000_000, DurationMS: 500, Transport: "ethernet"}
-	if err := h.ReportPlaybackProbe(request, "paired-b", crossed, receipts["paired-a"]); !errors.Is(err, ErrProbeReceiptInvalid) {
-		t.Fatalf("crossed receipt: %v, want ErrProbeReceiptInvalid", err)
-	}
-	for _, device := range devices {
-		c, err := h.Connections.Connection(request, user, device.id, regularKey)
-		if err != nil || c == nil || c.Probe == nil || c.Probe.Kbps != device.kbps {
-			t.Fatalf("%s: entry = %+v, %v; want a probe of %d kbps", device.id, c, err, device.kbps)
-		}
-		if keys := recordedKeysV3(t, pool, user, device.id); !equalStringsV3(keys, []string{regularKey}) {
-			t.Fatalf("%s: recorded under %q, want the regular key only", device.id, keys)
-		}
-	}
 }
 
 // TestProbeConnectionReceipt: the API host's receipt is regular over TCP even

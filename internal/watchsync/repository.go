@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -1360,14 +1359,17 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 // mediaDurationsQuery is how long each item plays: its longest file, or for a
 // split movie or episode the sum of its parts, each as long as its longest copy.
 // An episode's file stores its series in content_id and the episode in
-// episode_id, and a multi-episode file links only its first episode, so an
-// episode's files come from catalog.ServedEpisodeFilesSQL.
-var mediaDurationsQuery = `
+// episode_id. A multi-episode file has no length for any one of its episodes,
+// and a share of the whole file would be a wrong resume point, so it counts for
+// none of them.
+const mediaDurationsQuery = `
 		WITH served(item_id, file_id) AS (
 			SELECT content_id, id FROM media_files
 			WHERE content_id = ANY($1::text[]) AND episode_id IS NULL AND missing_since IS NULL
-			UNION
-			(` + catalog.ServedEpisodeFilesSQL + `)
+			UNION ALL
+			SELECT episode_id, id FROM media_files
+			WHERE episode_id = ANY($1::text[]) AND missing_since IS NULL
+				AND COALESCE(multi_episode_end, 0) <= COALESCE(multi_episode_start, 0)
 		), part AS (
 			SELECT item_id, media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
 			FROM (

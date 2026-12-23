@@ -444,10 +444,3 @@ func (h *AdminPlaybackControlHandler) commandLedgerState(sessionID string) (late
 	}
 	return ledger.latest, len(ledger.receipts), true
 }
-
-// commandLedgerCount is test-only introspection of the ledger map size.
-func (h *AdminPlaybackControlHandler) commandLedgerCount() int {
-	h.commandMu.Lock()
-	defer h.commandMu.Unlock()
-	return len(h.commandLedgers)
-}

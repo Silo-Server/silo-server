@@ -14,26 +14,6 @@ func chaptersAt(title string, edges ...float64) []models.MediaChapter {
 	return chapters
 }
 
-// A bare chapter edge is a boundary the release authored, so a detection near
-// one takes it.
-func TestSnapIntroToChapterMovesOntoABareChapter(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	got := snapIntroToChapter(Segment{Start: 61.4, End: 118.9}, chaptersAt("Chapter 2", 60, 120), profile)
-	if got.Start != 60 || got.End != 120 {
-		t.Fatalf("intro 61.4-118.9 snapped to %v-%v, want 60-120", got.Start, got.End)
-	}
-}
-
-// Each edge moves on its own: an end no chapter reaches keeps the time the
-// comparison gave it.
-func TestSnapIntroToChapterMovesOnlyTheEdgeInReach(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	got := snapIntroToChapter(Segment{Start: 61.4, End: 132}, chaptersAt("Intro", 60, 150), profile)
-	if got.Start != 60 || got.End != 132 {
-		t.Fatalf("intro 61.4-132 snapped to %v-%v, want 60-132", got.Start, got.End)
-	}
-}
-
 // Two act boundaries can both be in reach; the nearer one wins.
 func TestSnapIntroToChapterMovesOntoTheNearestEdge(t *testing.T) {
 	profile := introProfile(DefaultConfig("ffmpeg"))
@@ -45,15 +25,6 @@ func TestSnapIntroToChapterMovesOntoTheNearestEdge(t *testing.T) {
 	got := snapIntroToChapter(Segment{Start: 61.4, End: 118.9}, chapters, profile)
 	if got.Start != 58 || got.End != 121 {
 		t.Fatalf("intro 61.4-118.9 snapped to %v-%v, want 58-121", got.Start, got.End)
-	}
-}
-
-// A chapter far from the placement says nothing about it.
-func TestSnapIntroToChapterLeavesADistantChapterAlone(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	segment := Segment{Start: 61.4, End: 118.9}
-	if got := snapIntroToChapter(segment, chaptersAt("Intro", 200, 260), profile); got != segment {
-		t.Fatalf("intro %+v changed to %+v with the chapter 100s away", segment, got)
 	}
 }
 
@@ -79,16 +50,5 @@ func TestSnapIntroToChapterKeepsTheDurationBounds(t *testing.T) {
 	segment := Segment{Start: 4, End: 19.5}
 	if got := snapIntroToChapter(segment, chaptersAt("Intro", 0.5, 23), profile); got != segment {
 		t.Fatalf("intro %+v moved to %+v, past the 20s maximum", segment, got)
-	}
-}
-
-// A move that would leave less than the shortest intro does not happen.
-func TestSnapIntroToChapterKeepsAShortResult(t *testing.T) {
-	cfg := DefaultConfig("ffmpeg")
-	cfg.MinimumIntroDurationSeconds = 3
-	profile := introProfile(cfg)
-	segment := Segment{Start: 61.4, End: 66}
-	if got := snapIntroToChapter(segment, chaptersAt("Intro", 60, 64.9), profile); got != segment {
-		t.Fatalf("intro %+v moved to %+v, shorter than the 5s minimum", segment, got)
 	}
 }

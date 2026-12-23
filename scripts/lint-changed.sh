@@ -8,8 +8,6 @@
 # LINT_CHANGED_BASE_MODE     merge-base (default), revision for exactly BASE_REF
 #                            (a push's before SHA), or pr-merge for the first
 #                            parent of the merge commit CI tests
-# LINT_CHANGED_FULL_TREE=1   analyze every package, still reporting only changed
-#                            lines. Pushes to main use it to fill the lint cache.
 # LINT_SHARD=index/total     lint one share of the packages
 set -euo pipefail
 
@@ -63,14 +61,10 @@ unset GIT_INDEX_FILE
 # file has nothing to report. go test catches a change that breaks an importer.
 root=$PWD
 go list -e -f '{{.Dir}}' ./... >"$scratch/dirs"
-if [[ "${LINT_CHANGED_FULL_TREE:-0}" == 1 ]]; then
-	cp "$scratch/dirs" "$scratch/selected"
-else
-	while IFS= read -r -d '' file; do
-		dirname "$root/$file"
-	done <"$scratch/files" | sort -u >"$scratch/changed-dirs"
-	grep -xF -f "$scratch/changed-dirs" "$scratch/dirs" >"$scratch/selected" || true
-fi
+while IFS= read -r -d '' file; do
+	dirname "$root/$file"
+done <"$scratch/files" | sort -u >"$scratch/changed-dirs"
+grep -xF -f "$scratch/changed-dirs" "$scratch/dirs" >"$scratch/selected" || true
 
 # internal/apiv2 costs about as much to compile and analyze as 40 other
 # packages. Shard 1 takes it, and the other shards take their first 40 before

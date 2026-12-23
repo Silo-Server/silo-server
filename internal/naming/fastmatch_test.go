@@ -51,6 +51,7 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		{"presentation part", presentationPartRe, mayHavePresentationPart},
 		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), func(s string) bool { return !isASCIIText(s) || mayNameEdition(s) }},
 	}
+	spaceRunRe, separatorRunRe := regexp.MustCompile(`\s+`), regexp.MustCompile(`[.\-_]+`)
 	for range 20000 {
 		s := random()
 		for _, p := range prefilters {
@@ -74,10 +75,10 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		if got, want := nameSeparatorMatches(s), nameSeparatorRe.FindAllStringIndex(s, -1); !slices.EqualFunc(got, want, slices.Equal[[]int]) {
 			t.Fatalf("nameSeparatorMatches(%q) = %v, want %v", s, got, want)
 		}
-		if got, want := collapseRegexpSpace(s), regexp.MustCompile(`\s+`).ReplaceAllString(s, " "); got != want {
+		if got, want := collapseRegexpSpace(s), spaceRunRe.ReplaceAllString(s, " "); got != want {
 			t.Fatalf("collapseRegexpSpace(%q) = %q, want %q", s, got, want)
 		}
-		if got, want := replaceSeparatorRuns(s), regexp.MustCompile(`[.\-_]+`).ReplaceAllString(s, " "); got != want {
+		if got, want := replaceSeparatorRuns(s), separatorRunRe.ReplaceAllString(s, " "); got != want {
 			t.Fatalf("replaceSeparatorRuns(%q) = %q, want %q", s, got, want)
 		}
 		if got, want := collapseWhitespace(s), strings.Join(strings.Fields(s), " "); got != want {

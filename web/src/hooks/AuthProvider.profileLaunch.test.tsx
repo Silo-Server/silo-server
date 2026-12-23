@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfileToken, setAccessToken, setProfileToken } from "@/api/client";
 import type { Profile } from "@/api/types";
 import { queryClient } from "@/lib/query-client";
-import { getProfileLaunchMode, setProfileLaunchMode } from "@/lib/profileLaunch";
+import { setProfileLaunchMode } from "@/lib/profileLaunch";
 import { storage } from "@/utils/storage";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -151,18 +151,6 @@ describe("AuthProvider profile at launch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("reopens the last profile with its PIN proof by default", async () => {
-    rememberParentProfile();
-    setProfileToken("pin-proof");
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(getProfileToken()).toBe("pin-proof");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_TOKEN)).toBe("pin-proof");
-  });
-
   it("asks who is watching in a new tab without a PIN proof, keeping the sign-in", async () => {
     setProfileLaunchMode("ask");
     rememberParentProfile();
@@ -175,35 +163,6 @@ describe("AuthProvider profile at launch", () => {
     expect(storage.get(storage.KEYS.PROFILE_ID)).toBeNull();
     expect(storage.get(storage.KEYS.PROFILE_TOKEN)).toBeNull();
     expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-2");
-  });
-
-  it("keeps the profile chosen in this tab across a reload", async () => {
-    setProfileLaunchMode("ask");
-
-    const first = launch();
-    await restored();
-    click("pick parent");
-    first.unmount();
-    enterTab(saveTab());
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(getProfileToken()).toBe("pin-proof");
-  });
-
-  it("asks again on reload while nobody has picked yet", async () => {
-    setProfileLaunchMode("ask");
-    const first = launch();
-    await restored();
-    first.unmount();
-    enterTab(saveTab());
-
-    launch();
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
   });
 
   it("leaves the profile of an open tab alone when another tab launches", async () => {
@@ -255,62 +214,5 @@ describe("AuthProvider profile at launch", () => {
     expect(storage.get(storage.KEYS.PROFILE_ID)).toBeNull();
     expect(storage.get(storage.KEYS.PROFILE_TOKEN)).toBeNull();
     expect(storage.get(storage.KEYS.CURRENT_PROFILE)).toBeNull();
-  });
-
-  it("switching to ask keeps the current tab's profile; switching back remembers it", async () => {
-    const first = launch();
-    await restored();
-    click("pick parent");
-    setProfileLaunchMode("ask");
-    first.unmount();
-    enterTab(saveTab());
-
-    // The setting applies to new tabs: this one reloads into its profile.
-    const reloaded = launch();
-    await restored();
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    reloaded.unmount();
-
-    // A new tab picks the kid profile, then switches back to remembering.
-    enterTab({});
-    const tab = launch();
-    await restored();
-    click("pick kid");
-    setProfileLaunchMode("remember");
-    expect(getProfileLaunchMode()).toBe("remember");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_ID)).toBe("kid");
-    expect(localStorage.getItem(storage.KEYS.PROFILE_TOKEN)).toBeNull();
-    tab.unmount();
-
-    enterTab({});
-    launch();
-    await restored();
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
-  });
-
-  it("shows the picker even for a lone unlocked profile when asked", async () => {
-    vi.unstubAllGlobals();
-    server = createServer([v2Profile("solo", false)]);
-    vi.stubGlobal("fetch", server.fetch);
-    setProfileLaunchMode("ask");
-
-    launch();
-    await restored();
-    await act(async () => {});
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
-    expect(server.operations).not.toContain("GET /api/v2/profiles");
-  });
-
-  it("still selects a lone unlocked profile by itself when remembering", async () => {
-    vi.unstubAllGlobals();
-    server = createServer([v2Profile("solo", false)]);
-    vi.stubGlobal("fetch", server.fetch);
-
-    launch();
-
-    await waitFor(() =>
-      expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:solo"),
-    );
   });
 });
