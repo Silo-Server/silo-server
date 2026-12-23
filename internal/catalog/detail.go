@@ -621,6 +621,8 @@ type FileVersion struct {
 	// replaced. Jellyfin PlaybackInfo leaves such versions out. Neither the v1
 	// nor the v2 view carries the flag.
 	Unreadable bool `json:"-"`
+	// LibraryID is the library the file is in. No view carries it.
+	LibraryID int `json:"-"`
 }
 
 // SetMarkers refreshes the marker projection without rebuilding file metadata.
@@ -767,6 +769,9 @@ type SeasonUserData struct {
 	LastHDR         *bool   `json:"last_hdr,omitempty"`
 	LastCodecVideo  *string `json:"last_codec_video,omitempty"`
 	LastEditionKey  *string `json:"last_edition_key,omitempty"`
+	// FilePositionSeconds is the position inside LastFileID for a multipart
+	// item (see userstore.WatchProgress). Only the Jellyfin layer reads it.
+	FilePositionSeconds *float64 `json:"-"`
 }
 
 // WatchDetail is the playback-oriented payload for /watch/{id}.
@@ -4725,6 +4730,7 @@ func (s *DetailService) buildPlaybackInfoWithOptions(
 		}
 		versions = append(versions, FileVersion{
 			FileID:                   f.ID,
+			LibraryID:                f.MediaFolderID,
 			FileName:                 fspath.Display(filepath.Base(f.FilePath)),
 			FilePath:                 f.FilePath,
 			Resolution:               f.Resolution,

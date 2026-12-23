@@ -242,6 +242,56 @@ func TestExpiryLostReplyKeepsAcceptedSeek(t *testing.T) {
 	}
 }
 
+// Nothing says when an unreadable attempt last played, so its expiry records the
+// play but leaves anything saved since it started.
+func TestExpiryReadFailureKeepsANewerPoint(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		save func(ctx context.Context, store userstore.UserStore) error
+		want float64
+	}{
+		{name: "another device", want: 1200, save: func(ctx context.Context, store userstore.UserStore) error {
+			_, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "profile-1", MediaItemID: "movie", Position: 1200, Duration: 3600,
+				Session: userstore.PlaybackSample{SessionID: "phone"}})
+			return err
+		}},
+		{name: "a person's change", want: 1500, save: func(ctx context.Context, store userstore.UserStore) error {
+			return store.SetProgress(ctx, "profile-1", "movie", 1500, 3600, userstore.ProgressThresholds{})
+		}},
+		{name: "marked unwatched", save: func(ctx context.Context, store userstore.UserStore) error {
+			return store.ClearWatchedState(ctx, "profile-1", []string{"movie"}, time.Now().UTC())
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			store := newPlaybackTestStore(t)
+			f.handler.StoreProvider = testUserStoreProvider{store: store}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+			f.handler.PlanStoreV3 = &failingReadsPlanStoreV3{MemoryPlanStoreV3: f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)}
+			f.session.StartedAt = time.Now().Add(-time.Minute)
+			f.session.Position = 900
+			if err := tc.save(f.ctx, store); err != nil {
+				t.Fatal(err)
+			}
+			f.handler.expireSessionCopy(f.ctx, f.session)
+			var position float64
+			got, err := store.GetProgress(f.ctx, "profile-1", "movie")
+			if got != nil {
+				position = got.PositionSeconds
+			}
+			if err != nil || position != tc.want {
+				t.Fatalf("resume point = %+v, %v, want %v", got, err, tc.want)
+			}
+			if tc.want == 0 {
+				return
+			}
+			if history, err := store.ListHistory(f.ctx, "profile-1", 10, 0); err != nil || len(history) != 1 {
+				t.Fatalf("history = %+v, %v, want the expired play", history, err)
+			}
+		})
+	}
+}
+
 // A failed attempt read stopped nothing, and a play without a lifecycle row
 // has no other end, so the expiry records the play from its own copy.
 func TestExpiryReadFailureRecordsThePlay(t *testing.T) {

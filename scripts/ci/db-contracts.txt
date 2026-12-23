@@ -1227,6 +1227,10 @@
 ./internal/userstore/pgstore TestPostgresProgressHints
 ./internal/userstore/pgstore TestPostgresExpiryOrder
 ./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
+./internal/userstore/pgstore TestPostgresOlderServerReplacesFilePosition
+./internal/userstore/pgstore TestPostgresStopOrder
+./internal/userstore/pgstore TestPostgresPlaybackReports
+./internal/userstore/pgstore TestPostgresFilePosition
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress
@@ -1434,6 +1438,7 @@
 
 # Watch-provider events carry catalog titles to plugins.
 ./internal/watchsync TestGetMediaTitlesDB
+./internal/watchsync TestGetMediaDurationCountsEveryPartDB
 
 # A provider watch of a title the library lacks imports once the title is
 # added, though the provider never returns it again; one kept for a previous
@@ -1805,6 +1810,7 @@
 ./internal/api/handlers TestConnectionBudgetAppliesAdminCapDB
 ./internal/api/handlers TestLearnedLimitCarriesThroughReplansDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAStartItLoweredDB
+./internal/api/handlers TestMultipartResumeKeepsTheLimitLabelDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAReplanItLoweredDB
 ./internal/api/handlers TestConnectionReadingsDB
 ./internal/api/handlers TestAutoKeepsPlayableAudioAfterConnectionReadingDB
@@ -1822,6 +1828,10 @@
 ./internal/playback/planstore TestLatePlaybackProgressCannotRestoreClearedResumeDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
+./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
+./internal/playback/planstore TestPassingAMultipartHoldReleasesItDB
+./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
+./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestProgressSurvivesALifecycleChangeDB
@@ -1832,6 +1842,7 @@
 ./internal/playback/planstore TestStalledAudiobookshelfPlayClosesDB
 ./internal/playback/planstore TestReportsAreNotSharedProgressDB
 ./internal/api/handlers TestLifecycleSweepEndsStalledPlaysDB
+./internal/api/handlers TestOvertakenReportAppliesTheLatestSampleDB
 ./internal/api/handlers TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB

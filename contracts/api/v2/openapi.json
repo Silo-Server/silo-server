@@ -60304,7 +60304,7 @@
         "additionalProperties": false,
         "properties": {
           "allow_alternate_versions": {
-            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions.",
+            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions.",
             "type": "boolean"
           },
           "audio_track_id": {
