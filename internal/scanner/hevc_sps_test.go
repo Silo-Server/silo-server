@@ -1,6 +1,8 @@
 package scanner
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -208,6 +210,29 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 		}
 		if NeedsCriticalProbeRepair(tc.file) {
 			t.Errorf("%s: a scan would reprobe the file", tc.name)
+		}
+	}
+
+	// The read is optional: a file it fails for still opens, and later opens
+	// don't wait for it again until the file changes.
+	unread := file("mkv", 2, models.VideoTrack{})
+	unread.ID = 7
+	calls := 0
+	ensurer := &PlaybackProbeEnsurer{
+		fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{unread.ID: unread}},
+		ffprobePath: "ffprobe", timeout: time.Second,
+		probeFile: func(context.Context, string, string) (*ProbeData, error) {
+			calls++
+			return nil, errors.New("slow storage")
+		},
+	}
+	for _, step := range []struct {
+		size  int64
+		calls int
+	}{{unread.FileSize, 1}, {unread.FileSize, 1}, {unread.FileSize + 1, 2}} {
+		unread.FileSize = step.size
+		if got, err := ensurer.EnsureProbeOnly(t.Context(), unread); err != nil || got != unread || calls != step.calls {
+			t.Fatalf("size %d: file %p, error %v, %d reads, want %d", step.size, got, err, calls, step.calls)
 		}
 	}
 }

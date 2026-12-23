@@ -131,6 +131,15 @@ func TestAutoBitrateLeavesOutAudioTracks(t *testing.T) {
 		})
 	}
 
+	// A node reserves room for all a copy remux may send, audio included.
+	remux := bitratePolicyFixtureV3()
+	remux.EffectiveFile.Container = "mkv"
+	remux.Request.Capabilities.Containers = []string{"mp4"}
+	remux.Request.ClientPlaybackContext.Deliveries = map[string]DeliveryCapabilityV3{DeliveryClassHLSV3: {Enabled: true, SupportedOnDevice: true}}
+	if result := PlanPlaybackV3(remux); result.Plan == nil || result.Plan.Delivery != DeliveryRemuxHLSV3 || result.TargetBitrateKbps != 8_000 {
+		t.Fatalf("remux reserves %d kbps, want the file's 8000: %s", result.TargetBitrateKbps, ExplainPlannerResultV3(result))
+	}
+
 	// An explicit menu step sends a fitting source as it is, unless the cap
 	// has no room for its audio.
 	source := SourceDescriptorV3{VideoCodec: "h264", Width: 1920, Height: 1080, BitrateKbps: 9_000, fileBitrateKbps: 14_000}

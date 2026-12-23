@@ -795,7 +795,8 @@ func SourceVideoKbps(fileKbps, videoTrackKbps int, audio []models.AudioTrack) in
 
 // SentKbps is the rate of the source sent as it is, with every track in the
 // file. BitrateKbps is the video's alone when it is known. A hard bitrate cap
-// and a proxy's egress budget count this; automatic quality does not.
+// and a node's egress budget count this, also for a copy remux, which sends at
+// most as much; automatic quality does not.
 func (s SourceDescriptorV3) SentKbps() int {
 	return max(s.BitrateKbps, s.fileBitrateKbps)
 }

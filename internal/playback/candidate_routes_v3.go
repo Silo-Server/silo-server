@@ -197,7 +197,7 @@ func (p *candidatePlannerV3) hlsRemuxCandidate(c candidateV3) *PlannerResultV3 {
 	if !ok || !deliverySupportsPlanV3(request, DeliveryClassHLSV3, plan) {
 		return nil
 	}
-	return &PlannerResultV3{SubtitleRendition: renditions.carried, SubtitleRenditionTracks: renditions.tracks, SubtitleRenditionSource: renditions.source, Plan: &plan, PlayMethod: PlayRemux, TranscodeAudio: transcodeAudio, TargetVideoCodec: codecCopyV3, TargetAudioCodec: targetAudio, SourceAudioChannels: stereoDownmixSourceChannelsV3(source.AudioChannels, channels, transcodeAudio), TargetAudioChannels: channels, TargetResolution: resolutionLabelV3(source.Height), TargetBitrateKbps: source.BitrateKbps, SubtitleTrackIndex: sub.SelectedIndex, SubtitleTransportTrackIndex: sub.TransportIndex, SubtitleCodec: sub.Codec, DownloadedSubtitleID: sub.DownloadedSubtitleID}
+	return &PlannerResultV3{SubtitleRendition: renditions.carried, SubtitleRenditionTracks: renditions.tracks, SubtitleRenditionSource: renditions.source, Plan: &plan, PlayMethod: PlayRemux, TranscodeAudio: transcodeAudio, TargetVideoCodec: codecCopyV3, TargetAudioCodec: targetAudio, SourceAudioChannels: stereoDownmixSourceChannelsV3(source.AudioChannels, channels, transcodeAudio), TargetAudioChannels: channels, TargetResolution: resolutionLabelV3(source.Height), TargetBitrateKbps: source.SentKbps(), SubtitleTrackIndex: sub.SelectedIndex, SubtitleTransportTrackIndex: sub.TransportIndex, SubtitleCodec: sub.Codec, DownloadedSubtitleID: sub.DownloadedSubtitleID}
 }
 
 // applyRenditionsV3 gives an HLS plan the subtitle presentation the

@@ -94,9 +94,10 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 // by a file rate that includes audio nobody is playing. A scan does not check
 // this, so an upgrade does not reprobe whole libraries.
 func needsPlaybackProbeRepair(file *models.MediaFile) bool {
-	if NeedsCriticalProbeRepair(file) {
-		return true
-	}
+	return NeedsCriticalProbeRepair(file) || videoBitrateNeverRead(file)
+}
+
+func videoBitrateNeverRead(file *models.MediaFile) bool {
 	return strings.EqualFold(file.Container, "mkv") && len(file.AudioTracks) > 1 &&
 		len(file.VideoTracks) > 0 && file.VideoTracks[0].Bitrate <= 0 && !file.VideoTracks[0].BitrateRead
 }
@@ -254,6 +255,9 @@ type PlaybackProbeEnsurer struct {
 	// copySafetyFlight collapses concurrent first scans of the same file so a
 	// burst of playback/detail requests spawns one ffmpeg, not one each.
 	copySafetyFlight singleflight.Group
+	// failedBitrateReads holds the file revisions whose optional video bitrate
+	// read failed; see bitrateReadFailed.
+	failedBitrateReads sync.Map // file ID -> revision fingerprint
 }
 
 type copySafetyResult struct {
@@ -456,6 +460,14 @@ func (e *PlaybackProbeEnsurer) knownCopySafetyVerdict(file *models.MediaFile) (b
 	return false, false
 }
 
+// bitrateReadFailed reports whether this process already failed to read the
+// video bitrate of this revision of the file. The file plays without it, so
+// slow storage must not hold up every later open.
+func (e *PlaybackProbeEnsurer) bitrateReadFailed(file *models.MediaFile) bool {
+	failed, ok := e.failedBitrateReads.Load(file.ID)
+	return ok && failed == tonemap.RevisionForFile(file).Fingerprint()
+}
+
 func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
 	if file == nil || e == nil || e.fileRepo == nil {
 		return file, nil
@@ -465,10 +477,16 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 	// One snapshot per repair: the guard and the ffprobe run must see the same
 	// binaries, or a SetFFmpegPath between them hands probeFile an empty path.
 	ffprobePath := strings.TrimSpace(e.binaries().ffprobePath)
-	if needsPlaybackProbeRepair(file) && ffprobePath != "" {
+	critical := NeedsCriticalProbeRepair(file)
+	if (critical || videoBitrateNeverRead(file) && !e.bitrateReadFailed(file)) && ffprobePath != "" {
 		repaired, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
 		if err != nil {
-			return file, err
+			if critical || ctx.Err() != nil {
+				return file, err
+			}
+			slog.WarnContext(ctx, "video bitrate read failed", "component", "scanner", "file_id", file.ID, "error", err)
+			e.failedBitrateReads.Store(file.ID, tonemap.RevisionForFile(file).Fingerprint())
+			return file, nil
 		}
 		current = repaired
 	}

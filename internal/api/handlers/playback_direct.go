@@ -477,7 +477,7 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 		decision = h.resolveHLSRouteWithPolicyV3(r.Context(), &playback.Session{ID: probeID}, result, policy, proxyAllowed, nil, nil)
 	default:
 		var routeErr *transportErrorV3
-		decision, routeErr = h.resolveIdentityRouteV3(r, probeID, result, mode, policy, nil)
+		decision, routeErr = h.resolveIdentityRouteV3(r, probeID, nil, result, mode, policy, nil)
 		if routeErr != nil {
 			return mediaHostAPI, false
 		}

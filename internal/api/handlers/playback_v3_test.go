@@ -2178,8 +2178,9 @@ func TestPrepareTransportV3RoutesDirectPlayThroughProxyNode(t *testing.T) {
 	if planner.plannedSessionID != "session-direct-proxy" {
 		t.Fatalf("reservation session id = %q, want the playback session id", planner.plannedSessionID)
 	}
-	if planner.estBitrateKbps != 5_673 {
-		t.Fatalf("estimated bitrate = %d, want the source bitrate for cap admission", planner.estBitrateKbps)
+	// The plan's 5,673 kbps is the video's alone. The file goes out whole.
+	if planner.estBitrateKbps != 8_000 {
+		t.Fatalf("estimated bitrate = %d, want the file bitrate for cap admission", planner.estBitrateKbps)
 	}
 
 	token := strings.TrimPrefix(transport.url, "http://proxy-1/stream/direct/")
