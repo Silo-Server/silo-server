@@ -75,7 +75,7 @@ func newPlaybackServiceFixture(t *testing.T) *playbackServiceFixture {
 // stopAttemptAs ends a session's attempt row the way a server-side end does.
 func stopAttemptAs(h *PlaybackHandler, sessionID, stopID string) {
 	ctx := context.Background()
-	claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID, playback.StopMetadata{}).finish(ctx, sessionID, "")
+	claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID).finish(ctx, sessionID, "")
 }
 
 func assertPlaybackOperationError(t *testing.T, err error, status int, code string) {

@@ -838,7 +838,7 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	// end would leave other servers an attempt whose transcode is gone.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
 	defer cancel()
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID), playback.StopMetadata{})
+	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
 	// StopSession removed the only record of the session's transcode that a
 	// later stop or expiry would close it from. This runs after the end is
 	// recorded, because stopping a node can take seconds.

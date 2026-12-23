@@ -102,7 +102,7 @@ func TestRelayMoveRefusesASessionStoppedWhileItRan(t *testing.T) {
 		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls observable state: the gated node's start counter
 
 	}
-	claimNativeEnd(t.Context(), f.handler.PlanStoreV3, deny, f.session.ID, adminStopID(f.session.ID), playback.StopMetadata{})
+	claimNativeEnd(t.Context(), f.handler.PlanStoreV3, deny, f.session.ID, adminStopID(f.session.ID))
 	close(gated.release)
 
 	rr := <-done

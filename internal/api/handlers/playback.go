@@ -1854,7 +1854,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	if session.ExpiredStalled {
 		stopID = stalledStopID(session.ID)
 	}
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, stopID, playback.StopMetadata{})
+	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, stopID)
 	defer h.forgetProgressSideEffectLock(session.ID)
 	// A row already stopped has its own end; one this copy cannot confirm it
 	// owns through the store is left to that end, never recorded again here.

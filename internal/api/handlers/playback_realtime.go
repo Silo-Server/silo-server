@@ -300,7 +300,7 @@ func (h *PlaybackHandler) abortPlaybackSession(ctx context.Context, session *pla
 	if err := h.sessionMgr.StopSession(session.ID); err != nil {
 		return err
 	}
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID), playback.StopMetadata{})
+	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
 	defer h.forgetProgressSideEffectLock(session.ID)
 	if !claim.ownEnd(abortStopID(session.ID)) {
 		// An earlier stop won the row and never finished: finish it as

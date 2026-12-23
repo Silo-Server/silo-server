@@ -66,9 +66,13 @@ var _ sharedProgressUser = (*playback.SessionManager)(nil)
 
 // claimNativeEnd denies the session's tokens everywhere, stops its attempt
 // row under stopID, and claims the finalization of whichever stop won the
-// row, so a winner that died before finishing is taken over here. meta is
-// what an administrator's end records if it wins.
-func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *playback.StreamDeny, sessionID, stopID string, meta playback.StopMetadata) nativeEndClaim {
+// row, so a winner that died before finishing is taken over here.
+func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *playback.StreamDeny, sessionID, stopID string) nativeEndClaim {
+	return claimAdminEnd(ctx, planStore, deny, sessionID, stopID, playback.StopMetadata{})
+}
+
+// claimAdminEnd is claimNativeEnd recording meta when this end wins the row.
+func claimAdminEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *playback.StreamDeny, sessionID, stopID string, meta playback.StopMetadata) nativeEndClaim {
 	claim := nativeEndClaim{owned: true}
 	if sessionID == "" {
 		return claim
@@ -247,7 +251,7 @@ var _ compatAdminEnder = (*playback.SessionManager)(nil)
 //
 // meta is recorded when this end wins.
 func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string, meta playback.StopMetadata) error {
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID), meta)
+	claim := claimAdminEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID), meta)
 	defer h.forgetProgressSideEffectLock(sessionID)
 	compat, _ := h.sessionMgr.(compatAdminEnder)
 	compatEnded := compat != nil && compat.EndCompatPlayAsAdmin(ctx, sessionID)
