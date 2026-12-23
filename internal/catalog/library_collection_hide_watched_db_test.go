@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -179,6 +180,36 @@ func TestCappedLibraryCollectionHidesAfterPickingMembersDB(t *testing.T) {
 		if want := f.movies[1:2]; !slices.Equal(got, want) {
 			t.Fatalf("cursor=%t: items = %v, want %v", cursor, got, want)
 		}
+	}
+}
+
+// An uncapped smart collection that lists what matches any of its rules still
+// hides what the viewer watched: the watched filter is not one more way in.
+func TestMatchAnyLibraryCollectionHidesWatchedTitlesDB(t *testing.T) {
+	f := newHideWatchedFixture(t)
+	year := func(y int) QueryGroup {
+		return QueryGroup{Match: "all", Rules: []QueryRule{{Field: "year", Op: "is", Value: y}}}
+	}
+	c := &models.LibraryCollection{ID: "any", CollectionType: "smart", HideWatched: true, LibraryIDs: []int{f.library}}
+	var err error
+	if c.QueryDefinition, err = json.Marshal(QueryDefinition{LibraryIDs: []int{f.library}, MediaScope: "movie", Match: "any", Groups: []QueryGroup{year(2000), year(1999)}}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ResolveLibraryCollectionMembership(c, f.watcher, ratingsources.Selection{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, total, err := PreviewLiveLibraryCollection(t.Context(), f.pool, m, f.watcher, LibraryCollectionDisplayFor(c, f.watcher), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, item := range items {
+		got = append(got, item.ContentID)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, f.movies[1:]) || total != 2 {
+		t.Fatalf("row = %v (total %d), want %v", got, total, f.movies[1:])
 	}
 }
 

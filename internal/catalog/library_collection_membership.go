@@ -128,15 +128,13 @@ func previewLiveLibraryCollection(ctx context.Context, pool *pgxpool.Pool, m Lib
 		return []*models.MediaItem{}, 0, nil
 	}
 	if display != "" {
-		executor, outer, err := displayedMembersExecutor(QueryExecutor{Pool: pool}, m.Query, display, m.Sort, stripCatalogUserScope(access))
+		// As below: the query's own sort and the fallback read the date each
+		// title entered the query's libraries; a chosen default reads the
+		// catalog dates.
+		libraryDates := m.FallbackSort || m.Sort == m.Query.Sort
+		executor, outer, err := displayedMembersExecutor(QueryExecutor{Pool: pool}, m.Query, display, m.Sort, libraryDates, stripCatalogUserScope(access))
 		if err != nil {
 			return nil, 0, err
-		}
-		if m.FallbackSort || m.Sort == m.Query.Sort {
-			// As below: the query's own sort and the fallback read the date
-			// each title entered the query's libraries; a chosen default
-			// reads the catalog dates.
-			outer.LibraryIDs = m.Query.LibraryIDs
 		}
 		items, total, _, err := executor.PreviewPage(ctx, outer, access, limit, 0, includeTotal)
 		return items, total, err
@@ -168,13 +166,12 @@ func PreviewLibraryCollectionCursorPage(ctx context.Context, executor *QueryExec
 	if display == "" {
 		return executor.PreviewCursorPage(ctx, def, access, limit, after, false)
 	}
-	scoped, outer, err := displayedMembersExecutor(*executor, def, display, def.Sort, stripCatalogUserScope(access))
+	// The page lists in the query's own sort, which reads the date each title
+	// entered the query's libraries, as the page without display does.
+	scoped, outer, err := displayedMembersExecutor(*executor, def, display, def.Sort, true, stripCatalogUserScope(access))
 	if err != nil {
 		return QueryCursorPage{}, err
 	}
-	// The page lists in the query's own sort, which reads the date each title
-	// entered the query's libraries, as the page without display does.
-	outer.LibraryIDs = def.LibraryIDs
 	return scoped.PreviewCursorPage(ctx, outer, access, limit, after, false)
 }
 
@@ -182,11 +179,16 @@ func PreviewLibraryCollectionCursorPage(ctx context.Context, executor *QueryExec
 // viewer's user scope stripped since members are shared, and returns the
 // display filter as the query to run over them in sort order with the
 // viewer's access. Its ORDER/LIMIT stay inside the source, so a capped
-// collection picks its members before the filter hides any.
+// collection picks its members before the filter hides any. An uncapped one
+// picks every match, so its query takes the filter's rules directly where it
+// can, which spares sorting all its members to list a few.
+//
+// libraryDates orders date added by when each title entered def's libraries
+// rather than the catalog.
 //
 // memberAccess reads the members: a server collection's are shared, so its
 // callers strip the viewer's user scope from it.
-func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display string, sort QuerySort, memberAccess AccessFilter) (*QueryExecutor, QueryDefinition, error) {
+func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display string, sort QuerySort, libraryDates bool, memberAccess AccessFilter) (*QueryExecutor, QueryDefinition, error) {
 	outer, err := displayFilterDefinition(display)
 	if err != nil {
 		return nil, outer, err
@@ -194,6 +196,14 @@ func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display s
 	base.Scope = def.MediaScope
 	if base.BaseRelationSQL != "" {
 		base.BaseRelationSQL = catalogBaseRelationForScope(def.MediaScope)
+	}
+	if libraryDates || len(def.LibraryIDs) == 0 {
+		if merged, ok := withDisplayRules(def, outer); ok {
+			if sort != (QuerySort{}) {
+				merged.Sort = sort
+			}
+			return &base, merged, nil
+		}
 	}
 	predicate, args, err := collectionDefinitionPredicate(&base, def, memberAccess)
 	if err != nil {
@@ -204,7 +214,23 @@ func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display s
 	if sort != (QuerySort{}) {
 		outer.Sort = sort
 	}
+	if libraryDates {
+		outer.LibraryIDs = def.LibraryIDs
+	}
 	return &base, outer, nil
+}
+
+// withDisplayRules is def with display's rules added, or false when that would
+// not list def's members less those display hides: def picks its members with a
+// limit, or either matches any one of several groups.
+func withDisplayRules(def, display QueryDefinition) (QueryDefinition, bool) {
+	matchesAll := func(d QueryDefinition) bool { return len(d.Groups) < 2 || d.Match == "all" }
+	if (def.Limit != nil && *def.Limit < DefaultSmartCollectionItemLimit) || !matchesAll(def) || !matchesAll(display) {
+		return def, false
+	}
+	def.Match, def.Limit = "all", nil
+	def.Groups = slices.Concat(def.Groups, display.Groups)
+	return def, true
 }
 
 // displayFilterDefinition parses a display filter into the query that runs

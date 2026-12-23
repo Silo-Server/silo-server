@@ -35,6 +35,7 @@
 ./internal/catalog TestLibraryCollectionHidesViewersWatchedTitlesDB
 ./internal/catalog TestLibraryCollectionCountsHideViewersWatchedTitlesDB
 ./internal/catalog TestCappedLibraryCollectionHidesAfterPickingMembersDB
+./internal/catalog TestMatchAnyLibraryCollectionHidesWatchedTitlesDB
 ./internal/catalog TestEpisodeLibraryCollectionHidesWatchedEpisodesDB
 ./internal/catalog TestHideWatchedCollectionKeepsItsCardWhenItsCountFailsDB
 ./internal/catalog TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB

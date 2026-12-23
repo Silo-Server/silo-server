@@ -139,7 +139,8 @@ async function collectionTitlesIn(collectionId: string, libraryId: number, signa
  * server collection holds. Reads each saved library's titles only while an
  * untick is pending, all of them, since a title past the first page of a kept
  * library still shows. A collection that hides watched titles leaves the
- * administrator's own out of those reads, so they are read apart.
+ * administrator's own out of those reads, so every member is also read the way
+ * an administrator sees it, which doesn't change as titles are watched.
  */
 function useUntickWarning(
   collectionId: string | undefined,
@@ -160,25 +161,19 @@ function useUntickWarning(
       staleTime: 60 * 1000,
     })),
   });
-  const shownRead = titlesIn.every((titles) => titles.data);
-  const hidden = useQuery({
-    queryKey: [...catalogKeys.all, "collectionHiddenTitles", collectionId, saved],
-    queryFn: async ({ signal }) => {
-      const shown = new Set(titlesIn.flatMap(({ data }) => data?.map((item) => item.content_id)));
-      const members = await fetchAdminMemberIds(collectionId!, signal);
-      return fetchAdminTitles(
-        members.filter((id) => !shown.has(id)),
-        signal,
-      );
-    },
-    enabled: pending && hidesWatched && shownRead,
+  const members = useQuery({
+    queryKey: [...catalogKeys.all, "collectionMembers", collectionId],
+    queryFn: async ({ signal }) =>
+      fetchAdminTitles(await fetchAdminMemberIds(collectionId!, signal), signal),
+    enabled: pending && hidesWatched,
     staleTime: 60 * 1000,
   });
   // A kept library not read yet would make every title read as only in the others.
-  if (!pending || !shownRead || (hidesWatched && !hidden.data)) return null;
+  if (!pending || titlesIn.some((titles) => !titles.data) || (hidesWatched && !members.data))
+    return null;
   const titlesOf = saved.map((libraryId, index) => [
     ...(titlesIn[index]?.data ?? []),
-    ...(hidesWatched ? (hidden.data ?? []) : []).filter((item) =>
+    ...(hidesWatched ? (members.data ?? []) : []).filter((item) =>
       item.library_ids.includes(String(libraryId)),
     ),
   ]);

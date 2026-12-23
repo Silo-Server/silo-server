@@ -56,7 +56,7 @@ func displayedMemberCountQuery(storedWhere string, storedArgs []any, live *Query
 	if strings.TrimSpace(display) == "" {
 		return base.buildCountQuery(*live, memberAccess)
 	}
-	executor, outer, err := displayedMembersExecutor(base, *live, display, QuerySort{}, memberAccess)
+	executor, outer, err := displayedMembersExecutor(base, *live, display, QuerySort{}, true, memberAccess)
 	if err != nil {
 		return "", nil, err
 	}

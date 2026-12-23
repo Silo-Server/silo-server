@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -181,6 +182,20 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 
 	def = ApplySmartCollectionItemLimit(def)
+	if req.Source == CatalogSourceLibraryCollection && display != "" {
+		filter, err := displayFilterDefinition(display)
+		if err != nil {
+			return nil, err
+		}
+		if merged, ok := withDisplayRules(def, filter); ok {
+			// The members the viewer sees are then one plain query, read like
+			// any other smart collection's but with the viewer's watch state.
+			if err := r.requireQueryStore(ctx, merged, access); err != nil {
+				return nil, err
+			}
+			def, baseAccess, display = merged, access, ""
+		}
+	}
 	if !catalogRequestHasOverlay(req) && strings.TrimSpace(display) == "" {
 		after := req.After
 		if after != nil && len(after.Keys) == 0 {
@@ -212,7 +227,7 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 	executor.SourceWhere = predicate
 	executor.SourceArgs = args
-	if err := r.applyCollectionDisplayPredicate(ctx, executor, display, access); err != nil {
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, predicate, display, access); err != nil {
 		return nil, err
 	}
 
@@ -335,7 +350,7 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 	} else {
 		executor.SourceWhere = libraryMembershipSourceWhere
 	}
-	if err := r.applyCollectionDisplayPredicate(ctx, executor, display, access); err != nil {
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, libraryMembershipSourceWhere, display, access); err != nil {
 		return nil, err
 	}
 	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
@@ -419,29 +434,40 @@ func applyCollectionSearchPredicate(executor *QueryExecutor, raw string) {
 	}
 }
 
-func (r *CatalogResolver) applyCollectionDisplayPredicate(ctx context.Context, executor *QueryExecutor, display string, access AccessFilter) error {
-	if strings.TrimSpace(display) != "" {
-		canonical, err := NormalizeDisplayQueryFragment([]byte(display))
-		if err != nil {
-			return err
-		}
-		if canonical != "" {
-			var fragment QueryDefinition
-			if err := json.Unmarshal([]byte(canonical), &fragment); err != nil {
-				return err
-			}
-			if err := r.requireQueryStore(ctx, fragment, access); err != nil {
-				return err
-			}
-			fragment.MediaScope = executor.Scope
-			predicate, displayArgs, err := collectionDefinitionPredicate(r.queryExecutorForScope(fragment.MediaScope, nil), fragment, access)
-			if err != nil {
-				return err
-			}
-			executor.SourceWhere = "(" + executor.SourceWhere + ") AND (" + rebindSQLPlaceholders(predicate, len(executor.SourceArgs)) + ")"
-			executor.SourceArgs = append(executor.SourceArgs, displayArgs...)
-		}
+// applyCollectionDisplayPredicate narrows executor to the members display
+// admits for the viewer in access. memberWhere, whose arguments are executor's
+// SourceArgs, admits the collection's members, so the display rules read only
+// those members' watch state rather than the whole catalog's.
+func (r *CatalogResolver) applyCollectionDisplayPredicate(ctx context.Context, executor *QueryExecutor, memberWhere, display string, access AccessFilter) error {
+	if strings.TrimSpace(display) == "" {
+		return nil
 	}
+	canonical, err := NormalizeDisplayQueryFragment([]byte(display))
+	if err != nil || canonical == "" {
+		return err
+	}
+	var fragment QueryDefinition
+	if err := json.Unmarshal([]byte(canonical), &fragment); err != nil {
+		return err
+	}
+	if err := r.requireQueryStore(ctx, fragment, access); err != nil {
+		return err
+	}
+	fragment.MediaScope = executor.Scope
+	shown := r.queryExecutorForScope(fragment.MediaScope, nil)
+	shown.SourceWhere, shown.SourceArgs = memberWhere, executor.SourceArgs
+	predicate, args, err := collectionDefinitionPredicate(shown, fragment, access)
+	if err != nil {
+		return err
+	}
+	if executor.SourceJoin == "" {
+		// The predicate already admits only members.
+		executor.SourceWhere, executor.SourceArgs = predicate, args
+		return nil
+	}
+	// The join binds the first arguments, so the predicate's follow them.
+	executor.SourceWhere = "(" + executor.SourceWhere + ") AND (" + rebindSQLPlaceholders(predicate, len(executor.SourceArgs)) + ")"
+	executor.SourceArgs = append(slices.Clone(executor.SourceArgs), args...)
 	return nil
 }
 
@@ -453,7 +479,7 @@ func (r *CatalogResolver) resolvePersonalMembershipQueryCursor(ctx context.Conte
 	} else {
 		executor.SourceWhere = personalMembershipSourceWhere
 	}
-	if err := r.applyCollectionDisplayPredicate(ctx, executor, display, access); err != nil {
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, personalMembershipSourceWhere, display, access); err != nil {
 		return nil, err
 	}
 	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
