@@ -67,9 +67,6 @@ type LibraryCollectionHandler struct {
 	// ArtworkReservations reserves an uploaded image's objects with the
 	// revision collector before they are written; nil refuses uploads.
 	ArtworkReservations collectionArtworkReserver
-	// collectionRowsOverride replaces repo for an admin artwork upload's
-	// existence check and commit; tests set it, and production leaves it nil.
-	collectionRowsOverride collectionRows
 	// ArtworkSigner signs the artwork URLs local storage serves; collages
 	// read those posters from ArtworkStore. Nil when storage serves its own
 	// URLs.

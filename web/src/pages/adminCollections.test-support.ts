@@ -42,7 +42,7 @@ export function storedAdminCollection(
   };
 }
 
-export const ADMIN_COLLECTION_CAPABILITIES = {
+const ADMIN_COLLECTION_CAPABILITIES = {
   groups: true,
   imports: true,
   import_sources: [],

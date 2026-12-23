@@ -925,6 +925,7 @@ func (r *Repository) UpsertImportedProgress(
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = user_watch_progress.completed OR excluded.completed,
+			last_file_position_seconds = NULL,
 			updated_at = excluded.updated_at`,
 		userID, profileID, mediaItemID, positionSeconds, durationSeconds, completed, updatedAt,
 	)

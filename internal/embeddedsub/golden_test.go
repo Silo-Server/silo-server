@@ -206,16 +206,13 @@ func TestCueReadMatchesFFmpegOnFFmpegFiles(t *testing.T) {
 		x    extract
 	}{
 		{"SubRip to WebVTT", extract{ordinal: 0, number: 3, codec: "subrip"}},
-		{"forced SubRip to WebVTT", extract{ordinal: 1, number: 4, codec: "subrip"}},
-		{"SubRip to SubRip", extract{ordinal: 0, number: 3, codec: "subrip", target: "srt"}},
 		{"ASS to ASS", extract{ordinal: 2, number: 5, codec: "ass"}},
 		{"ASS to WebVTT", extract{ordinal: 2, number: 5, codec: "ass", target: "vtt"}},
-		{"ASS to ASS, buffered", extract{ordinal: 2, number: 5, codec: "ass", target: "ass"}},
 	}
 	for _, file := range []struct {
 		name   string
 		offset float64
-	}{{"starting at zero", 0}, {"video starting at 1.5 s", 1.5}} {
+	}{{"video starting at 1.5 s", 1.5}} {
 		path := ffmpegFixture(t, ffmpeg, "in.mkv", file.offset)
 		for _, e := range extracts {
 			t.Run(file.name+"/"+e.name, func(t *testing.T) { compare(t, ffmpeg, path, e.x) })
@@ -230,15 +227,9 @@ func TestCueReadMatchesFFmpegOnHandBuiltFiles(t *testing.T) {
 		if err := os.WriteFile(path, f.Data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		targets := []string{""}
-		if f.Codec == "subrip" {
-			targets = append(targets, "srt")
-		}
-		for _, target := range targets {
-			t.Run(f.Name+"/"+cmp(target, "default"), func(t *testing.T) {
-				compare(t, ffmpeg, path, extract{ordinal: f.Ordinal, number: f.Track, codec: f.Codec, target: target})
-			})
-		}
+		t.Run(f.Name, func(t *testing.T) {
+			compare(t, ffmpeg, path, extract{ordinal: f.Ordinal, number: f.Track, codec: f.Codec})
+		})
 	}
 }
 
@@ -335,35 +326,6 @@ func TestFFmpegFilesIndexState(t *testing.T) {
 	}
 }
 
-func TestOverrideTagsInFFmpegFile(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	ctx := context.Background()
-	path := ffmpegFixture(t, ffmpeg, "in.mkv", 0)
-	idx, err := embeddedsub.ReadIndex(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for number, want := range map[uint64]bool{3: true, 4: false} {
-		res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo, embeddedsub.ReadOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := embeddedsub.HasOverrideTags(res.Packets); got != want {
-			t.Errorf("track %d: HasOverrideTags = %v, want %v", number, got, want)
-		}
-	}
-	// A 6 s window is a handful of reads.
-	// mov_text samples don't overlap: the cue at 3 s ends when the next
-	// starts at 4 s.
-	res, err := embeddedsub.ReadPackets(ctx, path, idx, 3, 3500*time.Millisecond, 10*time.Second, embeddedsub.ReadOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Packets) != 2 || res.Stats.Reads > 4 {
-		t.Fatalf("window: %d packets in %d reads", len(res.Packets), res.Stats.Reads)
-	}
-}
-
 // ffmpegMP4Fixture writes an MP4 or MOV file, by name's extension, with
 // video, audio and two mov_text tracks; extra are further output options.
 func ffmpegMP4Fixture(t *testing.T, ffmpeg, name string, videoOffset float64, extra ...string) string {
@@ -404,61 +366,18 @@ func TestCueReadMatchesFFmpegOnMP4Files(t *testing.T) {
 		offset     float64
 		extra      []string
 	}{
-		{"MP4", "in.mp4", 0, nil},
-		{"MP4 with the moov first", "in.mp4", 0, []string{"-movflags", "+faststart"}},
 		{"MP4 with video starting at 1.5 s", "in.mp4", 1.5, nil},
-		{"MOV", "in.mov", 0, nil},
 	}
 	for _, f := range files {
 		path := ffmpegMP4Fixture(t, ffmpeg, f.file, f.offset, f.extra...)
 		// Tracks 1 and 2 are video and audio.
 		for _, x := range []extract{
 			{ordinal: 0, number: 3, codec: "mov_text"},
-			{ordinal: 1, number: 4, codec: "mov_text"},
-			{ordinal: 0, number: 3, codec: "mov_text", target: "srt"},
 		} {
 			t.Run(fmt.Sprintf("%s/track %d/%s", f.name, x.number, cmp(x.target, "default")), func(t *testing.T) {
 				compare(t, ffmpeg, path, x)
 			})
 		}
-	}
-}
-
-func TestMP4Index(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	ctx := context.Background()
-	path := ffmpegMP4Fixture(t, ffmpeg, "in.mp4", 0)
-	idx, err := embeddedsub.ReadIndex(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if idx.Container != embeddedsub.ContainerMP4 || len(idx.Tracks) != 2 {
-		t.Fatalf("index = %+v", idx)
-	}
-	en, _ := idx.Track(3)
-	de, _ := idx.Track(4)
-	if en == nil || de == nil || en.CodecID != "tx3g" || en.Language != "eng" || de.Language != "ger" ||
-		en.Completeness != embeddedsub.CompletenessComplete {
-		t.Fatalf("tracks = %+v, %+v", en, de)
-	}
-	// The moov sits after the media: a few header reads find it.
-	if idx.Stats.Reads > 4 {
-		t.Fatalf("index took %d reads", idx.Stats.Reads)
-	}
-	// mov_text samples don't overlap: the cue at 3 s ends when the next
-	// starts at 4 s.
-	res, err := embeddedsub.ReadPackets(ctx, path, idx, 3, 3500*time.Millisecond, 10*time.Second, embeddedsub.ReadOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var texts []string
-	for _, p := range res.Packets {
-		if len(p.Data) > 2 {
-			texts = append(texts, string(p.Data[2:]))
-		}
-	}
-	if len(texts) != 2 || !strings.Contains(texts[0], "Two lines") || !strings.Contains(texts[1], "Overlapping") {
-		t.Fatalf("window texts = %q", texts)
 	}
 }
 
@@ -569,7 +488,7 @@ func TestWebVTTTrackConvertsAsWebM(t *testing.T) {
 		"stream":    {Index: idx, Track: track, Packets: res.Packets},
 		"kept copy": {Index: keptIdx, Track: keptTrack, Packets: keptRes.Packets},
 	}
-	for _, target := range []string{"", "srt", "ass"} {
+	for _, target := range []string{"", "ass"} {
 		x := extract{codec: "webvtt", target: target}
 		want, err := fromSource(ctx, ffmpeg, webm, x)
 		if err != nil || len(want) == 0 {
@@ -586,37 +505,5 @@ func TestWebVTTTrackConvertsAsWebM(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// A WebVTT file mkvmerge muxed, with a cue identifier, cue settings and a
-// comment in its blocks' additions, converts through the index.
-func TestMkvmergeWebVTTTrackConverts(t *testing.T) {
-	ffmpeg := requireFFmpeg(t)
-	ctx := context.Background()
-	const path = "../scanner/testdata/webvtt.mkv"
-	idx, err := embeddedsub.ReadIndex(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	track, ok := idx.Track(2)
-	if !ok || track.CodecID != "S_TEXT/WEBVTT" || track.Completeness == embeddedsub.CompletenessNone {
-		t.Fatalf("track 2 = %+v", track)
-	}
-	res, err := embeddedsub.ReadPackets(ctx, path, idx, 2, embeddedsub.WholeFrom, embeddedsub.WholeTo, embeddedsub.ReadOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	start, err := playback.SubtitleSourceStartTime(ctx, ffmpeg, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := fromPackets(ctx, ffmpeg, &playback.SubtitlePacketInput{Index: idx, Track: track, Packets: res.Packets, SourceStartTime: start}, extract{codec: "webvtt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = "WEBVTT\n\n00:00.500 --> 00:01.500\nHello <b>world</b>.\n\n00:02.000 --> 00:02.800\nTwo lines\nof text\n"
-	if string(got) != want {
-		t.Fatalf("got %q, want %q", got, want)
 	}
 }

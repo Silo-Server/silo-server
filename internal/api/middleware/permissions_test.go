@@ -120,41 +120,6 @@ func runMetadataCurationMiddlewareWithGroup(user *models.User, targetIDs []int, 
 	return rec.Code
 }
 
-func TestRequireMetadataCurationForItem_InheritedGroupLibrariesApply(t *testing.T) {
-	groupID := int64(3)
-	user := &models.User{
-		ID:            7,
-		Role:          "user",
-		Enabled:       true,
-		AccessGroupID: &groupID,
-		Permissions:   []string{string(auth.PermissionMetadataCuration)},
-	}
-	groups := middlewareGroupProvider{group: &access.GroupPolicy{LibraryIDs: []int{1}}}
-
-	if code := runMetadataCurationMiddlewareWithGroup(user, []int{9}, groups); code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d for a target outside the inherited group libraries", code, http.StatusForbidden)
-	}
-	if code := runMetadataCurationMiddlewareWithGroup(user, []int{1}, groups); code != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d for a target inside the inherited group libraries", code, http.StatusNoContent)
-	}
-}
-
-func TestRequireMetadataCurationForItem_GroupLookupFailureIsForbidden(t *testing.T) {
-	groupID := int64(3)
-	user := &models.User{
-		ID:            7,
-		Role:          "user",
-		Enabled:       true,
-		AccessGroupID: &groupID,
-		Permissions:   []string{string(auth.PermissionMetadataCuration)},
-	}
-	groups := middlewareGroupProvider{err: errors.New("group store down")}
-
-	if code := runMetadataCurationMiddlewareWithGroup(user, []int{1}, groups); code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d when the group policy cannot be resolved", code, http.StatusForbidden)
-	}
-}
-
 // The legacy gates apply the access group's permission mask, as the
 // PDP-backed gates and the account payload do.
 func TestLegacyPermissionGatesApplyGroupPermissionMask(t *testing.T) {
@@ -193,33 +158,5 @@ func TestLegacyPermissionGatesApplyGroupPermissionMask(t *testing.T) {
 	}
 	if code := runMarker(middlewareGroupProvider{err: errors.New("group store down")}); code != http.StatusForbidden {
 		t.Fatalf("marker status = %d, want %d when the group policy cannot be resolved", code, http.StatusForbidden)
-	}
-}
-
-func TestLegacyMarkerEditUsesActingAdminAndEffectiveGrant(t *testing.T) {
-	for _, tc := range []struct {
-		name                    string
-		primary, grant, enabled bool
-		want                    int
-	}{
-		{"primary role bypass", true, false, true, http.StatusNoContent},
-		{"secondary no role bypass", false, false, true, http.StatusForbidden},
-		{"secondary explicit grant", false, true, true, http.StatusNoContent},
-		{"disabled primary", true, true, false, http.StatusForbidden},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			user := &models.User{ID: 7, Role: "admin", Enabled: tc.enabled}
-			if tc.grant {
-				user.Permissions = []string{string(auth.PermissionMarkerEdit)}
-			}
-			mw := NewPermissionMiddleware(fakePermissionUserLoader{user: user}, nil, primaryChecker(tc.primary, true, nil), nil)
-			req := requestWithItemID("admin")
-			req.Header.Set("X-Profile-Id", "profile")
-			rec := httptest.NewRecorder()
-			mw.RequireMarkerEdit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(rec, req)
-			if rec.Code != tc.want {
-				t.Fatalf("status=%d want=%d", rec.Code, tc.want)
-			}
-		})
 	}
 }

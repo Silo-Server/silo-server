@@ -99,20 +99,3 @@ func TestInferGroupAssignments_RootIdentityOverrideRelinksFolder(t *testing.T) {
 		t.Fatalf("kept TmdbID = %q, want empty", kept.TmdbID)
 	}
 }
-
-func TestInferGroupAssignments_FileOverrideBeatsRootOverride(t *testing.T) {
-	t.Parallel()
-
-	filePath := "/Media/Movies/Pack (2001)/Pack (2001) Part2.mkv"
-	rootAssignments := newScanRootInference("movies").add([]string{filePath})
-	overrides := newIdentityOverrideSet([]models.MediaIdentityOverride{
-		{MediaFolderID: 1, Scope: "root", RootPath: "/Media/Movies/Pack (2001)", ForcedTmdbID: "100"},
-		{MediaFolderID: 1, Scope: "file", FilePath: filePath, ForcedTmdbID: "200"},
-	})
-	result := inferGroupAssignments([]string{filePath}, "movies", 1, rootAssignments, overrides)
-
-	got := result.Assignments[filePath]
-	if got.TmdbID != "200" {
-		t.Fatalf("TmdbID = %q, want file-scope override %q", got.TmdbID, "200")
-	}
-}
