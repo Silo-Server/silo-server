@@ -17,9 +17,7 @@ import (
 
 func newDownloadProxyServer(t *testing.T, secret string) *Server {
 	t.Helper()
-	srv := NewServer(testWatcher(secret), nil)
-	srv.SetNodeKeys(nodeauthtest.NodeKey(secret))
-	return srv
+	return newSecretProxy(testRuntime(), nil, secret)
 }
 
 func TestProxyDownloadServesAuthorizedRange(t *testing.T) {
@@ -198,5 +196,66 @@ func TestProxyDownloadArtifactRelayKeepsBoundedHeaderWait(t *testing.T) {
 	}
 	if relay.requests != 0 {
 		t.Fatalf("artifact download sent %d request(s) through the unbounded node relay client", relay.requests)
+	}
+}
+
+// Download and probe tokens name the proxy the API issued them for. Another
+// proxy refuses them, so a token leaked from one proxy's traffic cannot draw
+// bytes or probe capacity from a sibling. Tokens from an API that predates the
+// binding carry none and keep working until they expire.
+func TestProxyBoundTokensServeOnlyOnTheirProxy(t *testing.T) {
+	const (
+		secret  = "download-proxy-secret"
+		proxyA  = 11
+		proxyB  = 12
+		unbound = 0
+	)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "movie.mp4")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	download := func(bound int) string {
+		return "/downloads/file/" + signToken(t, streamtoken.Claims{
+			SessionID: "download-1", MediaPath: path, PlayMethod: streamtoken.PlayMethodDownload, UserID: 7, ProxyNodeID: bound,
+		}, secret, time.Minute)
+	}
+	// The API's preflight is a HEAD with the token it is about to redirect
+	// to, so HEAD must refuse exactly what GET refuses.
+	routes := map[string]struct {
+		method string
+		target func(bound int) string
+	}{
+		"download":      {http.MethodGet, download},
+		"download HEAD": {http.MethodHead, download},
+		"probe": {http.MethodGet, func(bound int) string {
+			return "/stream/bandwidth-probe/" + signToken(t, streamtoken.Claims{
+				PlayMethod: streamtoken.PlayMethodBandwidthProbe, UserID: 7, ProxyNodeID: bound,
+			}, secret, time.Minute) + "?size=16"
+		}},
+	}
+	for _, tc := range []struct {
+		name       string
+		bound      int
+		self       int
+		selfKnown  bool
+		wantStatus int
+	}{
+		{"bound to this proxy", proxyA, proxyA, true, http.StatusOK},
+		{"bound to another proxy", proxyA, proxyB, true, http.StatusForbidden},
+		{"bound, proxy cannot name itself", proxyA, 0, false, http.StatusServiceUnavailable},
+		{"legacy token without a binding", unbound, proxyB, true, http.StatusOK},
+	} {
+		for name, route := range routes {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				srv := newDownloadProxyServer(t, secret)
+				srv.nodeRowID = func() (int, bool) { return tc.self, tc.selfKnown }
+				rr := httptest.NewRecorder()
+				srv.Handler().ServeHTTP(rr, httptest.NewRequest(route.method, route.target(tc.bound), nil))
+				if rr.Code != tc.wantStatus {
+					t.Fatalf("status = %d, want %d (body: %s)", rr.Code, tc.wantStatus, rr.Body.String())
+				}
+			})
+		}
 	}
 }

@@ -17,6 +17,14 @@ vi.mock("@/components/sessions/LoginSessionsPanel", () => ({
     <p>manage others: {String(manageOthers)}</p>
   ),
 }));
+// The page also shows Open in Silo and the Silo app devices, which have
+// their own tests and need a signed-in account around them.
+vi.mock("@/components/appKeys/OpenInSiloSection", () => ({
+  OpenInSiloSection: () => null,
+}));
+vi.mock("@/components/appKeys/OwnAppKeysPanel", () => ({
+  OwnAppKeysPanel: () => null,
+}));
 afterEach(cleanup);
 
 // Demo mode answers false; a server that doesn't send the member yet

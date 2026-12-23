@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarDays,
   ExternalLink,
+  Headphones,
   Heart,
   MonitorSmartphone,
   Play,
@@ -22,6 +23,7 @@ import type { Profile } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress } from "@/hooks/queries/onboarding";
+import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
 import { useUpdateProfile } from "@/hooks/queries/profiles";
 import { settingValueFromString } from "@/hooks/queries/admin/users";
 import {
@@ -54,6 +56,7 @@ const ILLUSTRATIONS: Record<string, LucideIcon> = {
   welcome: Sparkles,
   watchlist: Heart,
   "watch-together": Users,
+  audiobooks: Headphones,
   requests: Wand2,
   recommendations: Sparkles,
   calendar: CalendarDays,
@@ -66,12 +69,19 @@ const ILLUSTRATIONS: Record<string, LucideIcon> = {
 
 interface TourHostProps {
   flow: OnboardingFlow;
+  resumeStep?: string;
   onDone: () => void;
 }
 
-export function TourHost({ flow, onDone }: TourHostProps) {
+export function TourHost({ flow, resumeStep, onDone }: TourHostProps) {
   const steps = useMemo(() => flow.steps.filter((s) => KNOWN_KINDS.has(s.kind)), [flow.steps]);
-  const [index, setIndex] = useState(0);
+  // A saved step can be absent on this device or after a feature was disabled.
+  // Replaying from Settings passes no step and always starts at the beginning.
+  const [stepId, setStepId] = useState(resumeStep);
+  const index = Math.max(
+    0,
+    steps.findIndex((step) => step.id === stepId),
+  );
   const progress = useOnboardingProgress();
   const navigate = useNavigate();
   const [saveFailed, setSaveFailed] = useState(false);
@@ -80,6 +90,7 @@ export function TourHost({ flow, onDone }: TourHostProps) {
   const syncProfileField = useProfileFieldSync();
 
   const step = steps[index];
+  usePrefetchTasteSeedItems(step?.kind === "handoff" && step.route === "/taste-seed");
 
   const finish = useCallback(
     async (opts: { skipped: boolean; route?: string }) => {
@@ -101,19 +112,22 @@ export function TourHost({ flow, onDone }: TourHostProps) {
     [progress, flow.tour_id, step, onDone, navigate],
   );
 
-  const advance = useCallback(async () => {
-    const nextStep = steps[index + 1];
-    if (!nextStep) {
-      finish({ skipped: false });
-      return;
-    }
-    try {
-      await progress.mutateAsync({ tour_id: flow.tour_id, last_step: nextStep.id });
-      setIndex(index + 1);
-    } catch {
-      setSaveFailed(true);
-    }
-  }, [index, steps, finish, progress, flow.tour_id]);
+  const goToStep = useCallback(
+    async (nextIndex: number) => {
+      const nextStep = steps[nextIndex];
+      if (!nextStep) {
+        finish({ skipped: false });
+        return;
+      }
+      try {
+        await progress.mutateAsync({ tour_id: flow.tour_id, last_step: nextStep.id });
+        setStepId(nextStep.id);
+      } catch {
+        setSaveFailed(true);
+      }
+    },
+    [steps, finish, progress, flow.tour_id],
+  );
 
   // Server sent nothing we can render — mark done (in an effect, not during
   // render) so we never loop back into an empty tour.
@@ -204,7 +218,7 @@ export function TourHost({ flow, onDone }: TourHostProps) {
                       variant="outline"
                       size="sm"
                       disabled={progress.isPending}
-                      onClick={() => setIndex(index - 1)}
+                      onClick={() => goToStep(index - 1)}
                     >
                       {t("common.back")}
                     </Button>
@@ -223,7 +237,7 @@ export function TourHost({ flow, onDone }: TourHostProps) {
                       ref={primaryRef}
                       size="sm"
                       disabled={progress.isPending}
-                      onClick={advance}
+                      onClick={() => goToStep(index + 1)}
                     >
                       {isLast
                         ? t("common.done")

@@ -7,8 +7,14 @@ import {
   fixtureClientPlaybackContextV3,
   fixturePlanV3,
 } from "./protocol-v3.fixtures";
+import { PLAN_SUMMARY_WAIT_MS, reportRouteEventV2 } from "./route-events-v2";
 import { resetSessionMutations, sessionInstallation } from "./session-mutations";
-import { playbackCapabilitiesV2, resetPlaybackCapabilitiesV2, startPlaybackV2 } from "./start-v2";
+import {
+  bufferingQualityWire,
+  playbackCapabilitiesV2,
+  resetPlaybackCapabilitiesV2,
+  startPlaybackV2,
+} from "./start-v2";
 
 const startEnded = vi.hoisted(() => vi.fn());
 vi.mock("./bandwidth-probe", async (importOriginal) => ({
@@ -76,6 +82,25 @@ afterEach(() => {
 });
 
 describe("startPlaybackV2", () => {
+  it("keeps native High 10 playback on older servers when only MSE rejects it", () => {
+    const body = fixtureStartRequestV3();
+    body.client_capabilities.video_decode = [
+      { codec: "h264", bit_depths: [8, 10], hardware: false },
+    ];
+    body.client_playback_context.deliveries.hls!.features.push("h264_8bit_only_v1");
+    const legacy = bufferingQualityWire(body, []);
+    expect(legacy.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8]);
+    body.client_playback_context.deliveries.progressive = {
+      ...body.client_playback_context.deliveries.hls!,
+      features: [],
+    };
+    const native = bufferingQualityWire(body, []);
+    expect(native.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8, 10]);
+    body.client_playback_context.deliveries.progressive.features.push("h264_8bit_only_v1");
+    const current = bufferingQualityWire(body, ["h264_8bit_only_v1"]);
+    expect(current.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8, 10]);
+  });
+
   // A start's hold on speed tests ends when it loads nothing.
   it("ends the hold on speed tests when the start is refused", async () => {
     vi.stubGlobal(
@@ -96,6 +121,52 @@ describe("startPlaybackV2", () => {
     );
     await startPlaybackV2(config, fixtureStartRequestV3());
     expect(startEnded).not.toHaveBeenCalled();
+  });
+
+  // The ending plan's summary may lift a learned limit the start would plan under.
+  it("sends the start after the plan summaries in flight, waiting at most a second", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    const answers: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/route-events")) {
+          sent.push("summary");
+          return new Promise<Response>((resolve) => {
+            answers.push(() => resolve(new Response(null, { status: 202 })));
+          });
+        }
+        if (url.endsWith("/playback/start")) sent.push("start");
+        return url.endsWith("/capabilities") ? json(capabilities) : json(wireDecision(), 201);
+      }),
+    );
+    const summary = {
+      protocol_version: 3,
+      playback_attempt_id: "attempt-0123456789",
+      event: "plan_summary" as const,
+      diagnostics: {},
+    };
+    try {
+      void reportRouteEventV2(config, capabilities.installation_id, summary);
+      const started = startPlaybackV2(config, fixtureStartRequestV3());
+      await vi.advanceTimersByTimeAsync(10);
+      expect(sent).toEqual(["summary"]);
+      answers.shift()!();
+      await started;
+      expect(sent).toEqual(["summary", "start"]);
+      // A summary that never answers holds the next start back for one second only.
+      void reportRouteEventV2(config, capabilities.installation_id, summary);
+      const late = startPlaybackV2(config, fixtureStartRequestV3());
+      await vi.advanceTimersByTimeAsync(PLAN_SUMMARY_WAIT_MS - 10);
+      expect(sent).toEqual(["summary", "start", "summary"]);
+      await vi.advanceTimersByTimeAsync(10);
+      await late;
+      expect(sent).toEqual(["summary", "start", "summary", "start"]);
+    } finally {
+      for (const answer of answers) answer();
+    }
   });
 
   it("requires advertised support before starting playback with a fixed version", async () => {

@@ -358,6 +358,7 @@ func TestItemRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 type itemRefreshTestFileRepo struct {
 	filesByPath []*models.MediaFile
 	clearedPath string
+	clearedRoot string
 	// unlinkedReads is how many scope reads after the clear find no linked
 	// file, as while another worker's match is still running.
 	unlinkedReads int
@@ -389,6 +390,11 @@ func (r *itemRefreshTestFileRepo) GetByFolderAndPathPrefix(_ context.Context, _ 
 func (r *itemRefreshTestFileRepo) ClearContentLinksByPathPrefix(_ context.Context, _ int, pathPrefix string) (int, error) {
 	r.clearedPath = pathPrefix
 	return 1, nil
+}
+
+func (r *itemRefreshTestFileRepo) ClearSeriesForRefresh(_ context.Context, _ int, path, root, _, _ string) error {
+	r.clearedPath, r.clearedRoot = path, root
+	return nil
 }
 
 type itemRefreshTestRootClaimRepo struct {
@@ -615,13 +621,13 @@ func TestItemRefreshExecutorCompleteRefreshRebuildsAndMapsEpisodeTarget(t *testi
 		t.Fatal("Execute() result = nil, want non-nil")
 	}
 	if got, want := fileRepo.clearedPath, "/media/mixed/Show/Season 01"; got != want {
-		t.Fatalf("ClearContentLinksByPathPrefix() path = %q, want %q", got, want)
+		t.Fatalf("ClearSeriesForRefresh() path = %q, want %q", got, want)
 	}
 	if !ingester.unlinked {
 		t.Fatal("complete refresh ingested its scope as unchanged, want IngestUnlinkedSubtree")
 	}
-	if got, want := rootClaimRepo.deletedRoot, "/media/mixed/Show"; got != want {
-		t.Fatalf("DeleteByFolderAndRoot() root = %q, want %q", got, want)
+	if got, want := fileRepo.clearedRoot, "/media/mixed/Show"; got != want {
+		t.Fatalf("ClearSeriesForRefresh() root = %q, want %q", got, want)
 	}
 	if got, want := refresher.targetType, "episode"; got != want {
 		t.Fatalf("RefreshTargetForLibrary() target_type = %q, want %q", got, want)
@@ -674,9 +680,9 @@ func TestCompleteItemRefreshKeepsPodcastIDsDB(t *testing.T) {
 				catalog.NewFolderRepository(pool),
 				f.fileRepo,
 			)
-			req, err := resolver.ResolveWithMode(ctx, requestedID, ItemRefreshModeComplete)
+			req, err := resolver.ResolveScope(ctx, requestedID, 0, ItemRefreshModeComplete)
 			if err != nil {
-				t.Fatalf("ResolveWithMode: %v", err)
+				t.Fatalf("ResolveScope: %v", err)
 			}
 			result, err := f.executor.Execute(ctx, *req, nil)
 			if err != nil {
@@ -862,9 +868,9 @@ func TestCompleteItemRefreshKeepsEbookIDDB(t *testing.T) {
 		catalog.NewFolderRepository(pool),
 		f.fileRepo,
 	)
-	req, err := resolver.ResolveWithMode(ctx, f.contentID, ItemRefreshModeComplete)
+	req, err := resolver.ResolveScope(ctx, f.contentID, 0, ItemRefreshModeComplete)
 	if err != nil {
-		t.Fatalf("ResolveWithMode: %v", err)
+		t.Fatalf("ResolveScope: %v", err)
 	}
 	result, err := f.executor.Execute(ctx, *req, nil)
 	if err != nil {

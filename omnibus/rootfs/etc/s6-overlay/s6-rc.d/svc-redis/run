@@ -8,22 +8,48 @@ if ! enabled redis; then
   exec sleep infinity
 fi
 export HOME=/config/redis
-# A redis.conf in /config/redis replaces the persistence and logging defaults
-# below. The listener stays on the command line, which overrides the file,
-# because the readiness check and Silo's REDIS_URL both use it.
-# The append-only file bounds what a crash loses to about a second: a snapshot
-# alone can restore a playback session older than its revocation.
-config=(--save 60 1000 --appendfsync everysec --logfile '' --loglevel notice)
-[[ -f /config/redis/redis.conf ]] && config=(/config/redis/redis.conf)
 # With ENABLE_NODE_ACCESS, every interface, behind the password init-config
 # wrote to a file only the redis account reads.
 listen=(--bind 127.0.0.1)
 if [[ -f "$STATE_DIR/redis-auth.conf" ]]; then
   listen=(--bind '*' '-::*' --include "$STATE_DIR/redis-auth.conf")
 fi
-# The append-only file stays on even with a redis.conf: command-line options
-# override the file.
-exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 \
-  s6-setuidgid redis redis-server "${config[@]}" --appendonly yes \
-    "${listen[@]}" --port 6379 --unixsocket '' --protected-mode yes \
-    --dir /config/redis --daemonize no --supervised no
+# Acquire the lock after s6 forks its readiness monitor. The recovery helper
+# and server inherit it, so a restart cannot race either of them.
+# shellcheck disable=SC2016 # The daemon shell expands HOME and the arguments.
+exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
+  # Other accounts can contend for a lock even on a read-only descriptor.
+  # Tighten any existing file in place so its inode stays locked.
+  lock=/config/.redis.lock
+  if [[ -L $lock || ( -e $lock && ! -f $lock ) ]]; then
+    echo "[omnibus] redis: unsafe lock path" >&2
+    exit 1
+  fi
+  old_umask=$(umask)
+  umask 077
+  exec 9<>"$lock"
+  umask "$old_umask"
+  if (( EUID == 0 )) && [[ ! -O $lock ]]; then chown root:root "$lock"; fi
+  chmod 0600 "$lock"
+  flock -n 9 || { echo "[omnibus] redis: data lock unavailable" >&2; exit 1; }
+
+  # A snapshot alone can restore a revoked playback session. Force AOF even
+  # with custom persistence settings, but only repair the default layout.
+  if [[ -f "$HOME/redis.conf" ]]; then
+    config=("$HOME/redis.conf")
+  else
+    config=(--save 60 1000 --appendfsync everysec --logfile "" --loglevel notice)
+    helper=/etc/silo-omnibus/recover-redis-aof
+    s6-setuidgid redis bash "$helper" ||
+      echo "[omnibus] warning: redis: AOF recovery failed. Leaving recovery to Redis." >&2
+    s6-setuidgid redis bash "$helper" --confirm || {
+      echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
+      exit 1
+    }
+  fi
+
+  # Redis closes descriptors above 2 during DEBUG RESTART. The foreground
+  # server gets configuration from a file or arguments and never reads stdin.
+  exec s6-setuidgid redis redis-server "${config[@]}" --appendonly yes "$@" <&9 9>&-
+' _ "${listen[@]}" --port 6379 --unixsocket '' --protected-mode yes \
+  --dir /config/redis --daemonize no --supervised no

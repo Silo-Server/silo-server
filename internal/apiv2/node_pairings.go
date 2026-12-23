@@ -137,11 +137,11 @@ func nodePairingProblem(err error) *Problem {
 	case errors.Is(err, nodepool.ErrPairingNotFound):
 		return NewProblem(TypeNotFound, "Pairing not found.")
 	case errors.Is(err, nodepool.ErrPairingClosed):
-		return NewProblem(TypeNodePairingClosed, "This pairing has expired, was revoked, or is already used. Start Add a Mac again in Admin.")
+		return NewProblem(TypeNodePairingClosed, "This pairing has expired, was revoked, or is already used. Start a new pairing from Add Transcode in Admin.")
 	case errors.Is(err, nodepool.ErrPairingSecret):
 		return NewProblem(TypePermissionDenied, "The pairing secret does not match. Copy the command or pairing text again from Admin.")
 	case errors.Is(err, nodepool.ErrPairingClaimed):
-		return NewProblem(TypeConflict, "Another Mac already used this pairing. Start Add a Mac again in Admin.")
+		return NewProblem(TypeConflict, "Another Mac already used this pairing. Start a new pairing from Add Transcode in Admin.")
 	case errors.Is(err, nodepairing.ErrNoDarwinBinary):
 		return NewProblem(TypeCapabilityNotConfigured, "This server build has no macOS node to install.")
 	case errors.Is(err, nodepool.ErrInvalidNodeInput):
@@ -186,7 +186,7 @@ func registerAdminNodePairings(reg *Registry) {
 	})
 
 	Register(reg, Operation{Operation: humaOp("GET", Prefix+"/admin/node-pairings/{id}", "getAdminNodePairing", "admin-nodes",
-		"Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node."),
+		"Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node."),
 		Class: ClassActingAdmin, ServiceBacked: true}, func(ctx context.Context, in *AdminNodePairingIDInput) (*AdminNodePairingOutput, error) {
 		service := pairings()
 		if service == nil {

@@ -113,3 +113,21 @@ func TestLogRefusedSignInReason(t *testing.T) {
 		}
 	}
 }
+
+// A Jellyfin "bob#x" spends the budget of "bob" and signs in to whichever
+// account a lookup finds. Its attempt ID depends on the typed text, never on
+// that lookup, or whether a repeat counts would tell a stranger which
+// accounts exist; another typed name is still another check.
+func TestSignInAttemptIDDependsOnlyOnTypedText(t *testing.T) {
+	svc := NewService(nil, NewJWTService("synthetic-attempt-id-secret-0123456789", time.Minute, time.Hour), nil, nil, nil, nil, nil)
+	id := func(typed, resolved string) string {
+		ctx := WithSignInTypedName(context.Background(), typed)
+		return svc.signInAttemptID(svc.newSignInSpend(ctx, "bob", resolved), signInPasswordRole, "", "pw")
+	}
+	if whole, split := id("bob#x", "bob#x"), id("bob#x", "bob"); whole == "" || whole != split {
+		t.Fatalf("same typed name, different accounts found: IDs %q and %q, want one", whole, split)
+	}
+	if id("bob#x", "bob") == id("bob#y", "bob") {
+		t.Fatal("two typed names share an attempt ID")
+	}
+}

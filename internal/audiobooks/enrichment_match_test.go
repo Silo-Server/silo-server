@@ -26,9 +26,8 @@ type editionProvider struct {
 	onlyFor string
 }
 
-func (p *editionProvider) Slug() string       { return "audiobook-metadata" }
-func (p *editionProvider) Name() string       { return "audiobook-metadata" }
-func (p *editionProvider) ForTypes() []string { return []string{"audiobook"} }
+func (p *editionProvider) Slug() string { return "audiobook-metadata" }
+func (p *editionProvider) Name() string { return "audiobook-metadata" }
 func (p *editionProvider) Search(_ context.Context, q metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	if p.onlyFor != "" && q.Title != p.onlyFor {
 		return nil, nil
@@ -77,9 +76,8 @@ type fixedProvider struct {
 	calls     int
 }
 
-func (p *fixedProvider) Slug() string       { return p.slug }
-func (p *fixedProvider) Name() string       { return p.slug }
-func (p *fixedProvider) ForTypes() []string { return []string{"audiobook"} }
+func (p *fixedProvider) Slug() string { return p.slug }
+func (p *fixedProvider) Name() string { return p.slug }
 func (p *fixedProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return p.results, nil
 }
@@ -115,9 +113,8 @@ func TestFindMatchRetriesFailedASINLookup(t *testing.T) {
 // lookupOnly hides fixedProvider's Search, as a metadata-only provider.
 type lookupOnly struct{ p *fixedProvider }
 
-func (l *lookupOnly) Slug() string       { return l.p.slug }
-func (l *lookupOnly) Name() string       { return l.p.slug }
-func (l *lookupOnly) ForTypes() []string { return []string{"audiobook"} }
+func (l *lookupOnly) Slug() string { return l.p.slug }
+func (l *lookupOnly) Name() string { return l.p.slug }
 func (l *lookupOnly) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
 	return l.p.GetMetadata(ctx, req)
 }

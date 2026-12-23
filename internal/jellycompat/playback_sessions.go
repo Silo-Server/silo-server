@@ -244,6 +244,9 @@ type CompatPlaybackStore interface {
 	// HideFromRouting immediately makes a caller-owned session unavailable to
 	// stream/progress routing before slower durable terminal staging begins.
 	HideFromRouting(id, compatToken string) error
+	// ExpireUpstreamSession discards the expired session's local routing
+	// state after the shared expiry claim. A moved play must remain routable.
+	ExpireUpstreamSession(upstreamSessionID string)
 	// RetireUpstreamSession hides the play attached to an upstream session
 	// from routing, as HideFromRouting does, for every server process that
 	// shares the store. It retires only a play whose stream the server

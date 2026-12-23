@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 type manyStudiosContent struct{ countingContentService }
@@ -26,14 +25,14 @@ func (*manyStudiosContent) ListItemFilters(context.Context, *Session, url.Values
 // Jellyfin returns every studio when Limit is absent, and Wholphin's studio
 // letter jump counts studios before a letter.
 func TestStudiosListsAllWithoutLimitAndHonorsNameBounds(t *testing.T) {
-	codec := NewResourceIDCodec()
-	h := &ItemsHandler{content: &manyStudiosContent{}, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}}
+	h := &ItemsHandler{content: &manyStudiosContent{}, codec: NewResourceIDCodec(), mapper: &mapper{serverID: "studio-server"}}
 	for _, tc := range []struct {
 		query     string
 		wantItems int
 		wantTotal int
 	}{
 		{"", 30, 30},
+		{"?searchTerm=studio+1", 10, 10},
 		{"?Limit=5", 5, 30},
 		{"?NameLessThan=Studio+10&Limit=0", 0, 10},
 		{"?NameStartsWithOrGreater=Studio+25", 5, 5},
@@ -48,6 +47,11 @@ func TestStudiosListsAllWithoutLimitAndHonorsNameBounds(t *testing.T) {
 		}
 		if len(result.Items) != tc.wantItems || result.TotalRecordCount != tc.wantTotal {
 			t.Errorf("%q: items=%d total=%d, want %d and %d", tc.query, len(result.Items), result.TotalRecordCount, tc.wantItems, tc.wantTotal)
+		}
+		for _, item := range result.Items {
+			if item.ServerID != h.mapper.serverID {
+				t.Fatalf("%q: %s ServerId = %q, want %q", tc.query, item.Name, item.ServerID, h.mapper.serverID)
+			}
 		}
 	}
 }

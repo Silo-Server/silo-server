@@ -33,6 +33,7 @@ import (
 	"github.com/darthShadow/shunpike/engine/coordclient"
 	"github.com/redis/go-redis/v9"
 	"tailscale.com/derp"
+	"tailscale.com/net/stun/stuntest"
 	"tailscale.com/types/key"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -400,11 +401,24 @@ func freeUDPPort(t *testing.T) int {
 	return conn.LocalAddr().(*net.UDPAddr).Port
 }
 
-// directTestSTUNServer is the STUN server both engines are given. Nothing listens
-// on it: a UDP send to loopback succeeds, which is all the engine's first netcheck
-// needs to see to keep IPv4 sending on. An engine with no STUN server sends no
-// probe and rebinds about 3 s after it starts.
-const directTestSTUNServer = "127.0.0.1:3478"
+type directLoopback struct{}
+
+func (directLoopback) ListenPacket(ctx context.Context, network, _ string) (net.PacketConn, error) {
+	return (&net.ListenConfig{}).ListenPacket(ctx, network, "127.0.0.1:0")
+}
+
+// Three STUN regions let netcheck finish its initial discovery without
+// waiting for the signaling region, which does not serve STUN.
+func directTestSTUNServers(t *testing.T) string {
+	t.Helper()
+	servers := make([]string, 3)
+	for i := range servers {
+		addr, stop := stuntest.ServeWithPacketListener(t, directLoopback{})
+		t.Cleanup(stop)
+		servers[i] = addr.String()
+	}
+	return strings.Join(servers, ",")
+}
 
 type directStaticSettings map[string]string
 
@@ -439,6 +453,7 @@ func startDirectService(t *testing.T, store directconn.CoordinationStore, clock 
 		redisClient, presence = rds[0].client, rds[0].presence
 		startWithin = 120 * time.Second
 	}
+	stunServers := directTestSTUNServers(t)
 	tune, _ := tuning.Parse(func(string) string { return "" })
 	tune.DirectUDPPort = freeUDPPort(t)
 	logs := &lockedBuffer{}
@@ -449,7 +464,7 @@ func startDirectService(t *testing.T, store directconn.CoordinationStore, clock 
 	})
 	svc := directconn.New(t.Context(), directconn.Config{
 		SecretKey: secret[:], Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Tuning: tune,
-		Settings: directStaticSettings{config.DirectConnectionsEnabledSettingKey: "true", config.DirectConnectionsSTUNServersSettingKey: directTestSTUNServer},
+		Settings: directStaticSettings{config.DirectConnectionsEnabledSettingKey: "true", config.DirectConnectionsSTUNServersSettingKey: stunServers},
 		NAT: func(context.Context, *slog.Logger, []string) (engine.NATReport, error) {
 			return engine.NATReport{}, nil
 		},
@@ -860,7 +875,7 @@ func (d *directDevice) headers(context.Context) (http.Header, error) {
 }
 
 // start builds the engine, which binds a new UDP port, and runs the client. The
-// engine gets the STUN server a client reads from the enrollment capability.
+// engine uses the same STUN servers the API advertises to the client.
 func (d *directDevice) start() {
 	d.t.Helper()
 	ctx, cancel := context.WithCancel(d.t.Context())
@@ -871,7 +886,11 @@ func (d *directDevice) start() {
 			d.t.Logf("device %s engine log:\n%s", d.id, logs.String())
 		}
 	})
-	e, err := engine.New(ctx, engine.Config{PrivateKey: d.priv, StaticNetwork: true, STUNServers: []string{directTestSTUNServer}, Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	capability, err := d.f.env.coord.Capability(ctx)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	e, err := engine.New(ctx, engine.Config{PrivateKey: d.priv, StaticNetwork: true, STUNServers: capability.STUNServers, Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Signaling: &engine.Signaling{RegionID: 0, Dial: engine.WebSocketDialer(d.f.tls, d.headers)}})
 	if err != nil {
 		d.t.Fatal(err)
@@ -986,9 +1005,8 @@ func TestDirectSignalingSequence(t *testing.T) {
 	confirmed := f.watchConfirmation(d)
 	d.start()
 	d.ready(api, 30*time.Second)
-	// registered returns the endpoints in the device's stored registration. The
-	// first registration of a new engine carries none, and the next one carries
-	// them once the engine has found its addresses, so it waits for them.
+	// The first registration may arrive before the engine finds its addresses.
+	// Wait until the device's stored registration includes endpoints.
 	registered := func() []netip.AddrPort {
 		t.Helper()
 		var endpoints []netip.AddrPort
@@ -1056,6 +1074,8 @@ func TestDirectSignalingSequence(t *testing.T) {
 		requireProblem(t, directPost(t, f.handler(), old, directRegistrationBody(t, d.key)), TypeInvalidToken)
 		d.enroll()
 		d.startClient()
+		// Stop polling before the restarted service releases all held netmaps.
+		t.Cleanup(d.stop)
 		d.ready(api, 30*time.Second)
 	})
 
@@ -1221,7 +1241,7 @@ func (f *directFlow) holdStream(priv key.NodePrivate, ticket string) <-chan erro
 // once inside the run, and the device rebinds after the rotation. The device's
 // region stream may close at the first ticket's expiry and reconnect with the
 // renewed ticket; it never drops frames, and discovery to the API works again
-// after the rotation and after the rebind. Both engines are given a STUN server,
+// after the rotation and after the rebind. Both engines have local STUN servers,
 // so neither rebinds on its own; the device's stream is opened once before the
 // rotation. The test waits for both streams before its first check and after its
 // own rebind, and it asserts that the region never drops a frame and never closes

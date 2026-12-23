@@ -132,3 +132,26 @@ func TestRunWritesAudioCreditsAndSeasonState(t *testing.T) {
 		t.Fatalf("season states %+v, want one complete credits state", repo.upsertedStates)
 	}
 }
+
+// After an upgrade rejects "Post – Credits", a run can stop between
+// withdrawing the old marker and comparing the season. The next run
+// must still find the ending from the cached audio.
+func TestCreditsComparisonSurvivesInterruptedChapterWithdrawal(t *testing.T) {
+	repo := &fakeIntroRepository{enabledLibraries: 1}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	season := cachedCreditsSeason(t, analyzer, repo, 3)
+	season[0].Chapters = []models.MediaChapter{chapter("05 - Post – Credits", 1480, season[0].DurationSeconds)}
+	repo.eligibleCandidates = season
+	repo.seasonStateHash = CreditsAnalysisConfigHash(false)
+	// The previous run hashed the original title and chapter bounds.
+	repo.seasonState = &SeasonState{Status: seasonStatusComplete, InputSignature: creditsFileSignature(season) + ":chapters=244fad1c1ee4cf40"}
+	if _, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Credits: true}, func(float64, string) {}); err != nil {
+		t.Fatal(err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == season[0].FileID && patch.Algorithm == CreditsAudioAlgorithm {
+			return
+		}
+	}
+	t.Fatalf("missing replacement from the season's audio: %+v", repo.patches)
+}

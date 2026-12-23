@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ import (
 
 // Merging an item an admin identified onto its canonical row keeps the
 // Identify choice on the survivor (the canonicalization step that merges the
-// item row's own columns).
+// item row's own columns), and the survivor carries both rows' custom tags,
+// so a tag that hides the title from a profile cannot vanish in a merge.
 func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -31,8 +33,8 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 
 	suffix := uuid.NewString()
 	source, canonical := "identity-choice-source-"+suffix, "identity-choice-canonical-"+suffix
-	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at)
-		VALUES ($1, 'movie', 'Source', 'matched', NOW()), ($2, 'movie', 'Canonical', 'matched', NULL)`, source, canonical); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at, custom_tags)
+		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['late night', 'gore']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['gore'])`, source, canonical); err != nil {
 		t.Fatalf("seed items: %v", err)
 	}
 	ran := false
@@ -54,6 +56,13 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	}
 	if !chosen {
 		t.Error("canonical item lost the Identify choice of the item merged onto it")
+	}
+	var tags []string
+	if err := tx.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, canonical).Scan(&tags); err != nil {
+		t.Fatalf("read canonical tags: %v", err)
+	}
+	if want := []string{"gore", "late night"}; !slices.Equal(tags, want) {
+		t.Errorf("canonical custom tags = %v, want %v", tags, want)
 	}
 }
 
@@ -363,5 +372,75 @@ func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T
 	}
 	if got := frLogo(reboundTo); got != "" {
 		t.Errorf("%s fr logo = %q after the correction, want the previous title's gone", reboundTo, got)
+	}
+}
+
+// Change the source after the matcher reads its fields but before it promotes
+// the local ID. The catalog write commits through a separate repository.
+type editedBeforePromotion struct {
+	*catalog.ItemRepository
+	source string
+	change func() error
+}
+
+func (r *editedBeforePromotion) GetByID(ctx context.Context, id string) (*models.MediaItem, error) {
+	item, err := r.ItemRepository.GetByID(ctx, id)
+	if err == nil && id == r.source && r.change != nil {
+		change := r.change
+		r.change = nil
+		if err := change(); err != nil {
+			return nil, err
+		}
+	}
+	return item, err
+}
+
+func TestLocalPromotionObservesConcurrentChangesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	catalogItems := catalog.NewItemRepository(pool)
+	for _, action := range []string{"lock", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			source := "local-" + uuid.NewString()
+			tmdb := fmt.Sprintf("7%09d", time.Now().UnixNano()%1_000_000_000)
+			target := "movie-tmdb-" + tmdb
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+			})
+			if err := catalogItems.Upsert(ctx, &models.MediaItem{
+				ContentID: source, Type: "movie", Title: "Example", Year: 2001,
+				Status: "unmatched", DefaultMetadataLanguage: "en",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			svc := NewMetadataService(nil, nil, nil, catalogItems, catalog.NewProviderIDRepository(pool),
+				catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool), catalog.NewLibraryItemRepository(pool),
+				catalog.NewFolderRepository(pool), nil, nil, nil, nil, nil)
+			title := "Chosen title"
+			svc.itemRepo = &editedBeforePromotion{ItemRepository: catalogItems, source: source, change: func() error {
+				if action == "delete" {
+					_, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=$1`, source)
+					return err
+				}
+				return catalogItems.UpdateMetadata(ctx, source, &catalog.MetadataUpdate{Title: &title, LockedFields: &[]int{int(FieldName)}})
+			}}
+			req := ProcessRequest{
+				Mode: ModeInitialMatch, ContentID: source, Language: "en",
+				Hints: &MatchHints{Type: "movie", Title: "Example", Year: 2001},
+			}
+			result := &MetadataResult{
+				HasMetadata: true, Title: "Provider title", Year: 2001,
+				ProviderIDs: map[string]string{"tmdb": tmdb},
+			}
+			_, err := svc.mergeAndPersist(ctx, req, result, nil, nil, nil, "movie")
+			item, readErr := catalogItems.GetByID(ctx, target)
+			if action == "delete" {
+				if !errors.Is(err, catalog.ErrItemNotFound) || !errors.Is(readErr, catalog.ErrItemNotFound) {
+					t.Fatalf("promotion of deleted item: err=%v target err=%v", err, readErr)
+				}
+			} else if err != nil || readErr != nil || item.Title != title || !slices.Contains(item.LockedFields, int(FieldName)) {
+				t.Fatalf("promotion lost locked edit: err=%v target err=%v item=%+v", err, readErr, item)
+			}
+		})
 	}
 }

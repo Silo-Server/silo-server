@@ -24,8 +24,6 @@ func (p *notFoundMetadataProvider) Slug() string { return p.slug }
 
 func (p *notFoundMetadataProvider) Name() string { return p.slug }
 
-func (p *notFoundMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
-
 func (p *notFoundMetadataProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()
 	p.called = true

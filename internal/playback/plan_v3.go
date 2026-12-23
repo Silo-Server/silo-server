@@ -27,6 +27,12 @@ type PlannerSettingsV3 struct {
 	// so another version that plays without a transcode is found and no rung
 	// the viewer cannot start is advertised.
 	ViewerTranscodeDisabled bool
+	// ViewerAudioTranscodeDisabled is set when admission would refuse an
+	// audio conversion for the viewer's account: audio transcoding and video
+	// transcoding are both off for it. The planner then passes over every
+	// route that converts audio, so a route or another version that plays the
+	// audio as it is can be found.
+	ViewerAudioTranscodeDisabled bool
 }
 
 // transcodes reports whether a video transcode may run for this viewer.
@@ -317,8 +323,18 @@ func availableQualitiesV3(input PlannerInputV3, source SourceDescriptorV3) []Ava
 func activeQualityV3(request StartRequestV3, plan PlanV3) string {
 	encodes := plan.Delivery == DeliveryTranscodeHLSV3
 	playsLowerVersion := !encodes && plan.EffectiveMediaFileID != plan.RequestedMediaFileID
-	class := ladderClassForSize(optionalValueV3(plan.EffectiveRecipe.Width), optionalValueV3(plan.EffectiveRecipe.Height))
+	width, height := optionalValueV3(plan.EffectiveRecipe.Width), optionalValueV3(plan.EffectiveRecipe.Height)
+	class := ladderClassForSize(width, height)
 	bitrate := optionalValueV3(plan.EffectiveRecipe.BitrateKbps)
+	// The ladder stops at 480p. Only switch to the extra 360p menu
+	// entry when its rate matches too. At 600 kbps a decoder can limit
+	// a 480p choice to 640x360 and still leave 360p as a lower choice.
+	if encodes && width > 0 && height > 0 && width <= 640 && height <= 360 &&
+		(plan.Source.Width > 640 || plan.Source.Height > 360) {
+		if rung, ok := ladderRungForLabelV3(QualityRung360pV3); ok && bitrate == rung.BitrateKbps {
+			class = rung.Height
+		}
+	}
 	delivered := func(quality AvailableQualityV3) bool {
 		if _, rung := ladderRungForLabelV3(quality.Label); rung {
 			return encodes && class > 0 && quality.Height == class && quality.BitrateKbps == bitrate
@@ -501,6 +517,10 @@ const (
 	// HEVC decoder as its compatible base layer. The recipe's dynamic_range is
 	// that base range, not dolby_vision.
 	decisionReasonClientDV8BaseLayerV3 = "client_dv8_base_layer"
+
+	// decisionReasonClientDV10BaseLayerV3 is the same for a Profile 10 source
+	// that the client plays through an ordinary AV1 decoder.
+	decisionReasonClientDV10BaseLayerV3 = "client_dv10_base_layer"
 )
 
 func stereoDownmixSourceChannelsV3(sourceChannels, targetChannels int, transcodeAudio bool) int {
@@ -577,19 +597,25 @@ func applyAudioOnlyAACConversionV3(plan *PlanV3, targetChannels, targetBitrateKb
 
 // h264BoundedQualityV3 fits a transcode target to the client's attested
 // H.264 decoders. An encode that no decoder takes, scaled or a same-size
-// codec conversion, steps down the ladder until its fitted size does,
-// stopping at the smallest class since H.264 is the universal HLS output. A
-// decoder takes a class only when its bitrate limit earns that class on the
+// codec conversion, steps down the ladder and then fits a smaller frame
+// if the last class is still too large. A decoder takes a class only
+// when its bitrate limit earns that class on the
 // ladder, so a 1080p decoder limited to 3 Mbps gets 720p, as downloads do.
 // The bitrate then stays within the limit of a decoder that takes the output.
 func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, source SourceDescriptorV3) QualityResultV3 {
+	// Without a floor on the frame, an impossible rate would shrink it to a
+	// thumbnail. Judge it as unknown instead.
+	source.FrameRate = PlausibleFrameRate(source.FrameRate)
 	decoders := attestedH264DecodersV3(request, source.FrameRate)
 	if len(decoders) == 0 {
 		return quality
 	}
 	// The encode keeps the source's frame rate, so a decoder must take it too.
-	takes := func(decoder VideoDecodeCapabilityV3, width, height int) bool {
-		return decoderTakesFrameV3(decoder, width, height, source.FrameRate, true)
+	takes := func(decoder h264DecoderV3, width, height int) bool {
+		// The level also limits macroblocks per frame and per second.
+		// attestedH264DecodersV3 applied the rate and buffer limits.
+		return decoderTakesFrameV3(decoder.VideoDecodeCapabilityV3, width, height, source.FrameRate, true) &&
+			(decoder.level == 0 || h264LevelAtMost(h264LevelFor(width, height, source.FrameRate, 0), decoder.level))
 	}
 	anyTakes := func(width, height, class int) bool {
 		for _, decoder := range decoders {
@@ -601,6 +627,11 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 		return false
 	}
 	outputClass := ladderClassForSize(quality.Width, quality.Height)
+	if quality.ExplicitRung && quality.Class > 0 {
+		// A wide film can exceed the ladder box without changing the
+		// requested class. The level check still uses the actual frame.
+		outputClass = min(outputClass, quality.Class)
+	}
 	if quality.PreservesSource {
 		// A source-size conversion keeps the class its height earned on the
 		// preserving route: a 2560x1080 film is 1080p here, not 2160p.
@@ -617,9 +648,17 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 			if width == 0 {
 				width = class.Width
 			}
-			if anyTakes(width, height, class.Height) || i == len(classes)-1 {
+			last := i == len(classes)-1
+			if last && source.Width > 0 && source.Height > 0 {
+				width, height = fitH264FloorV3(source, min(height, quality.Height), class.Height, anyTakes)
+			}
+			if last || anyTakes(width, height, class.Height) {
+				// Fitting a High rung in its own box must not turn it into
+				// Medium. Apply the selected decoder's rate limit below.
+				if !quality.ExplicitRung || quality.Class != class.Height {
+					quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
+				}
 				quality.Label, quality.Width, quality.Height, quality.Class = heightLabel(height), width, height, class.Height
-				quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
 				quality.PreservesSource = false
 				break
 			}
@@ -630,37 +669,105 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 		if !takes(decoder, quality.Width, quality.Height) {
 			continue
 		}
-		if decoder.MaxBitrateKbps <= 0 {
-			return quality
+		if decoder.rateLimitKbps <= 0 {
+			limit = 0
+			break
 		}
-		limit = max(limit, decoder.MaxBitrateKbps)
+		limit = max(limit, decoder.rateLimitKbps)
 	}
 	if limit > 0 && (quality.BitrateKbps <= 0 || quality.BitrateKbps > limit) {
 		quality.BitrateKbps = limit
 	}
+	return fitSilo7WidthV3(source, quality, func(width int) bool {
+		for _, decoder := range decoders {
+			if takes(decoder, width, quality.Height) &&
+				(decoder.rateLimitKbps <= 0 || quality.BitrateKbps <= decoder.rateLimitKbps) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// Silo FFmpeg through silo7 rounds w=-2 to a whole pixel first, then
+// up to an even width. At the decoder limit those two extra pixels can
+// make the stream unplayable. Keep rotation in the filter and step down
+// only when the wider frame would exceed the decoder's limits.
+func fitSilo7WidthV3(source SourceDescriptorV3, quality QualityResultV3, accepts func(int) bool) QualityResultV3 {
+	if source.Width <= 0 || source.Height <= 0 || quality.Width <= 0 || quality.Height < 4 {
+		return quality
+	}
+	if width := MaxScaledWidth(source.Width, source.Height, quality.Height); width <= quality.Width || accepts(width) {
+		return quality
+	}
+	height := fitScaledHeight(source.Width, source.Height, quality.Width, quality.Height)
+	quality.Label, quality.Height = heightLabel(height), height
+	quality.Width = scaledEvenWidth(source.Width, source.Height, height)
 	return quality
+}
+
+// The last ladder box can still exceed a decoder's width or macroblock
+// rate. Find the largest even height it accepts without increasing the
+// requested height. A smaller frame never needs more macroblocks.
+func fitH264FloorV3(source SourceDescriptorV3, height, class int, takes func(int, int, int) bool) (int, int) {
+	steps := sort.Search(height/2, func(i int) bool {
+		h := 2 * (i + 1)
+		return !takes(max(2, scaledEvenWidth(source.Width, source.Height, h)), h, class)
+	})
+	if steps > 0 {
+		height = steps * 2
+	}
+	return scaledEvenWidth(source.Width, source.Height, height), height
+}
+
+type h264DecoderV3 struct {
+	VideoDecodeCapabilityV3
+	level int
+	// Apply the level's rate and buffer ceiling to the final encode.
+	// Only a bitrate limit from the decoder should lower its ladder class.
+	rateLimitKbps int
 }
 
 // attestedH264DecodersV3 lists the 8-bit H.264 decoders strict caps attest:
 // the hardware ones when any takes the source's frame rate, else the opted-in
 // software ones that do, else every attested one, hardware first. It is
-// empty without detailed evidence, when H.264 stays unbounded.
-func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []VideoDecodeCapabilityV3 {
+// empty without detailed evidence, when H.264 stays unbounded. Prefer
+// entries for High profile over limits reported for other profiles.
+func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
 	caps := request.Capabilities
 	if caps.VideoEvidence != EvidenceExactV3 && caps.VideoEvidence != EvidencePlatformAttestedV3 {
 		return nil
 	}
 	softwareOptIn := HasFeatureV3(request.ClientFeatures, FeatureSoftwareVideoDecodeV3)
-	var fallback []VideoDecodeCapabilityV3
+	// Only fall back to the limits for other profiles if no decoder
+	// reports High. Keep the hardware preference in both searches.
+	if decoders := h264DecodersForProfileV3(caps, softwareOptIn, frameRate, true); len(decoders) > 0 {
+		return decoders
+	}
+	return h264DecodersForProfileV3(caps, softwareOptIn, frameRate, false)
+}
+
+func h264DecodersForProfileV3(caps ClientCodecCapabilitiesV3, softwareOptIn bool, frameRate float64, requireHigh bool) []h264DecoderV3 {
+	var fallback []h264DecoderV3
 	for _, hardware := range []bool{true, false} {
-		var decoders []VideoDecodeCapabilityV3
+		var decoders []h264DecoderV3
 		usable := false
 		for _, decoder := range caps.VideoDecode {
 			if decoder.Hardware != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
 				(len(decoder.BitDepths) > 0 && !containsIntV3(decoder.BitDepths, 8)) {
 				continue
 			}
-			decoders = append(decoders, decoder)
+			bound := h264DecoderV3{VideoDecodeCapabilityV3: decoder, rateLimitKbps: decoder.MaxBitrateKbps}
+			checkLists := !hardware || caps.VideoEvidence == EvidenceExactV3
+			if requireHigh && checkLists && len(decoder.Profiles) > 0 &&
+				!videoProfileSupportedV3(transcodeCodecH264, h264HighProfileV3, decoder.Profiles) {
+				continue
+			}
+			if checkLists && len(decoder.Levels) > 0 {
+				bound.level = h264DecoderLevelV3(decoder.Levels)
+				bound.rateLimitKbps = minPositiveV3(decoder.MaxBitrateKbps, h264LevelBitrateKbps(bound.level))
+			}
+			decoders = append(decoders, bound)
 			usable = usable || decoderTakesFrameRateV3(decoder, frameRate)
 		}
 		if usable {
@@ -1252,17 +1359,22 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 			Warnings:        warnings,
 		}
 	}
+	// The encoder needs an even height for 4:2:0. Match scale=-2 at that
+	// height so the capability check sees the frame the client receives.
 	width := 0
-	if source.Width > 0 && source.Height > 0 {
-		width = source.Width * height / source.Height
-		width -= width % 2
+	if top := bitrateLadder[0]; height > top.Height {
+		// Fit an oversized source before rounding can hide the excess.
+		width, height = FitLadderBox(source.Width, source.Height, top.Height)
+	} else {
+		height &^= 1
+		if source.Width > 0 && source.Height > 0 {
+			width = scaledEvenWidth(source.Width, source.Height, height)
+		}
 	}
 	if width == 0 {
 		width, _ = dimensionsFromResolutionV3(resolutionLabelV3(height))
 	}
-	// Keep the clamped height exact. The transcoder scales to exactly this
-	// height, so a source crop is preserved even on a lower-class rung.
-	targetLabel := strconv.Itoa(height) + "p"
+	targetLabel := heightLabel(height)
 	return QualityResultV3{
 		Label:             targetLabel,
 		Width:             width,
@@ -1718,16 +1830,15 @@ func cloneRemuxPlanCandidateV3(plan PlanV3) PlanV3 {
 }
 
 // deliverySupportsAudioClaimV3 narrows a device-wide audio claim to the active
-// delivery when the client supplies scoped decode or passthrough lists. Empty
-// scoped lists retain the legacy fallback because older clients use them to
-// mean "unspecified."
+// delivery when the client supplies scoped decode or passthrough lists.
+// Only legacy clients use two empty lists to mean "unspecified."
 func deliverySupportsAudioClaimV3(request StartRequestV3, deliveryClass, codec string, claim AudioClaimsV3, fallback bool) bool {
 	capability, ok := request.ClientPlaybackContext.Deliveries[deliveryClass]
 	if !ok || !capability.Enabled || !capability.SupportedOnDevice {
 		return false
 	}
-	hasAudioConstraints := len(capability.AudioDecodeCodecs) > 0 || len(capability.AudioPassthroughCodecs) > 0
-	if !hasAudioConstraints {
+	if len(capability.AudioDecodeCodecs) == 0 && len(capability.AudioPassthroughCodecs) == 0 &&
+		!HasFeatureV3(capability.Features, FeatureExplicitCodecListsV3) {
 		return fallback
 	}
 	supportedCodecs := capability.AudioDecodeCodecs
@@ -1787,9 +1898,8 @@ func audioRemuxFitsServerCapV3(input PlannerInputV3, file *models.MediaFile, aac
 }
 
 // deliverySupportsPlanV3 applies the capability limits scoped to the delivery
-// class after a concrete recipe has been built. Empty lists preserve clients
-// that only advertise class availability; non-empty lists are authoritative
-// subsets of the top-level device capabilities.
+// class after a concrete recipe has been built. Older clients may advertise
+// only class availability, leaving the codec lists unspecified.
 func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan PlanV3) bool {
 	capability, ok := request.ClientPlaybackContext.Deliveries[deliveryClass]
 	if !ok || !capability.Enabled || !capability.SupportedOnDevice {
@@ -1798,27 +1908,34 @@ func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan P
 	if len(capability.Containers) > 0 && !containsFoldV3(capability.Containers, plan.Stream.Container) {
 		return false
 	}
-	if codec := strings.TrimSpace(plan.EffectiveRecipe.VideoCodec); codec != "" && len(capability.VideoCodecs) > 0 && !containsFoldV3(capability.VideoCodecs, codec) {
+	explicit := HasFeatureV3(capability.Features, FeatureExplicitCodecListsV3)
+	video := strings.TrimSpace(plan.EffectiveRecipe.VideoCodec)
+	if video != "" && (explicit || len(capability.VideoCodecs) > 0) && !containsFoldV3(capability.VideoCodecs, video) {
 		return false
 	}
-	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" {
-		hasAudioConstraints := len(capability.AudioDecodeCodecs) > 0 || len(capability.AudioPassthroughCodecs) > 0
-		if hasAudioConstraints {
-			supportedCodecs := capability.AudioDecodeCodecs
-			if plan.Claims.Audio.Passthrough {
-				supportedCodecs = capability.AudioPassthroughCodecs
-			}
-			if !containsFoldV3(supportedCodecs, codec) {
-				return false
-			}
-		}
+	// A video copy keeps the source depth even when the audio changes.
+	// The H.264 transcode always produces 8-bit video.
+	if video == transcodeCodecH264 && plan.Delivery != DeliveryTranscodeHLSV3 && plan.Source.BitDepth != 8 &&
+		webPlaybackV3(request) && HasFeatureV3(capability.Features, FeatureH2648BitOnlyV3) {
+		return false
+	}
+	// The web player probes native HDR10 only for HEVC Main 10. A codec its
+	// presenter handles is played that way instead. For any other codec the
+	// native copy is the only route that keeps HDR.
+	if explicit && plan.Claims.Video.HDR10 && video != transcodeCodecHEVC && webPlaybackV3(request) &&
+		clientManagesOriginalDynamicRangeV3(plan.Source, request) {
+		return false
+	}
+	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" &&
+		!deliverySupportsAudioClaimV3(request, deliveryClass, codec, plan.Claims.Audio, true) {
+		return false
 	}
 	if plan.EffectiveRecipe.AudioChannels != nil && deliveryExceedsMaxChannelsV3(request, deliveryClass, plan.EffectiveRecipe.AudioCodec, *plan.EffectiveRecipe.AudioChannels) {
 		return false
 	}
 	clientManagedOriginalRange := deliveryClass == DeliveryClassOriginalHTTPV3 &&
-		len(plan.Transformations) == 0 &&
-		containsFoldV3(capability.ValidatedClaims, ClaimClientManagedDynamicRangeV3)
+		plan.DecisionReason == decisionReasonClientManagedDynamicRangeV3 && len(plan.Transformations) == 0 &&
+		clientManagesOriginalDynamicRangeV3(plan.Source, request)
 	if capability.HDRDetails != nil && !hdrDetailsSupportPlanV3(*capability.HDRDetails, plan) && !clientManagedOriginalRange {
 		return false
 	}

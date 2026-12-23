@@ -137,3 +137,61 @@ func TestAttemptPlanAttributionHistoryDB(t *testing.T) {
 	requireReads("after an older writer's replan", afterSecond, "plan-1", nil, false)
 	requireReads("after an older writer's replan", afterSecond, "plan-2", nil, false)
 }
+
+// A plan_id can be adopted again after a replan replaced it, and a plan
+// summary names only the plan_id. The plan read keeps the first replacement
+// as the plan's supersession bound even while it is current again, so an
+// earlier adoption's late summary is never read as still playing.
+func TestAttemptPlanIdentitySupersededAcrossReadoptionDB(t *testing.T) {
+	ctx := t.Context()
+	pool, userID, fileID := seedAttemptFile(t)
+	store := NewPostgres(pool)
+
+	session, attempt := uuid.NewString(), uuid.NewString()
+	plan := playback.PlanV3{ProtocolVersion: 3, PlanID: "plan-a", SessionID: session, Delivery: playback.DeliveryOriginalHTTPV3}
+	entry := func(planID string) *playback.PlanAttributionEntryV3 {
+		return &playback.PlanAttributionEntryV3{PlanID: planID, MediaTransport: playback.MediaTransportRegularV3}
+	}
+	record := playback.AttemptRecordV3{
+		PlaybackAttemptID: attempt, SessionID: session, UserID: userID, ProfileID: "profile-1",
+		RequestedMediaFileID: fileID, EffectiveMediaFileID: fileID, CurrentPlanID: "plan-a", CurrentPlan: plan,
+		NormalizedRequest: playback.StartRequestV3{ProtocolVersion: 3, FileID: fileID, PlaybackAttemptID: attempt},
+		RequestDigest:     "digest",
+		ExpiresAt:         time.Now().Add(time.Hour).UTC().Truncate(time.Microsecond),
+		StartResponse:     playback.DecisionResponseV3{ProtocolVersion: playback.ProtocolV3, SessionID: session, PlaybackPlan: &plan},
+		PlanAttribution:   playback.StartPlanAttribution(entry("plan-a")),
+	}
+	if err := store.SaveAttempt(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	replan := func(base, id, planID string) {
+		t.Helper()
+		lease, err := store.BeginReplan(ctx, session, id, "digest-"+id, base, time.Now().Add(time.Minute))
+		if err != nil {
+			t.Fatalf("BeginReplan %s: %v", id, err)
+		}
+		next := record
+		next.CurrentPlanID, next.CurrentReplanRequestID = planID, id
+		next.CurrentPlan.PlanID = planID
+		next.PlanAttribution = playback.ReplanPlanAttribution(id, entry(planID))
+		replanned := next.CurrentPlan
+		response, _ := json.Marshal(playback.DecisionResponseV3{ProtocolVersion: playback.ProtocolV3, SessionID: session, PlaybackPlan: &replanned})
+		if err := store.CompleteReplan(ctx, session, id, lease.LeaseToken, base, response, next); err != nil {
+			t.Fatalf("CompleteReplan %s: %v", id, err)
+		}
+	}
+	replan("", "replan-to-b", "plan-b")
+	replan("replan-to-b", "replan-back-to-a", "plan-a")
+
+	var firstReplacement time.Time
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM playback_v3_replans WHERE session_id = $1::uuid AND replan_request_id = 'replan-to-b'`, session).Scan(&firstReplacement); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := store.GetAttemptPlanIdentity(ctx, session, "plan-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity.CurrentPlanID != "plan-a" || identity.SupersededAt == nil || !identity.SupersededAt.Equal(firstReplacement) {
+		t.Fatalf("plan-a read while current again: current %q superseded %v; want plan-a superseded at %v", identity.CurrentPlanID, identity.SupersededAt, firstReplacement)
+	}
+}

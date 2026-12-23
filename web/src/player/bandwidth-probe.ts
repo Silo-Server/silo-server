@@ -1,18 +1,43 @@
 import { v2 } from "@/api/v2/request";
-import { detachedMediaPlaying, onDetachedMediaChange } from "@/lib/detachedMedia";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_PROBE_URL, measureBandwidth, ProbeRateLimited } from "./bandwidth-measure";
+import {
+  cancelBandwidthProbe,
+  configureMediaActivityHooks,
+  inPlaybackStartQuietPeriod,
+  installMediaTracking,
+  lockManager,
+  mediaActiveHere,
+  mediaActiveInAnyTab,
+  mediaElementReleased,
+  playbackStartEnded,
+  resetMediaActivityOnStop,
+  resetPlayingHoldForTests,
+  sourceLoadStarted,
+} from "./bandwidth-media-activity";
+import {
+  handheldOnUnknownLink,
+  onMeteredConnection,
+  playbackNetworkTier,
+  probeTransport,
+  type PlaybackNetworkTier,
+} from "./bandwidth-network";
 import {
   forgetServerReadings,
   keepOwnResult,
   keepServerReadings,
   keptReadingCurrent,
+  replaceOutgrownSettledProbe,
   resetPageReadings,
   withinProbeBounds,
 } from "./bandwidth-readings";
-import { detectFormFactor } from "./form-factor";
-import { networkInformation, type NetworkInformationLike } from "./network-information";
+import {
+  currentNetwork,
+  networkInformation,
+  type NetworkInformationLike,
+} from "./network-information";
 import type { ProbeMode, ProbeResult } from "./probe-meter";
+import { planSummariesSettled } from "./route-events-v2";
 import { seedPlaybackCapabilitiesV2 } from "./start-v2";
 import { preconnectToStreamOrigin } from "./stream-url";
 
@@ -29,13 +54,15 @@ import { preconnectToStreamOrigin } from "./stream-url";
  * now. The app reads it at once on sign-in, when a hidden tab is shown again,
  * after a new connection type and when the browser is back online, so an early
  * playback start already sends it, and runs the quick test a few seconds later
- * only when no reading proves the link. There is no timer. The current readings
- * are kept (bandwidth-readings.ts) so playback starts can read them at once.
+ * only when no reading proves the link. The current readings are kept
+ * (bandwidth-readings.ts) so playback starts can read them at once.
  */
 
 export { forgetBandwidthEstimate, readMeasuredBandwidthKbps } from "./bandwidth-readings";
 export { ProbeRateLimited } from "./bandwidth-measure";
 export { networkInformation } from "./network-information";
+export { onMeteredConnection, playbackNetworkTier, type PlaybackNetworkTier };
+export { cancelBandwidthProbe, mediaElementReleased, playbackStartEnded, sourceLoadStarted };
 
 /** Let the first screen settle before spending bandwidth on a test. */
 const TEST_DELAY_MS = 5_000;
@@ -55,6 +82,29 @@ export const CONNECTION_QUERY_KEY = ["playback", "connection"] as const;
  * in flight then describes another network or account, and is dropped.
  */
 let readingEpoch = 0;
+
+/**
+ * Identifies the connection generation and network on which a playback plan
+ * started measuring, so recovery headroom never touches another network's
+ * kept readings.
+ */
+export interface ConnectionSource {
+  readingEpoch: number;
+  network: string;
+}
+
+/** Captures the active connection/network identity for a newly adopted plan. */
+export function currentConnectionSource(): ConnectionSource {
+  return { readingEpoch, network: currentNetwork() };
+}
+
+/** Reports whether `source` still matches the active connection and network. */
+export function matchesConnectionSource(source: ConnectionSource): boolean {
+  return source.readingEpoch === readingEpoch && source.network === currentNetwork();
+}
+
+/** The latest capabilities' probe target, for mirroring playback recovery. */
+let probeTargetKbps: number | undefined;
 
 /** The test ran but the server did not keep its result. */
 export class ProbeNotSaved extends Error {
@@ -80,6 +130,7 @@ async function probeSchedule(): Promise<ProbeSchedule> {
     preconnectToStreamOrigin(cap.bandwidth_probe_url);
   }
   const reporting = cap.features.includes("connection_speed_v1") && !!cap.bandwidth_probe_url;
+  probeTargetKbps = reporting ? cap.bandwidth_probe_target_kbps : undefined;
   if (!reporting) {
     return {
       url: DEFAULT_PROBE_URL,
@@ -104,16 +155,34 @@ interface ServerReading {
   measuredAt: number;
 }
 
+interface ServerReadingCheck {
+  provesLink: boolean;
+  retestAfterMs?: number;
+}
+
+/**
+ * `GET /api/v2/playback/connection`, once the plan summaries already sent are
+ * answered (for at most PLAN_SUMMARY_WAIT_MS), so it reflects the recovery
+ * evidence of a plan that just ended.
+ */
+export async function readPlaybackConnection(signal?: AbortSignal) {
+  await planSummariesSettled();
+  return v2("GET /api/v2/playback/connection", { signal });
+}
+
 /**
  * Reads what the server keeps for this connection, keeps every current reading
  * for playback starts, shares the read with Settings, and says whether one
  * proves the link: a settled rate, or a lower bound at least the current
  * target.
  */
-async function readServerReading(schedule: ProbeSchedule): Promise<boolean> {
+async function readServerReading(schedule: ProbeSchedule): Promise<ServerReadingCheck> {
   const epoch = readingEpoch;
-  const connection = await v2("GET /api/v2/playback/connection");
-  if (epoch !== readingEpoch) throw new Error("The connection changed during the read");
+  const network = currentNetwork();
+  const connection = await readPlaybackConnection();
+  if (epoch !== readingEpoch || network !== currentNetwork()) {
+    throw new Error("The connection changed during the read");
+  }
   queryClient.setQueryData(CONNECTION_QUERY_KEY, connection);
   const readings: ServerReading[] = [];
   if (connection.probe)
@@ -139,16 +208,29 @@ async function readServerReading(schedule: ProbeSchedule): Promise<boolean> {
       kbps: reading.kbps,
       measuredAt: Math.min(reading.measuredAt, now),
       maxAgeMs: schedule.maxAgeMs,
+      lowerBound: reading.lowerBound,
     })),
   );
+  const activeLimit = connection.learned_limit != null;
+  // The server sends retest_after only with a learned limit it may still clear.
+  const retestAfterMs =
+    activeLimit && connection.retest_after ? Date.parse(connection.retest_after) : Number.NaN;
+  constrainedConnection = activeLimit;
+  // Two-way retest_after: before the deadline, do not re-probe early; once
+  // reached, treat the connection as due for an automatic recovery quick probe.
+  if (Number.isFinite(retestAfterMs)) {
+    return { provesLink: now < retestAfterMs, retestAfterMs };
+  }
   // Without a target the server has nothing to measure against, and a failed
   // target lookup must not send every client into a test.
-  return current.some(
-    (reading) =>
-      !reading.lowerBound ||
-      schedule.targetKbps === undefined ||
-      reading.kbps >= schedule.targetKbps,
-  );
+  return {
+    provesLink: current.some(
+      (reading) =>
+        !reading.lowerBound ||
+        schedule.targetKbps === undefined ||
+        reading.kbps >= schedule.targetKbps,
+    ),
+  };
 }
 
 /**
@@ -166,13 +248,15 @@ async function collectProbe(
     keepOwnResult(result.kbps, schedule.maxAgeMs);
     return result;
   }
-  const type = networkInformation()?.type;
-  const transport = type === "wifi" || type === "ethernet" || type === "cellular" ? type : "other";
   try {
     // Only Test speed runs the accurate test. The viewer asked for it, so a
     // result above the learned limit lifts the limit, as Reset would.
     await v2("POST /api/v2/playback/bandwidth-probe/results", {
-      body: { ...result, transport, ...(mode === "accurate" ? { manual: true } : {}) },
+      body: {
+        ...result,
+        transport: probeTransport(),
+        ...(mode === "accurate" ? { manual: true } : {}),
+      },
       signal,
     });
   } catch {
@@ -182,9 +266,13 @@ async function collectProbe(
   // Test speed's result replaced the server's playback sample, so until then
   // starts send nothing rather than an older, higher kept sample; the server
   // plans with its own reading.
-  await readServerReading(schedule).catch(() => {
+  const check = await readServerReading(schedule).catch(() => {
     if (mode === "accurate") forgetServerReadings();
+    return undefined;
   });
+  if (check) {
+    syncRetestWakeup?.(schedule, check.retestAfterMs);
+  }
   return result;
 }
 
@@ -289,22 +377,38 @@ async function runSpeedTest(): Promise<ProbeResult | SpeedTestSkipped> {
 }
 
 let scheduleCleanup: (() => void) | undefined;
+/** Whether the active connection has a learned limit or pending retest_after. */
+let constrainedConnection = false;
+/** Triggers a background connection check when a constrained playback ends. */
+let triggerIdleLook: (() => void) | undefined;
+/** Arms or clears the active schedule's recovery wakeup after a probe saves. */
+let syncRetestWakeup: ((schedule: ProbeSchedule, retestAfterMs?: number) => void) | undefined;
+
+/** Marks the active connection constrained (e.g. a plan carrying bandwidth_limit). */
+export function noteConstrainedPlayback(): void {
+  constrainedConnection = true;
+}
+
+/**
+ * A plan_summary carrying clean post-stall headroom is being sent for a plan
+ * played on `source`: the kept readings take the server's recovery now
+ * (replaceOutgrownSettledProbe), so the next start, which waits for the
+ * summary only briefly, does not send the stale slow probe either way.
+ */
+export function notePlaybackRecovery(
+  headroomKbps: number,
+  cleanPlayedMs: number,
+  source: ConnectionSource,
+): void {
+  if (!matchesConnectionSource(source)) return;
+  replaceOutgrownSettledProbe(headroomKbps, cleanPlayedMs, source.network, probeTargetKbps);
+}
+
 /**
  * Bumped by cancelBandwidthProbe and when Test speed takes over, so a test
  * still waiting for the cross-tab lock does not begin once the lock arrives.
  */
 let cancelEpoch = 0;
-/**
- * When playback last started in this tab, and when another tab said it did.
- * Automatic tests hold off for a while after a start, since a stream that has
- * just started is still loading; Test speed does not.
- */
-let lastPlaybackStartAt: number | undefined;
-let otherTabPlaybackStartAt: number | undefined;
-/** Counts starts and source loads, so only the latest can end the hold. */
-let startGeneration = 0;
-/** How long after a playback start an automatic test holds off, at most. */
-const PLAYBACK_START_QUIET_MS = 60_000;
 /**
  * A 429's Retry-After: no automatic test before then. It holds across profile
  * and account changes for as long as the page runs.
@@ -313,212 +417,34 @@ let notBefore = 0;
 /** Web Lock that lets one tab at a time run a test. */
 const PROBE_LOCK_NAME = "silo-bandwidth-probe";
 
+configureMediaActivityHooks({
+  onPlaybackStarted: () => {
+    cancelEpoch++;
+    stopProbe("playback");
+  },
+  onPlayingDetected: () => {
+    stopProbe("playback");
+  },
+  onMediaIdleReleased: () => {
+    if (constrainedConnection) triggerIdleLook?.();
+  },
+});
+
 function holdAutomaticTests(retryAfterSeconds: number): void {
   notBefore = Math.max(notBefore, Date.now() + retryAfterSeconds * 1000);
-}
-
-/** Whether media in this page plays, or has been asked to play and is loading. */
-function mediaPlaying(): boolean {
-  if (detachedMediaPlaying()) return true;
-  if (typeof document === "undefined") return false;
-  return Array.from(document.querySelectorAll("video, audio")).some(
-    (media) => !(media as HTMLMediaElement).paused && !(media as HTMLMediaElement).ended,
-  );
-}
-
-/** Whether this tab's media plays or a playback start is still loading. */
-function mediaActiveHere(): boolean {
-  return mediaPlaying() || releaseStartHold !== undefined;
 }
 
 function tabHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
-export type PlaybackNetworkTier = "unmetered" | "metered" | "low_data";
-
-/**
- * The network tier playback uses for quality selection:
- * - `low_data` when the browser reports Data Saver (`saveData: true`);
- * - `metered` on a cellular link without Data Saver;
- * - `unmetered` otherwise (including browsers that expose no link type).
- */
-export function playbackNetworkTier(): PlaybackNetworkTier {
-  const connection = networkInformation();
-  if (connection?.saveData === true) return "low_data";
-  if (connection?.type === "cellular") return "metered";
-  return "unmetered";
-}
-
-/**
- * Whether the viewer pays for this link by the byte: Data Saver is on or the
- * browser reports cellular. Such a link is not tested, and a reading taken on
- * another link does not describe it. A browser that cannot report its link
- * type counts as unmetered.
- */
-export function onMeteredConnection(): boolean {
-  return playbackNetworkTier() !== "unmetered";
-}
-
-/**
- * Whether a phone or tablet cannot tell what link it is on (every browser on
- * iOS and iPadOS, Firefox, and Chromium when it reports "unknown"). It might
- * be on mobile data, so it runs no automatic test; Test speed stays available.
- */
-function handheldOnUnknownLink(): boolean {
-  const type = networkInformation()?.type;
-  if (type !== undefined && type !== "unknown") return false;
-  const formFactor = detectFormFactor();
-  if (formFactor === "phone" || formFactor === "tablet") return true;
-  if (formFactor === "tv" || typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent ?? "";
-  // Two handhelds pass for desktops: iPadOS Safari asks for desktop sites and
-  // so sends a Mac user agent, which its touch screen gives away, and an
-  // Android tablet's browser may name neither "Mobile" nor "Tablet".
-  return (
-    (/\bmacintosh\b/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) || /\bandroid\b/i.test(ua)
-  );
-}
-
-/**
- * Shared Web Lock a tab holds while its media plays or a playback start is
- * loading, so a test in another tab can tell the link is busy. Shared mode
- * lets any number of tabs hold it at once.
- */
-const MEDIA_LOCK_NAME = "silo-media-active";
-
-function lockManager(): LockManager | undefined {
-  return typeof navigator === "undefined" ? undefined : navigator.locks;
-}
-
-/** Holds the media lock until `until` settles. */
-function holdMediaLock(until: Promise<void>): void {
-  void lockManager()
-    ?.request(MEDIA_LOCK_NAME, { mode: "shared" }, () => until)
-    .catch(() => undefined);
-}
-
-let releasePlayingHold: (() => void) | undefined;
-/** Releases the hold a playback start takes while its media loads. */
-let releaseStartHold: (() => void) | undefined;
-let mediaTrackingInstalled = false;
-
-/**
- * Holds the media lock while any media in this tab is playing. Media that
- * starts playing also stops a running test, and takes over from the hold of
- * the playback start that loaded it.
- */
-function syncPlayingHold(): void {
-  if (mediaPlaying()) {
-    stopProbe("playback");
-    if (!releasePlayingHold) {
-      holdMediaLock(
-        new Promise<void>((resolve) => {
-          releasePlayingHold = resolve;
-        }),
-      );
-    }
-    releaseStartHold?.();
-    return;
-  }
-  releasePlayingHold?.();
-  releasePlayingHold = undefined;
-}
-
-/** Holds the media lock while a playback start loads, for at most the quiet period. */
-function holdPlaybackStart(): void {
-  releaseStartHold?.();
-  let resolveHold: () => void = () => undefined;
-  holdMediaLock(
-    new Promise<void>((resolve) => {
-      resolveHold = resolve;
-    }),
-  );
-  const timer = setTimeout(() => release(), PLAYBACK_START_QUIET_MS);
-  const release = () => {
-    clearTimeout(timer);
-    if (releaseStartHold === release) releaseStartHold = undefined;
-    resolveHold();
-  };
-  releaseStartHold = release;
-}
-
-/** Tells other tabs that playback started or ended here, so their tests yield or resume. */
-const PLAYBACK_CHANNEL_NAME = "silo-playback-start";
-let playbackChannel: BroadcastChannel | undefined;
-
-function onOtherTabPlayback(event: MessageEvent): void {
-  if (event.data === "end") {
-    otherTabPlaybackStartAt = undefined;
-    return;
-  }
-  otherTabPlaybackStartAt = Date.now();
-  stopProbe("playback");
-}
-
-function installMediaTracking(): void {
-  if (!playbackChannel && typeof BroadcastChannel !== "undefined") {
-    try {
-      playbackChannel = new BroadcastChannel(PLAYBACK_CHANNEL_NAME);
-      playbackChannel.onmessage = onOtherTabPlayback;
-    } catch {
-      // Cross-tab notice is optional; without it each tab guards itself.
-    }
-  }
-  if (mediaTrackingInstalled || typeof document === "undefined") return;
-  mediaTrackingInstalled = true;
-  // Media events do not bubble; capturing on the document sees them all.
-  for (const type of ["play", "playing", "pause", "ended", "emptied"]) {
-    document.addEventListener(type, syncPlayingHold, true);
-  }
-  onDetachedMediaChange(syncPlayingHold);
-}
-
-/**
- * A playback start ended without media to load: it failed, the viewer left
- * before it loaded, or its player went away. The quiet period and the
- * start's hold end with it.
- */
-export function playbackStartEnded(): void {
-  if (lastPlaybackStartAt === undefined && !releaseStartHold) return;
-  lastPlaybackStartAt = undefined;
-  releaseStartHold?.();
-  try {
-    playbackChannel?.postMessage("end");
-  } catch {
-    // Cross-tab notice is optional.
-  }
-}
-
-/**
- * A player reset or removed its media element. A removed element's media
- * events no longer reach the document, so the hold is synced here, and a
- * removed one also ends the playback start it was loading.
- */
-export function mediaElementReleased(element: HTMLMediaElement): void {
-  if (!element.isConnected) playbackStartEnded();
-  syncPlayingHold();
-}
-
-/** Whether some tab, this one included, is playing or starting media. */
-async function mediaActiveInAnyTab(locks: LockManager): Promise<boolean> {
-  // Media removed without a release may have left this tab's own hold behind.
-  syncPlayingHold();
-  if (typeof locks.query !== "function") return false;
-  const state = await locks.query();
-  return state.held?.some((lock) => lock.name === MEDIA_LOCK_NAME) ?? false;
-}
-
 /** Whether nothing about the link or the media stops an automatic test now. */
 function automaticTestAllowed(): boolean {
-  const now = Date.now();
-  const quiet = (at: number | undefined) => at !== undefined && now - at < PLAYBACK_START_QUIET_MS;
   return (
     !onMeteredConnection() &&
     !handheldOnUnknownLink() &&
     !mediaActiveHere() &&
-    !quiet(lastPlaybackStartAt) &&
-    !quiet(otherTabPlaybackStartAt)
+    !inPlaybackStartQuietPeriod()
   );
 }
 
@@ -528,8 +454,8 @@ function automaticTestAllowed(): boolean {
  * after the browser reports a new connection type and when it is back online,
  * and runs the quick test `testDelayMs` later only when none proves the link.
  * A tab back from a shorter switch sends nothing unless the hide stopped a
- * test it owed. A hidden tab neither reads nor tests. Returns a function that
- * stops the schedule.
+ * test it owed or a recovery wakeup deadline is pending. A hidden tab neither
+ * reads nor tests. Returns a function that stops the schedule.
  */
 export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void {
   stopBandwidthProbes();
@@ -541,15 +467,24 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
   // Set when the schedule stops, so it never looks again.
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const later = (ms: number, step: () => Promise<void>) => {
+  let pendingRetestTimer = false;
+  let pendingRetestAfterMs: number | undefined;
+  const clearScheduledTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    pendingRetestTimer = false;
+  };
+  const later = (ms: number, step: () => Promise<void>, isRetest = false) => {
     if (stopped) return;
     clearTimeout(timer);
+    pendingRetestTimer = isRetest;
     timer = setTimeout(
       () => {
         timer = undefined;
+        pendingRetestTimer = false;
         void step();
       },
-      Math.max(0, ms),
+      Math.min(Math.max(0, ms), 2_147_483_647),
     );
   };
   /** Whether nothing stops an automatic test from running now. */
@@ -560,8 +495,26 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
     !stopped &&
     automaticTestAllowed() &&
     Date.now() >= notBefore;
-  const readingProvesLink = (schedule: ProbeSchedule) =>
-    schedule.reporting ? readServerReading(schedule) : Promise.resolve(keptReadingCurrent());
+  const readingProvesLink = (schedule: ProbeSchedule): Promise<ServerReadingCheck> =>
+    schedule.reporting
+      ? readServerReading(schedule)
+      : Promise.resolve({ provesLink: keptReadingCurrent() });
+  const runRetestLook = async () => {
+    pendingRetestAfterMs = undefined;
+    if (!mediaActiveHere()) await look();
+  };
+  const scheduleRetestWakeup = (schedule: ProbeSchedule, retestAfterMs?: number) => {
+    if (!schedule.automatic || retestAfterMs === undefined) {
+      pendingRetestAfterMs = undefined;
+      if (pendingRetestTimer) clearScheduledTimer();
+      return;
+    }
+    pendingRetestAfterMs = retestAfterMs;
+    if (tabHidden() || stopped) return;
+    const delay = retestAfterMs - Date.now();
+    if (delay <= 0) return;
+    later(delay, runRetestLook, true);
+  };
   // Until a look starts on this network, even a quick tab switch reads.
   let lookDue = true;
   // A look found nothing proving the link, and no test has reached an answer
@@ -582,9 +535,14 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
     if (probeRunning() || tabHidden() || stopped) return;
     lookDue = false;
     owedTest = undefined;
+    pendingRetestAfterMs = undefined;
     try {
       const schedule = await probeSchedule();
-      if (await readingProvesLink(schedule)) return;
+      const check = await readingProvesLink(schedule);
+      if (check.provesLink) {
+        scheduleRetestWakeup(schedule, check.retestAfterMs);
+        return;
+      }
       if (!schedule.automatic) return;
       owedTest = schedule;
       if (testMayRun()) planTest(schedule);
@@ -612,7 +570,13 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
       activeProbe = probe;
       try {
         // Another tab, or another device, may have tested meanwhile.
-        if (readFirst && (await readingProvesLink(schedule))) return;
+        if (readFirst) {
+          const check = await readingProvesLink(schedule);
+          if (check.provesLink) {
+            scheduleRetestWakeup(schedule, check.retestAfterMs);
+            return;
+          }
+        }
         if (probe.signal.aborted) return;
         await collectProbe(probe.signal, "quick", schedule);
       } catch (error) {
@@ -644,6 +608,9 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
   const networkChanged = () => {
     cancelEpoch++;
     readingEpoch++;
+    constrainedConnection = false;
+    pendingRetestAfterMs = undefined;
+    clearScheduledTimer();
     stopProbe("network");
     forgetServerReadings();
     // A Settings read still out describes the network left. Invalidating
@@ -667,75 +634,49 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
     if (tabHidden()) {
       hiddenAt = Date.now();
       // A hidden tab does not test; one that is running stops and measured nothing.
-      clearTimeout(timer);
-      timer = undefined;
+      // Preserve pendingRetestAfterMs so a brief tab switch rearms the wakeup.
+      clearScheduledTimer();
       cancelEpoch++;
       stopProbe("hidden");
       return;
     }
     const shortAbsence = hiddenAt !== undefined && Date.now() - hiddenAt < SHORT_ABSENCE_MS;
     hiddenAt = undefined;
-    if (lookDue || !shortAbsence) later(0, look);
-    else if (owedTest) planTest(owedTest, false);
+    if (lookDue || !shortAbsence) {
+      later(0, look);
+    } else if (owedTest) {
+      planTest(owedTest, false);
+    } else if (pendingRetestAfterMs !== undefined) {
+      const remaining = pendingRetestAfterMs - Date.now();
+      if (remaining <= 0) {
+        later(0, runRetestLook);
+      } else {
+        later(remaining, runRetestLook, true);
+      }
+    }
   };
   network?.addEventListener?.("change", onNetworkChange);
   document.addEventListener("visibilitychange", onVisibility);
   // A browser that cannot report network changes still says when it is back
   // online, which may be on another network.
   window.addEventListener("online", networkChanged);
+  syncRetestWakeup = scheduleRetestWakeup;
+  triggerIdleLook = () => {
+    if (!tabHidden() && !stopped && !mediaActiveHere()) later(0, look);
+  };
   scheduleCleanup = () => {
     stopped = true;
-    clearTimeout(timer);
+    syncRetestWakeup = undefined;
+    triggerIdleLook = undefined;
+    constrainedConnection = false;
+    pendingRetestAfterMs = undefined;
+    clearScheduledTimer();
     network?.removeEventListener?.("change", onNetworkChange);
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("online", networkChanged);
   };
   if (!tabHidden()) later(0, look);
   return stopBandwidthProbes;
-}
-
-/**
- * Called when playback starts and when a player loads a new source: stops a
- * running test so it does not compete with playback, and holds tests off
- * while the media loads. The next look tries again. The returned function
- * ends the hold for a start that loads nothing, unless a later start or
- * source load has taken it over.
- */
-export function cancelBandwidthProbe(): () => void {
-  cancelEpoch++;
-  const generation = ++startGeneration;
-  lastPlaybackStartAt = Date.now();
-  stopProbe("playback");
-  // Tell other tabs: a test running there stops now, and the lock keeps new
-  // ones off until the playing hold takes over, the player goes away or the
-  // start settles. This is best effort: a browser that refuses cross-tab APIs
-  // (some privacy modes throw SecurityError) must never keep playback from
-  // starting.
-  try {
-    installMediaTracking();
-    playbackChannel?.postMessage("start");
-    holdPlaybackStart();
-  } catch {
-    // Local cancellation above already happened.
-  }
-  return () => {
-    if (generation === startGeneration) playbackStartEnded();
-  };
-}
-
-/**
- * Called when a player loads a new source: holds tests off as
- * cancelBandwidthProbe does, and returns the function to call once the
- * source has loaded and stays paused. That ends the hold, so Test speed may
- * run here and in other tabs, but neither the quiet period that holds
- * automatic tests nor the hold of a later start or source load.
- */
-export function sourceLoadStarted(): () => void {
-  cancelBandwidthProbe();
-  const generation = startGeneration;
-  return () => {
-    if (generation === startGeneration) releaseStartHold?.();
-  };
 }
 
 /**
@@ -747,19 +688,15 @@ export function stopBandwidthProbes(): void {
   scheduleCleanup?.();
   scheduleCleanup = undefined;
   readingEpoch++;
-  lastPlaybackStartAt = undefined;
-  otherTabPlaybackStartAt = undefined;
+  probeTargetKbps = undefined;
   resetPageReadings();
-  releaseStartHold?.();
-  playbackChannel?.close();
-  playbackChannel = undefined;
+  resetMediaActivityOnStop();
   stopProbe("stopped");
 }
 
 /** Clears the schedule, media hold and 429 hold so each test starts clean. */
 export function resetBandwidthProbesForTests(): void {
   stopBandwidthProbes();
-  releasePlayingHold?.();
-  releasePlayingHold = undefined;
+  resetPlayingHoldForTests();
   notBefore = 0;
 }

@@ -13,6 +13,13 @@ type ClusterFiringTask interface {
 	ClaimsFirings() bool
 }
 
+// FiringRequirements are checked under the task claim lock. A default
+// interval still requires an unsaved schedule after the timer rearms.
+type FiringRequirements struct {
+	Unsaved  bool
+	NeverRun bool
+}
+
 // FiringClaims records which process runs a scheduled firing.
 type FiringClaims interface {
 	// ClaimFiring records a claim for the task at slot and reports true,
@@ -21,8 +28,9 @@ type FiringClaims interface {
 	// already exists. due is when the firing was scheduled, so servers that
 	// reach the claim late, the winner included, are still measured from
 	// the firing they serve. Claims of one task are serialized, so of any set
-	// of calls that would conflict exactly one reports true.
-	ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time) (bool, error)
+	// of calls that would conflict exactly one reports true. A stale firing
+	// that no longer meets its schedule or history requirements loses.
+	ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time, requirements FiringRequirements) (bool, error)
 }
 
 // StartupClaimWindow is how long a startup firing's claim keeps other
@@ -122,6 +130,13 @@ func (m *TaskManager) claimFiring(ctx context.Context, w *taskWorker, fired Trig
 	if due := fired.NextRunTime(); !due.IsZero() && !due.After(firedAt) {
 		firedAt = due
 	}
+	w.mu.RLock()
+	base, unsaved := w.firstDefaultBase, w.unsavedInterval
+	w.mu.RUnlock()
+	firstDefault := trigger.Type == TriggerTypeInterval && !base.IsZero()
+	if firstDefault {
+		firedAt = base.Add(time.Duration(trigger.IntervalMs) * time.Millisecond)
+	}
 	slot, window, ok := FiringSlot(trigger, firedAt)
 	if !ok {
 		// Its slot isn't one every server would compute: running here
@@ -134,14 +149,25 @@ func (m *TaskManager) claimFiring(ctx context.Context, w *taskWorker, fired Trig
 	// database stall can delay a task edit or retirement.
 	claimCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	won, err := claims.ClaimFiring(claimCtx, w.task.Key(), slot, window, firedAt)
+	requirements := FiringRequirements{Unsaved: unsaved && trigger.Type == TriggerTypeInterval, NeverRun: firstDefault}
+	if validator, ok := w.task.(DefaultTriggerValidator); ok && requirements.Unsaved {
+		current, err := validator.DefaultTriggerCurrent(claimCtx, trigger)
+		if err != nil {
+			m.logger.WarnContext(ctx, "checking plugin task default failed; skipping firing", "task", w.task.Key(), "error", err)
+			return false
+		}
+		if !current {
+			return false
+		}
+	}
+	won, err := claims.ClaimFiring(claimCtx, w.task.Key(), slot, window, firedAt, requirements)
 	if err != nil {
 		m.logger.WarnContext(ctx, "claiming scheduled task firing failed; skipping it",
 			"task", w.task.Key(), "error", err)
 		return false
 	}
 	if !won {
-		m.logger.DebugContext(ctx, "scheduled task firing runs on another server",
+		m.logger.DebugContext(ctx, "scheduled task firing skipped",
 			"task", w.task.Key(), "slot", slot)
 	}
 	return won

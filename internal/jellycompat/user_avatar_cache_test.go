@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,7 +65,7 @@ func newAvatarRouteFixture(t *testing.T) *avatarRouteFixture {
 		}
 	}
 	store := newJellycompatUserStore(t)
-	avatars := newCompatUserAvatars(sessions, compatTestUserStoreProvider{store: store}, blobs)
+	avatars := newCompatUserAvatars(sessions, compatTestUserStoreProvider{store: store}, blobs, nil)
 	return &avatarRouteFixture{
 		pseudoID: pseudoID, store: store, blobs: blobs, avatars: avatars,
 		handler: &ImagesHandler{userAvatars: avatars, now: time.Now},
@@ -222,5 +223,20 @@ func TestJellyfinUserAvatarOtherPreconditions(t *testing.T) {
 	}
 	if rec := f.fetch(t, "", "*"); rec.Code != http.StatusNotFound {
 		t.Errorf("If-None-Match: * for an avatar whose object is gone answered %d, want 404", rec.Code)
+	}
+}
+
+func TestBundledAvatarWithoutUploadStore(t *testing.T) {
+	f := newAvatarRouteFixture(t)
+	f.avatars.blobs = nil
+	f.avatars.presets = fstest.MapFS{"profile-avatars/farm-cow.png": {Data: []byte("cow")}}
+	tag := f.avatars.primaryImageTag(f.setAvatar(t, "preset:farm-cow"))
+	rec := f.fetch(t, tag, "")
+	if tag == "" || rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Body.String() != "cow" {
+		t.Fatalf("preset tag %q, response %d %v %s", tag, rec.Code, rec.Header(), rec.Body)
+	}
+	f.setAvatar(t, "upload:"+versionedOriginal)
+	if rec := f.fetch(t, tag, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("upload with no store returned %d", rec.Code)
 	}
 }

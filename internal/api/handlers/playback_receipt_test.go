@@ -329,6 +329,7 @@ func TestProbeConnectionReceipt(t *testing.T) {
 		{"direct path, peer enrolled to another device", peer(user, "other-device"), device, &directStateV3{enrolled: true, device: live}, ""},
 		{"direct path, peer enrolled to another account", peer(user+1, device), device, &directStateV3{enrolled: true, device: live}, ""},
 		{"direct path, API path not ready", peer(user, device), device, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", ConnectionKey: directKey}}, ""},
+		{"direct path, API path confirmed during the read", peer(user, device), device, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", ConnectionKey: directKey}, settled: &live}, streamtoken.ConnectionClassDirect},
 		{"direct path, not enrolled", peer(user, device), device, &directStateV3{device: live}, ""},
 		{"direct path, state unreadable", peer(user, device), device, &directStateV3{err: errors.New("store unavailable")}, ""},
 		{"direct path, no direct state", peer(user, device), device, nil, ""},

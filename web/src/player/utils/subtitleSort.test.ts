@@ -60,3 +60,61 @@ describe("resolveSubtitleAutoSelect conformance", () => {
     });
   }
 });
+
+describe("resolveSubtitleAutoSelect untagged signatures", () => {
+  // The item page and watch route spell a track with no language "unknown";
+  // playback inventory and other clients leave it empty. A saved signature in
+  // either spelling names the same untagged track.
+  const untagged = (language: string): PlayerSubtitleInfo[] => [
+    { index: 0, language: "fr", codec: "srt", label: "Movie.fr.srt", source: "external", url: "" },
+    { index: 1, language, codec: "srt", label: "Movie.srt", source: "external", url: "" },
+  ];
+  it.each([
+    ["", "unknown"],
+    ["unknown", ""],
+  ])("matches a %j track to a %j signature", (trackLanguage, signatureLanguage) => {
+    const got = resolveSubtitleAutoSelect({
+      mode: "always",
+      tracks: untagged(trackLanguage),
+      preferredLanguage: "fr",
+      preferredTrackSignature: {
+        source: "external",
+        language: signatureLanguage,
+        codec: "srt",
+        label: "Movie.srt",
+      },
+      audioLanguage: null,
+      showForcedSubtitles: true,
+    });
+    expect(got).toBe(1);
+  });
+});
+
+describe("resolveSubtitleAutoSelect identical untagged tracks", () => {
+  // Two tracks with nothing to tell them apart save the same signature. The
+  // track already chosen breaks the tie, so the second one stays picked.
+  const twin = (index: number): PlayerSubtitleInfo => ({
+    index,
+    language: "",
+    codec: "subrip",
+    label: `Track ${index + 1}`,
+    source: "embedded",
+    url: "",
+  });
+  it.each([
+    [undefined, 0],
+    [1, 1],
+    [5, 0],
+  ])("with current track %j picks %j", (currentTrackIndex, expected) => {
+    const got = resolveSubtitleAutoSelect({
+      mode: "always",
+      tracks: [twin(0), twin(1)],
+      preferredLanguage: "",
+      preferredTrackSignature: { source: "embedded", language: "", codec: "subrip", label: "" },
+      currentTrackIndex,
+      audioLanguage: null,
+      showForcedSubtitles: true,
+    });
+    expect(got).toBe(expected);
+  });
+});

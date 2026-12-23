@@ -91,3 +91,29 @@ func TestToneMapRevisionOnNodePassesTheNodeFile(t *testing.T) {
 		t.Fatalf("a revision the core did not grant = %v, want it refused", err)
 	}
 }
+
+// A start the node's mount refuses names that cause, so the core skips the
+// node on a software retry.
+func TestStartNamesItsMountRefusal(t *testing.T) {
+	const grant = "/media/movie.mkv"
+	for name, tc := range map[string]struct {
+		refusal error
+		status  int
+		code    string
+	}{
+		"mount mismatch":      {refusal: &nodesource.MountMismatchError{Path: grant, NodeErr: os.ErrNotExist}, status: http.StatusConflict, code: "mount_mismatch"},
+		"mount not answering": {refusal: fmt.Errorf("open: %w", nodesource.ErrMountUnresponsive), status: http.StatusServiceUnavailable, code: "mount_unresponsive"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newTestServer(t)
+			sourcesOf(server).refuse(grant, tc.refusal)
+			rr := postStartRequest(t, server, TranscodeStartRequest{
+				SessionID: "refused-mount", InputPath: grant,
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+			})
+			if rr.Code != tc.status || rr.Header().Get("X-Silo-Source-Error") != tc.code {
+				t.Fatalf("refused mount returned %d, headers %v; want %d with %q", rr.Code, rr.Header(), tc.status, tc.code)
+			}
+		})
+	}
+}

@@ -12,6 +12,7 @@ import (
 func TestBuildLiveSessionSyncsSkipsStopReportedSessions(t *testing.T) {
 	syncs := buildLiveSessionSyncs([]*playback.Session{
 		{ID: "playing", UserID: 1},
+		{ID: "preparing", UserID: 1, IsPaused: true, PreparingParty: true},
 		{ID: "stopped", UserID: 1, IsPaused: true, StopReported: true},
 		nil,
 	}, "node-a")

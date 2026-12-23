@@ -218,7 +218,7 @@ func TestMovieTailWithoutFramesSettlesAsSparse(t *testing.T) {
 	}
 }
 
-// stallingEpisodes is a repository whose episode count, the episode pass's
+// stallingEpisodes is a repository whose season count, the episode pass's
 // first read, waits for its context to end, like an episode pass on a library
 // too large to finish. It then calls afterStall, if set, and returns err, or
 // the context's error when err is nil.
@@ -228,7 +228,7 @@ type stallingEpisodes struct {
 	afterStall func()
 }
 
-func (s stallingEpisodes) CountEligibleCandidates(ctx context.Context) (int, error) {
+func (s stallingEpisodes) CountEpisodeSeasons(ctx context.Context) (int, error) {
 	<-ctx.Done()
 	if s.afterStall != nil {
 		s.afterStall()
