@@ -425,18 +425,6 @@ func (r *LibraryItemRepository) GetFolderIDsForItem(ctx context.Context, content
 	return ids, nil
 }
 
-func (r *LibraryItemRepository) CountFoldersForItem(ctx context.Context, contentID string) (int, error) {
-	var count int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*)
-		FROM media_item_libraries
-		WHERE content_id = $1
-	`, contentID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting folders for item: %w", err)
-	}
-	return count, nil
-}
-
 func (r *LibraryItemRepository) GetDistinctMetadataLanguagesForItem(ctx context.Context, contentID string) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT COALESCE(NULLIF(mf.metadata_language, ''), 'en') AS language

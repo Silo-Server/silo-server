@@ -659,7 +659,7 @@ function Wall({
           retrying={retrying}
         />
       ))}
-      <ul ref={listRef} className={grid}>
+      <ul ref={listRef} data-nav-default className={grid}>
         {before}
         {cards.map(({ collection, libraryId }) => (
           <li key={collection.id}>

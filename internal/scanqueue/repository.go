@@ -243,23 +243,6 @@ func (r *Repository) CreateBatch(ctx context.Context, inputs []CreateInput) ([]*
 	return runs, created, nil
 }
 
-func (r *Repository) GetActiveByScope(ctx context.Context, libraryID int, mode, path string) (*models.ScanRun, error) {
-	return scanRunRow(r.pool.QueryRow(ctx, `
-		SELECT `+scanRunColumns+`
-		FROM scan_runs
-		WHERE media_folder_id = $1
-		  AND mode = $2
-		  AND path = $3
-		  AND status = ANY($4)
-		ORDER BY requested_at ASC
-		LIMIT 1`,
-		libraryID,
-		mode,
-		path,
-		[]string{StatusAccepted, StatusRunning},
-	))
-}
-
 // Start transitions a newly created direct scan run to running. Queue workers
 // normally perform this transition while claiming accepted work; synchronous
 // admin refreshes use it before invoking the same ingest pipeline directly.

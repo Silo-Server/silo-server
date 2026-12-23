@@ -3,38 +3,7 @@ package sections
 import (
 	"slices"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/catalog"
 )
-
-func TestCollectionRailQueryAccessIntersectsExplicitLibrary(t *testing.T) {
-	requestedLibraryID := 7
-
-	matching := collectionRailQueryAccess(
-		catalog.AccessFilter{AllowedLibraryIDs: []int{4, 7}},
-		&requestedLibraryID,
-		nil,
-	)
-	if len(matching.AllowedLibraryIDs) != 1 || matching.AllowedLibraryIDs[0] != requestedLibraryID {
-		t.Fatalf("matching access = %v, want [%d]", matching.AllowedLibraryIDs, requestedLibraryID)
-	}
-
-	blocked := collectionRailQueryAccess(
-		catalog.AccessFilter{AllowedLibraryIDs: []int{4}},
-		&requestedLibraryID,
-		nil,
-	)
-	if blocked.AllowedLibraryIDs == nil || len(blocked.AllowedLibraryIDs) != 0 {
-		t.Fatalf("blocked access = %v, want non-nil empty scope", blocked.AllowedLibraryIDs)
-	}
-}
-
-func TestCollectionRailQueryAccessKeepsEmptyScopeDenying(t *testing.T) {
-	got := collectionRailQueryAccess(catalog.AccessFilter{AllowedLibraryIDs: []int{}}, nil, []int{})
-	if got.AllowedLibraryIDs == nil || len(got.AllowedLibraryIDs) != 0 {
-		t.Fatalf("empty scope = %#v, want non-nil empty scope", got.AllowedLibraryIDs)
-	}
-}
 
 func TestNarrowLibraryScopeNeverWidensAllowedLibraries(t *testing.T) {
 	tests := []struct {

@@ -629,6 +629,7 @@ export const v2Operations = {
     "getPlaybackSegmentByReference",
   "GET /api/v2/plugin-content/capabilities": "getPluginContentCapabilities",
   "GET /api/v2/policy/capability": "getPolicyCapability",
+  "GET /api/v2/profile-avatars/{key}": "getPresetAvatar",
   "GET /api/v2/profile/export": "exportProfile",
   "GET /api/v2/profile/sections": "listProfileSectionOverrides",
   "GET /api/v2/profile/sections/baseline": "getProfileSectionBaseline",
@@ -749,6 +750,7 @@ export const v2Operations = {
   "HEAD /api/v2/playback/transcode/{session_id}/master.m3u8": "headPlaybackManifest",
   "HEAD /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8":
     "headPlaybackManifestByReference",
+  "HEAD /api/v2/profile-avatars/{key}": "headPresetAvatar",
   "HEAD /api/v2/stream/{session_id}": "headPlaybackMedia",
   "HEAD /api/v2/stream/{session_id}/subtitles/{track}": "headPlaybackSubtitle",
   "PATCH /api/v2/admin/ai/providers/{id}": "updateAdminAIProvider",

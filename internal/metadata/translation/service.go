@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
@@ -125,7 +126,9 @@ func (s *Service) translationConfig(ctx context.Context) (Config, *llm.Config) {
 
 // Recover clears jobs orphaned by a crashed worker and starts a background
 // reaper that keeps doing so. Call once at startup.
-func (s *Service) Recover() { s.runner.Recover() }
+func (s *Service) Recover(queues *workpoll.Poller) {
+	s.runner.Recover(queues, "metadata_translation_jobs")
+}
 
 // Enqueue validates and queues a job, returning immediately. If a pending or
 // running job already covers the request (same target and language, same or

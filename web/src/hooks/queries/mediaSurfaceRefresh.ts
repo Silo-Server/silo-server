@@ -321,11 +321,7 @@ function listedChildIds(data: unknown): string[] {
 // cached seasons are related even when nothing cached links the item to them;
 // the series' other episodes are not, since one episode's change doesn't move
 // them.
-export function relatedItemIds(
-  queryClient: QueryClient,
-  itemId: string,
-  seriesId?: string,
-): Set<string> {
+function relatedItemIds(queryClient: QueryClient, itemId: string, seriesId?: string): Set<string> {
   // Index season identities before the links, then walk them, so a
   // series with many cached seasons and episodes costs two cache scans,
   // not one per item.

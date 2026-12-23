@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 )
 
@@ -69,25 +70,35 @@ func NewSessionCleaner(pool *pgxpool.Pool, graceSeconds int) *SessionCleaner {
 	}
 }
 
-// Start begins the background cleanup loop, firing every 15 seconds.
-func (c *SessionCleaner) Start() {
+// Start begins the background cleanup loop, firing every 15 seconds while
+// there is a session or an old heartbeat to clean up.
+func (c *SessionCleaner) Start(queues *workpoll.Poller) {
+	stale := queues.Watch(workpoll.Queue{
+		Name: "synced_playback_sessions",
+		HasWork: fmt.Sprintf(`EXISTS (SELECT 1 FROM playback_sessions_sync)
+			OR EXISTS (SELECT 1 FROM node_heartbeats WHERE updated_at < NOW() - make_interval(secs => %d))`,
+			int(nodeHeartbeatCleanup.Seconds())),
+		Every: cleanupInterval,
+	})
 	go func() {
-		ticker := time.NewTicker(cleanupInterval)
-		defer ticker.Stop()
+		timer := time.NewTimer(cleanupInterval)
+		defer timer.Stop()
 
 		for {
 			select {
 			case <-c.stop:
 				return
-			case <-ticker.C:
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				if deleted, err := c.CleanStale(ctx); err != nil {
-					slog.Error("session cleanup error", "error", err)
-				} else if deleted > 0 {
-					slog.Debug("cleaned stale sessions", "count", deleted)
-				}
-				cancel()
+			case <-stale.C:
+			case <-timer.C:
 			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if deleted, err := c.CleanStale(ctx); err != nil {
+				slog.Error("session cleanup error", "error", err)
+			} else if deleted > 0 {
+				slog.Debug("cleaned stale sessions", "count", deleted)
+			}
+			cancel()
+			timer.Reset(stale.Interval)
 		}
 	}()
 }

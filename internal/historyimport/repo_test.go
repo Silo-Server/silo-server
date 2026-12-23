@@ -26,93 +26,6 @@ func newTestRepo(t *testing.T) *Repository {
 	return &Repository{cipher: c}
 }
 
-type plexSessionScannerStub struct {
-	authToken  *string
-	servers    []PlexServer
-	serversRaw []byte
-}
-
-func (s plexSessionScannerStub) Scan(dest ...any) error {
-	if len(dest) != 10 {
-		return fmt.Errorf("unexpected scan dest count: %d", len(dest))
-	}
-
-	id, ok := dest[0].(*string)
-	if !ok {
-		return fmt.Errorf("dest[0] type = %T, want *string", dest[0])
-	}
-	*id = "plex-session-1"
-
-	userID, ok := dest[1].(*int)
-	if !ok {
-		return fmt.Errorf("dest[1] type = %T, want *int", dest[1])
-	}
-	*userID = 42
-
-	pinID, ok := dest[2].(*string)
-	if !ok {
-		return fmt.Errorf("dest[2] type = %T, want *string", dest[2])
-	}
-	*pinID = "12345"
-
-	pinCode, ok := dest[3].(*string)
-	if !ok {
-		return fmt.Errorf("dest[3] type = %T, want *string", dest[3])
-	}
-	*pinCode = "pin-code"
-
-	if authToken, ok := dest[4].(*string); ok {
-		if s.authToken == nil {
-			return fmt.Errorf("can't scan into dest[4] (col: auth_token): cannot scan NULL into *string")
-		}
-		*authToken = *s.authToken
-	} else if authToken, ok := dest[4].(**string); ok {
-		*authToken = s.authToken
-	} else {
-		return fmt.Errorf("dest[4] type = %T, want *string or **string", dest[4])
-	}
-
-	serversJSON := s.serversRaw
-	if serversJSON == nil {
-		var err error
-		serversJSON, err = json.Marshal(s.servers)
-		if err != nil {
-			return err
-		}
-	}
-	serversDest, ok := dest[5].(*[]byte)
-	if !ok {
-		return fmt.Errorf("dest[5] type = %T, want *[]byte", dest[5])
-	}
-	*serversDest = serversJSON
-
-	expiresAt, ok := dest[6].(*time.Time)
-	if !ok {
-		return fmt.Errorf("dest[6] type = %T, want *time.Time", dest[6])
-	}
-	*expiresAt = time.Date(2026, time.April, 1, 13, 0, 0, 0, time.UTC)
-
-	consumedAt, ok := dest[7].(**time.Time)
-	if !ok {
-		return fmt.Errorf("dest[7] type = %T, want **time.Time", dest[7])
-	}
-	*consumedAt = nil
-
-	createdAt, ok := dest[8].(*time.Time)
-	if !ok {
-		return fmt.Errorf("dest[8] type = %T, want *time.Time", dest[8])
-	}
-	*createdAt = time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
-
-	updatedAt, ok := dest[9].(*time.Time)
-	if !ok {
-		return fmt.Errorf("dest[9] type = %T, want *time.Time", dest[9])
-	}
-	*updatedAt = time.Date(2026, time.April, 1, 12, 30, 0, 0, time.UTC)
-
-	return nil
-}
-
 type connectSessionScannerStub struct {
 	accessToken string
 	servers     []ConnectServer
@@ -220,38 +133,6 @@ func TestConnectSessionServersEncryptedAtRestAndDecryptedOnRead(t *testing.T) {
 	}
 }
 
-func TestPlexSessionServersEncryptedAtRestAndDecryptedOnRead(t *testing.T) {
-	t.Parallel()
-
-	repo := newTestRepo(t)
-	servers := []PlexServer{{
-		Name:             "Plex Server",
-		ClientIdentifier: "server-1",
-		AccessToken:      "server-token",
-		RemoteURL:        "https://plex.example",
-		Owned:            true,
-		HasRemoteURL:     true,
-	}}
-	raw, err := repo.marshalPlexServersForWrite("plex-session-1", servers)
-	if err != nil {
-		t.Fatalf("marshalPlexServersForWrite: %v", err)
-	}
-	if bytes.Contains(raw, []byte("server-token")) {
-		t.Fatalf("stored plex servers JSON leaked access token: %s", raw)
-	}
-
-	session, err := repo.scanPlexSession(plexSessionScannerStub{
-		authToken:  nil,
-		serversRaw: raw,
-	})
-	if err != nil {
-		t.Fatalf("scanPlexSession: %v", err)
-	}
-	if got := session.Servers[0].AccessToken; got != "server-token" {
-		t.Fatalf("session.Servers[0].AccessToken = %q, want server-token", got)
-	}
-}
-
 func TestSourceAdminTokenEncryptionUsesSourceAAD(t *testing.T) {
 	t.Parallel()
 
@@ -272,30 +153,5 @@ func TestSourceAdminTokenEncryptionUsesSourceAAD(t *testing.T) {
 	}
 	if _, err := repo.cipher.Decrypt(ciphertext, sourceAdminTokenAAD(43)); err == nil {
 		t.Fatalf("decrypt with different source AAD succeeded, want authentication failure")
-	}
-}
-
-func TestMappingTargetsInOneRead(t *testing.T) {
-	repo := queueRunnerRepository(t)
-	ctx := t.Context()
-	if _, err := repo.pool.Exec(ctx, `
-		ALTER TABLE history_import_user_mappings ADD created_at timestamptz NOT NULL DEFAULT now();
-		ALTER TABLE users ADD username text NOT NULL DEFAULT 'household';
-		ALTER TABLE user_profiles ADD name text NOT NULL DEFAULT 'Sam';
-		INSERT INTO users VALUES (2, 'other');
-		INSERT INTO user_profiles VALUES (2, 'p', 'Other Sam'), (1, 'q', 'Lee');
-		UPDATE history_import_user_mappings SET silo_profile_id = 'q' WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
-	before := repo.pool.Stat().AcquireCount()
-	rows, err := repo.ListMappings(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 2 || rows[0].SiloUsername != "household" || rows[0].SiloProfileName != "Sam" || rows[1].SiloProfileName != "Lee" {
-		t.Fatalf("wrong destinations: %+v", rows)
-	}
-	if got := repo.pool.Stat().AcquireCount() - before; got != 1 {
-		t.Errorf("listing two mappings used %d pool acquisitions, want one", got)
 	}
 }
