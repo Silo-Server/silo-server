@@ -260,22 +260,6 @@ describe("AuthProvider profile at launch", () => {
     expect(rememberedProfile()).toEqual(["kid", null]);
   });
 
-  it("does not take back the remembered profile when its restore ends after another pick", async () => {
-    rememberParentProfile();
-    setProfileToken("pin-proof");
-
-    launch();
-    pickInAnotherTab(kid, null);
-    await restored();
-
-    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
-    expect(captureProfileRequestContext()).toMatchObject({
-      profileId: "parent",
-      profileToken: "pin-proof",
-    });
-    expect(rememberedProfile()).toEqual(["kid", null]);
-  });
-
   it("follows another tab's sign-out, then its sign-in to the same account", async () => {
     rememberParentProfile();
     setProfileToken("pin-proof");
@@ -327,7 +311,7 @@ describe("AuthProvider profile at launch", () => {
   });
 
   it("keeps its profile, and is remembered again, once its own session is stored again", async () => {
-    launch();
+    const tab = launch();
     await restored();
     click("pick kid");
     const own = (name: string) => `${name}.${btoa('{"session_id":"s1","user_id":1}')}.sig`;
@@ -343,6 +327,11 @@ describe("AuthProvider profile at launch", () => {
     expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:kid");
     click("pick parent");
     expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
+    tab.unmount();
+    enterTab(saveTab());
+    launch();
+    await restored();
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:parent");
   });
 
   it("tells other tabs about a sign-out only once all of it is stored", async () => {

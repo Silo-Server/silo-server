@@ -60,6 +60,8 @@ export function AdminUserImpersonationDialog({
           })
           .catch((err: unknown) => {
             if (err instanceof AdminSessionReplacedError) {
+              // Trying again can't work, and the page shows the message.
+              onClose();
               onError(t("web.admin.sessions.playback.failure.staleAuthority"));
               return;
             }

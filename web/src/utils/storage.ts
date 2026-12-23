@@ -90,10 +90,11 @@ const PROFILE_SELECTION_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether this tab opens on the browser's remembered profile ("shared", in
- * localStorage) or keeps its own ("tab", in sessionStorage). A browser set to
- * ask who is watching gives every new tab its own choice. In both, picking a
- * profile in one tab leaves the profile of the other open tabs alone.
+ * Whether a new tab opens on the browser's remembered profile, and choosing one
+ * here makes it the remembered one ("shared", in localStorage), or the tab only
+ * has its own choice ("tab"). A browser set to ask who is watching uses "tab".
+ * In both, a tab keeps its own choice in sessionStorage, so picking a profile
+ * in one tab leaves the other open tabs alone, also when they reload.
  *
  * Fixed for the life of the tab on first use, from the launch setting at that
  * moment: changing the setting to "ask" takes effect in new tabs, and
@@ -104,7 +105,7 @@ const PROFILE_SCOPE_KEY = "silo-profile-scope";
 const TAB_PROFILE_PREFIX = "silo-tab-profile:";
 /**
  * Changes with every sign-in, sign-out, session refused while in use, and start
- * or end of viewing as a user, also when the account stays the same. A stored
+ * or end of viewing as a user, also when the account stays the same. A tab's own
  * choice from another epoch is void, so no tab loads with a profile chosen
  * before a sign-out. An open tab compares it with the epoch it is on to see
  * what another tab did.
@@ -127,49 +128,54 @@ function currentProfileEpoch(): string {
   return getRaw(PROFILE_EPOCH_KEY) ?? "";
 }
 
-function clearTabProfileSelection(): void {
-  for (const key of PROFILE_SELECTION_KEYS) removeSession(`${TAB_PROFILE_PREFIX}${key}`);
-  removeSession(TAB_PROFILE_EPOCH_KEY);
-}
+type ProfileValues = Map<string, string | null>;
+type ProfileChoice = { epoch: string; values: ProfileValues };
 
-function getTabProfileValue(key: string): string | null {
-  if (getSession(TAB_PROFILE_EPOCH_KEY) !== currentProfileEpoch()) {
-    clearTabProfileSelection();
-    return null;
-  }
-  return getSession(`${TAB_PROFILE_PREFIX}${key}`);
-}
-
-function setTabProfileValue(key: string, value: string): void {
-  if (getSession(TAB_PROFILE_EPOCH_KEY) !== currentProfileEpoch()) {
-    clearTabProfileSelection();
-    setSession(TAB_PROFILE_EPOCH_KEY, currentProfileEpoch());
-  }
-  setSession(`${TAB_PROFILE_PREFIX}${key}`, value);
+function setTabProfileValue(key: string, value: string | null): void {
+  if (value === null) removeSession(`${TAB_PROFILE_PREFIX}${key}`);
+  else setSession(`${TAB_PROFILE_PREFIX}${key}`, value);
 }
 
 /**
- * The profile choice this tab is using: the stored one as this page load first
- * read it, then whatever this tab chose. Every "shared" tab writes the same
- * stored choice, so reading it live would send this tab's requests as a profile
- * picked in another tab while its pages still show the old one.
- *
- * In memory only, so a reload takes the stored choice again.
+ * The profile choice this tab is using, as this page load first read it and
+ * then whatever this tab chose. sessionStorage has the same choice for a
+ * reload; the memory copy is what a tab goes on with after another tab started
+ * a new epoch, which voids the stored one.
  */
-let profileChoice: { epoch: string; values: Map<string, string | null> } | null = null;
+let profileChoice: ProfileChoice | null = null;
 
 /** Makes this tab take the stored profile choice again, as a page load does. */
 export function rereadProfileChoice(): void {
   profileChoice = null;
 }
 
-function currentProfileChoice(): NonNullable<typeof profileChoice> {
-  const read = profileScope() === "tab" ? getTabProfileValue : getRaw;
-  profileChoice ??= {
-    epoch: currentProfileEpoch(),
-    values: new Map([...PROFILE_SELECTION_KEYS].map((key) => [key, read(key)])),
-  };
-  return profileChoice;
+/**
+ * The choice a page load starts with: this tab's own, or else the remembered
+ * one. A tab that was open before does not take a remembered profile together
+ * with its PIN proof: the PIN was entered in another tab, maybe by someone else.
+ */
+function readProfileValues(scope: ProfileScope, epoch: string): ProfileValues {
+  const read = (from: (key: string) => string | null): ProfileValues =>
+    new Map([...PROFILE_SELECTION_KEYS].map((key) => [key, from(key)]));
+  const tabEpoch = getSession(TAB_PROFILE_EPOCH_KEY);
+  if (tabEpoch === epoch) return read((key) => getSession(`${TAB_PROFILE_PREFIX}${key}`));
+  const provenElsewhere = tabEpoch !== null && getRaw(STORAGE_KEYS.PROFILE_TOKEN) !== null;
+  if (scope === "tab" || provenElsewhere) return read(() => null);
+  return read(getRaw);
+}
+
+function applyProfileChoice(epoch: string, values: ProfileValues): ProfileChoice {
+  for (const [key, value] of values) setTabProfileValue(key, value);
+  setSession(TAB_PROFILE_EPOCH_KEY, epoch);
+  return (profileChoice = { epoch, values });
+}
+
+function currentProfileChoice(): ProfileChoice {
+  // First, because a scope that is new to the tab drops the choice in memory.
+  const scope = profileScope();
+  if (profileChoice) return profileChoice;
+  const epoch = currentProfileEpoch();
+  return applyProfileChoice(epoch, readProfileValues(scope, epoch));
 }
 
 /**
@@ -180,6 +186,15 @@ export function changedProfileEpoch(): string | null {
   const { epoch } = currentProfileChoice();
   const stored = currentProfileEpoch();
   return epoch === stored ? null : stored;
+}
+
+/**
+ * Keeps this tab's profile choice in the epoch another tab started. Only for a
+ * tab whose own sign-in is the stored one in that epoch, as after another tab
+ * ends viewing as a user: its choice is then the browser's to remember again.
+ */
+export function keepProfileChoiceIn(epoch: string): void {
+  applyProfileChoice(epoch, currentProfileChoice().values);
 }
 
 /**
@@ -198,11 +213,8 @@ function writeProfileValue(key: string, value: string | null): void {
   values.set(key, value);
   if (changedProfileEpoch() !== null) return;
 
-  if (profileScope() === "tab") {
-    if (value === null) removeSession(`${TAB_PROFILE_PREFIX}${key}`);
-    else setTabProfileValue(key, value);
-    return;
-  }
+  setTabProfileValue(key, value);
+  if (profileScope() === "tab") return;
   const choosing = key === STORAGE_KEYS.PROFILE_ID && value !== null;
   if (!choosing && getRaw(STORAGE_KEYS.PROFILE_ID) !== previousId) return;
   if (value === null) removeRaw(key);
@@ -232,24 +244,21 @@ export function hasTabProfileScope(): boolean {
 }
 
 /**
- * Moves this tab to the browser's shared profile choice, carrying its own
- * choice over when it has one, for a switch back to remembering the profile.
+ * Makes this tab's profile choice, when it has one, the remembered profile, for
+ * a switch back to remembering it.
  */
 export function adoptTabProfileSelection(): void {
   if (profileScope() !== "tab") return;
   const { values } = currentProfileChoice();
-  // After another tab started a new epoch, the remembered profile is that
-  // tab's, and this one keeps its own in memory.
-  const onStoredEpoch = changedProfileEpoch() === null;
-  if (onStoredEpoch && (values.get(STORAGE_KEYS.PROFILE_ID) ?? null) !== null) {
+  setSession(PROFILE_SCOPE_KEY, "shared");
+  // After another tab started a new epoch, the remembered profile is that tab's.
+  if (changedProfileEpoch() !== null) return;
+  if ((values.get(STORAGE_KEYS.PROFILE_ID) ?? null) !== null) {
     for (const [key, value] of values) {
       if (value === null) removeRaw(key);
       else setRaw(key, value);
     }
   }
-  clearTabProfileSelection();
-  setSession(PROFILE_SCOPE_KEY, "shared");
-  if (onStoredEpoch) rereadProfileChoice();
 }
 
 /**
@@ -260,8 +269,10 @@ export function adoptTabProfileSelection(): void {
  * last, so a tab that sees it change finds everything before it in place.
  */
 export function endProfileEpoch(): void {
-  for (const key of PROFILE_SELECTION_KEYS) removeRaw(key);
-  clearTabProfileSelection();
+  for (const key of PROFILE_SELECTION_KEYS) {
+    removeRaw(key);
+    setTabProfileValue(key, null);
+  }
   setRaw(PROFILE_EPOCH_KEY, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
   rereadProfileChoice();
 }

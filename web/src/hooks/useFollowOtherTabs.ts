@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { captureSessionIdentity, getAccessToken, isSessionIdentityCurrent } from "@/api/client";
 import { isSameLoginSession } from "@/api/sessionToken";
 import { v2, V2ProblemError } from "@/api/v2/request";
-import { changedProfileEpoch, storage } from "@/utils/storage";
+import { changedProfileEpoch, keepProfileChoiceIn, storage } from "@/utils/storage";
 
 /**
  * Moves this tab to the browser's stored session when another tab signs in or
@@ -43,13 +43,15 @@ export function useFollowOtherTabs(followBrowserSession: () => void): void {
 
       askedEpoch = epoch;
       const session = captureSessionIdentity();
+      // This tab's own session is the stored one again once viewing as a user
+      // ends. Any other stored refresh token is the other tab's: an access token
+      // that ran out must not be renewed from it.
+      const ownSessionStored = isSameLoginSession(askedToken, storedToken);
       try {
-        // An access token that ran out is renewed only from this tab's own
-        // session, which is stored again once viewing as a user ends. Any other
-        // stored refresh token is the other tab's.
-        await v2("GET /api/v2/account/me", {
-          retryAuthentication: isSameLoginSession(askedToken, storedToken),
-        });
+        await v2("GET /api/v2/account/me", { retryAuthentication: ownSessionStored });
+        // Not for an answer overtaken by a check of a newer epoch.
+        const latest = !disposed && askedEpoch === epoch && isSessionIdentityCurrent(session);
+        if (ownSessionStored && latest) keepProfileChoiceIn(epoch);
       } catch (error) {
         if (disposed || !isSessionIdentityCurrent(session)) return;
         const refused = error instanceof V2ProblemError && error.status === 401;
