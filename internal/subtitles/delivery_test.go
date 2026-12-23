@@ -13,7 +13,8 @@ import (
 // Windows-1255. Its letter bytes are letters in other code pages too.
 func TestExternalDeliveryUntaggedLegacyText(t *testing.T) {
 	const hebrew = "שלום לכולם, אתם הולכים הביתה?\nכן, אנחנו עייפים מאוד היום.\n" +
-		"האנשים בבית הישן לא יודעים כלום.\nאין זמן, הילדים ישנים ואני הולך לישון.\n"
+		"האנשים בבית הישן לא יודעים כלום.\nאין זמן, הילדים ישנים ואני הולך לישון.\n" +
+		"אי־אפשר, ג׳ון חזר לצה״ל.\n"
 	// Many of these words end in a byte that is a Hebrew final form, and none
 	// has a letter whose byte Windows-1255 leaves undefined (ы, ь, or я).
 	const russian = "он сразу дал брату сок. в саду, в лесу и в домах так мало света.\n" +

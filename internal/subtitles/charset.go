@@ -239,10 +239,10 @@ func looksHebrew(data []byte) bool {
 // isWordByte reports whether b belongs to a word: an ASCII letter, or any
 // byte above ASCII except the punctuation that Windows-1255 subtitles put next
 // to words (quotes, dashes, the ellipsis, the no-break space, and the
-// direction marks).
+// direction marks) or inside them (maqaf, geresh, and gershayim).
 func isWordByte(b byte) bool {
 	switch b {
-	case 0x82, 0x84, 0x85, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0xA0, 0xAB, 0xBB, 0xFD, 0xFE:
+	case 0x82, 0x84, 0x85, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0xA0, 0xAB, 0xBB, 0xCE, 0xD7, 0xD8, 0xFD, 0xFE:
 		return false
 	}
 	return b >= 0x80 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
