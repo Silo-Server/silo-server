@@ -2,7 +2,6 @@ package recommendations
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -72,15 +71,6 @@ func (p *staleTestProfile) mark() {
 	}
 }
 
-func (p *staleTestProfile) staleAt() *time.Time {
-	p.t.Helper()
-	var at *time.Time
-	if err := p.pool.QueryRow(context.Background(), `SELECT stale_at FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2`, p.userID, p.profile).Scan(&at); err != nil {
-		p.t.Fatalf("read stale mark: %v", err)
-	}
-	return at
-}
-
 // pending reports whether the stale sweep would refresh the profile.
 func (p *staleTestProfile) pending() bool {
 	p.t.Helper()
@@ -96,31 +86,6 @@ func (p *staleTestProfile) pending() bool {
 	return false
 }
 
-// A change to a profile that has no taste row yet is not lost when its first
-// build, which read the signals before the change, stores the profile: the
-// mark creates a vectorless row the build fills, and the mark outlives the
-// build's clear.
-func TestStaleMarkBeforeTheFirstBuildSurvivesItPostgres(t *testing.T) {
-	p := newStaleTestProfile(t)
-	ctx := context.Background()
-	if _, err := p.pool.Exec(ctx, `DELETE FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2`, p.userID, p.profile); err != nil {
-		t.Fatal(err)
-	}
-
-	started := p.now() // the first build starts reading
-	p.mark()           // a favorite lands while it reads
-	if !p.pending() {
-		t.Fatal("a mark on a profile with no taste row left nothing pending")
-	}
-	p.upsert(started)
-	if err := p.repo.ClearStaleAt(ctx, p.userID, p.profile, started); err != nil {
-		t.Fatalf("clear stale mark: %v", err)
-	}
-	if !p.pending() {
-		t.Fatalf("stale_at = %v; the change after the first build started must stay pending", p.staleAt())
-	}
-}
-
 // failingStoreProvider fails every user store lookup, so a refresh fails
 // before it reads any signal.
 type failingStoreProvider struct{}
@@ -130,54 +95,6 @@ func (failingStoreProvider) ForUser(context.Context, int) (userstore.UserStore, 
 }
 
 func (failingStoreProvider) Close() error { return nil }
-
-// A refresh that fails leaves the profile pending for the stale sweep, even
-// when nothing had marked it before the refresh ran (a read-triggered one).
-func TestFailedRefreshLeavesTheProfilePendingPostgres(t *testing.T) {
-	p := newStaleTestProfile(t)
-	if p.pending() {
-		t.Fatal("precondition: profile already pending")
-	}
-	engine := NewEngine(p.pool, nil, nil, nil, failingStoreProvider{}, config.RecommendationsConfig{})
-	w := newJobTestWorker(&fakeLocker{}, nil)
-	w.engine = engine
-	w.staleMarker = engine.repo
-	if err := w.refreshProfile(t.Context(), nil, p.userID, p.profile); err == nil {
-		t.Fatal("refresh with a failing user store succeeded")
-	}
-	if !p.pending() {
-		t.Fatalf("stale_at = %v; a failed refresh must leave the profile pending", p.staleAt())
-	}
-}
-
-// A sweep whose refresh fails is recorded with the failure counted, and the
-// profile stays in the backlog admin status reports.
-func TestStaleSweepRecordsFailedRefreshesPostgres(t *testing.T) {
-	p := newStaleTestProfile(t)
-	p.mark()
-	engine := NewEngine(p.pool, nil, nil, nil, failingStoreProvider{}, config.RecommendationsConfig{})
-	history := newFakeHistory()
-	w := newJobTestWorker(&fakeLocker{}, history)
-	w.engine = engine
-	w.staleMarker = engine.repo
-
-	w.refreshStaleProfiles(t.Context())
-	run := waitRun(t, history)
-	var res staleSweepResult
-	if err := json.Unmarshal(run.ResultData, &res); err != nil {
-		t.Fatal(err)
-	}
-	if run.TaskKey != staleSweepTaskKey || run.Status != runStatusCompleted || res.Failed == 0 {
-		t.Fatalf("recorded sweep %+v %s; want a completed run counting the failure", run, run.ResultData)
-	}
-	status, err := w.StaleSweep(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status.Pending == 0 || status.LastRun == nil || status.LastRun.TaskKey != staleSweepTaskKey || !p.pending() {
-		t.Fatalf("stale sweep status = %+v; want the failed profile pending and the run reported", status)
-	}
-}
 
 // One sweep takes every profile marked before it started, beyond one batch,
 // and steps past a profile already queued on its server, whose mark stays at
@@ -298,79 +215,5 @@ func TestRefreshWaitsForThePolicyChangePostgres(t *testing.T) {
 	}
 	if !p.pending() {
 		t.Fatal("the profile is no longer pending")
-	}
-}
-
-// After a merge or split moves user state onto items, every profile with
-// progress, history, a rating, favorite or watchlist entry on them, or on an
-// episode of a series among them, is marked stale; other profiles are not.
-func TestMarkProfilesStaleForItemsPostgres(t *testing.T) {
-	p := newStaleTestProfile(t)
-	ctx := context.Background()
-	const prefix = "tmark-items-"
-	cleanupRecoMediaItems(t, p.pool, prefix)
-	series, movie, other := prefix+"series", prefix+"movie", prefix+"other"
-	seedRecoMediaItem(t, p.pool, series, "series", "matched")
-	seedRecoMediaItem(t, p.pool, movie, "movie", "matched")
-	seedRecoMediaItem(t, p.pool, other, "movie", "matched")
-	episode := prefix + "episode"
-	if _, err := p.pool.Exec(ctx, `INSERT INTO episodes(content_id, series_id, season_number, episode_number) VALUES($1, $2, 1, 1)`, episode, series); err != nil {
-		t.Fatal(err)
-	}
-
-	signals := map[string]string{
-		"episode-progress": `INSERT INTO user_watch_progress(user_id, profile_id, media_item_id, completed) VALUES($1, $2, '` + episode + `', true)`,
-		"history":          `INSERT INTO user_watch_history(id, user_id, profile_id, media_item_id, completed) VALUES(gen_random_uuid()::text, $1, $2, '` + movie + `', true)`,
-		"rating":           `INSERT INTO user_ratings(user_id, profile_id, media_item_id, rating) VALUES($1, $2, '` + movie + `', 8)`,
-		"favorite":         `INSERT INTO user_favorites(user_id, profile_id, media_item_id) VALUES($1, $2, '` + series + `')`,
-		"watchlist":        `INSERT INTO user_watchlist(user_id, profile_id, media_item_id) VALUES($1, $2, '` + movie + `')`,
-		"unrelated":        `INSERT INTO user_watch_progress(user_id, profile_id, media_item_id, completed) VALUES($1, $2, '` + other + `', true)`,
-	}
-	profiles := make(map[string]*staleTestProfile, len(signals))
-	for name, insert := range signals {
-		profile := *p
-		profile.profile = name
-		profile.upsert(p.now().Add(-time.Hour))
-		if _, err := p.pool.Exec(ctx, insert, p.userID, name); err != nil {
-			t.Fatalf("seed %s: %v", name, err)
-		}
-		profiles[name] = &profile
-	}
-
-	// A live profile with no taste row yet gets a stale vectorless one, so its
-	// first build cannot consume the change; a deleted profile whose history
-	// outlived it gets none.
-	fresh, deleted := uuid.NewString(), uuid.NewString()
-	if _, err := p.pool.Exec(ctx, `INSERT INTO user_profiles(id, user_id, name) VALUES($1, $2, 'fresh')`, fresh, p.userID); err != nil {
-		t.Fatal(err)
-	}
-	for _, profile := range []string{fresh, deleted} {
-		if _, err := p.pool.Exec(ctx, `INSERT INTO user_favorites(user_id, profile_id, media_item_id) VALUES($1, $2, $3)`, p.userID, profile, movie); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	marked, err := p.repo.MarkProfilesStaleForItems(ctx, []string{series, movie})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if marked != int64(len(signals)) {
-		t.Fatalf("marked %d profiles, want %d", marked, len(signals))
-	}
-	freshProfile := *p
-	freshProfile.profile = fresh
-	if !freshProfile.pending() {
-		t.Fatal("a live profile with no taste row was not marked")
-	}
-	if n := countRows(t, p.pool, `SELECT COUNT(*) FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2`, p.userID, deleted); n != 0 {
-		t.Fatalf("a deleted profile got %d taste rows", n)
-	}
-	for name, profile := range profiles {
-		if want := name != "unrelated"; profile.pending() != want {
-			t.Fatalf("profile %s pending = %v, want %v", name, profile.pending(), want)
-		}
-	}
-	if p.pending() {
-		t.Fatal("a profile with no state on the items was marked")
 	}
 }

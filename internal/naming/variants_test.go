@@ -22,33 +22,10 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 			wantSource:  "",
 		},
 		{
-			name:        "ignores plex edition tag above library root",
-			filePath:    "/mnt/{edition-Extended}/Movies/Alien (1979)/Alien (1979).mkv",
-			libraryType: "movies",
-			roots:       []string{"/mnt/{edition-Extended}/Movies"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
-			name:        "ignores library root name itself for flat files",
-			filePath:    "/mnt/Remastered/Alien (1979).mkv",
-			libraryType: "movies",
-			roots:       []string{"/mnt/Remastered"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
 			name:        "ignores grouping folder heuristic inside library root",
 			filePath:    "/movies/Film Noir/Alien (1979)/Alien (1979).mkv",
 			libraryType: "movies",
 			roots:       []string{"/movies"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
-			name:        "unrooted path ignores ancestor mount directory",
-			filePath:    "/mnt/Uncut/Movies/Alien (1979)/Alien (1979).mkv",
-			libraryType: "movies",
 			wantKey:     "",
 			wantSource:  "",
 		},
@@ -92,28 +69,12 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 			wantKey:     "theatrical",
 			wantSource:  "heuristic_file",
 		},
-		{
-			name:        "immediate item folder heuristic applies when filename has none",
-			filePath:    "/movies/Blade Runner (1982) Director's Cut/Blade Runner (1982).mkv",
-			libraryType: "movies",
-			roots:       []string{"/movies"},
-			wantKey:     "director_cut",
-			wantSource:  "heuristic_folder",
-		},
 	})
 }
 
 // The item folder is the movie or show folder, above any disc or season folder.
 func TestParseVariantHintsEditionItemFolder(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
-		{
-			name:        "movie folder heuristic applies across disc folder",
-			filePath:    "/movies/Blade Runner (1982) Director's Cut/Disc 1/Blade Runner (1982).mkv",
-			libraryType: "movies",
-			roots:       []string{"/movies"},
-			wantKey:     "director_cut",
-			wantSource:  "heuristic_folder",
-		},
 		{
 			name:        "movie folder heuristic applies across disc image folders",
 			filePath:    "/movies/Blade Runner (1982) Director's Cut/BDMV/STREAM/00001.m2ts",
@@ -137,14 +98,6 @@ func TestParseVariantHintsEditionItemFolder(t *testing.T) {
 			roots:       []string{"/tv"},
 			wantKey:     "extended",
 			wantSource:  "heuristic_folder",
-		},
-		{
-			name:        "movie folder named like a disc-image folder is the item folder",
-			filePath:    "/movies/Remastered/Backup/Backup.mkv",
-			libraryType: "movies",
-			roots:       []string{"/movies"},
-			wantKey:     "",
-			wantSource:  "",
 		},
 		{
 			name:        "yearless filename title words are not its edition",

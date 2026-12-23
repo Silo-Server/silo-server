@@ -206,6 +206,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media
@@ -749,6 +750,7 @@ GET /api/v2/capabilities/password-reset	non-media
 GET /api/v2/capabilities/personal-lists	non-media
 GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
+GET /api/v2/capabilities/subtitle-fonts	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/unavailable-episodes	non-media
@@ -1004,6 +1006,7 @@ GET /api/v2/notifications/push/apple/display/{delivery_id}	non-media
 POST /api/v2/notifications/push/devices	non-media
 GET /api/v2/notifications/push/devices/capabilities	non-media
 DELETE /api/v2/notifications/push/devices/{device_id}	non-media
+POST /api/v2/notifications/push/devices/{device_id}/reset	non-media
 POST /api/v2/notifications/push/devices/{device_id}/retire	non-media
 POST /api/v2/notifications/read	non-media
 POST /api/v2/notifications/read-all	non-media
@@ -1079,6 +1082,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media
@@ -1184,6 +1189,7 @@ HEAD /api/v2/stream/{session_id}	non-media
 GET /api/v2/stream/{session_id}/subtitles/{track}	non-media
 HEAD /api/v2/stream/{session_id}/subtitles/{track}	non-media
 GET /api/v2/stream/{session_id}/subtitles/{track}/fonts	non-media
+GET /api/v2/subtitle-fonts/cjk/{region}	non-media
 DELETE /api/v2/subtitle-prefs/{series_id}	non-media
 GET /api/v2/subtitle-prefs/{series_id}	non-media
 PUT /api/v2/subtitle-prefs/{series_id}	non-media
@@ -1485,6 +1491,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media
@@ -2028,6 +2035,7 @@ GET /api/v2/capabilities/password-reset	non-media
 GET /api/v2/capabilities/personal-lists	non-media
 GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
+GET /api/v2/capabilities/subtitle-fonts	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/unavailable-episodes	non-media
@@ -2283,6 +2291,7 @@ GET /api/v2/notifications/push/apple/display/{delivery_id}	non-media
 POST /api/v2/notifications/push/devices	non-media
 GET /api/v2/notifications/push/devices/capabilities	non-media
 DELETE /api/v2/notifications/push/devices/{device_id}	non-media
+POST /api/v2/notifications/push/devices/{device_id}/reset	non-media
 POST /api/v2/notifications/push/devices/{device_id}/retire	non-media
 POST /api/v2/notifications/read	non-media
 POST /api/v2/notifications/read-all	non-media
@@ -2358,6 +2367,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media
@@ -2463,6 +2474,7 @@ HEAD /api/v2/stream/{session_id}	non-media
 GET /api/v2/stream/{session_id}/subtitles/{track}	non-media
 HEAD /api/v2/stream/{session_id}/subtitles/{track}	non-media
 GET /api/v2/stream/{session_id}/subtitles/{track}/fonts	non-media
+GET /api/v2/subtitle-fonts/cjk/{region}	non-media
 DELETE /api/v2/subtitle-prefs/{series_id}	non-media
 GET /api/v2/subtitle-prefs/{series_id}	non-media
 PUT /api/v2/subtitle-prefs/{series_id}	non-media

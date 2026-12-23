@@ -348,6 +348,20 @@ each card, and is absent for a title with none. This differs from
 [history ordering](#history-ordering), which uses the latest visible event whether
 or not it was a finished watch.
 
+The catalog's `progress` sort orders titles by how far the profile is into them,
+and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie, episode, or
+audiobook uses its resume point over its runtime, and an ebook its reading
+progress. A series uses its watched episodes over its available ones, counted as
+for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
+episodes without a file do not, and an episode part way through starts the series
+without adding to the share, so a series with no episode finished yet is at 0. A
+title that is finished or never started has no progress: it sorts last in both
+directions and has no `progress_ratio`. A finished movie, episode, or audiobook
+that is being played again still sorts by its resume point, but its card has no
+`progress_ratio` while its progress is marked finished. An ebook sorts by its reading progress only when `type` is
+`ebook`; in a catalog that mixes types it sorts last, though its card still
+reports the ratio.
+
 ## Feature detection
 
 `GET /api/v2/collections/capabilities` (`getCollectionCapabilities`) returns a
@@ -1729,6 +1743,25 @@ none of them changed titles. Restoring a restore set of format version 4 or olde
 those servers wrote, does the same for the collections it creates. Rules that named only libraries
 outside the collection's own matched nothing on those servers; they now draw from the libraries
 they name, as the admin preview always showed.
+
+## Server collections that hide watched titles
+
+A server collection with `hide_watched` (`createAdminCollection`, `updateAdminCollection`) keeps
+one set of members for everyone, and each profile reads it without the members that profile has
+watched. That applies to every viewer read: the catalog `library_collection` source,
+`getLibraryCollectionItems`, play and shuffle of the collection, its Home and library rows, and the
+`item_count` user surfaces show (Collections tabs, rows of collections, `listServerCollections`).
+A series counts as watched once every episode is. A smart collection with a `limit` picks its
+members first and then hides, so a viewer can see fewer titles than the limit. Its row is read per
+profile and never shared through the row cache. Admin reads (`getAdminCollection`,
+`previewAdminCollection`, the editor's counts), posters, and Jellyfin BoxSets (children and
+counts) show every member. A `getLibraryCollectionItems` page of a manual or synced collection
+reads past members the viewer has watched the way it reads past members outside the viewer's
+access, and continues from the last title it lists. A page can list fewer titles than its limit
+or none at all, so keep paging until `next` is absent.
+A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
+shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
+is accepted. `/api/v1` neither takes nor answers it.
 
 ## Admin template list
 

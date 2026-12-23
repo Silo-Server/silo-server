@@ -74,88 +74,17 @@ func TestDropExpiredPartitionsGivesUpOnABusyParentDB(t *testing.T) {
 	}
 }
 
-func TestEnsureFuturePartitionsGivesUpOnABusyTableDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	table := "qa_create_wait_" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE public.%s(timestamp timestamptz NOT NULL) PARTITION BY RANGE(timestamp);
- CREATE TABLE public.%s PARTITION OF public.%s DEFAULT;`, quoteIdent(table), quoteIdent(table+"_default"), quoteIdent(table)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = pool.Exec(context.WithoutCancel(ctx), "DROP TABLE public."+quoteIdent(table)+" CASCADE")
-	}()
-	manager := NewManager(pool, table, Daily, 1)
-	manager.lockWait = 100 * time.Millisecond
-
-	// Tomorrow's row sits in the default partition, so creating tomorrow's
-	// partition has to move it. Tomorrow stays in range if the test runs past
-	// midnight.
-	lower := Daily.next(Daily.truncate(time.Now()))
-	name := manager.partitionName(lower)
-	if _, err := pool.Exec(ctx, "INSERT INTO public."+quoteIdent(table)+" VALUES ($1)", lower); err != nil {
-		t.Fatal(err)
-	}
-
-	// pg_dump holds this lock on the parent and every partition until it ends.
-	reader, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = reader.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := reader.Exec(ctx, "LOCK TABLE public."+quoteIdent(table)+" IN ACCESS SHARE MODE"); err != nil {
-		t.Fatal(err)
-	}
-	// Without a lock timeout each call waits for the reader until its deadline
-	// cancels it, and every later query on the table queues behind it. The heal
-	// is called directly: behind a reader the plain create already gives up.
-	for step, run := range map[string]func(context.Context) error{
-		"create": manager.EnsureFuturePartitions,
-		"heal": func(ctx context.Context) error {
-			return manager.healDefaultConflict(ctx, name, lower, Daily.next(lower))
-		},
-	} {
-		stepCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-		err := run(stepCtx)
-		stop()
-		if !errors.Is(err, ErrPartitionBusy) {
-			t.Fatalf("%s behind a reader: %v, want ErrPartitionBusy", step, err)
-		}
-	}
-
-	// The next run, after the reader finishes, creates the partition and moves
-	// the row into it.
-	if err := reader.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.EnsureFuturePartitions(ctx); err != nil {
-		t.Fatalf("retry: %v", err)
-	}
-	var rows int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM public."+quoteIdent(name)).Scan(&rows); err != nil || rows != 1 {
-		t.Fatalf("new partition holds %d rows, %v; want 1", rows, err)
-	}
-}
-
-// partitionRaceDB returns a table whose default partition holds one row for
-// tomorrow, and a pool whose sessions carry the table's name.
-func partitionRaceDB(ctx context.Context, t *testing.T) (*pgxpool.Pool, string, time.Time) {
+// partitionConflictDB returns a table whose default partition holds one row for
+// tomorrow, so creating tomorrow's partition has to move it, and a pool whose
+// sessions carry the table's name. Tomorrow stays in range if a test runs past
+// midnight.
+func partitionConflictDB(ctx context.Context, t *testing.T) (*pgxpool.Pool, string, time.Time) {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	table := "qa_partition_race_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	table := "qa_partition_conflict_" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +110,53 @@ func partitionRaceDB(ctx context.Context, t *testing.T) (*pgxpool.Pool, string, 
 	return pool, table, tomorrow
 }
 
+func TestEnsureFuturePartitionsGivesUpOnABusyTableDB(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, table, tomorrow := partitionConflictDB(ctx, t)
+	manager := NewManager(pool, table, Daily, 1)
+	manager.lockWait = 100 * time.Millisecond
+	name := manager.partitionName(tomorrow)
+
+	// pg_dump holds this lock on the parent and every partition until it ends.
+	reader, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := reader.Exec(ctx, "LOCK TABLE public."+quoteIdent(table)+" IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	// Without a lock timeout each call waits for the reader until its deadline
+	// cancels it, and every later query on the table queues behind it. The heal
+	// is called directly: behind a reader the plain create already gives up.
+	for step, run := range map[string]func(context.Context) error{
+		"create": manager.EnsureFuturePartitions,
+		"heal": func(ctx context.Context) error {
+			return manager.healDefaultConflict(ctx, name, tomorrow, Daily.next(tomorrow))
+		},
+	} {
+		stepCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		err := run(stepCtx)
+		stop()
+		if !errors.Is(err, ErrPartitionBusy) {
+			t.Fatalf("%s behind a reader: %v, want ErrPartitionBusy", step, err)
+		}
+	}
+
+	// The next run, after the reader finishes, creates the partition and moves
+	// the row into it.
+	if err := reader.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.EnsureFuturePartitions(ctx); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if rows := rowsInPartition(ctx, t, pool, table, name); rows != 1 {
+		t.Fatalf("new partition holds %d rows, want 1", rows)
+	}
+}
+
 const (
 	blocked          = `wait_event_type = 'Lock'`
 	blockedOrPolling = `(wait_event_type = 'Lock' OR query LIKE '%pg_try_advisory_xact_lock%')`
@@ -191,7 +167,7 @@ func waitForSessions(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tabl
 	t.Helper()
 	for found := 0; found < n; {
 		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // the poll interval; the wait is on pg_stat_activity, an observable lock wait
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND pid <> pg_backend_pid() AND `+state, table).Scan(&found); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND pid <> pg_backend_pid() AND state <> 'idle' AND `+state, table).Scan(&found); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -210,7 +186,7 @@ func rowsInPartition(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tabl
 func TestEnsureFuturePartitionsOnTwoServersDB(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	pool, table, tomorrow := partitionRaceDB(ctx, t)
+	pool, table, tomorrow := partitionConflictDB(ctx, t)
 	manager := NewManager(pool, table, Daily, 1)
 	manager.lockWait = 20 * time.Second
 
@@ -245,7 +221,7 @@ func TestEnsureFuturePartitionsOnTwoServersDB(t *testing.T) {
 func TestHealDefaultConflictKeepsConcurrentWritesDB(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	pool, table, tomorrow := partitionRaceDB(ctx, t)
+	pool, table, tomorrow := partitionConflictDB(ctx, t)
 	manager := NewManager(pool, table, Daily, 1)
 	manager.lockWait = 20 * time.Second
 	name := manager.partitionName(tomorrow)

@@ -708,9 +708,10 @@ record. What each surface gives such a session:
   replan for an attempt that does not exist answers 404 `session_not_found` and starts no
   transport. The media routes read the attempt only for such a session.
 - The native push writes (`registerPushDevice`, `unregisterPushDevice`,
-  `registerApplePushDevice`, `resetApplePushInstallation`) are refused to it by the gate with
-  403 `permission_denied`, before anything is read or written. A registration with no ordered
-  record yet (a legacy Android one, or an Apple installation after a reset) is bound only to
+  `resetPushDeviceInstallation`, `registerApplePushDevice`, `resetApplePushInstallation`) are
+  refused to it by the gate with 403 `permission_denied`, before anything is read or written. A
+  registration with no ordered record yet (a legacy Android one, or an installation after a
+  reset) is bound only to
   the account and device id, and a reset needs no installation key, so the session could
   remove or take over another device's registration. Its own app could receive nothing through
   them: the Apple topic and the Android relay are the first-party apps'. The session-less
