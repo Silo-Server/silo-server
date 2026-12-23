@@ -7,6 +7,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -55,6 +56,7 @@ func TestLockChangesRejectContradictions(t *testing.T) {
 		refused bool
 	}{
 		{"add and remove", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{15}}, false},
+		{"the last field", AdminItemMetadataUpdate{UnlockFields: []int{int(metadata.FieldLanguage)}}, false},
 		{"with a replacement list", AdminItemMetadataUpdate{LockedFields: &[]int{}, LockFields: []int{14}}, true},
 		{"the same lock both ways", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{14}}, true},
 		{"no such field", AdminItemMetadataUpdate{UnlockFields: []int{1 << 40}}, true},

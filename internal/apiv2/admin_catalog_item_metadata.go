@@ -297,7 +297,7 @@ func rejectMalformedMetadata(body *AdminItemMetadataUpdate) *Problem {
 }
 
 // lockChangeErrors refuses lock changes that contradict each other or name no
-// field. metadata.FieldSeries is the last field.
+// field.
 func lockChangeErrors(body *AdminItemMetadataUpdate) []ProblemError {
 	var errs []ProblemError
 	for _, change := range []struct {
@@ -308,7 +308,7 @@ func lockChangeErrors(body *AdminItemMetadataUpdate) []ProblemError {
 		if len(change.fields) > 0 && body.LockedFields != nil {
 			errs = append(errs, ProblemError{Location: location, Code: codeInvalid, Detail: "cannot be combined with locked_fields"})
 		}
-		if slices.ContainsFunc(change.fields, func(f int) bool { return f < 0 || f > int(metadata.FieldSeries) }) {
+		if slices.ContainsFunc(change.fields, func(f int) bool { return !metadata.MetadataField(f).Valid() }) {
 			errs = append(errs, ProblemError{Location: location, Code: codeInvalid, Detail: "expected metadata field numbers"})
 		}
 	}
