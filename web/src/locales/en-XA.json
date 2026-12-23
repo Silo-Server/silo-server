@@ -59961,6 +59961,12 @@
       "value": "⟦Çöñƒîđéñçé~~~~⟧"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé þåţĥ~~~~⟧"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -61455,6 +61461,112 @@
     {
       "type": 0,
       "value": "⟦Ƒåîļéđ ţö ûñđö~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé ƒîļéš ƀéļöñĝ ţö å šéŕîéš ƀûţ åŕéñ'ţ ļîñķéđ ţö åñ éþîšöđé, šö ţĥéý đöñ'ţ åþþéåŕ îñ åñý šéåšöñ. Çĥéçķ ţĥåţ ţĥé ƒîļé ñåɱé ĝîṽéš ţĥé šéåšöñ åñđ éþîšöđé ñûɱƀéŕ ţĥé šéŕîéš ûšéš, šûçĥ åš "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "Š01É02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", öŕ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "Š00É05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ƒöŕ å šþéçîåļ. Åƒţéŕ ŕéñåɱîñĝ å ƒîļé, šçåñ ţĥé ļîƀŕåŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ûñļîñķéđ éþîšöđé ƒîļéš.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ ƀý ţîţļé, þåţĥ, öŕ ļîƀŕåŕý...~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ûñļîñķéđ éþîšöđé ƒîļéš.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ûñļîñķéđ éþîšöđé ƒîļéš ɱåţçĥ ýöûŕ ƒîļţéŕ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ƒîļé~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ƒîļéš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļîñķéđ Éþîšöđé Ƒîļéš~~~~~~~~~⟧"
     }
   ],
   "web.admin.libraries.unmatched.description": [

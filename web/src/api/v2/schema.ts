@@ -12463,6 +12463,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/unlinked-episode-files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path. */
+    get: operations["listUnlinkedEpisodeFiles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/libraries/unmatched-items": {
     parameters: {
       query?: never;
@@ -37739,6 +37756,11 @@ export interface components {
        * @example true
        */
       trickplay_supported: boolean;
+      /**
+       * @description This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)
+       * @example true
+       */
+      unlinked_episode_files?: boolean;
     };
     LibraryCollection: {
       /** @description The page's items; empty, never null */
@@ -46274,6 +46296,50 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    UnlinkedEpisodeFile: {
+      /**
+       * @description The series the file belongs to
+       * @example series:lost-2004
+       */
+      content_id: string;
+      /**
+       * @description Opaque identifier
+       * @example 42
+       */
+      file_id: string;
+      /** @example /media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv */
+      file_path: string;
+      /**
+       * @description Opaque identifier
+       * @example 2
+       */
+      library_id: string;
+      /** @example TV */
+      library_name: string;
+      /**
+       * @description The series title
+       * @example Lost
+       */
+      title: string;
+      /**
+       * Format: int64
+       * @description The series year, 0 when unknown
+       * @example 2004
+       */
+      year: number;
+    };
+    UnlinkedEpisodeFileCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["UnlinkedEpisodeFile"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Unlinked episode files matching the filter across every page
+       * @example 1
+       */
+      total: number;
     };
     UnmatchedItem: {
       /** @example movie:heat-1995 */
@@ -157591,6 +157657,119 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listUnlinkedEpisodeFiles: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Substring over series title, file path or library name */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnlinkedEpisodeFileCollection"];
+        };
       };
       /** @description Bad Request */
       400: {

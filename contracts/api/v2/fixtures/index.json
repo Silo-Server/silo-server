@@ -13410,6 +13410,26 @@
       "body_file": "list_taste_seed_items_profile_header_required.json"
     },
     {
+      "name": "list_unlinked_episode_files_ok",
+      "operation_id": "listUnlinkedEpisodeFiles",
+      "scenario": "The first page of files that belong to a series but to no episode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/unlinked-episode-files?limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnlinkedEpisodeFileCollection",
+      "body_file": "list_unlinked_episode_files_ok.json"
+    },
+    {
       "name": "list_unmatched_items_ok",
       "operation_id": "listUnmatchedItems",
       "scenario": "The first page of items awaiting a metadata match, filtered by a search term.",

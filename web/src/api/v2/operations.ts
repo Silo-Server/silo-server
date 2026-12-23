@@ -573,6 +573,7 @@ export const v2Operations = {
   "GET /api/v2/libraries/roots": "listLibraryRoots",
   "GET /api/v2/libraries/skipped-roots": "listSkippedRoots",
   "GET /api/v2/libraries/stale-ids": "listStaleIds",
+  "GET /api/v2/libraries/unlinked-episode-files": "listUnlinkedEpisodeFiles",
   "GET /api/v2/libraries/unmatched-items": "listUnmatchedItems",
   "GET /api/v2/libraries/{id}/metadata-match-queue": "getMetadataMatchQueue",
   "GET /api/v2/libraries/{id}/providers": "getLibraryProviders",

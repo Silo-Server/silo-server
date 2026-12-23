@@ -1,0 +1,2 @@
+# Without these, files no season lists drop off the list that reports them.
+./internal/scanner TestListUnlinkedEpisodeFilesDB
