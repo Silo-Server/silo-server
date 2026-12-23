@@ -307,7 +307,8 @@ exit) is not an end: it records its stretch and announces nothing.
 ## Sessions no server holds
 
 A purge of a live row is not an end: the client may continue on another server.
-`StartLifecycleSweep` runs every 15 seconds on each API server. It selects only rows it
+`StartLifecycleSweep` runs every 15 seconds on each API server while a live row exists
+([work queue polling](work-queue-polling.md)). It selects only rows it
 can act on now: live lifecycle rows no server has synced for 45 seconds, whose attempt
 was stopped, whose native or Jellyfin play has made no progress for 31 minutes (a
 native one only when its last accepted sample was not a pause), or

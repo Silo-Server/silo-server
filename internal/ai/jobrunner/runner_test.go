@@ -43,7 +43,7 @@ func TestRecoverReapsImmediatelyWithStaleCutoff(t *testing.T) {
 	defer cancel()
 
 	approxNow := time.Now()
-	New(ctx, nil, store, "test", nil).Recover()
+	New(ctx, nil, store, "test", nil).Recover(nil, "test_jobs")
 
 	resets, before := store.snapshot()
 	if resets < 1 {

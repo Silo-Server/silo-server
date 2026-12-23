@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -272,7 +273,7 @@ func (s *Service) capabilities(ctx context.Context, actor Actor) (Support, error
 
 // RunCleanup is owned by the application's cancellable lifecycle. Each pass is
 // bounded independently and errors are reported without source or account data.
-func (s *Service) RunCleanup(ctx context.Context, onError func(error)) {
+func (s *Service) RunCleanup(ctx context.Context, queues *workpoll.Poller, onError func(error)) {
 	if ctx == nil || s == nil || s.pool == nil {
 		return
 	}
@@ -285,15 +286,19 @@ func (s *Service) RunCleanup(ctx context.Context, onError func(error)) {
 		}
 	}
 	cleanup()
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
+	expired := queues.Watch(workpoll.Queue{
+		Name:    "progress_bootstrap_snapshots",
+		HasWork: `EXISTS (SELECT 1 FROM progress_bootstrap_snapshots WHERE expires_at <= clock_timestamp())`,
+		Every:   time.Minute,
+	})
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			cleanup()
+		case <-expired.C:
+		case <-time.After(expired.Interval):
 		}
+		cleanup()
 	}
 }
 
