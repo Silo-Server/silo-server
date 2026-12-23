@@ -21,11 +21,16 @@ const jitOff = "off"
 const (
 	// defaultPoolMaxConnIdleTime closes burst connections promptly once load
 	// subsides. pgxpool's default is 30 minutes, which leaves every backend
-	// opened during startup or a scan holding private memory while idle.
-	defaultPoolMaxConnIdleTime = 2 * time.Minute
-	// defaultPoolHealthCheckPeriod checks idle connections often enough that
-	// defaultPoolMaxConnIdleTime takes effect promptly.
-	defaultPoolHealthCheckPeriod = 30 * time.Second
+	// opened during startup or a scan holding private memory while idle, 15 to
+	// 25 MB each.
+	defaultPoolMaxConnIdleTime = time.Minute
+	// defaultPoolHealthCheckPeriod is how often idle connections are checked
+	// against defaultPoolMaxConnIdleTime, and must not be shorter than it.
+	// The pool hands out the newest idle connection first, but each check puts
+	// them back in reverse, so the oldest is used next. With checks more often
+	// than the limit, a steady load keeps using two sets of connections in
+	// turn and neither reaches the limit.
+	defaultPoolHealthCheckPeriod = time.Minute
 	// defaultPoolStatementCacheCapacity bounds per-connection server-side
 	// prepared statements. pgx's default is 512 per connection, which accumulates
 	// 15-35 MiB of cached plans per PostgreSQL backend across Silo's schema.

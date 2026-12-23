@@ -31,6 +31,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -515,6 +516,8 @@ type Dependencies struct {
 	ArtworkBackend   string
 	ArtworkSigner    *artworkurl.Signer
 	ArtworkRepair    ArtworkRepairService
+	// PresetAvatars signs and reads the bundled profile pictures.
+	PresetAvatars *profileavatar.PresetImages
 	// ItemPosters mints and checks the admin poster URLs (admin session rows,
 	// listAdminCatalogItems) that getItemPoster serves.
 	ItemPosters                        *artworkurl.ItemPosters
@@ -646,6 +649,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	r.MethodNotAllowed(reg.methodNotAllowed)
 	if deps.ObserveRoutes != nil {
 		deps.ObserveRoutes(routeSnapshot)
+	}
+	if fromSnapshot {
+		releaseDocs(api.OpenAPI())
 	}
 
 	return r

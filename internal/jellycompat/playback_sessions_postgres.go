@@ -1390,6 +1390,15 @@ func (d *DurableCompatPlaybackStore) FindByUpstreamSessionID(upstreamSessionID s
 	return validated, true
 }
 
+// pendingTerminalSQL matches a session row whose terminal provider event has
+// yet to be delivered.
+const pendingTerminalSQL = `COALESCE((data->>'Terminal')::boolean, false) = true
+				AND COALESCE(data->'TerminalScrobbleEvent' <> 'null'::jsonb, false)
+				AND (
+					COALESCE((data->>'TerminalFallbackSent')::boolean, false) = false
+					OR COALESCE((data->>'TerminalAuthoritative')::boolean, false) = true
+				)`
+
 // ListPendingTerminals loads durable terminal events that need first delivery
 // or an authoritative retry. Successfully delivered provisional fallbacks stay
 // stored for late Stopped replacement but are excluded from recovery scans.
@@ -1409,12 +1418,7 @@ func (d *DurableCompatPlaybackStore) ListPendingTerminals(ctx context.Context, l
 			FROM jellycompat_playback_sessions
 			WHERE expires_at > $1
 				AND ($2 = '' OR id > $2)
-				AND COALESCE((data->>'Terminal')::boolean, false) = true
-				AND COALESCE(data->'TerminalScrobbleEvent' <> 'null'::jsonb, false)
-				AND (
-					COALESCE((data->>'TerminalFallbackSent')::boolean, false) = false
-					OR COALESCE((data->>'TerminalAuthoritative')::boolean, false) = true
-				)
+				AND `+pendingTerminalSQL+`
 			ORDER BY id ASC
 			LIMIT $3
 		`, d.now(), afterID, limit)

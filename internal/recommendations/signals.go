@@ -19,7 +19,7 @@ type signalRepo interface {
 	GetWatchedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error)
 	GetFavoriteItemIDs(ctx context.Context, userID int, profileID string) ([]string, error)
 	GetNotInterestedMarks(ctx context.Context, userID int, profileID string) ([]NotInterestedMark, error)
-	GetWatchProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error)
+	EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error
 	GetEbookReaderProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error)
 	GetRecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error)
 	GetRewatchCounts(ctx context.Context, userID int, profileID string) ([]RewatchCount, error)
@@ -115,55 +115,88 @@ func (s *SignalReader) HasSignals(ctx context.Context, userID int, profileID str
 	return len(progress) > 0, nil
 }
 
-// watchedSetMemoKey keys the context value WithWatchedSetMemo installs.
-type watchedSetMemoKey struct{}
+// signalMemoContextKey keys the context value WithSignalMemo installs.
+type signalMemoContextKey struct{}
 
-// watchedSetMemo holds the watched sets read under one context, by account
-// and profile.
-type watchedSetMemo struct {
-	mu   sync.Mutex
-	sets map[watchedSetMemoProfile]map[string]struct{}
+// signalMemo holds the signals read under one context, by account and profile.
+type signalMemo struct {
+	mu       sync.Mutex
+	profiles map[signalMemoProfile]*profileSignals
 }
 
-type watchedSetMemoProfile struct {
+type signalMemoProfile struct {
 	userID    int
 	profileID string
 }
 
-// WithWatchedSetMemo returns ctx carrying a memo for WatchedItemIDSet: under
-// it, a profile's watched set is read once however many SignalReaders ask,
-// so one request that filters rows and then blends airings reads it once.
-// A ctx that already carries a memo is returned as it is, so the rows of one
-// Home render share the memo it installed. A set read through the memo is
-// shared and must not be modified.
-func WithWatchedSetMemo(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(watchedSetMemoKey{}).(*watchedSetMemo); ok {
+// profileSignals are the signals one profile's rows are filtered by.
+type profileSignals struct {
+	watched       signalRead[map[string]struct{}]
+	notInterested signalRead[[]NotInterestedMark]
+	excluded      signalRead[map[string]struct{}]
+	rated         signalRead[map[string]struct{}]
+}
+
+// signalRead is one signal's value once done. Its lock is held while the
+// signal is read, so callers that want it meanwhile wait for that read.
+type signalRead[T any] struct {
+	mu    sync.Mutex
+	done  bool
+	value T
+}
+
+// WithSignalMemo returns ctx carrying a memo for the signals recommendation
+// rows are filtered by: under it, a profile's watched set, Not interested
+// marks, exclusion set and rated titles are each read once however many
+// SignalReaders ask, so one request that filters rows and then blends airings
+// reads them once. A ctx that already carries a memo is returned as it is, so
+// the rows of one Home render share the memo it installed. A value read
+// through the memo is shared and must not be modified.
+func WithSignalMemo(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(signalMemoContextKey{}).(*signalMemo); ok {
 		return ctx
 	}
-	return context.WithValue(ctx, watchedSetMemoKey{}, &watchedSetMemo{sets: map[watchedSetMemoProfile]map[string]struct{}{}})
+	return context.WithValue(ctx, signalMemoContextKey{}, &signalMemo{profiles: map[signalMemoProfile]*profileSignals{}})
+}
+
+// memoizedSignal returns the profile's signal from the memo ctx carries,
+// reading it on first use, or reads it when ctx carries none. A failed read is
+// not kept.
+func memoizedSignal[T any](ctx context.Context, userID int, profileID string, signal func(*profileSignals) *signalRead[T], read func() (T, error)) (T, error) {
+	memo, _ := ctx.Value(signalMemoContextKey{}).(*signalMemo)
+	if memo == nil {
+		return read()
+	}
+	key := signalMemoProfile{userID, profileID}
+	memo.mu.Lock()
+	signals := memo.profiles[key]
+	if signals == nil {
+		signals = &profileSignals{}
+		memo.profiles[key] = signals
+	}
+	memo.mu.Unlock()
+
+	kept := signal(signals)
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	if !kept.done {
+		value, err := read()
+		if err != nil {
+			return value, err
+		}
+		kept.value, kept.done = value, true
+	}
+	return kept.value, nil
 }
 
 // WatchedItemIDSet returns the canonical IDs of the titles the profile has
 // watched: progress completed or at least half way, episodes counting for
-// their series, plus finished ebooks. Under WithWatchedSetMemo it reuses the
-// set read earlier for the profile.
+// their series, plus finished ebooks. Under WithSignalMemo it reuses the set
+// read earlier for the profile.
 func (s *SignalReader) WatchedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {
-	memo, _ := ctx.Value(watchedSetMemoKey{}).(*watchedSetMemo)
-	if memo == nil {
+	return memoizedSignal(ctx, userID, profileID, func(p *profileSignals) *signalRead[map[string]struct{}] { return &p.watched }, func() (map[string]struct{}, error) {
 		return s.readWatchedItemIDSet(ctx, userID, profileID)
-	}
-	key := watchedSetMemoProfile{userID, profileID}
-	memo.mu.Lock()
-	defer memo.mu.Unlock()
-	if set, ok := memo.sets[key]; ok {
-		return set, nil
-	}
-	set, err := s.readWatchedItemIDSet(ctx, userID, profileID)
-	if err != nil {
-		return nil, err
-	}
-	memo.sets[key] = set
-	return set, nil
+	})
 }
 
 // readWatchedItemIDSet reads the watched set with one query when the store
@@ -251,8 +284,14 @@ type NotInterestedMark struct {
 }
 
 // NotInterestedMarks lists every title the profile marked Not interested,
-// newest first.
+// newest first. Under WithSignalMemo it reuses the list read earlier.
 func (s *SignalReader) NotInterestedMarks(ctx context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
+	return memoizedSignal(ctx, userID, profileID, func(p *profileSignals) *signalRead[[]NotInterestedMark] { return &p.notInterested }, func() ([]NotInterestedMark, error) {
+		return s.readNotInterestedMarks(ctx, userID, profileID)
+	})
+}
+
+func (s *SignalReader) readNotInterestedMarks(ctx context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
 	store, ok, err := s.storeForUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -336,16 +375,23 @@ func (s *SignalReader) canonicalRatedItemIDs(ctx context.Context, ratedIDs []str
 // implicitWatchWeight). An abandoned episode stands for its series, as a
 // watched one does.
 func (s *SignalReader) AbandonedItemIDs(ctx context.Context, userID int, profileID string, now time.Time) (map[string]struct{}, error) {
-	progress, err := s.WatchProgressForUser(ctx, userID, profileID)
+	var ids []string
+	collect := func(progress []WatchProgressRow) error {
+		for _, wp := range progress {
+			if weight, ok := implicitWatchWeight(wp, now); ok && weight == WeightWatchLow {
+				ids = append(ids, wp.MediaItemID)
+			}
+		}
+		return nil
+	}
+	if err := s.EachWatchProgressPage(ctx, userID, profileID, collect); err != nil {
+		return nil, err
+	}
+	ebooks, err := s.EbookProgress(ctx, userID, profileID)
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
-	for _, wp := range progress {
-		if weight, ok := implicitWatchWeight(wp, now); ok && weight == WeightWatchLow {
-			ids = append(ids, wp.MediaItemID)
-		}
-	}
+	_ = collect(ebooks)
 	if len(ids) == 0 {
 		return map[string]struct{}{}, nil
 	}
@@ -380,58 +426,53 @@ func (s *SignalReader) favoriteItemIDs(ctx context.Context, userID int, profileI
 	}
 }
 
-// WatchProgressForUser returns every progress row of the profile, with its
-// ebook reading progress when it has a user store. When the store keeps
-// progress in the Postgres tables the rows are one query, plus one for the
-// ebooks; only a store outside them is walked page by page, since on
-// Postgres the walk is quadratic (see readWatchedItemIDSet).
-func (s *SignalReader) WatchProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error) {
-	store, ok, err := s.storeForUser(ctx, userID)
-	if err != nil {
+// EbookProgress returns the profile's ebook reading progress when it has a
+// user store.
+func (s *SignalReader) EbookProgress(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error) {
+	if _, ok, err := s.storeForUser(ctx, userID); err != nil || !ok {
 		return nil, err
 	}
+	return s.repo.GetEbookReaderProgressForUser(ctx, userID, profileID)
+}
+
+// EachWatchProgressPage calls page with every watch progress row of the
+// profile, a page at a time; EbookProgress has the rest of what it consumed.
+// page must not keep the slice. When the store keeps progress in the Postgres
+// tables they are read by primary key; only a store outside them is walked by
+// its own pages, since on Postgres that walk is quadratic (see
+// readWatchedItemIDSet).
+func (s *SignalReader) EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error {
+	store, ok, err := s.storeForUser(ctx, userID)
+	if err != nil {
+		return err
+	}
 	if !ok {
-		return s.repo.GetWatchProgressForUser(ctx, userID, profileID)
+		return s.repo.EachWatchProgressPage(ctx, userID, profileID, page)
 	}
 	if !s.storeIsSeparate() {
-		rows, err := s.repo.GetWatchProgressForUser(ctx, userID, profileID)
-		if err != nil {
-			return nil, err
-		}
-		// The store reports whole seconds; cut the column's microseconds the
-		// same way, so the rows decay and age exactly as the walk's did.
-		for i := range rows {
-			rows[i].UpdatedAt = rows[i].UpdatedAt.UTC().Truncate(time.Second)
-		}
-		ebookProgress, err := s.repo.GetEbookReaderProgressForUser(ctx, userID, profileID)
-		if err != nil {
-			return nil, err
-		}
-		return append(rows, ebookProgress...), nil
+		return s.repo.EachWatchProgressPage(ctx, userID, profileID, func(rows []WatchProgressRow) error {
+			// The store reports whole seconds; cut the column's microseconds the
+			// same way, so the rows decay and age exactly as the walk's did.
+			for i := range rows {
+				rows[i].UpdatedAt = rows[i].UpdatedAt.UTC().Truncate(time.Second)
+			}
+			return page(rows)
+		})
 	}
 
-	rows := make([]WatchProgressRow, 0, signalPageSize)
-	if err := pageProgress(ctx, store, profileID, "all", func(progress []userstore.WatchProgress) error {
-		for _, wp := range progress {
-			rows = append(rows, WatchProgressRow{
+	return pageProgress(ctx, store, profileID, "all", func(progress []userstore.WatchProgress) error {
+		rows := make([]WatchProgressRow, len(progress))
+		for i, wp := range progress {
+			rows[i] = WatchProgressRow{
 				MediaItemID:     wp.MediaItemID,
 				PositionSeconds: wp.PositionSeconds,
 				DurationSeconds: wp.DurationSeconds,
 				Completed:       wp.Completed,
 				UpdatedAt:       parseSignalTime(wp.UpdatedAt, time.Time{}),
-			})
+			}
 		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	ebookProgress, err := s.repo.GetEbookReaderProgressForUser(ctx, userID, profileID)
-	if err != nil {
-		return nil, err
-	}
-	rows = append(rows, ebookProgress...)
-
-	return rows, nil
+		return page(rows)
+	})
 }
 
 // RecentCompletedItemIDs returns the canonical IDs of the profile's most

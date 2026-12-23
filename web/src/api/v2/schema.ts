@@ -1718,6 +1718,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/devices/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read device registration and settings metadata across account stores. */
+    get: operations["listAdminDeviceAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/devices/capabilities": {
     parameters: {
       query?: never;
@@ -14047,6 +14064,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profile-avatars/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    get: operations["getPresetAvatar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    head: operations["headPresetAvatar"];
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profile/export": {
     parameters: {
       query?: never;
@@ -17486,7 +17521,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /** @description Whether the profile is locked with a PIN */
@@ -20721,7 +20756,70 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDeviceAccount: {
+      /** Format: int64 */
+      device_count: number;
+      email: string;
+      /**
+       * Format: int64
+       * @description The account's devices that summary.flagged_devices counts
+       */
+      flagged_count: number;
+      /**
+       * Format: int64
+       * @description Saved per-device settings across the account's devices
+       */
+      override_count: number;
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up across the account's devices
+       */
+      profile_count: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+    };
+    AdminDeviceAccountPage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminDeviceAccount"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Present when the request set summary */
+      summary?: components["schemas"]["AdminDevicesSummary"];
+    };
+    AdminDeviceActivity: {
+      /**
+       * Format: int64
+       * @description Less than a day
+       */
+      day: number;
+      /**
+       * Format: int64
+       * @description From 7 to 30 days
+       */
+      month: number;
+      /**
+       * Format: int64
+       * @description More than 30 days
+       */
+      older: number;
+      /**
+       * Format: int64
+       * @description No known activity
+       */
+      unknown: number;
+      /**
+       * Format: int64
+       * @description A day or more, less than 7 days
+       */
+      week: number;
+    };
     AdminDeviceCapabilitiesOutputBody: {
+      /** @description listAdminDeviceAccounts lists the accounts that have devices, with totals */
+      accounts?: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
@@ -20840,6 +20938,26 @@ export interface components {
       user_id: string;
       username: string;
     };
+    AdminDeviceOverrideCount: {
+      /** Format: int64 */
+      devices: number;
+      /** Format: int64 */
+      overrides: number;
+    };
+    AdminDevicePlatformKind: {
+      /** Format: int64 */
+      devices: number;
+      /**
+       * @description Device family, from device_platform; unknown when it names none
+       * @enum {string}
+       */
+      kind: "tv" | "mobile" | "tablet" | "desktop" | "unknown";
+      /**
+       * Format: int64
+       * @description Upper median of the family's override counts
+       */
+      median_overrides: number;
+    };
     AdminDeviceProfile: {
       /**
        * Format: date-time
@@ -20854,6 +20972,36 @@ export interface components {
        */
       profile_id: string;
       profile_name: string;
+    };
+    AdminDevicesSummary: {
+      /**
+       * Format: int64
+       * @description Accounts with a device
+       */
+      accounts: number;
+      /** @description Devices by the age of last_updated */
+      activity: components["schemas"]["AdminDeviceActivity"];
+      /** Format: int64 */
+      devices: number;
+      /**
+       * Format: int64
+       * @description Devices with overrides and no activity for more than 30 days, with 6 or more overrides, or with 4 or more that are at least twice their family's median
+       */
+      flagged_devices: number;
+      /**
+       * Format: int64
+       * @description Devices whose platform or name suggests a TV
+       */
+      hdr_capable: number;
+      /** @description How many devices have each number of overrides, most overrides first */
+      override_counts: components["schemas"]["AdminDeviceOverrideCount"][];
+      /** @description Device families that have a device */
+      platform_kinds: components["schemas"]["AdminDevicePlatformKind"][];
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up
+       */
+      profiles: number;
     };
     AdminDiagnosticDetail: {
       app_build: string;
@@ -31610,13 +31758,20 @@ export interface components {
        */
       id: string;
       /**
+       * Format: uri-reference
+       * @description Server-relative signed link to the PNG. It expires; read the catalog again for a new one.
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
+       */
+      image_url?: string;
+      /**
        * @description Localized accessible name.
        * @example Cow
        */
       label: string;
       /**
        * Format: uri-reference
-       * @description Server-relative PNG path.
+       * @deprecated
+       * @description Deprecated: use image_url. Public static path, kept for released apps.
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
@@ -41428,7 +41583,7 @@ export interface components {
       width?: number;
     };
     PlaybackStartBody: {
-      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
+      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
       /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;
@@ -41938,7 +42093,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /**
@@ -64230,6 +64385,118 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminDeviceAccounts: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Include summary, which counts every device. A client that pages asks for it with the first page. */
+        summary?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeviceAccountPage"];
+        };
       };
       /** @description Bad Request */
       400: {
@@ -170768,6 +171035,118 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+    };
+  };
+  getPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+        };
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  headPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

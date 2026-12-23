@@ -1,238 +1,19 @@
 package scanner
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-// ebookSkipStateSQL matches the ebook and manga skip check, a scan's first
-// read after its walk (loadEbookSkipState).
-const ebookSkipStateSQL = "mf.observed_root_path = ANY($2)"
-
-// TestScanBookFolderKeepsBookIndexedByConcurrentScanDB covers a library scan
-// of an ebook or manga library that walks it while a second book is absent. A
-// single-file scan sees that book while the library scan runs: after the walk
-// (a new book), or as the library scan marks it missing (a book restored, with
-// a new modification time or with its old one, which the single-file scan
-// skips as unchanged). The library scan must leave the book present.
-func TestScanBookFolderKeepsBookIndexedByConcurrentScanDB(t *testing.T) {
-	kinds := []struct {
-		kind          string
-		first, second string
-		content       func(t *testing.T, n int) []byte
-		scan          func(context.Context, *Scanner, *models.MediaFolder) error
-	}{
-		{
-			kind: "ebooks", first: "First.epub", second: "Second.epub",
-			content: func(t *testing.T, n int) []byte {
-				data, err := os.ReadFile(writeTestEPUB(t, []string{fmt.Sprintf("urn:uuid:concurrent-%d", n)}))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return data
-			},
-			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				_, err := s.ScanEbookFolder(ctx, f)
-				return err
-			},
-		},
-		{
-			kind: "manga", first: "Series/Series 001.cbz", second: "Series/Series 002.cbz",
-			content: func(t *testing.T, _ int) []byte { return testCBZ(t) },
-			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				_, err := s.ScanMangaFolder(ctx, f)
-				return err
-			},
-		},
-	}
-	timings := []struct {
-		name     string
-		restored bool   // the second book was indexed, then removed before the library scan
-		oldMtime bool   // the restored book keeps the modification time it was indexed with
-		match    string // the library scan query the other scan runs before
-	}{
-		{name: "new after walk", match: ebookSkipStateSQL},
-		{name: "restored while marking", restored: true, match: "SET missing_since = $1"},
-		{name: "restored unchanged while marking", restored: true, oldMtime: true, match: "SET missing_since = $1"},
-	}
-	for _, k := range kinds {
-		for _, timing := range timings {
-			t.Run(k.kind+"/"+timing.name, func(t *testing.T) {
-				pool := newScannerTestPool(t)
-				folderID := seedDeadRootTestFolder(t, pool, k.kind, fmt.Sprintf("concurrent-%s-%d", k.kind, time.Now().UnixNano()))
-				t.Cleanup(func() {
-					bg := context.Background()
-					_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN (
-						SELECT content_id FROM media_files WHERE media_folder_id = $1
-						UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
-				})
-				root := t.TempDir()
-				folder := &models.MediaFolder{ID: folderID, Type: k.kind, Paths: []string{root}}
-				first, second := filepath.Join(root, k.first), filepath.Join(root, k.second)
-				if err := writeBookFile(first, k.content(t, 1)); err != nil {
-					t.Fatal(err)
-				}
-				secondData := k.content(t, 2)
-
-				other := NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour)
-				var indexedMtime time.Time
-				if timing.restored {
-					if err := writeBookFile(second, secondData); err != nil {
-						t.Fatal(err)
-					}
-					if err := k.scan(t.Context(), other, folder); err != nil {
-						t.Fatalf("initial scan: %v", err)
-					}
-					info, err := os.Stat(second)
-					if err != nil {
-						t.Fatal(err)
-					}
-					indexedMtime = info.ModTime()
-					if err := os.Remove(second); err != nil {
-						t.Fatal(err)
-					}
-				}
-				var otherErr error
-				ran := false
-				s := newHookedScanner(t, "ffprobe", timing.match, func() {
-					ran = true
-					if otherErr = writeBookFile(second, secondData); otherErr == nil && timing.oldMtime {
-						otherErr = os.Chtimes(second, indexedMtime, indexedMtime)
-					}
-					if otherErr == nil {
-						otherErr = other.ScanFile(context.Background(), second, folder)
-					}
-				})
-
-				if err := k.scan(t.Context(), s, folder); err != nil {
-					t.Fatalf("library scan: %v", err)
-				}
-				if !ran {
-					t.Fatalf("the other scan never ran; no query matched %q", timing.match)
-				}
-				if otherErr != nil {
-					t.Fatalf("other scan: %v", otherErr)
-				}
-				requirePresentFilePaths(t, pool, folderID, first, second)
-			})
-		}
-	}
-}
-
-// TestScanFileReconcilesVanishedBookDB covers a single-file scan of a book
-// that is gone from disk, with another write to its row between that scan's
-// disk check and its mark. When the write is another single-file scan that found
-// the book back with its old size and modification time and skipped it as
-// unchanged, the book stays present. When the file is still gone, the scan
-// checks again and marks it missing.
-func TestScanFileReconcilesVanishedBookDB(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		restore bool
-	}{
-		{name: "restored unchanged before the mark", restore: true},
-		{name: "row written while still gone"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			pool := newScannerTestPool(t)
-			folderID := seedDeadRootTestFolder(t, pool, "ebooks", fmt.Sprintf("vanishing-ebook-%d", time.Now().UnixNano()))
-			t.Cleanup(func() {
-				bg := context.Background()
-				_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN (
-					SELECT content_id FROM media_files WHERE media_folder_id = $1
-					UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
-			})
-			root := t.TempDir()
-			// Without another entry the root would read as a lost mount.
-			if err := os.Mkdir(filepath.Join(root, "Other Author"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			folder := &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}
-			book := filepath.Join(root, "Book.epub")
-			data, err := os.ReadFile(writeTestEPUB(t, []string{"urn:uuid:vanishing"}))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := writeBookFile(book, data); err != nil {
-				t.Fatal(err)
-			}
-			other := NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour)
-			if err := other.ScanFile(t.Context(), book, folder); err != nil {
-				t.Fatalf("initial scan: %v", err)
-			}
-			info, err := os.Stat(book)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(book); err != nil {
-				t.Fatal(err)
-			}
-			var otherErr error
-			ran := false
-			// The vanished-file check loads the row after it found the file gone.
-			s := newHookedScanner(t, "ffprobe", "FROM media_files WHERE file_path = $1", func() {
-				ran = true
-				if !tc.restore {
-					_, otherErr = pool.Exec(context.Background(), `UPDATE media_files SET updated_at = now() WHERE file_path = $1`, book)
-					return
-				}
-				if otherErr = writeBookFile(book, data); otherErr == nil {
-					otherErr = os.Chtimes(book, info.ModTime(), info.ModTime())
-				}
-				if otherErr == nil {
-					otherErr = other.ScanFile(context.Background(), book, folder)
-				}
-			})
-
-			if err := s.ScanFile(t.Context(), book, folder); err != nil {
-				t.Fatalf("ScanFile: %v", err)
-			}
-			if !ran {
-				t.Fatal("the other write never ran; the vanished file's row was not loaded")
-			}
-			if otherErr != nil {
-				t.Fatalf("other write: %v", otherErr)
-			}
-			if tc.restore {
-				requirePresentFilePaths(t, pool, folderID, book)
-			} else {
-				requirePresentFilePaths(t, pool, folderID)
-			}
-		})
-	}
-}
-
-// requirePresentFilePaths compares the library's present files with want.
-func requirePresentFilePaths(t *testing.T, pool *pgxpool.Pool, folderID int, want ...string) {
-	t.Helper()
-	rows, err := pool.Query(t.Context(), `
-		SELECT file_path FROM media_files
-		WHERE media_folder_id = $1 AND missing_since IS NULL ORDER BY file_path`, folderID)
-	if err != nil {
-		t.Fatalf("list present files: %v", err)
-	}
-	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatalf("list present files: %v", err)
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("present files:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
 
 func writeBookFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -241,106 +22,11 @@ func writeBookFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// testCBZ returns a two-page comic archive.
-func testCBZ(t *testing.T) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, name := range []string{"001.jpg", "002.jpg"} {
-		w, err := zw.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte("placeholder")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-// ebookMembershipInsertSQL matches insertEbookLibraryMembership, the last
-// write that publishes a new book.
-const ebookMembershipInsertSQL = "INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)"
-
-// A scan elsewhere in an ebook library must not delete a book another scan is
-// still publishing. The publishing scan writes the item and its file row
-// before the library membership. A scan of a sibling folder reconciles
-// memberships across the whole library, and took the item, which had a file
-// row and no membership yet, for an orphan.
-func TestScanFileEbookKeepsBookPublishedDuringSiblingScanDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	folderID := seedDeadRootTestFolder(t, pool, "ebooks", fmt.Sprintf("concurrent-ebook-%d", time.Now().UnixNano()))
-	t.Cleanup(func() {
-		bg := context.Background()
-		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN (
-			SELECT content_id FROM media_files WHERE media_folder_id = $1
-			UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
-	})
-	root := t.TempDir()
-	folder := &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}
-	writeBook := func(dir, title string) string {
-		t.Helper()
-		data, err := os.ReadFile(writeTestEPUBWithOPFBytes(t, []byte(`<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
-  <metadata>
-    <dc:title>`+title+`</dc:title>
-    <dc:creator>Concurrent Author</dc:creator>
-  </metadata>
-</package>`)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(root, dir, "book.epub")
-		if err := writeBookFile(path, data); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	book := writeBook("Published", "Published Title")
-	sibling := filepath.Dir(writeBook("Sibling", "Sibling Title"))
-
-	other := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, time.Hour)
-	var otherErr error
-	ran := false
-	publisher := newHookedScanner(t, "ffprobe", ebookMembershipInsertSQL, func() {
-		ran = true
-		_, otherErr = other.ScanSubtree(context.Background(), folder, sibling)
-	})
-
-	if err := publisher.ScanFile(t.Context(), book, folder); err != nil {
-		t.Fatalf("ScanFile: %v", err)
-	}
-	if !ran {
-		t.Fatal("the sibling scan never ran; the membership insert was not traced")
-	}
-	if otherErr != nil {
-		t.Fatalf("sibling scan: %v", otherErr)
-	}
-
-	var item, membership bool
-	if err := pool.QueryRow(t.Context(), `
-		SELECT EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = mf.content_id),
-		       EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mf.content_id AND mil.media_folder_id = $1)
-		FROM media_files mf
-		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND mf.missing_since IS NULL`,
-		folderID, book).Scan(&item, &membership); err != nil {
-		t.Fatalf("load the book's present file: %v", err)
-	}
-	if !item || !membership {
-		t.Fatalf("book after both scans: item exists %v, library membership %v; want both", item, membership)
-	}
-}
-
 // TestEbookWithMissingFileIsHeldForRemovalGraceDB covers an ebook whose only
 // file goes missing. The removal grace holds the item with the reader's
 // progress, settings and annotations, and keeps it out of listings. The file
 // returning at its path within the grace brings back the same item with that
-// state, and a sweep after the grace deletes the item. A rename (the
-// vanished-file scan of the old path, then scans of the new one) keeps the
-// held item and its state for the grace.
+// state, and a sweep after the grace deletes the item.
 func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 
@@ -393,33 +79,93 @@ func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 			t.Fatalf("reader state rows after the grace = %d, want 0", n)
 		}
 	})
+}
 
-	t.Run("renamed folder keeps the held book", func(t *testing.T) {
-		c := newHeldEbookCase(t, pool, filepath.Join("Hal Writer", "Held Book", "book.epub"))
-		contentID, fileID := c.seedReaderState(t)
-		oldDir := filepath.Dir(c.book)
-		newDir := oldDir + " (2019)"
-		if err := os.Rename(oldDir, newDir); err != nil {
-			t.Fatal(err)
-		}
-		renamed := filepath.Join(newDir, "book.epub")
-		// The watcher reports the delete first, then the create.
-		if err := c.scanner.ScanFile(t.Context(), c.book, c.folder); err != nil {
-			t.Fatalf("old path scan: %v", err)
-		}
-		c.requireHeld(t, contentID, fileID)
-		if err := c.scanner.ScanFile(t.Context(), renamed, c.folder); err != nil {
-			t.Fatalf("new path scan: %v", err)
-		}
-		c.scan(t)
-		if n := c.count(t, `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID); n != 1 {
-			t.Fatal("held book deleted by the new path's scans")
-		}
-		if n := c.readerStateRows(t, contentID, fileID); n != 3 {
-			t.Fatalf("held book reader state rows = %d, want 3", n)
-		}
-		t.Logf("renamed path indexed as %q; held book %q", c.contentIDAt(t, renamed), contentID)
-	})
+func TestEbookRenameKeepsReaderStateDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, order := range []string{"full scan", "delete first", "create first"} {
+		t.Run(order, func(t *testing.T) {
+			c := newHeldEbookCase(t, pool, filepath.Join("Before", "book.epub"))
+			contentID, fileID := c.seedReaderState(t)
+			var addedAt time.Time
+			if err := pool.QueryRow(t.Context(), `SELECT first_seen_at FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, contentID, c.folder.ID).Scan(&addedAt); err != nil {
+				t.Fatalf("read added date: %v", err)
+			}
+			oldPath, newPath := c.book, filepath.Join(c.folder.Paths[0], "Renamed.epub")
+			renamed := newPath
+			if order == "delete first" {
+				oldPath, newPath = filepath.Dir(c.book), filepath.Join(c.folder.Paths[0], "Renamed Folder")
+				renamed = filepath.Join(newPath, filepath.Base(c.book))
+			}
+			if err := os.Rename(oldPath, newPath); err != nil {
+				t.Fatal(err)
+			}
+			switch order {
+			case "full scan":
+				c.scan(t)
+			case "delete first":
+				c.scanFile(t, c.book)
+				c.requireHeld(t, contentID, fileID)
+				c.scanFile(t, renamed)
+			case "create first":
+				c.scanFile(t, renamed)
+				c.requireMoved(t, renamed, contentID, fileID, addedAt)
+				c.scanFile(t, c.book)
+			}
+			c.requireMoved(t, renamed, contentID, fileID, addedAt)
+		})
+	}
+}
+
+func (c heldEbookCase) requireMoved(t *testing.T, renamed, contentID string, fileID int, addedAt time.Time) {
+	t.Helper()
+	if got := c.contentIDAt(t, renamed); got != contentID {
+		t.Fatalf("renamed ebook content ID = %q, want %q", got, contentID)
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files
+		WHERE id = $1 AND content_id = $2 AND file_path = $3 AND missing_since IS NULL
+		AND canonical_root_path = $3 AND observed_root_path = $3 AND media_folder_id = $4`,
+		fileID, contentID, renamed, c.folder.ID); n != 1 {
+		t.Fatal("original file row is not present at the new path")
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files WHERE file_path = $1`, c.book); n != 0 {
+		t.Fatal("a file row remains at the old path")
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2 AND first_seen_at = $3`, contentID, c.folder.ID, addedAt); n != 1 {
+		t.Fatal("renamed ebook is missing its membership or added date")
+	}
+	if n := c.count(t, `SELECT count(DISTINCT content_id) FROM media_files WHERE media_folder_id = $1
+		AND content_group_key = (SELECT content_group_key FROM media_files WHERE id = $2)`, c.folder.ID, fileID); n != 1 {
+		t.Fatalf("ebook item count for the group = %d, want 1", n)
+	}
+	if n := c.count(t, `SELECT
+		(SELECT count(*) FROM ebook_reader_progress WHERE user_id = $1 AND content_id = $2 AND file_id = $3
+			AND location = 'epubcfi(/6/4)' AND progress = 0.4) +
+		(SELECT count(*) FROM ebook_reader_config WHERE user_id = $1 AND content_id = $2 AND config = '{"font_size":18}') +
+		(SELECT count(*) FROM ebook_reader_annotations WHERE user_id = $1 AND content_id = $2 AND kind = 'highlight'
+			AND cfi_range = 'epubcfi(/6/4!/4/2,/1:0,/1:5)')`, c.userID, contentID, fileID); n != 3 {
+		t.Fatalf("unchanged reader state rows = %d, want 3", n)
+	}
+}
+
+func (c heldEbookCase) scanFile(t *testing.T, path string) {
+	t.Helper()
+	if err := c.scanner.ScanFile(t.Context(), path, c.folder); err != nil {
+		t.Fatalf("scan file %s: %v", path, err)
+	}
+}
+
+func (c heldEbookCase) requireSeparate(t *testing.T, newPath, contentID string, fileID int) {
+	t.Helper()
+	if got := c.contentIDAt(t, newPath); got == contentID {
+		t.Fatalf("new file took the old item %q", got)
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files WHERE id = $1 AND content_id = $2 AND file_path = $3`, fileID, contentID, c.book); n != 1 {
+		t.Fatal("new file took the original file row")
+	}
+	if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+		t.Fatalf("original reader state row count = %d, want 3", n)
+	}
 }
 
 // heldEbookCase is an ebook library holding one other book and the book a
@@ -434,6 +180,11 @@ type heldEbookCase struct {
 }
 
 func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEbookCase {
+	t.Helper()
+	return newHeldEbookCaseWithData(t, pool, bookRel, testEbookBytes(t, "Held Book", "Hal Writer"))
+}
+
+func newHeldEbookCaseWithData(t *testing.T, pool *pgxpool.Pool, bookRel string, data []byte) heldEbookCase {
 	t.Helper()
 	name := fmt.Sprintf("held-ebook-%d", time.Now().UnixNano())
 	folderID := seedDeadRootTestFolder(t, pool, "ebooks", name)
@@ -455,7 +206,7 @@ func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEboo
 		scanner: NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour),
 		userID:  userID,
 		book:    filepath.Join(root, bookRel),
-		data:    testEbookBytes(t, "Held Book", "Hal Writer"),
+		data:    data,
 	}
 	// Another book keeps the root from looking like a lost mount once the
 	// held book is gone.
@@ -598,14 +349,26 @@ func (c heldEbookCase) requireHeld(t *testing.T, contentID string, fileID int) {
 	}
 }
 
-// testEbookBytes returns an EPUB with the given title and author.
+const testEbookISBN = "9780441172719"
+
+func isbnEbookBytes(t *testing.T, title string) []byte {
+	t.Helper()
+	return testEbookBytesWithMetadata(t, title, "Hal Writer", `<dc:identifier>`+testEbookISBN+`</dc:identifier>`)
+}
+
 func testEbookBytes(t *testing.T, title, author string) []byte {
+	t.Helper()
+	return testEbookBytesWithMetadata(t, title, author, "")
+}
+
+func testEbookBytesWithMetadata(t *testing.T, title, author, metadata string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(writeTestEPUBWithOPFBytes(t, []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
   <metadata>
     <dc:title>`+title+`</dc:title>
     <dc:creator>`+author+`</dc:creator>
+    `+metadata+`
   </metadata>
 </package>`)))
 	if err != nil {

@@ -67,7 +67,7 @@ func (c *cluster) signingKeyID(t *testing.T) string {
 // under the replaced key no longer opens: replacing a proxy's key ends the
 // tokens minted for it, whatever the signing keys' overlap.
 func TestSigningRotationAndProxyKeyReplacement(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
+	c := newCluster(t)
 	p := c.startProxy(t)
 	rotateSigningKeys(t, c, p)
 	replaceProxyKey(t, c, p)

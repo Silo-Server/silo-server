@@ -10,7 +10,7 @@ import (
 // contentID unmatched. Split Versions writes an identity override for the
 // files it moves; for an unmatched target that override forces no provider
 // ID. Split Versions is the only writer of media_identity_overrides (the
-// library Root Override feature uses media_root_overrides), so a providerless
+// library Root Override feature uses media_group_overrides), so a providerless
 // row there means an unmatched split; a new writer must keep that true.
 //
 // While such an item is still provisional and every one of its present files
