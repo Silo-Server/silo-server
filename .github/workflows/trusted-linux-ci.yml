@@ -48,10 +48,10 @@ jobs:
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
             map(select(.ref == $ref)) |
             # Retire the caches of jobs that no longer exist.
-            (.[] | select(.key | test("^darwin-node-go-|^go-(vet-darwin|integration)-Linux-|^golangci-(lint-[345]-cache|lint-cache|router-cache)-Linux-|^workflow-tool-archives-")) | .id),
+            (.[] | select(.key | test("^darwin-node-go-|^go-(vet-darwin|integration|test|test-apiv2)-Linux-|^golangci-(lint-[345]-cache|lint-cache|router-cache)-Linux-|^workflow-tool-archives-")) | .id),
             (map(. + {prefix: (.key | capture(
-              "^(?<prefix>go-(test|test-apiv2|mod)-Linux-|" +
-              "go-toolchain-Linux-|libvips-overlay-|web-locales-|" +
+              "^(?<prefix>go-(test-[0-9]+|mod)-Linux-|" +
+              "go-toolchain-Linux-|libvips-overlay-|web-locales-|node-cache-Linux-|" +
               "golangci-(lint-binary|lint-[0-9]+-cache)-Linux-|web-checks-Linux-|web-precompress-|" +
               "go-release-(linux-amd64|linux-arm64|darwin-arm64)-)"
             ).prefix)})
@@ -354,18 +354,15 @@ jobs:
 
       - *ci-tools
 
-      # Shard 1 holds internal/apiv2, whose compiled packages have their own
-      # cache.
+      # Go test shard 1 builds cmd/silo, so its cache holds almost every package.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: ${{ matrix.shard == 1 && 'test-apiv2' || 'test' }}
-          fallback-cache-name: ${{ matrix.shard == 1 && 'test' || '' }}
+          cache-name: test-1
           read-only: 'true'
           # The linter needs the memory that caches on tmpfs would take.
           use-tmpfs: 'false'
-          limit-lint-memory: ${{ matrix.shard == 1 && 'apiv2-gcflags' || 'false' }}
 
       # The checkout can carry an older setup action than this workflow.
       # Read the active toolchain here so both lint jobs always key on it.
@@ -446,11 +443,8 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: test-apiv2
-          fallback-cache-name: test
+          cache-name: test-1
           read-only: 'true'
-          use-tmpfs: 'true'
-          limit-lint-memory: apiv2-gcflags
 
       - name: Check generated artifacts, migrations and API compatibility
         shell: bash
@@ -458,78 +452,13 @@ jobs:
           CONTRACT_BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
 
+  # Each shard compiles its packages once and tests them twice. First every test
+  # runs without a database, where a database test skips. go test counts a skip
+  # as a pass, so the tests named in db-pins.txt and db-contracts.txt then run
+  # against a freshly migrated database, and the shard fails when one of them is
+  # missing, skipped or failing.
   go-test:
     name: Go test (${{ matrix.shard }}/${{ strategy.job-total }})
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    needs: select
-    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ubuntu-24.04
-    steps:
-      - *libvips-cache-key
-      - *libvips-restore
-      - *libvips-install
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
-          sparse-checkout: |
-            /*
-            !/web/assets-source/
-            !/web/src/locales/
-            !/web/public/images/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - *ci-tools
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-go
-        id: setup-go
-        with:
-          cache-name: ${{ matrix.shard == 1 && 'test-apiv2' || 'test' }}
-          fallback-cache-name: ${{ matrix.shard == 1 && 'test' || '' }}
-          use-tmpfs: 'true'
-          limit-lint-memory: ${{ matrix.shard == 1 && 'apiv2-gcflags' || 'false' }}
-
-      - name: Save the libvips overlay
-        if: matrix.shard == 2 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
-          key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
-
-      # Go reuses a cached test result only when the files the test opened
-      # keep their mtimes, which a fresh checkout resets.
-      - name: Normalize tracked source mtimes
-        run: python3 .ci-tools/scripts/ci/content_mtimes.py
-
-      - name: Run Go tests
-        env:
-          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
-
-      - name: Save the Go cache
-        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' }}
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
-          module-cache-key: ${{ matrix.shard == 2 && steps.setup-go.outputs.module-cache-key || '' }}
-          module-cache-hit: ${{ steps.setup-go.outputs.module-cache-hit }}
-          toolchain-cache-key: ${{ matrix.shard == 2 && steps.setup-go.outputs.toolchain-cache-key || '' }}
-          toolchain-cache-hit: ${{ steps.setup-go.outputs.toolchain-cache-hit }}
-          go-semver: ${{ matrix.shard == 2 && steps.setup-go.outputs.go-semver || '' }}
-
-  # Go test has no database, so every DB-backed test in it skips, and go test
-  # counts a skip as a pass. These jobs run the tests named in db-pins.txt and
-  # db-contracts.txt against a freshly migrated database, and fail when one is
-  # missing, skipped or failing.
-  go-db:
-    name: Go database (${{ matrix.shard }}/${{ strategy.job-total }})
     strategy:
       fail-fast: false
       matrix:
@@ -608,15 +537,25 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
+      - *ci-tools
+
       - name: Set up Go
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: ${{ matrix.shard == 1 && 'test-apiv2' || 'test' }}
-          fallback-cache-name: ${{ matrix.shard == 1 && 'test' || '' }}
-          read-only: 'true'
-          use-tmpfs: 'true'
-          limit-lint-memory: ${{ matrix.shard == 1 && 'apiv2-gcflags' || 'false' }}
+          cache-name: test-${{ matrix.shard }}
+
+      - name: Save the libvips overlay
+        if: matrix.shard == 2 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
+          key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
+
+      # Go reuses a cached test result only when the files the test opened
+      # keep their mtimes, which a fresh checkout resets.
+      - name: Normalize tracked source mtimes
+        run: python3 .ci-tools/scripts/ci/content_mtimes.py
 
       - name: Wait for Postgres
         shell: bash
@@ -640,8 +579,28 @@ jobs:
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
-      - name: Run the database tests
-        run: make test-db-pins CI_DB_PINS_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Run Go tests
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
+
+      # Go contracts reads types from source, which needs cgo's output for every
+      # package. Tests don't read it, so the save below would drop it.
+      - name: Keep the cgo output that Go contracts reads
+        if: matrix.shard == 1 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request'
+        run: go list -deps -compiled ./... > /dev/null
+
+      - name: Save the Go cache
+        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' }}
+        uses: ./.github/actions/save-go-cache
+        with:
+          job-status: ${{ job.status }}
+          cache-key: ${{ steps.setup-go.outputs.cache-key }}
+          module-cache-key: ${{ matrix.shard == 2 && steps.setup-go.outputs.module-cache-key || '' }}
+          module-cache-hit: ${{ steps.setup-go.outputs.module-cache-hit }}
+          toolchain-cache-key: ${{ matrix.shard == 2 && steps.setup-go.outputs.toolchain-cache-key || '' }}
+          toolchain-cache-hit: ${{ steps.setup-go.outputs.toolchain-cache-hit }}
+          go-semver: ${{ matrix.shard == 2 && steps.setup-go.outputs.go-semver || '' }}
 
   # Lint, types and the production build in one job: together they take less
   # time than a second runner spends on setup and queueing. A failure in one
@@ -713,12 +672,30 @@ jobs:
         with:
           package_json_file: web/package.json
 
-      - name: Set up Node
+      # Pull requests only read main's pnpm store. setup-node would also save a
+      # copy for each one that changes the lockfile, 400 MB of a 10 GB budget,
+      # and once that is full GitHub refuses new caches for every job.
+      - &pnpm-store
+        name: Find the pnpm store
+        id: pnpm-store
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - &pnpm-store-restore
+        name: Restore the pnpm store
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
+
+      - &setup-node
+        name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
-          package-manager-cache: true
+          cache: ${{ github.event_name != 'pull_request' && 'pnpm' || '' }}
+          package-manager-cache: false
           cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install
@@ -798,7 +775,11 @@ jobs:
           key: *web-cache-key
 
   web-test:
-    name: Web test
+    name: Web test (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
     runs-on: ubuntu-24.04
@@ -828,25 +809,21 @@ jobs:
         with:
           package_json_file: web/package.json
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-          package-manager-cache: true
-          cache-dependency-path: web/pnpm-lock.yaml
+      - *pnpm-store
+      - *pnpm-store-restore
+      - *setup-node
 
       - name: Install
         working-directory: web
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: make test-web WEBTEST_ARGS="--maxWorkers=4"
+        run: make test-web WEBTEST_ARGS="--maxWorkers=4 --shard=${{ matrix.shard }}/${{ strategy.job-total }}"
 
   result:
     name: CI result
     if: always()
-    needs: [select, repo-checks, go-lint, go-contracts, go-test, go-db, web, web-test]
+    needs: [select, repo-checks, go-lint, go-contracts, go-test, web, web-test]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the CI tools from main

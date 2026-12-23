@@ -16,8 +16,10 @@ modules:
 	$(MAKE) -f Makefile verify-fork-pins
 	$(MAKE) -f Makefile verify-migrations BASE_REF="origin/$${CONTRACT_BASE_REF}"
 
+# verify-apiv2-openapi is missing on purpose. An internal/apiv2 test makes the
+# same comparison, and generating the document here compiles most of the tree.
 generated:
-	$(MAKE) -f Makefile verify-settings-bindings verify-playback-fixtures verify-route-inventory verify-apiv2-openapi
+	$(MAKE) -f Makefile verify-settings-bindings verify-playback-fixtures verify-route-inventory
 
 api-compat:
 	$(MAKE) -f Makefile verify-apiv2-contract CONTRACT_GO_TESTS=0 BASE_REF="origin/$${CONTRACT_BASE_REF}"
@@ -26,25 +28,13 @@ macos-node:
 	$(MAKE) -f Makefile verify-darwin-node
 
 # Shard 1 tests internal/apiv2 and the packages that import it, so only one
-# runner compiles it. Shard 2 tests everything else. Go's test cache cannot
-# see files a test's child process reads, so packages whose tests start go,
-# git or node always rerun.
-APIV2_GROUP := internal/apiv2 internal/api cmd/silo cmd/apiv2-contract-diff cmd/apiv2-openapi internal/contractspec internal/plugins/eventcontract
-STARTS_TOOLS := (exec\.Command(Context)?\(([^,]+, )?"(go|git|node)"|LookPath\("(go|git|node)"\))
-
+# runner compiles it. The other shards split the rest. A pull request onto a
+# branch from before December 2026 has a Makefile without test-shard: it gets
+# the older targets, which run the same tests more slowly.
 tests-shard:
-	$(MAKE) -f Makefile embed-stub
-	@case "$${TEST_SHARD:?}" in 1/2|2/2) ;; *) echo "::error::invalid TEST_SHARD: $$TEST_SHARD" >&2; exit 2 ;; esac; \
-	listed="$$(go list -f '{{.ImportPath}} {{.Module.Path}}' ./...)" || exit $$?; \
-	uncached="$$(git grep -hlE '$(STARTS_TOOLS)' -- '*_test.go' | sed 's@/[^/]*$$@@' | sort -u | tr '\n' ' ')"; \
-	pick() { printf '%s\n' "$$listed" | awk -v shard="$$TEST_SHARD" -v group="$(APIV2_GROUP)" -v uncached="$$uncached" -v want="$$1" '\
-		BEGIN { n = split(group, g, " "); for (i = 1; i <= n; i++) apiv2[g[i]] = 1; \
-		        n = split(uncached, u, " "); for (i = 1; i <= n; i++) fresh[u[i]] = 1 } \
-		{ dir = substr($$1, length($$2) + 2); \
-		  if ((shard == "1/2") == (dir in apiv2) && (want == "fresh") == (dir in fresh)) printf "%s ", $$1 }'; }; \
-	cached="$$(pick cached)"; fresh="$$(pick fresh)"; \
-	[ -n "$$cached" ] || { echo "::error::Go test shard $$TEST_SHARD has no packages" >&2; exit 1; }; \
-	failed=0; \
-	go test $$cached || failed=1; \
-	[ -z "$$fresh" ] || go test -count=1 $$fresh || failed=1; \
-	exit $$failed
+	@if grep -q '^test-shard:' Makefile; then \
+		$(MAKE) -f Makefile test-shard TEST_SHARD="$${TEST_SHARD:?}"; \
+	else \
+		{ [ "$${TEST_SHARD%/*}" != 1 ] || env -u SILO_TEST_DATABASE_URL $(MAKE) -f Makefile test-go; } && \
+		$(MAKE) -f Makefile test-db-pins CI_DB_PINS_SHARD="$${TEST_SHARD:?}"; \
+	fi
