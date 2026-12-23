@@ -86,6 +86,16 @@ func (loop *nvidiaLoop) fresh(reading nvidiaReading) bool {
 	return reading.at.After(loop.lastRead) && time.Since(reading.at) < loop.interval
 }
 
+// Check the age at delivery too. A buffered row can expire while we wait
+// for another GPU, and EOF can arrive before the grace period ends.
+func (loop *nvidiaLoop) accept(ctx context.Context, reading nvidiaReading) []nvidiaGPU {
+	if ctx.Err() != nil || !loop.fresh(reading) {
+		return nil
+	}
+	loop.lastRead = reading.at
+	return reading.gpus
+}
+
 func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, error) {
 	loop := s.nvidiaLoop
 	var partial nvidiaReading
@@ -93,32 +103,36 @@ func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, er
 	for {
 		select {
 		case <-queryCtx.Done():
-			// Only the pass deadline can shorten the grace period. A
-			// canceled sampler must still shut down its reader.
-			if ctx.Err() == nil && loop.fresh(partial) {
-				loop.lastRead = partial.at
-				return partial.gpus, nil
+			if gpus := loop.accept(ctx, partial); gpus != nil {
+				return gpus, nil
 			}
 			loop.stopping = true
 			loop.cancel()
 			return nil, queryCtx.Err()
 		case <-flush:
-			loop.lastRead = partial.at
-			return partial.gpus, nil
+			if gpus := loop.accept(ctx, partial); gpus != nil {
+				return gpus, nil
+			}
 		case reading, ok := <-loop.latest:
 			if !ok {
+				// Leave the exited reader for the next pass to count if
+				// this one can still report a measurement.
+				if gpus := loop.accept(ctx, partial); gpus != nil {
+					return gpus, nil
+				}
 				s.nvidiaLoop = nil
 				return nil, loop.err
 			}
-			if !loop.fresh(reading) {
+			if reading.complete {
+				if gpus := loop.accept(ctx, reading); gpus != nil {
+					return gpus, nil
+				}
 				continue
 			}
-			if reading.complete {
-				loop.lastRead = reading.at
-				return reading.gpus, nil
+			if loop.fresh(reading) {
+				partial = reading
+				flush = time.After(min(nvidiaRowGrace, loop.interval/2))
 			}
-			partial = reading
-			flush = time.After(min(nvidiaRowGrace, loop.interval/2))
 		}
 	}
 }

@@ -174,13 +174,14 @@ func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
 		select {
 		case <-loop.done:
 			s.nvidiaLoop = nil
+			// An exit between passes calls for the same fallback as an
+			// exit during a read, even if we can use the last GPU rows.
+			s.nvidiaCompat = true
 			s.nvidiaBreaker.failed(now, loop.err)
-			// A reader that exited between passes may have left one last
-			// complete reading. A re-probe or a rate change needs a new one.
-			final := <-loop.latest
-			reuse := !s.restartNVIDIA.Load() && loop.interval == s.sampleInterval()
-			if reuse && ctx.Err() == nil && final.complete && loop.fresh(final) {
-				return final.gpus
+			if !s.restartNVIDIA.Load() && loop.interval == s.sampleInterval() {
+				if gpus := loop.accept(ctx, <-loop.latest); gpus != nil {
+					return gpus
+				}
 			}
 		default:
 		}

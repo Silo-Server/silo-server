@@ -267,6 +267,38 @@ func TestNVIDIAWSLPartialAtDeadline(t *testing.T) {
 	})
 }
 
+// A row can already be nearly one interval old when the sampler picks
+// it up. If it expires during the grace period, wait for the next row.
+func TestNVIDIAWSLPartialExpiresDuringGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		s.runNVIDIALoop = func(ctx context.Context, interval time.Duration, _ bool, out io.Writer) error {
+			if _, err := io.WriteString(out, "2, 0, GPU-A, , 1, 1, 3, 10, 20\n"); err != nil {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(interval + nvidiaRowGrace):
+			}
+			if _, err := io.WriteString(out, "1, 0, GPU-A, , 2, 1, 3, 10, 20\n"); err != nil {
+				return err
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s.nvidiaLoop = s.startNVIDIALoop(ctx, s.interval)
+		time.Sleep(s.interval - nvidiaRowGrace/2) //nolint:forbidigo // Age the buffered row on the synctest clock.
+		if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != 2 {
+			t.Fatalf("expected the next fresh reading, got %+v", gpus)
+		}
+	})
+}
+
 // An unterminated final line is only available to the scanner at EOF.
 // Keep that reading once and still count the unexpected exit.
 func TestNVIDIAWSLFinalReading(t *testing.T) {
@@ -275,9 +307,15 @@ func TestNVIDIAWSLFinalReading(t *testing.T) {
 		tree.write("dxg", "")
 		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
 		starts := 0
-		s.runNVIDIALoop = func(_ context.Context, _ time.Duration, _ bool, out io.Writer) error {
+		s.runNVIDIALoop = func(_ context.Context, _ time.Duration, compat bool, out io.Writer) error {
 			starts++
-			_, err := fmt.Fprintf(out, "1, 0, GPU-A, , %d, 1, 3, 10, 20", starts)
+			prefix := "1, "
+			if compat {
+				prefix = "" // Without a count, every reading is partial until the grace period ends.
+			} else if starts > 1 {
+				prefix = "2, " // The second GPU never answers.
+			}
+			_, err := fmt.Fprintf(out, "%s0, GPU-A, , %d, 1, 3, 10, 20", prefix, starts)
 			return err
 		}
 		for i := 1; i <= sourceFailureLimit; i++ {
@@ -288,6 +326,26 @@ func TestNVIDIAWSLFinalReading(t *testing.T) {
 		}
 		if len(s.queryNVIDIA(t.Context())) != 0 || starts != sourceFailureLimit {
 			t.Fatalf("final readings masked repeated exits: %d launches", starts)
+		}
+	})
+}
+
+// The reader can finish a pass and exit while the sampler is busy elsewhere.
+func TestNVIDIAWSLBufferedFinalReading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		starts := 0
+		s.runNVIDIALoop = func(_ context.Context, _ time.Duration, _ bool, out io.Writer) error {
+			starts++
+			_, err := io.WriteString(out, "2, 0, GPU-A, , 71, 63, 12, 812, 8192\n")
+			return err
+		}
+		s.nvidiaLoop = s.startNVIDIALoop(t.Context(), s.interval)
+		synctest.Wait()
+		if gpus := s.queryNVIDIA(t.Context()); len(gpus) != 1 || starts != 1 {
+			t.Fatalf("lost final buffered row: starts=%d, GPUs=%+v", starts, gpus)
 		}
 	})
 }
@@ -356,9 +414,13 @@ func TestNVIDIAWSLReaderExits(t *testing.T) {
 		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
 		exit := make(chan struct{})
 		starts := 0
-		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, _ bool, out io.Writer) error {
+		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, compat bool, out io.Writer) error {
 			starts++
-			if _, err := io.WriteString(out, "1, 0, GPU-A, , 71, 63, 12, 812, 8192\n"); err != nil {
+			row := "1, 0, GPU-A, , 71, 63, 12, 812, 8192\n"
+			if compat {
+				row = nvidiaSMIOutput
+			}
+			if _, err := io.WriteString(out, row); err != nil {
 				return err
 			}
 			select {
@@ -371,8 +433,8 @@ func TestNVIDIAWSLReaderExits(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		for i := range sourceFailureLimit {
-			if len(s.queryNVIDIA(ctx)) != 1 {
-				t.Fatalf("missing reading on pass %d", i)
+			if got := len(s.queryNVIDIA(ctx)); got != min(i+1, 2) {
+				t.Fatalf("expected compatibility readings after the first exit, pass %d got %d GPUs", i, got)
 			}
 			exit <- struct{}{}
 			synctest.Wait()
