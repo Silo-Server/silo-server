@@ -2359,6 +2359,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminRequests = fixtureAdminRequests()
 	deps.RequestPermissions = fixtureRequestPermissions()
 	deps.RequestSystem, deps.RequestSystemSettings = &fakeRequestSystem{}, fixtureRequestSystemSettings()
+	deps.RequestRules = fixtureRequestRules()
 	deps.AdminHistoryImports = fixtureAdminHistoryImports()
 	deps.AdminAPIKeys = fixtureAdminAPIKeys()
 	deps.ThemeSongs = &fakeThemeSongs{}

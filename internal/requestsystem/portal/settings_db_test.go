@@ -58,7 +58,7 @@ func (s *shop) RequestSystemClient(_ context.Context, pluginID, capabilityID str
 	if (requestsystem.Owner{PluginID: pluginID, CapabilityID: capabilityID}) != s.owner {
 		return nil, plugins.ErrRequestSystemUnavailable
 	}
-	return pluginhost.NewRequestSystemClient(s, capabilityID), nil
+	return pluginhost.NewRequestSystemClient(s, nil, capabilityID), nil
 }
 
 func (s *shop) SendSettings(_ context.Context, installation int) (bool, error) {

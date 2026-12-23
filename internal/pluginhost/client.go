@@ -100,6 +100,7 @@ type IssueTrackerClient struct {
 // RequestSystemClient calls a request_system.v1 capability.
 type RequestSystemClient struct {
 	client       pluginv1.RequestSystemClient
+	rules        pluginv1.RequestRulesClient
 	capabilityID string
 	timeout      time.Duration
 }
@@ -287,12 +288,13 @@ func (c *Client) RequestSystem(capabilityID string) (*RequestSystemClient, error
 	if err := c.requireCapability(RequestSystemCapability, capabilityID); err != nil {
 		return nil, err
 	}
-	return NewRequestSystemClient(c.rpc.RequestSystem(), capabilityID), nil
+	return NewRequestSystemClient(c.rpc.RequestSystem(), c.rpc.RequestRules(), capabilityID), nil
 }
 
-// NewRequestSystemClient calls one capability through client.
-func NewRequestSystemClient(client pluginv1.RequestSystemClient, capabilityID string) *RequestSystemClient {
-	return &RequestSystemClient{client: client, capabilityID: capabilityID, timeout: DefaultControlTimeout}
+// NewRequestSystemClient calls one capability through client, and its rules
+// through rules.
+func NewRequestSystemClient(client pluginv1.RequestSystemClient, rules pluginv1.RequestRulesClient, capabilityID string) *RequestSystemClient {
+	return &RequestSystemClient{client: client, rules: rules, capabilityID: capabilityID, timeout: DefaultControlTimeout}
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
@@ -587,6 +589,22 @@ func (c *RequestSystemClient) FindTitles(ctx context.Context, req *pluginv1.Find
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.FindTitles(callCtx, req)
+}
+
+// RuleForm asks what a rule can set. The caller sets the deadline.
+func (c *RequestSystemClient) RuleForm(ctx context.Context, req *pluginv1.RequestRuleFormRequest) (*pluginv1.RequestRuleFormResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.rules.RuleForm(callCtx, req)
+}
+
+// DescribeRules asks what rules do. The caller sets the deadline.
+func (c *RequestSystemClient) DescribeRules(ctx context.Context, req *pluginv1.DescribeRequestRulesRequest) (*pluginv1.DescribeRequestRulesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.rules.DescribeRules(callCtx, req)
 }
 
 // FindIssue looks up the issue filed for a Silo issue, filing nothing.

@@ -2557,6 +2557,13 @@ other operations answer 409 `capability_disabled`.
 `GET`/`PUT /admin/request-system` chooses which system runs requests, with
 `If-Match`.
 
+The active plugin's [rules](request-systems.md#rules) are under
+`/admin/request-system/rules`: list, read, create, replace, delete, `POST
+.../order` (every rule of the media type once), `POST .../form` (what a rule can
+set, for the values so far) and `POST .../preview` (a title and an optional
+account). Replacing and deleting require `If-Match`. The list answers
+`supported: false` when there is nothing to make rules for, and the others 409.
+
 The permissions of a [request system](request-systems.md#permissions) are
 v2-only, under `/admin/request-permissions/{plugin_id}/{capability_id}`. The
 read returns what the plugin declares, `PUT .../suggestions` accepts its

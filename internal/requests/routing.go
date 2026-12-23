@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 )
 
 // Routing: Silo decides which server each quality tier of a request goes to,
@@ -64,110 +64,8 @@ type RouteDestination struct {
 	Overrides map[string]any
 }
 
-// RouteConditions narrow a route to some requests. Every set field must match
-// (AND); a list matches when the request has any of its values (OR), and an
-// exclude list when it has none of them. An empty condition set matches
-// everything.
-type RouteConditions struct {
-	Anime             *bool    `json:"anime,omitempty"`
-	GenreIDs          []int    `json:"genre_ids,omitempty"`
-	KeywordIDs        []int    `json:"keyword_ids,omitempty"`
-	OriginalLanguages []string `json:"original_languages,omitempty"`
-	OriginCountries   []string `json:"origin_countries,omitempty"`
-	// YearFrom and YearTo bound the release (or first-air) year, inclusive;
-	// a decade is 1980-1989.
-	YearFrom         int   `json:"year_from,omitempty"`
-	YearTo           int   `json:"year_to,omitempty"`
-	NetworkIDs       []int `json:"network_ids,omitempty"`
-	CompanyIDs       []int `json:"company_ids,omitempty"`
-	RequesterUserIDs []int `json:"requester_user_ids,omitempty"`
-	// SeriesStatuses match a series' status as the catalog spells it
-	// (showstatus.Known). A series with no TMDB status has none of them, so
-	// it fails a status list and passes an exclude one.
-	SeriesStatuses []string `json:"series_statuses,omitempty"`
-
-	ExcludeGenreIDs          []int    `json:"exclude_genre_ids,omitempty"`
-	ExcludeKeywordIDs        []int    `json:"exclude_keyword_ids,omitempty"`
-	ExcludeOriginalLanguages []string `json:"exclude_original_languages,omitempty"`
-	ExcludeOriginCountries   []string `json:"exclude_origin_countries,omitempty"`
-	ExcludeNetworkIDs        []int    `json:"exclude_network_ids,omitempty"`
-	ExcludeCompanyIDs        []int    `json:"exclude_company_ids,omitempty"`
-	ExcludeRequesterUserIDs  []int    `json:"exclude_requester_user_ids,omitempty"`
-	ExcludeSeriesStatuses    []string `json:"exclude_series_statuses,omitempty"`
-	// MaxContentRating matches titles whose rating is at most this one ("PG"
-	// takes G and PG), by minimum age: the US rating, or the title's own
-	// country's when it has no US one. A title with neither does not match,
-	// as a parental ceiling treats it.
-	MaxContentRating string `json:"max_content_rating,omitempty"`
-}
-
-// Condition keys, as the JSON fields name them; Unmet reports them.
-const (
-	condAnime                    = "anime"
-	condGenreIDs                 = "genre_ids"
-	condKeywordIDs               = "keyword_ids"
-	condOriginalLanguages        = "original_languages"
-	condOriginCountries          = "origin_countries"
-	condYearFrom                 = "year_from"
-	condYearTo                   = "year_to"
-	condNetworkIDs               = "network_ids"
-	condCompanyIDs               = "company_ids"
-	condRequesterUserIDs         = "requester_user_ids"
-	condSeriesStatuses           = "series_statuses"
-	condExcludeGenreIDs          = "exclude_genre_ids"
-	condExcludeKeywordIDs        = "exclude_keyword_ids"
-	condExcludeOriginalLanguages = "exclude_original_languages"
-	condExcludeOriginCountries   = "exclude_origin_countries"
-	condExcludeNetworkIDs        = "exclude_network_ids"
-	condExcludeCompanyIDs        = "exclude_company_ids"
-	condExcludeRequesterUserIDs  = "exclude_requester_user_ids"
-	condExcludeSeriesStatuses    = "exclude_series_statuses"
-	condMaxContentRating         = "max_content_rating"
-)
-
-// Matches reports whether a request satisfies every set condition, judged on
-// its stored routing facts.
-func (c RouteConditions) Matches(req Request) bool {
-	return len(c.Unmet(req)) == 0
-}
-
-// Unmet lists the set conditions a request fails, by key, in a fixed order.
-// Routing and the admin preview's explanation share it.
-func (c RouteConditions) Unmet(req Request) []string {
-	f := req.RoutingFacts
-	language := []string{f.OriginalLanguage}
-	var status []string
-	if f.SeriesStatus != nil {
-		status = []string{*f.SeriesStatus}
-	}
-	var out []string
-	fail := func(failed bool, key string) {
-		if failed {
-			out = append(out, key)
-		}
-	}
-	fail(c.Anime != nil && *c.Anime != f.Anime, condAnime)
-	fail(len(c.GenreIDs) > 0 && !anyInt(c.GenreIDs, f.GenreIDs), condGenreIDs)
-	fail(len(c.KeywordIDs) > 0 && !anyInt(c.KeywordIDs, f.KeywordIDs), condKeywordIDs)
-	fail(len(c.OriginalLanguages) > 0 && !anyFold(c.OriginalLanguages, language), condOriginalLanguages)
-	fail(len(c.OriginCountries) > 0 && !anyFold(c.OriginCountries, f.OriginCountries), condOriginCountries)
-	fail(c.YearFrom > 0 && (f.Year == 0 || f.Year < c.YearFrom), condYearFrom)
-	fail(c.YearTo > 0 && (f.Year == 0 || f.Year > c.YearTo), condYearTo)
-	fail(len(c.NetworkIDs) > 0 && !anyInt(c.NetworkIDs, f.NetworkIDs), condNetworkIDs)
-	fail(len(c.CompanyIDs) > 0 && !anyInt(c.CompanyIDs, f.CompanyIDs), condCompanyIDs)
-	fail(len(c.RequesterUserIDs) > 0 && !slices.Contains(c.RequesterUserIDs, req.RequestedByUserID), condRequesterUserIDs)
-	fail(len(c.SeriesStatuses) > 0 && !anyFold(c.SeriesStatuses, status), condSeriesStatuses)
-	fail(anyInt(c.ExcludeGenreIDs, f.GenreIDs), condExcludeGenreIDs)
-	fail(anyInt(c.ExcludeKeywordIDs, f.KeywordIDs), condExcludeKeywordIDs)
-	fail(anyFold(c.ExcludeOriginalLanguages, language), condExcludeOriginalLanguages)
-	fail(anyFold(c.ExcludeOriginCountries, f.OriginCountries), condExcludeOriginCountries)
-	fail(anyInt(c.ExcludeNetworkIDs, f.NetworkIDs), condExcludeNetworkIDs)
-	fail(anyInt(c.ExcludeCompanyIDs, f.CompanyIDs), condExcludeCompanyIDs)
-	fail(slices.Contains(c.ExcludeRequesterUserIDs, req.RequestedByUserID) && req.RequestedByUserID != 0, condExcludeRequesterUserIDs)
-	fail(anyFold(c.ExcludeSeriesStatuses, status), condExcludeSeriesStatuses)
-	fail(c.MaxContentRating != "" && !ratingWithin(f.ContentRating, c.MaxContentRating), condMaxContentRating)
-	return out
-}
+// RouteConditions narrow a route to some requests.
+type RouteConditions = conditions.Conditions
 
 // routesCheckRating reports whether an enabled route of the media type
 // matches on content rating.
@@ -196,51 +94,8 @@ func routesCheckSeriesStatus(routes []Route, mediaType MediaType) bool {
 // conditions, so a request's routing facts matter.
 func routesUseConditions(routes []Route, mediaType MediaType) bool {
 	for _, route := range routes {
-		if route.Enabled && route.MediaType == mediaType && !conditionsEmpty(route.Conditions) {
+		if route.Enabled && route.MediaType == mediaType && !route.Conditions.Empty() {
 			return true
-		}
-	}
-	return false
-}
-
-// ratingWithin reports whether a title's rating is at most max, by each
-// rating's own minimum age (not the parental-control tiers, which would let
-// "TV-Y7 or lower" take TV-PG). An unknown or unrated title is not.
-func ratingWithin(rating *string, max string) bool {
-	if rating == nil || strings.TrimSpace(*rating) == "" {
-		return false
-	}
-	maxAge, ok := ratingAge(max)
-	if !ok {
-		return false
-	}
-	age, ok := ratingAge(*rating)
-	return ok && age <= maxAge
-}
-
-func ratingAge(rating string) (int, bool) {
-	_, age, ok := access.Normalize(rating)
-	if !ok || age == nil {
-		return 0, false
-	}
-	return *age, true
-}
-
-func anyInt(want, have []int) bool {
-	for _, v := range have {
-		if slices.Contains(want, v) {
-			return true
-		}
-	}
-	return false
-}
-
-func anyFold(want, have []string) bool {
-	for _, v := range have {
-		for _, w := range want {
-			if v != "" && strings.EqualFold(v, w) {
-				return true
-			}
 		}
 	}
 	return false
@@ -328,7 +183,7 @@ func traceRoutes(routes []Route, req Request, qualities []Quality) (map[Quality]
 	for i, route := range ordered {
 		traces[i] = RouteTrace{Route: route, Steps: make(map[Quality]RouteStep, len(qualities))}
 		if route.Enabled {
-			traces[i].Unmet = route.Conditions.Unmet(req)
+			traces[i].Unmet = route.Conditions.Unmet(req.RoutingFacts, req.RequestedByUserID)
 		}
 	}
 	for _, q := range qualities {

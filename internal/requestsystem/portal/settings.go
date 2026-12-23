@@ -107,6 +107,7 @@ func (m *Manager) Active(ctx context.Context) (*System, error) {
 		return nil, err
 	}
 	out.Name, out.ShareEmail = installed.DisplayName, settings.ShareEmail && installed.UsesRequesterEmail
+	out.SupportsRules = installed.SupportsRules
 	return out, nil
 }
 
@@ -125,6 +126,15 @@ func (m *Manager) find(ctx context.Context, owner requestsystem.Owner) (*plugins
 
 // Plugin implements Systems.
 func (m *Manager) Plugin(ctx context.Context, owner requestsystem.Owner) (requestsystem.Plugin, error) {
+	client, err := m.client(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+// Rules implements RuleSystems.
+func (m *Manager) Rules(ctx context.Context, owner requestsystem.Owner) (RulePlugin, error) {
 	client, err := m.client(ctx, owner)
 	if err != nil {
 		return nil, err

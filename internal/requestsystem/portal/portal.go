@@ -63,6 +63,8 @@ type System struct {
 	// ShareEmail is set when the plugin asks for requesters' email addresses
 	// and an administrator allowed it.
 	ShareEmail bool
+	// SupportsRules is set while administrators can make rules for the plugin.
+	SupportsRules bool
 }
 
 // Systems finds the active request system.
@@ -89,6 +91,7 @@ type Access interface {
 	WithinCeiling(ctx context.Context, viewer mediarequests.Viewer, ratings ...string) ([]bool, error)
 	// OpenTitles returns which titles the built-in system has an open request for.
 	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
+	TitleLookup
 }
 
 // Permissions says what a person holds. It must agree with what the store
@@ -125,13 +128,14 @@ type Service struct {
 	access  Access
 	perms   Permissions
 	people  People
+	rules   Rules
 	wake    func()
 }
 
 // New builds the portal.
 // wake is called after an action, which may have left the plugin work to do.
-func New(systems Systems, records Records, access Access, perms Permissions, people People, wake func()) *Service {
-	return &Service{systems: systems, records: records, access: access, perms: perms, people: people, wake: wake}
+func New(systems Systems, records Records, access Access, perms Permissions, people People, rules Rules, wake func()) *Service {
+	return &Service{systems: systems, records: records, access: access, perms: perms, people: people, rules: rules, wake: wake}
 }
 
 // Viewer is who is asking, verified by the caller.
@@ -716,16 +720,16 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		}
 	}
 	var grants held
-	mediaType := action.MediaType
+	var about subject
 	if action.Kind == kindCreate {
 		var want *wanted
 		if want, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
 			req.Title, req.TitleSeasons, req.TitleFacts = want.title, want.seasons, want.facts
 			want.source.AppKeyID = source.AppKeyID
-			source = want.source
+			source, about = want.source, subject{title: want.title, requester: viewer.UserID, facts: want.known, complete: true}
 		}
 	} else {
-		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
+		about, grants, err = s.recordToChange(ctx, system, viewer, action)
 	}
 	if errors.Is(err, mediarequests.ErrAlreadyRequested) {
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Refused{
@@ -740,8 +744,16 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	if err != nil {
 		return nil, err
 	}
+	mediaType := about.title.GetMediaType()
 	if req.Viewer, err = s.viewer(ctx, system, viewer, grants[mediaType]); err != nil {
 		return nil, err
+	}
+	// Withdrawing or refusing a request orders nothing, so it does not wait
+	// for a title to be looked up.
+	if action.Kind != kindCancel && action.Kind != kindDecline {
+		if req.Rules, err = s.matchingRules(ctx, system, about); err != nil {
+			return nil, err
+		}
 	}
 	plugin, err := s.systems.Plugin(ctx, system.Owner)
 	if err != nil {
@@ -794,6 +806,9 @@ func factsOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitleFacts {
 	if facts.ContentRating != nil {
 		out.ContentRating = *facts.ContentRating
 	}
+	if facts.SeriesStatus != nil {
+		out.SeriesStatus = *facts.SeriesStatus
+	}
 	return out
 }
 
@@ -809,30 +824,35 @@ func int32s(ids []int) []int32 {
 var errNotOffered = errors.New("the request does not offer this action")
 
 // recordToChange checks that the viewer may take the action on its record, and
-// returns its media type with what they hold for it.
-func (s *Service) recordToChange(ctx context.Context, system *System, viewer Viewer, action Action) (string, held, error) {
+// returns what it is for with what they hold.
+func (s *Service) recordToChange(ctx context.Context, system *System, viewer Viewer, action Action) (subject, held, error) {
 	record, _, grants, own, err := s.find(ctx, system, viewer, action.RecordID)
 	if err != nil {
-		return "", nil, err
+		return subject{}, nil, err
 	}
+	rating := own.sources[record.GetId()].ContentRating
 	at := slices.IndexFunc(record.GetActions(), func(offered *pluginv1.RequestAction) bool {
 		return offered.GetId() == action.ID && offered.GetKind() == action.Kind
 	})
 	if at < 0 {
-		return "", nil, errNotOffered
+		return subject{}, nil, errNotOffered
 	}
 	if !mayAct(own, grants, record, record.GetActions()[at]) {
-		return "", nil, ErrForbidden
+		return subject{}, nil, ErrForbidden
 	}
 	// Asking for more needs what a new request needs, the rating limit
 	// included. Giving a request up or deciding on one does not, nor does
 	// helping someone else's along, which can create nothing for the viewer.
 	if record.GetAccountId() == strconv.Itoa(viewer.UserID) && (action.Kind == kindRetry || action.Kind == kindOther) {
-		if err := s.checkTitleAccess(ctx, viewer, record.GetTitle(), own.sources[record.GetId()].ContentRating); err != nil {
-			return "", nil, err
+		if err := s.checkTitleAccess(ctx, viewer, record.GetTitle(), rating); err != nil {
+			return subject{}, nil, err
 		}
 	}
-	return record.GetTitle().GetMediaType(), grants, nil
+	requester, _ := strconv.Atoi(record.GetAccountId())
+	return subject{
+		title: record.GetTitle(), requester: requester, facts: statedFacts(record.GetTitle(), rating),
+		complete: !requestsystem.LooksUp(record.GetTitle().GetMediaType()),
+	}, grants, nil
 }
 
 func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, grants []*pluginv1.RequestGrant) (*pluginv1.RequestViewer, error) {
@@ -863,7 +883,6 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 	if form == nil {
 		return response, nil // refused, stale or invalid already
 	}
-	const unavailable = "This choice is not available."
 	problems := map[string]string{}
 	for id, value := range req.GetValues().GetFields() {
 		at := slices.IndexFunc(form.GetFields(), func(field *pluginv1.RequestField) bool { return field.GetId() == id })
@@ -871,31 +890,37 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 			problems[id] = unavailable
 			continue
 		}
-		field := form.GetFields()[at]
-		if len(field.GetOptions()) == 0 && field.GetType() != "select" && field.GetType() != "multiselect" {
-			continue
-		}
-		chosen, ok := chosenOptions(value)
-		if !ok {
-			problems[id] = unavailable
-			continue
-		}
-		for _, choice := range chosen {
-			at := slices.IndexFunc(field.GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == choice })
-			if at < 0 || !may(field.GetOptions()[at].GetPermission()) {
-				problems[id] = unavailable
-				break
-			}
-			if reason := field.GetOptions()[at].GetDisabledReason(); reason != "" {
-				problems[id] = reason
-				break
-			}
+		if problem := choiceProblem(form.GetFields()[at], value, may); problem != "" {
+			problems[id] = problem
 		}
 	}
 	if len(problems) > 0 {
 		return nil, &InvalidError{Fields: problems}
 	}
 	return nil, nil
+}
+
+const unavailable = "This choice is not available."
+
+// choiceProblem says why a field does not take the value, "" when it does.
+func choiceProblem(field *pluginv1.RequestField, value *structpb.Value, may func(string) bool) string {
+	if len(field.GetOptions()) == 0 && field.GetType() != "select" && field.GetType() != "multiselect" {
+		return ""
+	}
+	chosen, ok := chosenOptions(value)
+	if !ok {
+		return unavailable
+	}
+	for _, choice := range chosen {
+		at := slices.IndexFunc(field.GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == choice })
+		if at < 0 || !may(field.GetOptions()[at].GetPermission()) {
+			return unavailable
+		}
+		if reason := field.GetOptions()[at].GetDisabledReason(); reason != "" {
+			return reason
+		}
+	}
+	return ""
 }
 
 // chosenOptions returns the options a value names. A value that is neither a

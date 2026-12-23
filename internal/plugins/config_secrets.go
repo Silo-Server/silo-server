@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	publicconfig "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/config"
 )
 
 // GlobalConfigFieldSets returns the top-level fields that are safe to expose
@@ -407,13 +408,10 @@ func HasGlobalConfigSchema(manifest *pluginv1.PluginManifest, configKey string) 
 	return globalConfigSchema(manifest, configKey) != nil
 }
 
+// globalConfigSchema returns the schema of a config entry. Every entry of a
+// repeatable schema has a key of its own.
 func globalConfigSchema(manifest *pluginv1.PluginManifest, configKey string) *pluginv1.ConfigSchema {
-	for _, schema := range manifest.GetGlobalConfigSchema() {
-		if schema != nil && schema.GetKey() == configKey {
-			return schema
-		}
-	}
-	return nil
+	return publicconfig.FindSchema(manifest.GetGlobalConfigSchema(), configKey)
 }
 
 func secretFieldSet(fields []string) map[string]struct{} {

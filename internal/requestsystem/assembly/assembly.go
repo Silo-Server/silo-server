@@ -26,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/requestsystem/notices"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/permissions"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/rules"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -37,6 +38,7 @@ type Assembly struct {
 	pool        *pgxpool.Pool
 	records     *requestsystem.Store
 	permissions *permissions.Store
+	rules       *rules.Store
 	outbox      *events.Outbox
 	facts       atomic.Pointer[library.Facts]
 	notifier    atomic.Pointer[notices.Notifier]
@@ -51,7 +53,7 @@ func New(pool *pgxpool.Pool, cipher *secret.Cipher) *Assembly {
 	held := permissions.NewStore(pool)
 	records := requestsystem.NewStore(pool, cipher, held)
 	records.UseLibrary(library.Complete)
-	return &Assembly{pool: pool, records: records, permissions: held, outbox: events.NewOutbox(pool)}
+	return &Assembly{pool: pool, records: records, permissions: held, rules: rules.NewStore(pool), outbox: events.NewOutbox(pool)}
 }
 
 // HostServices is what request plugins may call.
@@ -136,14 +138,16 @@ type Front struct {
 	Portal *portal.Service
 	// Requests answers the /requests operations for either system.
 	Requests *bridge.Service
+	// Rules is the administrator's side of the plugin's rules.
+	Rules *portal.RuleAdmin
 }
 
 // Front connects the built-in request service and returns what the API
 // serves. UsePlugins comes first.
 func (a *Assembly) Front(builtIn *mediarequests.Service) Front {
 	a.ratings.Store(builtIn)
-	service := portal.New(a.manager, a.records, builtIn, grants{a.permissions}, portal.NewAccounts(a.pool), a.runner.Wake)
-	return Front{Portal: service, Requests: bridge.New(builtIn, service, records{a})}
+	service := portal.New(a.manager, a.records, builtIn, grants{a.permissions}, portal.NewAccounts(a.pool), a.rules, a.runner.Wake)
+	return Front{Portal: service, Requests: bridge.New(builtIn, service, records{a}), Rules: portal.NewRuleAdmin(a.manager, a.rules, builtIn)}
 }
 
 // records implements bridge.Records.

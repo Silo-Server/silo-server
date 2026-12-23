@@ -468,37 +468,34 @@ func (reg *Registry) reorderAdminRequestRoutes(ctx context.Context, in *AdminReq
 	return &AdminRequestRouteCollectionOutput{Body: NewCollection(items)}, nil
 }
 
+// previewRequester is the account a preview is for, 0 for nobody.
+func previewRequester(id *ID) (int, *Problem) {
+	if id == nil {
+		return 0, nil
+	}
+	account, err := strconv.Atoi(string(*id))
+	if err != nil || account <= 0 {
+		return 0, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: "body.requester_user_id", Code: codeInvalid, Detail: "expected an account ID"})
+	}
+	return account, nil
+}
+
 func (reg *Registry) previewAdminRequestRoute(ctx context.Context, in *AdminRequestRoutePreviewInput) (*AdminRequestRoutePreviewOutput, error) {
 	s, p := reg.adminRequestRouteService()
 	if p != nil {
 		return nil, p
 	}
-	requester := 0
-	if in.Body.RequesterUserID != nil {
-		id, err := strconv.Atoi(string(*in.Body.RequesterUserID))
-		if err != nil || id <= 0 {
-			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-				WithErrors(ProblemError{Location: "body.requester_user_id", Code: codeInvalid, Detail: "expected an account ID"})
-		}
-		requester = id
+	requester, p := previewRequester(in.Body.RequesterUserID)
+	if p != nil {
+		return nil, p
 	}
 	preview, err := s.PreviewRoute(ctx, adminRequestViewer(ctx), mediarequests.MediaType(in.Body.MediaType), in.Body.TMDBID, requester)
 	if err != nil {
 		return nil, requestProblem(err)
 	}
 	out := new(AdminRequestRoutePreviewOutput)
-	f := preview.Facts
-	out.Body.Facts = AdminRequestRouteFacts{
-		GenreIDs: NonNil(f.GenreIDs), KeywordIDs: NonNil(f.KeywordIDs), OriginalLanguage: f.OriginalLanguage,
-		OriginCountries: NonNil(f.OriginCountries), Year: f.Year, NetworkIDs: NonNil(f.NetworkIDs),
-		CompanyIDs: NonNil(f.CompanyIDs), Anime: f.Anime,
-	}
-	if f.ContentRating != nil {
-		out.Body.Facts.ContentRating = *f.ContentRating
-	}
-	if f.SeriesStatus != nil {
-		out.Body.Facts.SeriesStatus = *f.SeriesStatus
-	}
+	out.Body.Facts = adminRequestRouteFactsOf(preview.Facts)
 	out.Body.Rules = make([]AdminRequestRoutePreviewRule, 0, len(preview.Rules))
 	for _, rule := range preview.Rules {
 		out.Body.Rules = append(out.Body.Rules, AdminRequestRoutePreviewRule{
@@ -514,6 +511,21 @@ func (reg *Registry) previewAdminRequestRoute(ctx context.Context, in *AdminRequ
 		})
 	}
 	return out, nil
+}
+
+func adminRequestRouteFactsOf(f mediarequests.RoutingFacts) AdminRequestRouteFacts {
+	out := AdminRequestRouteFacts{
+		GenreIDs: NonNil(f.GenreIDs), KeywordIDs: NonNil(f.KeywordIDs), OriginalLanguage: f.OriginalLanguage,
+		OriginCountries: NonNil(f.OriginCountries), Year: f.Year, NetworkIDs: NonNil(f.NetworkIDs),
+		CompanyIDs: NonNil(f.CompanyIDs), Anime: f.Anime,
+	}
+	if f.ContentRating != nil {
+		out.ContentRating = *f.ContentRating
+	}
+	if f.SeriesStatus != nil {
+		out.SeriesStatus = *f.SeriesStatus
+	}
+	return out
 }
 
 func (reg *Registry) searchAdminRequestRouteTitles(ctx context.Context, in *AdminRequestRouteTitleSearchInput) (*AdminRequestRouteTitleCollectionOutput, error) {

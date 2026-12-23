@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/idgen"
-	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
@@ -43,11 +41,6 @@ var routingOwnedConfigKeys = []string{
 	configServiceKind, configIsDefault, configIsDefault4K, configIs4K,
 	configAnimeEnabled, "anime_root_folder", "anime_quality_profile_id", "anime_tags",
 }
-
-var (
-	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
-	countryCode  = regexp.MustCompile(`^[A-Z]{2}$`)
-)
 
 // RoutePreview is how the routes would send one title right now.
 type RoutePreview struct {
@@ -507,8 +500,8 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 		fields["media_type"] = "Choose movies or series."
 	}
 	route.MediaType = mediaType
-	route.Conditions = normalizeConditions(route.Conditions)
-	validateConditions(route.Conditions, mediaType, fields)
+	route.Conditions = route.Conditions.Normalized()
+	route.Conditions.Validate(string(mediaType), fields)
 
 	integrations, err := s.store.ListIntegrations(ctx)
 	if err != nil {
@@ -520,7 +513,7 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	if route.IsFallback {
 		route.Enabled = true
 		route.SkipUHD = false
-		if !conditionsEmpty(route.Conditions) {
+		if !route.Conditions.Empty() {
 			fields["conditions"] = "Everything else takes every request; it can't have conditions."
 		}
 		// A saved fallback moves the media type to Silo's routing; without an
@@ -529,7 +522,7 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 			fields["hd.integration_id"] = "Choose the server that gets everything else."
 		}
 	} else {
-		if conditionsEmpty(route.Conditions) {
+		if route.Conditions.Empty() {
 			fields["conditions"] = "Add at least one condition. Requests no rule matches go to Everything else."
 		}
 		if route.HD.IntegrationID == "" && route.UHD.IntegrationID == "" && !route.SkipUHD {
@@ -613,130 +606,6 @@ func mediaTypePlural(mediaType MediaType) string {
 		return string(MediaTypeSeries)
 	}
 	return "movies"
-}
-
-func normalizeConditions(c RouteConditions) RouteConditions {
-	lower := func(values []string) []string {
-		var out []string
-		for _, v := range values {
-			if v = strings.ToLower(strings.TrimSpace(v)); v != "" && !slices.Contains(out, v) {
-				out = append(out, v)
-			}
-		}
-		return out
-	}
-	upper := func(values []string) []string {
-		var out []string
-		for _, v := range values {
-			if v = strings.ToUpper(strings.TrimSpace(v)); v != "" && !slices.Contains(out, v) {
-				out = append(out, v)
-			}
-		}
-		return out
-	}
-	ids := func(values []int) []int {
-		out := slices.Clone(values)
-		slices.Sort(out)
-		return slices.Compact(out)
-	}
-	c.GenreIDs, c.KeywordIDs = ids(c.GenreIDs), ids(c.KeywordIDs)
-	c.NetworkIDs, c.CompanyIDs = ids(c.NetworkIDs), ids(c.CompanyIDs)
-	c.RequesterUserIDs = ids(c.RequesterUserIDs)
-	c.OriginalLanguages, c.OriginCountries = lower(c.OriginalLanguages), upper(c.OriginCountries)
-	c.ExcludeGenreIDs, c.ExcludeKeywordIDs = ids(c.ExcludeGenreIDs), ids(c.ExcludeKeywordIDs)
-	c.ExcludeNetworkIDs, c.ExcludeCompanyIDs = ids(c.ExcludeNetworkIDs), ids(c.ExcludeCompanyIDs)
-	c.ExcludeRequesterUserIDs = ids(c.ExcludeRequesterUserIDs)
-	c.ExcludeOriginalLanguages, c.ExcludeOriginCountries = lower(c.ExcludeOriginalLanguages), upper(c.ExcludeOriginCountries)
-	c.SeriesStatuses, c.ExcludeSeriesStatuses = lower(c.SeriesStatuses), lower(c.ExcludeSeriesStatuses)
-	c.MaxContentRating = strings.TrimSpace(c.MaxContentRating)
-	return c
-}
-
-// msgIncludedAndExcluded refuses a value both wanted and excluded, which
-// makes a rule match nothing.
-const msgIncludedAndExcluded = "Remove the values that are in both \u201cis any of\u201d and \u201cis none of\u201d."
-
-func validateConditions(c RouteConditions, mediaType MediaType, fields map[string]string) {
-	for field, values := range map[string][]int{
-		condGenreIDs: c.GenreIDs, condKeywordIDs: c.KeywordIDs, condNetworkIDs: c.NetworkIDs,
-		condCompanyIDs: c.CompanyIDs, condRequesterUserIDs: c.RequesterUserIDs,
-		condExcludeGenreIDs: c.ExcludeGenreIDs, condExcludeKeywordIDs: c.ExcludeKeywordIDs,
-		condExcludeNetworkIDs: c.ExcludeNetworkIDs, condExcludeCompanyIDs: c.ExcludeCompanyIDs,
-		condExcludeRequesterUserIDs: c.ExcludeRequesterUserIDs,
-	} {
-		for _, v := range values {
-			if v <= 0 {
-				fields["conditions."+field] = "IDs must be positive."
-				break
-			}
-		}
-	}
-	for field, values := range map[string][]string{condOriginalLanguages: c.OriginalLanguages, condExcludeOriginalLanguages: c.ExcludeOriginalLanguages} {
-		for _, v := range values {
-			if !languageCode.MatchString(v) {
-				fields["conditions."+field] = "Use ISO 639-1 language codes such as ja or en."
-				break
-			}
-		}
-	}
-	for field, values := range map[string][]string{condOriginCountries: c.OriginCountries, condExcludeOriginCountries: c.ExcludeOriginCountries} {
-		for _, v := range values {
-			if !countryCode.MatchString(v) {
-				fields["conditions."+field] = "Use ISO 3166-1 country codes such as JP or US."
-				break
-			}
-		}
-	}
-	validateSeriesStatuses(c, mediaType, fields)
-	// A value both wanted and excluded makes the rule match nothing.
-	overlaps := slices.ContainsFunc(c.GenreIDs, func(v int) bool { return slices.Contains(c.ExcludeGenreIDs, v) }) ||
-		slices.ContainsFunc(c.KeywordIDs, func(v int) bool { return slices.Contains(c.ExcludeKeywordIDs, v) }) ||
-		slices.ContainsFunc(c.NetworkIDs, func(v int) bool { return slices.Contains(c.ExcludeNetworkIDs, v) }) ||
-		slices.ContainsFunc(c.CompanyIDs, func(v int) bool { return slices.Contains(c.ExcludeCompanyIDs, v) }) ||
-		slices.ContainsFunc(c.RequesterUserIDs, func(v int) bool { return slices.Contains(c.ExcludeRequesterUserIDs, v) }) ||
-		slices.ContainsFunc(c.OriginalLanguages, func(v string) bool { return slices.Contains(c.ExcludeOriginalLanguages, v) }) ||
-		slices.ContainsFunc(c.OriginCountries, func(v string) bool { return slices.Contains(c.ExcludeOriginCountries, v) })
-	if overlaps {
-		fields["conditions"] = msgIncludedAndExcluded
-	}
-	if c.MaxContentRating != "" {
-		if _, ok := ratingAge(c.MaxContentRating); !ok {
-			fields["conditions."+condMaxContentRating] = "Choose a rating such as G, PG, PG-13 or TV-Y7."
-		}
-	}
-	for field, year := range map[string]int{"year_from": c.YearFrom, "year_to": c.YearTo} {
-		if year != 0 && (year < 1870 || year > 2200) {
-			fields["conditions."+field] = "Use a year between 1870 and 2200."
-		}
-	}
-	if c.YearFrom != 0 && c.YearTo != 0 && c.YearFrom > c.YearTo {
-		fields["conditions.year_to"] = "The end year comes before the start year."
-	}
-}
-
-// validateSeriesStatuses checks the status conditions: series rules only,
-// statuses as the catalog spells them, none both wanted and excluded.
-func validateSeriesStatuses(c RouteConditions, mediaType MediaType, fields map[string]string) {
-	for field, values := range map[string][]string{condSeriesStatuses: c.SeriesStatuses, condExcludeSeriesStatuses: c.ExcludeSeriesStatuses} {
-		switch {
-		case len(values) > 0 && mediaType == MediaTypeMovie:
-			fields["conditions."+field] = "Only series rules can match on status."
-		case slices.ContainsFunc(values, func(v string) bool { return !slices.Contains(showstatus.Known, v) }):
-			fields["conditions."+field] = "Use the statuses " + strings.Join(showstatus.Known, ", ") + "."
-		}
-	}
-	if slices.ContainsFunc(c.SeriesStatuses, func(v string) bool { return slices.Contains(c.ExcludeSeriesStatuses, v) }) {
-		fields["conditions"] = msgIncludedAndExcluded
-	}
-}
-
-func conditionsEmpty(c RouteConditions) bool {
-	lists := len(c.GenreIDs) + len(c.KeywordIDs) + len(c.OriginalLanguages) + len(c.OriginCountries) +
-		len(c.NetworkIDs) + len(c.CompanyIDs) + len(c.RequesterUserIDs) +
-		len(c.ExcludeGenreIDs) + len(c.ExcludeKeywordIDs) + len(c.ExcludeOriginalLanguages) +
-		len(c.ExcludeOriginCountries) + len(c.ExcludeNetworkIDs) + len(c.ExcludeCompanyIDs) +
-		len(c.ExcludeRequesterUserIDs) + len(c.SeriesStatuses) + len(c.ExcludeSeriesStatuses)
-	return c.Anime == nil && lists == 0 && c.YearFrom == 0 && c.YearTo == 0 && c.MaxContentRating == ""
 }
 
 // kindLabel names a server kind as admins see it.

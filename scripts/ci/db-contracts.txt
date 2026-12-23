@@ -1530,6 +1530,8 @@
 ./internal/plugins TestProvisionedReplacementValidatesStoredConfigDB
 ./internal/plugins TestProvisionedReplacementProtectsNestedCredentialDB
 ./internal/plugins TestLegacyReplacementPreservesCredentialProtectionDB
+./internal/plugins TestRemoveConfigEntryDB
+./internal/plugins TestReplacementProtectsRepeatedEntriesDB
 ./internal/plugins TestReenableRejectsIneligibleStableBindingDB
 
 # Updating an installed plugin from its catalog stops the running plugin only
@@ -2841,6 +2843,8 @@
 # Requests stored for a request_system.v1 plugin: approval, limits, unique keys,
 # repeated actions, due claims, deletions, and isolation between plugins.
 ./internal/requestsystem TestLimitRaceDB
+./internal/requestsystem/rules TestRulesDB
+./internal/requestsystem/rules TestRulesAddedAtOnceDB
 ./internal/requestsystem TestTitleRaceDB
 ./internal/requestsystem TestUniqueKeysFollowOpenRecordsDB
 ./internal/requestsystem TestStaleRevisionDB

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -651,6 +652,11 @@ func (f *fakeServiceConfigStore) PutGlobalConfig(
 		value:          cloneConfigMap(value),
 	})
 	return f.putErr
+}
+
+func (f *fakeServiceConfigStore) DeleteGlobalConfig(_ context.Context, installationID int, key string, _ time.Time) (bool, error) {
+	f.configsByInstallation[installationID] = slices.DeleteFunc(f.configsByInstallation[installationID], func(config *RuntimeConfig) bool { return config.Key == key })
+	return true, nil
 }
 
 func (f *fakeServiceConfigStore) CompareAndSwapGlobalConfig(

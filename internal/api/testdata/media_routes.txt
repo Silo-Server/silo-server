@@ -417,6 +417,8 @@ PUT /api/v2/admin/plugins/installations/{id}	non-media
 PUT /api/v2/admin/plugins/installations/{id}/auth-binding	non-media
 POST /api/v2/admin/plugins/installations/{id}/auth-binding/test	non-media
 PUT /api/v2/admin/plugins/installations/{id}/config	non-media
+POST /api/v2/admin/plugins/installations/{id}/config/entries	non-media
+DELETE /api/v2/admin/plugins/installations/{id}/config/entries/{schema_key}/{entry_id}	non-media
 POST /api/v2/admin/plugins/installations/{id}/config/test	non-media
 GET /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
 PUT /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
@@ -498,6 +500,14 @@ GET /api/v2/admin/request-settings	non-media
 PUT /api/v2/admin/request-settings	non-media
 GET /api/v2/admin/request-system	non-media
 PUT /api/v2/admin/request-system	non-media
+GET /api/v2/admin/request-system/rules	non-media
+POST /api/v2/admin/request-system/rules	non-media
+POST /api/v2/admin/request-system/rules/form	non-media
+POST /api/v2/admin/request-system/rules/order	non-media
+POST /api/v2/admin/request-system/rules/preview	non-media
+DELETE /api/v2/admin/request-system/rules/{id}	non-media
+GET /api/v2/admin/request-system/rules/{id}	non-media
+PUT /api/v2/admin/request-system/rules/{id}	non-media
 GET /api/v2/admin/request-users/{user_id}/limit	non-media
 PUT /api/v2/admin/request-users/{user_id}/limit	non-media
 GET /api/v2/admin/request-users/{user_id}/usage	non-media
@@ -1723,6 +1733,8 @@ PUT /api/v2/admin/plugins/installations/{id}	non-media
 PUT /api/v2/admin/plugins/installations/{id}/auth-binding	non-media
 POST /api/v2/admin/plugins/installations/{id}/auth-binding/test	non-media
 PUT /api/v2/admin/plugins/installations/{id}/config	non-media
+POST /api/v2/admin/plugins/installations/{id}/config/entries	non-media
+DELETE /api/v2/admin/plugins/installations/{id}/config/entries/{schema_key}/{entry_id}	non-media
 POST /api/v2/admin/plugins/installations/{id}/config/test	non-media
 GET /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
 PUT /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
@@ -1804,6 +1816,14 @@ GET /api/v2/admin/request-settings	non-media
 PUT /api/v2/admin/request-settings	non-media
 GET /api/v2/admin/request-system	non-media
 PUT /api/v2/admin/request-system	non-media
+GET /api/v2/admin/request-system/rules	non-media
+POST /api/v2/admin/request-system/rules	non-media
+POST /api/v2/admin/request-system/rules/form	non-media
+POST /api/v2/admin/request-system/rules/order	non-media
+POST /api/v2/admin/request-system/rules/preview	non-media
+DELETE /api/v2/admin/request-system/rules/{id}	non-media
+GET /api/v2/admin/request-system/rules/{id}	non-media
+PUT /api/v2/admin/request-system/rules/{id}	non-media
 GET /api/v2/admin/request-users/{user_id}/limit	non-media
 PUT /api/v2/admin/request-users/{user_id}/limit	non-media
 GET /api/v2/admin/request-users/{user_id}/usage	non-media

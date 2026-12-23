@@ -17,6 +17,7 @@ The built-in system is planned for deprecation. By-hand requests on a server wit
 | Blocked profiles and content-rating limits | Request display: phase, label, and progress |
 | Record storage, backups, and listings | When a request finishes, needs attention, or ends |
 | Library contents | What to notify users about, and when |
+| Which administrator rules a request matches | What a rule can set, and what follows from it |
 
 A plugin can apply stricter rules than Silo, never looser ones. Because plugins run as trusted code ([plugin trust](plugin-trust.md)), these host checks guard against bugs rather than hostile plugins.
 
@@ -26,6 +27,8 @@ A plugin can apply stricter rules than Silo, never looser ones. Because plugins 
 | --- | --- |
 | `internal/requestsystem` | Records, atomic commits, actions, and due work |
 | `internal/requestsystem/permissions` | Permission catalog and effective grant resolution |
+| `internal/requestsystem/rules` | The administrator's rules for a plugin |
+| `internal/requests/conditions` | Rule conditions and matching, shared with the built-in router |
 | `internal/requestsystem/portal` | Pre-call access checks, read APIs, active system state, and background runner |
 | `internal/requestsystem/library` | Library facts and change detection |
 | `internal/requestsystem/events` | Durable outbox for plugin events |
@@ -86,6 +89,16 @@ Silo re-evaluates permissions on every commit, so policy changes affect waiting 
 - Renaming a permission preserves its settings because storage is keyed by permission key.
 - Settings are keyed by plugin ID rather than installation ID, so they survive uninstall and reinstall.
 
+## Rules
+
+Administrators can make rules such as "send anime to its own server" for a plugin whose `request_system` descriptor sets `supports_rules`. Silo owns the list, its order per media type, the conditions, and the matching, so plugins do not each have to build them. A plugin only answers what a rule can set (`RuleForm`) and describes what its rules do (`DescribeRules`). Silo knows nothing of servers, versions, or folders: it stores a rule's values under the plugin's field IDs and hands them back.
+
+Conditions are those of the built-in [routing rules](media-requests.md#routing), in the same JSON (`internal/requests/conditions`). Silo looks movies and series up itself; of any other title it knows only the year, the rating, and who asks, so rules for other media types take only those conditions.
+
+Each `Act` call that can lead to an order carries every enabled rule that matches, in order; the plugin combines them. For a new request the requester is the person acting. For an action on a record it is the person who made the request, whoever acts, and the rules are read as they are now, so an approval or a retry uses the current rules. Canceling and declining order nothing, so those calls carry no rules and never wait for a title to be looked up. Titles are looked up only when an enabled rule of the media type needs it. When that fails, the action fails with a temporary error: leaving the rule out could send the title to the wrong server. A repeated `submission_id` still gets its first answer after the rules changed.
+
+Saving a rule first asks the plugin for the form with `before_save`; a value the form does not have, does not offer, or refuses is reported at its field, and nothing is stored. The list still loads when the plugin does not answer within five seconds, without its descriptions. Rules are keyed by plugin and capability ID like records, so they survive an uninstall and are in full backups; a restore keeps a rule turned off if either side has it off.
+
 ## Reads never wait for the plugin
 
 Title badges and request lists are served from stored records. If the plugin goes down, existing requests remain readable and new actions return an error saying the request system is unavailable. Plugins can also page through their own stored records with `ListRecords` (up to 100 per page, newest first, including private `data`); it never returns another plugin's records.
@@ -97,6 +110,8 @@ A title's `requestable` flag means Silo allows another request, not that any cho
 ## Plugin settings
 
 The plugin declares its settings as `global_config_schema` entries. Silo renders them on **Settings > Requests** and on the plugin's page, loads live choices through the plugin's connection check, stores the secrets, and saves an entry only after the plugin checks it. A request plugin does not need its own page.
+
+An entry declared `repeatable`, such as one per extra server, can be added up to 50 times. Each is stored as an entry of its own under `<key>/<id>`, with an ID Silo makes that never changes, so checks, secrets, destination fields, and environment-managed fields work for each as for any other entry. Editing one that was removed meanwhile fails instead of bringing it back. A plugin that checks before saving is also asked before one is removed.
 
 ## Multiple servers
 

@@ -487,6 +487,7 @@ type Dependencies struct {
 	RequestPermissions      RequestPermissionService
 	RequestSystem           RequestSystemService
 	RequestSystemSettings   RequestSystemSettingsService
+	RequestRules            RequestRulesService
 	Requests                MediaRequestService
 	RequestLifecycle        RequestLifecycleService
 	WatchProviders          WatchProviderService

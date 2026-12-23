@@ -63,6 +63,16 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	return out, nil
 }
 
+// TitleFacts looks up what rules match a title on. It fails with
+// ErrTitleUnavailable when the metadata service cannot say.
+func (s *Service) TitleFacts(ctx context.Context, mediaType MediaType, tmdbID int) (RoutingFacts, error) {
+	detail := s.requestDetail(ctx, mediaType, tmdbID)
+	if detail == nil {
+		return RoutingFacts{}, ErrTitleUnavailable
+	}
+	return s.routingFacts(ctx, detail), nil
+}
+
 // CheckTitleAccess is CheckTitleRequest for a title Silo named before: a
 // profile with a rating limit may not ask for more of a title above it.
 func (s *Service) CheckTitleAccess(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {

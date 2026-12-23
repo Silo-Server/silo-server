@@ -11,6 +11,7 @@ import (
 	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
 
@@ -81,6 +82,7 @@ type wanted struct {
 	seasons []*pluginv1.RequestTitleSeason
 	facts   *pluginv1.RequestTitleFacts
 	source  requestsystem.Source
+	known   conditions.Facts // what rules match it on
 }
 
 // titleToRequest checks that the viewer may ask for the title of a create, and
@@ -110,7 +112,7 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 		return nil, nil, mediarequests.ErrAlreadyRequested
 	}
 	return &wanted{
-		title: titleOf(title), seasons: seasonsOf(title), facts: factsOf(title), source: requestsystem.Source{PosterPath: title.PosterPath},
+		title: titleOf(title), seasons: seasonsOf(title), facts: factsOf(title), source: requestsystem.Source{PosterPath: title.PosterPath}, known: title.Facts,
 	}, grants, nil
 }
 
@@ -132,20 +134,10 @@ func (s *Service) foundTitle(ctx context.Context, system *System, viewer Viewer,
 	if err != nil {
 		return nil, nil, err
 	}
-	asked := &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: action.ExternalIDs}
-	found, err := s.findTitles(ctx, system, &pluginv1.FindRequestTitlesRequest{
-		MediaType: action.MediaType, Locale: viewer.Locale, By: &pluginv1.FindRequestTitlesRequest_Title{Title: asked},
-	})
+	match, err := lookUp(ctx, s.systems, system, &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: action.ExternalIDs}, viewer.Locale)
 	if err != nil {
 		return nil, nil, err
 	}
-	at := slices.IndexFunc(found.GetTitles(), func(match *pluginv1.RequestTitleMatch) bool {
-		return requestsystem.SameTitle(asked, match.GetTitle())
-	})
-	if at < 0 {
-		return nil, nil, mediarequests.ErrTitleUnavailable
-	}
-	match := found.GetTitles()[at]
 	within, err := s.access.WithinCeiling(ctx, viewer.Viewer, match.GetContentRating())
 	if err != nil {
 		return nil, nil, err
@@ -153,7 +145,7 @@ func (s *Service) foundTitle(ctx context.Context, system *System, viewer Viewer,
 	if !within[0] {
 		return nil, nil, ErrForbidden
 	}
-	return &wanted{title: match.GetTitle(), source: requestsystem.Source{
+	return &wanted{title: match.GetTitle(), known: statedFacts(match.GetTitle(), match.GetContentRating()), source: requestsystem.Source{
 		ImageURL: match.GetImageUrl(), ContentRating: match.GetContentRating(), AskedIDs: action.ExternalIDs,
 	}}, grants, nil
 }
@@ -174,8 +166,25 @@ func (s *Service) checkTitleAccess(ctx context.Context, viewer Viewer, title *pl
 	return err
 }
 
-func (s *Service) findTitles(ctx context.Context, system *System, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
-	plugin, err := s.systems.Plugin(ctx, system.Owner)
+// lookUp has the plugin find a title of a type Silo does not look up.
+func lookUp(ctx context.Context, systems Systems, system *System, asked *pluginv1.RequestTitle, locale string) (*pluginv1.RequestTitleMatch, error) {
+	found, err := findTitles(ctx, systems, system, &pluginv1.FindRequestTitlesRequest{
+		MediaType: asked.GetMediaType(), Locale: locale, By: &pluginv1.FindRequestTitlesRequest_Title{Title: asked},
+	})
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(found.GetTitles(), func(match *pluginv1.RequestTitleMatch) bool {
+		return requestsystem.SameTitle(asked, match.GetTitle())
+	})
+	if at < 0 {
+		return nil, mediarequests.ErrTitleUnavailable
+	}
+	return found.GetTitles()[at], nil
+}
+
+func findTitles(ctx context.Context, systems Systems, system *System, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
+	plugin, err := systems.Plugin(ctx, system.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +225,7 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, mediaType, query, p
 	if _, err := s.mayRequest(ctx, system, viewer, mediaType); err != nil {
 		return nil, "", err
 	}
-	found, err := s.findTitles(ctx, system, &pluginv1.FindRequestTitlesRequest{
+	found, err := findTitles(ctx, s.systems, system, &pluginv1.FindRequestTitlesRequest{
 		MediaType: mediaType, Locale: viewer.Locale, PageToken: pageToken, By: &pluginv1.FindRequestTitlesRequest_Query{Query: query},
 	})
 	if err != nil {

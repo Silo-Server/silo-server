@@ -129,6 +129,7 @@ var stricterFlags = func() []stricterFlag {
 		flag("issue_tracker_connections", "relay_comments", false, "issue tracker comment sharing"),
 		flag("issue_tracker_connections", "show_tracker_messages", false, "issue tracker messages shown to reporters"),
 		flag("request_routes", columnEnabled, false, "request route"),
+		flag("request_system_rules", columnEnabled, false, "request rule"),
 		{table: "subtitle_provider_config", column: columnEnabled, stricter: false, id: "t.provider_name", key: noKey, scope: everyRow,
 			describe: `format('subtitle provider %s kept off', t.provider_name)`},
 		{table: "marker_provider_config", column: "contribute_enabled", stricter: false, id: "t.provider", key: noKey, scope: everyRow,

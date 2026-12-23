@@ -227,15 +227,53 @@ func (s *RuntimeConfigStore) compareAndSwapGlobalConfig(
 	if tag.RowsAffected() == 0 {
 		return false, nil
 	}
+	if err := commitConfigUpdate(ctx, tx, installationID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// commitConfigUpdate advances the runtime generation, so every server restarts
+// the plugin with the changed configuration.
+func commitConfigUpdate(ctx context.Context, tx pgx.Tx, installationID int) error {
 	if _, err := tx.Exec(ctx, `UPDATE plugin_installations
 		SET runtime_generation = runtime_generation + 1, updated_at = NOW()
 		WHERE id = $1`, installationID); err != nil {
-		return false, fmt.Errorf("advance plugin runtime generation: %w", err)
+		return fmt.Errorf("advance plugin runtime generation: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit plugin config update: %w", err)
+		return fmt.Errorf("commit plugin config update: %w", err)
 	}
-	return true, nil
+	return nil
+}
+
+// DeleteGlobalConfig removes an entry when it is still the version the caller
+// read. One the environment provides stays.
+func (s *RuntimeConfigStore) DeleteGlobalConfig(ctx context.Context, installationID int, key string, expectedUpdatedAt time.Time) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin plugin config removal: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockPluginInstallation(ctx, tx, installationID); err != nil {
+		return false, err
+	}
+	ownership, err := LoadProvisionOwnership(ctx, tx, installationID)
+	if err != nil {
+		return false, err
+	}
+	if len(ownership.ConfigFields[key]) > 0 {
+		return false, &ManagedByEnvironmentError{Field: "config." + key}
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM plugin_runtime_configs
+		WHERE plugin_installation_id = $1 AND config_key = $2 AND updated_at = $3`, installationID, key, expectedUpdatedAt)
+	if err != nil {
+		return false, fmt.Errorf("removing plugin runtime config: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	return true, commitConfigUpdate(ctx, tx, installationID)
 }
 
 func (s *RuntimeConfigStore) checkOwnedConfigCAS(

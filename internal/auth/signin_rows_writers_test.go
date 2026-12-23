@@ -102,7 +102,7 @@ var installationRowLockers = map[string]string{
 	"internal/plugins/provision_apply.go:lockTargetsAndReleaseOwnership": beforeSettings,
 	"internal/plugins/provision_apply.go:advanceProvisionRuntime":        beforeSettings,
 	"internal/plugins/provision_apply.go:applyValues":                    beforeSettings,
-	"internal/plugins/runtime_config.go:compareAndSwapGlobalConfig":      beforeSettings,
+	"internal/plugins/runtime_config.go:commitConfigUpdate":              beforeSettings,
 	// A key-share lock through a JOIN, in one statement of its own.
 	"internal/plugins/event_delivery_store.go:Enqueue": beforeSettings,
 	// Key share, in id order, under the request routing lock: its callers

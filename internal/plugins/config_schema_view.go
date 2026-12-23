@@ -17,6 +17,8 @@ type ConfigSchemaView struct {
 	AdminForm         *AdminFormView `json:"admin_form,omitempty"`
 	CheckBeforeSave   bool           `json:"check_before_save,omitempty"`
 	DestinationFields []string       `json:"destination_fields,omitempty"`
+	Repeatable        bool           `json:"repeatable,omitempty"`
+	NameField         string         `json:"name_field,omitempty"`
 }
 
 type AdminFormView struct {
@@ -89,6 +91,8 @@ func ConfigSchemaViews(schemas []*pluginv1.ConfigSchema) []ConfigSchemaView {
 			AdminForm:         AdminFormViewFromProto(schema.GetAdminForm()),
 			CheckBeforeSave:   schema.GetCheckBeforeSave(),
 			DestinationFields: schema.GetDestinationFields(),
+			Repeatable:        schema.GetRepeatable(),
+			NameField:         schema.GetNameField(),
 		})
 	}
 	return views

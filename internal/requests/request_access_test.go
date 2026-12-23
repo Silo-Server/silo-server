@@ -106,3 +106,17 @@ func TestCheckTitleRequestRefuses(t *testing.T) {
 		})
 	}
 }
+
+// Rules must not take a title nobody could look up for one they do not match.
+func TestTitleFacts(t *testing.T) {
+	client := &fakeTMDBClient{detail: &tmdb.MediaDetail{MediaType: "series", Year: 1999, OriginalLanguage: "ja", Status: "Ended"}}
+	service := newTestServiceWithTMDB(newFakeStore(), client)
+	facts, err := service.TitleFacts(t.Context(), MediaTypeSeries, 550)
+	if err != nil || facts.Year != 1999 || facts.OriginalLanguage != "ja" || facts.SeriesStatus == nil || *facts.SeriesStatus != "ended" {
+		t.Errorf("facts = %+v, %v", facts, err)
+	}
+	client.detail = nil
+	if _, err := service.TitleFacts(t.Context(), MediaTypeSeries, 550); !errors.Is(err, ErrTitleUnavailable) {
+		t.Errorf("of a title TMDB does not answer for: %v", err)
+	}
+}
