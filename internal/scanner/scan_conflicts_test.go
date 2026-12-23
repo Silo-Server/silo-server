@@ -20,9 +20,9 @@ func TestWriteConflictsKeepHeldSourcesForUnsettledMoves(t *testing.T) {
 		{fmt.Errorf("relinking moved file: %w", &moveRecoveryError{source: "/library/Old/Show.mkv", err: errStandInUndecided}), false, "/library/Old/Show.mkv"},
 	} {
 		var c scanWriteConflicts
-		c.record(tc.err, "/library/Show", group)
-		if c.movesUnsettled != tc.unsettled || !c.locations[group.ObservedRootPath] || !c.groups["show"] || !c.roots["/library/Show"] {
-			t.Errorf("%v: unsettled=%v locations=%v groups=%v roots=%v", tc.err, c.movesUnsettled, c.locations, c.groups, c.roots)
+		c.record(tc.err, group)
+		if c.movesUnsettled != tc.unsettled || !c.locations[group.ObservedRootPath] || !c.groups["show"] {
+			t.Errorf("%v: unsettled=%v locations=%v groups=%v", tc.err, c.movesUnsettled, c.locations, c.groups)
 		}
 		if tc.source != "" && !slices.Contains(c.moveSources, tc.source) {
 			t.Errorf("%v: held source not protected: %v", tc.err, c.moveSources)
