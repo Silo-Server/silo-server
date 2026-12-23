@@ -605,7 +605,8 @@ func streamTokenFromRequest(r *http.Request) string {
 // another stream. A session whose output is a Cast receiver keeps it too: the
 // Cast sender takes the token it signs sidecar subtitle URLs with from the
 // plan URL's query, so the path form would leave the receiver's subtitles
-// unauthorized. Its playlists keep the query form they had before.
+// unauthorized. Without the feature, its playlists repeat the query on every
+// URI.
 func transcodeManifestURL(sessionID, token string, queryToken bool) string {
 	if token == "" {
 		return fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID)

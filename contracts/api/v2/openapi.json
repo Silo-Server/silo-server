@@ -316042,6 +316042,9 @@
           "copy_video_mpegts": {
             "type": "boolean"
           },
+          "hls_variable_substitution": {
+            "type": "boolean"
+          },
           "hw_accel": {
             "type": "string"
           },

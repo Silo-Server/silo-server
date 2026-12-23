@@ -518,6 +518,15 @@ func TestMovedRecipeWriteRequiresTheLiveRoute(t *testing.T) {
 	}
 }
 
+// A moved transport keeps the client's hls_variable_substitution_v1 opt-in:
+// without it the new node would write the query on every segment URI again.
+func TestRelayMoveKeepsTheVariableSubstitutionOptIn(t *testing.T) {
+	card := playback.RecipeCard{HLSVariableSubstitution: true}
+	if req := rehomeStartRequestV3(card, "transport", "", -1); !req.HLSVariableSubstitution {
+		t.Fatal("rehome start request dropped hls_variable_substitution_v1")
+	}
+}
+
 // TestRelayMoveRollbackReleasesOnlyItsOwnStart pins that a move's rollback
 // names the start it sent. The release runs in the background, and by the time
 // it reaches the node another API server's move may have started the same

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -138,10 +139,9 @@ func TestLongTitlePlaylistsCarryTheSignedQueryOnce(t *testing.T) {
 		maxBytes  = 1 << 20
 	)
 	rawQuery := "st=" + strings.Repeat("eyJzaWQiOi", 165)
-	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: fourHours}
-	copyOpts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: fourHours, KeyframePlaylist: true}
+	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: fourHours, HLSVariableSubstitution: true}
+	copyOpts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: fourHours, KeyframePlaylist: true, HLSVariableSubstitution: true}
 	growing := copyOpts
-	growing.HLSVariableSubstitution = true
 	growing.TotalDuration = 0
 	ext := hlsSegmentExtension(copyOpts)
 
@@ -194,6 +194,63 @@ func TestLongTitlePlaylistsCarryTheSignedQueryOnce(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func realPlaylistSession(t *testing.T, opts TranscodeOpts, playlist string) *TranscodeSession {
+	t.Helper()
+	dir := t.TempDir()
+	writeManifestFixture(t, dir, playlist)
+	return &TranscodeSession{outputDir: dir, opts: opts}
+}
+
+// TestPlaylistsStayLiteralWithoutSubstitutionFeature pins the playlists the
+// server builds or rewrites for a client that did not negotiate
+// hls_variable_substitution_v1 (AetherEngine on Apple platforms parses them
+// itself, and the webOS and Tizen AVPlay native players do not resolve
+// EXT-X-DEFINE): however long the title, every URI keeps the literal query,
+// byte for byte.
+func TestPlaylistsStayLiteralWithoutSubstitutionFeature(t *testing.T) {
+	token := strings.Repeat("eyJzaWQiOi", 165)
+	opts := TranscodeOpts{TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, TotalDuration: 4 * 60 * 60}
+	ext := hlsSegmentExtension(opts)
+
+	encoded := TranscodeOpts{TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TotalDuration: 4 * 60 * 60}
+	keyframeOpts := opts
+	keyframeOpts.KeyframePlaylist = true
+	for name, session := range map[string]*TranscodeSession{
+		"encoded transcode, synthetic VOD":       {opts: encoded},
+		"copy remux, complete keyframe playlist": {opts: keyframeOpts, copyPlan: &copySegmentPlan{durations: slices.Repeat([]float64{2.002}, 7200)}},
+	} {
+		manifest := buildManifestForTest(t, session, "st="+token)
+		if bytes.Contains(manifest, []byte("#EXT-X-DEFINE")) || bytes.Contains(manifest, []byte("#EXT-X-VERSION:8")) {
+			t.Fatalf("%s: playlist uses EXT-X-DEFINE without the feature", name)
+		}
+		if got := bytes.Count(manifest, []byte("?st="+token+"\n")); got != 7200 {
+			t.Fatalf("%s: %d segment URIs carry the literal query, want 7200", name, got)
+		}
+	}
+	fixture := ffmpegPlaylistFixture(7200, ext, true)
+	literal := func(playlist, prefix, suffix string) string {
+		lines := strings.Split(playlist, "\n")
+		for i, line := range lines {
+			switch {
+			case strings.HasPrefix(line, "#EXT-X-MAP:URI=\""):
+				lines[i] = `#EXT-X-MAP:URI="` + prefix + strings.TrimSuffix(strings.TrimPrefix(line, `#EXT-X-MAP:URI="`), `"`) + suffix + `"`
+			case line != "" && line[0] != '#':
+				lines[i] = prefix + line + suffix
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	event := buildManifestForTest(t, realPlaylistSession(t, opts, fixture), "st="+token)
+	if want := literal(string(stabilizeCopyHLSRemountTimeline([]byte(fixture), opts)), "segment/", "?st="+token); string(event) != want {
+		t.Fatal("copy EVENT playlist differs from the literal form")
+	}
+	relayed := AppendManifestQueryParam(relayedNodePlaylist(t, fixture), "st", token)
+	if want := literal(fixture, "segment/", "?st="+token); string(relayed) != want {
+		t.Fatal("relayed node playlist differs from the literal form")
 	}
 }
 

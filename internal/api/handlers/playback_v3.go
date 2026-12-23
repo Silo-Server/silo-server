@@ -277,9 +277,10 @@ type mediaAuthModeV3 struct {
 	proxyEgress bool
 	// hlsVariableSubstitution is the hls delivery's
 	// hls_variable_substitution_v1 feature on /api/v2: a playlist the server
-	// rewrites (FFmpeg's real playlist, a relayed node playlist) may carry a
-	// credential-sized query once through EXT-X-DEFINE. It changes playlist
-	// text only, so it is not part of plan identity.
+	// builds or rewrites (the synthetic or keyframe playlist, FFmpeg's real
+	// playlist, a relayed node playlist) may carry a credential-sized query
+	// once through EXT-X-DEFINE. It changes playlist text only, so it is not
+	// part of plan identity.
 	hlsVariableSubstitution bool
 	// hlsQueryStreamToken puts the stream token of the plan's API-local HLS
 	// URL in the ?st= query instead of the path (transcodeManifestURL). It
@@ -5253,6 +5254,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	req.SourceGrant = grant
 	req.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
+	req.HLSVariableSubstitution = mode.hlsVariableSubstitution
 	req.KeyframePlaylist = videoCodec == "copy" && h.playbackConfig().KeyframePlaylistFor(req.CopyVideoMPEGTS)
 	req.CopyAudioCodec = copiedAudioCodecV3(result)
 	if playback.IsAudioToAACStereoDownmixV3(req.SourceAudioChannels, req.TargetCodecAudio, req.TargetAudioChannels) {
