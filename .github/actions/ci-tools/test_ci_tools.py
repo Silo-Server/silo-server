@@ -52,23 +52,21 @@ class Repo:
 
 class SelectionTests(unittest.TestCase):
     def test_paths_select_the_jobs_that_read_them(self):
-        for path, go, web, darwin in (
-            ("internal/catalog/repo.go", True, False, False),
-            ("migrations/sql/1_a.sql", True, False, False),
-            ("internal/nodeinstall/install.go", True, False, True),
-            ("internal/procgroup/kill_darwin.go", True, False, True),
-            ("web/src/pages/Home.tsx", False, True, False),
-            ("web/src/api/v2/schema.ts", True, True, False),
-            ("contracts/api/v2/openapi.json", True, True, False),
-            (".github/workflows/ci.yml", True, True, False),
-            ("go.mod", True, True, True),
-            ("docs/architecture/email.md", False, False, False),
-            ("docs/design/schemas/a.md", True, True, False),
-            ("something/new.bin", True, True, True),
+        for path, go, web in (
+            ("internal/catalog/repo.go", True, False),
+            ("migrations/sql/1_a.sql", True, False),
+            ("web/src/pages/Home.tsx", False, True),
+            ("web/src/api/v2/schema.ts", True, True),
+            ("contracts/api/v2/openapi.json", True, True),
+            (".github/workflows/ci.yml", True, True),
+            ("go.mod", True, True),
+            ("docs/architecture/email.md", False, False),
+            ("docs/design/schemas/a.md", True, True),
+            ("something/new.bin", True, True),
         ):
             with self.subTest(path):
                 plan = jobs.classify([path])
-                self.assertEqual((plan["go"], plan["web"], plan["darwin"]), (go, web, darwin))
+                self.assertEqual((plan["go"], plan["web"]), (go, web))
 
     def test_a_diff_that_cannot_be_trusted_runs_everything(self):
         with tempfile.TemporaryDirectory() as directory:

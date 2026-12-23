@@ -246,6 +246,7 @@ make verify-apiv2-web-types
 make verify-apiv2-contract          # BASE_REF=origin/<pr-base> when not main
 make verify-apiv2-fixtures
 go test -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+make verify-darwin-node             # type-checks the macOS node
 make verify-local-paths
 make verify-case-collisions
 make verify-actionlint              # actionlint 1.7.12, when workflows change
@@ -283,8 +284,8 @@ inputs change.
   cache pull requests start from.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
   module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to
-  avoid repeating the suite's assertions. It builds the macOS node when the diff
-  can break that build.
+  avoid repeating the suite's assertions. It also type-checks the macOS node, which
+  Linux never compiles.
 - `Go database` runs the tests that need Postgres, on four runners.
 - `Web` lints, typechecks and builds in one job. `Web test` runs the suite.
 - `Repository checks` needs no toolchain and runs on every pull request.

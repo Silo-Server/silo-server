@@ -80,7 +80,6 @@ jobs:
     outputs:
       go: ${{ steps.plan.outputs.go }}
       web: ${{ steps.plan.outputs.web }}
-      darwin: ${{ steps.plan.outputs.darwin }}
       web_settings_binding: ${{ steps.plan.outputs.web_settings_binding }}
       web_apiv2_types: ${{ steps.plan.outputs.web_apiv2_types }}
     steps:
@@ -457,30 +456,6 @@ jobs:
         env:
           CONTRACT_BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
-
-      # Linux never compiles the macOS node, and the image build on main needs
-      # it. A pull request can break it through the paths the selector knows, a
-      # package that has macOS files, a platform API, a build tag or cgo.
-      - name: Build the macOS node
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && github.event_name == 'pull_request' }}
-        shell: bash
-        env:
-          DARWIN_PATHS_CHANGED: ${{ needs.select.outputs.darwin }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          code=('*.go' ':!*_test.go')
-          git diff "origin/$BASE_REF...HEAD" -- "${code[@]}" > "$RUNNER_TEMP/go.diff"
-          git diff --name-only "origin/$BASE_REF...HEAD" -- "${code[@]}" | xargs -r -n1 dirname | sort -u > "$RUNNER_TEMP/changed-dirs"
-          git ls-files '*_darwin.go' | xargs -n1 dirname | sort -u > "$RUNNER_TEMP/darwin-dirs"
-          if [[ "$DARWIN_PATHS_CHANGED" == false ]] &&
-            [[ -z "$(comm -12 "$RUNNER_TEMP/changed-dirs" "$RUNNER_TEMP/darwin-dirs")" ]] &&
-            ! grep -qE '^[-+].*(\b(syscall|unix)\.|//go:build|import "C"|h2non/bimg)' "$RUNNER_TEMP/go.diff"; then
-            echo "Nothing in this diff can break the macOS node build."
-            exit 0
-          fi
-          make build-node-darwin NODE_DARWIN_OUT=/dev/null
-          # No runner here runs the macOS installer's tests, so check that they compile.
-          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet -trimpath -tags silo_node ./internal/nodeinstall/
 
   go-test:
     name: Go test (${{ matrix.shard }}/${{ strategy.job-total }})

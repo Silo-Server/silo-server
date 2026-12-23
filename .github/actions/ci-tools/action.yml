@@ -11,9 +11,6 @@ outputs:
   web:
     description: Whether the Web jobs are required.
     value: ${{ steps.tools.outputs.web }}
-  darwin:
-    description: Whether the diff can break the macOS node build.
-    value: ${{ steps.tools.outputs.darwin }}
   web_settings_binding:
     description: Whether the generated web settings binding check is required.
     value: ${{ steps.tools.outputs.web_settings_binding }}
