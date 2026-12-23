@@ -493,12 +493,14 @@ func subtitleWindowBounds(opts TranscodeOpts, segNum int, window subtitleCueWind
 }
 
 // readOnDemandCues returns the cues of track number that show in segment
-// segNum's window as WebVTT, converted by FFmpeg from the packets of the
-// track's kept copy (SetRenditionKeptTracks), or else the ones the source's
-// index points at; both give the same bytes. Only the file version the plan
-// read is read (SubtitleRenditionSource). Windows are kept per file version,
-// track and clock, so every session on the file shares them. A restartGrid
-// window gets its grid start, which cutting the segment needs as well.
+// segNum's window as WebVTT, and maybe others around them, converted by FFmpeg
+// from the packets of the track's kept copy (SetRenditionKeptTracks), or else
+// the ones the source's index points at; both give the same bytes. Only the
+// file version the plan read is read (SubtitleRenditionSource). Conversions,
+// which neighboring segments share (renditionReader), are kept per file
+// version, track and clock, so every session on the file shares them. A
+// restartGrid window gets its grid start, which cutting the segment needs as
+// well.
 func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, segNum int, span subtitleCueSpan, window *subtitleCueWindow) ([]byte, error) {
 	idx, err := subtitleIndexes.Index(ctx, opts.InputPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -545,54 +547,20 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 	if to90k != math.MaxInt64 {
 		to = ticks90kDuration(to90k) + clockStart
 	}
-	key := renditionCueKey{path: opts.InputPath, size: idx.Size, mtime: idx.ModTime.UnixNano(), track: number, startTime: clockStart, from: from, to: to}
-	return renditionCues.get(ctx, key, func(ctx context.Context) ([]byte, error) {
-		// The slot bounds the window's reads as well as its conversion.
-		select {
-		case renditionSlots <- struct{}{}:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		defer func() { <-renditionSlots }()
-		// A window open to the end would have the kept tracks read the
-		// whole track first; it is read from the source.
-		if kept != nil && to != embeddedsub.WholeTo {
-			in, err := kept.Window(ctx, opts.InputPath, ref, from-startTime, to-startTime)
-			if err == nil {
-				return convertKeptRenditionWindow(ctx, opts, in, clockStart)
-			}
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			slog.InfoContext(ctx, "on-demand subtitle rendition window not read from the kept track; reading the source", "component", "playback",
-				"playback_session_id", opts.LogSessionID(), "track_number", number, "error", err)
-		}
-		res, err := embeddedsub.ReadPackets(ctx, opts.InputPath, idx, number, from, to, embeddedsub.ReadOptions{MaxBytes: renditionWindowMaxBytes})
-		var damaged *embeddedsub.DamagedError
-		if errors.As(err, &damaged) {
-			// A window keeps what it could read; the rest of the file's
-			// cues are still worth showing.
-			slog.WarnContext(ctx, "on-demand subtitle rendition read damaged cues", "component", "playback",
-				"playback_session_id", opts.LogSessionID(), "track_number", number, "error", err)
-			err = nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if len(res.Packets) == 0 {
-			return nil, nil
-		}
-		return convertRenditionWindow(ctx, &SubtitlePacketInput{Index: idx, Track: track, Packets: res.Packets, SourceStartTime: clockStart}, opts.FFmpegPath)
-	})
+	reader := &renditionReader{opts: opts, idx: idx, track: track, kept: kept, ref: ref, startTime: startTime, clockStart: clockStart}
+	return reader.cues(ctx, from, to)
 }
 
-// convertRenditionWindow converts a window's packets to WebVTT. A window
-// whose packets carry no text, such as MP4 clearing samples or empty SubRip
-// blocks, legitimately converts to no cue and is kept empty. Packets that
-// carry text but convert to no cue may be a conversion that failed quietly:
-// they answer errNoCueConverted, the segment is empty this time and isn't
-// kept, and the next request converts them again.
+// convertRenditionWindow converts a window's packets to WebVTT, or to nothing
+// when there are none. A window whose packets carry no text, such as MP4
+// clearing samples or empty SubRip blocks, legitimately converts to no cue and
+// is kept empty. Packets that carry text but convert to no cue may be a
+// conversion that failed quietly: they answer errNoCueConverted, the segment
+// is empty this time and isn't kept, and the next request converts them again.
 func convertRenditionWindow(ctx context.Context, in *SubtitlePacketInput, ffmpegPath string) ([]byte, error) {
+	if in.Stream == nil && len(in.Packets) == 0 {
+		return nil, nil
+	}
 	cues, err := ExtractSubtitlePacketsWebVTT(ctx, in, ffmpegPath)
 	if err == nil && !hasCue(subtitleMuxerWebVTT, cues) && windowCarriesText(in) {
 		return nil, errNoCueConverted
@@ -651,19 +619,6 @@ func stripASSOverrides(text []byte) []byte {
 	}
 }
 
-// convertKeptRenditionWindow converts a window read from a kept track. Kept
-// windows are asked for on the playback timeline, which starts at the
-// source's start time, but their packets keep the source's timestamps, so
-// they convert on the cue clock as the source's do: clockStart is the start
-// time the cue clock leaves out.
-func convertKeptRenditionWindow(ctx context.Context, opts TranscodeOpts, in *SubtitlePacketInput, clockStart time.Duration) ([]byte, error) {
-	if in.Stream == nil && len(in.Packets) == 0 {
-		return nil, nil
-	}
-	in.SourceStartTime = clockStart
-	return convertRenditionWindow(ctx, in, opts.FFmpegPath)
-}
-
 // ticks90kDuration converts 90 kHz ticks to a Duration without overflowing
 // on the way, saturating outside the Duration range.
 func ticks90kDuration(ticks int64) time.Duration {
@@ -680,13 +635,15 @@ func ticks90kDuration(ticks int64) time.Duration {
 
 // renditionCueKey names one converted window: the file version, the track,
 // the clock it is on (the start time subtracted) and the window on the
-// container's timeline.
+// container's timeline. block marks a block its segments share, whose cues may
+// be renditionBlockUnfit.
 type renditionCueKey struct {
 	path        string
 	size, mtime int64
 	track       uint64
 	startTime   time.Duration
 	from, to    time.Duration
+	block       bool
 }
 
 // renditionCueCache keeps converted windows up to a byte budget, evicting the
@@ -764,6 +721,22 @@ func (c *renditionCueCache) get(ctx context.Context, key renditionCueKey, read f
 	case <-ctx.Done():
 		c.leave(key, load)
 		return nil, ctx.Err()
+	}
+}
+
+// has reports whether key is kept, without marking it used.
+func (c *renditionCueCache) has(key renditionCueKey) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.entries[key] != nil
+}
+
+// note keeps key with no cues.
+func (c *renditionCueCache) note(key renditionCueKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries[key] == nil {
+		c.add(key, nil)
 	}
 }
 

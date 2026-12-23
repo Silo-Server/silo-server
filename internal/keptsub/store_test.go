@@ -170,7 +170,7 @@ func TestConcurrentRequestsShareOneRead(t *testing.T) {
 func TestWindows(t *testing.T) {
 	ffmpeg := requireFFmpeg(t)
 	path, file := fixtureFile(t, ffmpeg, true)
-	s, repo, _ := newTestStore(t, ffmpeg)
+	s, repo, blobs := newTestStore(t, ffmpeg)
 	forced := *playback.EmbeddedSubtitleRefFor(file, 1)
 	// A window's read holds at most windowMaxBytes; past it the read
 	// refuses, and the subtitle cache demuxes instead.
@@ -219,6 +219,21 @@ func TestWindows(t *testing.T) {
 	}
 	if kept, _ := repo.Track(t.Context(), file.ID, 1); kept == nil {
 		t.Fatal("an open window didn't keep the track")
+	}
+	// A kept copy that can't be read leaves the window to the source, marked
+	// so that no other window is cut from it.
+	mirrored, _ := filepath.Glob(filepath.Join(s.mirrorDir(), "*"))
+	for _, path := range mirrored {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	blobs.mu.Lock()
+	clear(blobs.objects)
+	blobs.mu.Unlock()
+	unread, err := s.Window(t.Context(), path, forced, 5*time.Second, 8*time.Second)
+	if err != nil || len(unread.Packets) != 1 || !unread.KeptUnread || fromKept.KeptUnread || fromIndex.KeptUnread {
+		t.Fatalf("window with the kept copy gone: %+v, %v", unread, err)
 	}
 }
 

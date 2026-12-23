@@ -2,6 +2,7 @@ package embeddedsub
 
 import (
 	"encoding/binary"
+	"iter"
 	"time"
 )
 
@@ -74,23 +75,34 @@ func (l CueList) Len() int { return l.n }
 
 // All returns the cues in a new slice, in file order.
 func (l CueList) All() []Cue {
-	cues := make([]Cue, l.n)
-	data := l.data
-	next := func(v int64, n int) int64 {
-		data = data[n:]
-		return v
-	}
-	unext := func(v uint64, n int) int64 {
-		data = data[n:]
-		return int64(v) //nolint:gosec // G115: appendCue stored an int64
-	}
-	var prev Cue
-	for i := range cues {
-		prev.ClusterPosition += next(binary.Varint(data))
-		prev.RelativePosition = unext(binary.Uvarint(data)) - 1
-		prev.Time += time.Duration(next(binary.Varint(data))) * l.unit
-		prev.Duration = time.Duration(unext(binary.Uvarint(data))) * l.unit
-		cues[i] = prev
+	cues := make([]Cue, 0, l.n)
+	for c := range l.each() {
+		cues = append(cues, c)
 	}
 	return cues
+}
+
+// each yields the cues in file order without unpacking the list.
+func (l CueList) each() iter.Seq[Cue] {
+	return func(yield func(Cue) bool) {
+		data := l.data
+		next := func(v int64, n int) int64 {
+			data = data[n:]
+			return v
+		}
+		unext := func(v uint64, n int) int64 {
+			data = data[n:]
+			return int64(v) //nolint:gosec // G115: appendCue stored an int64
+		}
+		var c Cue
+		for range l.n {
+			c.ClusterPosition += next(binary.Varint(data))
+			c.RelativePosition = unext(binary.Uvarint(data)) - 1
+			c.Time += time.Duration(next(binary.Varint(data))) * l.unit
+			c.Duration = time.Duration(unext(binary.Uvarint(data))) * l.unit
+			if !yield(c) {
+				return
+			}
+		}
+	}
 }

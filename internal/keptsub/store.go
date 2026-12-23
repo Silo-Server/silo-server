@@ -324,6 +324,11 @@ func (s *Store) Window(ctx context.Context, path string, ref playback.EmbeddedSu
 		}
 		slog.Log(ctx, level, "subtitle window from the kept track failed; reading the source", "component", "keptsub",
 			"file_id", t.MediaFileID, "stream_index", t.StreamIndex, "error", err)
+		in, err = s.sourceWindow(ctx, path, ref, v, from, to)
+		if in != nil {
+			in.KeptUnread = true
+		}
+		return in, err
 	case to == embeddedsub.WholeTo:
 		// A window open to the end reads most of the track: read it whole,
 		// keep it, and cut the window from that.

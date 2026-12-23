@@ -117,14 +117,47 @@ modification time changed since it was indexed (`ErrFileChanged`). What
 indexes and reads may hold is bounded as [Bounds](#bounds) lists.
 
 HLS streams read their on-demand subtitle renditions through it
-(`playback/subtitle_rendition_tracks.go`): one window per segment, from the
-track's kept copy when there is one (`playback.SetRenditionKeptTracks`, on
-servers that keep tracks) or else the source, through that `Cache`, converted
-by `playback.ExtractSubtitlePacketsWebVTT`
-with the options of the stream's own cue output. The planner checks with
-`playback.CueIndexedSubtitleTracks` which tracks qualify before it lists them.
-Source-start probes share one run per file version, with at most eight runs
-in flight. An excess cold request answers 404 for the player to retry.
+(`playback/subtitle_rendition_tracks.go`), from the track's kept copy when
+there is one (`playback.SetRenditionKeptTracks`, on servers that keep tracks)
+or else the source, through that `Cache`, converted by
+`playback.ExtractSubtitlePacketsWebVTT` with the options of the stream's own
+cue output. Segments share one conversion per 30-second block, read with 10
+seconds of overlap, and each is cut from it
+(`playback/subtitle_rendition_blocks.go`). The bytes match a conversion of the
+segment's own window, which is what a segment gets instead when that isn't
+certain or a block would cost more than it saves:
+
+- a Matroska track where any cue lacks a CueRelativePosition, whose block would
+  walk whole clusters, or a CueDuration, where a window also reads the packets
+  of its lookback (`Track.WindowsNest`);
+- a block where more than 24 packets show, such as typeset ASS, whose first
+  segment would wait for them all, or one with a time that isn't a whole
+  millisecond, which the conversion rounds. The index says both, so the block
+  is not read (`Track.WindowSplits`);
+- a block whose conversion isn't one cue with text for each packet, showing
+  exactly when the packet and its cue say (`renditionBlockSplits`). FFmpeg drops,
+  moves or retimes a packet depending on the ones around it;
+- a block that fails or passes the read's limits. Its segments, like those of
+  the case above, keep their own windows until the cache evicts it;
+- a block that takes over 5 seconds. The blocks in the same 10 minutes of the
+  track are then not tried, so slow storage costs that wait once per 10 minutes
+  rather than per block;
+- a block read from the source because the kept copy couldn't be read, whose
+  segments may still find the copy readable (`SubtitlePacketInput.KeptUnread`);
+- a block past 25 hours of the cue clock. After the MPEG-TS rollover, at about
+  26.5 hours, the first cue read picks a segment's lap (`subtitleWindowEpoch`),
+  and a block can start with an earlier one;
+- the last segment, open to the end of the track, and one that ends past its
+  block.
+
+A segment whose block read is busy, as after every request for the block gave
+up, reads its own window too, and the next one tries the block again. A segment
+waits 30 seconds at most for the two together.
+
+The planner checks with `playback.CueIndexedSubtitleTracks` which tracks
+qualify before it lists them. Source-start probes share one run per file
+version, with at most eight runs in flight. An excess cold request answers 404
+for the player to retry.
 
 Errors tell the caller what to do. `ErrNotSupportedContainer`, `ErrMalformed`,
 `ErrNoCues`, `ErrIncompleteCues`, `ErrUnsupported` and `ErrTooLarge` describe
@@ -167,7 +200,7 @@ or, for an on-demand segment, with an empty segment.
 | One read's memory (`MaxBytes`) | 256 MiB by default, 128 MiB for a kept PGS track's whole read and 16 MiB for a text track's, 16 MiB (`WindowMaxBytes`) for a window; it counts packet data, blocks being read, decompression buffers before they grow, 1 KiB per selected cue or sample, 512 bytes per packet, and a window's visited flags and cue times, so a 16 MiB window selects at most about 16,000 cues |
 | One read's source I/O | `min(4*MaxBytes, MaxBytes+128 MiB)` cumulative raw bytes read from storage, clamped to `[1 MiB, 384 MiB]` (64 MiB for a 16 MiB window or kept text track, 192 MiB for a 64 MiB burn-in track, 256 MiB for a 128 MiB kept PGS track, 384 MiB at default `MaxBytes`). Within that limit, one cluster walk for cues without `CueRelativePosition` reads at most 32 MiB. A cue whose block another cue in the same read already resolved to is reported as damage before the full block is read; a cluster walk discards duplicate blocks after reading them so they are not emitted twice. A cue pointing at another track's `SimpleBlock` (or a `BlockGroup` whose `Block` child starts within the initial probe window) is rejected before reading the rest of the block; other `BlockGroup` layouts remain capped by the cumulative source I/O limit. The first fatal job error cancels remaining jobs so the read releases its slot promptly |
 | Blocks and samples | 16 MiB each, compressed or not |
-| On-demand segments | eight conversion slots, each holding one read, so 128 MiB of read budget at once; 256 window reads running or queued; eight start-time probes |
+| On-demand segments | eight conversion slots, each holding one read, so 128 MiB of read budget at once; 256 window reads running or queued; a shared block shows at most 24 packets and has 5 seconds once it has a slot; eight start-time probes |
 | Decoder reset searches in a cached track | 16 at once per process; more fall back to the requested start |
 
 Packet-read callers return promptly on cancellation. The operation keeps its

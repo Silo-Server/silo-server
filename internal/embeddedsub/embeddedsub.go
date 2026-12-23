@@ -200,8 +200,47 @@ type Track struct {
 	// whether every cue has one.
 	maxCueDuration  time.Duration
 	allCueDurations bool
+	// allCuesLocated reports whether every cue has a relative position.
+	allCuesLocated bool
 	// mp4 holds an MP4 track's sample table.
 	mp4 *mp4Track
+}
+
+// WindowsNest reports whether ReadPackets over a long window finds the packets
+// it does for the shorter ones inside it, as long as each MatchesCue, and reads
+// no more than those the index says show in it: every cue says where its block
+// is, so no cluster is walked, and for how long, so there is no
+// ReadOptions.Lookback. An MP4 track's sample table always does.
+func (t *Track) WindowsNest() bool {
+	return t.mp4 != nil || t.allCuesLocated && t.allCueDurations
+}
+
+// WindowSplits reports whether at most limit index entries show in [from, to),
+// each starting and ending whole milliseconds after clock. Text formats round
+// to milliseconds, which can move a time across a shorter window's edge. It
+// reads only the index, and stops at the first entry that says no.
+func (t *Track) WindowSplits(from, to, clock time.Duration, limit int) bool {
+	fits := func(at, lasts time.Duration) bool {
+		if at >= to || at < from && at+lasts <= from {
+			return true
+		}
+		limit--
+		return limit >= 0 && (at-clock)%time.Millisecond == 0 && lasts%time.Millisecond == 0
+	}
+	if t.mp4 != nil {
+		for _, s := range t.mp4.samples {
+			if !fits(t.mp4.pts(s.dts), ticksToDuration(int64(s.delta), int64(t.mp4.timescale))) {
+				return false
+			}
+		}
+		return true
+	}
+	for c := range t.Cues.each() {
+		if !fits(c.Time, c.Duration) {
+			return false
+		}
+	}
+	return true
 }
 
 // FFmpegCodec is the codec name FFmpeg reads the track's packets as from
@@ -254,6 +293,8 @@ type Packet struct {
 	// track's default rather than the block, so WriteMKS leaves the block's
 	// duration out, as the source did.
 	inferredDuration bool
+	// offCue is set for a frame whose time or duration isn't its cue's.
+	offCue bool
 	// nonKeyframe is set for a block FFmpeg doesn't read as a keyframe:
 	// one with references, or a laced frame after the first.
 	nonKeyframe bool
@@ -269,6 +310,10 @@ type Packet struct {
 // End is when the packet stops displaying, or PTS when its duration is
 // unknown.
 func (p Packet) End() time.Duration { return p.PTS + p.Duration }
+
+// MatchesCue reports whether the packet shows exactly when the index says. A
+// window can miss one that doesn't where a longer window finds it.
+func (p Packet) MatchesCue() bool { return !p.offCue }
 
 // ReadStats reports what a read cost.
 type ReadStats struct {

@@ -667,7 +667,8 @@ func TestOnDemandSegmentsReadFromKeptTracksMatchTheSource(t *testing.T) {
 
 // MP4 text tracks encode the gap before a cue as a nonempty, two-byte
 // clearing sample. Real FFmpeg verifies that the header-only window is
-// valid and cached, and that its later text cue still converts.
+// valid and cached, and that its later text cue still converts. The cue is
+// past the first segment's whole block, which is what is converted.
 func TestOnDemandEmptyMP4WindowIsCached(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -675,11 +676,11 @@ func TestOnDemandEmptyMP4WindowIsCached(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srt, path := filepath.Join(dir, "late.srt"), filepath.Join(dir, "source.mp4")
-	if err := os.WriteFile(srt, []byte("1\n00:00:10,000 --> 00:00:11,000\nlater\n"), 0o600); err != nil {
+	if err := os.WriteFile(srt, []byte("1\n00:00:42,000 --> 00:00:43,000\nlater\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=size=16x16:rate=1",
-		"-i", srt, "-map", "0:v", "-map", "1:0", "-t", "12", "-c:v", "mpeg4", "-c:s", "mov_text", path).CombinedOutput(); err != nil {
+		"-i", srt, "-map", "0:v", "-map", "1:0", "-t", "45", "-c:v", "mpeg4", "-c:s", "mov_text", path).CombinedOutput(); err != nil {
 		t.Fatalf("make source: %v: %s", err, out)
 	}
 	idx, err := embeddedsub.ReadIndex(t.Context(), path)
@@ -687,12 +688,12 @@ func TestOnDemandEmptyMP4WindowIsCached(t *testing.T) {
 		t.Fatalf("source index: %+v, %v", idx, err)
 	}
 	number := idx.Tracks[0].Number
-	res, err := embeddedsub.ReadPackets(t.Context(), path, idx, number, 0, 2*time.Second, embeddedsub.ReadOptions{})
+	res, err := embeddedsub.ReadPackets(t.Context(), path, idx, number, 0, renditionBlock+renditionBlockOverlap, embeddedsub.ReadOptions{})
 	if err != nil || len(res.Packets) != 1 || !bytes.Equal(res.Packets[0].Data, []byte{0, 0}) {
 		t.Fatalf("gap samples: %+v, %v", res, err)
 	}
 	opts := TranscodeOpts{
-		InputPath: path, FFmpegPath: ffmpeg, TargetCodecVideo: transcodeCodecH264, TotalDuration: 12, SegmentDuration: 2,
+		InputPath: path, FFmpegPath: ffmpeg, TargetCodecVideo: transcodeCodecH264, TotalDuration: 45, SegmentDuration: 2,
 		SubtitleRenditionSource: SubtitleRenditionSource{Size: idx.Size, ModTimeUnixNano: idx.ModTime.UnixNano()},
 	}
 	for i := range 2 {
@@ -706,8 +707,377 @@ func TestOnDemandEmptyMP4WindowIsCached(t *testing.T) {
 		}
 	}
 	opts.FFmpegPath = ffmpeg
-	data, err := readOnDemandCues(t.Context(), opts, number, 5, subtitleCueSpan{}, &subtitleCueWindow{offset: 10, duration: 2})
+	data, err := readOnDemandCues(t.Context(), opts, number, 21, subtitleCueSpan{}, &subtitleCueWindow{offset: 42, duration: 2})
 	if err != nil || !bytes.Contains(data, []byte("later")) {
 		t.Fatalf("later text window: %q, %v", data, err)
+	}
+}
+
+// Segments a few seconds long share one conversion per block, which gives each
+// the bytes its own window's conversion does, a cue across a block's edge
+// included. A block over the read's budget leaves its segments to their own
+// windows. Real FFmpeg, about 30 short runs, shows both the count and the bytes.
+func TestOnDemandSegmentsShareBlockConversions(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	const segments = 40
+	dir := t.TempDir()
+	var srt strings.Builder
+	for i := range 19 {
+		// One every 4 s, 2.5 s long: the one at 29 s runs across 30 s.
+		at := 4*i + 1
+		fmt.Fprintf(&srt, "%d\n00:%02d:%02d,000 --> 00:%02d:%02d,500\nCue %d\n\n", i+1, at/60, at%60, (at+2)/60, (at+2)%60, i)
+	}
+	srtPath, path := filepath.Join(dir, "cues.srt"), filepath.Join(dir, "source.mkv")
+	if err := os.WriteFile(srtPath, []byte(srt.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=size=16x16:rate=1", "-i", srtPath,
+		"-map", "0:v", "-map", "1:0", "-t", "80", "-c:v", "mpeg4", "-c:s", "srt", path).CombinedOutput(); err != nil {
+		t.Fatalf("make source: %v: %s", err, out)
+	}
+	// Every start of the wrapper adds a line to its log.
+	counting, starts := filepath.Join(dir, "ffmpeg"), filepath.Join(dir, "starts")
+	script := fmt.Sprintf("#!/bin/sh\necho >>'%s'\nexec '%s' \"$@\"\n", starts, ffmpeg)
+	if err := os.WriteFile(counting, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	number := subtitleTrackNumbers(t, path)[0]
+	session := &TranscodeSession{outputDir: dir, opts: TranscodeOpts{
+		InputPath: path, OutputDir: dir, FFmpegPath: counting, TargetCodecVideo: transcodeCodecH264, SegmentDuration: 2, TotalDuration: 2 * segments,
+		SubtitleRendition: true, SubtitleTrackIndex: -1, SubtitleRenditionTracks: []SubtitleRenditionTrack{{TrackNumber: number, Name: "A"}},
+	}, subtitleSpans: []subtitleCueSpan{{file: subtitleCueFileName(0), start: 0, end: segments - 1}}}
+
+	previousCues, previousMax, previousWait := renditionCues, renditionWindowMaxBytes, renditionBlockWait
+	t.Cleanup(func() {
+		renditionCues, renditionWindowMaxBytes, renditionBlockWait = previousCues, previousMax, previousWait
+	})
+	renditionBlockWait = time.Minute // a stalled runner mustn't split a block
+	read := func(maxBytes int64) (bodies [segments]string, conversions int) {
+		renditionCues, renditionWindowMaxBytes = newRenditionCueCache(renditionCueCacheBytes, renditionLoads), maxBytes
+		if err := os.WriteFile(starts, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for i := range bodies {
+			body, err := session.subtitleTrackSegmentVTT(t.Context(), number, i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bodies[i] = string(body)
+		}
+		log, err := os.ReadFile(starts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bodies, bytes.Count(log, []byte("\n"))
+	}
+
+	shared, conversions := read(previousMax)
+	// Blocks start at 0, 30 and 60 s, and the last segment, open to the end
+	// of the track, has its own window.
+	if conversions > 4 {
+		t.Errorf("%d conversions for %d segments, want at most 4", conversions, segments)
+	}
+	for _, i := range []int{14, 15} {
+		if !strings.Contains(shared[i], "00:29.000 --> 00:31.500\nCue 7") {
+			t.Errorf("segment %d lacks the cue across the block's edge:\n%s", i, shared[i])
+		}
+	}
+	// Room for a segment's cue or two, not for a block's.
+	alone, conversions := read(6 << 10)
+	if conversions < 19 {
+		t.Errorf("%d conversions with blocks over the read's budget, want one for every segment with a cue", conversions)
+	}
+	if shared != alone {
+		t.Errorf("segments cut from blocks differ from their own windows' conversions:\n%q\n%q", shared, alone)
+	}
+}
+
+// renditionTestSession writes packets as a Matroska file of the one track,
+// edited by patch, and returns a session of 2 s segments over it.
+func renditionTestSession(t *testing.T, track embeddedsub.Track, packets []embeddedsub.Packet, patch func([]byte) []byte) *TranscodeSession {
+	t.Helper()
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	var file bytes.Buffer
+	idx := &embeddedsub.Index{Container: embeddedsub.ContainerMatroska, TimestampScale: int64(time.Millisecond)}
+	if err := embeddedsub.WriteKept(&file, idx, &track, packets); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "source.mkv")
+	if err := os.WriteFile(path, patch(file.Bytes()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	previousCues, previousWait, previousLimit := renditionCues, renditionBlockWait, renditionBlockMaxPackets
+	t.Cleanup(func() {
+		renditionCues, renditionBlockWait, renditionBlockMaxPackets = previousCues, previousWait, previousLimit
+	})
+	renditionCues, renditionBlockWait = newRenditionCueCache(renditionCueCacheBytes, renditionLoads), time.Minute
+	return &TranscodeSession{outputDir: dir, opts: TranscodeOpts{
+		InputPath: path, OutputDir: dir, FFmpegPath: ffmpeg, TargetCodecVideo: transcodeCodecH264, SegmentDuration: 2, TotalDuration: 80,
+		SubtitleRendition: true, SubtitleTrackIndex: -1, SubtitleRenditionTracks: []SubtitleRenditionTrack{{TrackNumber: subtitleTrackNumbers(t, path)[0], Name: "A"}},
+	}, subtitleSpans: []subtitleCueSpan{{file: subtitleCueFileName(0), start: 0, end: 39}}}
+}
+
+// renditionTestSegment returns a segment, or the error it fails with.
+func renditionTestSegment(t *testing.T, s *TranscodeSession, segment int) string {
+	t.Helper()
+	body, err := s.subtitleTrackSegmentVTT(t.Context(), s.opts.SubtitleRenditionTracks[0].TrackNumber, segment)
+	if err != nil {
+		return err.Error()
+	}
+	return string(body)
+}
+
+func renditionTestCue(at, lasts int, text string) embeddedsub.Packet {
+	return embeddedsub.Packet{PTS: time.Duration(at) * time.Second, Duration: time.Duration(lasts) * time.Second, Data: []byte(text)}
+}
+
+// Tracks whose blocks convert to something their segments' own windows don't.
+// A longer window finds a packet that shows longer than its cue says from
+// further away, and FFmpeg gives one without a duration the track's default.
+// It leaves out a cue that isn't UTF-8, failing only when nothing else is left,
+// skips from a WebM WebVTT cue without text past the ones after it, and moves
+// one out of time order. Each segment is what its own window converts to.
+func TestOnDemandSegmentsKeepTheirOwnWindowsWhenBlocksDiffer(t *testing.T) {
+	srt := embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}
+	defaulted := srt
+	defaulted.DefaultDuration = 5 * time.Second
+	const cueDuration, blockDuration, void = 0xB2, 0x9B, 0xEC
+	// patch replaces the one element id that holds from, a 2-byte value.
+	patch := func(id byte, from uint16, with ...byte) func([]byte) []byte {
+		return func(file []byte) []byte {
+			element := []byte{id, 0x82, byte(from >> 8), byte(from)}
+			if n := bytes.Count(file, element); n != 1 {
+				t.Fatalf("%d elements to patch, want 1", n)
+			}
+			return bytes.Replace(file, element, with, 1)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		track   embeddedsub.Track
+		packets []embeddedsub.Packet
+		patch   func([]byte) []byte
+		shows   int // a segment with a cue
+	}{
+		{"cue without text", embeddedsub.Track{CodecID: "D_WEBVTT/SUBTITLES", Enabled: true}, []embeddedsub.Packet{
+			renditionTestCue(2, 2, "\n\nfirst"), renditionTestCue(8, 2, "id\nline:0\n"),
+			renditionTestCue(12, 2, "\n\nthird"), renditionTestCue(16, 2, "\n\nfourth"), renditionTestCue(28, 2, "\n\nfifth"),
+		}, bytes.Clone, 6},
+		{"cue without its duration", srt, []embeddedsub.Packet{
+			renditionTestCue(10, 60, "sign"), renditionTestCue(42, 2, "later"),
+		}, patch(cueDuration, 60_000, void, 0x82, 0, 0), 21},
+		{"cue shorter than its block", srt, []embeddedsub.Packet{
+			renditionTestCue(1, 2, "first"), renditionTestCue(31, 60, "sign"),
+		}, patch(cueDuration, 60_000, cueDuration, 0x82, 0x03, 0xE8), 15},
+		{"track's default duration", defaulted, []embeddedsub.Packet{
+			renditionTestCue(1, 2, "first"), renditionTestCue(12, 1, "short"), renditionTestCue(20, 2, "third"),
+		}, patch(blockDuration, 1000, void, 0x82, 0, 0), 6},
+		{"cue that isn't UTF-8", srt, []embeddedsub.Packet{
+			renditionTestCue(2, 2, "first"), renditionTestCue(8, 2, "caf\xe9"), renditionTestCue(12, 2, "third"),
+		}, bytes.Clone, 6},
+		{"cue that isn't UTF-8 and one of a blank", srt, []embeddedsub.Packet{
+			renditionTestCue(2, 2, "\u00a0"), renditionTestCue(8, 2, "caf\xe9"), renditionTestCue(12, 2, "third"),
+		}, bytes.Clone, 6},
+		{"cues out of order", srt, []embeddedsub.Packet{
+			renditionTestCue(12, 2, "first"), renditionTestCue(2, 2, "second"), renditionTestCue(20, 2, "third"),
+		}, bytes.Clone, 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := renditionTestSession(t, tc.track, tc.packets, tc.patch)
+			var shared, own [35]string
+			for i := range shared {
+				shared[i] = renditionTestSegment(t, session, i)
+			}
+			renditionCues, renditionBlockMaxPackets = newRenditionCueCache(renditionCueCacheBytes, renditionLoads), 0
+			for i := range own {
+				own[i] = renditionTestSegment(t, session, i)
+				if shared[i] != own[i] {
+					t.Errorf("segment %d:\n%q\nits own window:\n%q", i, shared[i], own[i])
+				}
+			}
+			if !strings.Contains(own[tc.shows], " --> ") {
+				t.Errorf("segment %d shows no cue: %q", tc.shows, own[tc.shows])
+			}
+		})
+	}
+}
+
+// stalledWindows stands in for kept tracks whose windows don't come until the
+// read is stopped.
+type stalledWindows struct {
+	EmbeddedSubtitleSource
+	started, stopped chan struct{}
+}
+
+func (w *stalledWindows) Window(ctx context.Context, _ string, _ EmbeddedSubtitleRef, _, _ time.Duration) (*SubtitlePacketInput, error) {
+	w.started <- struct{}{}
+	<-ctx.Done()
+	w.stopped <- struct{}{}
+	return nil, ctx.Err()
+}
+
+// halfReadWindows stands in for a kept track whose long windows can't be read
+// from the copy, and find nothing in the source.
+type halfReadWindows struct {
+	EmbeddedSubtitleSource
+}
+
+func (w *halfReadWindows) Window(ctx context.Context, path string, _ EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error) {
+	idx, err := embeddedsub.ReadIndex(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	in := &SubtitlePacketInput{Index: idx, Track: &idx.Tracks[0], KeptUnread: to-from > renditionBlock}
+	if !in.KeptUnread {
+		in.Packets = []embeddedsub.Packet{renditionTestCue(2, 2, "kept")}
+	}
+	return in, nil
+}
+
+// A block read from the source because the kept copy couldn't be read says
+// nothing about its segments, whose own windows may come from the copy.
+func TestOnDemandBlockWithoutItsKeptCopyIsNotShared(t *testing.T) {
+	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{renditionTestCue(2, 2, "kept")}, bytes.Clone)
+	if _, err := exec.LookPath(ffprobePathFromFFmpeg(session.opts.FFmpegPath)); err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	session.opts.MediaFileID = 42
+	session.opts.SubtitleRenditionTracks[0].Codec = "subrip"
+	SetRenditionKeptTracks(&halfReadWindows{})
+	t.Cleanup(func() { SetRenditionKeptTracks(nil) })
+	if body := renditionTestSegment(t, session, 1); !strings.Contains(body, "kept") {
+		t.Errorf("segment = %q, want the kept copy's cue", body)
+	}
+}
+
+// MPEG-TS timestamps wrap after about 26.5 h, and the first cue read then says
+// which lap a segment is in. A cue showing since over an hour earlier, which a
+// block would find first, points at the lap before.
+func TestOnDemandSegmentPastTheTimestampRollover(t *testing.T) {
+	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{
+		renditionTestCue(92_000, 4_001, "sign"), renditionTestCue(96_002, 2, "spoken"),
+	}, bytes.Clone)
+	opts := session.opts
+	if _, err := exec.LookPath(ffprobePathFromFFmpeg(opts.FFmpegPath)); err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	idx, err := embeddedsub.ReadIndex(t.Context(), opts.InputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := renditionStarts.get(t.Context(), opts.FFmpegPath, opts.InputPath, idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The video's clock at 96,000 s, one lap on.
+	window := subtitleCueWindow{origin: 96_000 - float64(subtitleCueClockWrap90k)/90_000, offset: 2, duration: 2, observed: true}
+	cues, err := readOnDemandCues(t.Context(), opts, idx.Tracks[0].Number, 1, subtitleCueSpan{startTime: 96_000 - start.Seconds()}, &window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := string(subtitleSegmentDocument(opts, 1, window, cues)); !strings.Contains(body, "spoken") {
+		t.Errorf("segment past the rollover = %q from %q, want its cue; the source starts at %v", body, cues, start)
+	}
+}
+
+// A block's read stops and gives its slot back once every request waiting on
+// it has given up, and the next request reads the block again.
+func TestOnDemandBlockStopsWithItsRequests(t *testing.T) {
+	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{renditionTestCue(2, 2, "first")}, bytes.Clone)
+	if _, err := exec.LookPath(ffprobePathFromFFmpeg(session.opts.FFmpegPath)); err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	session.opts.MediaFileID = 42
+	session.opts.SubtitleRenditionTracks[0].Codec = "subrip"
+	previous := renditionSlots
+	renditionSlots = make(chan struct{}, 1)
+	stalled := &stalledWindows{started: make(chan struct{}, 2), stopped: make(chan struct{}, 2)}
+	SetRenditionKeptTracks(stalled)
+	t.Cleanup(func() {
+		SetRenditionKeptTracks(nil)
+		renditionSlots = previous
+	})
+	number := session.opts.SubtitleRenditionTracks[0].TrackNumber
+	ctx, cancel := context.WithCancel(t.Context())
+	errs := make(chan error, 2)
+	for segment := range 2 {
+		go func() {
+			_, err := session.subtitleTrackSegmentVTT(ctx, number, segment)
+			errs <- err
+		}()
+	}
+	<-stalled.started
+	// Both segments wait on the one block before they give up.
+	waitForCondition(t, func() bool {
+		renditionCues.mu.Lock()
+		defer renditionCues.mu.Unlock()
+		for key, load := range renditionCues.loading {
+			return len(renditionCues.loading) == 1 && key.block && load.waiters == 2
+		}
+		return false
+	}, func() {})
+	cancel()
+	for range 2 {
+		if err := <-errs; !errors.Is(err, context.Canceled) {
+			t.Errorf("abandoned segment: %v, want context.Canceled", err)
+		}
+	}
+	<-stalled.stopped
+	// The read holds the only slot, so the next one needs it back.
+	SetRenditionKeptTracks(nil)
+	if body := renditionTestSegment(t, session, 1); !strings.Contains(body, "first") {
+		t.Errorf("segment after an abandoned read = %q", body)
+	}
+}
+
+// A block read that is refused as busy, as one still finishing for requests that
+// gave up makes the next, or that runs out of time leaves the segment its own
+// window. After one ran out of time, the blocks around it aren't tried.
+func TestOnDemandSegmentsReadPastAStuckBlock(t *testing.T) {
+	session := renditionTestSession(t, embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, []embeddedsub.Packet{renditionTestCue(2, 2, "first"), renditionTestCue(32, 2, "second")}, bytes.Clone)
+	idx, err := embeddedsub.ReadIndex(t.Context(), session.opts.InputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := &renditionCueLoad{done: make(chan struct{}), cancel: func() {}, err: embeddedsub.ErrReadBusy}
+	close(busy.done)
+	key := renditionCueKey{path: session.opts.InputPath, size: idx.Size, mtime: idx.ModTime.UnixNano(), track: idx.Tracks[0].Number, to: renditionBlock + renditionBlockOverlap, block: true}
+	renditionCues.loading[key] = busy
+	if body := renditionTestSegment(t, session, 1); !strings.Contains(body, "first") {
+		t.Errorf("segment of a busy block = %q", body)
+	}
+
+	renditionCues, renditionBlockWait = newRenditionCueCache(renditionCueCacheBytes, renditionLoads), 0
+	for segment, want := range map[int]string{1: "first", 16: "second"} {
+		if body := renditionTestSegment(t, session, segment); !strings.Contains(body, want) {
+			t.Errorf("segment %d of a slow block = %q", segment, body)
+		}
+	}
+	blocks := 0
+	for key := range renditionCues.entries {
+		if key.block && key.to != 0 {
+			blocks++
+		}
+	}
+	if blocks != 1 {
+		t.Errorf("%d blocks tried on slow storage, want 1", blocks)
+	}
+}
+
+// Blocks start at multiples of their length on both sides of the cue clock's
+// zero.
+func TestRenditionBlockStart(t *testing.T) {
+	const clock = 1500 * time.Millisecond
+	for _, tc := range [][2]time.Duration{{0, 0}, {29 * time.Second, 0}, {30 * time.Second, renditionBlock}, {-time.Second, -renditionBlock}, {-renditionBlock, -renditionBlock}} {
+		if got := renditionBlockStart(clock+tc[0], clock, renditionBlock); got != clock+tc[1] {
+			t.Errorf("block of a window at %v starts at %v, want %v", tc[0], got-clock, tc[1])
+		}
 	}
 }

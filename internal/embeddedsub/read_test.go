@@ -108,6 +108,62 @@ func readFixture(t *testing.T, f mkvFixture) (string, *Index) {
 	return path, idx
 }
 
+// A window that WindowSplits passes on a track whose WindowsNest reads only the
+// packets the index says show in it. Cues without durations or positions, even
+// one, would add the packets of ReadOptions.Lookback or a walk of the cluster.
+func TestNestedWindowsReadOnlyWhatTheyShow(t *testing.T) {
+	const dense, sparse = 20, 21
+	fixture := libraryFixture(t)
+	fixture.tracks = append(fixture.tracks, fixtureTrack{number: dense, uid: dense, codec: "S_TEXT/UTF8"}, fixtureTrack{number: sparse, uid: sparse, codec: "S_TEXT/UTF8"})
+	before := fixtureCluster{ticks: 10_000}
+	timed := func(track uint64, rel int16) fixtureBlock {
+		b := textBlock(track, rel, 50, "x")
+		b.cueDuration = true
+		return b
+	}
+	for i := range 200 {
+		before.blocks = append(before.blocks, textBlock(dense, int16(i*100), 50, "x"), timed(sparse, int16(i*100)))
+	}
+	fixture.clusters = append(fixture.clusters, before, fixtureCluster{ticks: 31_000, blocks: []fixtureBlock{timed(dense, 0), timed(sparse, 0)}})
+	path, idx := readFixture(t, fixture)
+	for number, nests := range map[uint64]bool{dense: false, sparse: true, scannedTrack: false} {
+		track, _ := idx.Track(number)
+		if track.WindowsNest() != nests {
+			t.Errorf("track %d: WindowsNest = %v, want %v", number, !nests, nests)
+		}
+		if !track.WindowsNest() || !track.WindowSplits(ms(30_000), ms(70_000), 0, 24) {
+			continue
+		}
+		res, err := ReadPackets(t.Context(), path, idx, number, ms(30_000), ms(70_000), ReadOptions{})
+		if err != nil || res.Stats.Cues != 1 || len(res.Packets) != 1 {
+			t.Errorf("track %d: a window that shows 1 packet: %+v, %v", number, res, err)
+		}
+	}
+}
+
+func TestWindowSplits(t *testing.T) {
+	track := &Track{Cues: packCues([]Cue{
+		{Time: ms(1000), Duration: ms(3000)}, {Time: ms(5000), Duration: ms(1000)}, {Time: ms(9000), Duration: ms(1000)},
+		{Time: ms(20_000) + time.Microsecond, Duration: ms(1000)}, {Time: ms(30_000), Duration: ms(1000) + time.Microsecond},
+	})}
+	for _, tc := range []struct {
+		name            string
+		from, to, clock time.Duration
+		limit           int
+		want            bool
+	}{
+		{"at the limit, one showing from before", ms(3000), ms(9000), 0, 2, true},
+		{"over the limit", ms(3000), ms(9001), 0, 2, false},
+		{"start between milliseconds", ms(10_000), ms(21_000), 0, 9, false},
+		{"end between milliseconds", ms(29_000), ms(40_000), 0, 9, false},
+		{"clock between milliseconds", 0, ms(9000), time.Microsecond, 9, false},
+	} {
+		if got := track.WindowSplits(tc.from, tc.to, tc.clock, tc.limit); got != tc.want {
+			t.Errorf("%s: splits = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A Matroska load draws what it builds (metadata read past the file's head,
 // decompressed codec private data, cue lists) from the process's shared
 // construction budget: past it the load is busy, which callers retry, and

@@ -528,6 +528,7 @@ func (m *matroskaRead) blockPackets(e blockElement, at int64, h *clusterHead, cu
 		default:
 			p.Duration, p.inferredDuration = whole, true
 		}
+		p.offCue = cue != nil && (p.PTS != cue.Time || p.Duration != cue.Duration)
 		packets = append(packets, p)
 		ticks += lace
 	}

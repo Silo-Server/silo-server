@@ -44,6 +44,10 @@ type SubtitlePacketInput struct {
 	// and the subtitle-only stream has no start time of its own, so the
 	// conversion subtracts it explicitly.
 	SourceStartTime time.Duration
+	// KeptUnread marks a window read from the source because the track's kept
+	// copy couldn't be read this time. Another window may still come from the
+	// copy, whose index can find packets the source's doesn't.
+	KeptUnread bool
 }
 
 const ffmpegCopyTS = "-copyts"

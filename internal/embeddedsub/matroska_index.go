@@ -651,10 +651,14 @@ func collectCues(cues []byte, tracks []Track, segStart, scale int64, b *budget) 
 			return false, err
 		}
 		t.allCueDurations = len(cues) > 0
+		t.allCuesLocated = len(cues) > 0
 		for _, c := range cues {
 			t.maxCueDuration = max(t.maxCueDuration, c.Duration)
 			if c.Duration <= 0 {
 				t.allCueDurations = false
+			}
+			if c.RelativePosition < 0 {
+				t.allCuesLocated = false
 			}
 		}
 		lists[i] = nil // packed; the next track's packing needs the room
