@@ -74,7 +74,14 @@ import (
 // declared canvas, which bimg rounds to whole pixels: a fractional canvas
 // scales to a raster of a different size than the rounded one, and the
 // budget has to be charged for the raster libvips actually draws.
+//
+// checkSVG runs first so an SVG with embedded images, nested SVGs, external
+// references, or gzip compression is refused before libvips/librsvg touches it.
 func rasterizeSVG(data []byte, maxDim int) ([]byte, error) {
+	err := checkSVG(data)
+	if err != nil {
+		return nil, err
+	}
 	source := C.CBytes(data)
 	defer C.free(source)
 	length := C.size_t(len(data))

@@ -53,34 +53,78 @@ func (r *CatalogSelectionResolver) ResolveSelection(
 		return nil, ErrInvalidSelection
 	}
 
-	resolved.FileID = new(preferredRoomVersion(detail.Versions).FileID)
+	resolved.FileID = new(preferredRoomVersion(detail).FileID)
 	return resolved, nil
 }
 
-// A room has one source timeline. Use the catalog's quality ordering within
-// its preferred edition and presentation part, without a room-specific ceiling.
-// Each viewer's playback planner applies device capabilities and server policy
-// to that source, including 4K transcoding and tone mapping when available.
-func preferredRoomVersion(versions []catalog.FileVersion) catalog.FileVersion {
-	// The room's edition and part come from the file with the lowest ID. The
-	// catalog lists versions best first, and that order can start with a later
-	// part of a multipart presentation.
-	best := versions[0]
-	for _, candidate := range versions[1:] {
-		if candidate.FileID < best.FileID {
-			best = candidate
-		}
+// A room has one source timeline. Follow the catalog's viewer-agnostic
+// canonical edition order (detail.PlaybackVariants[0]) and pick the
+// highest-quality readable version of its first presentation part without a
+// room-specific ceiling. Each viewer's playback planner applies device
+// capabilities and server policy to that source, including 4K transcoding and
+// tone mapping when available.
+func preferredRoomVersion(detail *catalog.WatchDetail) catalog.FileVersion {
+	if best, ok := preferredVariantRoomVersion(detail.PlaybackVariants); ok {
+		return best
 	}
-	for _, candidate := range versions {
-		if candidate.EditionKey != best.EditionKey || candidate.PresentationKind != best.PresentationKind ||
-			candidate.PresentationGroupKey != best.PresentationGroupKey || candidate.PresentationPartIndex != best.PresentationPartIndex {
-			continue
-		}
-		if roomVersionBetter(candidate, best) {
+	// Fallback when a caller supplies flat versions without PlaybackVariants
+	// (such as minimal test fixtures): pick the best edition by name preference
+	// on its first presentation part, then the highest quality file in it.
+	best := detail.Versions[0]
+	for _, candidate := range detail.Versions[1:] {
+		if roomFallbackBetter(candidate, best) {
 			best = candidate
 		}
 	}
 	return best
+}
+
+func preferredVariantRoomVersion(variants []catalog.PlaybackVariant) (catalog.FileVersion, bool) {
+	pick := func(openingPartOnly bool) (catalog.FileVersion, bool) {
+		for _, variant := range variants {
+			if len(variant.Parts) == 0 {
+				continue
+			}
+			if openingPartOnly && variant.Parts[0].PartIndex > 1 {
+				continue
+			}
+			var best *catalog.FileVersion
+			for i := range variant.Parts[0].Versions {
+				candidate := &variant.Parts[0].Versions[i]
+				if candidate.Unreadable {
+					continue
+				}
+				if best == nil || roomVersionBetter(*candidate, *best) {
+					best = candidate
+				}
+			}
+			if best != nil {
+				return *best, true
+			}
+		}
+		return catalog.FileVersion{}, false
+	}
+	if best, ok := pick(true); ok {
+		return best, true
+	}
+	return pick(false)
+}
+
+func roomFallbackBetter(a, b catalog.FileVersion) bool {
+	if a.Unreadable != b.Unreadable {
+		return !a.Unreadable
+	}
+	aLater := a.PresentationPartIndex > 1
+	bLater := b.PresentationPartIndex > 1
+	if aLater != bLater {
+		return !aLater
+	}
+	aPref := catalog.EditionPreferenceRank(a.EditionKey, a.EditionRaw)
+	bPref := catalog.EditionPreferenceRank(b.EditionKey, b.EditionRaw)
+	if aPref != bPref {
+		return aPref < bPref
+	}
+	return roomVersionBetter(a, b)
 }
 
 func (r *CatalogSelectionResolver) watchDetail(ctx context.Context, userID int, profileID string, input SelectItemInput) (*catalog.WatchDetail, error) {

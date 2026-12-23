@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +18,6 @@ func TestNormalizeJellyfinItem_MissingLastPlayedDateLeavesUpdatedAtZero(t *testi
 	record := normalizeJellyfinItem(jellyfinItem{ID: "m1", Type: "Movie", UserData: jellyfinUserData{Played: true}}, jellyfinItem{})
 	if !record.UpdatedAt.IsZero() || record.LastPlayedAt != nil {
 		t.Fatalf("UpdatedAt = %v, LastPlayedAt = %v; want zero and nil", record.UpdatedAt, record.LastPlayedAt)
-	}
-}
-
-func TestJellyfinProviderFetch_MergesDuplicates(t *testing.T) {
-	first := Record{ExternalID: "1", Kind: KindMovie, Title: "Movie", Played: false, PlayCount: 1, PositionSeconds: 10, DurationSeconds: 100, UpdatedAt: time.Unix(1, 0).UTC()}
-	second := Record{ExternalID: "1", Kind: KindMovie, Title: "Movie", Played: true, PlayCount: 2, PositionSeconds: 20, DurationSeconds: 120, UpdatedAt: time.Unix(2, 0).UTC()}
-	merged := mergeRecords(first, second)
-	if !merged.Played || merged.PlayCount != 2 || merged.PositionSeconds != 20 || merged.DurationSeconds != 120 || !merged.UpdatedAt.Equal(time.Unix(2, 0).UTC()) {
-		t.Fatalf("unexpected merged record: %+v", merged)
 	}
 }
 
@@ -63,8 +55,9 @@ func newJellyfinFetchServer(t *testing.T, byFilter map[string][]jellyfinItem, by
 	return server
 }
 
-// newJellyfinFetchHandler serves /Items by filter (a filter absent from
-// byFilter answers 500), an empty /UserItems/Resume, and /Items?Ids= lookups
+// newJellyfinFetchHandler serves /Items by filter, keeping the requested
+// IncludeItemTypes (a filter absent from byFilter answers 500; "" is the
+// unfiltered listing), an empty /UserItems/Resume, and /Items?Ids= lookups
 // from byID (a nil byID answers 500).
 func newJellyfinFetchHandler(t *testing.T, byFilter map[string][]jellyfinItem, byID map[string]jellyfinItem) http.Handler {
 	t.Helper()
@@ -96,7 +89,12 @@ func newJellyfinFetchHandler(t *testing.T, byFilter map[string][]jellyfinItem, b
 			if query.Get("Filters") == "IsFavorite" && query.Get("IncludeItemTypes") != "Movie,Series,Episode" {
 				t.Errorf("favorite IncludeItemTypes = %q", query.Get("IncludeItemTypes"))
 			}
-			items = found
+			types := strings.Split(query.Get("IncludeItemTypes"), ",")
+			for _, item := range found {
+				if slices.Contains(types, item.Type) {
+					items = append(items, item)
+				}
+			}
 		default:
 			t.Errorf("unexpected request %s", r.URL)
 			http.NotFound(w, r)

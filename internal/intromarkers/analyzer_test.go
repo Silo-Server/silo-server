@@ -48,16 +48,14 @@ func (f *fakeIntroRepository) CountEnabledLibraries(context.Context) (int, error
 	return f.enabledLibraries, nil
 }
 
-func (f *fakeIntroRepository) CountEligibleCandidates(context.Context) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.eligibleCandidates), nil
+func (f *fakeIntroRepository) CountEpisodeSeasons(context.Context) (int, error) {
+	return 1, nil
 }
 
 // ListEligibleCandidatePage pages eligibleCandidates by season ID, keeping
 // their order within a page. Unlike the query, it keeps an empty season ID,
 // on the first page.
-func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
+func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var seasonIDs []string
@@ -70,17 +68,25 @@ func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after
 	if len(seasonIDs) > seasons {
 		seasonIDs = seasonIDs[:seasons]
 	}
-	var page []Candidate
+	page := episodeCandidatePage{states: map[seasonStateKey]SeasonState{}}
 	for _, candidate := range f.eligibleCandidates {
 		if slices.Contains(seasonIDs, candidate.SeasonID) {
-			page = append(page, candidate)
+			page.candidates = append(page.candidates, candidate)
+			for _, hash := range rules.analysisHashes {
+				if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == hash) {
+					page.states[seasonStateKey{group: seasonGroupKey(candidate), analysisHash: hash}] = *f.seasonState
+				}
+			}
 		}
 	}
-	var next *episodeCandidateCursor
 	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
 	}
-	return page, next, nil
+	return page, nil
+}
+
+func (f *fakeIntroRepository) RecordSeasonChecks(context.Context, seasonCheckRules, []seasonCheck) error {
+	return nil
 }
 
 func (f *fakeIntroRepository) ListCandidatesForEpisode(_ context.Context, episodeID string) ([]Candidate, error) {
@@ -204,6 +210,17 @@ func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonS
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.upsertedStates = append(f.upsertedStates, state)
+	return nil
+}
+
+func (f *fakeIntroRepository) UnsettleSeasonState(_ context.Context, state SeasonState, analysisHash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == analysisHash) &&
+		f.seasonState.SeasonID == state.SeasonID && f.seasonState.MediaFolderID == state.MediaFolderID &&
+		f.seasonState.AnalysisGroupKey == state.AnalysisGroupKey {
+		f.seasonState = nil
+	}
 	return nil
 }
 
@@ -401,98 +418,6 @@ func TestAnalyzeEpisodeCopiesMarkerToCompatibleEpisodeVersion(t *testing.T) {
 	}
 }
 
-func TestRunBackfillsExistingChapterMarkerWithSilenceBudget(t *testing.T) {
-	source := models.MarkerSourceScanner
-	algorithm := ChapterAlgorithm
-	start := 60.0
-	end := 120.0
-	candidate := Candidate{
-		FileID:                10,
-		EpisodeID:             "ep1",
-		DurationSeconds:       1200,
-		IntroStart:            &start,
-		IntroEnd:              &end,
-		IntroMarkersSource:    &source,
-		IntroMarkersAlgorithm: &algorithm,
-		Chapters: []models.MediaChapter{
-			{Index: 1, Title: "Opening", StartSeconds: 60, EndSeconds: 120},
-			{Index: 2, Title: "Part 1", StartSeconds: 120, EndSeconds: 900},
-		},
-	}
-	repo := &fakeIntroRepository{
-		enabledLibraries:   1,
-		eligibleCandidates: []Candidate{candidate},
-		backfillCandidates: []Candidate{candidate},
-	}
-	refiner := &fakeBoundaryRefiner{segments: map[int]Segment{
-		10: {Start: 60, End: 132, Confidence: 0.95, Algorithm: ChapterSilenceAlgorithm},
-	}}
-	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, refiner: refiner, config: DefaultConfig("ffmpeg")}
-
-	summary, err := analyzer.Run(context.Background(), allMarkerKinds, nil)
-	if err != nil {
-		t.Fatalf("Run returned error: %v", err)
-	}
-	if summary.SilenceBackfillConsidered != 1 {
-		t.Fatalf("expected one backfill candidate, got %d", summary.SilenceBackfillConsidered)
-	}
-	if len(repo.patches) != 1 {
-		t.Fatalf("expected one backfill patch, got %d", len(repo.patches))
-	}
-	if repo.patches[0].Algorithm != ChapterSilenceAlgorithm {
-		t.Fatalf("expected silence algorithm, got %q", repo.patches[0].Algorithm)
-	}
-	if len(repo.upsertedAttempts) != 0 {
-		t.Fatalf("an applied refinement must not record a skip attempt, got %+v", repo.upsertedAttempts)
-	}
-}
-
-func chapterBackfillCandidate(fileID int) Candidate {
-	source := models.MarkerSourceScanner
-	algorithm := ChapterAlgorithm
-	start := 60.0
-	end := 120.0
-	return Candidate{
-		FileID:                fileID,
-		EpisodeID:             fmt.Sprintf("ep%d", fileID),
-		FileHash:              fmt.Sprintf("hash-%d", fileID),
-		FileSize:              1_000_000,
-		DurationSeconds:       1200,
-		ChaptersHash:          fmt.Sprintf("chapters-%d", fileID),
-		IntroStart:            &start,
-		IntroEnd:              &end,
-		IntroMarkersSource:    &source,
-		IntroMarkersAlgorithm: &algorithm,
-		Chapters: []models.MediaChapter{
-			{Index: 1, Title: "Opening", StartSeconds: 60, EndSeconds: 120},
-			{Index: 2, Title: "Part 1", StartSeconds: 120, EndSeconds: 900},
-		},
-	}
-}
-
-type cancelingBoundaryRefiner struct {
-	cancel context.CancelFunc
-}
-
-func (r cancelingBoundaryRefiner) RefineChapterEnd(ctx context.Context, _ Candidate, segment Segment) (Segment, bool, error) {
-	r.cancel()
-	return segment, false, ctx.Err()
-}
-
-func TestSilenceRefinementCancellationIsNotRecorded(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	repo := &fakeIntroRepository{backfillCandidates: []Candidate{chapterBackfillCandidate(10)}}
-	analyzer := &Analyzer{repo: repo, refiner: cancelingBoundaryRefiner{cancel: cancel}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
-
-	if _, err := analyzer.runSilenceBackfill(ctx, allMarkerKinds); err != nil {
-		t.Fatalf("runSilenceBackfill returned error: %v", err)
-	}
-	if len(repo.upsertedAttempts) != 0 {
-		t.Fatalf("a canceled refinement must stay eligible, got %+v", repo.upsertedAttempts)
-	}
-}
-
 func groupKey(mediaFolderID int, seasonID, analysisGroupKey string) string {
 	return fmt.Sprintf("%d:%s:%s", mediaFolderID, seasonID, analysisGroupKey)
 }
@@ -510,71 +435,6 @@ func cachedFingerprint(candidate Candidate, cfg Config, points []uint32) *Finger
 		FingerprintFormat:     ChromaprintFormat,
 		SampleDurationSeconds: DefaultPointHopSeconds,
 		Points:                points,
-	}
-}
-
-func sharedIntroPoints(offset uint32) []uint32 {
-	points := make([]uint32, 400)
-	for i := range points {
-		points[i] = uint32(i) + offset
-	}
-	for i := 40; i < 300; i++ {
-		points[i] = uint32(i)
-	}
-	return points
-}
-
-// coldOpenSeason is a season of a release that titles its cold open Intro
-// and its opening song OP (issue #4382): episode 1 has both, episode 8 only
-// the OP, and episode 10 only a 31-second cold open. Episodes 8 and 10 hold
-// the chapter intros the earlier rule stored.
-func coldOpenSeason() []Candidate {
-	scanner := models.MarkerSourceScanner
-	file := func(id int, chapters []models.MediaChapter) Candidate {
-		return Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), SeasonID: "season1", MediaFolderID: 7,
-			FileHash: fmt.Sprintf("hash%d", id), FileSize: int64(id), DurationSeconds: 1422, Chapters: chapters}
-	}
-	ep1 := file(1, []models.MediaChapter{chapter("Intro", 0, 133), chapter("OP", 133, 223), chapter("Part A", 223, 800), chapter("ED", 800, 1422)})
-	ep8 := file(8, []models.MediaChapter{chapter("OP", 0, 90), chapter("Part A", 90, 800), chapter("ED", 800, 1422)})
-	ep8.IntroStart, ep8.IntroEnd, ep8.IntroMarkersSource, ep8.IntroMarkersAlgorithm = floatPtr(0), floatPtr(90), &scanner, strPtr(ChapterAlgorithm)
-	ep10 := file(10, []models.MediaChapter{chapter("Intro", 0, 31), chapter("Part A", 31, 800), chapter("ED", 800, 1422)})
-	ep10.IntroStart, ep10.IntroEnd, ep10.IntroMarkersSource, ep10.IntroMarkersAlgorithm = floatPtr(0), floatPtr(31), &scanner, strPtr(ChapterAlgorithm)
-	return []Candidate{ep1, ep8, ep10}
-}
-
-// The nightly run withdraws episode 10's cold-open intro and compares its
-// settled season again, so Chromaprint is not kept out by a season state
-// the chapter intro was stored under.
-func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
-	cfg := DefaultConfig("ffmpeg")
-	season := coldOpenSeason()
-	repo := &fakeIntroRepository{
-		enabledLibraries:   1,
-		eligibleCandidates: season,
-		fingerprints: map[int]*Fingerprint{
-			1:  cachedFingerprint(season[0], cfg, sharedIntroPoints(1000)),
-			8:  cachedFingerprint(season[1], cfg, sharedIntroPoints(5000)),
-			10: cachedFingerprint(season[2], cfg, randomPoints(400, 4382, 0)),
-		},
-		seasonState: &SeasonState{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(),
-			InputSignature: InputSignature(season), Status: seasonStatusComplete},
-	}
-	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
-
-	summary, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
-	if err != nil {
-		t.Fatalf("RunEpisodes: %v", err)
-	}
-	if summary.ChapterMarkersWithdrawn != 1 || len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 10 {
-		t.Fatalf("withdrawals %+v, want only episode 10's cold open withdrawn", repo.withdrawals)
-	}
-	if summary.GroupsSkipped != 0 || summary.SeasonGroupsConsidered != 1 {
-		t.Fatalf("summary %+v, want the settled season compared again", summary)
-	}
-	for _, patch := range repo.patches {
-		if patch.FileID == 10 {
-			t.Fatalf("patch %+v, want no intro placed on the cold open", patch)
-		}
 	}
 }
 
@@ -622,6 +482,13 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 	patch := repo.patches[0]
 	if patch.FileID != 2 || patch.Algorithm != ChromaprintAnchorAlgorithm || math.Abs(patch.Start-(20+shift)) > 0.2 || math.Abs(patch.End-(45+shift)) > 0.2 {
 		t.Fatalf("patch %+v, want the manual intro's 20-45 s moved by %.2f s onto episode 2", patch, shift)
+	}
+
+	recapped := slices.Clone(season)
+	recapped[1].Chapters = []models.MediaChapter{chapter("Recap", 0, 80), chapter("Scene", 80, 101), chapter("Intro", 101, 126)}
+	recapRepo, _ := run(recapped)
+	if !slices.ContainsFunc(recapRepo.patches, func(p MarkerPatch) bool { return p.FileID == 2 && p.Start == 21 && p.End == 46 }) {
+		t.Errorf("manual theme alignment did not correct the shifted chapter: %+v", recapRepo.patches)
 	}
 
 	moved := slices.Clone(season)

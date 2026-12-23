@@ -317,7 +317,10 @@ settings page whose every differing setting would widen access),
 outside services, in a backup this server cannot verify), and
 `managed_by_environment` (a settings page whose every differing setting is
 kept because this server's environment sets it or the connection it belongs
-to).
+to). A settings page kept back for more than one of `needs_another_key`,
+`kept_stricter`, `unverified_backup`, and `managed_by_environment` carries the
+first that applies, in that order; its `settings` say which applies to each
+setting, and `message` names them all.
 
 `requires` lists items (`libraries:<id>`, `collections:<item id>`) that must
 be restored with this one: a collection or template collection whose library
@@ -443,8 +446,16 @@ kept with the job when it completes, fails, is canceled, or is interrupted:
   added.
 - `library_map`: each backup library and the library it is on this server.
 - `items`: `{section, id, kind, label, outcome, reason, message, error,
-  restart_required, restart_keys, notes, missing_blobs, account}` for each
-  item that ran. `account` (users items) has `local_id`, `created`,
+  restart_required, restart_keys, notes, missing_blobs, account, settings}` for
+  each item that ran. `settings` (settings pages) lists `{key, status}` for each
+  setting restored, cleared or left out, by key: `restored`, `cleared`, or the
+  preview status it was left out with (`needs_another_key`, `kept_stricter`,
+  `unverified_backup`, `managed_by_environment`). A setting known to be unchanged
+  is not listed. A client can word the outcome from it in its own language;
+  `message` and `notes` summarize it in English. It is absent when there are
+  none, when the item failed or was left out because it changed
+  during the restore, and in reports from before the field existed.
+  `account` (users items) has `local_id`, `created`,
   `unmatched` (titles of items not in this catalog, left out), `hidden`
   (titles a restored profile's libraries, content rating, or advisory limits
   hide here, left out), and

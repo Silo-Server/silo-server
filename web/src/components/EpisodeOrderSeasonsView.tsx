@@ -24,7 +24,7 @@ import {
   titleMismatches,
   type FileOrder,
   type Provider,
-} from "@/lib/episodeOrder";
+} from "@/lib/seriesOrdering";
 import { cn } from "@/lib/utils";
 import { seasonLabel } from "@/lib/arrangeSeasons";
 

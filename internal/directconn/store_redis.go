@@ -53,7 +53,10 @@ local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 
 // putDeviceScript enrolls or renews one device.
 // KEYS: dev, nk_new, acct, nk_old, reg.
-// ARGV: expected_old_key, uid:did, node_key, policy, lifetime_ms, max, revision.
+// ARGV: expected_old_key, uid:did, node_key, policy, lifetime_ms, max, revision,
+// replacing_policy.
+// A write that replaces another key stores replacing_policy, when it is not
+// empty, in place of policy, in the same step.
 // The revision names the write: the script stores it with the result of the write
 // it applied, and a run that names the revision the entry already holds returns
 // that stored result and changes nothing. A client that lost the reply to an
@@ -76,9 +79,11 @@ if not redis.call('ZSCORE', KEYS[3], did) and redis.call('ZCARD', KEYS[3]) >= to
   return 'LIMIT'
 end
 local replaced = old ~= '' and old ~= ARGV[3]
+local policy = ARGV[4]
 if replaced then
   redis.call('DEL', KEYS[4])
   redis.call('DEL', KEYS[5])
+  if ARGV[8] ~= '' then policy = ARGV[8] end
 end
 local ttl = tonumber(ARGV[5])
 local lease_end = now + ttl
@@ -86,7 +91,7 @@ if ttl <= 0 then
   redis.call('DEL', KEYS[1], KEYS[2])
   redis.call('ZREM', KEYS[3], did)
 else
-  redis.call('HSET', KEYS[1], 'node_key', ARGV[3], 'policy', ARGV[4], 'lease_end_ms', lease_end,
+  redis.call('HSET', KEYS[1], 'node_key', ARGV[3], 'policy', policy, 'lease_end_ms', lease_end,
     'rev', ARGV[7], 'res', replaced and 'REPLACED' or 'OK')
   redis.call('PEXPIRE', KEYS[1], ttl)
   redis.call('SET', KEYS[2], ARGV[2], 'PX', ttl)
@@ -373,15 +378,15 @@ func (s *redisStore) storedNodeKey(ctx context.Context, ref server.DeviceRef) (s
 }
 
 func (s *redisStore) PutDevice(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (bool, error) {
-	_, replaced, err := s.putDevice(ctx, d, maxPerAccount, now)
+	_, replaced, err := s.putDevice(ctx, d, nil, maxPerAccount, now)
 	return replaced, err
 }
 
 // PutDeviceReplacing returns the node key the script itself replaced: the script
 // writes only while the stored key is still the one read before it, so that key
 // is the one the write removed.
-func (s *redisStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
-	old, _, err := s.putDevice(ctx, d, maxPerAccount, now)
+func (s *redisStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+	old, _, err := s.putDevice(ctx, d, replacing, maxPerAccount, now)
 	return old, err
 }
 
@@ -390,7 +395,7 @@ func (s *redisStore) PutDeviceReplacing(ctx context.Context, d server.Device, ma
 // runs, so nothing can fail after the write. The policy's revision names the
 // write to the script, so a replay of an applied write by the Redis client
 // reports the replacement again and not a renewal of the key it installed.
-func (s *redisStore) putDevice(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, bool, error) {
+func (s *redisStore) putDevice(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, bool, error) {
 	nkNew := nkKey(d.NodeKey)
 	for range storeAttempts {
 		old, err := s.storedNodeKey(ctx, d.Ref)
@@ -410,7 +415,7 @@ func (s *redisStore) putDevice(ctx context.Context, d server.Device, maxPerAccou
 		keys := []string{devKey(d.Ref), nkNew, acctKey(d.Ref.Account), nkOld, regKey(d.Ref)}
 		res, err := putDeviceScript.Run(ctx, s.client, keys,
 			old, ownerValue(d.Ref), hex.EncodeToString(d.NodeKey[:]), string(d.Policy),
-			d.LeaseExpires.Sub(now).Milliseconds(), maxPerAccount, policyRevision(d.Policy)).Text()
+			d.LeaseExpires.Sub(now).Milliseconds(), maxPerAccount, policyRevision(d.Policy), string(replacing)).Text()
 		if err != nil {
 			return protocol.NodeKey{}, false, unavailable("put device", err)
 		}

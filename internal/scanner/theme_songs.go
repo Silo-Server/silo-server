@@ -16,11 +16,15 @@ import (
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
 
-func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool) error {
+// scanThemeSongs discovers theme files under scope. Directories under an
+// offline root are left alone with their cached themes: the scan that found
+// the root unreachable already protected it, and listing a hung mount would
+// block the scan until the mount answers.
+func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool, offline []string) error {
 	if !supportsThemeSongs(folder.Type) {
 		return nil
 	}
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir}
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: scanWalkListings(ctx).readAndRemember, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 
@@ -31,8 +35,8 @@ func supportsThemeSongs(folderType string) bool {
 
 // Theme discovery follows a completed media scan. A theme database failure
 // must not turn that scan into a failed ingest, but cancellation still stops it.
-func (s *Scanner) scanOptionalThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool) error {
-	err := s.scanThemeSongs(ctx, folder, scope, exact)
+func (s *Scanner) scanOptionalThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool, offline []string) error {
+	err := s.scanThemeSongs(ctx, folder, scope, exact, offline)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -57,7 +61,10 @@ func (d *themeDiscovery) scan(ctx context.Context, repo *themesongs.Repository, 
 	}
 	for _, directory := range directories {
 		root := scopeLibraryRoot(directory, d.roots)
-		if root == "" {
+		// Skip owners under an offline root, and owners holding one (such as
+		// a theme-music folder configured as its own root), keeping their
+		// cached themes.
+		if root == "" || pathWithinAnyRoot(directory, d.offline) || anyPathWithinRoots(d.offline, []string{directory}) {
 			continue
 		}
 		cached := cachedDirectories[directory]
@@ -106,9 +113,13 @@ type themeIgnoreState struct {
 // files and skipped folder names apply below the nested root too.
 type themeDiscovery struct {
 	roots     []string
+	offline   []string // roots the scan found unreachable; never read
 	ffprobe   string
 	ancestors map[themeIgnoreKey]themeIgnoreState
 	readDir   func(string) ([]os.DirEntry, error)
+	// probe is ProbeFile; a test replaces it to act inside the window between
+	// the listing and the check that follows the probe.
+	probe func(ctx context.Context, ffprobePath, filePath string) (*ProbeData, error)
 }
 
 // ancestorRules reads each ancestor once per pass. Retaining only the rules
@@ -138,13 +149,6 @@ func (d *themeDiscovery) ancestorRules(directory, root string) themeIgnoreState 
 	}
 	d.ancestors[themeIgnoreKey{directory, root}] = state
 	return state
-}
-
-// discoverThemeSongs follows the local conventions theme.<audio-extension> and
-// theme-music/<audio-file>. It never imports these files into media_files.
-func discoverThemeSongs(ctx context.Context, directory string, roots []string, ffprobe string, cached map[string]themesongs.File) ([]themesongs.File, error) {
-	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir}
-	return d.discover(ctx, directory, cached)
 }
 
 func (d *themeDiscovery) discover(ctx context.Context, directory string, cached map[string]themesongs.File) ([]themesongs.File, error) {
@@ -198,7 +202,7 @@ func (d *themeDiscovery) discover(ctx context.Context, directory string, cached 
 			files = append(files, prior)
 			return nil
 		}
-		probe, err := ProbeFile(ctx, d.ffprobe, path)
+		probe, err := d.probe(ctx, d.ffprobe, path)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -214,11 +218,14 @@ func (d *themeDiscovery) discover(ctx context.Context, directory string, cached 
 		if len(probe.AudioTracks) == 0 || len(probe.VideoTracks) > 0 {
 			return nil
 		}
-		after, err := fspath.Stat(path)
+		// Never compare inode numbers: a network file system can renumber a file
+		// between two calls while nothing changed. Lstat reports a swapped-in link
+		// as a link, which is not a regular file.
+		after, err := fspath.Lstat(path)
 		if err != nil {
 			return err
 		}
-		if !fspath.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+		if !after.Mode().IsRegular() || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
 			return themesongs.ErrUnavailable
 		}
 		title := fspath.Display(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))

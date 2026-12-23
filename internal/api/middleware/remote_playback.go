@@ -29,8 +29,10 @@ var remotePlaybackRoutes = []scopeRoute{
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/(start|route-events)$`)},
 	{http.MethodDelete, regexp.MustCompile(`^/api/v2/playback/[^/]+$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/[^/]+/(progress|replan)$`)},
-	{http.MethodGet, regexp.MustCompile(`^/api/v2/playback/transcode/[^/]+/(master\.m3u8|segment/[^/]+)$`)},
-	{http.MethodHead, regexp.MustCompile(`^/api/v2/playback/transcode/[^/]+/master\.m3u8$`)},
+	// The HLS routes, also in the form that carries the stream reference as a
+	// path segment (st/{st}/).
+	{http.MethodGet, regexp.MustCompile(`^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?(master\.m3u8|segment/[^/]+)$`)},
+	{http.MethodHead, regexp.MustCompile(`^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?master\.m3u8$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/playback/sessions/control/capabilities$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/sessions/[^/]+/control/ws-ticket$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/stream/[^/]+(/subtitles/[^/]+(/fonts)?)?$`)},

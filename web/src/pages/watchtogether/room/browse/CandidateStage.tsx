@@ -3,6 +3,7 @@ import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import type { WatchTogetherRoomMember } from "@/lib/watchTogether";
 import { useSeasonEpisodes } from "@/hooks/queries/episodes";
 import { useT } from "@/i18n";
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { MovieDetailPanel } from "../picker/MovieDetailPanel";
 import { SeriesDrilldown, spoilerRisk, type EpisodePick } from "../picker/SeriesDrilldown";
 import { useMemberState } from "../picker/usePickerData";
@@ -28,7 +29,12 @@ export function CandidateStage(props: CandidateStageProps) {
   // Per-candidate state (episode ids, the picked episode) lives in a child
   // keyed on the item, so changing candidates resets it by remounting rather
   // than by an effect racing the drill-down's own reports.
-  return <CandidateBody key={props.selection.card.content_id} {...props} />;
+  return (
+    <CandidateBody
+      key={JSON.stringify([props.selection.card.content_id, props.selection.episodeId])}
+      {...props}
+    />
+  );
 }
 
 interface CandidateStageProps {
@@ -88,12 +94,32 @@ function CandidateBody({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDismiss();
+      if (!isRemoteBack(event)) return;
+      // Claimed, so the page-level Back key does not also leave the room.
+      event.preventDefault();
+      if (pick) setPick(null);
+      else onDismiss();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onDismiss]);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onDismiss, pick]);
 
+  const confirmEpisode = (choice: EpisodePick) => {
+    onConfirm({
+      content_id: choice.episode.content_id,
+      content_type: "episode",
+      title: choice.episode.title,
+      subtitle: `${choice.series.title} · ${episodeSubtitle(
+        choice.series.episode_labels,
+        choice.episode.air_date,
+        choice.seasonNumber,
+        choice.episode.episode_number,
+        choice.episode.episode_number_end,
+      )}`,
+      poster_url: choice.series.poster_url ?? "",
+      library_id: choice.series.library_id,
+    });
+  };
   if (!isSeries) {
     return (
       <MovieDetailPanel
@@ -107,7 +133,7 @@ function CandidateBody({
         onConfirm={() =>
           onConfirm({
             content_id: card.content_id,
-            content_type: "movie",
+            content_type: card.type === "episode" ? "episode" : "movie",
             title: card.title,
             subtitle: card.year ? String(card.year) : "",
             poster_url: card.poster_url ?? "",
@@ -129,28 +155,26 @@ function CandidateBody({
         verb === "stage" ? t("web.watchTogether.candidate.stageIt") : t("watchParty.button.suggest")
       }
       initialSeason={selection.season}
+      initialEpisodeId={selection.episodeId}
       picked={pick}
       risk={risk}
       replaces={replaces}
       busy={busy}
       confirmLabel={actionLabel}
-      onPick={setPick}
-      onConfirm={() => {
-        if (!pick) return;
-        onConfirm({
-          content_id: pick.episode.content_id,
-          content_type: "episode",
-          title: pick.episode.title,
-          subtitle: `${pick.series.title} · ${episodeSubtitle(
-            pick.series.episode_labels,
-            pick.episode.air_date,
-            pick.seasonNumber,
-            pick.episode.episode_number,
-          )}`,
-          poster_url: pick.series.poster_url ?? "",
-          library_id: pick.series.library_id,
-        });
+      onPick={(choice, episodes) => {
+        if (busy) return;
+        if (
+          verb === "stage" &&
+          memberState.isSuccess &&
+          !spoilerRisk(choice.episode, episodes, members, memberState.byId)
+        ) {
+          confirmEpisode(choice);
+        } else setPick(choice);
       }}
+      onConfirm={() => {
+        if (pick) confirmEpisode(pick);
+      }}
+      onUnpick={() => setPick(null)}
       onClose={onDismiss}
     />
   );

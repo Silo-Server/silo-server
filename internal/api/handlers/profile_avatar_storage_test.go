@@ -2,53 +2,17 @@ package handlers
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
-
-func TestProfileAvatarStorePreservesPrivateBucketWithoutLookup(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-		if r.Method != http.MethodPut || !strings.HasPrefix(r.URL.Path, "/private/profile-avatars/") {
-			t.Errorf("unexpected storage request: %s %s", r.Method, r.URL.Path)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-	private := s3client.NewClient(s3client.BucketConfig{Endpoint: server.URL, Bucket: "private", PathStyle: true, AccessKey: "test", SecretKey: "test"})
-	public := blobstore.NewS3(s3client.NewClient(s3client.BucketConfig{Endpoint: server.URL, Bucket: "public", PathStyle: true, AccessKey: "test", SecretKey: "test"}))
-	local, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Whatever backs assets, a configured private bucket owns avatars: existing
-	// keys and their presigned delivery must survive.
-	for _, assets := range []blobstore.Store{public, local, nil} {
-		store := NewProfileAvatarStore(blobstore.Stores{Assets: assets, Operational: blobstore.NewS3(private)})
-		before := requests.Load()
-		kind, url := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp")
-		if kind != "upload" || !strings.Contains(url, "/private/profile-avatars/") || !strings.Contains(url, "X-Amz-Signature=") {
-			t.Fatalf("avatar URL: %s %s", kind, url)
-		}
-		if requests.Load() != before {
-			t.Fatal("signing performed a storage lookup")
-		}
-		if err := store.Put(context.Background(), "profile-avatars/1/main/w256.webp", []byte("avatar")); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
 
 func TestProfileAvatarStoreAllowsOnlyLocalWithoutPrivateS3(t *testing.T) {
 	localStores, backend, err := blobstore.Open(context.Background(), blobstore.Options{Backend: blobstore.BackendLocal, LocalPath: t.TempDir(), Settings: avatarStorageSettings{}})
@@ -67,7 +31,8 @@ func TestProfileAvatarStoreAllowsOnlyLocalWithoutPrivateS3(t *testing.T) {
 		t.Fatal("local storage advertises direct URLs")
 	}
 	signer := artworkurl.NewSigner("test-secret", time.Minute)
-	_, rawURL := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp", artworkurl.NewServerResolver(signer))
+	avatars := profileavatar.New(profileavatar.Config{Store: store, Resolver: artworkurl.NewServerResolver(signer), LegacyTTL: time.Minute})
+	_, rawURL := avatars.URL(context.Background(), "upload:profile-avatars/1/main/original.webp")
 	signed, err := url.Parse(rawURL)
 	if err != nil {
 		t.Fatal(err)

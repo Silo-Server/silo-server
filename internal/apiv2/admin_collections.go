@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -130,6 +131,9 @@ type AdminCollectionCapabilityOutputBody struct {
 	ImportSources       []string                   `json:"import_sources" enum:"mdblist,tmdb,tmdb_list" doc:"Import sources a new collection can be created from; empty when imports is false" example:"[\"mdblist\",\"tmdb\",\"tmdb_list\"]"`
 	Artwork             bool                       `json:"artwork"`
 	ItemReorder         bool                       `json:"item_reorder"`
+	ItemsBatch          bool                       `json:"items_batch" required:"false" doc:"replaceAdminCollectionItems and patchAdminCollectionItems accept bulk manual collection item updates; servers that predate them omit this" example:"true"`
+	MaxItemsPerReplace  int                        `json:"max_items_per_replace" required:"false" doc:"Most items one replaceAdminCollectionItems request may carry; servers that predate bulk items omit this" example:"5000"`
+	MaxItemsPerPatch    int                        `json:"max_items_per_patch" required:"false" doc:"Most combined add and remove entries one patchAdminCollectionItems request may carry; servers that predate bulk items omit this" example:"1000"`
 	TemplateSummaries   bool                       `json:"template_summaries" doc:"listAdminCollectionTemplateBundles returns each bundle's templates" example:"true"`
 	MDBListSearch       bool                       `json:"mdblist_search" doc:"searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key" example:"true"`
 	MDBListAccountLists bool                       `json:"mdblist_account_lists" doc:"listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key" example:"true"`
@@ -190,12 +194,19 @@ func registerAdminCollections(reg *Registry) {
 		out.Body.ImportSources = collectionImportSources(v.Imports)
 		out.Body.Artwork = v.Artwork
 		out.Body.ItemReorder = v.ItemReorder
+		_, hasBatch := reg.deps.AdminCollections.(AdminCollectionBatchService)
+		out.Body.ItemsBatch = hasBatch
+		if hasBatch {
+			out.Body.MaxItemsPerReplace = handlers.AdminCollectionMaxReplaceItems
+			out.Body.MaxItemsPerPatch = handlers.AdminCollectionMaxPatchItems
+		}
 		out.Body.TemplateSummaries = true
 		return out, nil
 	})
 	Register(reg, adminCollectionOperation(http.MethodGet, "/admin/collections/mdblist/lists", "listAdminMDBListLists", "List the lists of the MDBList account that owns the server's MDBList API key, private ones included, to sync as server collections.", false), reg.listAdminMDBListLists)
 	registerAdminCollectionGroups(reg)
 	registerAdminCollectionExtras(reg)
+	registerAdminCollectionBatch(reg)
 	registerAdminCollectionSections(reg)
 }
 func adminGroupOf(g handlers.AdminCollectionGroupView) AdminCollectionGroup {
@@ -399,7 +410,7 @@ func (reg *Registry) reorderAdminCollections(ctx context.Context, in *AdminColle
 		if readErr != nil {
 			return nil, readErr
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {
@@ -435,7 +446,7 @@ func (reg *Registry) reorderAdminCollectionItems(ctx context.Context, in *AdminC
 		if readErr != nil {
 			return nil, readErr
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {

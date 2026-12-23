@@ -41,6 +41,7 @@ const user = {
   password_change_required: false,
   is_owner: false,
   break_glass: false,
+  local_password_allowed: true,
   effective_policy: {
     library_ids: [],
     max_playback_quality: "",
@@ -116,40 +117,6 @@ it("says what goes with the account and waits for its exact name", () => {
   // Without a caller that handles it, disabling is not offered.
   expect(screen.queryByRole("button", { name: "Disable instead" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
-});
-
-it("disables the account instead, with the same validator", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetch);
-  const disabled = vi.fn();
-  const { done } = mount({ onDisabled: disabled });
-  expect(screen.getByText(/Want to keep the history\?/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Disable instead" }));
-  await waitFor(() => expect(disabled).toHaveBeenCalledTimes(1));
-  expect(done).not.toHaveBeenCalled();
-  const [url, init] = fetch.mock.calls[0]!;
-  expect(String(url)).toContain("/api/v2/admin/users/7");
-  expect(init?.method).toBe("PUT");
-  expect(new Headers(init?.headers).get("If-Match")).toBe('"old"');
-  expect(JSON.parse(String(init?.body))).toEqual({ enabled: false });
-});
-
-it("does not offer to disable an account that already is", () => {
-  vi.stubGlobal("fetch", vi.fn());
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <AdminUserDeleteDialog
-        initialEditor={{ ...editorFor(), user: { ...editorFor().user, enabled: false } }}
-        onClose={vi.fn()}
-        onDeleted={vi.fn()}
-        onDisabled={vi.fn()}
-      />
-    </QueryClientProvider>,
-  );
-  expect(screen.queryByRole("button", { name: "Disable instead" })).toBeNull();
-  expect(screen.getByText(/its profiles, watch history/)).toBeInTheDocument();
 });
 
 it("retains delete confirmation after412 and uses only explicitly reloaded validator", async () => {

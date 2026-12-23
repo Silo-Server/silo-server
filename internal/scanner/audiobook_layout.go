@@ -40,6 +40,12 @@ func isAudiobookDiscDirName(name string) bool {
 }
 
 func isAudiobookExtrasDirName(name string) bool {
+	return IsAudiobookExtrasDirName(name)
+}
+
+// IsAudiobookExtrasDirName reports whether name is an audiobook extras folder
+// (Bonus, Extras, Sample, etc.) that the scanner excludes from books.
+func IsAudiobookExtrasDirName(name string) bool {
 	return audiobookExtrasDirNames[strings.ToLower(strings.TrimSpace(name))]
 }
 

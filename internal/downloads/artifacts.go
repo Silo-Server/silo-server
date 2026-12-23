@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -137,7 +135,7 @@ type ArtifactManager struct {
 // toneMapCapabilityProvider exposes the pooled executor inventory and local
 // fallback policy needed before an artifact recipe can be frozen.
 type toneMapCapabilityProvider interface {
-	ToneMapCapabilities(context.Context) (tonemap.Capabilities, error)
+	ToneMapCapabilities(context.Context) (tonemap.ProbeResult, error)
 	LocalFallbackAllowed(context.Context) bool
 }
 
@@ -326,7 +324,7 @@ func (m *ArtifactManager) Ensure(ctx context.Context, file *models.MediaFile, fo
 
 // ensureResolved persists a target whose executor policy and capability recipe
 // were already frozen. Keeping discovery separate lets quota-serialized callers
-// avoid holding a database lock transaction across remote probes.
+// avoid holding a database lock across remote probes.
 func (m *ArtifactManager) ensureResolved(ctx context.Context, file *models.MediaFile, format string, target playback.PrepareTarget) (*Artifact, error) {
 	a, err := m.newArtifact(file, format, target)
 	if err != nil {
@@ -490,9 +488,9 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 	probeCtx, cancelProbe := context.WithTimeout(ctx, toneMapPlanningTimeout(provider, localFallbackAllowed))
 	defer cancelProbe()
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
-		local        bool
+		probe tonemap.ProbeResult
+		err   error
+		local bool
 	}
 	results := make(chan capabilityResult, 2)
 	resultCount := 0
@@ -500,24 +498,26 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 		resultCount++
 		go func() {
 			local, probeErr := m.localToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: local, err: probeErr, local: true}
+			results <- capabilityResult{probe: local, err: probeErr, local: true}
 		}()
 	}
 	if pooled {
 		resultCount++
 		go func() {
 			remote, probeErr := provider.ToneMapCapabilities(probeCtx)
-			results <- capabilityResult{capabilities: remote, err: probeErr}
+			results <- capabilityResult{probe: remote, err: probeErr}
 		}()
 	}
+	var capabilities tonemap.ProbeResult
 	var localCapabilities, remoteCapabilities tonemap.Capabilities
 	var capabilityErr error
 	for range resultCount {
 		result := <-results
+		capabilities.Merge(result.probe)
 		if result.local {
-			localCapabilities = append(localCapabilities, result.capabilities...)
+			localCapabilities = result.probe.Capabilities
 		} else {
-			remoteCapabilities = append(remoteCapabilities, result.capabilities...)
+			remoteCapabilities = result.probe.Capabilities
 		}
 		capabilityErr = errors.Join(capabilityErr, result.err)
 	}
@@ -537,10 +537,12 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 			}
 		}
 	} else {
-		capabilities := slices.Concat(localCapabilities, remoteCapabilities)
 		mode = capabilities.PreferredMode(policy, kind)
 	}
 	if mode == "" {
+		if capabilities.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if capabilityErr != nil {
 			return target, fmt.Errorf("tone-map capability probe unavailable: %w", errors.Join(ErrCapabilityUnavailable, capabilityErr))
 		}
@@ -572,19 +574,19 @@ func preparedTargetRequiresToneMap(file *models.MediaFile, target playback.Prepa
 
 // localToneMapCapabilities probes the live FFmpeg and hardware configuration
 // used by the API host's artifact worker.
-func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.Capabilities, error) {
+func (m *ArtifactManager) localToneMapCapabilities(ctx context.Context) (tonemap.ProbeResult, error) {
 	if m == nil || m.liveCfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	cfg := m.liveCfg()
 	if cfg == nil {
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	backend := playback.ResolveHWAccelWithFFmpegContext(ctx, cfg.Playback.HWAccel, cfg.Playback.FFmpegPath, cfg.Playback.HWDevice)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return tonemap.ProbeResult{}, err
 	}
-	return tonemap.Probe(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, cfg.Playback.HWDevice)
+	return tonemap.ProbeAvailable(ctx, playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath), backend, playback.ToneMapProbeDevice(cfg.Playback.HWDevice, backend))
 }
 
 // is4KDownloadSource applies the download transcode gate to either probed track
@@ -611,6 +613,19 @@ func (m *ArtifactManager) triggerDrain() {
 		// on the entire queue drain, ffmpeg encodes included.
 		go kick()
 	}
+}
+
+// HasWork reports whether RunOnce or Cleanup has anything to do: a preparation
+// or a waiting download to move along, a remote copy to delete, or periodic
+// storage maintenance, the most frequent of the timed sweeps.
+func (m *ArtifactManager) HasWork(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	due := m.lastStorageSweep.IsZero() || time.Since(m.lastStorageSweep) >= storageMaintenanceInterval
+	m.mu.Unlock()
+	if due {
+		return true, nil
+	}
+	return m.repo.HasQueuedWork(ctx)
 }
 
 // RunOnce repairs queue state and drains pending work before probing ready
@@ -891,8 +906,8 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 // empty or the context is canceled.
 func (m *ArtifactManager) drain(ctx context.Context) error {
 	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
-		func(ctx context.Context) (*Artifact, error) {
-			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease)
+		func(ctx context.Context, running []string) (*Artifact, error) {
+			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
 			if err == nil {
 				m.notifyPreparationChanged(ctx, job.ID)
 			}
@@ -914,51 +929,101 @@ func (m *ArtifactManager) prepareLimit() int {
 }
 
 // drainPool claims jobs and runs each on its own goroutine until claim reports
-// ErrNoArtifactJob or fails. It reads limit() before every claim, so a changed
-// setting applies to the running queue: a raised limit claims more jobs at
-// once, and a lowered one starts nothing until the running count falls below
-// it. Running jobs are never stopped. A full pool re-reads the limit when a
-// job finishes and at least every recheck.
+// ErrNoArtifactJob or fails with no job running. It reads limit() before
+// every claim, so a changed setting applies to the running queue: a raised
+// limit claims more jobs at once, and a lowered one starts nothing until the
+// running count falls below it. Running jobs are never stopped. A full pool
+// re-reads the limit when a job finishes and at least every recheck. An empty
+// queue with jobs still running claims again on the same schedule, so a job
+// queued meanwhile takes a free slot without waiting for those jobs to end.
+// Nothing else would start it: while this run drains, the task manager turns
+// away the kick that job's create sends.
+//
+// claim receives the IDs this pool is running and must not return one of
+// them: a running job whose lease lapsed (its heartbeat kept failing through a
+// database outage) is claimable again, and a second run of it would encode the
+// same output path beside the first.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
-	claim func(context.Context) (*Artifact, error), run func(context.Context, *Artifact)) error {
+	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact)) error {
 	var (
-		wg      sync.WaitGroup
-		running atomic.Int64
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		active = map[string]struct{}{}
 	)
 	defer wg.Wait()
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(active)
+	}
+	runningIDs := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		ids := make([]string, 0, len(active))
+		for id := range active {
+			ids = append(ids, id)
+		}
+		return ids
+	}
 	freed := make(chan struct{}, 1)
 	ticker := time.NewTicker(recheck)
 	defer ticker.Stop()
+	// wake blocks until a job finishes, the recheck elapses, or ctx ends.
+	wake := func() error {
+		select {
+		case <-freed:
+		case <-ticker.C:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	}
 	for {
 		// Wait for a free slot BEFORE claiming. A claimed job is leased but only
 		// heartbeated once encodeOne runs; claiming first and then waiting for a
 		// slot would leave the job leased-but-unattended, so its lease could lapse
 		// while it waits — letting another node steal it and encode the same
 		// output path concurrently. Waiting first closes that window.
-		for running.Load() >= int64(limit()) {
-			select {
-			case <-freed:
-			case <-ticker.C:
-			case <-ctx.Done():
-				return ctx.Err()
+		for count() >= limit() {
+			if err := wake(); err != nil {
+				return err
 			}
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		job, err := claim(ctx)
+		job, err := claim(ctx, runningIDs())
 		if err != nil {
-			if errors.Is(err, ErrNoArtifactJob) {
-				return nil
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr // pgx honors ctx, so a canceled claim fails too
 			}
-			return err // includes context cancellation (pgx honors ctx)
+			if count() == 0 {
+				if errors.Is(err, ErrNoArtifactJob) {
+					return nil
+				}
+				return err
+			}
+			// Jobs still run, so this run stays alive for them anyway: a
+			// failed claim (a database blip) is retried on the same schedule
+			// rather than ending claims until they finish.
+			if !errors.Is(err, ErrNoArtifactJob) {
+				slog.WarnContext(ctx, "claiming a download artifact job failed; retrying", "component", "downloads", "error", err)
+			}
+			if err := wake(); err != nil {
+				return err
+			}
+			continue
 		}
-		running.Add(1)
+		mu.Lock()
+		active[job.ID] = struct{}{}
+		mu.Unlock()
 		wg.Add(1)
 		go func(a *Artifact) {
 			defer wg.Done()
 			defer func() {
-				running.Add(-1)
+				mu.Lock()
+				delete(active, a.ID)
+				mu.Unlock()
 				select {
 				case freed <- struct{}{}:
 				default:
@@ -1251,6 +1316,7 @@ func (m *ArtifactManager) buildOpts(file *models.MediaFile, a *Artifact) playbac
 		}
 	}
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
+	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 	toneMapPolicy := a.ToneMapPolicy
 	if a.ToneMapMode == "" {
 		toneMapPolicy = ""
@@ -1278,6 +1344,9 @@ func (m *ArtifactManager) buildOpts(file *models.MediaFile, a *Artifact) playbac
 		SourceVideoCodec:           sourceVideoCodec,
 		SourceVideoProfile:         sourceVideoProfile,
 		SourceVideoBitDepth:        sourceVideoBitDepth,
+		SourceVideoProgressive:     playback.SourceVideoProgressive(file),
+		SourceVideoWidth:           sourceVideoWidth,
+		SourceVideoHeight:          sourceVideoHeight,
 		SoftwareVideoDecode:        playback.RequiresSoftwareVideoDecode(sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth),
 		TargetCodecVideo:           a.CodecVideo,
 		TargetCodecAudio:           a.CodecAudio,

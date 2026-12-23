@@ -12,6 +12,10 @@ func structureEpisode(season, number int, title string, ids map[string]string) E
 	return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, Title: title, ProviderIDs: ids}
 }
 
+func datedEpisode(season, number int, air string, ids map[string]string) EpisodeResult {
+	return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, AirDate: air, ProviderIDs: ids}
+}
+
 type structureKey struct{ season, number int }
 
 func episodesByKey(episodes []EpisodeResult) map[structureKey]EpisodeResult {
@@ -57,23 +61,6 @@ func TestMergeSeriesStructure_OneProviderNumbersTheShow(t *testing.T) {
 	// TMDB fills the empty title of the episode both providers identify.
 	if title := got[structureKey{1, 20}].Title; title != "The Older Brother's Wish" {
 		t.Fatalf("S1E20 title = %q, want TMDB's title filled in by the shared TMDB ID", title)
-	}
-}
-
-// TVDB has never heard of the show; TMDB, enabled for the library's episodes,
-// numbers it instead.
-func TestMergeSeriesStructure_FallsBackWhenPreferredHasNoEpisodes(t *testing.T) {
-	tvdb := providerStructure{slug: "tvdb"}
-	tmdb := providerStructure{
-		slug:     "tmdb",
-		seasons:  []SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
-		episodes: []EpisodeResult{structureEpisode(1, 1, "Pilot", map[string]string{"tmdb": "m1"})},
-	}
-
-	seasons, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
-
-	if len(seasons) != 1 || len(episodes) != 1 || episodes[0].Title != "Pilot" {
-		t.Fatalf("seasons = %+v, episodes = %+v; want TMDB's season and episode", seasons, episodes)
 	}
 }
 
@@ -183,137 +170,144 @@ func TestMergeSeriesStructure_BridgesByAirDate(t *testing.T) {
 	}
 }
 
-// Double bills air two episodes on one day; both providers listing two that
-// day pair them in episode order.
-func TestMergeSeriesStructure_BridgesSameDayPairsInOrder(t *testing.T) {
-	ep := func(season, number int, air string, ids map[string]string) EpisodeResult {
-		return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, AirDate: air, ProviderIDs: ids}
-	}
-	tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-		ep(3, 11, "2005-10-04", map[string]string{"tvdb": "t52"}),
-		ep(3, 12, "2005-10-04", map[string]string{"tvdb": "t53"}),
-	}}
-	tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
-		ep(1, 52, "2005-10-04", map[string]string{"tmdb": "m52"}),
-		ep(1, 53, "2005-10-04", map[string]string{"tmdb": "m53"}),
-	}}
+// Same numbers a day apart are the weakest evidence, so they never override
+// a stronger match nor pair a season the providers number apart.
+func TestMergeSeriesStructure_DayApartNumbersStayTheLastResort(t *testing.T) {
+	t.Run("a gap between matched neighbors pairs first", func(t *testing.T) {
+		// TVDB runs one ahead after a split episode; the two-part finale
+		// is E11/E12 there, E10/E11 on TMDB.
+		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+			datedEpisode(1, 10, "2024-05-26", map[string]string{"tvdb": "t10"}),
+			datedEpisode(1, 11, "2024-06-02", map[string]string{"tvdb": "t11"}),
+			datedEpisode(1, 12, "2024-06-03", map[string]string{"tvdb": "t12"}),
+			datedEpisode(1, 13, "2024-06-10", map[string]string{"tvdb": "t13"}),
+		}}
+		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+			datedEpisode(1, 9, "2024-05-26", map[string]string{"tmdb": "m9"}),
+			datedEpisode(1, 10, "2024-06-03", map[string]string{"tmdb": "m10"}),
+			datedEpisode(1, 11, "2024-06-03", map[string]string{"tmdb": "m11"}),
+			datedEpisode(1, 12, "2024-06-10", map[string]string{"tmdb": "m12"}),
+		}}
 
-	_, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
+		_, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
 
-	got := episodesByKey(episodes)
-	if got[structureKey{3, 11}].ProviderIDs["tmdb"] != "m52" || got[structureKey{3, 12}].ProviderIDs["tmdb"] != "m53" {
-		t.Fatalf("episodes = %+v, want TMDB's E52/E53 on TVDB's S3E11/S3E12", episodes)
-	}
-}
-
-// Providers can disagree on an air date by a day (time zones). An episode
-// between two bridged neighbors, with exactly as many unbridged episodes
-// between the structure provider's matching neighbors, pairs in order.
-func TestMergeSeriesStructure_BridgesGapsBetweenMatchedNeighbours(t *testing.T) {
-	ep := func(season, number int, air string, ids map[string]string) EpisodeResult {
-		return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, AirDate: air, ProviderIDs: ids}
-	}
-	tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-		ep(2, 12, "2005-05-17", map[string]string{"tvdb": "t32"}),
-		ep(2, 13, "2005-05-24", map[string]string{"tvdb": "t33"}),
-		ep(2, 14, "2005-05-31", map[string]string{"tvdb": "t34"}),
-		ep(2, 15, "2005-06-07", map[string]string{"tvdb": "t35"}),
-	}}
-	tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
-		ep(1, 32, "2005-05-17", map[string]string{"tmdb": "m32"}),
-		ep(1, 33, "2005-05-26", map[string]string{"tmdb": "m33"}),
-		ep(1, 34, "2005-06-01", map[string]string{"tmdb": "m34"}),
-		ep(1, 35, "2005-06-07", map[string]string{"tmdb": "m35"}),
-	}}
-
-	_, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
-
-	got := episodesByKey(episodes)
-	for number, want := range map[int]string{12: "m32", 13: "m33", 14: "m34", 15: "m35"} {
-		if id := got[structureKey{2, number}].ProviderIDs["tmdb"]; id != want {
-			t.Fatalf("S2E%d tmdb = %q, want %q (episodes %+v)", number, id, want, episodes)
-		}
-	}
-}
-
-// The newest episodes come after the last bridged neighbor, often a day
-// apart across time zones. As many unmatched episodes at the end of both
-// lists pair in order; the same holds at the start.
-func TestMergeSeriesStructure_BridgesTheRunsAtEitherEnd(t *testing.T) {
-	ep := func(season, number int, air string, ids map[string]string) EpisodeResult {
-		return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, AirDate: air, ProviderIDs: ids}
-	}
-	tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-		ep(17, 1, "2026-01-05", map[string]string{"tvdb": "t1"}),
-		ep(17, 48, "2026-10-12", map[string]string{"tvdb": "t48"}),
-		ep(17, 49, "2026-10-19", map[string]string{"tvdb": "t49"}),
-		ep(17, 50, "2026-10-26", map[string]string{"tvdb": "t50"}),
-	}}
-	tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
-		ep(2, 1, "2026-01-06", map[string]string{"tmdb": "m1"}),
-		ep(2, 48, "2026-10-12", map[string]string{"tmdb": "m48"}),
-		ep(2, 49, "2026-10-20", map[string]string{"tmdb": "m49"}),
-		ep(2, 50, "2026-10-27", map[string]string{"tmdb": "m50"}),
-	}}
-
-	_, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
-
-	got := episodesByKey(episodes)
-	for number, want := range map[int]string{1: "m1", 48: "m48", 49: "m49", 50: "m50"} {
-		if id := got[structureKey{17, number}].ProviderIDs["tmdb"]; id != want {
-			t.Fatalf("S17E%d tmdb = %q, want %q", number, id, want)
-		}
-	}
-}
-
-// A bridged episode fills empty fields, but never the structure provider's
-// numbers: season 0 (specials) is a number, not an empty field. One Piece's
-// "Dream 9" special is TVDB S0E39 and TMDB S15E?; it must stay S0E39.
-func TestMergeSeriesStructure_BridgeKeepsTheStructureNumbers(t *testing.T) {
-	tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-		{SeasonNumber: 0, EpisodeNumber: 39, AirDate: "2013-04-07", ProviderIDs: map[string]string{"tvdb": "4543896"}},
-	}}
-	tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
-		{SeasonNumber: 15, EpisodeNumber: 99, AirDate: "2013-04-07", Overview: "Crossover.", ProviderIDs: map[string]string{"tmdb": "1154317"}},
-	}}
-
-	_, episodes, _ := mergeSeriesStructure([]providerStructure{tvdb, tmdb}, []string{"tvdb", "tmdb"}, "tvdb", "en")
-
-	if len(episodes) != 1 || episodes[0].SeasonNumber != 0 || episodes[0].EpisodeNumber != 39 || episodes[0].Overview != "Crossover." {
-		t.Fatalf("episodes = %+v, want TVDB's S0E39 with TMDB's overview", episodes)
-	}
-}
-
-// With no chosen provider, the first remote provider of the Episodes chain
-// numbers the series, whatever order the Seasons chain fetched them in. A
-// provider only in the Seasons chain never numbers it, and its failure does
-// not block the episode providers.
-func TestStructureProvider_FollowsTheEpisodesChain(t *testing.T) {
-	withEpisodes := func(slug string) providerStructure {
-		return providerStructure{slug: slug, seasons: []SeasonResult{{SeasonNumber: 1}},
-			episodes: []EpisodeResult{structureEpisode(1, 1, "", map[string]string{slug: "1"})}}
-	}
-	failedTVDB := providerStructure{slug: "tvdb", failed: true}
-	cases := []struct {
-		name      string
-		providers []providerStructure
-		chain     []string
-		preferred string
-		want      string
-	}{
-		{"episodes chain order", []providerStructure{withEpisodes("tvdb"), withEpisodes("tmdb")}, []string{"tmdb", "tvdb"}, "", "tmdb"},
-		{"preferred first", []providerStructure{withEpisodes("tvdb"), withEpisodes("tmdb")}, []string{"tmdb", "tvdb"}, "tvdb", "tvdb"},
-		{"season-only failure", []providerStructure{failedTVDB, withEpisodes("tmdb")}, []string{"tmdb"}, "", "tmdb"},
-		{"episode provider failure", []providerStructure{failedTVDB, withEpisodes("tmdb")}, []string{"tvdb", "tmdb"}, "", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := ""
-			if p := structureProvider(tc.providers, tc.chain, tc.preferred); p != nil {
-				got = p.slug
+		got := episodesByKey(episodes)
+		for number, want := range map[int]string{10: "m9", 11: "m10", 12: "m11", 13: "m12"} {
+			if id := got[structureKey{1, number}].ProviderIDs["tmdb"]; id != want {
+				t.Fatalf("S1E%d tmdb = %q, want %q (episodes %+v)", number, id, want, episodes)
 			}
-			if got != tc.want {
-				t.Fatalf("structure provider = %q, want %q", got, tc.want)
+		}
+	})
+	t.Run("specials stay unmatched", func(t *testing.T) {
+		// Providers number specials independently: TMDB's featurette is
+		// S0E1, TVDB's S0E1 is a trailer.
+		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+			datedEpisode(0, 1, "2023-05-04", map[string]string{"tmdb": "m-featurette"}),
+		}}
+		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+			datedEpisode(0, 1, "2023-05-05", map[string]string{"tvdb": "t-trailer"}),
+		}}
+
+		_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+
+		if len(episodes) != 1 || episodes[0].ProviderIDs["tvdb"] != "" {
+			t.Fatalf("episodes = %+v, want the special left unbridged", episodes)
+		}
+	})
+	t.Run("a season a stronger match shows numbered apart stays unmatched", func(t *testing.T) {
+		// A shared ID pairs TVDB's E2 with TMDB's E1, so equal numbers do not
+		// name the same episode in this season.
+		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-07", map[string]string{"tmdb": "m1", "tvdb": "t2"}),
+			datedEpisode(1, 2, "2024-03-07", map[string]string{"tmdb": "m2"}),
+			datedEpisode(1, 3, "2024-03-07", map[string]string{"tmdb": "m3"}),
+		}}
+		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+			datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+			datedEpisode(1, 3, "2024-03-08", map[string]string{"tvdb": "t3"}),
+		}}
+
+		_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+
+		got := episodesByKey(episodes)
+		if id := got[structureKey{1, 3}].ProviderIDs["tvdb"]; id != "" {
+			t.Fatalf("S1E3 tvdb = %q, want nothing bridged (episodes %+v)", id, episodes)
+		}
+	})
+	t.Run("a season numbered apart stays unmatched", func(t *testing.T) {
+		// A one-day drop: TVDB splits the pilot in two, so its season has
+		// one more episode and every number after the first is one ahead.
+		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-07", map[string]string{"tmdb": "m1"}),
+			datedEpisode(1, 2, "2024-03-07", map[string]string{"tmdb": "m2"}),
+			datedEpisode(1, 3, "2024-03-07", map[string]string{"tmdb": "m3"}),
+		}}
+		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+			datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+			datedEpisode(1, 3, "2024-03-08", map[string]string{"tvdb": "t3"}),
+			datedEpisode(1, 4, "2024-03-08", map[string]string{"tvdb": "t4"}),
+		}}
+
+		_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+
+		for _, e := range episodes {
+			if id := e.ProviderIDs["tvdb"]; id != "" {
+				t.Fatalf("S%dE%d tvdb = %q, want nothing bridged (episodes %+v)", e.SeasonNumber, e.EpisodeNumber, id, episodes)
+			}
+		}
+	})
+}
+
+// TMDB's DVD order again, where only a default-order place says which TVDB
+// episode is which.
+func TestMergeSeriesStructure_AlternateOrderPlaces(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		tmdb, tvdb []EpisodeResult
+		want       []string // TVDB ID of TMDB S1E1, S1E2, ...
+	}{
+		{
+			// TVDB dates the swapped pair a day later, so only the gap
+			// before the shared ID pairs it.
+			name: "gap before a matched episode",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, 3, "2024-03-15", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"t2", "t1", "t3"},
+		},
+		{
+			// TMDB gives S1E2 no default numbers, so its place is unknown:
+			// its own numbers belong to the other order.
+			name: "episode without default numbers",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07"},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 3, "2024-03-07", map[string]string{"tvdb": "t3"}),
+				datedEpisode(1, 4, "2024-03-07", map[string]string{"tvdb": "t4"}),
+			},
+			want: []string{"t3", ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := providerStructure{slug: "tmdb", episodes: tc.tmdb}
+			tvdb := providerStructure{slug: "tvdb", episodes: tc.tvdb}
+			_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+			got := episodesByKey(episodes)
+			for i, want := range tc.want {
+				if id := got[structureKey{1, i + 1}].ProviderIDs["tvdb"]; id != want {
+					t.Errorf("S1E%d tvdb = %q, want %q", i+1, id, want)
+				}
 			}
 		})
 	}

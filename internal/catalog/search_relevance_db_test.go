@@ -65,6 +65,16 @@ func TestSearchRelevancePostgres(t *testing.T) {
 			t.Fatalf("results = %v, want Lantern Harbor and the item whose long alias has every word", got)
 		}
 	})
+	t.Run("typo matches complete the last word", func(t *testing.T) {
+		// "Ravens' Big" and "Ravening" are not "ravens g" with typos, and The
+		// Raven's Nest has no word starting with "g".
+		if got := search(t, "ravens g"); !slices.Equal(got, ids("ravens-gateway", "ravens-gate")) {
+			t.Fatalf("results = %v, want only the titles with a word starting with g", got)
+		}
+		if got := search(t, "ravens gate"); !slices.Equal(got, ids("ravens-gate", "ravens-gateway")) {
+			t.Fatalf("results = %v, want the whole word before the longer one", got)
+		}
+	})
 	t.Run("relaxes only when no title has every word", func(t *testing.T) {
 		// "hidden" is three edits from "hiding", so no title has every word;
 		// the titles matching "the" and "place" remain.
@@ -205,6 +215,11 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 		{"pokemon-ascii", "movie", "Pokemon Detective Origins", ""},
 		{"wilde", "movie", "Dorian Gray", "Le Portrait de Dorian Gray: Œuvre de Wilde"},
 		{"wilde-ascii", "movie", "Oeuvre of Wilde", ""},
+		{"ravens-gate", "series", "The Raven's Gate", ""},
+		{"ravens-gateway", "movie", "Raven's Gateway", ""},
+		{"ravening", "movie", "Ravening", ""},
+		{"ravens-nest", "movie", "The Raven's Nest", ""},
+		{"ravens-big", "audiobook", "The Nine Ravens' Big Audiobook", ""},
 		{"dexter", "series", "Dexter", ""},
 		{"dexter-new-blood", "series", "Dexter: New Blood", ""},
 	} {

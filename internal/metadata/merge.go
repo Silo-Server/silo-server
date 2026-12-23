@@ -80,12 +80,16 @@ func MergeMetadata(source, target *MetadataResult, locked []MetadataField, mode 
 	// Smart merge people (unified cast/crew); each role group has its own lock.
 	mergePeopleUnlocked(&target.People, source.People, mode, isLocked(FieldCast), isLocked(FieldCrew))
 
-	// Images
-	if !isLocked(FieldImages) {
+	// Images: FieldImages locks every slot, each slot lock its own.
+	if !isLocked(FieldImages) && !isLocked(FieldPoster) {
 		mergeScalar(&target.PosterPath, source.PosterPath, mode)
 		mergeScalar(&target.PosterThumbhash, source.PosterThumbhash, mode)
+	}
+	if !isLocked(FieldImages) && !isLocked(FieldBackdrop) {
 		mergeScalar(&target.BackdropPath, source.BackdropPath, mode)
 		mergeScalar(&target.BackdropThumbhash, source.BackdropThumbhash, mode)
+	}
+	if !isLocked(FieldImages) && !isLocked(FieldLogo) {
 		mergeScalar(&target.LogoPath, source.LogoPath, mode)
 	}
 

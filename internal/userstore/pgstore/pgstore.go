@@ -1,12 +1,14 @@
 package pgstore
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -15,6 +17,20 @@ import (
 type PostgresUserStore struct {
 	pool   *pgxpool.Pool
 	userID int
+	// adminDefaults is the administrator's defaults reader the settings read
+	// routes resolve with, so an edit is judged on the same effective value
+	// (nil resolves every default from the contract).
+	adminDefaults settingsresolve.ServerSettings
+	// db runs the profile reads, the profile update, the preference-settings
+	// transaction, profile delete, watchlist entry read and promotion insert.
+	// It is the pool or the connection held by the caller (BindSession).
+	db storeExecutor
+}
+
+// storeExecutor is the pool or one connection held by the caller.
+type storeExecutor interface {
+	preferenceSettingsExecutor
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // Compile-time interface check.
@@ -25,7 +41,7 @@ var _ userstore.SectionOverrideEnumerator = (*PostgresUserStore)(nil)
 
 // newStore creates a PostgresUserStore scoped to a user.
 func newStore(pool *pgxpool.Pool, userID int) *PostgresUserStore {
-	return &PostgresUserStore{pool: pool, userID: userID}
+	return &PostgresUserStore{pool: pool, userID: userID, db: pool}
 }
 
 // profilePlanArgs plans a profile-scoped read for its bound values on every

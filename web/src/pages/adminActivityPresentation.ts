@@ -1,6 +1,7 @@
 import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatLanguage } from "@/lib/languageNames";
 import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -325,17 +326,10 @@ export function getSessionBitrate(session: AdminSession): SessionBitrate {
 }
 
 export function getSessionClientLabel(session: AdminSession): string {
-  const explicitLabel = session.client_label?.trim();
-  if (explicitLabel) {
-    return explicitLabel;
-  }
-
-  const clientName = session.client_name?.trim();
-  const clientVersion = session.client_version?.trim();
-  if (clientName && clientVersion) {
-    return `${clientName} ${clientVersion}`;
-  }
-  return clientName || "";
+  // A client that names itself gets its build too. The server's label covers
+  // the rest, which it names from the user agent.
+  if (session.client_name?.trim()) return formatClientVersion(session);
+  return session.client_label?.trim() || "";
 }
 
 /**
@@ -620,12 +614,19 @@ export function getAudioConversion(session: AdminSession): StreamConversion {
   };
 }
 
-/** How far through the title playback is, 0 to 1; null when the length is unknown. */
-export function getPlaybackProgress(session: AdminSession): number | null {
+/**
+ * How far through the title playback is, 0 to 1; null when the length is
+ * unknown. `position` defaults to the last observed one; live views pass the
+ * estimate from useLivePlaybackPosition.
+ */
+export function getPlaybackProgress(
+  session: AdminSession,
+  position: number = session.position_seconds,
+): number | null {
   if (session.file_duration == null || session.file_duration <= 0) {
     return null;
   }
-  return Math.min(1, Math.max(0, session.position_seconds / session.file_duration));
+  return Math.min(1, Math.max(0, position / session.file_duration));
 }
 
 export interface ActivityTotals {
@@ -653,20 +654,22 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
 
 /**
  * Whether the route column says anything a row's location doesn't: some
- * session uses a non-default network, or the sessions take different routes.
- * On a single server every row's route is the same, so the column is hidden.
+ * session runs on or streams through a proxy or transcode node, uses a
+ * non-default network, or the sessions take different routes. When the API
+ * server serves every stream itself, every row's route is the same, so the
+ * column is hidden.
  */
-export function sessionRoutesVary(sessions: AdminSession[]): boolean {
+export function showsSessionRoutes(sessions: AdminSession[]): boolean {
   const routes = new Set<string>();
   for (const session of sessions) {
     if (session.routing_network_provider) {
       return true;
     }
-    routes.add(
-      getSessionRouteNodes(session, englishText)
-        .map((node) => node.key)
-        .join(","),
-    );
+    const nodes = getSessionRouteNodes(session, englishText);
+    if (nodes.some((node) => node.kind === "proxy" || node.kind === "transcode")) {
+      return true;
+    }
+    routes.add(nodes.map((node) => node.key).join(","));
   }
   return routes.size > 1;
 }
@@ -766,9 +769,15 @@ function formatChannelLayout(channels?: number | null): string | null {
   return `${channels}ch`;
 }
 
-/** Playback position as "47:12 / 2:29:40", or the position alone when the duration is unknown. */
-export function formatPlaybackPosition(session: AdminSession): string {
-  const position = formatClock(session.position_seconds);
+/**
+ * Playback position as "47:12 / 2:29:40", or the position alone when the
+ * duration is unknown. `seconds` defaults to the last observed position.
+ */
+export function formatPlaybackPosition(
+  session: AdminSession,
+  seconds: number = session.position_seconds,
+): string {
+  const position = formatClock(seconds);
   if (session.file_duration == null || session.file_duration <= 0) {
     return position;
   }

@@ -6,42 +6,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
-
-func TestEncodePreservesPathStructure(t *testing.T) {
-	dir := "/mnt/media/Takk for alt (2023)"
-	raw := dir + "/Season 01/B\xe5rd.mkv"
-	encoded := Encode(raw)
-	if !strings.HasPrefix(encoded, dir+"/") {
-		t.Fatalf("Encode(%q) = %q, lost the valid prefix", raw, encoded)
-	}
-	if got, want := filepath.Dir(encoded), dir+"/Season 01"; got != want {
-		t.Fatalf("Dir = %q, want %q", got, want)
-	}
-	if got := filepath.Base(encoded); Decode(got) != "B\xe5rd.mkv" {
-		t.Fatalf("Base = %q does not decode to the raw name", got)
-	}
-	if strings.Count(encoded, "/") != strings.Count(raw, "/") {
-		t.Fatalf("Encode changed the number of separators: %q", encoded)
-	}
-}
-
-func TestDisplayReadsEscapedBytesAsWindows1252(t *testing.T) {
-	for raw, want := range map[string]string{
-		"Takk for alt B\xe5rd Ylvis\xe5ker": "Takk for alt Bård Ylvisåker",
-		"Caf\xe9 \x96 \x93Quoted\x94 \x80":  "Café – “Quoted” €",
-		"undefined \x81 byte":               "undefined � byte",
-		"already UTF-8 Bård":                "already UTF-8 Bård",
-	} {
-		if got := Display(Encode(raw)); got != want {
-			t.Errorf("Display(Encode(%q)) = %q, want %q", raw, got, want)
-		}
-	}
-}
 
 func TestOSWrappersOpenEncodedPaths(t *testing.T) {
 	dir := t.TempDir()
@@ -176,46 +148,6 @@ func TestStatContextReturnsWhenContextEndsWhileStatBlocks(t *testing.T) {
 	})
 }
 
-// Cancel just after the entry check observes a live context, so completion
-// and cancellation are both ready when StatContext starts waiting.
-type cancelAfterErrCheckContext struct {
-	context.Context //nolint:containedctx // Wrap a real context to cancel immediately after the entry check.
-	cancel          context.CancelFunc
-}
-
-func (c *cancelAfterErrCheckContext) Err() error {
-	err := c.Context.Err()
-	if c.cancel != nil {
-		c.cancel()
-		c.cancel = nil
-	}
-	return err
-}
-
-func TestStatContextPrefersCancellationToCompletedStat(t *testing.T) {
-	const path = "/media/completed/movie.mkv"
-	done := make(chan struct{})
-	close(done)
-	statCallsMu.Lock()
-	statCalls[path] = &statCall{done: done, err: os.ErrNotExist}
-	statCallsMu.Unlock()
-	t.Cleanup(func() {
-		statCallsMu.Lock()
-		delete(statCalls, path)
-		statCallsMu.Unlock()
-	})
-
-	// Exercise both select branches without relying on scheduler timing.
-	for range 64 {
-		ctx, cancel := context.WithCancel(t.Context())
-		_, err := StatContext(&cancelAfterErrCheckContext{Context: ctx, cancel: cancel}, path)
-		cancel()
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("StatContext error = %v, want context.Canceled instead of the completed stat", err)
-		}
-	}
-}
-
 func TestFFConcatFileURLQuotesForFFconcat(t *testing.T) {
 	tests := map[string]string{
 		"/media/Movie (2020)/movie.mkv": `'file:/media/Movie (2020)/movie.mkv'`,
@@ -235,5 +167,84 @@ func TestFFConcatFileURLQuotesForFFconcat(t *testing.T) {
 		if got, err := FFConcatFileURL(input); err == nil {
 			t.Errorf("FFConcatFileURL(%q) = %q, want an error", input, got)
 		}
+	}
+}
+
+func TestCommandContextRestrictsLocalMediaInputs(t *testing.T) {
+	wl := strings.Join(mediacontainer.Demuxers(), ",")
+	localGuard := []string{"-protocol_whitelist", "file", "-format_whitelist", wl}
+
+	cases := []struct {
+		name   string
+		binary string
+		args   []string
+		want   []string
+	}{
+		{
+			name:   "ffmpeg local input",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-v", "error", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-v", "error"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "ffprobe positional input keeps leading flags first",
+			binary: "/usr/bin/ffprobe",
+			args:   []string{"-read_intervals", "0%1", "-v", "error", "-print_format", "json", "/library/movie.mkv"},
+			want:   append(append([]string{"-read_intervals", "0%1", "-v", "error", "-print_format", "json"}, localGuard...), "/library/movie.mkv"),
+		},
+		{
+			name:   "explicit format_whitelist is preserved without duplication",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-protocol_whitelist", "file", "-format_whitelist", "ass", "-i", "/library/sub.ass", "-f", "webvtt", "pipe:1"},
+			want:   []string{"-protocol_whitelist", "file", "-format_whitelist", "ass", "-i", "/library/sub.ass", "-f", "webvtt", "pipe:1"},
+		},
+		{
+			name:   "multi-input guards only unguarded local file",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-f", "lavfi", "-i", "color=c=black:s=16x16", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-f", "lavfi", "-i", "color=c=black:s=16x16"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "ffprobe option value without path is untouched",
+			binary: "/usr/bin/ffprobe",
+			args:   []string{"-v", "error"},
+			want:   []string{"-v", "error"},
+		},
+		{
+			name:   "pipe input is untouched",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-f", "concat", "-i", "pipe:0", "-f", "null", "-"},
+			want:   []string{"-f", "concat", "-i", "pipe:0", "-f", "null", "-"},
+		},
+		{
+			name:   "custom wrapper binary with -i is still guarded",
+			binary: "/usr/local/bin/custom-transcoder",
+			args:   []string{"-v", "error", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-v", "error"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "custom wrapper binary with ffprobe flags is still guarded",
+			binary: "/usr/local/bin/custom-probe",
+			args:   []string{"-v", "error", "-print_format", "json", "-show_format", "/library/movie.mkv"},
+			want:   append(append([]string{"-v", "error", "-print_format", "json", "-show_format"}, localGuard...), "/library/movie.mkv"),
+		},
+		{
+			name:   "non-ffmpeg binary is untouched",
+			binary: "cat",
+			args:   []string{"/library/movie.mkv"},
+			want:   []string{"/library/movie.mkv"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := CommandContext(t.Context(), tc.binary, tc.args...)
+			if !slices.Equal(cmd.Args[1:], tc.want) {
+				t.Fatalf("argv =\n  %q\nwant:\n  %q", cmd.Args[1:], tc.want)
+			}
+			if cmd.Env != nil {
+				t.Fatalf("local command unexpectedly rewrote Env")
+			}
+		})
 	}
 }

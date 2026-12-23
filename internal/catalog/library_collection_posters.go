@@ -282,11 +282,6 @@ func (s *LibraryCollectionService) PrepareCollectionCollage(ctx context.Context,
 	return s.collageSet().prepare(ctx, collectionID, sources[collectionID])
 }
 
-// buildCollage composes and stores one collage of a server collection.
-func (s *LibraryCollectionService) buildCollage(ctx context.Context, ref CollectionCollageRef, sources []string) error {
-	return s.collageSet().build(ctx, ref, sources)
-}
-
 // collageSet is the collage machinery over server collections' stored collages.
 func (s *LibraryCollectionService) collageSet() collageSet {
 	s.collageBuildsOnce.Do(func() { s.collageBuilds = newCollageBuildQueue() })
@@ -305,7 +300,7 @@ func (s *LibraryCollectionService) smartCollection(c *models.LibraryCollection, 
 		id:            c.ID,
 		definitionKey: serverSmartDefinitionKey(c),
 		sources: func(ctx context.Context) ([]string, error) {
-			m, err := ResolveLibraryCollectionMembership(c, access)
+			m, err := ResolveLibraryCollectionMembership(c, access, LibraryCollectionRatingSelection(ctx, s.RatingSources, c))
 			if err != nil {
 				return nil, err
 			}

@@ -29,7 +29,21 @@ type WatchTogetherRoomMember struct {
 	// LobbyReady is the member's lobby "I'm ready"; always false once playing.
 	LobbyReady bool `json:"lobby_ready"`
 }
+type UpNext struct {
+	TransitionID     string    `json:"transition_id"`
+	StartsAt         time.Time `json:"starts_at"`
+	ReadyCount       int       `json:"ready_count"`
+	ParticipantCount int       `json:"participant_count"`
+}
+
 type WatchTogetherRoomSnapshot struct {
+	SelfCanSeek           bool    `json:"self_can_seek"`
+	GuestsCanSeek         bool    `json:"guests_can_seek"`
+	AutoAdvance           bool    `json:"auto_advance"`
+	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
+	UpNext                *UpNext `json:"up_next,omitempty"`
+	PreparationPending    bool    `json:"preparation_pending,omitempty"`
+
 	RoomID                  ID                               `json:"room_id"`
 	Phase                   watchtogether.RoomPhase          `json:"phase" enum:"lobby,playing,ended"`
 	PlaybackState           watchtogether.RoomPlaybackState  `json:"playback_state" enum:"idle,waiting,paused,playing"`
@@ -78,7 +92,9 @@ func watchTogetherRoomSnapshotOf(row watchtogether.Snapshot) (WatchTogetherRoomS
 		return WatchTogetherRoomSnapshot{}, err
 	}
 	out := WatchTogetherRoomSnapshot{RoomID: ID(row.RoomID), AnchorUpdatedAt: NewInstant(instant),
-		Phase:                   row.Phase,
+		Phase: row.Phase, SelfCanSeek: row.SelfCanSeek, GuestsCanSeek: row.GuestsCanSeek, AutoAdvance: row.AutoAdvance,
+		ResumePositionSeconds: row.ResumePositionSeconds, UpNext: (*UpNext)(row.UpNext),
+		PreparationPending:      row.PreparationPending,
 		PlaybackState:           row.PlaybackState,
 		SelectionMode:           row.SelectionMode,
 		SelectionRevision:       row.SelectionRevision,
@@ -114,7 +130,7 @@ func watchTogetherRoomSnapshotOf(row watchtogether.Snapshot) (WatchTogetherRoomS
 func registerWatchTogetherRoomRead(reg *Registry) {
 	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/watch-together/rooms/{room_id}", "getWatchTogetherRoom", "realtime", "Read the room snapshot and renew existing room proof. This proof is not a session-bound socket credential."), Class: ClassProfileScoped, ServiceBacked: true}
 	op.Errors = []int{409}
-	Register(reg, op, func(ctx context.Context, in *WatchTogetherRoomReadInput) (*WatchTogetherRoomReadOutput, error) {
+	Register(reg, withOrigins(op, grantedRoomMember), func(ctx context.Context, in *WatchTogetherRoomReadInput) (*WatchTogetherRoomReadOutput, error) {
 		if reg.deps.WatchTogetherRoomRead == nil {
 			return nil, unavailable("watch together")
 		}
@@ -125,6 +141,15 @@ func registerWatchTogetherRoomRead(reg *Registry) {
 		row, token, err := reg.deps.WatchTogetherRoomRead.ReadWatchTogetherRoom(ctx, in.RoomID, user, profile, in.RoomToken)
 		if err != nil {
 			return nil, suggestionProblem(err)
+		}
+		// A member is the account and profile, so the stream attached to it
+		// may be the person's own device's; a session another app's key
+		// opened is not told another device's playback session id.
+		if grantedAppSession(claimsFrom(ctx)) {
+			// Nor the powers of the profile's seat it is refused: the
+			// host's controls and invite link, and transport control.
+			row = row.WithoutSessionPowers()
+			row.AttachedSessionID = ""
 		}
 		return watchTogetherRoomOutput(row, token)
 	})
