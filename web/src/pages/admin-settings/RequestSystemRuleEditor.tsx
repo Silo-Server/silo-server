@@ -14,7 +14,7 @@ import {
 } from "@/api/v2/adminRequests";
 import { v2ErrorText } from "@/api/v2/request";
 import { EditorConflict } from "@/components/admin/EditorConflict";
-import { focusRequestField } from "@/components/requests/focusRequestField";
+import { useFocusRequestField } from "@/components/requests/useFocusRequestField";
 import { RequestFormFields } from "@/components/requests/RequestFormFields";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -213,6 +213,7 @@ function RuleEditor({
   const nameId = useId();
   const changesId = useId();
   const changesRef = useRef<HTMLElement>(null);
+  const focusField = useFocusRequestField(changesRef, save.isPending);
   // The form Save was pressed on while it was read again, such as by leaving a
   // text field for the button.
   const [pressedOn, setPressedOn] = useState<RequestSystemForm | null>(null);
@@ -245,7 +246,7 @@ function RuleEditor({
   function showErrors(next: Record<string, string>) {
     setErrors(next);
     const first = fields.find((field) => next[VALUES + field.id]);
-    if (first) focusRequestField(changesRef.current, first.id);
+    if (first) focusField(first.id);
   }
 
   async function reloadRule() {

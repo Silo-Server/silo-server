@@ -24,7 +24,7 @@ import {
   type RequestInputField,
 } from "@/lib/requestForm";
 import { actionText } from "@/lib/requestSystem";
-import { focusRequestField } from "./focusRequestField";
+import { useFocusRequestField } from "./useFocusRequestField";
 import { RequestFormFields } from "./RequestFormFields";
 
 export interface RequestActionDialogProps {
@@ -68,6 +68,7 @@ export function RequestActionDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"form" | "submit" | null>(null);
+  const focusField = useFocusRequestField(formRef, busy === "submit");
   // The read of the form under way; a newer one replaces it.
   const reading = useRef<AbortController | null>(null);
   // The text a field had when the form was last read, to skip a read that changes nothing.
@@ -98,7 +99,7 @@ export function RequestActionDialog({
     setErrors(next);
     setNotice(elsewhere.length > 0 ? { tone: "error", text: elsewhere.join(" ") } : null);
     const first = fields.find((field) => next[field.id]);
-    if (first) focusRequestField(formRef.current, first.id);
+    if (first) focusField(first.id);
   }
 
   async function readAgain(current: RequestFormValues, because?: Notice) {

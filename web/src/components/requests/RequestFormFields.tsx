@@ -19,7 +19,7 @@ import {
 } from "@/lib/requestForm";
 import { cn } from "@/lib/utils";
 
-import { REQUEST_FIELD_ATTRIBUTE } from "./focusRequestField";
+import { REQUEST_FIELD_ATTRIBUTE } from "./useFocusRequestField";
 
 interface RequestFormFieldsProps {
   /** Unique on the page; the fields' DOM ids start with it. */
