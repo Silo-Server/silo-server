@@ -36,7 +36,8 @@ var errCopySourceChanged = errors.New("the source file changed")
 // rereadCopySource repeats a read that ends with errCopySourceChanged. A
 // network mount can report a wrong change time for a moment, and chown or a
 // backup can touch it, so one change does not mean the file is being replaced.
-// A read must check the revision it used, so its result never mixes two files.
+// A read that returns data must check the revision it used, so its result
+// never mixes two files.
 func rereadCopySource[T any](read func() (T, error)) (T, error) {
 	for reads := 1; ; reads++ {
 		result, err := read()
@@ -135,16 +136,18 @@ func (p *copySegmentPlan) checkFileOnce(ctx context.Context, path string) (keyfr
 	if err != nil {
 		return keyframes.Version{}, fmt.Errorf("%w: recheck copy index: %w", ErrKeyframePlanUnavailable, err)
 	}
+	// These comparisons ignore the change time, so another read can't help.
+	replaced := fmt.Errorf("%w: its source no longer matches the plan", ErrKeyframePlanChanged)
 	now := &copyObservation{revision: copyRevision(idx.File.Revision), file: idx.File}
 	if copySourceIdentity(idx) != p.sourceIdentity {
-		return keyframes.Version{}, changed
+		return keyframes.Version{}, replaced
 	}
 	if !slices.Equal(idx.Keyframes, p.keyframes) {
-		return keyframes.Version{}, changed
+		return keyframes.Version{}, replaced
 	}
 	last := len(p.durations) - 1
 	if math.Abs(idx.VideoEnd-p.keyframes[p.firstKey[last]]-p.durations[last]) > 1e-6 {
-		return keyframes.Version{}, changed
+		return keyframes.Version{}, replaced
 	}
 	start, err := plannedInputStart(ctx, TranscodeOpts{FFmpegPath: p.ffmpegPath, InputPath: path}, idx.File)
 	if errors.Is(err, ErrKeyframePlanChanged) {
@@ -154,7 +157,7 @@ func (p *copySegmentPlan) checkFileOnce(ctx context.Context, path string) (keyfr
 		return keyframes.Version{}, fmt.Errorf("%w: recheck copy start: %w", ErrKeyframePlanUnavailable, err)
 	}
 	if start != p.inputStart {
-		return keyframes.Version{}, changed
+		return keyframes.Version{}, replaced
 	}
 	if !p.observed.CompareAndSwap(previous, now) && p.observed.Load().revision != now.revision {
 		return keyframes.Version{}, changed

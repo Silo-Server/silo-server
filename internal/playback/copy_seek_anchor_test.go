@@ -276,26 +276,48 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 	}
 }
 
+// writeSeekProbeStub writes a fake FFmpeg that prints its input, which carries
+// the framecrc output for that version. The input's next numbered version, if
+// there is one, then takes its place.
+func writeSeekProbeStub(t *testing.T, path string) {
+	t.Helper()
+	script := `#!/bin/sh
+while [ "$#" -gt 1 ] && [ "$1" != -i ]; do shift; done
+cat "$2"
+for next in "$2".*; do
+	[ -e "$next" ] && mv "$next" "$2"
+	break
+done
+`
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeSeekSource writes a source whose first packet is at the given second.
+// Every version has the same size and modification time.
+func writeSeekSource(t *testing.T, path string, second int) {
+	t.Helper()
+	data := fmt.Sprintf("#tb 0: 1/1000\n0, %d000, %d000, 100, 53, 0\n", second, second)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Unix(1770000000, 0)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A replacement can preserve both length and mtime but change the keyframe
 // preceding a resume. Its first packet determines the reported stream origin.
 func TestResolveCopySeekAnchorRefreshesReplacedInput(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "episode.mkv")
 	ffmpeg := filepath.Join(dir, "ffmpeg")
-	// The fixture files carry the framecrc output for that version.
-	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nwhile [ \"$#\" -gt 1 ] && [ \"$1\" != -i ]; do shift; done\nexec cat \"$2\"\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	stamp := time.Unix(1770000000, 0)
+	writeSeekProbeStub(t, ffmpeg)
 	for _, want := range []int{4, 3} {
 		next := input + ".new"
-		data := fmt.Sprintf("#tb 0: 1/1000\n0, %d000, %d000, 100, 53, 0\n", want, want)
-		if err := os.WriteFile(next, []byte(data), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(next, stamp, stamp); err != nil {
-			t.Fatal(err)
-		}
+		writeSeekSource(t, next, want)
 		if err := os.Rename(next, input); err != nil {
 			t.Fatal(err)
 		}
@@ -323,32 +345,13 @@ func TestResolveCopySeekAnchorProbesAgainWhenTheInputChanges(t *testing.T) {
 			dir := t.TempDir()
 			input := filepath.Join(dir, "episode.mkv")
 			ffmpeg := filepath.Join(dir, "ffmpeg")
-			// Each fixture file carries the framecrc output for that version.
-			// The probe reads one, then the next version takes its place.
-			script := `#!/bin/sh
-while [ "$#" -gt 1 ] && [ "$1" != -i ]; do shift; done
-cat "$2"
-for next in "$2".*; do
-	[ -e "$next" ] && mv "$next" "$2"
-	break
-done
-`
-			if err := os.WriteFile(ffmpeg, []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
-			stamp := time.Unix(1770000000, 0)
+			writeSeekProbeStub(t, ffmpeg)
 			for version := range tc.changes + 1 {
 				path := input
 				if version > 0 {
 					path = fmt.Sprintf("%s.%d", input, version)
 				}
-				data := fmt.Sprintf("#tb 0: 1/1000\n0, %d000, %d000, 100, 53, 0\n", version+1, version+1)
-				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Chtimes(path, stamp, stamp); err != nil {
-					t.Fatal(err)
-				}
+				writeSeekSource(t, path, version+1)
 			}
 			origin, _, err := ResolveCopySeekAnchor(t.Context(), ffmpeg, input, 5.37, 2)
 			if (err != nil) != tc.wantErr {
