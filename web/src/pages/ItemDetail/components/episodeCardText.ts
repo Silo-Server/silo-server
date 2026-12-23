@@ -1,5 +1,6 @@
 import type { EpisodeListItem } from "@/api/types";
 import {
+  episodeAirDateLabel,
   episodeOwnTitle,
   formatEpisodeLabel,
   labelsEpisodesByAirDate,
@@ -30,8 +31,8 @@ export function episodeCardTitleParts(
   // A multi-episode row shows its first episode's title and its range code.
   const title = episodeOwnTitle(episode.episode_number, episode.title);
   if (labelsEpisodesByAirDate(episodeLabels)) {
-    // The air date is on the line below, so the title leads on its own; an
-    // untitled episode shows the date (or its code when undated).
+    // The air date is on the line below, so the title leads on its own. An
+    // untitled episode shows the date here instead (or its code when undated).
     return title
       ? { prefix: "", title }
       : { prefix: formatEpisodeLabel({ ...episode, episode_labels: episodeLabels }) };
@@ -72,14 +73,20 @@ export function episodeCardSpokenTitle(episode: EpisodeIdentity, episodeLabels?:
 /**
  * Second caption line: "Feb 18, 2026  ·  52m", or null when neither part is
  * known. Two spaces on each side of the dot, as on the Apple and Android cards;
- * they don't break, so the date and runtime stay on one line.
+ * they don't break, so the date and runtime stay on one line. Leaves the date
+ * out when the first line already shows it in place of a title.
  */
 export function episodeCardMetadata(
-  episode: Pick<EpisodeListItem, "air_date" | "runtime">,
+  episode: Pick<EpisodeListItem, "episode_number" | "title" | "air_date" | "runtime">,
+  episodeLabels?: string,
 ): string | null {
-  const airDate = episode.air_date
-    ? formatDate(episode.air_date, "medium") || episode.air_date
-    : "";
+  const dateIsTitle =
+    !episodeOwnTitle(episode.episode_number, episode.title) &&
+    episodeAirDateLabel(episodeLabels, episode.air_date) != null;
+  const airDate =
+    episode.air_date && !dateIsTitle
+      ? formatDate(episode.air_date, "medium") || episode.air_date
+      : "";
   const parts = [airDate, formatRuntimeMinutes(episode.runtime)].filter(Boolean);
   return parts.length > 0 ? parts.join("\u00a0\u00a0·\u00a0\u00a0") : null;
 }
