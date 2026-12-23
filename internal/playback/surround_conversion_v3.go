@@ -153,7 +153,7 @@ func (p *candidatePlannerV3) surroundBitstreamPlan(target string) *PlannerResult
 		TargetAudioChannels:         surroundBitstreamChannelsV3,
 		TargetAudioBitrateKbps:      surroundBitstreamBitrateKbpsV3,
 		TargetResolution:            resolutionLabelV3(source.Height),
-		TargetBitrateKbps:           source.BitrateKbps,
+		TargetBitrateKbps:           source.SentKbps(),
 		SubtitleTrackIndex:          sub.SelectedIndex,
 		SubtitleTransportTrackIndex: sub.TransportIndex,
 		SubtitleCodec:               sub.Codec,

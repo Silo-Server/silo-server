@@ -455,9 +455,15 @@ type VideoTrack struct {
 	Interlaced          bool   `json:"interlaced"`
 	FrameRate           string `json:"frame_rate,omitempty"`
 	Bitrate             int    `json:"bitrate,omitempty"`
-	VideoRange          string `json:"video_range,omitempty"`
-	VideoRangeType      string `json:"video_range_type,omitempty"`
-	ColorRange          string `json:"color_range,omitempty"`
+	// BitrateRead records that the probe looked for the track's own bitrate
+	// everywhere it can be, Matroska's statistics tags included, so a zero
+	// Bitrate means the file has none. It is false on rows probed before video
+	// tracks read those tags. It is stored probe state for playback's probe
+	// repair: API responses leave it out.
+	BitrateRead    bool   `json:"bitrate_read,omitempty" hidden:"true"`
+	VideoRange     string `json:"video_range,omitempty"`
+	VideoRangeType string `json:"video_range_type,omitempty"`
+	ColorRange     string `json:"color_range,omitempty"`
 	// FrameColorRange is the range FFmpeg reported on the primary PQ track's
 	// first decoded frame, "unknown" when the frame carried none. The decoder
 	// takes it from the bitstream, which can contradict the container's tag in

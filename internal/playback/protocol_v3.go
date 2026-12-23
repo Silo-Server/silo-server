@@ -1210,6 +1210,12 @@ type SourceDescriptorV3 struct {
 	// sequence parameter set declares, 0 when unknown. It is a planner input
 	// read from the file on every plan, unexported so it stays off the wire.
 	videoMaxDecPicBuffering int
+	// fileBitrateKbps is the whole file's rate, audio included, 0 when unknown.
+	// It is unexported for the same reason; see SentKbps.
+	fileBitrateKbps int
+	// singleAudioKbps is the file's rate with only the selected audio track, 0
+	// when unknown; see RemuxKbps.
+	singleAudioKbps int
 }
 
 type VideoClaimsV3 struct {

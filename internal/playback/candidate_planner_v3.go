@@ -31,6 +31,10 @@ const (
 	// its sink passes through (see surround_conversion_v3.go). It improves on
 	// the original file, so it comes first.
 	candidateSurroundBitstreamV3 candidateRouteV3 = iota
+	// candidateSingleAudioV3 is a remux that copies the video and the selected
+	// audio track of a file whose other audio tracks the link cannot also carry
+	// (see single_audio_v3.go). It spares the link, so it precedes the original.
+	candidateSingleAudioV3
 	candidateOriginalV3
 	// Rank the web player's preferred native remuxes before the managed
 	// original, and both before the remaining remuxes and any DV strip.
@@ -81,8 +85,8 @@ const (
 // candidatePreferenceV3 orders candidates; each rule breaks the ties the rules
 // before it leave.
 var candidatePreferenceV3 = []func(a, b candidateV3) int{
-	// A surround bitstream remux, then the original file, then a copy remux,
-	// then an encode.
+	// A surround bitstream remux, then a single-audio remux, then the original
+	// file, then a copy remux, then an encode.
 	func(a, b candidateV3) int { return cmp.Compare(a.route, b.route) },
 	// Dolby Vision conversions before the copy, the copy before the strip,
 	// HEVC before H.264.
@@ -212,7 +216,6 @@ func memoV3[T any](lookup func() T) func() T {
 // played but for the account's audio permission.
 func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter func(candidateRouteV3) *PlannerResultV3,
 	evaluate func(candidateV3) (*PlannerResultV3, *PlannerResultV3), exhausted PlannerResultV3) PlannerResultV3 {
-	output := p.input.Request.ClientPlaybackContext.Output.OutputContextID
 	end := candidateTranscodeV3 + 1
 	next := candidateSurroundBitstreamV3
 	audioRefused := false
@@ -235,7 +238,7 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		if stop != nil {
 			return refuse(*stop)
 		}
-		if result != nil && !planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys) {
+		if result != nil && !p.attempted(result) {
 			if result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
 				audioRefused = true
 				continue
@@ -244,6 +247,11 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		}
 	}
 	return refuse(exhausted)
+}
+
+// attempted reports whether result's plan was already tried or ruled out.
+func (p *candidatePlannerV3) attempted(result *PlannerResultV3) bool {
+	return planAttemptedV3(*result.Plan, p.input.Request.ClientPlaybackContext.Output.OutputContextID, p.input.AttemptedKeys)
 }
 
 func refusalV3(result PlannerResultV3) *PlannerResultV3 { return &result }

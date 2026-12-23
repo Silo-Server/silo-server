@@ -36,6 +36,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		AudioCodec:         normalizeCodecV3(file.CodecAudio),
 		AudioChannels:      file.AudioChannels,
 		BitrateKbps:        normalizeBitrateKbpsV3(file.Bitrate),
+		fileBitrateKbps:    normalizeBitrateKbpsV3(file.Bitrate),
 		DVEnhancementLayer: EnhancementNoneV3,
 	}
 	if audioOnly {
@@ -51,7 +52,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.Width = track.Width
 		source.Height = track.Height
 		source.FrameRate = parseFrameRateV3(track.FrameRate)
-		source.BitrateKbps = SourceVideoKbps(file.Bitrate, track.Bitrate)
+		source.BitrateKbps = SourceVideoKbps(file.Bitrate, track.Bitrate, file.AudioTracks)
 		source.DynamicRange = normalizeDynamicRangeV3(track)
 		source.HDR10Plus = track.HDR10Plus || tonemap.VideoRangeTypeIsHDR10Plus(track.VideoRangeType)
 		source.DVProfile = track.DVProfile
@@ -91,6 +92,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.AudioChannels = track.Channels
 		source.AudioLayout = normalizeLayoutV3(track.Layout)
 	}
+	source.singleAudioKbps = singleAudioKbpsV3(source, file, audioIndex)
 	if source.DynamicRange == "" {
 		if file.HDR {
 			source.DynamicRange = DynamicRangeHDRUnknownV3
@@ -773,12 +775,32 @@ func parseFrameRateV3(value string) float64 {
 }
 
 // SourceVideoKbps is a source's video rate: the video track's own rate when
-// the probe found one, or else the file's rate, which includes its audio.
-func SourceVideoKbps(fileKbps, videoTrackKbps int) int {
+// the probe found one, or else the file's rate less that of every audio track
+// whose rate is known. Audio rates that leave under a quarter of the file are
+// suspect, as when a re-encode kept old statistics tags, and are not taken
+// off. catalog.SourceBitrates computes the same rate in SQL.
+func SourceVideoKbps(fileKbps, videoTrackKbps int, audio []models.AudioTrack) int {
 	if videoTrackKbps > 0 {
 		return normalizeBitrateKbpsV3(videoTrackKbps)
 	}
-	return normalizeBitrateKbpsV3(fileKbps)
+	total := normalizeBitrateKbpsV3(fileKbps)
+	video := total
+	for _, track := range audio {
+		video -= max(track.Bitrate, 0)
+	}
+	if video < total/4 {
+		return total
+	}
+	return video
+}
+
+// SentKbps is the rate of the source sent as it is, with every track in the
+// file. BitrateKbps is the video's alone when it is known. A hard bitrate cap
+// and a node's egress budget count this. Automatic quality plans the picture
+// for the video alone, then drops the other audio tracks when the whole file
+// does not fit (see single_audio_v3.go).
+func (s SourceDescriptorV3) SentKbps() int {
+	return max(s.BitrateKbps, s.fileBitrateKbps)
 }
 
 // NormalizeBitrateKbps converts legacy bps values stored in media_files.bitrate

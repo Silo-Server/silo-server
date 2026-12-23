@@ -136,6 +136,9 @@ func (p *candidatePlannerV3) progressiveCandidate(c candidateV3) *PlannerResultV
 		convertRemuxAudioV3(&plan, channels, serverAudioAdaptationReasonV3, fmt.Sprintf("The selected audio track is converted to AAC %s.", audioLayoutForChannelsV3(channels)))
 		plan.DecisionReason = decisionReasonAudioAdaptationV3
 	}
+	if c.route == candidateSingleAudioV3 {
+		plan.DecisionReason = decisionReasonSingleAudioV3
+	}
 	p.remuxQuirks(&plan, c.video, false)
 	sub := f.remuxSubtitle
 	applySubtitleDecisionV3(&plan, sub.Decision)
@@ -189,6 +192,9 @@ func (p *candidatePlannerV3) hlsRemuxCandidate(c candidateV3) *PlannerResultV3 {
 	if transcodeAudio {
 		plan.DecisionReason, targetAudio = hlsAudioAdaptationReasonV3, audioCodecAACV3
 	}
+	if c.route == candidateSingleAudioV3 {
+		plan.DecisionReason = decisionReasonSingleAudioV3
+	}
 	sub := f.hlsSubtitle
 	applySubtitleDecisionV3(&plan, sub.Decision)
 	plan.Claims.Subtitles = sub.Claims
@@ -197,7 +203,7 @@ func (p *candidatePlannerV3) hlsRemuxCandidate(c candidateV3) *PlannerResultV3 {
 	if !ok || !deliverySupportsPlanV3(request, DeliveryClassHLSV3, plan) {
 		return nil
 	}
-	return &PlannerResultV3{SubtitleRendition: renditions.carried, SubtitleRenditionTracks: renditions.tracks, SubtitleRenditionSource: renditions.source, Plan: &plan, PlayMethod: PlayRemux, TranscodeAudio: transcodeAudio, TargetVideoCodec: codecCopyV3, TargetAudioCodec: targetAudio, SourceAudioChannels: stereoDownmixSourceChannelsV3(source.AudioChannels, channels, transcodeAudio), TargetAudioChannels: channels, TargetResolution: resolutionLabelV3(source.Height), TargetBitrateKbps: source.BitrateKbps, SubtitleTrackIndex: sub.SelectedIndex, SubtitleTransportTrackIndex: sub.TransportIndex, SubtitleCodec: sub.Codec, DownloadedSubtitleID: sub.DownloadedSubtitleID}
+	return &PlannerResultV3{SubtitleRendition: renditions.carried, SubtitleRenditionTracks: renditions.tracks, SubtitleRenditionSource: renditions.source, Plan: &plan, PlayMethod: PlayRemux, TranscodeAudio: transcodeAudio, TargetVideoCodec: codecCopyV3, TargetAudioCodec: targetAudio, SourceAudioChannels: stereoDownmixSourceChannelsV3(source.AudioChannels, channels, transcodeAudio), TargetAudioChannels: channels, TargetResolution: resolutionLabelV3(source.Height), TargetBitrateKbps: source.RemuxKbps(transcodeAudio), SubtitleTrackIndex: sub.SelectedIndex, SubtitleTransportTrackIndex: sub.TransportIndex, SubtitleCodec: sub.Codec, DownloadedSubtitleID: sub.DownloadedSubtitleID}
 }
 
 // applyRenditionsV3 gives an HLS plan the subtitle presentation the

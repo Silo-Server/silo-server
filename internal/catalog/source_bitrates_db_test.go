@@ -31,8 +31,8 @@ func TestSourceBitratePercentileDB(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	prefix := fmt.Sprintf("bitrates-%d", time.Now().UnixNano())
-	var played, disabled, empty, shared, rated, tracked int
-	folders := []*int{&played, &disabled, &empty, &shared, &rated, &tracked}
+	var played, disabled, empty, shared, rated, tracked, dubbed, suspect int
+	folders := []*int{&played, &disabled, &empty, &shared, &rated, &tracked, &dubbed, &suspect}
 	for _, id := range folders {
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(id); err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ func TestSourceBitratePercentileDB(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE file_path LIKE $1`, prefix+"%")
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE content_id LIKE $1`, prefix+"%")
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, []int{played, disabled, empty, shared, rated, tracked})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, []int{played, disabled, empty, shared, rated, tracked, dubbed, suspect})
 	})
 	// item adds a movie linked to the given libraries, with an optional
 	// minimum age, and count files of bitrate kbps in folder.
@@ -104,6 +104,18 @@ func TestSourceBitratePercentileDB(t *testing.T) {
 		}
 	}
 
+	// Without a video track rate, a file counts at its own less its audio
+	// tracks', unless they leave under a quarter of it.
+	for _, library := range []struct{ id, audioKbps int }{{dubbed, 2300}, {suspect, 4000}} {
+		id := item(fmt.Sprintf("audio-%d", library.audioKbps), nil, []int{library.id}, library.id, 0, 0)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, bitrate, codec_video, video_tracks, audio_tracks)
+			SELECT $1, $2, $1 || '.mkv', 175944, 'hevc', '[{"codec":"hevc"}]',
+			       jsonb_agg(jsonb_build_object('codec', 'truehd', 'bitrate', $3::int)) || '[{"codec":"aac"}]'
+			FROM generate_series(1, 42)`, id, library.id, library.audioKbps); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	source := &SourceBitrates{Pool: pool}
 	for _, tc := range []struct {
 		name   string
@@ -118,6 +130,8 @@ func TestSourceBitratePercentileDB(t *testing.T) {
 		{"rated library", AccessFilter{AllowedLibraryIDs: []int{rated}}, 90000},
 		{"title over the ceiling", AccessFilter{AllowedLibraryIDs: []int{rated}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13", AllowUnratedContent: true}}, 30000},
 		{"video track bitrates", AccessFilter{AllowedLibraryIDs: []int{tracked}}, 63000},
+		{"audio tracks left out", AccessFilter{AllowedLibraryIDs: []int{dubbed}}, 79344},
+		{"implausible audio rates", AccessFilter{AllowedLibraryIDs: []int{suspect}}, 175944},
 		{"no files", AccessFilter{AllowedLibraryIDs: []int{empty}}, 0},
 		{"no libraries", AccessFilter{AllowedLibraryIDs: []int{}}, 0},
 	} {

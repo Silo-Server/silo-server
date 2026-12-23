@@ -1510,12 +1510,13 @@ func fileVersionOf(v catalogpkg.FileVersion) FileVersion {
 	}
 }
 
-// videoTracksOf leaves out the stored picture buffer, which only the playback
-// planner reads. The input is a shared catalog value, so it copies.
+// videoTracksOf leaves out the stored probe state that only the playback
+// planner and probe repair read. The input is a shared catalog value, so it copies.
 func videoTracksOf(tracks []models.VideoTrack) []models.VideoTrack {
 	out := slices.Clone(tracks)
 	for i := range out {
 		out[i].MaxDecPicBuffering = nil
+		out[i].BitrateRead = false
 	}
 	return out
 }

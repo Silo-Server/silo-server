@@ -69,7 +69,11 @@ type PlannerInputV3 struct {
 	// LowerVersion names the version that serves lower qualities when the
 	// requested version is 4K and 4K transcoding is disabled. Nil when the
 	// item has no such version or the caller did not look for one.
-	LowerVersion    *LowerVersionV3
+	LowerVersion *LowerVersionV3
+	// SkipSingleAudio leaves out the remux that drops a file's other audio
+	// tracks, for a replan after that remux, or another optional one, was
+	// refused.
+	SkipSingleAudio bool
 	AudioTrackIndex int
 	Settings        PlannerSettingsV3
 	// Registry holds the transformations the local binary can execute.
@@ -115,7 +119,9 @@ type PlannerInputV3 struct {
 	CueIndexedSubtitleTracks func() *CueIndexedSubtitles
 	Now                      time.Time
 	AttemptedKeys            []string
-	AdditionalSubtitles      []SubtitleInventoryEntryV3
+	// UnroutableKeys are the AttemptedKeys the server added itself; see RuleOut.
+	UnroutableKeys      []string
+	AdditionalSubtitles []SubtitleInventoryEntryV3
 	// SubtitleTrackFacts answers what the server learned about embedded tracks
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
@@ -144,6 +150,14 @@ type SourceExecutionMetadataV3 struct {
 	ToneMapDVBLCompatIDPresent bool
 	ToneMapDVBLPresent         bool
 	ToneMapDVRPUPresent        bool
+}
+
+// RuleOut makes the next plan skip plan, which nothing the server can reach is
+// able to run. It is not a failure the client saw.
+func (input *PlannerInputV3) RuleOut(plan PlanV3) {
+	key := PlanAttemptKeyV3(plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil)
+	input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys), key)
+	input.UnroutableKeys = append(slices.Clone(input.UnroutableKeys), key)
 }
 
 // dvRPUStrippable resolves the per-source strip verdict, defaulting to true
@@ -1174,7 +1188,7 @@ func ResolveQualityPolicyV3(request StartRequestV3, source SourceDescriptorV3) Q
 	capKbps := optionalValueV3(request.BandwidthCapKbps)
 	// The cap is a hard ceiling, so a video source whose bitrate is unknown
 	// cannot be shown to fit it, as with the server cap.
-	capExceededBySource := capKbps > 0 && (source.BitrateKbps > capKbps || source.BitrateKbps <= 0 && source.VideoCodec != "")
+	capExceededBySource := capKbps > 0 && (source.SentKbps() > capKbps || source.BitrateKbps <= 0 && source.VideoCodec != "")
 	if rung, ok := ladderRungForLabelV3(quality); ok {
 		res := compoundRungQualityResultV3(rung, source, capKbps, warnings)
 		res.SourceExceedsCap = capExceededBySource
@@ -1336,16 +1350,16 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 	if source.BitrateKbps > 0 && source.BitrateKbps < bitrate {
 		bitrate = source.BitrateKbps
 	}
-	capApplied := capKbps > 0 && bitrate > capKbps
+	fitsRung := sourceClassHeight > 0 && sourceClassHeight <= rung.Height && source.BitrateKbps > 0 && source.BitrateKbps <= rung.BitrateKbps
+	capApplied := capKbps > 0 && (bitrate > capKbps || fitsRung && source.SentKbps() > capKbps)
 	if capApplied {
-		bitrate = capKbps
+		bitrate = min(bitrate, capKbps)
 	}
 	reason := qualityReasonFixedRungV3
 	if capApplied {
 		reason = decisionReasonBandwidthCapV3
 		warnings = append(warnings, DegradationWarningV3{Code: "bandwidth_cap_applied", Message: "Delivery quality is limited by the configured bandwidth cap."})
 	}
-	fitsRung := sourceClassHeight > 0 && sourceClassHeight <= rung.Height && source.BitrateKbps > 0 && source.BitrateKbps <= rung.BitrateKbps
 	if fitsRung && !capApplied {
 		label, width, height := sourceFrameV3(source)
 		return QualityResultV3{

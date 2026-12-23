@@ -387,6 +387,7 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	for _, video := range []candidateVideoV3{candidateEncodeHEVCV3, candidateEncodeH264V3} {
 		add(candidateV3{route: candidateTranscodeV3, video: video, audio: candidateAudioConvertV3, delivery: candidateHLSV3}, f.transcodeStage, hls...)
 	}
+	p.preferSingleAudio(candidates)
 	sortCandidatesV3(candidates)
 	return candidates
 }

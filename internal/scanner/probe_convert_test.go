@@ -58,6 +58,35 @@ func TestConvertProbeDataExcludesAttachmentsFromBitrate(t *testing.T) {
 	}
 }
 
+// Matroska states no video bitrate, so it comes from mkvmerge's statistics
+// tag. A re-encode can keep the old tag, which then exceeds the whole file. A
+// rate the stream states itself is kept: video shorter than its audio averages
+// more than the file does.
+func TestConvertProbeDataReadsMatroskaVideoBitrate(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		stream string
+		file   string
+		want   int
+	}{
+		"statistics tag":    {stream: `"tags":{"BPS":"78000000"}`, file: "176000000", want: 78_000},
+		"stale tag":         {stream: `"tags":{"BPS":"178000000"}`, file: "176000000", want: 0},
+		"unknown file rate": {stream: `"tags":{"BPS":"78000000"}`, file: "N/A", want: 0},
+		"stated rate":       {stream: `"bit_rate":"8000000"`, file: "2128000", want: 8_000},
+	} {
+		var raw ffprobeOutput
+		if err := json.Unmarshal([]byte(`{"format":{"duration":"7200.0","bit_rate":"`+tt.file+`"},"streams":[
+			{"index":0,"codec_type":"video","codec_name":"hevc",`+tt.stream+`}]}`), &raw); err != nil {
+			t.Fatal(err)
+		}
+		track := convertProbeData(&raw).VideoTracks[0]
+		if track.Bitrate != tt.want || !track.BitrateRead {
+			t.Errorf("%s: bitrate = %d (read %v), want %d", name, track.Bitrate, track.BitrateRead, tt.want)
+		}
+	}
+}
+
 // FFprobe reports subtitle flags under disposition; Matroska never writes the
 // hearing-impaired flag as a stream tag.
 func TestConvertProbeDataReadsSubtitleDispositions(t *testing.T) {
