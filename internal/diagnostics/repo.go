@@ -291,16 +291,18 @@ func (r *PostgresRepository) ListForAdmin(ctx context.Context, filters ListFilte
 	return result, nil
 }
 
+// DeleteByID deletes a report and returns it without its manifest or app build:
+// callers need only the row's identity and blob location, and a stored manifest
+// can be far larger to read than it was to upload.
 func (r *PostgresRepository) DeleteByID(ctx context.Context, id string) (*Report, error) {
 	row := r.pool.QueryRow(ctx, `
 		DELETE FROM client_diagnostic_reports
 		WHERE id = $1::uuid
 		RETURNING id::text, short_id, user_id, profile_id, state, captured_at, received_at,
-		          report_type, platform, app_version, crash_summary, manifest, playback_session_ids,
-		          blob_bucket, blob_key, blob_bytes, uncompressed_bytes, blob_sha256,
-		          COALESCE(manifest->'report'->>'app_build', '')
+		          report_type, platform, app_version, crash_summary, playback_session_ids,
+		          blob_bucket, blob_key, blob_bytes, uncompressed_bytes, blob_sha256
 	`, id)
-	report, err := scanReport(row)
+	report, err := scanReportCleanup(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -467,11 +469,11 @@ func validateInsertReceivingInput(input InsertReceivingInput) error {
 	return nil
 }
 
-// reportSelectSQL is the full projection including the manifest JSONB (up to
-// MaxManifestBytes per row). Reserve it for single-report detail/download paths;
-// the admin list uses reportListSelectSQL and retention/stale batches use
-// reportCleanupSelectSQL so browsing a page or running a cleanup pass doesn't
-// drag every report's manifest through the DB.
+// reportSelectSQL is the full projection including the manifest JSONB, which can
+// read back larger than MaxManifestBytes. Reserve it for single-report
+// detail/download paths; the admin list uses reportListSelectSQL and
+// retention/stale batches use reportCleanupSelectSQL so browsing a page or
+// running a cleanup pass doesn't drag every report's manifest through the DB.
 func reportSelectSQL() string {
 	return `SELECT id::text, short_id, user_id, profile_id, state, captured_at, received_at,
 		       report_type, platform, app_version, crash_summary, manifest, playback_session_ids,

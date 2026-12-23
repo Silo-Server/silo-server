@@ -179,6 +179,45 @@ func TestValidateManifestOccurrenceCount(t *testing.T) {
 	}
 }
 
+// The manifest is stored whole as jsonb, which writes numbers out in full, so a
+// few bytes of exponent in any field, known or not, can become a huge row.
+func TestValidateManifestBoundsExpandedNumbers(t *testing.T) {
+	withExtension := func(t *testing.T, extension string) []byte {
+		t.Helper()
+		base := strings.TrimSpace(string(mustReadFixture(t, "v1/fixtures/valid/android-tv-crash-ueh.json")))
+		return []byte(strings.TrimSuffix(base, "}") + `,"extension":` + extension + "}")
+	}
+
+	for name, extension := range map[string]string{
+		"float64 range":     `[1e308, 1.7976931348623157E+308, 5e-324, -2.5e-10, 1.5E+3]`,
+		"long plain digits": strings.Repeat("9", 400),
+		"exponent in text":  `"1e100000"`,
+	} {
+		t.Run("accepts "+name, func(t *testing.T) {
+			if _, err := ValidateManifest(withExtension(t, extension)); err != nil {
+				t.Fatalf("ValidateManifest() error = %v", err)
+			}
+		})
+	}
+
+	const exponentErr = "manifest: number exponents must be between -400 and 400"
+	for name, tc := range map[string]struct{ extension, wantErr string }{
+		"large exponent":          {`1e100000`, exponentErr},
+		"small exponent":          {`0E-16000`, exponentErr},
+		"nested":                  {`{"a":[{"b":1e401}]}`, exponentErr},
+		"repeated key":            {`{"a":1e401,"a":1}`, exponentErr},
+		"exponent past int range": {`1e99999999999999999999`, exponentErr},
+		"many large numbers":      {"[" + strings.Repeat("1e400,", 1000) + "1]", "manifest: numbers are too large in total"},
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			_, err := ValidateManifest(withExtension(t, tc.extension))
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("ValidateManifest() error = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestSchemaEnumsAndRequiredFieldsStayInSync(t *testing.T) {
 	manifest := mustReadObject(t, "v1/manifest.schema.json")
 	assertStringsEqual(t, "manifest.required", schemaStrings(t, manifest, "required"), manifestRequiredFields)
