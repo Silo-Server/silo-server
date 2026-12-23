@@ -245,6 +245,22 @@ describe("AuthProvider profile at launch", () => {
     expect(rememberedProfile()).toEqual(["parent", "pin-proof"]);
   });
 
+  it("asks who is watching when a PIN profile's tab is reopened after another pick", async () => {
+    const tab = launch();
+    await restored();
+    click("pick parent");
+    tab.unmount();
+    const closed = saveTab();
+
+    pickInAnotherTab(kid, null);
+    enterTab(closed);
+    launch();
+    await restored();
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura:none");
+    expect(getProfileToken()).toBeNull();
+    expect(rememberedProfile()).toEqual(["kid", null]);
+  });
+
   it("does not forget the other tab's profile when its own is refused", async () => {
     launch();
     await restored();

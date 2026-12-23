@@ -153,12 +153,24 @@ export function rereadProfileChoice(): void {
  * The choice a page load starts with: this tab's own, or else the remembered
  * one. A tab that was open before does not take a remembered profile together
  * with its PIN proof: the PIN was entered in another tab, maybe by someone else.
+ *
+ * Its own PIN proof counts only while that profile is still the remembered one.
+ * The browser can bring a closed tab back with its sessionStorage, and picking
+ * another profile since then has locked this one again. A browser that asks who
+ * is watching remembers no profile to compare with.
  */
 function readProfileValues(scope: ProfileScope, epoch: string): ProfileValues {
   const read = (from: (key: string) => string | null): ProfileValues =>
     new Map([...PROFILE_SELECTION_KEYS].map((key) => [key, from(key)]));
   const tabEpoch = getSession(TAB_PROFILE_EPOCH_KEY);
-  if (tabEpoch === epoch) return read((key) => getSession(`${TAB_PROFILE_PREFIX}${key}`));
+  if (tabEpoch === epoch) {
+    const own = read((key) => getSession(`${TAB_PROFILE_PREFIX}${key}`));
+    const lockedAgain =
+      scope === "shared" &&
+      own.get(STORAGE_KEYS.PROFILE_TOKEN) !== null &&
+      own.get(STORAGE_KEYS.PROFILE_ID) !== getRaw(STORAGE_KEYS.PROFILE_ID);
+    return lockedAgain ? read(() => null) : own;
+  }
   const provenElsewhere = tabEpoch !== null && getRaw(STORAGE_KEYS.PROFILE_TOKEN) !== null;
   if (scope === "tab" || provenElsewhere) return read(() => null);
   return read(getRaw);
