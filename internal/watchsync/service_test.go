@@ -648,9 +648,9 @@ func (r *serviceFakeRepo) markListItem(connectionID string, kind ListKind, media
 	}
 }
 
-func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
+func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error {
 	// Mirror Postgres: successful transitions clear last_error.
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = true
 		if !s.LocalPresent && (s.LastRemovedLocalAt == nil || s.LastRemovedLocalAt.Before(exportedAt)) {
 			s.LastRemovedLocalAt = &exportedAt
@@ -661,8 +661,8 @@ func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, connectionID s
 	return nil
 }
 
-func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	r.markListItem(conn.ID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = false
 		s.LastRemovedRemoteAt = &removedAt
 		s.LastError = ""

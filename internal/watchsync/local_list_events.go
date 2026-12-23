@@ -34,63 +34,100 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 	if !ok {
 		return fmt.Errorf("unknown list kind %q", event.List)
 	}
-	conns, err := s.repo.ListListEventConnections(ctx, event.UserID, event.ProfileID, event.List)
-	if err != nil {
-		return err
+	at := s.now()
+	work, markErr := s.prepareLocalListEvent(ctx, event, b, at)
+	for _, entry := range work {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(markErr, err)
+		}
+		if err := s.repo.WithListSyncLock(ctx, entry.conn.ID, b.kind, func(ctx context.Context) error {
+			return s.dispatchLocalListEvent(ctx, entry, b, event.Change, at)
+		}); err != nil && !errors.Is(err, errListAccountChanged) && !errors.Is(err, ErrConnectionNotFound) {
+			s.recordListEventError(ctx, entry.conn, err)
+			if event.Change == ListChangeRemoved {
+				return errors.Join(markErr, err)
+			}
+		}
 	}
+	return markErr
+}
+
+type localListEventWork struct {
+	conn  Connection
+	items []LocalFavorite
+}
+
+func (s *Service) prepareLocalListEvent(ctx context.Context, event LocalListEvent, b listBinding, at time.Time) ([]localListEventWork, error) {
+	if event.Change == ListChangeRemoved {
+		// SQLite only records this removal in the shadow through its event.
+		// Record all eligible connections before any provider can block dispatch.
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listResultWriteTimeout)
+		defer cancel()
+		ctx = writeCtx
+	}
+	conns, err := s.repo.ListListEventConnections(ctx, event.UserID, event.ProfileID, b.kind)
+	if err != nil {
+		return nil, err
+	}
+	var work []localListEventWork
+	var markErr error
 	for _, conn := range conns {
-		provider, ok := s.registry.Get(conn.Provider)
-		if !ok {
-			continue
-		}
-		cfg, err := s.serverConfig(ctx, conn.Provider)
-		if err != nil {
-			s.recordLocalWatchEventError(ctx, conn, err)
-			continue
-		}
-		refreshed, err := s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
-		if err != nil {
-			s.recordLocalWatchEventError(ctx, conn, err)
-			continue
-		}
-		conn = refreshed
-		switch event.Change {
-		case ListChangeAdded:
-			if !b.capExport(provider.Capabilities()) {
-				continue
-			}
-			if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
-				return s.exportLocalListItems(ctx, conn, cfg, provider, b, event.Items)
-			}); err != nil {
-				s.recordLocalWatchEventError(ctx, conn, err)
-			}
-		case ListChangeRemoved:
-			now := s.now()
-			// Record the local removal even if waiting for the provider lock times out.
-			items, err := s.markAbsentListItems(ctx, conn, b, event.Items, now)
+		items := event.Items
+		if event.Change == ListChangeRemoved {
+			items, err = s.markAbsentListItems(ctx, conn, b, items, at)
 			if err != nil {
 				// With a SQLite list only this event knows of the removal, so
 				// it is recorded unchecked and left to the scheduled run, whose
 				// export restores an item it finds on the list.
-				s.recordLocalWatchEventError(ctx, conn, err)
+				s.recordListEventError(ctx, conn, err)
 				for _, item := range event.Items {
-					if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-						return err
-					}
+					markErr = errors.Join(markErr, s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at))
 				}
 				continue
 			}
-			if len(items) == 0 || !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
-				continue
-			}
-			if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
-				return s.removeLocalListItems(ctx, conn, cfg, provider, b, items, now)
-			}); err != nil {
-				return err
-			}
+		}
+		if len(items) > 0 {
+			work = append(work, localListEventWork{conn, items})
 		}
 	}
-	return nil
+	return work, markErr
+}
+
+func (s *Service) dispatchLocalListEvent(ctx context.Context, entry localListEventWork, b listBinding, change ListChange, at time.Time) error {
+	provider, ok := s.registry.Get(entry.conn.Provider)
+	if !ok {
+		return nil
+	}
+	caps := provider.Capabilities()
+	enabled := func(conn Connection) bool {
+		if !b.exportEnabled(conn) {
+			return false
+		}
+		switch change {
+		case ListChangeAdded:
+			return b.capExport(caps)
+		case ListChangeRemoved:
+			return b.removalsEnabled(conn) && b.capRemove(caps)
+		default:
+			return false
+		}
+	}
+	conn, cfg, err := s.prepareLockedListConnection(ctx, entry.conn, provider, enabled)
+	if err != nil || conn.ID == "" {
+		return err
+	}
+	if change == ListChangeRemoved {
+		return s.removeLocalListItems(ctx, conn, cfg, provider, b, entry.items, at)
+	}
+	return s.exportLocalListItems(ctx, conn, cfg, provider, b, entry.items)
+}
+
+func (s *Service) recordListEventError(ctx context.Context, conn Connection, err error) {
+	update := connectionError(err.Error())
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
+	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
+		slog.WarnContext(ctx, "failed to record local list event error", "component", "watchsync", "provider", conn.Provider, "connection_id", conn.ID, "error", err)
+	}
 }
 
 func (s *Service) removeLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite, markedAt time.Time) error {
@@ -110,7 +147,7 @@ func (s *Service) removeLocalListItems(ctx context.Context, conn Connection, cfg
 	_, recordErr := s.recordRemovedListItems(ctx, conn, b, toRemove, result, markedAt)
 	if err != nil {
 		// The other rows keep remote_present, so the scheduled reconcile retries them.
-		s.recordLocalWatchEventError(ctx, conn, err)
+		s.recordListEventError(ctx, conn, err)
 	}
 	return recordErr
 }
@@ -361,5 +398,6 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 	now := s.now()
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
 	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
 }

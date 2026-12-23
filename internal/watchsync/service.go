@@ -818,6 +818,7 @@ func (s *Service) tryLock(connectionID string) (func(), bool) {
 }
 
 func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncRun) (SyncRun, error) {
+	listConnection := conn
 	// Imports commit as they go, so a run that fails partway still reports
 	// the signal changes it made, once, when it ends.
 	signalsChanged := false
@@ -885,9 +886,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		}
 	}
 	// After a flow succeeds, the next one starts from the stored connection.
-	// A connection disconnected meanwhile ends the run, whether the flow
-	// succeeded or failed on the missing connection: nothing is left to sync
-	// it for.
+	// A connection disconnected or rebound meanwhile ends the old run.
 	disconnected := false
 	reload := func(label string) {
 		refreshed, err := s.reloadConnection(ctx, conn)
@@ -899,6 +898,10 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		conn = refreshed
 	}
 	afterFlow := func(label string, err error) {
+		if errors.Is(err, errListAccountChanged) {
+			disconnected = true
+			return
+		}
 		if err != nil {
 			recordFlowError(label, err)
 			disconnected = disconnected || errors.Is(err, ErrConnectionNotFound)
@@ -959,11 +962,23 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			break
 		}
 		caps := provider.Capabilities()
-		if (!b.importEnabled(conn) || !b.capImport(caps)) && (!b.exportEnabled(conn) || !b.capExport(caps)) &&
-			(!b.removalsEnabled(conn) || !b.capRemove(caps)) {
+		enabled := func(conn Connection) bool {
+			return b.importEnabled(conn) && b.capImport(caps) || b.exportEnabled(conn) && b.capExport(caps) ||
+				b.removalsEnabled(conn) && b.capRemove(caps)
+		}
+		if !enabled(conn) {
 			continue
 		}
 		if err := s.repo.WithListSyncLock(ctx, conn.ID, b.kind, func(ctx context.Context) error {
+			current, cfg, err := s.prepareLockedListConnection(ctx, listConnection, provider, enabled)
+			if err != nil || current.ID == "" {
+				return err
+			}
+			conn = current
+			canContinue := func() bool {
+				return !halted() && conn.ProviderAccountID == listConnection.ProviderAccountID &&
+					(conn.RateLimitedUntil == nil || !conn.RateLimitedUntil.After(s.now()))
+			}
 			importFailed := false
 			if b.importEnabled(conn) && b.capImport(caps) {
 				result, err := s.importList(ctx, conn, cfg, provider, b)
@@ -973,7 +988,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 				importFailed = err != nil
 				afterFlow(string(b.kind)+" import", err)
 			}
-			if !halted() && b.exportEnabled(conn) && b.capExport(caps) {
+			if canContinue() && b.exportEnabled(conn) && b.capExport(caps) {
 				result, err := s.exportList(ctx, conn, cfg, provider, b)
 				b.setExportCounts(&run, result.LocalFound, result.Sent)
 				run.Warning = appendWarning(run.Warning, result.Warnings)
@@ -982,15 +997,19 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			// The import decides which pending removals a newer provider listing
 			// supersedes. One that failed partway may not have reached that
 			// listing, so the removals wait for a run whose import completes.
-			if !halted() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
+			if canContinue() && !importFailed && b.removalsEnabled(conn) && b.capRemove(caps) {
 				removed, err := s.removePendingListItems(ctx, conn, cfg, provider, b)
 				b.setRemovalCount(&run, removed)
-				if err != nil {
+				if errors.Is(err, errListAccountChanged) {
+					disconnected = true
+				} else if err != nil {
 					recordFlowError(string(b.kind)+" removal", err)
 				}
 			}
 			return nil
-		}); err != nil {
+		}); errors.Is(err, errListAccountChanged) {
+			disconnected = true
+		} else if err != nil {
 			recordFlowError(string(b.kind)+" lock", err)
 		}
 	}

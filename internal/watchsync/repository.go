@@ -47,8 +47,8 @@ type Repository interface {
 	ListPendingListItemExports(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error)
 	ListPendingListItemRemovals(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error)
 	ListListItemsWithSharedKeyHeld(ctx context.Context, connectionID string, kind ListKind, mediaItemIDs []string) (map[string]bool, error)
-	MarkListItemExported(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error
-	MarkListItemRemoteRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
+	MarkListItemExported(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error
+	MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
 	MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	// UndoListItemLocalRemoved reverts the removal recorded at removedAt. It
 	// leaves a row a later removal or re-add has changed.
@@ -786,7 +786,8 @@ func (r *PostgresRepository) ListLocalWatchEventConnections(
 }
 
 // ListListEventConnections returns connections that export the given list kind,
-// i.e. should mirror a local add/remove on that list to the provider.
+// i.e. should mirror a local add/remove on that list to the provider. Deferred
+// connections still need local removals recorded for later reconciliation.
 func (r *PostgresRepository) ListListEventConnections(
 	ctx context.Context,
 	userID int,
@@ -801,7 +802,6 @@ func (r *PostgresRepository) ListListEventConnections(
 		SELECT `+connectionColumns+`
 		FROM watch_provider_connections
 		WHERE user_id = $1 AND profile_id = $2 AND `+column+` = true
-			AND (rate_limited_until IS NULL OR rate_limited_until <= now())
 		ORDER BY provider
 	`, userID, profileID)
 	if err != nil {
@@ -1841,8 +1841,8 @@ func (r *PostgresRepository) ListListItemsWithSharedKeyHeld(ctx context.Context,
 // removal is dated no earlier than the export, because a provider can date the
 // listing when it accepts it, and an import takes a listing dated after the
 // removal for a newer add.
-func (r *PostgresRepository) MarkListItemExported(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
-	return r.updateListItemState(ctx, connectionID, kind, mediaItemID, `
+func (r *PostgresRepository) MarkListItemExported(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error {
+	return r.updateListItemState(ctx, conn, kind, mediaItemID, `
 		remote_present = true,
 		last_removed_local_at = CASE
 			WHEN local_present THEN last_removed_local_at
@@ -1854,8 +1854,8 @@ func (r *PostgresRepository) MarkListItemExported(ctx context.Context, connectio
 	`, exportedAt)
 }
 
-func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	return r.updateListItemState(ctx, connectionID, kind, mediaItemID, `
+func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	return r.updateListItemState(ctx, conn, kind, mediaItemID, `
 		remote_present = false,
 		last_removed_remote_at = $4,
 		last_error = ''
@@ -1973,15 +1973,27 @@ func (r *PostgresRepository) SetListItemProviderKey(ctx context.Context, connect
 	return nil
 }
 
-func (r *PostgresRepository) updateListItemState(ctx context.Context, connectionID string, kind ListKind, mediaItemID, setClause string, at time.Time) error {
-	_, err := r.pool.Exec(ctx, `
-		UPDATE watch_provider_list_items
-		SET `+setClause+`,
-			updated_at = now()
-		WHERE connection_id = $1::uuid AND list_kind = $2 AND media_item_id = $3
-	`, connectionID, string(kind), mediaItemID, at)
+func (r *PostgresRepository) updateListItemState(ctx context.Context, conn Connection, kind ListKind, mediaItemID, setClause string, at time.Time) error {
+	// Rebinding can reuse the ID. Lock the matching connection until the
+	// result is written so a rebind cannot slip between the check and update.
+	var bound bool
+	err := r.pool.QueryRow(ctx, `
+		WITH binding AS (
+			SELECT id FROM watch_provider_connections
+			WHERE id = $1::uuid AND provider_account_id = $5
+			FOR SHARE
+		), applied AS (
+			UPDATE watch_provider_list_items
+			SET `+setClause+`, updated_at = now()
+			WHERE connection_id = (SELECT id FROM binding) AND list_kind = $2 AND media_item_id = $3
+		)
+		SELECT EXISTS (SELECT 1 FROM binding)
+	`, conn.ID, string(kind), mediaItemID, at, conn.ProviderAccountID).Scan(&bound)
 	if err != nil {
 		return fmt.Errorf("update list item state: %w", err)
+	}
+	if !bound {
+		return errListAccountChanged
 	}
 	return nil
 }

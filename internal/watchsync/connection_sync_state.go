@@ -19,7 +19,7 @@ type ConnectionSyncUpdate struct {
 	ClearRateLimitBy *time.Time
 	// SyncCursors are merged into the stored cursors; other keys are kept.
 	SyncCursors map[string]string
-	// Ignore an error from a request made before a reconnect to another account.
+	// Scope the bookkeeping to the account that started the request.
 	ExpectedProviderAccountID *string
 }
 

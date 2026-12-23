@@ -364,7 +364,7 @@ func testJellycompatAndBatchRemovalsDB(t *testing.T) {
 	// export can finish between that and the removal.
 	exportedAt := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
 	for id, kind := range map[string]ListKind{jfID: ListKindFavorites, batchFavID: ListKindFavorites, batchWLID: ListKindWatchlist} {
-		if err := h.repo.MarkListItemExported(ctx, conn.ID, kind, id, exportedAt); err != nil {
+		if err := h.repo.MarkListItemExported(ctx, conn, kind, id, exportedAt); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -795,7 +795,7 @@ func (h *pgListRemovalHarness) seedPendingExport(t *testing.T, conn Connection, 
 	t.Helper()
 	at := time.Now().UTC().Add(-time.Hour)
 	h.seedShadow(t, conn.ID, kind, id, "tmdb:601", at)
-	if err := h.repo.MarkListItemRemoteRemoved(t.Context(), conn.ID, kind, id, at); err != nil {
+	if err := h.repo.MarkListItemRemoteRemoved(t.Context(), conn, kind, id, at); err != nil {
 		t.Fatal(err)
 	}
 }

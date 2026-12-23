@@ -219,6 +219,41 @@ func (s *Service) listBindings() []listBinding {
 	return []listBinding{s.favoritesBinding(), s.watchlistBinding()}
 }
 
+var errListAccountChanged = errors.New("watch provider list account changed")
+
+// prepareLockedListConnection reloads the configuration of the queued binding
+// before any provider call. A new binding must get its own sync or event.
+func (s *Service) prepareLockedListConnection(ctx context.Context, expected Connection, provider Provider, enabled func(Connection) bool) (Connection, ServerConfig, error) {
+	current, err := s.reloadConnection(ctx, expected)
+	if err != nil {
+		return Connection{}, ServerConfig{}, err
+	}
+	if current.ProviderAccountID != expected.ProviderAccountID {
+		return Connection{}, ServerConfig{}, errListAccountChanged
+	}
+	ready := func(conn Connection) bool {
+		return enabled(conn) && (conn.RateLimitedUntil == nil || !conn.RateLimitedUntil.After(s.now()))
+	}
+	if !ready(current) {
+		return Connection{}, ServerConfig{}, nil
+	}
+	cfg, err := s.serverConfig(ctx, current.Provider)
+	if err != nil {
+		return Connection{}, ServerConfig{}, err
+	}
+	current, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, current)
+	if err != nil {
+		return Connection{}, ServerConfig{}, err
+	}
+	if current.ProviderAccountID != expected.ProviderAccountID {
+		return Connection{}, ServerConfig{}, errListAccountChanged
+	}
+	if !ready(current) {
+		return Connection{}, ServerConfig{}, nil
+	}
+	return current, cfg, nil
+}
+
 func (s *Service) bindingForKind(kind ListKind) (listBinding, bool) {
 	switch kind {
 	case ListKindFavorites:
@@ -391,6 +426,7 @@ func (s *Service) importList(ctx context.Context, conn Connection, cfg ServerCon
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)
 	update.SyncCursors = batch.UpdatedCursors
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
 	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 		return result, err
 	}
@@ -523,7 +559,7 @@ func (s *Service) applyRemoteListTombstone(
 			}
 			state.LocalPresent = false
 		}
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 			return nil, err
 		}
 		state.RemotePresent = false
@@ -587,7 +623,7 @@ func (s *Service) reconcileMissingRemoteListItems(ctx context.Context, conn Conn
 				return err
 			}
 		}
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, state.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn, b.kind, state.MediaItemID, now); err != nil {
 			return err
 		}
 	}
@@ -676,6 +712,9 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 		}
 		unsent, recordErr := s.recordExportedListItems(ctx, conn, b, toSend, exportResult)
 		result.Sent += len(toSend) - len(unsent)
+		if errors.Is(recordErr, errListAccountChanged) {
+			return result, recordErr
+		}
 		if err != nil {
 			// Rate-limited items are not failures: leave them pending so the
 			// next run (after the deferral) retries without churning state.
@@ -706,6 +745,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	now := s.now()
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
 	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 		return result, err
 	}
@@ -778,7 +818,7 @@ func (s *Service) recordExportedListItems(ctx context.Context, conn Connection, 
 			unsent = append(unsent, item)
 			continue
 		}
-		if err := s.repo.MarkListItemExported(writeCtx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemExported(writeCtx, conn, b.kind, item.MediaItemID, now); err != nil {
 			return append(unsent, items[i:]...), err
 		}
 	}
@@ -796,7 +836,7 @@ func (s *Service) recordRemovedListItems(ctx context.Context, conn Connection, b
 		if sent, notFound := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); !sent && !notFound {
 			continue
 		}
-		if err := s.repo.MarkListItemRemoteRemoved(writeCtx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
+		if err := s.repo.MarkListItemRemoteRemoved(writeCtx, conn, b.kind, item.MediaItemID, at); err != nil {
 			return recorded, err
 		}
 		recorded++

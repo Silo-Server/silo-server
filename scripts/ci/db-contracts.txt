@@ -674,6 +674,10 @@
 # A canceled sync or list event still records changes the provider confirmed.
 ./internal/watchsync TestMissedLocalListRemovalDB
 ./internal/watchsync TestOverlappingListOperationsDB
+./internal/watchsync TestListLockCanceledWaitDB
+./internal/watchsync TestSQLiteListRemovalRecordsAllConnectionsDB
+./internal/watchsync TestListConnectionChangesWhileWaitingDB
+./internal/watchsync TestListConfirmationDoesNotCrossRebindDB
 
 # A list export the run can't send leaves the pending set, so a sync ends
 # instead of reading the row forever, and a later sync still sends it.
