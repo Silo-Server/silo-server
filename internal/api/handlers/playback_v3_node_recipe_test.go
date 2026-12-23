@@ -37,7 +37,13 @@ func remoteTranscodeNodeStubV3(t *testing.T) *httptest.Server {
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 				t.Errorf("decode remote start: %v", err)
 			}
-			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{SessionID: request.SessionID, Status: "started", AudioRecipeVersion: request.AudioRecipeVersion})
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{
+				SessionID:          request.SessionID,
+				Status:             "started",
+				AudioRecipeVersion: request.AudioRecipeVersion,
+				RequireAudioTrack:  request.RequireAudioTrack,
+				ThrottleSeconds:    request.ThrottleSeconds,
+			})
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}

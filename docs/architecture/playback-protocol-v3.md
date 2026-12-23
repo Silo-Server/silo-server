@@ -2604,9 +2604,10 @@ sibling must:
 - have a working route. When `playback.routing.direct_play_egress` is
   `proxy_only`, a reachable proxy must have capacity and be able to authorize
   playback. If the proxy has a separate connection budget, the server checks
-  each eligible sibling against that budget and the original conversion's
-  quality and track requirements. The conversion stays if no sibling passes
-  those checks or if the chosen sibling's transport fails to prepare.
+  each eligible sibling against that budget, proxy capacity and the original
+  conversion's quality and track requirements. If no sibling passes or the
+  chosen transport fails to prepare, the server retries the conversion of
+  the requested file with its selected tracks on an allowed route.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.

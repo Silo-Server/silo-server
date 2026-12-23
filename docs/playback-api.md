@@ -753,9 +753,10 @@ the requested version does; subtitles in other languages can be missing. The
 selected subtitle needs a single known language. The match uses its language,
 flags and descriptive title, including descriptors in sidecar names. If that
 leaves any doubt or the sibling's transport is unavailable, the server tries
-the requested version's conversion. The same checks apply when a proxy's
-connection budget picks a different version. The response identifies the chosen
-version in `effective_media_file_id`.
+the requested version's conversion with its selected tracks. A separate proxy
+connection budget can pick another sibling that meets the same checks and fits
+the proxy's capacity. The response identifies the chosen version in
+`effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

@@ -3,5 +3,7 @@
 # An Auto start whose direct-play version can't use its route falls back to
 # converting the requested file. A proxy's own bandwidth budget picks the
 # version again under the same rules.
+./internal/api/handlers TestStartPlaybackV2ChecksEverySiblingAgainstProxyCapacityDB
 ./internal/api/handlers TestStartPlaybackV2DirectVersionWithProxyGrant
+./internal/api/handlers TestStartPlaybackV2KeepsRequestedVersionWhenConversionUsesProxyDB
 ./internal/api/handlers TestStartPlaybackV2RechecksDirectVersionOnProxyDB

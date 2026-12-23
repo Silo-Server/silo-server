@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -473,18 +474,12 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 			if tc.subtitle != nil {
 				req.SubtitleTrackIndex = new(0)
 			}
-			req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3, playback.FeatureBufferingQualityV1)
-			req.MediaTransport = playback.MediaTransportDirectV3
 			grants := &recordingRecipeCardStoreV3{}
 			if tc.fail {
 				grants.putErr = errors.New("grant store unavailable")
 			}
 			handler := proxyGrantVersionHandlerV3(t, grants, source, first, lower)
-			handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{
-				Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3,
-			}}
-			caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv-1"}
-			ctx := saveProxyVersionLimitV3(t, handler, &caller)
+			ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
 			started, err := handler.StartPlaybackV2(ctx, caller, req)
 			if started.SessionID != "" {
 				t.Cleanup(func() { handler.tm.CloseTranscodeSession(started.SessionID, "") })
@@ -507,6 +502,123 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStartPlaybackV2KeepsRequestedVersionWhenConversionUsesProxyDB(t *testing.T) {
+	source, first := videoConversionVersionsV3(t)
+	first.Bitrate, first.VideoTracks[0].Bitrate = 14_000, 14_000
+	lower := lowerAlternateFileV3(source)
+	lower.ID, lower.AudioTracks = 85, first.AudioTracks
+	embeddedTitlesV3(source, "Full Dialog")
+	embeddedTitlesV3(first, "Full Dialog")
+	embeddedTitlesV3(lower, "Signs & Songs")
+	_, req := videoConversionStartV3(t, source)
+	req.SubtitleTrackIndex = new(0)
+
+	grants := &recordingRecipeCardStoreV3{}
+	handler := proxyGrantVersionHandlerV3(t, grants, source, first, lower)
+	node := remoteTranscodeNodeStubV3(t)
+	proxies := nodepool.NewProxyPool()
+	proxy := &nodepool.Node{ID: 52, URL: "http://proxy-1.example", Enabled: true, Healthy: true}
+	proxies.SetNodes([]*nodepool.Node{proxy})
+	workers := nodepooltest.NewTranscodePool()
+	workers.SetNodes([]*nodepool.Node{{ID: 53, URL: node.URL, Enabled: true, Healthy: true}})
+	handler.NodePlanner = nodepool.NewPlanner(proxies, workers)
+	initialConfig := handler.PlaybackConfig
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := initialConfig()
+		cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
+		return cfg
+	}
+	ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
+	started, err := handler.StartPlaybackV2(ctx, caller, req)
+	if started.SessionID != "" {
+		t.Cleanup(func() { _ = handler.dropLiveSession(context.WithoutCancel(t.Context()), started.SessionID, false) })
+	}
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+	}
+	plan := started.PlaybackPlan
+	if plan.EffectiveMediaFileID != source.ID || plan.Delivery != playback.DeliveryTranscodeHLSV3 || urlOriginV3(plan.Stream.URL) != proxy.URL {
+		t.Fatalf("played file %d by %s via %q, want conversion of %d via %q", plan.EffectiveMediaFileID, plan.Delivery, urlOriginV3(plan.Stream.URL), source.ID, proxy.URL)
+	}
+	if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != playback.TrackIDV3(source.ID, "subtitle", 0) {
+		t.Fatalf("selected subtitle %+v, want the original track", track)
+	}
+	record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), req.PlaybackAttemptID)
+	if err != nil || !record.NormalizedRequest.AllowsAlternateVersions() {
+		t.Fatalf("the attempt should retain the viewer's version preference for future replans: %v", err)
+	}
+}
+
+type versionProxyCapacityPlannerV3 struct {
+	proxy *nodepool.Node
+}
+
+func (versionProxyCapacityPlannerV3) PlanSession(string, string, bool, int) nodepool.Plan {
+	return nodepool.Plan{}
+}
+
+func (p versionProxyCapacityPlannerV3) PlanRoute(req nodepool.RouteRequest) nodepool.Plan {
+	if req.NeedsProxy && req.EstimatedBitrateKbps <= 8_500 && (req.ProxyEligible == nil || req.ProxyEligible(p.proxy)) {
+		return nodepool.Plan{ProxyNode: p.proxy}
+	}
+	return nodepool.Plan{}
+}
+
+func TestStartPlaybackV2ChecksEverySiblingAgainstProxyCapacityDB(t *testing.T) {
+	for _, egress := range []config.PlaybackEgressPreference{config.PlaybackEgressProxyOnly, config.PlaybackEgressPreferProxy} {
+		t.Run(string(egress), func(t *testing.T) {
+			source, fitting := videoConversionVersionsV3(t)
+			source.Bitrate, source.VideoTracks[0].Bitrate, source.VideoTracks[0].Level = 7_000, 7_000, 51
+			oversized := lowerAlternateFileV3(source)
+			oversized.ID, oversized.Bitrate, oversized.VideoTracks[0].Bitrate = 85, 9_400, 9_400
+			oversized.AudioTracks = fitting.AudioTracks
+			_, req := videoConversionStartV3(t, source)
+			grants := &recordingRecipeCardStoreV3{}
+			handler := proxyGrantVersionHandlerV3(t, grants, source, oversized, fitting)
+			proxy := directProxiesV3(1)[0]
+			handler.NodePlanner = versionProxyCapacityPlannerV3{proxy: proxy}
+			initialConfig := handler.PlaybackConfig
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				cfg := initialConfig()
+				cfg.Routing.DirectPlayEgress = egress
+				return cfg
+			}
+			ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
+			if err := handler.Connections.Observe(ctx, caller.UserID, caller.ConnectionDeviceID, versionDirectConnectionKeyV3, 10_000); err != nil {
+				t.Fatal(err)
+			}
+			started, err := handler.StartPlaybackV2(ctx, caller, req)
+			if started.SessionID != "" {
+				t.Cleanup(func() { _ = handler.dropLiveSession(context.WithoutCancel(t.Context()), started.SessionID, false) })
+			}
+			if err != nil || started.PlaybackPlan == nil {
+				t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+			}
+			plan := started.PlaybackPlan
+			if plan.EffectiveMediaFileID != fitting.ID || plan.Delivery != playback.DeliveryOriginalHTTPV3 || urlOriginV3(plan.Stream.URL) != proxy.URL {
+				t.Fatalf("played file %d by %s via %q, want file %d by original HTTP via %q", plan.EffectiveMediaFileID, plan.Delivery, urlOriginV3(plan.Stream.URL), fitting.ID, proxy.URL)
+			}
+			if _, ok := grants.Get(t.Context(), started.SessionID); !ok {
+				t.Fatal("missing grant for the proxy start")
+			}
+		})
+	}
+}
+
+const versionDirectConnectionKeyV3 = "direct:path-1"
+
+func prepareVersionProxyStartV3(t *testing.T, handler *PlaybackHandler, req *playback.StartRequestV3) (context.Context, PlaybackCaller) {
+	t.Helper()
+	req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3, playback.FeatureBufferingQualityV1)
+	req.MediaTransport = playback.MediaTransportDirectV3
+	handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{
+		Policy: "automatic", APIReady: true, ConnectionKey: versionDirectConnectionKeyV3, PathGeneration: 3,
+	}}
+	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv-1"}
+	ctx := saveProxyVersionLimitV3(t, handler, &caller)
+	return ctx, caller
 }
 
 func saveProxyVersionLimitV3(t *testing.T, handler *PlaybackHandler, caller *PlaybackCaller) context.Context {
