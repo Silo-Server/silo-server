@@ -2364,8 +2364,16 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 			!playback.MatchesConversionQualityV3(planned.result.Plan, descriptor) ||
 			playback.ResolveQualityPolicyV3(planned.request, descriptor).RequiresTranscode
 	})
+	if len(alternates) == 0 {
+		return planned
+	}
+	checkCtx, cancel := missingFileCheckContext(ctx)
+	defer cancel()
+	if checkCtx.Err() != nil {
+		return planned
+	}
 	channels := playback.StartAudioOutcomeFromResultV3(planned.result).Channels
-	for _, file := range reachableVersionsV3(ctx, alternates) {
+	for _, file := range reachableVersionsV3(checkCtx, alternates) {
 		candidate := alternateCandidateV3{file: file, request: planned.request, audioIndex: remapAudioIndexV3(source, file, planned.audioIndex)}
 		if !selectSameSubtitleV3(source, file, &candidate.request) {
 			continue
@@ -2383,7 +2391,8 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		candidate.result = plan(candidate.audioIndex)
 		if candidate.result.PlayMethod == playback.PlayDirect &&
 			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
-			keepsTracksV3(planned, candidate) && h.directRouteOpenV3(r, candidate) {
+			keepsTracksV3(planned, candidate) && h.directRouteOpenV3(r, candidate) &&
+			reachableSelectedSidecarV3(checkCtx, file, candidate.request.SubtitleTrackIndex) {
 			candidate.replacedConversion = &planned
 			return candidate
 		}

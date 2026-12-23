@@ -152,6 +152,19 @@ func reachableVersionsV3(ctx context.Context, versions []*models.MediaFile) []*m
 	return reachable
 }
 
+// Bound opens that a hung mount can leave behind after the start stops waiting.
+var directVersionSidecarOpensV3 = fspath.NewOpenLimit(8)
+
+// reachableSelectedSidecarV3 checks only a selected external track. Embedded
+// tracks share the video path, which the caller has already checked.
+func reachableSelectedSidecarV3(ctx context.Context, file *models.MediaFile, index *int) bool {
+	if index == nil || *index >= len(file.ExternalSubtitles) {
+		return true
+	}
+	info, err := directVersionSidecarOpensV3.StatOpenContext(ctx, file.ExternalSubtitles[*index].Path)
+	return err == nil && info.Mode().IsRegular()
+}
+
 // outOfReachResultV3 stands in for the plan of a requested file that is out of
 // reach, so the start looks for another version as it does after a refusal.
 // When none plays, the start answers with its preflight error, not with this.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -220,6 +221,49 @@ func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {
 	})
 }
 
+func TestPlanStartV3PrefersDirectVersionWithReadableSidecar(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		readable bool
+		fileID   int
+		method   playback.PlayMethod
+	}{
+		{name: "selected sidecar missing", fileID: 42, method: playback.PlayTranscode},
+		{name: "selected sidecar readable", readable: true, fileID: 84, method: playback.PlayDirect},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := videoConversionVersionsV3(t)
+			fullDialogSidecarV3(t, source, true)
+			fullDialogSidecarV3(t, sibling, tc.readable)
+			// The missing sidecar is irrelevant because the viewer selected Full Dialog.
+			sibling.ExternalSubtitles = append(sibling.ExternalSubtitles, models.ExternalSubtitle{
+				Path: filepath.Join(t.TempDir(), "movie.en.signs-and-songs.srt"), Language: "eng", Format: "srt", Title: "Signs & Songs",
+			})
+			handler, req := videoConversionStartV3(t, source, sibling)
+			req.SubtitleTrackIndex = new(0)
+			planned := planVideoConversionStartV3(t, withSourceReachV3(t.Context()), handler, req, source)
+			plan := planned.result.Plan
+			if plan.EffectiveMediaFileID != tc.fileID || planned.result.PlayMethod != tc.method {
+				t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, planned.result.PlayMethod, tc.fileID, tc.method)
+			}
+			if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != playback.TrackIDV3(tc.fileID, "subtitle", 0) {
+				t.Fatalf("selected subtitle %+v, want Full Dialog on file %d", track, tc.fileID)
+			}
+		})
+	}
+}
+
+func fullDialogSidecarV3(t *testing.T, file *models.MediaFile, readable bool) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "movie.en.full-dialog.srt")
+	if readable {
+		if err := os.WriteFile(path, []byte("1\n00:00:01,000 --> 00:00:02,000\nFull Dialog\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file.ExternalSubtitles = []models.ExternalSubtitle{{Path: path, Language: "eng", Format: "srt", Title: "Full Dialog"}}
+}
+
 func standaloneSidecarV3(file *models.MediaFile, base string) {
 	tags, _ := naming.SubtitleDescriptorTags(base)
 	name := base + ".srt"
@@ -288,6 +332,14 @@ func runDirectVersionCasesV3(t *testing.T, cases []directVersionCaseV3) {
 			req.AudioTrackIndex, req.SubtitleTrackIndex = new(0), new(0)
 			if tt.change != nil {
 				tt.change(&req, versionPairV3{source, sibling})
+			}
+			for i := range sibling.ExternalSubtitles {
+				sub := &sibling.ExternalSubtitles[i]
+				name := filepath.Base(sub.Path)
+				if sub.Path == "" {
+					name = "movie.en." + sub.Format
+				}
+				sub.Path = writePlaybackTestMediaFile(t, name)
 			}
 			ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{1}})
 			planned := planVideoConversionStartV3(t, ctx, handler, req, source)
@@ -441,6 +493,7 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 		fail     bool
 		fileID   int
 		subtitle *int
+		sidecars bool
 		change   func(source, first, lower *models.MediaFile)
 	}{
 		{name: "a different sibling fits", fileID: 85},
@@ -455,6 +508,8 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 			embeddedTitlesV3(first, full)
 			embeddedTitlesV3(lower, signs)
 		}},
+		{name: "different sibling's selected sidecar is missing", fileID: 42, subtitle: new(0), sidecars: true},
+		{name: "different sibling's selected sidecar is readable", fileID: 85, subtitle: new(0), sidecars: true},
 		{name: "different sibling is below the conversion resolution", fileID: 42, change: func(_, _, lower *models.MediaFile) {
 			lower.Resolution, lower.VideoTracks[0].Width, lower.VideoTracks[0].Height = "720p", 1280, 720
 		}},
@@ -469,6 +524,11 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 			lower.ID, lower.AudioTracks = 85, first.AudioTracks
 			if tc.change != nil {
 				tc.change(source, first, lower)
+			}
+			if tc.sidecars {
+				fullDialogSidecarV3(t, source, true)
+				fullDialogSidecarV3(t, first, true)
+				fullDialogSidecarV3(t, lower, tc.fileID == lower.ID)
 			}
 			_, req := videoConversionStartV3(t, source)
 			if tc.subtitle != nil {

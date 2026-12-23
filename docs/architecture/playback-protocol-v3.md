@@ -2593,8 +2593,9 @@ sibling must:
   exactly one such track in each file.
   When each file has a single such track, either title can be missing. The
   match ignores scanner-generated codec labels such as `SUBRIP` and keeps
-  sidecar descriptors such as `full-dialog`. A downloaded subtitle belongs
-  to one file, so selecting one keeps the requested file;
+  sidecar descriptors such as `full-dialog`. A selected sidecar must be
+  readable on the sibling. A downloaded subtitle belongs to one file, so
+  selecting one keeps the requested file;
 - keep the selected audio track's language and role. A commentary or audio
   description track must have the same title;
 - offer every audio language the requested file offers;
@@ -2615,11 +2616,12 @@ differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
 When the server chose the audio track, the sibling's other main tracks in that
 language are tried too. Siblings are tried in the fallback order above. The
 requested file already plays, so this search plans direct play only. It checks
-no encoder, tone-mapping or node capability and reads no media file. A sibling
+no encoder, tone-mapping or node capability and reads no media data. A sibling
 whose metadata needs repair is left out. Siblings that pass the part, runtime,
-quality and bandwidth checks are looked for on disk, for at most two seconds
-together. The server cap, direct-play support, audio channels, tracks and route
-are checked afterwards, so a sibling they rule out can still use that time.
+quality and bandwidth checks are looked for on disk. Their file checks share a
+two-second deadline with the selected sidecar checks, including when a proxy
+budget triggers another search. The sidecar is checked after the server cap,
+direct-play support, audio channels, tracks and route have passed.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
