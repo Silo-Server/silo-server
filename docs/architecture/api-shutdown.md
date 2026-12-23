@@ -24,8 +24,10 @@ On SIGTERM or SIGINT, `cmd/silo/main.go`:
    telemetry shutdown, stale session cleanup, stopping the heartbeat and
    session writers, watch-time saving and heartbeat removal follow, each with
    a fresh five-second deadline, so they still run when the HTTP drain uses
-   all 30 seconds. The writers stop first so neither can put this server's
-   rows back after they are removed. Last, the process waits for the
+   all 30 seconds. The writers stop first so writes in flight finish or cancel
+   before the rows are removed rather than putting them back afterward; a wait
+   that runs out or a database commit already in flight can still leave a row.
+   Last, the process waits for the
    deny markers of stops made while Redis stalled. Each write ends within 30
    seconds of its stop, so most of the wait overlaps the steps before it. The direct-connection HTTP/3 server waits for open streams 5 seconds less,
    then closes them, so its own later steps keep time (see
