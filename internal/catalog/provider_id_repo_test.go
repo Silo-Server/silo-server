@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"maps"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func TestNormalizeDurableProviderIDsFiltersEphemeralKeys(t *testing.T) {
@@ -37,6 +40,24 @@ func TestNormalizeDurableProviderIDsOrdersCanonicalKeysFirst(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("provider order = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestExternalProviderIDsForBooks(t *testing.T) {
+	for _, kind := range []string{"ebook", "manga", "audiobook"} {
+		rows := []*models.MediaItemProviderID{
+			{ItemType: kind, Provider: "archive", ProviderID: "edition"},
+			{ItemType: kind, Provider: "Archive", ProviderID: "other"},
+			{ItemType: kind, Provider: "Audible-ASIN", ProviderID: "audio"},
+			{ItemType: kind, Provider: "asin", ProviderID: "audio"},
+		}
+		want := map[string]string{"archive": "edition", "Archive": "other"}
+		if kind == "audiobook" {
+			want["Audible-ASIN"], want["audible-asin"], want["asin"] = "audio", "audio", "audio"
+		}
+		if got := ExternalProviderIDs(kind, rows); !maps.Equal(got, want) {
+			t.Errorf("%s lookup IDs = %v, want %v", kind, got, want)
 		}
 	}
 }

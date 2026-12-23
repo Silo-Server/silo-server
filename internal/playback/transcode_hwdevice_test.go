@@ -49,7 +49,7 @@ const (
 func startQSVPairTranscode(t *testing.T, sessionID, ffmpegPath, avoidDevice string) (*TranscodeSession, error) {
 	t.Helper()
 	resetDeviceLoad(t)
-	fakeDeviceStat(t, qsvPairDevA, qsvPairDevB)
+	fakeOpenableDevices(t, qsvPairDevA, qsvPairDevB)
 	return StartTranscode(context.Background(), TranscodeOpts{
 		InputPath: "/nonexistent/input.mkv", OutputDir: t.TempDir(), SessionID: sessionID,
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
@@ -137,7 +137,7 @@ func TestRestartDecodesOnCPUAfterHardwareFilterReinitFailure(t *testing.T) {
 	for _, hwAccel := range []string{"qsv", "vaapi"} {
 		t.Run(hwAccel, func(t *testing.T) {
 			resetDeviceLoad(t)
-			fakeDeviceStat(t, qsvPairDevA)
+			fakeOpenableDevices(t, qsvPairDevA)
 			logDir := t.TempDir()
 			s, err := StartTranscode(context.Background(), TranscodeOpts{
 				InputPath: "/nonexistent/input.mkv", OutputDir: t.TempDir(), SessionID: "reinit-" + hwAccel,

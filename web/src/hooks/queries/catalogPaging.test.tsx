@@ -114,6 +114,75 @@ describe("catalog window cursor paging", () => {
     }
   });
 
+  // In title order a later page waits for the page before it. When that page
+  // pauses offline mid-retry, nothing is loading until reconnect, so a retry
+  // must not look busy.
+  it("doesn't report a page waiting on a paused page as fetching", async () => {
+    const { fetchMock, reply } = catalogTransport();
+    let failHeldPage: (() => void) | undefined;
+    fetchMock.mockImplementation(async (_url, options) => {
+      const body = JSON.parse(String(options?.body)) as CatalogQueryBody;
+      if (body.cursor?.startsWith("next:2:") && !failHeldPage) {
+        await new Promise<void>((resolve) => (failHeldPage = resolve));
+        throw new TypeError("disconnected");
+      }
+      return reply(body);
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+    });
+    clients.push(queryClient);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () =>
+        useCatalogWindow(titleOrderedLibrary(), {
+          limit: 2,
+          includeTotal: false,
+          visibleRange: [2, 3],
+        }),
+      { wrapper },
+    );
+    await waitFor(() => expect(failHeldPage).toBeDefined());
+    onlineManager.setOnline(false);
+    try {
+      act(() => failHeldPage?.());
+      await waitFor(() => expect(result.current.isPagePaused).toBe(true));
+      expect(result.current.isFetching).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("keeps loaded titles while the visible next page waits for reconnect", async () => {
+    const { requests } = catalogTransport();
+    const { wrapper } = makeClient();
+    const state = createCatalogSearchState("query", { q: "star" });
+    const { result, rerender } = renderHook(
+      ({ start }) =>
+        useCatalogWindow(state, {
+          limit: 2,
+          includeTotal: false,
+          visibleRange: [start, start + 1],
+        }),
+      { wrapper, initialProps: { start: 0 } },
+    );
+    await waitFor(() => expect(result.current.data.pages.get(0)).toHaveLength(2));
+    onlineManager.setOnline(false);
+    try {
+      rerender({ start: 2 });
+      await waitFor(() => expect(result.current.isPagePaused).toBe(true));
+      expect(result.current.data.pages.get(0)).toHaveLength(2);
+      expect(requests).toHaveLength(1);
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
+      expect(result.current.isPagePaused).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it("uses adjacent cached cursors and returns consecutive unique results", async () => {
     const { requests } = catalogTransport();
     const { wrapper } = makeClient();

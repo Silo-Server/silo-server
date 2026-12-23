@@ -197,6 +197,12 @@
       "value": "ลองอีกครั้ง"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "โหลดตอนไม่ได้"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "มีคำขอมากเกินไป โปรดรอสักครู่แล้วลองอีกครั้ง"
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้อีกครั้ง แล้วลองอีกครั้งทันที"
     }
   ],
   "error.request_timeout": [
@@ -2093,10 +2105,22 @@
       "value": "ข้ามสรุปเรื่อง"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "ไฟล์วิดีโอนี้ดูเหมือนจะเสียหาย โปรดลองเวอร์ชันอื่น หรือแจ้งปัญหาให้ผู้ดูแลเซิร์ฟเวอร์ทราบ"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "ย้อนกลับ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "ข้ามส่วนที่เสียหายของวิดีโอแล้ว"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2202,6 +2226,12 @@
       "value": "วัว"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "เครื่องบินพ่นสารเคมีทางการเกษตร"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2214,10 +2244,28 @@
       "value": "ลา"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรทำหน้าลังเล"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "เป็ด"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "ลูกสุนัขตื่นเต้น"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "รถ ATV ในฟาร์ม"
     }
   ],
   "profiles.farm.farmers": [
@@ -2238,10 +2286,34 @@
       "value": "แพะ"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "เรือนกระจก"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรยิ้มกว้าง"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "ลามะหน้าบึ้ง"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "ฮานะสวมหมวกไวเซอร์สีเหลือง"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "กบอารมณ์ดี"
     }
   ],
   "profiles.farm.harvest": [
@@ -2262,6 +2334,18 @@
       "value": "แม่ไก่"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "ลูกวัวพันธุ์ไฮแลนด์"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "ห่านส่งเสียงร้อง"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2278,6 +2362,24 @@
     {
       "type": 0,
       "value": "คิทสวมหมวกบีนนี่สีเขียวอมฟ้า"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "วัวหัวเราะ"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรหัวเราะ"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "ม้าหัวเราะ"
     }
   ],
   "profiles.farm.loader": [
@@ -2322,6 +2424,18 @@
       "value": "เหมยผมสีเงิน"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "รถบรรทุกน้ำนม"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "แร็กคูนทำหน้ากังวล"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2340,6 +2454,18 @@
       "value": "หมู"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "แผงขายผักผลไม้"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "ไก่งวงท่าทางภูมิใจ"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2350,6 +2476,12 @@
     {
       "type": 0,
       "value": "กระต่าย"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "รถแทรกเตอร์สีแดง"
     }
   ],
   "profiles.farm.rosa": [
@@ -2382,6 +2514,60 @@
       "value": "ไซโลเก็บเมล็ดพืช"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรทำหน้าสงสัย"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "นกฮูกทำหน้าสงสัย"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "แกะนอนหลับ"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "ลูกเป็ดง่วงนอน"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรยิ้ม"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "สุนัขจิ้งจอกยิ้มมุมปาก"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "แม่ไก่สะดุ้งตกใจ"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "กระต่ายสะดุ้งตกใจ"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรทำหน้าประหลาดใจ"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2394,10 +2580,40 @@
       "value": "รถแทรกเตอร์"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "หอเก็บน้ำ"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "โรงสีพลังน้ำ"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรผิวปาก"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "กังหันลม"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "เกษตรกรขยิบตา"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "หมูขยิบตา"
     }
   ],
   "requests.error.create": [
@@ -2410,6 +2626,56 @@
     {
       "type": 0,
       "value": "อัปเดตการแจ้งเตือนไม่สำเร็จ"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชัน 4K ของชื่อเรื่อง"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชัน 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "อนุมัติและปฏิเสธคำขอของผู้อื่น"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "อนุมัติคำขอ"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "ปลายทาง "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์คลัง"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2493,7 +2759,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู เพื่อไม่ให้ภาพเปิดเผยเนื้อเรื่อง"
+      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2517,7 +2783,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "ภาษาสำรองที่ Silo เลือกใช้ก่อนสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบ"
+      "value": "ภาษาที่ต้องการสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบเมื่อมีให้ใช้"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2547,7 +2813,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "แสดงอายุผู้ชมขั้นต่ำที่แนะนำจากบริการให้คำแนะนำ เช่น Common Sense Media ในหน้ารายละเอียดของรายการ"
+      "value": "แสดงอายุผู้ชมที่แนะนำในหน้าของแต่ละเรื่อง ไม่มีผลจำกัดการเล่น"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2667,7 +2933,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "แสดงส่วนหนังสือเสียงในการนำทาง"
+      "value": "แสดงคลังหนังสือเสียงในการนำทาง"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2679,7 +2945,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "เลือกภาษาพูดที่ Silo ควรเลือกใช้ก่อน"
+      "value": "เลือกภาษาพูดที่ Silo จะเล่นก่อน ตัวเลือก “ภาษาต้นฉบับ” จะใช้ภาษาที่แต่ละเรื่องสร้างขึ้น"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2691,7 +2957,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "ไม่ระบุ"
+      "value": "ภาษาต้นฉบับ"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2902,6 +3168,18 @@
     {
       "type": 0,
       "value": "บิตเรตสูงสุด"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "แสดงการ์ดตอนถัดไปเมื่อใกล้จบตอน"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "แสดงตอนถัดไป"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3636,6 +3914,30 @@
       "value": "การแสดงการทำงานด่วนบนการ์ด"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "แสดงจำนวนตอนของซีรีส์หรือซีซั่นบนโปสเตอร์ก่อนที่คุณจะเริ่มดู"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "จำนวนตอนของซีรีส์ที่ยังไม่ได้เริ่มดู"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "การกำหนดค่าแยกตามโปรไฟล์สำหรับป้ายโปสเตอร์แบบกำหนดเองที่เซิร์ฟเวอร์กำหนดไว้"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "ป้ายโปสเตอร์แบบกำหนดเอง"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4033,7 +4335,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "เล่นตอนถัดไป"
+      "value": "เล่นรายการถัดไป"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -4058,6 +4360,84 @@
       "value": "หยุดสุ่ม"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เข้าร่วมปาร์ตี้แล้ว"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ออกจากปาร์ตี้แล้ว"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " หยุดชั่วคราวแล้ว"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เล่นต่อแล้ว"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " กรอไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ข้ามอินโทรแล้ว"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ข้ามส่วนสรุปตอนก่อนหน้าแล้ว"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4080,6 +4460,172 @@
     {
       "type": 0,
       "value": "จบปาร์ตี้"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "หลังจบตอน"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "เล่นตอนถัดไปอัตโนมัติ"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "ยกเลิก"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "การควบคุมการเล่น"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "จะเล่นใน "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " วิ"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "ทุกคน"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "ซ่อนจากรายการที่เลือกใน Watch Party ของคุณแล้ว"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "ซ่อนสำหรับฉัน"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "โฮสต์เท่านั้น"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "ผู้เข้าร่วมเล่นและหยุดชั่วคราวได้"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "โฮสต์เท่านั้นที่กรอได้"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "ดูต่อ"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "เล่นตอนนี้"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "กำลังเตรียมตอนถัดไป…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "พร้อมแล้ว "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " คน"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "เล่นตั้งแต่ต้น"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "เล่นต่อจาก "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "ทุกคนเล่น หยุดชั่วคราว กรอ และข้ามอินโทรได้"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "กำลังเริ่ม…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "ถัดไปสำหรับทุกคน"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "ดูต่อด้วยกัน"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "เลิกทำ"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "รอโฮสต์"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9565,7 +10111,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ไฟล์ ignore ของคลังยกเว้นไฟล์นี้ จึงไม่ได้สแกน"
+      "value": "การสแกนจะข้ามพาธนี้ เนื่องจากไฟล์หรือโฟลเดอร์ในพาธเป็นแบบซ่อน หรือกฎการละเว้นของคลังยกเว้นพาธนี้ไว้"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -17160,6 +17706,20 @@
       "value": "เลือกอีกครั้ง"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของบริการเปลี่ยนไป และข้อมูลสำรองไม่มีข้อมูลรับรองที่เซิร์ฟเวอร์นี้ใช้กับบริการนั้นได้ การกู้คืนได้ล้างหรือปิดรายการต่อไปนี้: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": " โปรดตั้งค่าบริการนั้นอีกครั้งเพื่อใช้งาน"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17354,6 +17914,16 @@
     {
       "type": 0,
       "value": "มีผลหลังจากรีสตาร์ต: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "กู้คืนแล้ว: "
     },
     {
       "type": 1,
@@ -18298,6 +18868,24 @@
     {
       "type": 0,
       "value": "เก็บข้อมูลสำรองในบักเก็ต S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "การสำรองข้อมูลก่อนอัปเกรด"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "บันทึกฐานข้อมูลไว้ก่อนที่เวอร์ชันใหม่จะเปลี่ยนแปลงฐานข้อมูล หากไม่มีสำเนานี้ การอัปเกรดที่ล้มเหลวจะย้อนกลับได้เฉพาะข้อมูลสำรองทุกคืนหรือข้อมูลสำรองด้วยตนเองล่าสุดเท่านั้น"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "“การสำรองข้อมูลทุกคืน” ปิดอยู่ Silo จึงไม่สำรองข้อมูลก่อนการอัปเกรดด้วย"
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -57817,6 +58405,12 @@
       "value": "ปฏิเสธ"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "ลองสำเนาที่ล้มเหลวอีกครั้ง"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -58095,6 +58689,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนา"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo จะหยุดติดตามสำเนา “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") นี้เท่านั้น ผู้ใช้ขอสำเนานี้ได้อีกครั้ง สำเนาอื่นและคำสั่งบนเซิร์ฟเวอร์จะไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนานี้ใช่ไหม"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo จะหยุดติดตามสำเนาทั้งหมดของ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ที่ยังค้างอยู่ ผู้ใช้ขอสำเนาเหล่านี้ได้อีกครั้ง สำเนาที่พร้อมให้ดูแล้วและคำสั่งบนเซิร์ฟเวอร์จะไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "ปิดคำขอนี้ใช่ไหม"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -59119,6 +59767,12 @@
       "value": "ยกเลิกแล้ว"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนาแล้ว"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -59165,6 +59819,12 @@
     {
       "type": 0,
       "value": "ส่งไปยังเซิร์ฟเวอร์แล้ว"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "ปิดคำขอแล้ว"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -59463,6 +60123,136 @@
       "value": "กำลังโหลดประวัติ…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "ทั้งสองฝ่าย"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "เลือกผู้ที่เปลี่ยนการตั้งค่าแต่ละรายการของคำขอได้ การตั้งค่าที่ล็อกไว้จะเป็นไปตามเซิร์ฟเวอร์และกฎการกำหนดเส้นทาง"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "ล็อกไว้"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "ตัวเลือกคำขอ"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตตัวเลือกคำขอแล้ว"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "ผู้ให้บริการรับคำสั่งนี้แล้ว Silo กำลังรอไฟล์ที่ตรงกันในคลัง"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบคำสั่ง"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบคำสั่งแล้ว"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "ฉันตรวจสอบกับผู้ให้บริการแล้ว และยืนยันว่าผู้ให้บริการไม่ได้รับคำสั่งนี้"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะทำเครื่องหมายคำสั่งว่าล้มเหลว และจะไม่ส่งคำสั่งใหม่"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบผู้ให้บริการและคลังโดยไม่ส่งคำสั่งใหม่"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "ทำเครื่องหมายว่าปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันการปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "เลิกใช้คำสั่งแล้ว"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "ใช้รายการที่มีอยู่ซ้ำแล้ว"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "กำลังส่งคำสั่ง โปรดตรวจสอบอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "โปรดตรวจสอบเซิร์ฟเวอร์โดยตรงก่อนทำเครื่องหมายคำสั่งนี้ว่าปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันคำขอไม่ได้"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo ยืนยันไม่ได้ว่าเซิร์ฟเวอร์รับคำขอนี้หรือไม่ โปรดตรวจสอบคำสั่งก่อนลองอีกครั้ง"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -59487,6 +60277,18 @@
       "value": "อนุมัติ ปฏิเสธ และติดตามคำขอสื่อ"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "สร้างก่อนเปลี่ยนไปใช้ปลั๊กอิน คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จที่นี่"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "คำขอในระบบในตัวของ Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -59505,10 +60307,136 @@
       "value": "การจัดการคำขอไม่พร้อมใช้งาน"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เข้ากันได้ทั้งหมด"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "ใช้ปลายทางเริ่มต้นของเซิร์ฟเวอร์เพื่อเลือกโปรไฟล์ที่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "เลือกโปรไฟล์เริ่มต้น"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "นำข้อจำกัดออก"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "เลือกโปรไฟล์ที่ผู้ใช้ใช้ได้และโปรไฟล์ที่ใช้เป็นค่าเริ่มต้น โปรไฟล์ใหม่จะซ่อนอยู่เมื่อคุณจำกัดรายการ"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "ใช้ตามเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ของ "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " ไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "หยุดการวางแผนชั่วคราวอยู่ โปรดเริ่มการวางแผนต่อเพื่อแก้ไขโปรไฟล์เหล่านี้"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือก"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์หรือโปรไฟล์ของเซิร์ฟเวอร์มีการเปลี่ยนแปลง โปรดรีเซ็ตรายการนี้แล้วเลือกโปรไฟล์อีกครั้ง"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์คุณภาพที่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ของกฎนี้ไม่พร้อมใช้งาน โปรดตรวจสอบการตั้งค่าเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "มุมมองผู้ดูแลระบบ"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "ไม่มีคำขอค้างอยู่"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "พร้อมให้ดู "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -59525,6 +60453,22 @@
     {
       "type": 0,
       "value": "แสดงคำขอจากทุกบัญชี"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "ยุบ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "ยุบทั้งหมด"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -59559,6 +60503,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "ขยาย "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "ขยายทั้งหมด"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -59645,6 +60605,12 @@
       "value": "ยังไม่ได้ส่งไปยังเซิร์ฟเวอร์"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "ไม่บังคับ"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -59659,6 +60625,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่ขอ"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "กฎการกำหนดเส้นทาง"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -60164,6 +61142,12 @@
     {
       "type": 0,
       "value": "วางรายการสาธารณะจาก themoviedb.org แล้ว Silo จะอ่านรายการซ้ำประมาณทุก 12 ชั่วโมง"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -62683,6 +63667,141 @@
     {
       "type": 0,
       "value": "สี"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "ลบ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะนำโอเวอร์เลย์แบบกำหนดเองและการกำหนดป้ายของโอเวอร์เลย์นี้ออกจากการ์ดทั้งหมด รูปภาพที่อัปโหลดไว้จะยังอยู่ในคลังรูปภาพ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "ลบ “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” ใช่ไหม"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "ลบ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "จัดการป้ายโปสเตอร์แบบกำหนดเองที่กำหนดผ่าน API v2 ด้วยคีย์ API ที่มีสิทธิ์ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " โดยอิงจากรายการชื่อเรื่องที่ระบุไว้หรือคอลเลกชัน และมักซิงค์ไว้ด้วยเครื่องมือภายนอก เช่น Kometa"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีโอเวอร์เลย์แบบกำหนดเอง กำหนดผ่าน API v2 หรือเชื่อมต่อเครื่องมือโอเวอร์เลย์ของบุคคลที่สามด้วยคีย์ API ที่มีสิทธิ์ admin:overlays"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "ลบโอเวอร์เลย์แบบกำหนดเองไม่ได้"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "อัปเดตโอเวอร์เลย์แบบกำหนดเองไม่ได้"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "โอเวอร์เลย์แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดโอเวอร์เลย์แบบกำหนดเอง…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · รายการที่ระบุ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "คอลเลกชัน"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "ลบคอลเลกชันต้นทางแล้ว"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [
@@ -65465,6 +66584,18 @@
       "value": "ทั่วไป"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "หน้ารายการจะแสดงตอนและซีซั่นที่ออกอากาศแล้วแต่ไม่มีในคลัง รวมถึงตอนและซีซั่นที่ยังไม่ออกอากาศ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "แสดงตอนที่ขาดหายและตอนที่จะออกอากาศ"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -65973,6 +67104,12 @@
     {
       "type": 0,
       "value": "ตั้งค่า"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "แชร์เท่านั้น"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -69815,6 +70952,18 @@
       "value": "บันทึกลงในคลัง"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "เลือกลักษณะของคำบรรยายและเวลาที่คำบรรยายจะปรากฏ โปรไฟล์ที่มีอยู่จะยังคงใช้การตั้งค่าเดิม"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "คำบรรยายสำหรับโปรไฟล์ใหม่"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -70351,6 +71500,36 @@
     {
       "type": 0,
       "value": "ความคืบหน้าที่ต่ำกว่านี้จะไม่นับ"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "หน่วย"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "นาทีของการเล่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% ของความยาว"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -71768,6 +72947,12 @@
       "value": "เพิ่มกฎ"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "ปลายทาง"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -71900,6 +73085,16 @@
       "value": "กฎนี้"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "แก้ไขกฎ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -71986,6 +73181,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "เงื่อนไข"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -72144,6 +73345,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ไม่ตรงกับกฎ"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ที่ไม่ตรงกับกฎ"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -73286,6 +74499,148 @@
       "value": "การตั้งค่าคำขอไม่พร้อมใช้งานในเซิร์ฟเวอร์นี้"
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "ใช้คำแนะนำ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกคำแนะนำไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์ที่แนะนำแล้ว"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปลั๊กอินเพิ่มการตั้งค่าสิทธิ์ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ ซึ่งจะปิดอยู่จนกว่าคุณจะเปิด"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบ: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบอนุมัติคำขอได้เสมอ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นสำหรับทุกคน กลุ่มการเข้าถึงและบัญชีกำหนดค่าของตนเองได้"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "สิทธิ์"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดสิทธิ์คำขอไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดสิทธิ์คำขอ…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์คำขอไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "สิทธิ์เหล่านี้จะปิดอยู่สำหรับทุกคนยกเว้นผู้ดูแลระบบจนกว่าคุณจะตั้งค่า"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "เริ่มต้นด้วยคำแนะนำของปลั๊กอินไหม"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -73884,6 +75239,12 @@
     {
       "type": 0,
       "value": "ภาพยนตร์"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "กฎแรกที่ตรงกันจะจัดการแต่ละเวอร์ชัน ระบบบันทึกการเปลี่ยนแปลงโดยอัตโนมัติ"
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -74585,7 +75946,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "ติดตั้งปลั๊กอินในหน้า"
+      "value": "ติดตั้งปลั๊กอินคำขอในหน้า"
     },
     {
       "type": 8,
@@ -74599,7 +75960,7 @@
     },
     {
       "type": 0,
-      "value": "ก่อนเพื่อเชื่อมต่อกับ Sonarr Radarr หรือเซิร์ฟเวอร์คำขออื่น"
+      "value": "เพื่อเชื่อมต่อเซิร์ฟเวอร์คำขอ"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -74760,6 +76121,186 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (ในตัว)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "ดำเนินการคำขอด้วย"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอินจะกำหนดว่าผู้ใช้ขออะไรได้บ้างและส่งคำขอไปที่ใด ส่วนขีดจำกัดและการอนุมัติยังอยู่ใน Silo"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "เปลี่ยน"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "คำขอใหม่จะส่งไปยัง "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "คำขอที่มีอยู่จะยังอยู่กับระบบในตัวของ Silo คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จที่นั่น"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "คำขอที่สร้างด้วย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " จะยังอยู่กับ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " โดยจะซ่อนและพักไว้จนกว่าคุณจะเปลี่ยนกลับ"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "ดำเนินการคำขอด้วย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ไหม"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนแปลงสิ่งนี้แล้ว โปรดตรวจสอบการตั้งค่าแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "ระบบคำขอ"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (ไม่ได้ติดตั้งหรือปิดอยู่)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ยังรับคำขอไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ยังรับคำขอไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าปลั๊กอิน"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนระบบคำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนระบบคำขอแล้ว"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "แชร์ที่อยู่อีเมลของผู้ขอ"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "ส่งที่อยู่อีเมลบัญชีของผู้ขอแต่ละคนไปยังปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เพื่อจับคู่ผู้ใช้กับบัญชีในบริการอื่น"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนการแชร์อีเมลไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "อัปเดตการแชร์อีเมลแล้ว"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -76291,7 +77832,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "แสดงในแถว “ดูต่อ” หลังจากดูไปแล้ว (%)"
+      "value": "แสดงในแถวดูต่อหลังจาก"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -76499,7 +78040,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "การอนุมัติ ขีดจำกัดคำขอ เซิร์ฟเวอร์ Sonarr และ Radarr และการกำหนดเส้นทางคำขอ"
+      "value": "การอนุมัติ ขีดจำกัดคำขอ เซิร์ฟเวอร์ และการกำหนดเส้นทาง"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -77508,6 +79049,18 @@
       "value": "คำขอโปสเตอร์"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้แอป Silo: ชาเลนจ์"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้แอป Silo: ลงชื่อเข้าใช้และเพิ่มอุปกรณ์"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -77524,6 +79077,12 @@
     {
       "type": 0,
       "value": "เปลี่ยนรหัสผ่าน"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "แอป Silo: การเปลี่ยนแปลงโปรไฟล์"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -77716,6 +79275,357 @@
     {
       "type": 0,
       "value": "ความปลอดภัย"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ลงชื่อเข้าใช้สำหรับผู้ใช้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "ผู้ใช้ลงชื่อเข้าใช้ด้วยแอป Silo ในอุปกรณ์ที่เพิ่มไว้โดยไม่ต้องใช้รหัสผ่าน และการเปลี่ยนแปลงที่นี่จะมีผลทันทีที่คุณยืนยัน"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "แอป Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ด้วยแอป Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "ตั้ง URL สาธารณะของเซิร์ฟเวอร์ก่อนสร้างลิงก์ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "ลิงก์ลงชื่อเข้าใช้พร้อมใช้งานจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "คุณสร้างลิงก์ลงชื่อเข้าใช้สำหรับบัญชีนี้ไม่ได้ ตรวจสอบการตั้งค่าการลงชื่อเข้าใช้ของบัญชี"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ด้วยรหัสผ่านปิดอยู่ บัญชีนี้จึงใช้ลิงก์ลงชื่อเข้าใช้ไม่ได้ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "เชื่อมโยงบัญชีผู้ให้บริการลงชื่อเข้าใช้"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "ให้บัญชีนี้ หรือเปิดการลงชื่อเข้าใช้ด้วยรหัสผ่านอีกครั้งแล้วตั้งรหัสผ่านให้บัญชีนี้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าใครยังต้องมีวิธีลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "กำลังตรวจสอบว่าใครยังต้องมีวิธีลงชื่อเข้าใช้…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ใหม่"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ลงชื่อเข้าใช้ใหม่สำหรับผู้ใช้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "ไม่มีลิงก์ลงชื่อเข้าใช้ที่ใช้งานได้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "ไม่มีรหัสผ่านหรือบัญชีผู้ให้บริการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "ลิงก์ใช้ได้ครั้งเดียวภายใน 24 ชั่วโมง ผู้ที่ไม่ได้ตั้งรหัสผ่านก่อนลิงก์หมดอายุจะต้องได้รับลิงก์ใหม่จากคุณ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ของผู้ใช้บางคนเปลี่ยนไปในระหว่างนี้: มีการใช้ลิงก์หรือลิงก์หมดอายุ หรือมีผู้ใช้ใหม่ที่ลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น รายการเป็นข้อมูลล่าสุดแล้ว: สร้างลิงก์ให้บัญชีที่ยังไม่มีลิงก์"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "การปิดตัวเลือกนี้จะทำให้ทุกอุปกรณ์ที่ลงชื่อเข้าใช้ด้วยแอป Silo ออกจากระบบ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "ปุ่ม “ปิด” จะใช้ได้เมื่อทุกบัญชีด้านบนมีลิงก์ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "ปุ่ม “ปิด” จะใช้ได้เมื่อทุกบัญชีด้านบนมีลิงก์ลงชื่อเข้าใช้หรือบัญชีผู้ให้บริการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าบัญชีใดลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น จึงยังปิดตัวเลือกนี้ไม่ได้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "กำลังตรวจสอบว่าบัญชีใดลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "ทุกบัญชีมีวิธีอื่นในการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ที่ผู้ใช้เหล่านั้นอนุมัติจากอุปกรณ์ที่มีแอป Silo จะยังคงมีเซสชันของตัวเอง ได้แก่ ทีวี แอป Jellyfin ที่จับคู่ด้วย Quick Connect หรือการส่งต่อการเล่นระยะไกล หากต้องการให้อุปกรณ์เหล่านี้ออกจากระบบ ให้"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "สิ้นสุดเซสชันของบัญชีนั้น"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "ในหน้าผู้ใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "คุณลงชื่อเข้าใช้ที่นี่ด้วยแอป Silo การปิดตัวเลือกนี้จึงทำให้คุณออกจากระบบหน้านี้ด้วย คุณจะต้องใช้รหัสผ่านหรือผู้ให้บริการลงชื่อเข้าใช้เพื่อลงชื่อเข้าใช้อีกครั้ง"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "เจ้าของเซิร์ฟเวอร์กำลังลงชื่อเข้าใช้ด้วยแอป Silo อยู่ การปิดตัวเลือกนี้จะทำให้เจ้าของเซิร์ฟเวอร์ออกจากระบบ ระหว่างนี้จึงมีเพียงเจ้าของเซิร์ฟเวอร์เท่านั้นที่ปิดได้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มี "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " บัญชีที่ลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " สร้างลิงก์ลงชื่อเข้าใช้ให้แต่ละบัญชีเพื่อให้ผู้ใช้ตั้งรหัสผ่านได้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มี "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " บัญชีที่ลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " การลงชื่อเข้าใช้ด้วยรหัสผ่านปิดอยู่ จึงมีเพียงผู้ดูแลระบบฉุกเฉินเท่านั้นที่ใช้ลิงก์ลงชื่อเข้าใช้ได้ ผู้ใช้คนอื่นทั้งหมดต้องมีบัญชีผู้ให้บริการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "ปิดการลงชื่อเข้าใช้ด้วยแอป Silo ใช่ไหม"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "กำลังปิด…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "เปิด"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ที่มีคีย์แอป Silo จะลงชื่อเข้าใช้อีกครั้งเอง ไม่มีใครต้องดำเนินการใด ๆ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "เปิดการลงชื่อเข้าใช้ด้วยแอป Silo ใช่ไหม"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "กำลังเปิด…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนการตั้งค่านี้ไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "มีการเปลี่ยนการตั้งค่าจากที่อื่นหลังจากหน้านี้โหลด ตอนนี้หน้านี้แสดงการตั้งค่าล่าสุดแล้ว หากมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึกในหน้านี้ ให้ยกเลิกการเปลี่ยนแปลงเหล่านั้นก่อน แล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "บัญชีเหล่านี้เคยลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น แต่ละบัญชีต้องมีรหัสผ่าน ซึ่งผู้ใช้ตั้งได้ผ่านลิงก์ลงชื่อเข้าใช้ หรือต้องมีบัญชีผู้ให้บริการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "บัญชีเหล่านี้เคยลงชื่อเข้าใช้ด้วยแอป Silo เท่านั้น การลงชื่อเข้าใช้ด้วยรหัสผ่านปิดอยู่ แต่ละบัญชีจึงต้องมีบัญชีผู้ให้บริการลงชื่อเข้าใช้ มีเพียงผู้ดูแลระบบฉุกเฉินเท่านั้นที่ใช้ลิงก์ลงชื่อเข้าใช้เพื่อตั้งรหัสผ่านได้"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ผู้ใช้ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " คนยังไม่ได้กลับเข้าใช้งาน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "ปิดการลงชื่อเข้าใช้ด้วยแอป Silo แล้ว อุปกรณ์ที่เคยใช้วิธีนี้ออกจากระบบแล้ว"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "เปิดการลงชื่อเข้าใช้ด้วยแอป Silo แล้ว"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -78789,6 +80699,41 @@
       "value": "อนุญาตให้ผู้ใช้สร้างคีย์ API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "ปิดการลงชื่อเข้าใช้ด้วยรหัสผ่านไม่ได้ขณะที่ยังมีบัญชีเหล่านี้อยู่ในรายการ เชื่อมโยงแต่ละบัญชีกับบัญชี "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " จากหน้าของบัญชีนั้นในหน้าผู้ใช้ หรือตั้งรหัสผ่านให้ผู้ดูแลระบบฉุกเฉิน"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " บัญชีจะเหลือเพียงคีย์แอป Silo หรือเข้าใช้งานไม่ได้"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -78803,6 +80748,20 @@
     {
       "type": 1,
       "value": "provider"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "ขณะที่ปิดการลงชื่อเข้าใช้ด้วยรหัสผ่าน มีเพียงผู้ดูแลระบบฉุกเฉินเท่านั้นที่ลงชื่อเข้าใช้ด้วยรหัสผ่านได้ คุณยังตั้งรหัสผ่านให้บัญชีอื่นได้ แต่บัญชีเหล่านั้นจะใช้รหัสผ่านได้หลังจากคุณเปิดการลงชื่อเข้าใช้ด้วยรหัสผ่านอีกครั้งเท่านั้น เชื่อมโยงแต่ละบัญชีกับบัญชี "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ก่อนดำเนินการต่อ การเพิกถอนคีย์แอปของบัญชีจะทำให้บัญชีไม่มีวิธีลงชื่อเข้าใช้"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -78856,6 +80815,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "เชื่อมโยงบัญชีผู้ให้บริการ"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "เชื่อมโยงบัญชีผู้ให้บริการสำหรับผู้ใช้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -78942,6 +80917,24 @@
       "value": "ทุกบัญชียังลงชื่อเข้าใช้ได้หลังจากนี้"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขณะที่ปิดการลงชื่อเข้าใช้ด้วยรหัสผ่าน มีเพียงผู้ดูแลระบบฉุกเฉินเท่านั้นที่ลงชื่อเข้าใช้ด้วยรหัสผ่านได้"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -78954,10 +80947,22 @@
       "value": "การจับคู่อีเมลปิดอยู่"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ได้ด้วยคีย์แอปเท่านั้น"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "ไม่มีอีเมล"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ไม่ได้โดยสิ้นเชิง"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -81685,6 +83690,150 @@
     {
       "type": 0,
       "value": "ID ผู้ใช้"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "การถอดเสียงและการแปล"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "ยกเลิกงานคำบรรยายของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "ยกเลิกงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "เสร็จสมบูรณ์"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 ชั่วโมงที่ผ่านมา"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีงานที่เสร็จสมบูรณ์หรือล้มเหลวในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "ล้มเหลว"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "ไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "โหลดประวัติงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "ภาษายอดนิยมตามงานที่เสร็จสมบูรณ์"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 วันที่ผ่านมา"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "แสดงงานเพิ่มเติม"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "ช่วงเวลา"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "งานล่าสุด"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "ขอโดย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "งานคำบรรยาย AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "การถอดเสียง"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "การแปล"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "ไม่ทราบผู้ขอ"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 วันที่ผ่านมา"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -84965,6 +87114,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "สิทธิ์คำขอ"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -89866,7 +92021,7 @@
     },
     {
       "type": 0,
-      "value": " กลับมาได้เมื่อแอปของผู้ใช้นี้ซิงค์ครั้งถัดไป หากโปรไฟล์ในแอปยังมีโปรไฟล์นี้อยู่ ส่งคำขอให้โทรศัพท์ของ "
+      "value": " กลับมาได้เมื่อแอปของผู้ใช้นี้ซิงค์ครั้งถัดไป หากโปรไฟล์ในแอปยังมีโปรไฟล์นี้อยู่ ส่งคำขอให้อุปกรณ์ของ "
     },
     {
       "type": 1,
@@ -89894,7 +92049,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "ล้างแล้ว ส่งคำขอให้โทรศัพท์ของ "
+      "value": "ล้างแล้ว ส่งคำขอให้อุปกรณ์ของ "
     },
     {
       "type": 1,
@@ -92997,6 +95152,38 @@
       "value": "อนุมัติการลงชื่อเข้าใช้"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่แล้ว"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่ไม่ได้ โปรดเลือกและคัดลอกด้วยตนเอง"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "ใน iPhone iPad หรือ Mac ให้เลือก “ลงชื่อเข้าใช้ด้วยรหัส” ใน Silo หากคุณใช้อุปกรณ์เครื่องเดียวกัน ให้วางที่อยู่เซิร์ฟเวอร์และรหัส"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93007,6 +95194,12 @@
     {
       "type": 0,
       "value": "คัดลอกรหัสแล้ว"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -93039,6 +95232,24 @@
       "value": "กด “เปิด Silo” เพื่อดำเนินการต่อในแอป Silo บนอุปกรณ์นี้ หากยังไม่ได้ติดตั้งแอป ให้ติดตั้งแล้วกลับมาที่แท็บนี้และกด “เปิด Silo” อีกครั้ง"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "ป้อนรหัสด้วยตนเอง"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่เซิร์ฟเวอร์และรหัสใน Silo เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ โปรดเก็บรหัสเป็นความลับ"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่เซิร์ฟเวอร์และรหัสใน Silo เพื่อลงชื่อเข้าใช้ ทุกคนที่มีรหัสนี้ลงชื่อเข้าใช้บัญชีนี้ได้ โปรดเก็บรหัสเป็นความลับ"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -93049,6 +95260,12 @@
     {
       "type": 0,
       "value": "เปิด Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "สแกนหรือป้อนรหัสแทน"
     }
   ],
   "web.auth.appCode.renew": [
@@ -93073,6 +95290,18 @@
     {
       "type": 0,
       "value": "สแกนโค้ดนี้ด้วยเครื่องสแกนในแอป Silo หรือพิมพ์หรือคัดลอกที่อยู่เซิร์ฟเวอร์และรหัสด้านล่าง"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ โปรดเก็บรหัสไว้เป็นความลับ"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อลงชื่อเข้าใช้ ทุกคนที่มีรหัสนี้ลงชื่อเข้าใช้บัญชีนี้ได้ โปรดเก็บรหัสไว้เป็นความลับ"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -108648,6 +110877,12 @@
       "value": "รายงานปัญหา"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "ขอ"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -110407,6 +112642,251 @@
       "value": "ใช่"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "ยุบ"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " มีคำขอแล้ว รับการแจ้งเตือนเมื่อคำขอเสร็จสมบูรณ์"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "รับการแจ้งเตือน"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "เปิดการแจ้งเตือนแล้ว"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "ขอ"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "ขอ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " สำหรับตอนต่าง ๆ ที่ขาดหาย"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "ขอแล้ว"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "กำลังขอ…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " มีคำขอแล้ว ปิดการแจ้งเตือนของทั้งคำขอ"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "ขาดหาย"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -110853,6 +113333,182 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ออกอากาศแล้ว "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ออกอากาศแล้ว "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "ยุบ"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "ขาดหาย"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -110907,6 +113563,26 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " เร็ว ๆ นี้ เริ่มออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "เร็ว ๆ นี้"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -111277,6 +113953,73 @@
     {
       "type": 0,
       "value": "กำลังแปล…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "ออกอากาศวันนี้"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีก "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "เร็ว ๆ นี้"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "พรุ่งนี้"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -121044,6 +123787,12 @@
       "value": "เพิ่มประเทศ…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "เพิ่มแท็ก…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -121090,6 +123839,18 @@
     {
       "type": 0,
       "value": "ประเทศ"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "แท็กที่กำหนดเอง"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "ป้ายกำกับของคุณเอง การรีเฟรชข้อมูลเมตาจะไม่เปลี่ยนแท็กเหล่านี้ และโปรไฟล์ซ่อนเรื่องที่มีแท็กเหล่านี้ได้"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -126095,6 +128856,36 @@
       "value": "โหลดข้อมูลบุคคลนี้ไม่ได้"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "ไม่มีรายการนอกคลังที่จะแสดง"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดรายการนอกคลังไม่ได้"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าเปิดคำขออยู่หรือไม่ จึงขอรายการเหล่านี้ไม่ได้ในขณะนี้"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้ปิดคำขออยู่ จึงขอรายการเหล่านี้ไม่ได้"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "บุคคลนี้ไม่ได้เชื่อมโยงกับ TMDB จึงแสดงรายการนอกคลังไม่ได้"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -126153,6 +128944,18 @@
     {
       "type": 0,
       "value": "บุคคลนี้ไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "ในคลัง"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "ไม่อยู่ในคลัง"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -128267,6 +131070,12 @@
       "value": "ผู้ดูแลระบบสิ้นสุดเซสชันการเล่นนี้แล้ว"
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "การเล่นหยุดลงเนื่องจากค้างนานเกินไป"
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -129010,6 +131819,12 @@
       "value": "อนุญาตเรื่องในคอลเลกชันไม่ได้"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "ซ่อนเพราะมีแท็ก"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -129666,6 +132481,12 @@
       "value": "กำลังบันทึก…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "ตั้งรูปประจำตัว ชื่อ และกฎการเข้าถึง มีเพียงเจ้าของบัญชีเท่านั้นที่เปลี่ยน PIN ที่ซิงค์แล้วได้"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -129688,6 +132509,24 @@
     {
       "type": 0,
       "value": "กำหนดค่าพื้นที่จัดเก็บอวตารแบบส่วนตัวใน S3 เพื่อเปิดใช้อวตารโปรไฟล์ที่อัปโหลด"
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้จะดูหรือเล่นเรื่องที่มีแท็กที่กำหนดเองแท็กใดแท็กหนึ่งต่อไปนี้ไม่ได้"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "เลือกแท็กอย่างน้อย 1 แท็ก"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "ซ่อนเรื่องที่มีแท็ก"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -129728,6 +132567,32 @@
     {
       "type": 0,
       "value": "คุณภาพใดก็ได้"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ซ่อน "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " แท็ก"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -131977,6 +134842,160 @@
       "value": "คำขอที่โปรไฟล์นี้ส่ง จัดกลุ่มตามขั้นตอนถัดไป"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "ผู้อนุมัติ"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าที่ใช้ได้มีการเปลี่ยนแปลง โปรดเลือกอีกครั้งก่อนดำเนินการต่อ"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "เลือกตัวเลือก"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือก"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือกของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือกของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "โหลดตัวเลือกคำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าเหล่านี้ใช้กับคำขอนี้เท่านั้น"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "ไม่มีการตั้งค่าที่คุณเปลี่ยนได้สำหรับคำขอนี้"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์คุณภาพ"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าเหล่านี้ไม่พร้อมใช้งานแล้ว โปรดปิดกล่องโต้ตอบนี้และตรวจสอบคำขออีกครั้ง"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "ขอ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "ผู้ขอ"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "คำขอนี้มีการเปลี่ยนแปลง โปรดตรวจสอบการตั้งค่าล่าสุดก่อนอนุมัติ"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าที่บันทึกไว้บางรายการไม่พร้อมใช้งานแล้ว โปรดตรวจสอบตัวเลือกปัจจุบันก่อนอนุมัติ การตั้งค่าที่ล็อกไว้จะใช้ค่าเริ่มต้นที่กำหนดไว้"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "โปรดตรวจสอบการตั้งค่าที่ขอก่อนอนุมัติ"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "อัปเดตคำขอนี้ไม่ได้"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "บันทึกตัวเลือกคำขอแล้ว"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "ผู้ขอเป็นผู้เลือก"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบเป็นผู้ตั้งค่า"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "ผู้ขอต้องเลือกการตั้งค่าใหม่ในคำขอของฉันก่อน คุณจึงจะอนุมัติได้"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -131985,6 +135004,180 @@
     {
       "type": 0,
       "value": " - คำขอ"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "การเข้าถึง"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "คำขอต่อ"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "วัน"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "จำนวนวันของช่วงขีดจำกัด"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "ป้อนจำนวนคำขอเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "ใช้ 1 ถึง "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " วัน"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนสิทธิ์เหล่านี้แล้ว โปรดโหลดซ้ำเพื่อดูข้อมูลล่าสุดแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "สิทธิ์คำขอ"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "เหมือนกับบัญชีของคุณ"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "คุณกำหนดสิทธิ์เหล่านี้ให้เข้มงวดขึ้นสำหรับโปรไฟล์นี้ได้ โปรไฟล์นี้จะไม่ได้รับสิทธิ์มากกว่าที่บัญชีของคุณอนุญาต"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดสิทธิ์คำขอไม่ได้"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดสิทธิ์คำขอ…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "โหลดซ้ำ"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์คำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "ต้องได้รับการอนุมัติ"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัด"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัดที่กำหนดเอง"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "ไม่จำกัด"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "จำนวนคำขอที่อนุญาต"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "ใหม่"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -132217,6 +135410,30 @@
       "value": "ซีซั่นที่กำลังจะมา"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชันอื่น"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "ดูคำขอ"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "คำขอของคุณ"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -132409,6 +135626,310 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "อนุมัติ"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "ดำเนินการไม่สำเร็จ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีคำขอ"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "คำขอทั้งหมดในเซิร์ฟเวอร์นี้ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "ส่งคำขออีกรายการ"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "คำขอนี้ต้องใช้ตัวเลือกที่ Silo เวอร์ชันนี้ยังไม่รองรับ จึงส่งจากที่นี่ไม่ได้"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "เลือก…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกตัวเลือก"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "คำขอก่อนหน้า"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจหาคำขอก่อนหน้าไม่ได้"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "ส่งก่อนที่เซิร์ฟเวอร์นี้จะเปลี่ยนวิธีจัดการคำขอ คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จตามเดิม"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "โปรดกรอกช่องนี้"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "แบบฟอร์มนี้อัปเดตแล้ว โปรดตรวจสอบตัวเลือกแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "โหลดคำขอเพิ่มเติมไม่ได้"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดคำขอ…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "ไม่มีตัวเลือกที่คุณใช้ได้"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "ส่งคำขอไม่ได้ในขณะนี้"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ไม่พร้อมใช้งานในขณะนี้ คุณดูคำขอได้ แต่ส่งหรือเปลี่ยนคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "ระบบคำขอไม่พร้อมใช้งานในขณะนี้ คุณดูคำขอได้ แต่ส่งหรือเปลี่ยนคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "ต้องดำเนินการ"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "พร้อมใช้งาน"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "สิ้นสุดแล้ว"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "ลบแล้ว"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "รอดำเนินการ"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "ระหว่างดำเนินการ"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "คิว"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "ไม่มีคำขอที่รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "โหลดคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "คำขอที่รอการอนุมัติจากคุณ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "คำขอนี้มีการเปลี่ยนแปลง โปรดตรวจสอบแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "ขอโดย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "จำเป็น"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "คำขอที่จะแสดง"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันไม่ได้ว่าส่งสำเร็จหรือไม่ โปรดลองอีกครั้ง ระบบจะไม่ส่งซ้ำ"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตคำขอแล้ว"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "กำลังอัปเดตแบบฟอร์ม…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "คำขอทั้งหมด"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", คำขอ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการรอการอนุมัติ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "คำขอจากบัญชีของคุณ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "คำขอจากโปรไฟล์นี้ เรียงจากใหม่สุด"
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -132559,6 +136080,202 @@
     {
       "type": 0,
       "value": "คำแนะนำสำหรับคำขอ"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "อนุญาตคำขอ"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "คำขอนี้ต้องได้รับการอนุมัติจากผู้ดูแลระบบ"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "การอนุมัติ"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "สำเนาทั้งสองชุดจะรอการอนุมัติจากผู้ดูแลระบบ"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "โดยปกติจะได้รับการอนุมัติโดยอัตโนมัติ"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "บล็อก"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "มาตรฐาน + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่มีหรือการตั้งค่าเปลี่ยนไปแล้ว โปรดเลือกอีกครั้งเพื่อดำเนินการต่อ"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "เลือกเวอร์ชัน"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "เลือกซีซั่น"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "สำเนาแยกกัน 2 ชุด"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ของคุณรวมไว้ด้วย · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "สืบทอด"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "“สืบทอด” จะใช้การตั้งค่าของกลุ่มหรือเซิร์ฟเวอร์ การอนุมัติด้วยตนเองที่ตั้งไว้ที่นี่ยังคงมีผล เว้นแต่คุณจะเลือก “อัตโนมัติ” สำหรับเวอร์ชันนั้นอย่างชัดเจน การเล่นไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "ต้องอนุมัติ"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "ปิดโดยค่าเริ่มต้น"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "เมื่อเลือกเท่านั้น"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "กำหนดสิทธิ์เข้าถึงและการอนุมัติสำหรับแต่ละเวอร์ชัน รวมถึงสำเนาที่ขาดหายไปของเรื่องที่มีอยู่ในคลังแล้ว การกำหนดเส้นทางจะกำหนดว่าเวอร์ชันใดจะปรากฏ ขีดจำกัดการเล่นยังคงเหมือนเดิม"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "ใช้โปรไฟล์มาตรฐานของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "การเลือกเวอร์ชันใช้ไม่ได้แล้ว โปรดปิดกล่องโต้ตอบนี้และตรวจสอบคำขออีกครั้ง"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "ขอทั้งสองเวอร์ชัน"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชันมาตรฐาน"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "ขอ 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่ขอ"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "มาตรฐาน"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันสำหรับคำขอ"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "สำเนา Ultra HD 1 ชุด"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "คำขอตามปกติใช้ไม่ได้ โปรดเลือกเวอร์ชันเพื่อดำเนินการต่อ"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "กฎตามปกติ"
     }
   ],
   "web.search.boxSets": [
@@ -133106,6 +136823,30 @@
       "value": "การช่วยการเข้าถึง"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "ตั้งรหัสผ่าน"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "บัญชีนี้ยังไม่มีรหัสผ่าน ตั้งรหัสผ่านเพื่อลงชื่อเข้าใช้ในเว็บไซต์ของเซิร์ฟเวอร์นี้และในแอปที่ขอรหัสผ่าน"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "ตั้งรหัสผ่านแล้ว ตอนนี้คุณลงชื่อเข้าใช้ด้วยรหัสผ่านนี้ได้แล้ว"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "กำลังตั้งรหัสผ่าน…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -133146,6 +136887,18 @@
     {
       "type": 0,
       "value": "โปรไฟล์หลักเท่านั้นที่เปลี่ยนรหัสผ่านของบัญชีที่ใช้ร่วมกันได้ ต้องป้อนรหัสผ่านปัจจุบัน"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "ตั้งรหัสผ่านไม่ได้"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "บัญชีนี้มีรหัสผ่านแล้ว คุณเปลี่ยนรหัสผ่านได้ในหน้านี้"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -134214,6 +137967,20 @@
       "value": "นำอุปกรณ์ออก"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "การนำ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกจะทำให้แอปนี้ออกจากระบบและหยุดการดาวน์โหลดในอนาคต ไฟล์ที่บันทึกไว้แล้วอาจยังอยู่ในอุปกรณ์ หากต้องการใช้แอปนี้อีกครั้ง ให้อนุญาตใน Silo Sync"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -134461,7 +138228,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "แอปอื่น"
+      "value": "บุคคลที่สาม"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -134716,6 +138483,12 @@
       "value": "รีเซ็ตทางลัดไม่ได้"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกการตั้งค่านี้ไม่ได้"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -134806,6 +138579,12 @@
     {
       "type": 0,
       "value": " เปิดอยู่"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่านี้ไม่ได้ รีเฟรชหน้าเพื่อลองอีกครั้ง"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -139506,6 +143285,12 @@
       "value": "ป้อน PIN ของโปรไฟล์หลักเพื่อรับรหัสสำหรับแอป Silo"
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ด้วยผู้ให้บริการในเว็บไซต์นี้ แล้วลอง “เปิดใน Silo” อีกครั้ง"
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -139980,6 +143765,12 @@
     {
       "type": 0,
       "value": "ปี"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "กำหนดเอง"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -142428,7 +146219,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "ลงชื่อเข้าใช้อีกครั้งเพื่อจัดการอุปกรณ์"
+      "value": "หากต้องการดูต่อที่นี่ โปรดจัดการอุปกรณ์ในแอป Silo หรือลงชื่อเข้าใช้เซิร์ฟเวอร์นี้ในหน้าต่างเบราว์เซอร์ส่วนตัว"
     }
   ],
   "web.settings.signInAgain.useApp": [

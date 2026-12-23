@@ -3,10 +3,14 @@ package metadata
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 type ladderFenceFixture struct {
@@ -129,11 +133,18 @@ func TestImageLadderBackfillCurrentArtworkKeepsCompletedVersion(t *testing.T) {
 	`, fresh, fixture.widePath); err != nil {
 		t.Fatalf("seed fresh manifest: %v", err)
 	}
+	// Servers now list a finished upload in published_keys alone.
+	tracked := strings.Replace(fixture.widePath, ".wide.", ".tracked.", 1)
+	if err := catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision(ctx, tracked, ImageCacheImagePoster, artworkkey.ObjectKeys(tracked, ImageCacheImagePoster)); err != nil {
+		t.Fatalf("track artwork: %v", err)
+	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path = $1`, fresh)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path = ANY($1)`, []string{fresh, tracked})
 	})
-	if _, err := pool.Exec(ctx, `UPDATE media_items SET poster_path = $1 WHERE content_id = $2`, fresh, fixture.contentID); err != nil {
-		t.Fatalf("publish current-ladder artwork: %v", err)
+	for _, path := range []string{fresh, tracked} {
+		if _, err := pool.Exec(ctx, `UPDATE media_items SET poster_path = $1 WHERE content_id = $2`, path, fixture.contentID); err != nil {
+			t.Fatalf("publish current-ladder artwork: %v", err)
+		}
 	}
 
 	state, err := NewImageLadderBackfillStateRepository(pool).Get(ctx)

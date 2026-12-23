@@ -3,9 +3,13 @@ package nodemetrics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -63,6 +67,102 @@ func (p *procTree) writeIdleHost() {
 	p.write("loadavg", "0 0 0 0/0 0\n")
 	p.write("meminfo", "MemTotal: 1024 kB\n")
 	p.write("net/dev", "")
+}
+
+// An unread sampler slows down instead of running nvidia-smi and reading procfs
+// every five seconds for nobody. The readers that end the quiet spell must
+// still see the host as it is now: one shared sample, with rates over a moment
+// rather than the minute since the last one, or, when it does not come in
+// time, the old sample shown as old.
+func TestSamplingRestsUnreadAndAnswersFresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.writeIdleHost()
+		var passes atomic.Int64
+		var wedged atomic.Bool
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now, RestUnread: true, DeviceSessions: func() map[string]int {
+			passes.Add(1)
+			return nil
+		}})
+		s.nvidiaBreaker = &sourceBreaker{name: "nvidia-smi"}
+		s.runNVIDIASMI = func(ctx context.Context) ([]byte, error) {
+			if wedged.Load() {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			return []byte("0, GPU-1, 00000000:01:00.0, 0, 0, 0, 0, 0\n"), nil
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s.Start(ctx)
+		// expect lets d pass and checks how many samples it brought.
+		seen := int64(0)
+		expect := func(step string, d time.Duration, want int64) {
+			t.Helper()
+			time.Sleep(d) //nolint:forbidigo // synctest's fake clock drives the sampler.
+			synctest.Wait()
+			got := passes.Load() - seen
+			seen += got
+			if got != want {
+				t.Fatalf("%s: %d samples, want %d", step, got, want)
+			}
+		}
+		expect("startup", 7*time.Second, 2)
+		expect("the first 5 minutes", 5*time.Minute-7*time.Second, 59)
+		expect("unread for another 10 minutes", 10*time.Minute, 10)
+
+		// Minutes of idling since the last sample.
+		tree.write("stat", "cpu  0 0 0 60000 0 0 0 0\n")
+		asked := time.Now()
+		answers := make([]Snapshot, 3)
+		var readers sync.WaitGroup
+		for i := range answers {
+			readers.Go(func() { answers[i] = s.Fresh(ctx) })
+		}
+		// The host turns busy only now.
+		time.Sleep(freshWindow / 2) //nolint:forbidigo // synctest's fake clock, inside the measured window.
+		tree.write("stat", "cpu  50 0 0 60000 0 0 0 0\n")
+		readers.Wait()
+		if took := time.Since(asked); took > freshTimeout {
+			t.Errorf("the first readers waited %v, want at most %v", took, freshTimeout)
+		}
+		for _, answer := range answers {
+			if answer.SampledAt.Before(asked) {
+				t.Errorf("a reader got the sample from %v before it asked", asked.Sub(answer.SampledAt))
+			}
+			if answer.System.CPUPct != 100 {
+				t.Errorf("CPU = %d%%, want the 100%% of the last moment, not an average since the last sample", answer.System.CPUPct)
+			}
+		}
+		expect("three readers together", 0, 1)
+		expect("minute after a read", time.Minute, 12)
+
+		// Reads at the very moment an idle sample is due. Either may come first.
+		for i := range int64(20) {
+			time.Sleep(10*time.Minute + time.Second) //nolint:forbidigo // synctest's fake clock: unread again.
+			tree.write("stat", fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0\n", 50*(i+1), 60_000*(i+2)))
+			time.Sleep(time.Until(s.Snapshot().SampledAt.Add(idleInterval))) //nolint:forbidigo // synctest's fake clock, to the next sample.
+			var answer Snapshot
+			readers.Go(func() { answer = s.Fresh(ctx) })
+			time.Sleep(freshWindow / 2) //nolint:forbidigo // synctest's fake clock, inside the measured window.
+			tree.write("stat", fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0\n", 50*(i+2), 60_000*(i+2)))
+			readers.Wait()
+			if answer.System.CPUPct != 100 {
+				t.Fatalf("read %d at a sample tick: CPU = %d%%, want the 100%% of the last moment", i, answer.System.CPUPct)
+			}
+		}
+
+		time.Sleep(10*time.Minute + 30*time.Second) //nolint:forbidigo // synctest's fake clock: unread again, between two samples.
+		wedged.Store(true)
+		asked = time.Now()
+		old := s.Fresh(ctx)
+		if took := time.Since(asked); took != freshTimeout {
+			t.Errorf("a read while nvidia-smi hangs took %v, want %v", took, freshTimeout)
+		}
+		if !old.SampledAt.Before(asked) || !old.Stale(time.Now()) {
+			t.Errorf("the old sample, from %v before the read, does not say it is old", asked.Sub(old.SampledAt))
+		}
+	})
 }
 
 // newTestSampler wires a sampler onto a fake /proc with a fake clock and no

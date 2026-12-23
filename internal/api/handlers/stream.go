@@ -17,8 +17,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/config"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -55,10 +57,17 @@ type StreamHandler struct {
 	// is the reconstruction descriptor for direct/remux after a restart. Empty
 	// disables token-based reconstruct (tests / minimal setups).
 	JWTSecret string
+	// StreamTokens verifies the token in both formats; nil verifies the
+	// shared-secret one under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// StreamDeny is the shared session-deny marker (same instance as the
 	// PlaybackHandler's). A denied session is answered 410 and never
 	// reconstructed. Nil-safe: without Redis nothing is ever denied.
 	StreamDeny *playback.StreamDeny
+	// OpenStreams is the server's registry of media responses in flight. A
+	// direct-play or progressive response registers there, so a deny or a
+	// revoked login session ends it mid-write. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// PlanStoreV3 is the shared attempt store (same instance as the
 	// PlaybackHandler's); an aborted session's attempt row is marked stopped
 	// through it. May be nil (tests / minimal setups).
@@ -71,6 +80,10 @@ type StreamHandler struct {
 	// here took over (same instance). May be nil; the finish hook then
 	// records the stop's history without its provider event.
 	FinishOtherEnd func(ctx context.Context, claim nativeEndClaim, sessionID string)
+	// TeardownSession is the PlaybackHandler's teardown of what an aborted
+	// session still runs, here or on a node (same instance). May be nil
+	// (tests); an abort then leaves the session's transcode running.
+	TeardownSession func(ctx context.Context, session *playback.Session)
 	// PlaybackConfig returns the current playback config; read it through
 	// ffmpegPath(). May be nil (tests).
 	PlaybackConfig func() config.PlaybackConfig
@@ -133,6 +146,11 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
+	// Before the deny answer, which tells the attempt's owner how it ended,
+	// and before the session is looked up or reconstructed from its recipe.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+		return
+	}
 
 	// Fast path for live sessions in memory: check GetSession once and overlap
 	// the Redis deny check with the Postgres media file lookup instead of
@@ -144,7 +162,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		fileErr error
 	)
 	if rawToken := r.URL.Query().Get(streamTokenParam); rawToken != "" && h.JWTSecret != "" {
-		_, claims = verifiedStreamCardFromToken(rawToken, sessionID, h.JWTSecret)
+		_, claims = h.verifiedStreamCard(rawToken, sessionID)
 	}
 	if liveSession, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil {
 		var ok bool
@@ -182,6 +200,13 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachPlaybackSession(r.Context(), session, claims)
+	w = httpstream.NotifyDelivery(w, r, func() {
+		h.sessionMgr.TouchPlayback(sessionID, playback.WholeStream)
+	})
+	// Both branches below can be one response for the rest of the title, which
+	// no later entry check reaches.
+	revoked, releaseRevoked := h.OpenStreams.Watch(openStreamForRequest(r, sessionID))
+	defer releaseRevoked()
 
 	switch session.PlayMethod {
 	case playback.PlayDirect:
@@ -190,7 +215,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 				_ = h.sessionMgr.EndTransport(sessionID)
 			}()
 		}
-		if err := playback.ServeDirectPlay(w, r, file.FilePath); err != nil {
+		if err := playback.ServeDirectPlayWithOptions(w, r, file.FilePath, playback.DirectPlayOptions{Abort: revoked}); err != nil {
 			h.handleTransportStartFailure(r.Context(), session, file, err)
 		}
 
@@ -216,7 +241,11 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		// response, so a stop decided while it is playing — a copy-safety
 		// verdict withdrawing the route, an admin kill — has to reach the
 		// stream itself. Nothing else can: the ffmpeg belongs to this request.
-		abort, releaseAbort := h.sessionMgr.WatchTransportStop(sessionID)
+		stopped, releaseStopped := h.sessionMgr.WatchTransportStop(sessionID)
+		defer releaseStopped()
+		// That reaches the replica that stopped the session. A deny another
+		// server wrote, or a revoked login, arrives through the registry.
+		abort, releaseAbort := playback.FirstClosed(stopped, revoked)
 		defer releaseAbort()
 		seekSeconds := 0.0
 		if seekStr := r.URL.Query().Get("seek"); seekStr != "" {
@@ -255,12 +284,28 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// openStreamForRequest names what can revoke the media response to r: the
+// playback session, and the login session whose access token authenticated
+// the request. An API key or a signed stream reference is no login session,
+// so a request that carries one binds only the first.
+func openStreamForRequest(r *http.Request, sessionID string) playback.OpenStream {
+	stream := playback.OpenStream{SessionID: sessionID}
+	if claims := apimw.GetClaims(r.Context()); claims != nil && claims.TokenType == auth.TokenTypeAccess && claims.SessionID != "" {
+		stream.UserID, stream.LoginSessionID = claims.UserID, claims.SessionID
+	}
+	return stream
+}
+
 // loadSidecarSession resolves the session a subtitle or font request names.
 // It reconstructs from the signed stream reference after a restart or on a
 // replica that never served the media, and checks account and selected-profile
 // ownership before exposing a sidecar.
 func (h *StreamHandler) loadSidecarSession(ctx context.Context, reference, sessionID string, userID int) (*playback.Session, *streamtoken.Claims, error) {
-	card, claims := verifiedStreamCardFromToken(reference, sessionID, h.JWTSecret)
+	// Before the session is looked up or reconstructed from its recipe.
+	if err := grantedAppStreamError(ctx, h.PlanStoreV3, sessionID); err != nil {
+		return nil, nil, err
+	}
+	card, claims := h.verifiedStreamCard(reference, sessionID)
 	loadCard := card
 	if _, err := h.sessionMgr.GetSession(sessionID); err == nil {
 		loadCard = nil
@@ -309,6 +354,10 @@ func (h *StreamHandler) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+		return
+	}
 	if h.StreamDeny.Denied(r.Context(), sessionID) {
 		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
 		return
@@ -676,6 +725,10 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	if lc := activitylog.GetPlaybackLogContext(ctx); lc != nil {
 		lc.PlaybackSessionID = in.SessionID
 	}
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if err := grantedAppStreamError(ctx, h.PlanStoreV3, in.SessionID); err != nil {
+		return nil, err
+	}
 	if h.StreamDeny.Denied(ctx, in.SessionID) {
 		return nil, deniedPlaybackSessionError(ctx, h.PlanStoreV3, in.SessionID)
 	}
@@ -693,10 +746,12 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	if err != nil || file == nil {
 		return nil, apiError(http.StatusNotFound, "not_found", "Media file not found")
 	}
+	// As for a subtitle, a missing file fails this request and not the play:
+	// the file may be back in a moment or be a version the session is not
+	// playing, and a running transcode can still have it open.
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
 		if isPlaybackFileMissing(err) {
-			h.abortPlaybackSession(ctx, session)
-			return nil, apiError(http.StatusNotFound, "not_found", "Source media file is missing")
+			return nil, apiError(http.StatusNotFound, "not_found", playbackFileMissingMessage(err))
 		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
 	}
@@ -760,10 +815,36 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h == nil || session == nil || session.ID == "" {
 		return
 	}
-	if err := h.sessionMgr.StopSession(session.ID); err != nil {
+	// session is from the start of the request. A replan holds the lifecycle
+	// lock until it has moved the play to its new transcode, so wait for one
+	// and reload: that transcode is the one to tear down.
+	unlock := func() {}
+	if h.TM != nil {
+		unlock = h.TM.LockSessionLifecycle(session.ID)
+	}
+	live, err := h.sessionMgr.GetSession(session.ID)
+	if err != nil || live.MediaFileID != session.MediaFileID {
+		// Already ended, or moved to a file other than the missing one.
+		unlock()
 		return
 	}
+	session = live
+	err = h.sessionMgr.StopSession(session.ID)
+	unlock()
+	if err != nil {
+		return
+	}
+	// The play ends even if its client hangs up: a teardown without a recorded
+	// end would leave other servers an attempt whose transcode is gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
+	defer cancel()
 	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
+	// StopSession removed the only record of the session's transcode that a
+	// later stop or expiry would close it from. This runs after the end is
+	// recorded, because stopping a node can take seconds.
+	if h.TeardownSession != nil {
+		defer h.TeardownSession(ctx, session)
+	}
 	h.finalizeSessionAbort(ctx, session, true, "stream_abort")
 	// An earlier stop that won the row and never finished is finished as
 	// that stop by the playback handler, which has its writers.

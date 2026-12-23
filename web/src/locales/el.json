@@ -197,6 +197,12 @@
       "value": "Νέα προσπάθεια"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των επεισοδίων."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Πάρα πολλά αιτήματα. Περιμένετε λίγο και δοκιμάστε ξανά."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Συνδεθείτε ξανά και, στη συνέχεια, επαναλάβετε αμέσως την ενέργεια."
     }
   ],
   "error.request_timeout": [
@@ -2093,10 +2105,22 @@
       "value": "Παράλειψη ανακεφαλαίωσης"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Αυτό το αρχείο βίντεο φαίνεται να είναι κατεστραμμένο. Δοκιμάστε άλλη έκδοση ή αναφέρετε το πρόβλημα στον διαχειριστή του διακομιστή σας."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Επιστροφή"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Παραλείφθηκε μια κατεστραμμένη ενότητα του βίντεο."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2213,6 +2237,12 @@
       "value": "Αγελάδα"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Αεροπλάνο ψεκασμού"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2225,10 +2255,28 @@
       "value": "Γάιδαρος"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Διστακτικός αγρότης"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Πάπια"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Ενθουσιασμένο κουτάβι"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Αγροτική γουρούνα"
     }
   ],
   "profiles.farm.farmers": [
@@ -2249,10 +2297,34 @@
       "value": "Κατσίκα"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Θερμοκήπιο"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης με πλατύ χαμόγελο"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Κατσούφικο λάμα"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Χάνα με κίτρινο γείσο"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Χαρούμενος βάτραχος"
     }
   ],
   "profiles.farm.harvest": [
@@ -2273,6 +2345,18 @@
       "value": "Κότα"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Μοσχαράκι Χάιλαντ"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Χήνα που κράζει"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2289,6 +2373,24 @@
     {
       "type": 0,
       "value": "Κιτ με γαλαζοπράσινο σκουφάκι"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Αγελάδα που γελάει"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που γελάει"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Άλογο που γελάει"
     }
   ],
   "profiles.farm.loader": [
@@ -2333,6 +2435,18 @@
       "value": "Μέι με ασημένια μαλλιά"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Βυτιοφόρο γάλακτος"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Ανήσυχο ρακούν"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2351,6 +2465,18 @@
       "value": "Γουρούνι"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Πάγκος με φρούτα και λαχανικά"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Περήφανη γαλοπούλα"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2361,6 +2487,12 @@
     {
       "type": 0,
       "value": "Κουνέλι"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Κόκκινο τρακτέρ"
     }
   ],
   "profiles.farm.rosa": [
@@ -2393,6 +2525,60 @@
       "value": "Σιλό σιτηρών"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Δύσπιστος αγρότης"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Δύσπιστη κουκουβάγια"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Πρόβατο που κοιμάται"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Νυσταγμένο παπάκι"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Χαμογελαστός αγρότης"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Αλεπού με πονηρό χαμόγελο"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Τρομαγμένη κότα"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Τρομαγμένο κουνέλι"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Έκπληκτος αγρότης"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2405,10 +2591,40 @@
       "value": "Τρακτέρ"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Υδατόπυργος"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Νερόμυλος"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που σφυρίζει"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Ανεμόμυλος"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που κλείνει το μάτι"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Γουρούνι που κλείνει το μάτι"
     }
   ],
   "requests.error.create": [
@@ -2421,6 +2637,56 @@
     {
       "type": 0,
       "value": "Αποτυχία ενημέρωσης της ειδοποίησης"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Αίτημα για την έκδοση 4K ενός τίτλου."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Αίτημα σε 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Έγκριση και απόρριψη αιτημάτων άλλων χρηστών."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Έγκριση αιτημάτων"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Προορισμός "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Φάκελος "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Φάκελος βιβλιοθήκης"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2526,7 +2792,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Θόλωση της μικρογραφίας ενός επεισοδίου μέχρι να αρχίσετε να το παρακολουθείτε, ώστε η εικόνα να μην αποκαλύπτει την πλοκή."
+      "value": "Θόλωση της μικρογραφίας ενός επεισοδίου μέχρι να αρχίσετε να το παρακολουθείτε."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2550,7 +2816,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Εναλλακτική γλώσσα που προτιμά το Silo για τίτλους, περιγραφές και εικόνες."
+      "value": "Προτιμώμενη γλώσσα για τίτλους, περιγραφές και εικόνες, όταν είναι διαθέσιμη."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2580,7 +2846,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Εμφάνιση της προτεινόμενης ελάχιστης ηλικίας θεατή από μια υπηρεσία καθοδήγησης, όπως το Common Sense Media, στις λεπτομέρειες του στοιχείου."
+      "value": "Εμφάνιση των προτεινόμενων ηλικιών θεατών στις σελίδες τίτλων. Δεν περιορίζει την αναπαραγωγή."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2700,7 +2966,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Εμφάνιση της ενότητας ηχητικών βιβλίων στην πλοήγηση."
+      "value": "Εμφάνιση των βιβλιοθηκών ηχητικών βιβλίων στην πλοήγηση."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2712,7 +2978,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Επιλέξτε ποια γλώσσα ομιλίας θα προτιμά πρώτα το Silo."
+      "value": "Επιλέξτε ποια γλώσσα ομιλίας θα αναπαράγει πρώτα το Silo. Η επιλογή «Πρωτότυπη γλώσσα» επιλέγει τη γλώσσα στην οποία γυρίστηκε κάθε τίτλος."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2724,7 +2990,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Καμία προτίμηση"
+      "value": "Πρωτότυπη γλώσσα"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2935,6 +3201,18 @@
     {
       "type": 0,
       "value": "Μέγιστος ρυθμός bit"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση της κάρτας «Ακολουθεί» κοντά στο τέλος ενός επεισοδίου."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση της κάρτας «Ακολουθεί»"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3669,6 +3947,30 @@
       "value": "Ενεργοποίηση γρήγορων ενεργειών καρτών"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση του αριθμού επεισοδίων μιας σειράς ή σεζόν στην αφίσα της πριν αρχίσετε να την παρακολουθείτε."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Αριθμός επεισοδίων σε σειρές που δεν έχετε ξεκινήσει"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Παρακάμψεις ανά προφίλ για τα προσαρμοσμένα σήματα αφισών που ορίζει ο διακομιστής."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένα σήματα αφισών"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4066,7 +4368,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Επόμενο επεισόδιο"
+      "value": "Αναπαραγωγή επόμενου"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -4091,6 +4393,80 @@
       "value": "Διακοπή τυχαίας αναπαραγωγής"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " μπήκε στο Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " αποχώρησε από το Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " έκανε παύση"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " συνέχισε την αναπαραγωγή"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " μετέβη στο σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παρέλειψε την εισαγωγή"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παρέλειψε την ανακεφαλαίωση"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4113,6 +4489,168 @@
     {
       "type": 0,
       "value": "Τερματισμός Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Μετά από ένα επεισόδιο"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Αυτόματη αναπαραγωγή επόμενου επεισοδίου"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Ακύρωση"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Στοιχεία ελέγχου αναπαραγωγής"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή σε "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " δευτ."
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Όλοι"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Αποκρύφτηκε από τις επιλογές σας για το Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη για εμένα"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Μόνο ο οικοδεσπότης"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Οι καλεσμένοι μπορούν να κάνουν αναπαραγωγή και παύση"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Μόνο ο οικοδεσπότης μπορεί να κάνει μετάβαση σε άλλο σημείο"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Συνέχεια παρακολούθησης"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή τώρα"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Προετοιμασία του επόμενου επεισοδίου…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Έτοιμοι: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Έναρξη από την αρχή"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Συνέχιση από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Όλοι μπορούν να κάνουν αναπαραγωγή, παύση, μετάβαση και παράλειψη εισαγωγών"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Έναρξη…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Ακολουθεί για όλους"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Συνέχεια μαζί"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Αναίρεση"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Αναμονή για τον οικοδεσπότη"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9866,7 +10404,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Τα αρχεία παράβλεψης της βιβλιοθήκης εξαιρούν αυτό το αρχείο, οπότε δεν σαρώθηκε."
+      "value": "Οι σαρώσεις παραλείπουν αυτή τη διαδρομή, επειδή το αρχείο ή κάποιος φάκελος είναι κρυφός ή επειδή την εξαιρεί κάποιος κανόνας παράβλεψης της βιβλιοθήκης."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -18527,6 +19065,20 @@
       "value": "Νέα επιλογή"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Η διεύθυνση μιας υπηρεσίας άλλαξε και στο αντίγραφο ασφαλείας λείπουν διαπιστευτήρια που μπορεί να χρησιμοποιήσει αυτός ο διακομιστής για αυτήν. Η επαναφορά εκκαθάρισε ή απενεργοποίησε: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Ρυθμίστε ξανά την υπηρεσία για να τη χρησιμοποιήσετε."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -18737,6 +19289,20 @@
     {
       "type": 0,
       "value": "Εφαρμόζεται μετά από επανεκκίνηση: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Έγινε επαναφορά: "
     },
     {
       "type": 1,
@@ -19811,6 +20377,24 @@
     {
       "type": 0,
       "value": "Φύλαξη αντιγράφων ασφαλείας σε bucket S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Αντίγραφο ασφαλείας πριν από αναβαθμίσεις"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Αποθηκεύει τη βάση δεδομένων πριν την αλλάξει μια νέα έκδοση. Χωρίς αυτό το αντίγραφο, μια αποτυχημένη αναβάθμιση μπορεί να επιστρέψει μόνο στο τελευταίο νυχτερινό ή χειροκίνητο αντίγραφο ασφαλείας."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Η επιλογή «Νυχτερινά αντίγραφα ασφαλείας» είναι ανενεργή, οπότε το Silo δεν δημιουργεί ούτε αντίγραφο ασφαλείας πριν από αναβαθμίσεις."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -63692,6 +64276,12 @@
       "value": "Απόρριψη"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Νέα προσπάθεια για τα αντίγραφα που απέτυχαν"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64114,6 +64704,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Κλείσιμο αντιγράφου"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Το Silo θα σταματήσει να παρακολουθεί μόνο αυτό το αντίγραφο του τίτλου «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Μπορεί να ζητηθεί ξανά. Τα άλλα αντίγραφα και η παραγγελία στον διακομιστή θα παραμείνουν αμετάβλητα."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Κλείσιμο αυτού του αντιγράφου;"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Το Silo θα σταματήσει να παρακολουθεί όλα τα εκκρεμή αντίγραφα του τίτλου «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "». Μπορούν να ζητηθούν ξανά. Τα διαθέσιμα αντίγραφα και οι παραγγελίες στον διακομιστή θα παραμείνουν αμετάβλητα."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Κλείσιμο αυτού του αιτήματος;"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65328,6 +65972,12 @@
       "value": "Ακυρώθηκε"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Το αντίγραφο έκλεισε"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65374,6 +66024,12 @@
     {
       "type": 0,
       "value": "Στάλθηκε στον διακομιστή"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Το αίτημα έκλεισε"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65672,6 +66328,136 @@
       "value": "Φόρτωση ιστορικού…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Και οι δύο"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ποιος μπορεί να αλλάξει κάθε ρύθμιση ενός αιτήματος. Οι κλειδωμένες ρυθμίσεις ακολουθούν τον διακομιστή και τους κανόνες δρομολόγησης."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένο"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή διακομιστή"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Επιλογές αιτήματος"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Οι επιλογές αιτήματος ενημερώθηκαν"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος αποδέχτηκε αυτή την παραγγελία. Το Silo περιμένει ένα αντίστοιχο αρχείο στη βιβλιοθήκη."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Έλεγχος παραγγελίας"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Η παραγγελία ελέγχθηκε"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Έλεγξα τον πάροχο και επιβεβαίωσα ότι δεν αποδέχτηκε αυτή την παραγγελία."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Η παραγγελία θα επισημανθεί ως αποτυχημένη. Δεν θα σταλεί νέα παραγγελία."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Ελέγξτε τον πάροχο και τη βιβλιοθήκη χωρίς να στείλετε νέα παραγγελία."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Επισήμανση ως απορριφθείσας"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Η απόρριψη επιβεβαιώθηκε"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Η παραγγελία αποσύρθηκε"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήθηκε υπάρχουσα καταχώριση"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Η παραγγελία αποστέλλεται ακόμα. Ελέγξτε ξανά σε λίγο."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Ελέγξτε απευθείας τον διακομιστή πριν επισημάνετε αυτή την παραγγελία ως απορριφθείσα."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η επιβεβαίωση του αιτήματος"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπόρεσε να επιβεβαιώσει αν ο διακομιστής αποδέχτηκε αυτό το αίτημα. Ελέγξτε την παραγγελία πριν δοκιμάσετε ξανά."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65696,6 +66482,18 @@
       "value": "Εγκρίνετε, απορρίψτε και παρακολουθήστε αιτήματα πολυμέσων."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Υποβλήθηκαν πριν από τη μετάβαση σε πρόσθετο. Όσα είναι ακόμα ανοιχτά ολοκληρώνονται εδώ."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Ενσωματωμένα αιτήματα του Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -65714,10 +66512,132 @@
       "value": "Η διαχείριση αιτημάτων δεν είναι διαθέσιμη"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Όλα τα συμβατά προφίλ"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμα"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε τον προεπιλεγμένο προορισμό του διακομιστή για να επιλέξετε τα διαθέσιμα προφίλ."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ένα προεπιλεγμένο προφίλ."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση περιορισμού"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ποια προφίλ μπορούν να χρησιμοποιούν οι χρήστες και ποιο ισχύει από προεπιλογή. Τα νέα προφίλ παραμένουν κρυφά όταν περιορίζετε τη λίστα."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Μεταβίβαση από τον διακομιστή"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ δεν είναι διαθέσιμα για τον προορισμό "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Ο σχεδιασμός έχει τεθεί σε παύση. Συνεχίστε τον για να επεξεργαστείτε αυτά τα προφίλ."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Επιλεγμένα προφίλ"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Ο διακομιστής ή τα προφίλ του άλλαξαν. Επαναφέρετε αυτή τη λίστα και επιλέξτε ξανά τα προφίλ."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμα προφίλ ποιότητας"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ για αυτόν τον κανόνα δεν είναι διαθέσιμα. Ελέγξτε τις ρυθμίσεις του διακομιστή."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Προβολές διαχειριστή"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Όλα εντάξει"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμα: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65734,6 +66654,22 @@
     {
       "type": 0,
       "value": "Εμφάνιση αιτημάτων από όλους τους λογαριασμούς"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Σύμπτυξη: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Σύμπτυξη όλων"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65768,6 +66704,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Ανάπτυξη: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Ανάπτυξη όλων"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65854,6 +66806,12 @@
       "value": "Δεν στάλθηκε σε διακομιστή"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Προαιρετικό"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65868,6 +66826,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Έκδοση που ζητήθηκε"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Κανόνας δρομολόγησης"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66416,6 +67386,12 @@
     {
       "type": 0,
       "value": "Επικολλήστε μια δημόσια λίστα από το themoviedb.org. Το Silo τη διαβάζει ξανά περίπου κάθε 12 ώρες."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Έκλεισε"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -69018,6 +69994,152 @@
     {
       "type": 0,
       "value": "Χρώματα"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Διαγραφή"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Αυτό αφαιρεί την προσαρμοσμένη επικάλυψη και τις αντιστοιχίσεις σημάτων της από όλες τις κάρτες. Οι εικόνες που έχουν μεταφορτωθεί παραμένουν στη βιβλιοθήκη εικόνων."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Διαγραφή της επικάλυψης «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»;"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Διαγραφή της επικάλυψης "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Διαχείριση των προσαρμοσμένων σημάτων αφισών που ορίζονται μέσω του API v2 με κλειδί API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Βασίζονται σε συγκεκριμένες λίστες τίτλων ή σε συλλογές και συχνά συγχρονίζονται από εξωτερικά εργαλεία, όπως το Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν ακόμη προσαρμοσμένες επικαλύψεις. Ορίστε τις μέσω του API v2 ή συνδέστε ένα εργαλείο επικαλύψεων τρίτου κατασκευαστή με κλειδί API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η διαγραφή της προσαρμοσμένης επικάλυψης."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ενημέρωση της προσαρμοσμένης επικάλυψης."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες επικαλύψεις"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση προσαρμοσμένων επικαλύψεων…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Συγκεκριμένα στοιχεία"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Συλλογή"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Η συλλογή στην οποία βασιζόταν διαγράφηκε."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [
@@ -71820,6 +72942,18 @@
       "value": "Γενικά"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Οι σελίδες τίτλων εμφανίζουν επεισόδια και σεζόν που έχουν προβληθεί αλλά δεν υπάρχουν στη βιβλιοθήκη, καθώς και όσα δεν έχουν προβληθεί ακόμη."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση επεισοδίων που λείπουν και προσεχών επεισοδίων"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -72336,6 +73470,12 @@
     {
       "type": 0,
       "value": "Ρύθμιση"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Μόνο κοινή χρήση"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -76278,6 +77418,18 @@
       "value": "Αποθήκευση στη βιβλιοθήκη"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε την εμφάνιση των υποτίτλων και πότε εμφανίζονται. Τα υπάρχοντα προφίλ διατηρούν τις ρυθμίσεις τους."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Υπότιτλοι για νέα προφίλ"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -76843,13 +77995,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά το"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Η πρόοδος κάτω από αυτό το ποσοστό αγνοείται."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Μονάδα"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτό αναπαραγωγής"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτά αναπαραγωγής"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% της διάρκειας"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -78302,6 +79492,12 @@
       "value": "Προσθήκη κανόνα"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Προορισμός"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -78450,6 +79646,16 @@
       "value": "χωρίς όνομα"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -78536,6 +79742,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Κριτήρια"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78694,6 +79906,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Ταινίες χωρίς αντιστοίχιση"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Σειρές χωρίς αντιστοίχιση"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -79832,6 +81056,164 @@
       "value": "Οι ρυθμίσεις αιτημάτων δεν είναι διαθέσιμες σε αυτόν τον διακομιστή."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Χρήση των προτάσεων"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των προτάσεων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Οι προτεινόμενες άδειες αποθηκεύτηκαν"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το πρόσθετο πρόσθεσε "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ρύθμιση άδειας. Είναι ανενεργή μέχρι να την ενεργοποιήσετε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το πρόσθετο πρόσθεσε "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ρυθμίσεις αδειών. Είναι ανενεργές μέχρι να τις ενεργοποιήσετε."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Διαχειριστές: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Οι διαχειριστές μπορούν πάντα να εγκρίνουν αιτήματα."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Προεπιλογές για όλους. Οι ομάδες πρόσβασης και οι λογαριασμοί μπορούν να ορίσουν τις δικές τους."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Άδειες"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αδειών αιτημάτων."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αδειών αιτημάτων…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των αδειών αιτημάτων. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Μέχρι να τις ορίσετε, αυτές οι άδειες είναι ανενεργές για όλους εκτός από τους διαχειριστές."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Έναρξη με τις προτάσεις του πρόσθετου;"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -80434,6 +81816,12 @@
     {
       "type": 0,
       "value": "Ταινίες"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Κάθε έκδοση τη χειρίζεται ο πρώτος κανόνας που ταιριάζει. Οι αλλαγές αποθηκεύονται αυτόματα."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -81167,7 +82555,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Εγκαταστήστε πρώτα ένα πρόσθετο στην ενότητα «"
+      "value": "Για να συνδέσετε έναν διακομιστή αιτημάτων, εγκαταστήστε ένα πρόσθετο αιτημάτων στην ενότητα «"
     },
     {
       "type": 8,
@@ -81181,7 +82569,7 @@
     },
     {
       "type": 0,
-      "value": "» για να συνδέσετε το Sonarr, το Radarr ή άλλον διακομιστή αιτημάτων."
+      "value": "»."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -81342,6 +82730,182 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (ενσωματωμένο)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Εκτέλεση αιτημάτων μέσω"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Ένα πρόσθετο καθορίζει τι μπορούν να ζητήσουν οι χρήστες και πού πηγαίνουν τα αιτήματα. Τα όρια και η έγκριση παραμένουν στο Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Αλλαγή"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Τα νέα αιτήματα πηγαίνουν στο σύστημα αιτημάτων «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Τα υπάρχοντα αιτήματα παραμένουν στο ενσωματωμένο σύστημα του Silo. Όσα είναι ακόμα ανοιχτά ολοκληρώνονται εκεί."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματα που υποβλήθηκαν μέσω του πρόσθετου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παραμένουν σε αυτό. Είναι κρυφά και σε αναμονή μέχρι να επιστρέψετε σε αυτό."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Εκτέλεση αιτημάτων μέσω του συστήματος «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»;"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Κάποιος άλλος άλλαξε αυτή τη ρύθμιση. Ελέγξτε τις ρυθμίσεις και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Σύστημα αιτημάτων"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (πρόσθετο μη εγκατεστημένο ή απενεργοποιημένο)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν μπορεί ακόμα να δεχτεί αιτήματα. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν μπορεί ακόμα να δεχτεί αιτήματα."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Ρυθμίσεις πρόσθετου"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή του συστήματος αιτημάτων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Το σύστημα αιτημάτων άλλαξε"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση διευθύνσεων email των αιτούντων"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Αποστολή της διεύθυνσης email του λογαριασμού κάθε χρήστη που υποβάλλει αίτημα στο πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " για την αντιστοίχιση χρηστών με λογαριασμούς σε άλλη υπηρεσία."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή της κοινοποίησης email. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Η κοινοποίηση email ενημερώθηκε"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -82877,7 +84441,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από (%)"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -83089,7 +84653,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Έγκριση, όρια αιτημάτων, διακομιστές Sonarr και Radarr και δρομολόγηση αιτημάτων."
+      "value": "Έγκριση, όρια αιτημάτων, διακομιστές και δρομολόγηση."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -84122,6 +85686,18 @@
       "value": "Αιτήματα αφίσας"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Σύνδεση εφαρμογής Silo: πρόκληση"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Σύνδεση εφαρμογής Silo: σύνδεση και προσθήκη συσκευών"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -84138,6 +85714,12 @@
     {
       "type": 0,
       "value": "Αλλαγή κωδικού πρόσβασης"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή Silo: αλλαγές προφίλ"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84330,6 +85912,378 @@
     {
       "type": 0,
       "value": "Ασφάλεια"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Δημιουργία συνδέσμου σύνδεσης για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Οι χρήστες συνδέονται με την εφαρμογή Silo σε συσκευές που έχουν προσθέσει, χωρίς κωδικό πρόσβασης, και μια αλλαγή εδώ ισχύει μόλις την επιβεβαιώσετε."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Σύνδεση με την εφαρμογή Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Ορίστε ένα δημόσιο URL διακομιστή πριν δημιουργήσετε σύνδεσμο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος σύνδεσης ισχύει έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Δεν μπορείτε να δημιουργήσετε σύνδεσμο σύνδεσης για αυτόν τον λογαριασμό. Ελέγξτε τις ρυθμίσεις σύνδεσής του."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε αυτός ο λογαριασμός δεν μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Συνδέστε έναν λογαριασμό παρόχου σύνδεσης"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " σε αυτόν ή ενεργοποιήστε ξανά τη σύνδεση με κωδικό πρόσβασης και ορίστε του κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος των χρηστών που χρειάζονται ακόμα τρόπο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Έλεγχος των χρηστών που χρειάζονται ακόμα τρόπο σύνδεσης…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Δημιουργία νέου συνδέσμου"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Δημιουργία νέου συνδέσμου σύνδεσης για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει ενεργός σύνδεσμος σύνδεσης"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Χωρίς κωδικό πρόσβασης ή λογαριασμό παρόχου σύνδεσης"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Ένας σύνδεσμος λειτουργεί μία φορά, για 24 ώρες. Όποιος δεν ορίσει κωδικό πρόσβασης πριν λήξει θα χρειαστεί νέο σύνδεσμο από εσάς."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση κάποιου χρήστη άλλαξε στο μεταξύ: ένας σύνδεσμος χρησιμοποιήθηκε ή έληξε ή κάποιος νέος χρήστης συνδέεται πλέον μόνο με την εφαρμογή Silo. Η λίστα είναι ξανά ενημερωμένη: δημιουργήστε σύνδεσμο όπου λείπει."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Αν το απενεργοποιήσετε, θα αποσυνδεθεί κάθε συσκευή που έχει συνδεθεί με την εφαρμογή Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Το κουμπί «Απενεργοποίηση» γίνεται διαθέσιμο μόλις όλοι οι παραπάνω λογαριασμοί έχουν σύνδεσμο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Το κουμπί «Απενεργοποίηση» γίνεται διαθέσιμο μόλις όλοι οι παραπάνω λογαριασμοί έχουν σύνδεσμο σύνδεσης ή λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος των λογαριασμών που συνδέονται μόνο με την εφαρμογή Silo, οπότε δεν είναι ακόμα δυνατή η απενεργοποίηση."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Έλεγχος των λογαριασμών που συνδέονται μόνο με την εφαρμογή Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Όλοι οι λογαριασμοί έχουν άλλον τρόπο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Οι συσκευές που εγκρίθηκαν από αυτούς τους χρήστες μέσω συσκευής με την εφαρμογή Silo διατηρούν τις δικές τους περιόδους σύνδεσης: μια τηλεόραση, μια εφαρμογή Jellyfin σε σύζευξη μέσω Quick Connect ή μια μεταβίβαση απομακρυσμένης αναπαραγωγής. Για να τις αποσυνδέσετε, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "τερματίστε τις περιόδους σύνδεσης του λογαριασμού"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " στη σελίδα «Χρήστες»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Έχετε συνδεθεί εδώ με την εφαρμογή Silo, οπότε η απενεργοποίηση θα σας αποσυνδέσει και από αυτήν τη σελίδα. Για να συνδεθείτε ξανά, θα χρειαστείτε κωδικό πρόσβασης ή τον πάροχο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Ο κάτοχος του διακομιστή έχει αυτήν τη στιγμή ενεργή περίοδο σύνδεσης μέσω της εφαρμογής Silo. Η απενεργοποίηση θα αποσύνδεε τον κάτοχο, οπότε, όσο ισχύει αυτό, μόνο ο κάτοχος μπορεί να απενεργοποιήσει τη σύνδεση με την εφαρμογή Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός συνδέεται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί συνδέονται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Δημιουργήστε έναν σύνδεσμο σύνδεσης για κάθε λογαριασμό, ώστε οι χρήστες να μπορέσουν να ορίσουν κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός συνδέεται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί συνδέονται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε μόνο ένας διαχειριστής έκτακτης ανάγκης μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης. Οι υπόλοιποι λογαριασμοί χρειάζονται λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση της σύνδεσης με την εφαρμογή Silo;"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Οι συσκευές με κλειδί εφαρμογής Silo συνδέονται ξανά αυτόματα. Δεν χρειάζεται καμία ενέργεια από κανέναν."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση της σύνδεσης με την εφαρμογή Silo;"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή αυτής της ρύθμισης. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις άλλαξαν από αλλού μετά τη φόρτωση αυτής της σελίδας. Η σελίδα εμφανίζει πλέον τις πιο πρόσφατες ρυθμίσεις. Αν έχετε μη αποθηκευμένες αλλαγές σε αυτήν τη σελίδα, απορρίψτε τες πρώτα και, στη συνέχεια, δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι λογαριασμοί συνδέονταν μόνο με την εφαρμογή Silo. Κάθε λογαριασμός χρειάζεται κωδικό πρόσβασης, τον οποίο ο χρήστης μπορεί να ορίσει μέσω συνδέσμου σύνδεσης, ή λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι λογαριασμοί συνδέονταν μόνο με την εφαρμογή Silo. Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε κάθε λογαριασμός χρειάζεται λογαριασμό παρόχου σύνδεσης. Μόνο ένας διαχειριστής έκτακτης ανάγκης μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης για να ορίσει κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " χρήστης δεν έχει συνδεθεί ακόμα ξανά"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " χρήστες δεν έχουν συνδεθεί ακόμα ξανά"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με την εφαρμογή Silo απενεργοποιήθηκε. Οι συσκευές που τη χρησιμοποιούσαν αποσυνδέθηκαν."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με την εφαρμογή Silo ενεργοποιήθηκε."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85478,6 +87432,52 @@
       "value": "Δημιουργία κλειδιών API από χρήστες"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Δεν είναι δυνατή η απενεργοποίηση της σύνδεσης με κωδικό πρόσβασης όσο εμφανίζονται αυτοί οι λογαριασμοί. Συνδέστε καθέναν με λογαριασμό του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " από τη σελίδα του στην ενότητα «Χρήστες» ή ορίστε κωδικό πρόσβασης σε έναν διαχειριστή έκτακτης ανάγκης."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός θα έμενε μόνο με κλειδιά εφαρμογής Silo ή χωρίς κανέναν τρόπο σύνδεσης"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί θα έμεναν μόνο με κλειδιά εφαρμογής Silo ή χωρίς κανέναν τρόπο σύνδεσης"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85496,6 +87496,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, μόνο οι διαχειριστές έκτακτης ανάγκης μπορούν να συνδεθούν με κωδικό πρόσβασης. Μπορείτε ακόμη να ορίσετε κωδικό πρόσβασης για άλλους λογαριασμούς, αλλά θα μπορούν να τον χρησιμοποιήσουν μόνο αφού ενεργοποιήσετε ξανά τη σύνδεση με κωδικό πρόσβασης. Συνδέστε κάθε λογαριασμό με λογαριασμό του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " πριν συνεχίσετε. Η ανάκληση των κλειδιών εφαρμογής του θα τον άφηνε χωρίς τρόπο σύνδεσης."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85556,6 +87570,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Σύνδεση λογαριασμού παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Σύνδεση λογαριασμού παρόχου για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85668,6 +87698,32 @@
       "value": "Όλοι οι λογαριασμοί θα μπορούν να συνδέονται και μετά από αυτό."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εκτός αν πρόκειται για διαχειριστή έκτακτης ανάγκης, αυτός ο χρήστης δεν θα μπορεί να συνδεθεί με κωδικό πρόσβασης όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μόνο οι διαχειριστές έκτακτης ανάγκης θα μπορούν να συνδεθούν με κωδικό πρόσβασης όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85680,10 +87736,22 @@
       "value": "Η αντιστοίχιση email είναι απενεργοποιημένη"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Θα συνδεόταν μόνο με κλειδιά εφαρμογής"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Χωρίς email"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Δεν θα μπορούσε να συνδεθεί καθόλου"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -88470,6 +90538,150 @@
     {
       "type": 0,
       "value": "Αναγνωριστικό χρήστη"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Αυτόματα"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Μεταγραφή και μετάφραση"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Ακύρωση της διεργασίας υποτίτλων για το στοιχείο "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ακύρωση της διεργασίας υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Ολοκληρώθηκαν"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 24 ώρες"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν ολοκληρωμένες ή αποτυχημένες διεργασίες σε αυτό το διάστημα."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Απέτυχαν"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Αρχείο "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του ιστορικού διεργασιών υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες γλώσσες βάσει ολοκληρωμένων διεργασιών"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των διεργασιών υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 30 ημέρες"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση περισσότερων διεργασιών"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Χρονικό διάστημα"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Πρόσφατες διεργασίες"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Ζητήθηκε από τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Διεργασίες υποτίτλων AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Μεταγραφή"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Μετάφραση"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Άγνωστος αιτών"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 7 ημέρες"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -92040,6 +94252,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Άδειες αιτημάτων"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -97270,7 +99488,7 @@
     },
     {
       "type": 0,
-      "value": " μπορεί να επιστρέψει στον επόμενο συγχρονισμό της εφαρμογής του χρήστη, αν τα προφίλ της εξακολουθούν να το περιλαμβάνουν. Ζητήθηκε από το τηλέφωνο του χρήστη "
+      "value": " μπορεί να επιστρέψει στον επόμενο συγχρονισμό της εφαρμογής του χρήστη, αν τα προφίλ της εξακολουθούν να το περιλαμβάνουν. Ζητήθηκε από τη συσκευή του χρήστη "
     },
     {
       "type": 1,
@@ -97298,7 +99516,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Η εκκαθάριση ολοκληρώθηκε. Ζητήθηκε από το τηλέφωνο του χρήστη "
+      "value": "Η εκκαθάριση ολοκληρώθηκε. Ζητήθηκε από τη συσκευή του χρήστη "
     },
     {
       "type": 1,
@@ -100662,6 +102880,38 @@
       "value": "Έγκριση σύνδεσης"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Η διεύθυνση αντιγράφηκε"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αντιγραφή της διεύθυνσης. Επιλέξτε την και αντιγράψτε την χειροκίνητα."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Σε iPhone, iPad ή Mac, επιλέξτε «Σύνδεση με κωδικό» στο Silo. Αν βρίσκεστε στην ίδια συσκευή, επικολλήστε τη διεύθυνση του διακομιστή και τον κωδικό."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100672,6 +102922,12 @@
     {
       "type": 0,
       "value": "Ο κωδικός αντιγράφηκε"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διεύθυνσης"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -100704,6 +102960,24 @@
       "value": "Πατήστε «Άνοιγμα του Silo» για να συνεχίσετε στην εφαρμογή Silo σε αυτή τη συσκευή. Αν η εφαρμογή δεν είναι εγκατεστημένη, εγκαταστήστε την, επιστρέψτε σε αυτή την καρτέλα και πατήστε ξανά «Άνοιγμα του Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Χειροκίνητη εισαγωγή του κωδικού"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε τη διεύθυνση του διακομιστή και τον κωδικό στο Silo για να δημιουργήσετε τον λογαριασμό σας. Όποιος έχει αυτόν τον κωδικό μπορεί να συμμετάσχει στη θέση σας. Κρατήστε τον απόρρητο."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε τη διεύθυνση του διακομιστή και τον κωδικό στο Silo για να συνδεθείτε. Όποιος έχει αυτόν τον κωδικό μπορεί να συνδεθεί σε αυτόν τον λογαριασμό. Κρατήστε τον απόρρητο."
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100714,6 +102988,12 @@
     {
       "type": 0,
       "value": "Άνοιγμα του Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Σάρωση ή εισαγωγή κωδικού"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100738,6 +103018,18 @@
     {
       "type": 0,
       "value": "Σαρώστε τον με τη λειτουργία σάρωσης της εφαρμογής Silo ή πληκτρολογήστε ή αντιγράψτε τη διεύθυνση του διακομιστή και τον κωδικό παρακάτω."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Σαρώστε με την εφαρμογή Silo για να δημιουργήσετε τον λογαριασμό σας. Όποιος έχει αυτόν τον κωδικό μπορεί να εγγραφεί στη θέση σας. Μην τον κοινοποιείτε."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Σαρώστε με την εφαρμογή Silo για να συνδεθείτε. Όποιος έχει αυτόν τον κωδικό μπορεί να συνδεθεί σε αυτόν τον λογαριασμό. Μην τον κοινοποιείτε."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -118263,6 +120555,12 @@
       "value": "Αναφορά προβλήματος"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Αίτημα"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -120117,6 +122415,268 @@
       "value": "Ναι"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Προβλήθηκε "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", λείπει, προβλήθηκε "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Σύμπτυξη"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": υπάρχει ήδη αίτημα. Λάβετε ειδοποίηση όταν ολοκληρωθεί το αίτημα"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Ειδοποίηση"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Θα ειδοποιηθείτε"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Αίτημα"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Αίτημα για τα επεισόδια που λείπουν: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Ζητήθηκε"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Αποστολή αιτήματος…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση όλων"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Προβλήθηκαν "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο λείπει"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια λείπουν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο λείπει"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια λείπουν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Εμφάνιση όλων."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο λείπει"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια λείπουν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Εμφάνιση όλων."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": υπάρχει ήδη αίτημα. Απενεργοποίηση ειδοποιήσεων για ολόκληρο το αίτημα"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Λείπει"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -120619,6 +123179,234 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", λείπει. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προβλήθηκε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προβλήθηκαν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προβλήθηκε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Προβλήθηκαν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Λείπουν οι σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σεζόν"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σεζόν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Σύμπτυξη"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Λείπουν οι σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σεζόν"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σεζόν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Εμφάνιση όλων."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Λείπει"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -120673,6 +123461,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", προσεχώς. Πρεμιέρα: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Προσεχώς"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -121093,6 +123905,88 @@
     {
       "type": 0,
       "value": "Μετάφραση…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Προβολή – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Προβολή σήμερα"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", προβολή: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Προσεχώς"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "αύριο"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -131465,6 +134359,12 @@
       "value": "Προσθήκη χώρας…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Προσθήκη ετικέτας…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -131511,6 +134411,18 @@
     {
       "type": 0,
       "value": "Χώρες"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες ετικέτες"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Δικές σας ετικέτες. Η ανανέωση των μεταδεδομένων δεν τις αλλάζει ποτέ, και ένα προφίλ μπορεί να αποκρύψει τους τίτλους που τις φέρουν."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -136839,6 +139751,36 @@
       "value": "Δεν ήταν δυνατή η φόρτωση αυτού του προσώπου"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν τίτλοι για εμφάνιση εκτός της βιβλιοθήκης."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των τίτλων εκτός της βιβλιοθήκης."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος για το αν τα αιτήματα είναι ενεργά, οπότε δεν μπορείτε να ζητήσετε αυτούς τους τίτλους αυτή τη στιγμή."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματα είναι απενεργοποιημένα σε αυτόν τον διακομιστή, οπότε δεν μπορείτε να ζητήσετε αυτούς τους τίτλους."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Αυτό το πρόσωπο δεν είναι συνδεδεμένο με το TMDB, οπότε δεν είναι δυνατή η εμφάνιση τίτλων εκτός της βιβλιοθήκης."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -136897,6 +139839,18 @@
     {
       "type": 0,
       "value": "Αυτό το πρόσωπο δεν είναι διαθέσιμο"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Στη βιβλιοθήκη"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Εκτός βιβλιοθήκης"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -139157,6 +142111,12 @@
       "value": "Η συνεδρία αναπαραγωγής τερματίστηκε από διαχειριστή."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Η αναπαραγωγή διακόπηκε επειδή είχε κολλήσει για πολύ ώρα."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -139961,6 +142921,12 @@
       "value": "Αποτυχία άδειας για τους τίτλους της συλλογής"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη λόγω ετικέτας"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -140681,6 +143647,12 @@
       "value": "Αποθήκευση…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Ορίστε την εικόνα προφίλ, το όνομα και τους κανόνες πρόσβασης. Μόνο ο κάτοχος του λογαριασμού μπορεί να αλλάξει ένα συγχρονισμένο PIN."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -140703,6 +143675,24 @@
     {
       "type": 0,
       "value": "Ρυθμίστε ιδιωτικό χώρο αποθήκευσης S3 για εικόνες προφίλ, ώστε να ενεργοποιηθεί η μεταφόρτωση εικόνων προφίλ."
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν μπορεί να βλέπει ούτε να αναπαράγει τίτλους που φέρουν οποιαδήποτε από αυτές τις προσαρμοσμένες ετικέτες."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τουλάχιστον μία ετικέτα."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη τίτλων με ετικέτες"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -140739,6 +143729,48 @@
     {
       "type": 0,
       "value": "Οποιαδήποτε ποιότητα"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικέτας"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικετών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -143103,6 +146135,176 @@
       "value": "Αιτήματα που έκανε αυτό το προφίλ, ομαδοποιημένα με βάση το επόμενο βήμα."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Υπεύθυνος έγκρισης"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Οι διαθέσιμες ρυθμίσεις άλλαξαν. Επιλέξτε ξανά πριν συνεχίσετε."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια επιλογή"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία επιλογών"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία επιλογών για τον τίτλο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία επιλογών για τον τίτλο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των επιλογών αιτήματος. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Αυτές οι ρυθμίσεις ισχύουν μόνο για αυτό το αίτημα."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν ρυθμίσεις που μπορείτε να αλλάξετε για αυτό το αίτημα."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Προφίλ ποιότητας"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Αυτές οι ρυθμίσεις δεν είναι πλέον διαθέσιμες. Κλείστε αυτό το παράθυρο και ελέγξτε ξανά το αίτημα."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Αίτημα για τον τίτλο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Αιτών"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Έλεγχος του αιτήματος για τον τίτλο «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα άλλαξε. Ελέγξτε τις πιο πρόσφατες ρυθμίσεις πριν από την έγκριση."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Ορισμένες αποθηκευμένες ρυθμίσεις δεν είναι πλέον διαθέσιμες. Ελέγξτε τις τρέχουσες επιλογές πριν από την έγκριση. Οι κλειδωμένες ρυθμίσεις θα χρησιμοποιούν τις καθορισμένες προεπιλογές."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Ελέγξτε τις ρυθμίσεις που ζητήθηκαν πριν από την έγκριση."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ενημέρωση αυτού του αιτήματος."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Οι επιλογές αιτήματος αποθηκεύτηκαν."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Επιλέχθηκε από τον αιτούντα"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή διακομιστή"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ορίστηκε από τον διαχειριστή σας"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Ο αιτών πρέπει να επιλέξει νέες ρυθμίσεις στη σελίδα «Τα αιτήματά μου» πριν μπορέσετε να εγκρίνετε."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -143111,6 +146313,180 @@
     {
       "type": 0,
       "value": " – Αιτήματα"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Πρόσβαση"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "αιτήματα ανά"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "ημέρες"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Ημέρες στο χρονικό διάστημα του ορίου"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε έναν ακέραιο αριθμό αιτημάτων, 0 ή μεγαλύτερο."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε από 1 έως "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " ημέρες."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Κάποιος άλλος άλλαξε αυτές τις άδειες. Κάντε ανανέωση για να δείτε τις πιο πρόσφατες και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Άδειες αιτημάτων"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Όπως ο λογαριασμός σας"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Μπορείτε να τις κάνετε πιο αυστηρές για αυτό το προφίλ. Το προφίλ δεν αποκτά ποτέ περισσότερα από όσα επιτρέπει ο λογαριασμός σας."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αδειών αιτημάτων."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αδειών αιτημάτων…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Ανανέωση"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των αδειών αιτημάτων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Επιτρέπεται"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Απαιτείται έγκριση"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Ανενεργό"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Όριο"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένο όριο"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Χωρίς όριο"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Επιτρεπόμενα αιτήματα"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Νέο"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -143341,6 +146717,30 @@
     {
       "type": 0,
       "value": "Επερχόμενες σεζόν"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Αίτημα για άλλη έκδοση"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Αυτόματα"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Προβολή αιτημάτων"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Το αίτημά σας"
     }
   ],
   "web.requests.status.active": [
@@ -143575,6 +146975,326 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Έγκριση"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Απόρριψη"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Η ενέργεια δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν αιτήματα ακόμη."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Όλα τα αιτήματα σε αυτόν τον διακομιστή, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Υποβολή νέου αιτήματος"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα απαιτεί μια επιλογή που δεν υποστηρίζεται ακόμη σε αυτήν την έκδοση του Silo, οπότε δεν μπορεί να υποβληθεί εδώ."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Κάντε μια επιλογή."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Παλαιότερα αιτήματα"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος για παλαιότερα αιτήματα."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Υποβλήθηκαν πριν αλλάξει ο τρόπος με τον οποίο αυτός ο διακομιστής διαχειρίζεται τα αιτήματα. Όσα είναι ακόμη ανοιχτά θα ολοκληρωθούν όπως πριν."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Συμπληρώστε αυτό το πεδίο."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Η φόρμα ενημερώθηκε. Ελέγξτε τις επιλογές σας και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση περισσότερων αιτημάτων."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αιτημάτων…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν διαθέσιμες επιλογές για εσάς."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματα δεν είναι διαθέσιμα αυτήν τη στιγμή"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν είναι διαθέσιμο αυτήν τη στιγμή. Μπορείτε να βλέπετε τα αιτήματα, αλλά όχι να υποβάλετε νέα ή να τα αλλάξετε."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Το σύστημα αιτημάτων δεν είναι διαθέσιμο αυτήν τη στιγμή. Μπορείτε να βλέπετε τα αιτήματα, αλλά όχι να υποβάλετε νέα ή να τα αλλάξετε."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Αναμονή έγκρισης"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Απαιτείται παρέμβαση"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Προστέθηκε"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Τερματίστηκε"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Αφαιρέθηκε"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Σε αναμονή"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Σε εξέλιξη"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Ουρά"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει τίποτα σε αναμονή έγκρισης."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αιτημάτων."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Αιτήματα που περιμένουν την έγκρισή σας, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα άλλαξε. Ελέγξτε το και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Ζητήθηκε από τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Υποχρεωτικό"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Αιτήματα για εμφάνιση"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η επιβεβαίωση της αποστολής. Δοκιμάστε ξανά. Δεν θα σταλεί δύο φορές."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Το αίτημα ενημερώθηκε"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Ενημέρωση φόρμας…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Όλα τα αιτήματα"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Αναμονή έγκρισης"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αίτημα χρειάζεται έγκριση"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αιτήματα χρειάζονται έγκριση"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Αιτήματα από τον λογαριασμό σας, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Αιτήματα από αυτό το προφίλ, με τα νεότερα πρώτα."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -143725,6 +147445,202 @@
     {
       "type": 0,
       "value": "Προτάσεις αιτημάτων"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Άδεια αιτημάτων"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Άδεια"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα χρειάζεται έγκριση διαχειριστή."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Έγκριση"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Και τα δύο αντίγραφα θα περιμένουν την έγκριση διαχειριστή."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Αυτόματα"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Συνήθως εγκρίνεται αυτόματα."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Αποκλεισμός"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Τυπική + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Οι διαθέσιμες εκδόσεις ή ρυθμίσεις άλλαξαν. Επιλέξτε ξανά για να συνεχίσετε."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε έκδοση"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Επιλογή σεζόν"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Δύο ξεχωριστά αντίγραφα"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνονται επίσης από τον διακομιστή σας · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Κληρονόμηση"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Η «Κληρονόμηση» χρησιμοποιεί τη ρύθμιση της ομάδας ή του διακομιστή. Η μη αυτόματη έγκριση εδώ εξακολουθεί να ισχύει, εκτός αν επιλέξετε ρητά «Αυτόματα» για μια έκδοση. Η αναπαραγωγή δεν αλλάζει."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Απαιτείται"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Ανενεργό από προεπιλογή"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Μόνο όταν επιλέγεται"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Ορίστε την πρόσβαση και την έγκριση για κάθε έκδοση, μεταξύ άλλων για αντίγραφα που λείπουν από τίτλους που υπάρχουν ήδη στη βιβλιοθήκη σας. Η δρομολόγηση καθορίζει ποιες εκδόσεις εμφανίζονται. Τα όρια αναπαραγωγής παραμένουν ίδια."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Χρήση του τυπικού προφίλ του διακομιστή"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Η επιλογή έκδοσης δεν είναι πλέον διαθέσιμη. Κλείστε αυτό το παράθυρο και ελέγξτε ξανά το αίτημα."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Αίτημα και για τις δύο εκδόσεις"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Αίτημα για Τυπική"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Αίτημα για 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Έκδοση που ζητήθηκε"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Τυπική"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Εκδόσεις αιτημάτων"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Ένα αντίγραφο Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Το συνηθισμένο αίτημα δεν είναι διαθέσιμο. Επιλέξτε έκδοση για να συνεχίσετε."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Συνήθεις κανόνες"
     }
   ],
   "web.search.boxSets": [
@@ -144331,6 +148247,30 @@
       "value": "Προσβασιμότητα"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Ορισμός κωδικού πρόσβασης"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Αυτός ο λογαριασμός δεν έχει ακόμα κωδικό πρόσβασης. Ορίστε έναν για να συνδέεστε στον ιστότοπο αυτού του διακομιστή και σε εφαρμογές που ζητούν κωδικό πρόσβασης."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Ο κωδικός πρόσβασης ορίστηκε. Μπορείτε πλέον να συνδέεστε με αυτόν."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Ορισμός…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144371,6 +148311,18 @@
     {
       "type": 0,
       "value": "Μόνο το κύριο προφίλ μπορεί να αλλάξει τον κοινόχρηστο κωδικό πρόσβασης του λογαριασμού. Απαιτείται ο τρέχων κωδικός πρόσβασής σας."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο ορισμός του κωδικού πρόσβασης."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Αυτός ο λογαριασμός έχει ήδη κωδικό πρόσβασης. Μπορείτε να τον αλλάξετε σε αυτήν τη σελίδα."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145503,6 +149455,20 @@
       "value": "Αφαίρεση συσκευής"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Η αφαίρεση της εφαρμογής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " την αποσυνδέει και διακόπτει τις μελλοντικές λήψεις. Τα αρχεία που έχουν ήδη αποθηκευτεί ενδέχεται να παραμείνουν στη συσκευή. Για να χρησιμοποιήσετε ξανά αυτήν την εφαρμογή, επιτρέψτε την στο Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -145758,7 +149724,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Άλλη εφαρμογή"
+      "value": "Τρίτου κατασκευαστή"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -146009,6 +149975,12 @@
       "value": "Δεν ήταν δυνατή η επαναφορά των συντομεύσεων"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση αυτής της ρύθμισης"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -146099,6 +150071,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση αυτής της ρύθμισης. Ανανεώστε τη σελίδα για να δοκιμάσετε ξανά."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -151033,6 +155011,12 @@
       "value": "Εισαγάγετε το PIN του κύριου προφίλ για να λάβετε κωδικό για την εφαρμογή Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Συνδεθείτε με τον πάροχό σας σε αυτόν τον ιστότοπο και, στη συνέχεια, επιλέξτε ξανά «Άνοιγμα στο Silo»."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -151507,6 +155491,12 @@
     {
       "type": 0,
       "value": "Έτος"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένα"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -154098,7 +158088,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Συνδεθείτε ξανά για να διαχειριστείτε τις συσκευές σας"
+      "value": "Για να συνεχίσετε την παρακολούθηση εδώ, διαχειριστείτε τις συσκευές σας στην εφαρμογή Silo ή συνδεθείτε σε αυτόν τον διακομιστή σε ένα παράθυρο ιδιωτικής περιήγησης."
     }
   ],
   "web.settings.signInAgain.useApp": [

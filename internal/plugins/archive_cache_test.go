@@ -30,7 +30,7 @@ func binaryRelease(t *testing.T, version string, binary []byte) (*pluginv1.Plugi
 	if err != nil {
 		t.Fatal(err)
 	}
-	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binary)
+	archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryOf(binary))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,10 +193,10 @@ func TestArchiveCacheEnsureMarksOnlyDamagedArchivesUnreadable(t *testing.T) {
 	manifest, manifestBytes, _ := binaryRelease(t, "0.0.19", binary)
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)
-	if err := writeArchiveEntry(writer, "manifest.json", manifestBytes); err != nil {
+	if err := writeArchiveEntry(writer, "manifest.json", bytes.NewReader(manifestBytes)); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeArchiveEntry(writer, "plugin", binary); err != nil {
+	if err := writeArchiveEntry(writer, "plugin", bytes.NewReader(binary)); err != nil {
 		t.Fatal(err)
 	}
 	extra, err := writer.CreateHeader(&zip.FileHeader{Name: "assets/extra.txt", Method: zip.Store})
@@ -217,7 +217,7 @@ func TestArchiveCacheEnsureMarksOnlyDamagedArchivesUnreadable(t *testing.T) {
 	dirManifest, dirManifestBytes, _ := binaryRelease(t, "0.0.19", nil)
 	var dirBuffer bytes.Buffer
 	dirWriter := zip.NewWriter(&dirBuffer)
-	if err := writeArchiveEntry(dirWriter, "manifest.json", dirManifestBytes); err != nil {
+	if err := writeArchiveEntry(dirWriter, "manifest.json", bytes.NewReader(dirManifestBytes)); err != nil {
 		t.Fatal(err)
 	}
 	dirHeader := &zip.FileHeader{Name: "plugin", Method: zip.Store}
@@ -535,7 +535,7 @@ func TestArchiveCacheRejectsSupersededSameVersionDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, err := buildBinaryPluginArchive(raw, binary)
+		data, err := buildBinaryPluginArchive(raw, binaryOf(binary))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -609,7 +609,7 @@ func TestArchiveCacheKeepsPluginsWhoseIDsDifferOnlyInSeparators(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binary)
+		archiveBytes, err := buildBinaryPluginArchive(manifestBytes, binaryOf(binary))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -952,7 +952,7 @@ func (f *platformBuildFixture) cache(t *testing.T) *ArchiveCache {
 		if err != nil {
 			return nil, err
 		}
-		return &downloadedBinary{data: f.hostBinary, checksum: manifest.Checksum, manifest: manifest, manifestJSON: manifestJSON, signature: f.signature}, nil
+		return &downloadedBinary{binary: binaryOf(f.hostBinary), checksum: manifest.Checksum, manifest: manifest, manifestJSON: manifestJSON, signature: f.signature}, nil
 	}}
 	return cache
 }

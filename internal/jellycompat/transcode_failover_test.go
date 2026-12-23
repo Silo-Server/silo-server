@@ -436,8 +436,8 @@ func TestCompatMoveToThisServerRequiresLocalRecipeCapabilities(t *testing.T) {
 				t.Fatalf("set the tone-map mode: %v", err)
 			}
 			f.handler.HWAccel = playback.HWAccelNone
-			f.handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return local, nil
+			f.handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{Capabilities: local}, nil
 			}
 		}
 	}

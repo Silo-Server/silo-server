@@ -10,14 +10,16 @@ import (
 )
 
 type fakeRoomPolicy struct {
+	seek          bool
 	calls, user   int
 	room, profile string
 	policy        watchtogether.GuestControlPolicy
 	err           error
 }
 
-func (f *fakeRoomPolicy) UpdateWatchTogetherPolicy(_ context.Context, room string, user int, profile string, policy watchtogether.GuestControlPolicy) (watchtogether.Snapshot, string, error) {
+func (f *fakeRoomPolicy) UpdateWatchTogetherPolicy(_ context.Context, room string, user int, profile string, policy watchtogether.GuestControlPolicy, seek bool) (watchtogether.Snapshot, string, error) {
 	f.calls++
+	f.seek = seek
 	f.user = user
 	f.room = room
 	f.profile = profile
@@ -36,8 +38,12 @@ func TestWatchTogetherPolicy(t *testing.T) {
 		t.Fatal("invalid dispatch")
 	}
 	rec := do(t, h, http.MethodPatch, path, `{"guest_control_policy":"guest_play_pause"}`, profileOwner())
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"guest_control_policy":"host_only"`) || f.policy != "guest_play_pause" || f.user != 1 || f.profile != "p-owner" || f.room != "room" {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"guest_control_policy":"host_only"`) || f.seek || f.policy != "guest_play_pause" || f.user != 1 || f.profile != "p-owner" || f.room != "room" {
 		t.Fatalf("%d %s %+v", rec.Code, rec.Body.String(), f)
+	}
+	rec = do(t, h, http.MethodPatch, path, `{"guest_control_policy":"guest_play_pause","guests_can_seek":true}`, profileOwner())
+	if rec.Code != http.StatusOK || !f.seek {
+		t.Fatalf("explicit seek grant rejected: %s", rec.Body)
 	}
 	for _, tc := range []struct {
 		err    error

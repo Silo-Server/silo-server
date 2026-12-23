@@ -97,16 +97,19 @@ type DirectConnectionWithdrawInput struct {
 func registerDirectConnectionsCoordination(reg *Registry) {
 	registerDirectConnectionsSignaling(reg)
 	capability := humaOp(http.MethodGet, Prefix+"/capabilities/direct-connections", "getDirectConnectionsCapability", "direct-connections", "Discover whether this server offers direct connections to the calling client, and the values its engine needs.")
-	Register(reg, Operation{Operation: capability, Class: ClassProfileScoped, ServiceBacked: true}, reg.getDirectConnectionsCapability)
+	Register(reg, withOrigins(Operation{Operation: capability, Class: ClassProfileScoped, ServiceBacked: true}, grantedCapability), reg.getDirectConnectionsCapability)
 
 	enroll := humaOp(http.MethodPost, Prefix+"/direct-connections/enrollment", "enrollDirectConnectionDevice", "direct-connections", "Enroll the calling device's engine, or renew its enrollment, and return the ticket for the coordination operations. Needs a login session; an API key or a View as user session is refused.")
 	enroll.Description = "Enrolling the same device again with the same node key renews the lease. A new node key replaces the entry and ends the old ticket. 409 direct_device_limit means the account holds the most devices it may; show the limit. 409 direct_node_key_conflict means another device holds the node key; make a new key and enroll again. 409 capability_disabled means an administrator turned direct connections off."
 	enroll.Errors = append(enroll.Errors, http.StatusConflict)
-	Register(reg, Operation{Operation: enroll, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Audited: true}, reg.enrollDirectConnectionDevice)
+	// A session another app's key opened cannot name its device
+	// (stripDeclaredDevice), so enrollment, which is keyed by device, stays with
+	// the person's own apps, as the playback connection record does.
+	Register(reg, withOrigins(Operation{Operation: enroll, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Audited: true}, grantedRefusedDeviceState), reg.enrollDirectConnectionDevice)
 
 	withdraw := humaOp(http.MethodDelete, Prefix+"/direct-connections/enrollment", "withdrawDirectConnectionDevice", "direct-connections", "Withdraw the calling device's enrollment. Withdrawing a device that is not enrolled succeeds.")
 	withdraw.DefaultStatus = http.StatusNoContent
-	Register(reg, Operation{Operation: withdraw, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}, reg.withdrawDirectConnectionDevice)
+	Register(reg, withOrigins(Operation{Operation: withdraw, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}, grantedRefusedDeviceState), reg.withdrawDirectConnectionDevice)
 }
 
 func (reg *Registry) getDirectConnectionsCapability(ctx context.Context, _ *CapabilityInput) (*DirectConnectionsCapabilityOutput, error) {

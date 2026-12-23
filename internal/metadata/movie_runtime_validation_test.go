@@ -17,10 +17,8 @@ type stubRuntimeMetadataProvider struct {
 	errs          map[string]error
 }
 
-func (p *stubRuntimeMetadataProvider) Slug() string       { return p.slug }
-func (p *stubRuntimeMetadataProvider) Name() string       { return p.slug }
-func (p *stubRuntimeMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *stubRuntimeMetadataProvider) Slug() string { return p.slug }
+func (p *stubRuntimeMetadataProvider) Name() string { return p.slug }
 func (p *stubRuntimeMetadataProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return p.searchResults, nil
 }
@@ -218,11 +216,11 @@ func TestMovieRuntimeValidationPreservesLaterErrors(t *testing.T) {
 	const title = "Signal"
 	const year = 2022
 	hints := &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 80 * 60}
-	candidates := NormalizeCandidates([]SearchResult{
+	candidates := NormalizeCandidatesForLanguage([]SearchResult{
 		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "820001"}},
 		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "820002"}},
 		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "820003"}},
-	}, matchContentTypeMovie)
+	}, matchContentTypeMovie, "")
 	permanent := errors.New("invalid detail response")
 	provider := &stubRuntimeMetadataProvider{slug: testTMDBProvider, errs: map[string]error{
 		"820002": permanent,
@@ -244,12 +242,12 @@ func TestMovieRuntimeValidationRequiresAgreementAcrossProviders(t *testing.T) {
 	hints := &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 80 * 60}
 	firstIDs := map[string]string{testTMDBProvider: "820001", testTVDBProvider: "820011"}
 	secondIDs := map[string]string{testTMDBProvider: "820002", testTVDBProvider: "820012"}
-	candidates := NormalizeCandidates([]SearchResult{
+	candidates := NormalizeCandidatesForLanguage([]SearchResult{
 		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: firstIDs},
 		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: firstIDs},
 		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: secondIDs},
 		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: secondIDs},
-	}, matchContentTypeMovie)
+	}, matchContentTypeMovie, "")
 
 	for _, tc := range []struct {
 		name    string

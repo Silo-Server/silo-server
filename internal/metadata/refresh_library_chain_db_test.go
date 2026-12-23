@@ -36,10 +36,8 @@ type chainSimProvider struct {
 	calls       atomic.Int64
 }
 
-func (p *chainSimProvider) Slug() string       { return p.slug }
-func (p *chainSimProvider) Name() string       { return p.label }
-func (p *chainSimProvider) ForTypes() []string { return []string{"series"} }
-
+func (p *chainSimProvider) Slug() string { return p.slug }
+func (p *chainSimProvider) Name() string { return p.label }
 func (p *chainSimProvider) knows(ids map[string]string) bool {
 	p.calls.Add(1)
 	return ids[p.idKey] == p.id
@@ -307,7 +305,7 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 		{metadata.RefreshTargetItem, sim.seriesID},
 		{metadata.RefreshTargetEpisode, episodeID},
 	} {
-		if err := sim.service.RefreshScheduledTarget(ctx, target.targetType, target.contentID); err != nil {
+		if err := sim.service.RefreshScheduledTargetForLibrary(ctx, target.targetType, target.contentID, 0, ""); err != nil {
 			t.Fatalf("scheduled %s refresh of %s: %v", target.targetType, target.contentID, err)
 		}
 	}
@@ -330,6 +328,22 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 		if e.tmdbID != "" || e.title != "Plugin "+e.number {
 			t.Errorf("%s carries title %q and tmdb_id %q, want the plugin's title and no TMDB ID", e.number, e.title, e.tmdbID)
 		}
+	}
+	// Another node replaces the episode chain without invalidating this
+	// process's warm refresh cache. A new season offer must see the edit.
+	if err := metadata.NewChainRepository(sim.pool).SetChain(ctx, sim.folderID, []metadata.ChainEntry{
+		{PluginInstallationID: sim.installationID, CapabilityID: sim.tmdb.slug, ContentLevel: "episode", Enabled: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	_, err := catalog.NewItemRepository(sim.pool).SeasonRequestOrder(ctx, sim.seriesID, func(rows []catalog.EpisodeProvider) (string, error) {
+		var err error
+		got, err = sim.service.DefaultEpisodeProvider(rows)
+		return got, err
+	})
+	if err != nil || got != sim.tmdb.slug {
+		t.Fatalf("season request provider after chain replacement = %q, %v; want %q", got, err, sim.tmdb.slug)
 	}
 }
 
@@ -424,7 +438,7 @@ func (sim *chainSim) checkDisabledMatchAfterFailure(t *testing.T, artwork bool) 
 		t.Fatal(err)
 	}
 	if artwork {
-		if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+		if err := debts.UpsertTargetDebt(ctx, metadata.RefreshTargetItem, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

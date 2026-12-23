@@ -3,6 +3,20 @@
 > **API lifecycle:** this documents the stable `/api/v2` native contract, which locks with Silo
 > 1.0. See [the native API contract](architecture/api-contract.md).
 
+## Refreshing recommendations
+
+`GET /api/v2/recommendations/discover` may return an opaque
+`X-Silo-Discover-Scope` header on a successful read and on a 429 or 5xx problem
+after the server resolves the viewer’s access. On a transient failure, the server
+checks access again and omits the header if the policy changed during the read
+or the second check was inconclusive. Confirmation also requires an active
+credential. For profiles with a rating ceiling, the server verifies any allowance
+for unrated titles directly against the current setting. The value only supports equality
+checks for the current viewer. It grants no access. A client may keep previously
+displayed rows after a transient failure only when both responses have the same
+nonempty value and the active profile and session are unchanged. If the server
+cannot confirm the policy, the client needs a new successful read.
+
 ## Recommendation limits
 
 `GET /api/v2/recommendations/because-watched/{item_id}` accepts `limit` from
@@ -333,6 +347,20 @@ both directions, then by title. `sort_metrics.viewed_at` reports the same date o
 each card, and is absent for a title with none. This differs from
 [history ordering](#history-ordering), which uses the latest visible event whether
 or not it was a finished watch.
+
+The catalog's `progress` sort orders titles by how far the profile is into them,
+and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie, episode, or
+audiobook uses its resume point over its runtime, and an ebook its reading
+progress. A series uses its watched episodes over its available ones, counted as
+for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
+episodes without a file do not, and an episode part way through starts the series
+without adding to the share, so a series with no episode finished yet is at 0. A
+title that is finished or never started has no progress: it sorts last in both
+directions and has no `progress_ratio`. A finished movie, episode, or audiobook
+that is being played again still sorts by its resume point, but its card has no
+`progress_ratio` while its progress is marked finished. An ebook sorts by its reading progress only when `type` is
+`ebook`; in a catalog that mixes types it sorts last, though its card still
+reports the ratio.
 
 ## Feature detection
 
@@ -748,6 +776,90 @@ an episode date a provider has since corrected takes "Replace all metadata".
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 
+## Upcoming and missing episodes
+
+`GET /api/v2/catalog/items/{id}/unavailable-episodes` (`listCatalogItemUnavailableEpisodes`)
+lists the episodes of a season item that no library has a file for, in episode order. It answers
+with the same episode list items as `listCatalogItemEpisodes` and takes the same artwork and
+library query parameters. Only listed episodes with an `air_date` appear; unlisted and undated
+episodes do not. The list holds both episodes still to air and aired ones still missing: a client
+compares `air_date` (a calendar date, no time zone) with its own local date, treating today and
+later as upcoming. An episode whose `still_is_episode_still` is `false` carries series artwork in
+`still_url`, not a still of its own. A season the catalog only knows from its episodes (no season
+row) answers an empty list, and 404 when none of its episodes is in a library, as item detail does;
+the request state below answers the same 404.
+
+Season pages show these episodes as cards among the ones the library has: upcoming ones faded with
+their air date, missing ones marked missing, with more than three missing episodes in a row folded
+into one card. A missing card's request asks for the episode's season, since requests name
+seasons; it is offered under the same conditions as requesting a missing season on the series
+page.
+
+`GET /api/v2/catalog/items/{id}/request-state` (`getCatalogItemRequestState`) answers what a
+missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
+request covers the season), or `none`, with `season_number`. A `requestable` answer carries
+`request`, a `MediaRequestCreate` body naming only that season, which the client posts to
+`createRequest` unchanged. A `requested` answer also carries `requested_by_viewer` (the viewing
+profile made the active request), `following` (it will be notified when the title arrives, because
+it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
+the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
+and stops following with `unfollowRequestMedia`. For both operations send the season's
+`catalog_season_id` as a query parameter. If the series match changes or the season no longer
+resolves, the server returns 409 without changing the follow. For example, a reorder can move
+every episode out of a synthetic season. Refresh the card before trying again. A change to
+numbering still permits a follow when the season resolves to the same series. A follow covers the title's
+active request. Stopping removes every follow the profile has on the title, including one on an
+earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
+update, so a season page can read it on every view. `requestable` promises that the series is in
+the library, the season is not complete there and no active request covers it, and the profile
+may request it now, as the series request page decides it. One exception: the read does not know
+TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
+`requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
+when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. When several catalog copies share a title, the read counts the copy
+selected by the same external ID lookup as `createRequest`, without writing provider IDs. A profile with an age-rating limit
+always gets `none`, because checking the title's certification needs TMDB; it requests from the
+request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
+episode order that can renumber its seasons (another order than the provider's default, another
+layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
+TMDB's, so a request could name the wrong season. Choosing a file naming scheme or selecting
+TMDB's default order does not by itself suppress a request.
+A series with no provider of its own answers `none` too when its library's episode order provider
+is TVDB (the first enabled library holding it that sets one, as metadata reads it). The read also checks the episode rows. If metadata recorded a provider other than TMDB or
+a season number different from the original, the answer stays `none` even when the configured
+order is TMDB. When neither the series nor its libraries select a provider, the server checks
+the first remote episode provider in the series' default chain. A TVDB chain suppresses
+the offer even when the episode rows have no recorded provider. A chain led by TMDB keeps it.
+If that chain also includes TVDB and a row has no recorded numbering, the two providers can
+still disagree about which episodes belong to the requested TMDB season.
+
+Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
+checks the visible season again and locks the series and season mapping while inserting the
+request. It rechecks saved episode order and applied numbering in that transaction. If a
+refresh is writing the order or the mapping has changed, refresh the offer after HTTP 409.
+Requests made from discovery omit the catalog ID.
+
+The read takes the same
+`library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
+open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
+`none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale
+and offer it no Request chip until a new read of that season succeeds. While the reads they start at
+once are running, they offer no Request chip for the title at all. When each read runs is up to the
+client: the web app reads the seasons on screen at once and the others when they are shown again.
+
+`GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
+`state: available` on servers that offer the list and the request state. A client checks it before
+calling either and shows no such cards on servers without it.
+
+The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
+off server-wide. Off, the capability reports `state: disabled`, the list answers an empty `200`
+without looking up the item or checking its ID (an unknown or hidden item id also gets one), and
+the request state
+answers `none`, without a restart. The request state still checks that the viewer can see the
+season, so it keeps answering `404` for one they cannot. A client still holding an earlier
+`available` answer reads those empty answers, so it shows no new cards either. Query validation
+done before the handler still applies while the setting is off: an invalid artwork parameter such
+as `image_size` or `still_width` still gets a `422`.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs
@@ -803,11 +915,25 @@ Each section response reads current committed file metadata. Badge summaries hav
 no result cache: a subsequent request sees file updates, removals, and library
 moves. Clients must fetch again to update their existing cards.
 
+Movie and series cards, and `getCatalogItem` for a movie or series, carry
+`custom_overlays` when a server-defined custom overlay matches the title: each
+entry has the overlay `id` (`custom:<slug>`) and, where the overlay supplies
+them, a per-title `value` and `rank`. The definitions that say how to draw them
+come from `getOverlayConfig` (see [settings-api.md](settings-api.md)).
+Episodes, seasons and books never carry the field. It covers only titles the
+card list already shows the viewer, and a profile does not get badges from a
+collection it cannot open. A failed lookup
+leaves the field absent rather than failing the card list, so an absent field
+means no custom badges, never an error.
+
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2
 hours. A group with one episode returns an `episode` card; a larger group
-returns the `series` card, ordered by its newest arrival. Grouping ignores
+returns the `series` card, ordered by its newest arrival. When several groups
+produce the same series card, Home and the section catalog keep the newest
+group and its playback target before counting and paging. Single episodes
+keep their own cards. Grouping ignores
 how the files were scanned: one scan per imported episode, as arr webhooks
 produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
@@ -854,6 +980,36 @@ clients must send it unchanged rather than construct it from visible timestamps.
 by the stored timestamp column so the existing profile/time indexes can serve the page. Visible
 `added_at` fields remain UTC timestamps with millisecond precision.
 
+## Finished series on the watchlist
+
+`GET /api/v2/watchlist`, a catalog query with `source=watchlist` and the home
+Watchlist row leave out a series once the profile has watched every available
+episode of it. The series stays on the watchlist and shows again as soon as an
+unwatched episode becomes available. A movie the profile finishes is removed
+from the watchlist instead. Both follow the profile's stored
+`remove_watched_from_watchlist` setting, which is on by default. It has no field
+in `/api/v2`, so a client can't check whether it's on.
+
+A hidden series still takes its place in the listing's pages, so a
+`GET /api/v2/watchlist` page can hold fewer cards than its `limit`, or none,
+while `page.has_more` is true. Follow `page.next_cursor` until `page.has_more`
+is false.
+
+Reads of the stored list still count these series:
+`GET /api/v2/watchlist/{item_id}` and its `/membership` read, an item's
+`user_state.in_watchlist`, and the `in_watchlist` rule in smart filters and in
+catalog queries over the whole catalog (the default `source=query`). With
+`source=watchlist` the source still leaves them out, whatever the rules say.
+The watchlist listing can therefore hold fewer entries than an
+`in_watchlist is true` query over the whole catalog counts, and the difference
+is the finished series. A client that syncs the watchlist with another service
+should compare against the membership read or that query, not the listing or
+`source=watchlist`, or it will keep adding series that are already on the list.
+Neither read covers titles the library doesn't have; read those from
+`GET /api/v2/watchlist/titles` first, since that read also moves any title
+that has since arrived onto the library watchlist (see
+[Watchlist titles outside the library](#watchlist-titles-outside-the-library)).
+
 ## Not interested
 
 A profile marks a movie or series it does not want recommended with
@@ -885,9 +1041,10 @@ answers `403` otherwise.
 
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
-  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`. An episode or season answers `422` with the field code
-  `not_a_title`.
+  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed),
+  `no_library_access`, or `hidden_by_tag` (the title carries a custom tag the
+  profile excludes, which no allowance lifts). An episode or season answers
+  `422` with the field code `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
   remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
   `422 validation_failed` and one field error whose `code` names the reason:
@@ -953,6 +1110,14 @@ card's top-right status corner from the pair (see
 [card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
 gives both for the series and seasons on the page: a series or season is
 `played` when it has available episodes and the profile watched all of them.
+
+## Watchlist batch removals
+
+`PATCH /api/v2/watchlist` commits the profile edit atomically. With SQLite,
+the profile edit can commit before the server confirms cleanup of arrival
+notices in PostgreSQL. If the request fails, reread the watchlist before
+retrying. A removal of an absent item also clears a leftover promotion record
+for that profile on SQLite.
 
 ## Watchlist titles outside the library
 
@@ -1495,6 +1660,29 @@ the URL actually displayed, including when falling back from a backdrop to a pos
 `GET /api/v2/images/capabilities` advertises `episode_still_provenance: true`.
 Provenance does not depend on the viewer's spoiler preferences.
 
+## Batch catalog card fetch
+
+`POST /api/v2/catalog/items/batch` (`getCatalogItemsBatch`) fetches up to 100
+unique catalog item cards in request order, supporting movies, series, seasons,
+episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
+for titles in that library. Other accessible titles use their default presentation.
+Before reading `in_watchlist`, the server moves a pending watchlist title to
+the library watchlist if it matches exactly one visible movie or series and
+that item is in the batch. The entry keeps its original date.
+Series and season cards include `play_content_id` when the viewer can play an
+episode. The server uses the viewer's progress, library access and playback
+quality limit to select it. If the playback lookup fails, the server omits
+the target. A failure to read the card's watch state still fails the request.
+Episode cards include stored IMDb and TMDB ratings when available.
+The episode still appears in `poster_url`, so `poster_width` sets its target
+width, just as it does for an individual episode. Cards carry viewer `user_state`
+(`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
+/ `unplayed_count` on series and seasons) plus custom overlays. Any requested
+ID that does not exist or that the viewer cannot access is returned in
+`missing_ids` without distinguishing hidden from absent titles. Admitted to
+`catalog:read` API keys and advertised by `items_batch` on
+`GET /api/v2/catalog/search/capabilities`.
+
 ## Collection membership titles
 
 `GET /api/v2/collections/{id}/items` and
@@ -1505,6 +1693,35 @@ fall back to the ID when the title is absent. Personal membership pages hydrate
 titles through the existing viewer access filter; admin pages require acting
 administrator access. Membership identity, ordering and cursor revision checks
 are unchanged.
+
+## Bulk manual admin collection membership
+
+Manual administrator collections support bulk membership updates alongside the
+single-item `PUT` and `DELETE /api/v2/admin/collections/{id}/items/{item_id}`
+operations. Check `items_batch`, `max_items_per_replace` (5,000), and
+`max_items_per_patch` (1,000) in `GET /api/v2/admin/collections/capabilities`.
+
+- `PUT /api/v2/admin/collections/{id}/items` (`replaceAdminCollectionItems`)
+  replaces a manual collection's complete membership in requested order using
+  diff-only SQL under a 4 MiB body cap. It is guarded by `If-Match` against the
+  `items-order` validator from `GET /api/v2/admin/collections/{id}/items/order`
+  (or `If-Match: *` for intentional automation overwrites). The `items` array is
+  required and non-null; pass `[]` explicitly to clear the collection. Each
+  entry identifies one title by `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id`
+  plus `type` (`movie` or `series`). The server resolves references inside the
+  transaction using the collection's current libraries. Even with `If-Match: *`,
+  an ambiguous reference, a duplicate target or a nonempty list that matches
+  nothing returns `422` and preserves the existing members. The response reports
+  missing references in `unmatched` and `unmatched_sample`. A successful
+  replacement returns the ETag of its own commit. If a later edit changes the
+  order or membership, using that ETag for the next replacement returns `412`.
+- `PATCH /api/v2/admin/collections/{id}/items` (`patchAdminCollectionItems`)
+  incrementally adds and removes up to 1,000 combined `add` and `remove`
+  references in one unguarded, idempotent transaction. Overlapping resolved
+  targets between `add` and `remove`, duplicate resolved entries, and ambiguous
+  references answer `422`. A direct `content_id` can remove a stored member
+  after the title leaves the collection's libraries. External references still
+  resolve within those libraries. Removing an absent member has no effect.
 
 ## Server smart collection libraries
 
@@ -1675,6 +1892,46 @@ household manager can also keep a profile out of requests and request
 discovery with `requests_allowed` (boolean, default `true`); see
 [media requests](architecture/media-requests.md#who-can-request). Detect it with
 `requests_allowed_supported` on the `listProfiles` response.
+
+### Custom tags
+
+Custom tags are free-text labels an admin puts on a movie or series. No
+metadata provider writes them, so a refresh, Reset to Provider, and a rematch
+to another provider id keep them; merging two items keeps the tags of both.
+
+- Write them with `custom_tags` on `updateAdminItemMetadata` (an array; an empty
+  array clears them). Each tag is stored trimmed, with inner whitespace
+  collapsed, case-folded (Unicode full case folding, so lowercase) and in NFC,
+  and once, so `Gore` and ` GORE ` are the tag `gore`. Only the server's form
+  counts: a client may lowercase a tag as a preview, and the fold gives the
+  same tag either way, but it shows what the server returns once saved.
+  At most 50 tags of at most 64 characters each. Seasons, episodes and other item types
+  have none. `getAdminCatalogCapabilities` reports `custom_tags` when the server
+  accepts the member.
+- The item detail of a movie or series carries `custom_tags` only for a viewer
+  who curates metadata, as it does other curator-only fields, and then always,
+  as an empty array when the item has none. A client offers the tags for
+  editing only when the member is present, so a save never replaces tags it
+  could not read.
+- `listCatalogCustomTags` (`GET /api/v2/catalog/custom-tags`) returns the tags
+  on the movies and series the active profile can see, each with
+  `title_count`, most used first, and at most the 1,000 most used. It feeds the
+  suggestions in the metadata editor and in the profile editor's tag field,
+  which also takes a typed tag no visible title carries.
+
+A household manager can hide every title carrying any of a profile's
+`excluded_tags` (an array on the v2 profile operations, with the same bounds).
+They are stored like a title's tags, so they match without regard to case,
+and the database's locale plays no part. A series' tags hide its seasons and
+episodes. The limit applies everywhere the content-rating ceiling does, through
+`catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
+allowance lifts only the rating and advisory-age limits. Only a household
+manager can set or clear the field, and changing it bumps the account's access
+policy revision. Media-request discovery and the TMDB watchlist cannot apply
+it, because their titles come from TMDB and carry no tags; opening the library
+item they link to answers `404` for a hidden title. Detect support with
+`excluded_tags_supported` on the `listProfiles` response, and do not send the
+member to a server that does not report it.
 
 ## Ratings on title pages
 

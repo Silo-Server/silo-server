@@ -29,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { useLibraryRealtimeMonitoring } from "@/hooks/queries/admin/libraries";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/episodeOrder";
+import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/seriesOrdering";
 import { extraKindGroupLabel, PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
 import { languageOptions } from "@/player/utils/languageNames";
 

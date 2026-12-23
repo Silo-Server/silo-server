@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -49,16 +50,14 @@ func (f *fakeIntroRepository) CountEnabledLibraries(context.Context) (int, error
 	return f.enabledLibraries, nil
 }
 
-func (f *fakeIntroRepository) CountEligibleCandidates(context.Context) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.eligibleCandidates), nil
+func (f *fakeIntroRepository) CountEpisodeSeasons(context.Context) (int, error) {
+	return 1, nil
 }
 
 // ListEligibleCandidatePage pages eligibleCandidates by season ID, keeping
 // their order within a page. Unlike the query, it keeps an empty season ID,
 // on the first page.
-func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
+func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var seasonIDs []string
@@ -71,17 +70,25 @@ func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after
 	if len(seasonIDs) > seasons {
 		seasonIDs = seasonIDs[:seasons]
 	}
-	var page []Candidate
+	page := episodeCandidatePage{states: map[seasonStateKey]SeasonState{}}
 	for _, candidate := range f.eligibleCandidates {
 		if slices.Contains(seasonIDs, candidate.SeasonID) {
-			page = append(page, candidate)
+			page.candidates = append(page.candidates, candidate)
+			for _, hash := range rules.analysisHashes {
+				if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == hash) {
+					page.states[seasonStateKey{group: seasonGroupKey(candidate), analysisHash: hash}] = *f.seasonState
+				}
+			}
 		}
 	}
-	var next *episodeCandidateCursor
 	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
 	}
-	return page, next, nil
+	return page, nil
+}
+
+func (f *fakeIntroRepository) RecordSeasonChecks(context.Context, seasonCheckRules, []seasonCheck) error {
+	return nil
 }
 
 func (f *fakeIntroRepository) ListCandidatesForEpisode(_ context.Context, episodeID string) ([]Candidate, error) {
@@ -621,6 +628,29 @@ func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
 	}
 }
 
+// The intro and credits jobs of a season share its files, and workers analyze
+// both at once. The intro job applies the chapter intro its page placed on
+// episode 8 and the one it withdrew from episode 10 to copies of its own: the
+// credits job still reads the files as they were loaded.
+func TestIntroJobLeavesTheCreditsJobsFilesAlone(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := coldOpenSeason()
+	season[1].IntroStart, season[1].IntroEnd, season[1].IntroMarkersSource, season[1].IntroMarkersAlgorithm = nil, nil, nil, nil
+	repo := &fakeIntroRepository{fingerprints: coldOpenFingerprints(season, cfg)}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	summary, jobs := analyzer.checkEpisodePage(t.Context(), allMarkerKinds, false, season)
+	if summary.ChapterMarkersWritten != 1 || summary.ChapterMarkersWithdrawn != 1 || len(jobs) != 2 || jobs[1].kind != kindCredits {
+		t.Fatalf("summary %+v with %d jobs, want an intro placed, one withdrawn, and a job for each kind", summary, len(jobs))
+	}
+	loaded := slices.Clone(jobs[1].group.Candidates)
+	if _, err := analyzer.analyzeJob(t.Context(), jobs[0], analyzeGroupOptions{unsettledFileIDs: jobs[0].unsettledFileIDs}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(jobs[1].group.Candidates, loaded) {
+		t.Fatalf("credits job's files after the intro job = %+v, want them as loaded %+v", jobs[1].group.Candidates, loaded)
+	}
+}
+
 type preflightFailingExtractor struct{ fakeFingerprintExtractor }
 
 func (*preflightFailingExtractor) Preflight(context.Context) error {
@@ -638,7 +668,7 @@ func coldOpenFingerprints(season []Candidate, cfg Config) map[int]*Fingerprint {
 // settledIntroState is a complete intro analysis of season's one group that
 // still stands for its files.
 func settledIntroState(season []Candidate) *SeasonState {
-	group := groupCandidates(season, kindIntro, 2)[0]
+	group := groupCandidates(seasonGroupFiles(season), kindIntro, 2)[0]
 	return &SeasonState{SeasonID: group.SeasonID, MediaFolderID: group.MediaFolderID, AnalysisGroupKey: group.AnalysisGroupKey,
 		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }
