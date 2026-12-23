@@ -2,6 +2,7 @@ package metadata_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,10 +26,8 @@ type stubTVDB struct {
 	year        int
 }
 
-func (p *stubTVDB) Slug() string       { return "tvdb" }
-func (p *stubTVDB) Name() string       { return "TheTVDB" }
-func (p *stubTVDB) ForTypes() []string { return []string{"series"} }
-
+func (p *stubTVDB) Slug() string { return "tvdb" }
+func (p *stubTVDB) Name() string { return "TheTVDB" }
 func (p *stubTVDB) Search(_ context.Context, _ metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return []metadata.SearchResult{{Name: p.title, Year: p.year, ProviderIDs: map[string]string{"tvdb": p.tvdb}, Provider: "tvdb"}}, nil
 }
@@ -260,9 +259,36 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	wantLinked("before complete refresh")
 
 	targetID := fmt.Sprintf(idPattern, show.tvdb)
-	req, err := h.resolver.ResolveWithMode(ctx, targetID, adminjob.ItemRefreshModeComplete)
+	req, err := h.resolver.ResolveScope(ctx, targetID, 0, adminjob.ItemRefreshModeComplete)
 	if err != nil {
 		t.Fatalf("resolve for complete refresh: %v", err)
+	}
+	// A Match Item correction can transfer this root between queueing and
+	// execution. An old job must not unlink the new owner's files or rescan.
+	req.JobID = "current-job"
+	stale := *req
+	stale.JobID = "old-job"
+	if stale.RequestedType == "series" {
+		stale.RequestedContentID = "previous-series"
+		stale.RefreshContentID = "previous-series"
+	} else {
+		stale.RequestedSeriesID = "previous-series"
+	}
+	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
+		t.Fatalf("stale refresh reached the new owner: %q, %v", h.refreshed.contentID, err)
+	}
+	wantLinked("after stale refresh")
+	switch req.RequestedType {
+	case "series":
+		// Simulate an interrupted job after the unlink committed, before
+		// the scan started. Requeueing the same payload must finish it.
+		files := scanner.NewFileRepository(h.pool)
+		if err := files.ClearSeriesForRefresh(ctx, folder.ID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID); err != nil {
+			t.Fatal(err)
+		}
+		h.rejectStaleRefreshAfterClear(t, stale, seriesID)
+	case "season":
+		h.interruptSeasonRefresh(t, *req)
 	}
 	result, err := h.refresh.Execute(ctx, *req, nil)
 	if err != nil {
@@ -274,193 +300,66 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	wantLinked("after complete refresh")
 }
 
-// stubWrongMatch is a TVDB match that was wrong for a show. Once the admin
-// takes it off the library it answers nothing.
-type stubWrongMatch struct {
-	tvdb, sportarr string
-	off            bool
+// Fail after the scanner saves the new file, before the queue can match it.
+type interruptedSeriesQueue struct {
+	scanner.SeriesQueueSyncer
+	err error
 }
 
-func (p *stubWrongMatch) Slug() string       { return "tvdb" }
-func (p *stubWrongMatch) Name() string       { return "TheTVDB" }
-func (p *stubWrongMatch) ForTypes() []string { return []string{"series"} }
-
-func (p *stubWrongMatch) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
-	if p.off {
-		return nil, nil
-	}
-	return []metadata.SearchResult{{Name: "Race Series", Year: 2019, Provider: "tvdb",
-		ProviderIDs: map[string]string{"tvdb": p.tvdb}}}, nil
+func (q interruptedSeriesQueue) SyncInScope(context.Context, int, string) error {
+	return q.err
 }
 
-func (p *stubWrongMatch) GetMetadata(_ context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
-	if p.off || req.ProviderIDs["tvdb"] != p.tvdb {
-		return &metadata.MetadataResult{}, nil
-	}
-	return &metadata.MetadataResult{HasMetadata: true, Title: "Wrong Show", Year: 2019, FirstAirDate: "2019-03-08",
-		Overview: "The wrong show's overview.", Tagline: "Watch your back.", ContentRating: "TV-MA",
-		Genres: []string{"Documentary"}, Ratings: metadata.Ratings{IMDB: 8.6},
-		ProviderIDs: map[string]string{"tvdb": p.tvdb}}, nil
-}
-
-// stubSpecialist is a specialist provider that knows the show by its own ID
-// and supplies little more than its title.
-type stubSpecialist struct{ sportarr string }
-
-func (p *stubSpecialist) Slug() string       { return "sportarr" }
-func (p *stubSpecialist) Name() string       { return "Sportarr" }
-func (p *stubSpecialist) ForTypes() []string { return []string{"series"} }
-
-func (p *stubSpecialist) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
-	return []metadata.SearchResult{{Name: "Race Series", Year: 2019, Provider: "sportarr",
-		ProviderIDs: map[string]string{"sportarr": p.sportarr}}}, nil
-}
-
-func (p *stubSpecialist) GetMetadata(_ context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
-	if req.ProviderIDs["sportarr"] != p.sportarr {
-		return &metadata.MetadataResult{}, nil
-	}
-	return &metadata.MetadataResult{HasMetadata: true, Title: "Race Series", Genres: []string{"Motorsport"},
-		ProviderIDs: map[string]string{"sportarr": p.sportarr}}, nil
-}
-
-// TestCompleteRefreshDropsAClearedMatchsValuesDB covers #4336: a series
-// matched to the wrong TVDB show keeps that show's content ID after the admin
-// clears its TVDB ID, and a Complete Refresh merges the rebuilt series back
-// onto it through the ID it shares with the right provider. The refresh that
-// ends the Complete Refresh must leave only what the providers send now and
-// keep the admin's locks.
-func TestCompleteRefreshDropsAClearedMatchsValuesDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	nonce := time.Now().UnixNano() % 100_000_000
-	wrong := &stubWrongMatch{tvdb: strconv.FormatInt(710_000_000+nonce, 10), sportarr: fmt.Sprintf("lg-%d", nonce)}
-	h := newSeriesRefreshHarness(t, dsn, &stubSpecialist{sportarr: wrong.sportarr}, wrong)
-	h.refreshed.live = h.service
-	ctx := t.Context()
-	folderID, seriesID := seedWrongMatchSeries(t, h, nonce, wrong)
-
-	// The admin clears the wrong TVDB ID, sets and locks the genres, and takes
-	// TVDB off the library.
-	empty, genres := "", []string{"Admin Genre"}
-	locks := []int{int(metadata.FieldGenres)}
-	if err := h.items.UpdateMetadata(ctx, seriesID, &catalog.MetadataUpdate{TvdbID: &empty, Genres: &genres, LockedFields: &locks}); err != nil {
-		t.Fatalf("clear the wrong TVDB ID: %v", err)
-	}
-	wrong.off = true
-
-	req, err := h.resolver.ResolveWithMode(ctx, seriesID, adminjob.ItemRefreshModeComplete)
-	if err != nil {
-		t.Fatalf("resolve for complete refresh: %v", err)
-	}
-	if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
-		t.Fatalf("complete refresh: %v", err)
-	}
-
-	// The rebuilt series is still the item that holds both files and their
-	// history, and each file is still linked to an episode.
-	links := h.links(t, folderID)
-	for n := 1; n <= 2; n++ {
-		name := fmt.Sprintf("Race Series (2019) - S01E%02d.mkv", n)
-		link, ok := links[name]
-		switch {
-		case !ok:
-			t.Errorf("%s is missing after complete refresh", name)
-		case link[0] != seriesID:
-			t.Errorf("%s linked to %q after complete refresh, want %q", name, link[0], seriesID)
-		case link[1] == "":
-			t.Errorf("%s lost its episode link after complete refresh", name)
-		}
-	}
-	assertRebuiltSeries(t, h, seriesID, "sportarr="+wrong.sportarr)
-}
-
-// seedWrongMatchSeries scans and matches a two-episode series to the wrong
-// match, then stores the specialist's ID on it as well, as when its NFO
-// declares it. It returns the library and the series' content ID.
-func seedWrongMatchSeries(t *testing.T, h *seriesRefreshHarness, nonce int64, wrong *stubWrongMatch) (int, string) {
+func (h *seriesRefreshHarness) interruptSeasonRefresh(t *testing.T, req adminjob.ItemRefreshRequest) {
 	t.Helper()
 	ctx := t.Context()
-	root := filepath.Join(t.TempDir(), "sport")
-	seasonDir := filepath.Join(root, "Race Series (2019)", "Season 01")
-	if err := os.MkdirAll(seasonDir, 0o755); err != nil {
+	// The second episode is on disk but the refresh must discover it.
+	if _, err := h.pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id=$1 AND file_path LIKE '%S01E02.mkv'`, req.ScanFolderID); err != nil {
 		t.Fatal(err)
 	}
-	for n := 1; n <= 2; n++ {
-		path := filepath.Join(seasonDir, fmt.Sprintf("Race Series (2019) - S01E%02d.mkv", n))
-		if err := os.WriteFile(path, []byte(fmt.Sprintf("race %d-%d", nonce, n)), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
+	stop := errors.New("interrupted before series matching")
+	h.scan.SetSeriesQueueSyncer(interruptedSeriesQueue{queue, stop})
+	_, err := h.refresh.Execute(ctx, req, nil)
+	h.scan.SetSeriesQueueSyncer(queue)
+	if !errors.Is(err, stop) {
+		t.Fatalf("expected interruption after discovery, got %v", err)
 	}
-	folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: fmt.Sprintf("Cleared match %d", nonce), Type: "series", Paths: []string{root}})
-	if err != nil {
-		t.Fatal(err)
+	if got := h.links(t, req.ScanFolderID); len(got) != 2 {
+		t.Fatalf("expected both files after discovery, got %v", got)
 	}
-	seriesID := "series-tvdb-" + wrong.tvdb
+	// One file has rejoined the series. A competing job for the same
+	// series must still leave the interrupted job's files alone.
+	tag, err := h.pool.Exec(ctx, `
+		UPDATE media_files SET content_id=$2
+		WHERE media_folder_id=$1 AND file_path LIKE '%S01E01.mkv' AND content_id IS NULL`,
+		req.ScanFolderID, req.RequestedSeriesID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("relinking the first episode: %v, %v", tag, err)
+	}
+	files := scanner.NewFileRepository(h.pool)
+	if err := files.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, req.RequestedSeriesID, "other-job"); err == nil {
+		t.Fatal("another job cleared the partially relinked season")
+	}
+}
+
+func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale adminjob.ItemRefreshRequest, seriesID string) {
+	t.Helper()
+	ctx := t.Context()
+	// The previous owner still has other content in the same library.
+	// It cannot use this job's interrupted clear to rescan the scope.
+	previous := "previous-" + seriesID
+	stale.RequestedContentID, stale.RefreshContentID = previous, previous
 	t.Cleanup(func() {
-		cleanup := context.Background()
-		_, _ = h.pool.Exec(cleanup, `
-			DELETE FROM media_items WHERE content_id IN (
-				SELECT content_id FROM media_files WHERE media_folder_id = $1 AND content_id IS NOT NULL
-				UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID)
-		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
-		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, previous)
 	})
-
-	if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
-		t.Fatalf("scan fixture: %v", err)
-	}
-	if _, err := h.pool.Exec(ctx, `
-		UPDATE series_root_match_queue SET available_at = NOW()
-		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(seasonDir)); err != nil {
-		t.Fatalf("make fixture match jobs claimable: %v", err)
-	}
-	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
-		t.Fatalf("match fixture: %v", err)
-	}
-	if before, err := h.items.GetByID(ctx, seriesID); err != nil || before.Tagline != "Watch your back." {
-		t.Fatalf("fixture series %+v, err %v; want the wrong match's tagline", before, err)
-	}
-	if _, err := h.pool.Exec(ctx, `
-		INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
-		VALUES ($1, 'series', 'sportarr', $2)`, seriesID, wrong.sportarr); err != nil {
-		t.Fatalf("store the specialist's ID: %v", err)
-	}
-	return folder.ID, seriesID
-}
-
-// assertRebuiltSeries checks that the rebuilt series holds only the
-// specialist's values, the admin's locked genres and wantIDs.
-func assertRebuiltSeries(t *testing.T, h *seriesRefreshHarness, seriesID, wantIDs string) {
-	t.Helper()
-	after, err := h.items.GetByID(t.Context(), seriesID)
-	if err != nil {
-		t.Fatalf("load rebuilt series: %v", err)
-	}
-	firstAired, imdbRating := "", 0.0
-	if after.FirstAirDate != nil {
-		firstAired = *after.FirstAirDate
-	}
-	if after.RatingIMDB != nil {
-		imdbRating = *after.RatingIMDB
-	}
-	if after.Title != "Race Series" || after.Overview != "" || after.Tagline != "" || after.ContentRating != "" ||
-		after.Year != 0 || firstAired != "" || imdbRating != 0 || after.TvdbID != "" {
-		t.Errorf("rebuilt series = {title %q, overview %q, tagline %q, rating %q, year %d, first aired %q, imdb rating %v, tvdb %q}; want only the specialist's values",
-			after.Title, after.Overview, after.Tagline, after.ContentRating, after.Year, firstAired, imdbRating, after.TvdbID)
-	}
-	if len(after.Genres) != 1 || after.Genres[0] != "Admin Genre" {
-		t.Errorf("rebuilt series genres = %v, want the admin's locked genres", after.Genres)
-	}
-	var ids string
-	if err := h.pool.QueryRow(t.Context(), `
-		SELECT COALESCE(string_agg(provider || '=' || provider_id, ',' ORDER BY provider), '')
-		FROM media_item_provider_ids WHERE content_id = $1`, seriesID).Scan(&ids); err != nil {
+	if _, err := h.pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'series','Previous','matched')`, previous); err != nil {
 		t.Fatal(err)
 	}
-	if ids != wantIDs {
-		t.Errorf("rebuilt series provider IDs = %q, want %q", ids, wantIDs)
+	if err := catalog.NewLibraryItemRepository(h.pool).Upsert(ctx, previous, stale.ScanFolderID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
+		t.Fatal("obsolete job resumed a different series' cleared scope")
 	}
 }

@@ -182,12 +182,17 @@ server B after a switch. Rules:
   server+account and stops persistent capture (breadcrumbs/debug files); the
   in-memory ring keeps running (memory-only, never uploaded without a later
   explicit action).
-- **Child/managed profiles**: the Diagnostics section is not shown to
-  profiles with `is_child`, and every diagnostics action — changing
-  settings, electing Always, the crash prompt, and manual capture/send —
-  requires a non-child profile. A crash captured while a child profile was
-  active is held pending and prompted for the next time a non-child profile
-  is active. Reports are attributed to account + capturing profile.
+- **Child profiles** follow the destination an adult chose for that account
+  and server. When the destination is their own server, child profiles can
+  capture reports, see the crash prompt and send reports. Their Diagnostics
+  section shows the destination and send action. Only adults can change
+  consent or destination. When diagnostics are off or the destination is
+  Silo Diagnostics, clients disable capture for child profiles and hide
+  both the prompt and the section.
+- Reports retain the account and profile active at capture. Clients may
+  offer a pending crash from a child profile only to that account's own
+  server. They must never send it to Silo Diagnostics, even after an adult
+  switches profiles or changes the destination.
 - The crash prompt and the manual flow both offer **View report** — a
   human-readable summary (incident, categories and line counts, device
   identity, destination server) before anything is sent.

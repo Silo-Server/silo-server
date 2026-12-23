@@ -29,6 +29,8 @@ import { PathText } from "@/components/PathText";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
+import { MinResumeField } from "./MinResumeField";
+import { NewProfileSubtitles } from "./NewProfileSubtitles";
 import { PausedPlaybackGroup } from "./PausedPlaybackGroup";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
@@ -257,16 +259,10 @@ export default function PlaybackSettings() {
             onChange={(v) => form.setValue("playback.watched_threshold", v)}
             restartRequired={restartKeys.has("playback.watched_threshold")}
           />
-          <SettingField
-            label={t("web.admin.settings.playback.watch.minResume")}
-            type="number"
-            unit={t("web.admin.common.units.percent")}
-            description={t("web.admin.settings.playback.watch.minResumeDescription")}
-            value={form.getValue("playback.min_resume_threshold")}
-            onChange={(v) => form.setValue("playback.min_resume_threshold", v)}
-            restartRequired={restartKeys.has("playback.min_resume_threshold")}
-          />
+          <MinResumeField form={form} />
         </FieldGroup>
+
+        <NewProfileSubtitles form={form} />
 
         <PausedPlaybackGroup form={form} />
 

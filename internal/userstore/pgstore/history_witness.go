@@ -11,6 +11,10 @@ import (
 // Plays compare by whole second; within one, a completed play beats a partial
 // one, so a stop and a mark-played in the same second show as completed.
 func (s *PostgresUserStore) LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error) {
+	return (watchedBatchReader{db: s.pool, userID: s.userID}).LatestHistoryIDs(ctx, profileID, groups)
+}
+
+func (s watchedBatchReader) LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error) {
 	result := make(map[string]string, len(groups))
 	if len(groups) == 0 {
 		return result, nil
@@ -19,7 +23,7 @@ func (s *PostgresUserStore) LatestHistoryIDs(ctx context.Context, profileID stri
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `
+	rows, err := s.db.Query(ctx, `
  SELECT DISTINCT ON (g.key) g.key, latest.id
  FROM jsonb_each($3::jsonb) g
  CROSS JOIN LATERAL jsonb_array_elements_text(g.value) member(media_item_id)

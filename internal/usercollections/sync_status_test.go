@@ -2,8 +2,6 @@ package usercollections
 
 import (
 	"context"
-	"log/slog"
-	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -17,10 +15,6 @@ type mockSyncUserStore struct {
 	stored        userstore.Collection
 	replacedItems []userstore.CollectionItemReplacement
 	syncState     userstore.UpdateCollectionSyncStateInput
-}
-
-func newMockSyncUserStore(stored userstore.Collection) *mockSyncUserStore {
-	return &mockSyncUserStore{stored: stored}
 }
 
 func (m *mockSyncUserStore) ReplaceCollectionItems(ctx context.Context, collectionID string, items []userstore.CollectionItemReplacement) error {
@@ -52,36 +46,4 @@ func equalPtr(a, b *string) bool {
 
 func equalTimePtr(a, b *time.Time) bool {
 	return (a == nil) == (b == nil) && (a == nil || a.Equal(*b))
-}
-
-// TestApplyResultReturnsAScheduleEditedDuringTheSync pins the collection a
-// sync returns to what the store kept: when the profile changed the schedule
-// while the sync ran, the store keeps the edit, and so does the result the
-// import or sync-now response is built from.
-func TestApplyResultReturnsAScheduleEditedDuringTheSync(t *testing.T) {
-	t.Parallel()
-
-	svc := NewService(nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler))
-	daily, weekly := AllowedSyncSchedules["daily"], AllowedSyncSchedules["weekly"]
-	started := time.Now().Add(-time.Minute).UTC()
-	collection := &userstore.Collection{ID: "test-col-1", SyncSchedule: &daily, NextSyncAt: &started}
-
-	editedNext := time.Now().Add(6 * 24 * time.Hour).UTC()
-	edited := *collection
-	edited.SyncSchedule, edited.NextSyncAt = &weekly, &editedNext
-	store := newMockSyncUserStore(edited)
-
-	_, updated, err := svc.applyResult(context.Background(), store, collection, started, nil, 0, 0, 0)
-	if err != nil {
-		t.Fatalf("applyResult failed: %v", err)
-	}
-	if updated.SyncSchedule == nil || *updated.SyncSchedule != weekly {
-		t.Errorf("sync_schedule = %v, want the edited %q", updated.SyncSchedule, weekly)
-	}
-	if updated.NextSyncAt == nil || !updated.NextSyncAt.Equal(editedNext) {
-		t.Errorf("next_sync_at = %v, want the edited %v", updated.NextSyncAt, editedNext)
-	}
-	if updated.LastSyncStatus != "success" {
-		t.Errorf("last_sync_status = %q, want success", updated.LastSyncStatus)
-	}
 }

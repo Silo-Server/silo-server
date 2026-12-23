@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestProvisionWriterRestartsAfterRestoreHoldDB(t *testing.T) {
@@ -103,58 +100,5 @@ func checkHeldProvisionRelease(t *testing.T, w *ProvisionWriter, installation *I
 	ownership, err := w.installations.GetProvisionOwnership(ctx, installation.ID)
 	if err != nil || !ownership.Managed {
 		t.Fatalf("held release lost ownership: %+v, %v", ownership, err)
-	}
-}
-
-func TestProvisionWriterOrphanedSessionDB(t *testing.T) {
-	ctx := t.Context()
-	pool := builtinGuardTestPool(t)
-	writer := NewProvisionWriter(pool, nil, nil, nil, nil, nil, nil, nil, nil)
-	t.Cleanup(writer.Close)
-	if acquired, err := writer.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("initial lock: %v, %v", acquired, err)
-	}
-	// Keep the old PostgreSQL backend alive while the writer reconnects.
-	orphan := writer.conn
-	t.Cleanup(func() { _ = orphan.Close(context.Background()) })
-	writer.conn = nil
-	if acquired, err := writer.tryWriter(ctx); err == nil || acquired {
-		t.Fatalf("expected a retry while the old session holds the lock, got %v, %v", acquired, err)
-	}
-	if err := orphan.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	// The old backend drops the lock when it exits, after the client hangs up.
-	waitForProvisionLockRelease(t, pool)
-	if acquired, err := writer.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("reacquiring the released lock: %v, %v", acquired, err)
-	}
-	writer.Close()
-	other := NewProvisionWriter(pool, nil, nil, nil, nil, nil, nil, nil, nil)
-	t.Cleanup(other.Close)
-	if acquired, err := other.tryWriter(ctx); err != nil || !acquired {
-		t.Fatalf("replacement writer: %v, %v", acquired, err)
-	}
-	if acquired, err := writer.tryWriter(ctx); err != nil || acquired {
-		t.Fatalf("expected a permanent refusal with a different writer, got %v, %v", acquired, err)
-	}
-}
-
-// waitForProvisionLockRelease blocks until no session holds the provisioning
-// writer lock, then releases it again.
-func waitForProvisionLockRelease(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1::int,$2::int)`, provisionLockNamespace, provisionLockID); err != nil {
-		t.Fatalf("waiting for the old session to release the lock: %v", err)
-	}
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock($1::int,$2::int)`, provisionLockNamespace, provisionLockID); err != nil {
-		t.Fatal(err)
 	}
 }

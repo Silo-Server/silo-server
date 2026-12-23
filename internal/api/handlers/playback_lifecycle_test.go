@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,22 +100,100 @@ func TestLifecycleEventsReachAdministratorsOnly(t *testing.T) {
 	}
 }
 
-// TestSweptEndRecordsTheAcceptedPosition covers a native session the sweep
-// ends from its recorded facts after a seek back: the history takes the
-// attempt's last accepted position, not the further one the shared row last
-// saw.
-func TestSweptEndRecordsTheAcceptedPosition(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 100}); err != nil {
-		t.Fatal(err)
-	}
-	live := *f.session
-	live.Position = 1000
-	admin := &liveRowAdminStore{live: &live}
-	f.handler.AdminStore = admin
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
-	f.handler.endLifecycleFromFacts(context.Background(), nil, f.session.ID, PlaybackEndExpired, time.Now())
-	if len(admin.history) != 1 || admin.history[0].EndPositionSeconds != 100 {
-		t.Fatalf("admin history = %+v, want one row at the accepted 100", admin.history)
+// lockedPlaybackAdminStore records history written by an expiry goroutine.
+type lockedPlaybackAdminStore struct {
+	savedWatchAdminStore
+	mu sync.Mutex
+}
+
+func (s *lockedPlaybackAdminStore) RecordHistory(_ context.Context, entry AdminPlaybackHistoryEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, entry)
+	return nil
+}
+
+func (s *lockedPlaybackAdminStore) DeleteSession(context.Context, string) error { return nil }
+
+func (s *lockedPlaybackAdminStore) recorded() []AdminPlaybackHistoryEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AdminPlaybackHistoryEntry(nil), s.history...)
+}
+
+// A native session whose client keeps posting the same position, unpaused,
+// is ended by the reaper once it has gone NoProgressSessionGrace without
+// playback progress (#666). The expiry must not read its own reports as
+// another replica's and drop the copy: not when the database clock runs ahead
+// of this server's, not when a heartbeat has reached the row but not this copy,
+// and not when the last report was a pause a remote resume has since ended.
+func TestHeartbeatingSessionWithoutProgressIsEnded(t *testing.T) {
+	for name, last := range map[string]func(*testing.T, *playbackServiceFixture, func(int64, bool)){
+		"database clock ahead": func(_ *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, false)
+			f.session.LastActivityAt = f.session.LastActivityAt.Add(-time.Second)
+		},
+		"heartbeat in flight": func(t *testing.T, f *playbackServiceFixture, _ func(int64, bool)) {
+			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+			if _, err := store.ApplyProgress(f.ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 3, Position: 42}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"resumed remotely after its last report": func(t *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, true)
+			if _, err := f.manager.SetPaused(f.session.ID, false, 3, nil); err != nil {
+				t.Fatal(err)
+			}
+			f.session.LastPlaybackAt = f.session.PlanCommittedAt
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			admin := &lockedPlaybackAdminStore{}
+			f.handler.AdminStore = admin
+			f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+			f.handler.StreamDeny = relayStreamDeny(t)
+			heartbeat := func(sequence int64, paused bool) {
+				t.Helper()
+				view, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: sequence, Position: 42, IsPaused: paused})
+				if err != nil || view.Outcome != PlaybackOutcomeApplied {
+					t.Fatalf("heartbeat %d = %+v, %v", sequence, view, err)
+				}
+			}
+			heartbeat(1, false)
+			stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+			f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+			heartbeat(2, false)
+			last(t, f, heartbeat)
+
+			if expired := f.manager.CleanStale(); len(expired) != 1 {
+				t.Fatalf("reaped %d sessions, want the one reporting the same position", len(expired))
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for len(admin.recorded()) == 0 {
+				if time.Now().After(deadline) {
+					record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+					if err != nil {
+						t.Fatalf("expiry recorded no end; attempt: %v", err)
+					}
+					t.Fatalf("expiry recorded no end; attempt stopped_at=%v stop_id=%q", record.StoppedAt, record.StopID)
+				}
+				time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
+			}
+			if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+				t.Fatalf("history = %+v, want one expired end", history)
+			}
+			record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if record.StoppedAt == nil || record.StopID != stalledStopID(f.session.ID) {
+				t.Fatalf("attempt stopped_at=%v stop_id=%q, want it stopped under the stalled stop id", record.StoppedAt, record.StopID)
+			}
+			if !f.handler.StreamDeny.Denied(context.Background(), f.session.ID) {
+				t.Fatal("expiry did not deny the session's stream tokens")
+			}
+		})
 	}
 }

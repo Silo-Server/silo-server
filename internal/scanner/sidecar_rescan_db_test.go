@@ -11,6 +11,62 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+func newSidecarRescanLibrary(t *testing.T) (*batchedScanLibrary, noVideoTestProbe, string, string) {
+	t.Helper()
+	const name = "Film (2020)"
+	lib := newBatchedScanLibrary(t, newScannerTestPool(t), "movies", []string{name + ".mkv"}, 1)
+	probe := writeNoVideoTestProbe(t)
+	lib.scanner.ffprobePath = probe.path
+	lib.scan("first scan")
+	return lib, probe, filepath.Join(lib.root, name+".mkv"), filepath.Join(lib.root, name+".en.srt")
+}
+
+// A subtitle download must not erase the video's probe facts if
+// FFprobe becomes unavailable after the first scan.
+func TestRescanKeepsProbeWhenOnlySidecarsChangeDB(t *testing.T) {
+	lib, probe, movie, sub := newSidecarRescanLibrary(t)
+	runs := probe.runs(t, movie)
+
+	writeTestFile(t, probe.failFlag, "fail")
+	writeTestFile(t, sub, "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+	lib.scan("added subtitle")
+	stored, err := lib.scanner.fileRepo.GetByPath(t.Context(), movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.CodecVideo != "h264" || stored.ProbeUpdatedAt == nil || stored.ProbeFailedAt != nil {
+		t.Fatalf("probe after adding a subtitle: codec=%q, updated=%v, failed=%v",
+			stored.CodecVideo, stored.ProbeUpdatedAt, stored.ProbeFailedAt)
+	}
+	if len(stored.ExternalSubtitles) != 1 || stored.ExternalSubtitles[0].Path != sub {
+		t.Fatalf("stored subtitles = %v, want %s", stored.ExternalSubtitles, sub)
+	}
+
+	if err := os.Remove(sub); err != nil {
+		t.Fatal(err)
+	}
+	lib.scan("removed subtitle")
+	if got := storedSidecarPaths(t, lib.scanner.fileRepo, movie); len(got) != 0 {
+		t.Fatalf("kept removed subtitle: %v", got)
+	}
+	if got := probe.runs(t, movie); got != runs {
+		t.Fatalf("subtitle changes triggered %d new probe runs", got-runs)
+	}
+
+	// A video replacement arriving with a sidecar still needs a fresh probe.
+	if err := os.Remove(probe.failFlag); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, sub, "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+	if err := os.Truncate(movie, oshashMinFileSize); err != nil {
+		t.Fatal(err)
+	}
+	lib.scan("changed movie and subtitle")
+	if probe.runs(t, movie) == runs {
+		t.Fatal("kept a stale probe after the video changed")
+	}
+}
+
 // A rescan that cannot list a video's sidecars must not drop the ones it
 // could not see, whichever write the rest of the scan needs. A sidecar the
 // scan can confirm is gone is still dropped.

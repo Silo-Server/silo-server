@@ -3,10 +3,12 @@ package fspath
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,8 +53,8 @@ func Stat(name string) (os.FileInfo, error) {
 // osStat is os.Stat; tests swap it to simulate a stat that never returns.
 var osStat = os.Stat
 
-// statCall is one in-flight stat that StatContext or StatOpenContext callers
-// for a path share.
+// statCall is one in-flight stat that StatContext, LstatContext or
+// StatOpenContext callers for a path share.
 type statCall struct {
 	done chan struct{}
 	info os.FileInfo
@@ -60,10 +62,12 @@ type statCall struct {
 }
 
 // statCallKey names one shared call: the same path is shared separately by
-// StatContext and StatOpenContext, which can fail differently.
+// StatContext, LstatContext and StatOpenContext, which can answer differently.
 type statCallKey struct {
-	name string
-	open bool
+	revision bool
+	name     string
+	link     bool
+	open     bool
 }
 
 var (
@@ -78,6 +82,11 @@ var (
 // however many requests give up on it.
 func StatContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name}, Stat, nil)
+}
+
+// LstatContext is Lstat that returns at the end of ctx as StatContext does.
+func LstatContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name, link: true}, Lstat, nil)
 }
 
 // StatOpenContext is StatContext through an open: it opens name, stats the
@@ -205,12 +214,54 @@ func ReadFile(name string) ([]byte, error) { return os.ReadFile(Decode(name)) }
 // filepath.Join(name, entry.Name()) is an encoded path.
 func ReadDir(name string) ([]os.DirEntry, error) {
 	entries, err := os.ReadDir(Decode(name))
+	encodeDirEntries(entries)
+	return entries, err
+}
+
+// ReadDirBatched returns the same sorted listing as ReadDir. Once a
+// directory has reached batch entries it calls beforeMore before reading
+// any further batches. The caller can limit concurrent large allocations
+// and stop a long read between batches.
+func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEntry, error) {
+	if batch <= 0 || beforeMore == nil {
+		return nil, os.ErrInvalid
+	}
+	// Require a directory at open time even if a walk's entry has changed.
+	dir, err := Open(name + string(os.PathSeparator))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.ReadDir(batch)
+	for err == nil {
+		// A short read does not establish EOF (entries may disappear
+		// between getdents and stat). Finish that batch before admitting more.
+		n := batch - len(entries)
+		if n <= 0 {
+			if err := beforeMore(); err != nil {
+				return nil, err
+			}
+			n = batch
+		}
+		var more []os.DirEntry
+		more, err = dir.ReadDir(n)
+		entries = append(entries, more...)
+	}
+	if !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	// The order of raw names determines which alias owns a directory.
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	encodeDirEntries(entries)
+	return entries, nil
+}
+
+func encodeDirEntries(entries []os.DirEntry) {
 	for i, entry := range entries {
 		if raw := entry.Name(); Encode(raw) != raw {
 			entries[i] = encodedDirEntry{entry}
 		}
 	}
-	return entries, err
 }
 
 // EvalSymlinks is filepath.EvalSymlinks for an encoded path and returns the
@@ -252,13 +303,15 @@ func Readlink(name string) (string, error) {
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
-// Every other launch inherits the environment as before.
+// A launch that opens an OpenCL device sleeps while it waits for the GPU (see
+// openCLWaitEnv). Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
 	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
+	sleepOnOpenCLWait(cmd)
 	return cmd
 }
 
@@ -315,6 +368,58 @@ func DecodeAll(args []string) []string {
 		return args
 	}
 	return out
+}
+
+// FileStamp identifies the open file and changes to its permissions, ownership or links.
+type FileStamp struct {
+	ID, Device, Links uint64
+	Mode, UID, GID    uint32
+}
+
+// FileRevision identifies a local file and its change time for in-memory
+// caches. The file may be nil when stat reports both. On other platforms
+// a missing handle returns false. A revision is local to this host.
+// The file ID alone can survive metadata updates. It does not establish
+// that the contents are unchanged.
+func FileRevision(file *os.File, info os.FileInfo) (revision string, stamp FileStamp, ok bool) {
+	return fileRevision(file, info)
+}
+
+// CurrentFileRevision rechecks the file at a path without leaving the
+// caller blocked on a stalled mount. Windows needs an open handle to read
+// a file ID. Other platforms can use the ordinary shared stat.
+func CurrentFileRevision(ctx context.Context, name string) (string, error) {
+	if runtime.GOOS != "windows" {
+		info, err := StatContext(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		rev, _, _ := FileRevision(nil, info)
+		return rev, nil
+	}
+
+	type withRevision struct {
+		os.FileInfo
+		revision string
+	}
+	info, err := sharedStat(ctx, statCallKey{name: name, revision: true}, func(name string) (os.FileInfo, error) {
+		f, err := Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		rev, _, _ := FileRevision(f, info)
+		return withRevision{info, rev}, nil
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	local, _ := info.(withRevision)
+	return local.revision, nil
 }
 
 // SameFile is os.SameFile for FileInfo values that may come from this

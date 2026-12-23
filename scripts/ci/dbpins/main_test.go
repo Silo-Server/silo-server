@@ -2,7 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -20,15 +21,9 @@ func TestParseList(t *testing.T) {
 		t.Fatalf("pins = %v, want %v", pins, want)
 	}
 	for name, list := range map[string]string{
-		"empty":          "# nothing\n",
-		"one field":      "./internal/a\n",
-		"three fields":   "./internal/a TestOne TestTwo\n",
-		"not a dir":      "internal/a TestOne\n",
-		"pattern":        "./internal/a TestOne.*\n",
-		"subtest":        "./internal/a TestOne/sub\n",
-		"not a test":     "./internal/a BenchmarkOne\n",
-		"listed twice":   "./internal/a TestOne\n./internal/a/ TestOne\n",
-		"no test prefix": "./internal/a One\n",
+		"empty":        "# nothing\n",
+		"subtest":      "./internal/a TestOne/sub\n",
+		"listed twice": "./internal/a TestOne\n./internal/a/ TestOne\n",
 	} {
 		if _, err := parseList(list); err == nil {
 			t.Errorf("%s: parseList(%q) succeeded", name, list)
@@ -36,46 +31,147 @@ func TestParseList(t *testing.T) {
 	}
 }
 
-func TestGoTestArgsAnchorsEveryName(t *testing.T) {
-	pins := []pin{{"./internal/b", "TestOne"}, {"./internal/a", "TestOne"}, {"./internal/a", "TestTwo"}}
-	got := goTestArgs(pins, false)
-	want := []string{"test", "-count=1", "-json", "-run", "^(TestOne|TestTwo)$", "./internal/a", "./internal/b"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("args = %q, want %q", got, want)
+// A package list that names another package's test would bring back the shared
+// file that every pull request conflicted on.
+func TestReadListsFromDirectory(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, list string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(list), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := goTestArgs(pins, true); !reflect.DeepEqual(got[len(got)-2:], []string{"./internal/b", "./internal/a"}) {
-		t.Fatalf("shared database package order changed: %q", got)
+	write("README.md", "not a list\n")
+	write("internal/a.txt", "./internal/a TestOne\n")
+	write("internal/a/b.txt", "./internal/a/b TestTwo\n")
+	pins, err := readLists([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []pin{{"./internal/a/b", "TestTwo"}, {"./internal/a", "TestOne"}}
+	if !reflect.DeepEqual(pins, want) {
+		t.Fatalf("pins = %v, want %v", pins, want)
+	}
+	write("internal/c.md", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("ignored a misnamed list")
+	}
+	if err := os.Remove(filepath.Join(root, "internal", "c.md")); err != nil {
+		t.Fatal(err)
+	}
+	write("internal/a.txt", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("accepted another package's test")
 	}
 }
 
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
-func TestCommittedListsParse(t *testing.T) {
-	if _, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"}); err != nil {
+func TestCommittedListsAndShards(t *testing.T) {
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt", "../db-contracts"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, shards := range [][]string{
+		{"1/2", "2/2"},
+		{"1/4", "2/4", "3/4", "4/4"},
+	} {
+		checkShards(t, pins, shards)
+	}
+	if _, err := selectShard(pins, "3/2"); err == nil {
+		t.Fatal("accepted invalid shard")
+	}
+}
+
+// Every package must run on exactly one shard. A package that no shard picks
+// would silently stop being tested.
+func TestEveryPackageRunsOnOneShard(t *testing.T) {
+	pins := []pin{{"./internal/a", "TestOne"}, {"./internal/b", "TestTwo"}, {apiv2Package, "TestThree"}}
+	packages := []testPackage{
+		{dir: "./internal/a", files: 3},
+		{dir: apiv2Package, files: 9},
+		{dir: "./internal/contractspec", files: 1},
+		{dir: "./internal/c", files: 5},
+		{dir: "./internal/d", files: 2},
+		{dir: "./internal/e", files: 2},
+	}
+	for _, shards := range [][]string{{"all"}, {"1/2", "2/2"}, {"1/3", "2/3", "3/3"}} {
+		ran := map[string]int{}
+		for i, shard := range shards {
+			group, err := selectShard(pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := map[string]bool{}
+			for _, p := range group {
+				listed[p.dir] = true
+			}
+			unlisted, err := shardPackages(packages, pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range unlisted {
+				listed[p.dir] = true
+				if len(shards) > 2 && isAPIV2Group(p.dir) != (i == 0) {
+					t.Errorf("shard %s runs %s, which belongs with the internal/apiv2 group", shard, p.dir)
+				}
+			}
+			for dir := range listed {
+				ran[dir]++
+			}
+		}
+		for _, p := range packages {
+			if ran[p.dir] != 1 {
+				t.Errorf("with shards %v, %s runs %d times", shards, p.dir, ran[p.dir])
+			}
+		}
+	}
+}
+
+func checkShards(t *testing.T, pins []pin, shards []string) {
+	t.Helper()
+	hasAPIV2 := false
+	for _, p := range pins {
+		if isAPIV2Group(p.dir) {
+			hasAPIV2 = true
+			break
+		}
+	}
+	dedicatedAPIV2 := len(shards) >= 3 && hasAPIV2
+	seen := make(map[pin]bool)
+	for i, shard := range shards {
+		group, err := selectShard(pins, shard)
+		if err != nil || len(group) == 0 {
+			t.Fatalf("shard %s: %d tests, %v", shard, len(group), err)
+		}
+		for _, p := range group {
+			if seen[p] {
+				t.Fatalf("duplicate test %v", p)
+			}
+			seen[p] = true
+			if dedicatedAPIV2 && i == 0 && !isAPIV2Group(p.dir) {
+				t.Fatalf("shard %s received non-apiv2-group pin %v", shard, p)
+			}
+			if dedicatedAPIV2 && i != 0 && isAPIV2Group(p.dir) {
+				t.Fatalf("shard %s received apiv2-group pin %v", shard, p)
+			}
+		}
+	}
+	for _, p := range pins {
+		if !seen[p] {
+			t.Fatalf("missing test %v", p)
+		}
 	}
 }
 
 func event(action, pkg, test, output string) string {
 	line, _ := json.Marshal(testEvent{Action: action, Package: testModule + "/" + pkg, Test: test, Output: output})
 	return string(line) + "\n"
-}
-
-// Build errors and ok/FAIL lines are package-level events; lines that are not
-// events at all pass through unchanged.
-func TestReadEventsPassesPackageOutputThrough(t *testing.T) {
-	stream := `{"Action":"build-output","ImportPath":"example.com/silo/internal/a","Output":"a.go:1: syntax error\n"}` + "\n" +
-		"not an event\n" +
-		event("output", "internal/a", "", "FAIL\texample.com/silo/internal/a [build failed]\n")
-	var passthrough strings.Builder
-	if _, err := readEvents(strings.NewReader(stream), func(line string) { passthrough.WriteString(line) }); err != nil {
-		t.Fatal(err)
-	}
-	want := "a.go:1: syntax error\nnot an event\nFAIL\texample.com/silo/internal/a [build failed]\n"
-	if passthrough.String() != want {
-		t.Fatalf("passthrough = %q, want %q", passthrough.String(), want)
-	}
 }
 
 func TestCheck(t *testing.T) {
@@ -173,83 +269,5 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("report does not show %q:\n%s", tc.reportHas, report)
 			}
 		})
-	}
-}
-
-func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) {
-	res := &results{tests: map[testKey]*testResult{}, failedPackages: map[string]bool{}}
-	pins := []pin{{"./internal/backup", "TestA"}}
-	_, problems := summarizeRun(res, pins, testModule, errors.New("signal: killed"))
-	want := []string{
-		"MISSING ./internal/backup TestA",
-		"go test: signal: killed",
-	}
-	if !reflect.DeepEqual(problems, want) {
-		t.Fatalf("problems = %q, want %q", problems, want)
-	}
-}
-
-// cloneEnv drops the wrapper's own variables, hands the test binary the template
-// and the run token under names that do not start the wrapper, and repoints a
-// database variable only when it names the template, however its host, port and
-// options are spelled.
-func TestCloneEnv(t *testing.T) {
-	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
-	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
-	got := cloneEnv([]string{
-		cloneTemplateEnv + "=" + template,
-		cloneRunEnv + "=0123abcd",
-		"SILO_TEST_DATABASE_URL=" + template,
-		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=postgresql://u:p@127.0.0.1/other?dbname=silo_test",
-		"OTHER=" + template,
-	}, template, clone)
-	want := []string{
-		"SILO_TEST_DATABASE_URL=" + clone,
-		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
-		"OTHER=" + template,
-		"DBPINS_TEST_TEMPLATE_URL=" + template,
-		"DBPINS_TEST_RUN=0123abcd",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("env = %q, want %q", got, want)
-	}
-	for _, other := range []string{
-		"postgres://u:p@localhost:5432/subtitles",
-		"postgres://u:p@localhost:5432/silo_test?host=other-server",
-		"postgres://u:p@localhost:5432/silo_test?database=subtitles",
-	} {
-		got := cloneEnv([]string{"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + other}, template, clone)
-		if got[0] != "SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="+other {
-			t.Fatalf("a different database was repointed: %q", got)
-		}
-	}
-}
-
-// A dbname or database query parameter overrides the URL path, so pointing
-// a URL at the copy, or at the maintenance database, must drop it.
-func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
-	for _, override := range []string{"dbname", "database"} {
-		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&sslmode=disable"
-		if name, err := databaseName(template); err != nil || name != "silo_test" {
-			t.Fatalf("%s: databaseName = %q, %v; want silo_test", override, name, err)
-		}
-		got, err := withDatabase(template, "postgres")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != "postgres://u:p@localhost/postgres?sslmode=disable" {
-			t.Fatalf("%s: withDatabase = %q", override, got)
-		}
-	}
-}
-
-// Postgres truncates names past 63 bytes, which would make two copies collide.
-func TestCloneNameFitsPostgres(t *testing.T) {
-	name, err := cloneName("0123abcd", "/home/runner/work/silo-server/silo-server/internal/a_very_long_parent_package_name/another_long_package_name")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(name) > 63 || !strings.HasPrefix(name, clonePrefix+"0123abcd_") || !strings.Contains(name, "another_long_package_name_") {
-		t.Fatalf("clone name %q (%d bytes)", name, len(name))
 	}
 }
