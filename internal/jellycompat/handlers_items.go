@@ -215,7 +215,7 @@ func (q *itemsQuery) excludeFolders() {
 	if q.allowsItemType(compatMovieType) {
 		leaves = append(leaves, compatMovieType)
 	}
-	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.parentLibraryID == 0 || q.includesEpisode) {
+	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.hasIDs || q.parentLibraryID == 0 || q.includesEpisode) {
 		leaves = append(leaves, compatEpisodeType)
 	}
 	q.itemTypes = leaves
@@ -239,9 +239,10 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	query := h.parseItemsQuery(r)
 	if query.isNotFolder {
 		query.excludeFolders()
-		// A series library holds no movies, and looking for some there reads
-		// every movie in the catalog.
-		if query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" {
+		// Looking for movies in a library that has none reads every movie in
+		// the catalog. A series library can hold one, so check.
+		if query.parentLibraryID > 0 && len(query.itemTypes) > 1 && h.inferLibraryItemType(r.Context(), session, query.parentLibraryID) == "series" &&
+			!h.libraryMayHoldMovies(r.Context(), query.parentLibraryID) {
 			query.itemType, query.itemTypes = compatEpisodeType, []string{compatEpisodeType}
 		}
 	}
@@ -2519,11 +2520,11 @@ func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Ses
 // under a library ParentId search recursively even without Recursive. A
 // non-recursive library browse whose Episode comes only from an
 // ExcludeItemTypes filter, or from no type filter, lists the library's direct
-// children, which are never episodes.
+// children, which are never episodes. Named Ids are looked up at any depth.
 func (h *ItemsHandler) mixedEpisodeBrowser(query itemsQuery) (episodeBrowser, bool) {
 	listsEpisode := (len(query.itemTypes) >= 2 && slices.Contains(query.itemTypes, compatEpisodeType)) ||
 		(!query.hasItemTypeFilter && (query.isFavorite || len(query.specificIDs) > 0))
-	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode) || !listsEpisode || !query.allowsVideo() {
+	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode && len(query.specificIDs) == 0) || !listsEpisode || !query.allowsVideo() {
 		return nil, false
 	}
 	repo, ok := h.episodeRepo.(episodeBrowser)
@@ -4599,6 +4600,20 @@ func writeCompatUpstreamError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeError(w, http.StatusInternalServerError, "ServerError", "Unexpected compat error")
+}
+
+// libraryMayHoldMovies reports whether the library has a movie, or true when it
+// can't tell. Any viewer's movie counts, so false is safe for all of them.
+func (h *ItemsHandler) libraryMayHoldMovies(ctx context.Context, libraryID int) bool {
+	pool := h.compatPool()
+	if pool == nil {
+		return true
+	}
+	var found bool
+	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_item_libraries mil
+		JOIN media_items mi ON mi.content_id = mil.content_id
+		WHERE mil.media_folder_id = $1 AND mi.type = 'movie')`, libraryID).Scan(&found)
+	return err != nil || found
 }
 
 // inferLibraryItemType looks up the collection type for a library and returns

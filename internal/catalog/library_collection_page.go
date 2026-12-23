@@ -11,8 +11,18 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// CollectionPageOptions describes the viewer, ordering and folder filter for a
+// collection page. OwnOrder uses the smart query's libraries for date added.
+// A viewer or creator can choose the same sort but still use catalog dates.
+type CollectionPageOptions struct {
+	Access     AccessFilter
+	Sort       QuerySort
+	OwnOrder   bool
+	MoviesOnly bool
+}
+
 // LibraryCollectionPage lists one window of the library collection c in the
-// order qs gives, with the number of members access admits. limit <= 0 lists
+// order opts.Sort gives, with the number of members opts.Access admits. limit <= 0 lists
 // every member from offset on. It returns the member ids; the caller hydrates
 // them.
 //
@@ -26,23 +36,10 @@ import (
 // replaces the membership between them cannot shift the window against the
 // total. A sort on viewer state the selected user store does not hold answers
 // ErrCatalogStorageUnsupported, unwrapped, before any query.
-func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
-	return r.LibraryCollectionPageWithOptions(ctx, c, CollectionPageOptions{Access: access, Sort: qs}, offset, limit)
-}
-
-// CollectionPageOptions describes the viewer, ordering and folder filter for a
-// collection page. OwnOrder uses the smart query's libraries for date added.
-// A viewer or creator can choose the same sort but still use catalog dates.
-type CollectionPageOptions struct {
-	Access     AccessFilter
-	Sort       QuerySort
-	OwnOrder   bool
-	MoviesOnly bool
-}
-
-// LibraryCollectionPageWithOptions applies MoviesOnly after the smart query's
-// membership limit so later movies cannot replace excluded series.
-func (r *CatalogResolver) LibraryCollectionPageWithOptions(ctx context.Context, c *models.LibraryCollection, opts CollectionPageOptions, offset, limit int) ([]string, int, error) {
+//
+// MoviesOnly applies after the smart query's membership limit, so later movies
+// cannot replace excluded series.
+func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, opts CollectionPageOptions, offset, limit int) ([]string, int, error) {
 	access, qs := opts.Access, opts.Sort
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
 		return nil, 0, errors.New("library collection page requires a database pool")

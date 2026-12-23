@@ -885,7 +885,7 @@ func (h *ItemsHandler) collectionViewerAccess(ctx context.Context, session *Sess
 // resolved order, which keeps its stored order or its query's own shown sort.
 func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *models.LibraryCollection, order *catalog.CollectionPageOptions, offset, limit int) (ids []string, total int, ok bool, err error) {
 	opts := *order
-	ids, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, collection, opts, offset, limit)
+	ids, total, err = h.resolver.LibraryCollectionPage(ctx, collection, opts, offset, limit)
 	if !errors.Is(err, catalog.ErrCatalogStorageUnsupported) {
 		return ids, total, true, err
 	}
@@ -894,7 +894,7 @@ func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *mo
 		return nil, 0, false, nil
 	}
 	opts.Sort = fallback
-	ids, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, collection, opts, offset, limit)
+	ids, total, err = h.resolver.LibraryCollectionPage(ctx, collection, opts, offset, limit)
 	return ids, total, true, err
 }
 
@@ -1395,7 +1395,7 @@ func (h *ItemsHandler) prepareSmartCollectionQuery(ctx context.Context, session 
 // hiddenOwnOrder instead.
 func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session *Session, c *models.LibraryCollection, offset, limit int) (contentIDs []string, total int, ok bool, err error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		contentIDs, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, c, *order, offset, limit)
+		contentIDs, total, err = h.resolver.LibraryCollectionPage(ctx, c, *order, offset, limit)
 		return contentIDs, total, err == nil, err
 	}
 	def, access, prepared := h.prepareSmartCollectionQuery(ctx, session, c)
@@ -1424,7 +1424,7 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		ids, _, err := h.resolver.LibraryCollectionPageWithOptions(ctx, c, *order, 0, 0)
+		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, *order, 0, 0)
 		return ids, err
 	}
 	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)

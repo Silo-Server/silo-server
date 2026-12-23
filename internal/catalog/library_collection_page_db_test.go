@@ -18,6 +18,14 @@ func TestSmartCollectionFolderFilterAndNamedLookupKeepItsMembersDB(t *testing.T)
 	batchEquivExec(t, f.pool, `UPDATE media_items SET content_rating = 'PG', content_rating_age = 10 WHERE content_id = ANY($1)`, f.movies)
 	batchEquivExec(t, f.pool, `UPDATE media_items SET type = 'series' WHERE content_id = $1`, f.movies[0])
 	batchEquivExec(t, f.pool, `UPDATE media_items SET content_rating = 'R', content_rating_age = 17 WHERE content_id = $1`, f.movies[1])
+	// The catalog dates reverse the order the titles entered the library.
+	for i, id := range f.movies {
+		batchEquivExec(t, f.pool, `UPDATE media_items SET created_at = '2024-01-01'::timestamptz + $2 * interval '1 day' WHERE content_id = $1`, id, i)
+		batchEquivExec(t, f.pool, `UPDATE media_item_libraries SET first_seen_at = '2024-01-01'::timestamptz - $2 * interval '1 day' WHERE content_id = $1`, id, i)
+	}
+	episode := f.movies[0] + "-episode"
+	batchEquivExec(t, f.pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'One')`, episode, f.movies[0])
+	t.Cleanup(func() { batchEquivExec(t, f.pool, `DELETE FROM episodes WHERE content_id = $1`, episode) })
 	child := f.other
 	child.MaturityLimits = access.MaturityLimits{MaxContentRating: "PG-13"}
 	series, restricted, last := f.movies[0], f.movies[1], f.movies[2]
@@ -36,19 +44,20 @@ func TestSmartCollectionFolderFilterAndNamedLookupKeepItsMembersDB(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			c, err := f.repo.Create(t.Context(), CreateLibraryCollectionInput{
 				LibraryID: f.library, Slug: f.movies[0] + "-" + name, Title: name, CollectionType: "smart", Visibility: "visible",
-				QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"video","library_ids":[%d],"match":"all","groups":[],%s"sort":{"field":"title","order":"asc"}}`, f.library, tc.limit)),
+				QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"video","library_ids":[%d],"match":"all","groups":[],%s"sort":{"field":"added_at","order":"desc"}}`, f.library, tc.limit)),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			movies, total, err := f.resolver.LibraryCollectionPageWithOptions(t.Context(), c, CollectionPageOptions{Access: tc.viewer, Sort: LibraryCollectionOwnSort(c), OwnOrder: true, MoviesOnly: true}, 0, 10)
+			movies, total, err := f.resolver.LibraryCollectionPage(t.Context(), c, CollectionPageOptions{Access: tc.viewer, Sort: LibraryCollectionOwnSort(c), OwnOrder: true, MoviesOnly: true}, 0, 10)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(movies, tc.wantMovies) || total != len(tc.wantMovies) {
 				t.Errorf("movies = %v (total %d), want %v", movies, total, tc.wantMovies)
 			}
-			named, err := f.resolver.MatchingLibraryCollectionIDs(t.Context(), c, tc.viewer, append([]string{"unknown"}, f.movies...), true)
+			// Naming an episode finds the member series it belongs to.
+			named, err := f.resolver.MatchingLibraryCollectionIDs(t.Context(), c, tc.viewer, []string{"unknown", episode, restricted, last}, true)
 			if err != nil {
 				t.Fatal(err)
 			}

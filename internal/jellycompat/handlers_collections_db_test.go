@@ -162,3 +162,76 @@ func TestBoxSetChildrenPageVisibleMembersDB(t *testing.T) {
 		t.Errorf("unrestricted viewer: got %v (total %d), want the 7 members in a library", names, total)
 	}
 }
+
+// A folder exclusion reaches the listings a server builds from its resolver: a
+// smart collection in its own order and in a default one. A series library
+// lists its episodes, and a movie that ended up there.
+func TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("jf-folders-%d", suffix)
+	var movies, shows int
+	for kind, target := range map[string]*int{"movies": &movies, "series": &shows} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, TRUE) RETURNING id`, kind, prefix+kind).Scan(target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		jellyfin12Exec(t, pool, `DELETE FROM library_collections WHERE slug LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_files WHERE content_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM episodes WHERE series_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		jellyfin12Exec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, shows})
+	})
+	for _, item := range []struct {
+		kind, title string
+		library     int
+	}{{"series", "A Series", shows}, {"movie", "B Movie", movies}, {"movie", "C Misfiled", shows}} {
+		jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, poster_path, backdrop_path, logo_path) VALUES ($1, $2, $3, $3, '', '', '')`, prefix+item.title, item.kind, item.title)
+		jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, prefix+item.title, item.library)
+	}
+	series, episode := prefix+"A Series", prefix+"episode"
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path) VALUES ($1, $2, 1, 1, 'Pilot', '', 0, '')`, episode, series)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, shows)
+	jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $2 || '.mkv')`, series, episode, shows)
+
+	browse, items := catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)
+	collections := catalog.NewLibraryCollectionRepository(pool)
+	codec := NewResourceIDCodec()
+	h := &ItemsHandler{
+		content: &visibleLibrariesContent{
+			directContentService: &directContentService{browseRepo: browse},
+			libraries:            []upstreamUserLibrary{{ID: movies, Name: "Movies", Type: "movies"}, {ID: shows, Name: "Shows", Type: "series"}},
+		},
+		userData: &mockUserDataService{}, codec: codec, mapper: newMapper(codec, &config.Config{}),
+		collections: collections, browseRepo: browse, itemRepo: items, episodeRepo: catalog.NewEpisodeRepository(pool),
+		queryExecutor: &catalog.QueryExecutor{Pool: pool}, resolver: catalog.NewCatalogResolver(browse, items),
+	}
+	smart := func(name, defaultSort string) string {
+		c, err := collections.Create(ctx, catalog.CreateLibraryCollectionInput{
+			LibraryID: movies, Slug: prefix + name, Title: name, CollectionType: "smart", Visibility: "visible", SortConfig: []byte(defaultSort),
+			QueryDefinition: fmt.Appendf(nil, `{"media_scope":"video","library_ids":[%d,%d],"sort":{"field":"title","order":"asc"}}`, movies, shows),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return codec.EncodeStringID(EncodedIDCollection, c.ID)
+	}
+	for name, tc := range map[string]struct {
+		query string
+		want  []string
+	}{
+		"own order":      {"ParentId=" + smart("own", `{}`), []string{"B Movie", "C Misfiled"}},
+		"default order":  {"ParentId=" + smart("default", `{"field":"title","order":"desc"}`), []string{"C Misfiled", "B Movie"}},
+		"series library": {"Recursive=true&ParentId=" + codec.EncodeIntID(EncodedIDLibrary, int64(shows)), []string{"C Misfiled", "Pilot"}},
+	} {
+		result := performItemsRequest(t, h, "/Items?IsFolder=false&"+tc.query)
+		var names []string
+		for _, item := range result.Items {
+			names = append(names, item.Name)
+		}
+		if !slices.Equal(names, tc.want) || result.TotalRecordCount != len(tc.want) {
+			t.Errorf("%s: got %v (total %d), want %v", name, names, result.TotalRecordCount, tc.want)
+		}
+	}
+}
