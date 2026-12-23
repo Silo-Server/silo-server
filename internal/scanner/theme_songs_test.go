@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -207,4 +208,63 @@ func TestThemeDiscoveryLeavesOfflineRootsUnreadDB(t *testing.T) {
 func discoverThemeSongs(ctx context.Context, directory string, roots []string, ffprobe string, cached map[string]themesongs.File) ([]themesongs.File, error) {
 	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
 	return d.discover(ctx, directory, cached)
+}
+
+// A library larger than the listing cache has most of its directories evicted
+// by the time the theme pass runs. The pass must list only those that held a
+// theme when the scan walked them, or that have one stored to remove.
+func TestThemeDiscoveryListsOnlyThemedDirectoriesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	folderID := seedDeadRootTestFolder(t, pool, "movies", "theme large library")
+	root := t.TempDir()
+	repo := themesongs.NewRepository(pool)
+	listings := newBoundedWalkListings(8, 1<<20)
+	themed, removed := filepath.Join(root, "Movie 03"), filepath.Join(root, "Movie 05")
+	for i := range 30 {
+		dir := filepath.Join(root, fmt.Sprintf("Movie %02d", i))
+		writeTestFile(t, filepath.Join(dir, "movie.mkv"), "video")
+		if dir == themed {
+			writeTestFile(t, filepath.Join(dir, "Theme.mp3"), "audio")
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,canonical_root_path) VALUES($1,$2,1024,$3)`,
+			folderID, filepath.Join(dir, "movie.mkv"), dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := listings.readAndRemember(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := themesongs.File{Song: themesongs.Song{Title: "Theme", DurationSeconds: 30, Container: "mp3"}, OwnerPath: removed, Path: filepath.Join(removed, "theme.mp3"), Size: 64, Modified: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)}
+	if err := repo.Replace(ctx, folderID, removed, []themesongs.File{stale}); err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	d := themeDiscovery{
+		roots:     compactScanRoots([]string{root}),
+		ancestors: make(map[themeIgnoreKey]themeIgnoreState),
+		readDir: func(path string) ([]os.DirEntry, error) {
+			listed = append(listed, path)
+			return fspath.ReadDir(path)
+		},
+		themeless: listings.listedWithoutTheme,
+		probe: func(context.Context, string, string) (*ProbeData, error) {
+			return &ProbeData{Duration: 30, CodecAudio: "mp3", AudioTracks: []AudioTrackInfo{{SampleRate: 44100}}}, nil
+		},
+	}
+	if err := d.scan(ctx, repo, folderID, "", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range listed {
+		if path != root && path != themed && path != removed {
+			t.Errorf("listed %s, which held no theme when it was walked", path)
+		}
+	}
+	stored, err := repo.ScanFiles(ctx, folderID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored[themed]) != 1 || len(stored[removed]) != 0 {
+		t.Fatalf("stored themes = %v, want the new one kept and the deleted one gone", stored)
+	}
 }

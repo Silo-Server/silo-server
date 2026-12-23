@@ -286,6 +286,10 @@
 ./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
 
+# A theme pass lists only the directories that held a theme when the scan walked
+# them or have one stored, even after the listing cache evicted the rest.
+./internal/scanner TestThemeDiscoveryListsOnlyThemedDirectoriesDB
+
 # The theme orphan prune probes the path index and deletes only scoped orphans.
 ./internal/themesongs TestPruneOrphansKeepsOwnedThemesDB
 
