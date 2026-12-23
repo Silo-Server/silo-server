@@ -10,8 +10,9 @@ on:
 
 # Let the running build finish, then take the newest commit. Merges often land
 # minutes apart, and cancelling each time would leave main without an image.
+# Only one run can wait, so a re-run queues elsewhere and never replaces it.
 concurrency:
-  group: docker-${{ github.ref }}
+  group: docker-${{ github.ref }}${{ github.run_attempt > 1 && '-rerun' || '' }}
   cancel-in-progress: false
 
 permissions:
@@ -61,7 +62,9 @@ jobs:
 
   # The jobs below hand files to each other as artifacts. Every job in this run
   # can upload artifacts, including the CI jobs that run third-party test
-  # tools, so each file's SHA-256 travels as a job output and is checked.
+  # tools, so each file's SHA-256 travels as a job output and is checked. Those
+  # tools could also write Actions caches. go mod verify covers the module
+  # cache; nothing can verify a Go build cache, so the release builds trust it.
   frontend:
     name: Build frontend
     if: github.repository == 'Silo-Server/silo-server' && github.ref == 'refs/heads/main'
@@ -181,13 +184,15 @@ jobs:
           key: go-mod-${{ runner.os }}-
           restore-keys: go-mod-${{ runner.os }}-
 
+      # Go does not notice when a C library changes, so a new libvips starts
+      # from an empty cache.
       - name: Restore the Go build cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build
-          key: go-release-linux-${{ matrix.arch }}-${{ github.sha }}
-          restore-keys: go-release-linux-${{ matrix.arch }}-
+          key: go-release-linux-${{ matrix.arch }}-${{ hashFiles('scripts/build-libvips.sh') }}-${{ github.sha }}
+          restore-keys: go-release-linux-${{ matrix.arch }}-${{ hashFiles('scripts/build-libvips.sh') }}-
 
       # Epoch mtimes let the prune below tell which entries this build used.
       - &mark-go-cache
@@ -223,7 +228,8 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-linux-${{ matrix.arch }}
 
       # The same command as the Dockerfile's build stage. Listing the packages
-      # downloads the modules the cache lacks, and the build then runs offline.
+      # downloads the modules the cache lacks and checks them against go.sum, go
+      # mod verify checks the unpacked source, and the build then runs offline.
       - name: Build silo
         id: build
         env:
@@ -238,7 +244,7 @@ jobs:
               -e GOPROXY -e GOPRIVATE -e GONOSUMDB -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=1 \
               "$@"
           }
-          in_toolchain silo-toolchain go list -deps ./cmd/silo/ > /dev/null
+          in_toolchain silo-toolchain sh -ec 'go list -deps ./cmd/silo/ > /dev/null; go mod verify'
           info=github.com/Silo-Server/silo-server/internal/buildinfo
           in_toolchain --network none silo-toolchain go build \
             -ldflags "-X $info.revisionOverride=$GITHUB_SHA -X $info.dirtyOverride=false -X $info.buildNumberOverride=$BUILD_NUMBER -X $info.builtAtOverride=$BUILD_DATE" \
@@ -267,10 +273,11 @@ jobs:
 
   # The macOS transcode node needs no cgo, so Linux compiles it and the Mac
   # below only signs it. No Go toolchain or module runs next to the signing key.
+  # The arm runner is the faster of the two at compiling.
   darwin-node-build:
     name: Build darwin node
     needs: identity
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     outputs:
       sha256: ${{ steps.build.outputs.sha256 }}
@@ -305,6 +312,8 @@ jobs:
           BUILD_DATE: ${{ needs.identity.outputs.built_at }}
           GOFLAGS: "-buildvcs=false"
         run: |
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go list -deps -tags silo_node ./cmd/silo/ > /dev/null
+          go mod verify
           make build-node-darwin
           echo "sha256=$(sha256sum silo-darwin-arm64 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
@@ -531,6 +540,10 @@ jobs:
   publish:
     name: Publish image
     needs: [ci, identity, image]
+    # A re-run can overlap the current run; only one at a time may move latest.
+    concurrency:
+      group: docker-publish
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -549,7 +562,7 @@ jobs:
           # Re-running an old build must not move latest back to it.
           latest="$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Image}}' |
             jq -r '[.[].config.Labels["org.opencontainers.image.version"] // "" | ltrimstr("build-") | tonumber? // 0] | max // 0')"
-          if (( BUILD_NUMBER > latest )); then
+          if (( BUILD_NUMBER >= latest )); then
             tags+=(-t "$IMAGE:latest")
           else
             echo "::warning::latest is already build-$latest, so it stays there."

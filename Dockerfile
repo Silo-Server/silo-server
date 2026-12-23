@@ -21,8 +21,8 @@ COPY contracts/api/v2/fixtures/ /app/contracts/api/v2/fixtures/
 COPY docs/design/schemas/ /app/docs/design/schemas/
 RUN pnpm run build
 
-# Allow CI to inject prebuilt frontend assets via a named `frontend_dist`
-# context while local builds keep using the in-Docker frontend stage.
+# Allow a build to inject prebuilt frontend assets via a named `frontend_dist`
+# context instead of running the frontend stage.
 FROM scratch AS frontend_dist
 COPY --from=frontend /app/web/dist/. /
 

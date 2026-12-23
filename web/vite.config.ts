@@ -17,7 +17,7 @@ const PRECOMPRESS_MIN_BYTES = 1024;
 // Large lazy JS chunks (primarily the precompiled non-core locale catalogs)
 // compress with Brotli quality 10 rather than 11: ~10% smaller than quality 6
 // (~1.1 MiB off the embedded bundle) while adding only a few seconds to release
-// builds (PR builds skip precompression via SILO_SKIP_PRECOMPRESS=1).
+// builds (the Web CI job skips precompression via SILO_SKIP_PRECOMPRESS=1).
 // Keep quality 11 for the launch chunks, CSS, WASM, and smaller JS chunks.
 const BROTLI_FAST_JS_MIN_BYTES = 512 * 1024;
 const BROTLI_QUALITY_MAX = 11;
@@ -538,8 +538,8 @@ export default defineConfig(({ mode }) => {
   const webVersion = (
     JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string }
   ).version;
-  // Pull-request builds verify compilation and bundle budget without shipping
-  // dist/, so CI sets SILO_SKIP_PRECOMPRESS=1 to skip writing .br/.gz sidecars.
+  // The Web job verifies compilation and bundle budget without shipping
+  // dist/, so it sets SILO_SKIP_PRECOMPRESS=1 to skip writing .br/.gz sidecars.
   const skipPrecompress = env.SILO_SKIP_PRECOMPRESS === "1";
 
   return {
