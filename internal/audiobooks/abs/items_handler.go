@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -246,33 +247,38 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 	}
 	lib := h.resolveDefaultLibrary(r.Context(), access)
 	baseURL := h.absBaseURL(r)
-	ids := make([]string, 0, len(rows))
+	unfinished := make([]ProgressRow, 0, len(rows))
 	for _, p := range rows {
 		if !p.IsFinished && p.CurrentSeconds > 0 {
-			ids = append(ids, p.ContentID)
+			unfinished = append(unfinished, p)
 		}
 	}
-	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
-	if err != nil {
-		absError(w, r, http.StatusInternalServerError, "request failed", err)
-		return
-	}
 	items := make([]any, 0, itemsInProgressLimit)
-	for _, p := range rows {
+	// Load books in groups and stop once the list is full, so that a long
+	// history doesn't load every unfinished book.
+	for page := range slices.Chunk(unfinished, itemsInProgressLimit) {
+		ids := make([]string, len(page))
+		for i, p := range page {
+			ids[i] = p.ContentID
+		}
+		byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
+		if err != nil {
+			absError(w, r, http.StatusInternalServerError, "request failed", err)
+			return
+		}
+		for _, p := range page {
+			si := byID[p.ContentID]
+			if si == nil || len(items) == itemsInProgressLimit {
+				continue
+			}
+			mli := Minify(siloItemToLibraryItem(si, lib, baseURL))
+			wire := minifiedItemToWireMap(mli)
+			wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
+			items = append(items, wire)
+		}
 		if len(items) == itemsInProgressLimit {
 			break
 		}
-		if p.IsFinished || p.CurrentSeconds <= 0 {
-			continue
-		}
-		si := byID[p.ContentID]
-		if si == nil {
-			continue
-		}
-		mli := Minify(siloItemToLibraryItem(si, lib, baseURL))
-		wire := minifiedItemToWireMap(mli)
-		wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
-		items = append(items, wire)
 	}
 	writeJSONTagged(w, r, map[string]any{"libraryItems": items})
 }
