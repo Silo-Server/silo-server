@@ -748,10 +748,10 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 	return &result, nil
 }
 
-// GetItemVersions leaves out audiobooks and podcasts as GetItemDetail does:
-// resolveFilter excludes both types.
+// GetItemVersions refuses audiobooks and podcasts as GetItemDetail does. The
+// viewer filter excludes both types by their exact names only.
 func (s *directContentService) GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error) {
-	versions, err := s.detailSvc.GetItemVersions(ctx, contentID, s.resolveFilter(ctx, session))
+	versions, err := s.detailSvc.GetItemVersionsWithOptions(ctx, contentID, s.resolveFilter(ctx, session), catalog.ItemVersionsOptions{RefuseType: isCompatExcludedMediaType})
 	if err != nil {
 		return nil, wrapCatalogError(err)
 	}

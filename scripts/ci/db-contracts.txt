@@ -692,6 +692,7 @@
 ./internal/apiv2 TestSignupCommitPolicyErrorsDB
 ./internal/auth TestJellyfinSessionDeleteFailureRollsBackRevocationPostgres
 ./internal/jellycompat TestApplyListFileFieldsDB
+./internal/jellycompat TestItemVersionsRefuseExcludedTypesDB
 ./internal/jellycompat TestLoginAccountNameWithHashDB
 ./internal/jellycompat TestPasswordlessAccountSignsInWithQuickConnectDB
 ./internal/jellycompat TestRevokedCompatSessionStaysDeletedPostgres
