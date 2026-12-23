@@ -49,6 +49,11 @@ func TestLocalizedTitles(t *testing.T) {
 			map[string]string{"en": "", "en-US": "", "en-GB": ""},
 		},
 		{
+			"an item in a language's other region", "pt-BR",
+			[]TitleAlias{localized("pt-BR", "O Poderoso Chefão"), localized("pt-PT", "O Padrinho")},
+			map[string]string{"pt": "O Padrinho", "pt-PT": "O Padrinho", "pt-BR": ""},
+		},
+		{
 			"a British title on an English item", "en",
 			[]TitleAlias{localized("en-US", "The Sorcerer's Stone"), localized("en-GB", "The Philosopher's Stone")},
 			map[string]string{"en": "", "en-US": "", "en-GB": "The Philosopher's Stone"},

@@ -34,10 +34,10 @@ var regionalTitleLanguages = map[string][]string{
 // localizedTitles picks an item's title in every language the providers sent
 // one for. sent is in provider order, and the first title for a language wins.
 //
-// canonical is the language of the item's own title, which covers its main
-// region too and may come from an NFO. Those languages get an empty title, so
-// only another region's own title goes beside it, and one stored before the
-// item changed language is cleared.
+// canonical is the language of the item's own title, which may come from an
+// NFO. A plain language covers its main region too, and the other way round.
+// Those languages get an empty title, so only another region's own title goes
+// beside it, and one stored before the item changed language is cleared.
 func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTitle {
 	titles := make(map[string]string)
 	add := func(tag, title string) {
@@ -70,11 +70,13 @@ func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTit
 		add(localized.Language, localized.Title)
 	}
 
-	canonicalBase, _ := titleLanguage(strings.TrimSpace(canonical))
+	canonical = lang.TranslationTag(canonical)
+	canonicalBase, canonicalIsMain := titleLanguage(canonical)
 	var out []catalog.LocalizedTitle
 	pick := func(language, source string) {
 		title := titles[source]
-		if base, mainRegion := titleLanguage(source); mainRegion && base == canonicalBase {
+		base, mainRegion := titleLanguage(source)
+		if language == canonical || (canonicalIsMain && mainRegion && base == canonicalBase) {
 			title = ""
 		}
 		out = append(out, catalog.LocalizedTitle{Language: language, Title: title, SortTitle: titleutil.DeriveDefaultSortTitle(title)})
