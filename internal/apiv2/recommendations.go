@@ -329,7 +329,9 @@ func (reg *Registry) recommendationCards(ctx context.Context, fetch func(svc Rec
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &CatalogItemCollectionOutput{Body: CatalogItemCollection{Collection: NewCollection(catalogItemsOfSection(views, reg.ratingSelection(ctx)))}}, nil
+	items := catalogItemsOfSection(views, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
+	return &CatalogItemCollectionOutput{Body: CatalogItemCollection{Collection: NewCollection(items)}}, nil
 }
 
 func (reg *Registry) listBecauseWatched(ctx context.Context, in *BecauseWatchedInput) (*CatalogItemCollectionOutput, error) {
@@ -363,7 +365,9 @@ func (reg *Registry) getForYouMain(ctx context.Context, in *ForYouInput) (*Recom
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &RecommendationRowOutput{Body: recommendationRowOf(row, reg.ratingSelection(ctx))}, nil
+	out := recommendationRowOf(row, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(out.Items)...)
+	return &RecommendationRowOutput{Body: out}, nil
 }
 
 func (reg *Registry) recommendationRows(ctx context.Context, fetch func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error)) (*RecommendationRowCollectionOutput, error) {
@@ -384,6 +388,7 @@ func (reg *Registry) recommendationRows(ctx context.Context, fetch func(svc Reco
 	for _, v := range views {
 		rows = append(rows, recommendationRowOf(v, sel))
 	}
+	reg.attachCustomOverlaysToRecommendationRows(ctx, rows)
 	return &RecommendationRowCollectionOutput{Body: RecommendationRowCollection{Collection: NewCollection(rows)}}, nil
 }
 
@@ -490,7 +495,9 @@ func (reg *Registry) getRecommendationSection(ctx context.Context, in *Recommend
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &RecommendationRowOutput{Body: recommendationRow(view.Type, view.Label, view.Kind, view.Key, view.Items, reg.ratingSelection(ctx))}, nil
+	out := recommendationRow(view.Type, view.Label, view.Kind, view.Key, view.Items, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(out.Items)...)
+	return &RecommendationRowOutput{Body: out}, nil
 }
 
 // invalidSectionKey explains why key cannot name a section of kind, or is
@@ -576,7 +583,9 @@ func (reg *Registry) listTasteSeedItems(ctx context.Context, cursors *Cursors, i
 			return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 		}
 	}
-	return &CatalogItemCollectionOutput{Body: CatalogItemCollection{Collection: Paginated(catalogItemsOfSection(views, reg.ratingSelection(ctx)), next)}}, nil
+	items := catalogItemsOfSection(views, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
+	return &CatalogItemCollectionOutput{Body: CatalogItemCollection{Collection: Paginated(items, next)}}, nil
 }
 
 func (reg *Registry) createTasteSeed(ctx context.Context, in *TasteSeedSubmitInput) (*TasteSeedResultOutput, error) {
@@ -625,6 +634,11 @@ func (reg *Registry) getWatchTonight(ctx context.Context, in *WatchTonightInput)
 	for _, v := range view.Items {
 		items = append(items, WatchTonightItem{CatalogItem: catalogItemOfSection(v.Card(), sel), WatchTonightSource: v.WatchTonightSource})
 	}
+	ptrs := make([]*CatalogItem, len(items))
+	for i := range items {
+		ptrs[i] = &items[i].CatalogItem
+	}
+	reg.attachCustomOverlaysFromContext(ctx, ptrs...)
 	return &WatchTonightOutput{Body: WatchTonight{Items: items, IsCold: view.IsCold}}, nil
 }
 
@@ -669,6 +683,11 @@ func (reg *Registry) listWatchTonightCards(ctx context.Context, in *WatchTonight
 		}
 		items = append(items, WatchTonightCard{CatalogItem: catalogItemOfSection(c.Card(), sel), WatchTonightSource: c.WatchTonightSource, Cast: cast})
 	}
+	ptrs := make([]*CatalogItem, len(items))
+	for i := range items {
+		ptrs[i] = &items[i].CatalogItem
+	}
+	reg.attachCustomOverlaysFromContext(ctx, ptrs...)
 	return &WatchTonightCardPageOutput{Body: WatchTonightCardPage{Items: items, HasMore: view.HasMore, PagingLimited: pagingLimited, IsCold: view.IsCold}}, nil
 }
 

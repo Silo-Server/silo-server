@@ -1738,6 +1738,19 @@ func (f *fakeStore) DeleteTarget(_ context.Context, requestID string, id int64, 
 	return ErrNotFound
 }
 
+func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(requestID)
+	if req == nil || req.Outcome != OutcomeActive || (req.Status != StatusQueued && req.Status != StatusDownloading) {
+		return nil
+	}
+	f.targets[requestID] = slices.DeleteFunc(f.targets[requestID], func(t Target) bool {
+		return t.Status == StatusFailed && slices.Contains(ids, t.ID)
+	})
+	return nil
+}
+
 // UpdateTargetStatus mirrors the repository: it writes only a queued or
 // downloading target and answers ErrInvalidState for a finished one.
 func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, _ Viewer) (*Request, error) {
@@ -2009,6 +2022,9 @@ type fakeTMDBClient struct {
 	detail            *tmdb.MediaDetail
 	detailErr         error
 	detailCalls       int
+	seriesCast        []tmdb.MediaCastMember
+	seriesCastErr     error
+	seriesCastCalls   int
 	discoverPage      *tmdb.MediaPage
 	discoverErr       error
 	searchMediaType   string
@@ -2055,6 +2071,13 @@ func (f *fakeTMDBClient) GetMediaDetail(context.Context, string, int) (*tmdb.Med
 	f.detailCalls++
 	f.mu.Unlock()
 	return f.detail, f.detailErr
+}
+
+func (f *fakeTMDBClient) GetSeriesCast(context.Context, int) ([]tmdb.MediaCastMember, error) {
+	f.mu.Lock()
+	f.seriesCastCalls++
+	f.mu.Unlock()
+	return f.seriesCast, f.seriesCastErr
 }
 
 // certTMDBClient layers GetCertification onto fakeTMDBClient so a service
@@ -2153,7 +2176,9 @@ type fakeRouterProvider struct {
 	// base_url_optional.
 	urlOptional map[int]bool
 	featuresErr error
-	gotTVDBID   *int
+	// featuresErrOnce fails only the first read of a router's features.
+	featuresErrOnce error
+	gotTVDBID       *int
 
 	// CheckStatus behavior.
 	statuses  []RouterTargetStatus
@@ -2193,6 +2218,10 @@ type fakeRouterProvider struct {
 func (f *fakeRouterProvider) RouterFeatures(_ context.Context, installationID int, _ string) (RouterFeatures, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.featuresErrOnce; err != nil {
+		f.featuresErrOnce = nil
+		return RouterFeatures{}, err
+	}
 	return RouterFeatures{
 		SupportsSeasons:         f.seasonCapable[installationID],
 		ReportsDownloadProgress: f.progressCapable[installationID],
@@ -2406,6 +2435,52 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	targets, _ := store.ListTargets(context.Background(), "r1")
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
+	}
+}
+
+// TMDB's plain credits list only a series' latest season, so the title
+// detail shows the whole-run cast when TMDB supplies one and keeps the plain
+// credits when that read fails. A movie never asks for it.
+func TestGetDetailCast(t *testing.T) {
+	latestSeason := []tmdb.MediaCastMember{{Name: "This Season's Lead", Character: "Kim"}}
+	wholeRun := []tmdb.MediaCastMember{{Name: "Long Runner", Character: "Sam"}, {Name: "Guest Star", Character: "Visitor", Order: 1}}
+	tests := []struct {
+		name          string
+		mediaType     MediaType
+		seriesCast    []tmdb.MediaCastMember
+		seriesCastErr error
+		want          []string
+		wantCalls     int
+	}{
+		{name: "series shows the whole run", mediaType: MediaTypeSeries, seriesCast: wholeRun, want: []string{"Long Runner", "Guest Star"}, wantCalls: 1},
+		{name: "series keeps the plain credits when the read fails", mediaType: MediaTypeSeries, seriesCastErr: errors.New("tmdb: HTTP 503"), want: []string{"This Season's Lead"}, wantCalls: 1},
+		// After a failed read, the TMDB client returns an empty cast for a minute.
+		{name: "series keeps the plain credits while a failed read backs off", mediaType: MediaTypeSeries, seriesCast: []tmdb.MediaCastMember{}, want: []string{"This Season's Lead"}, wantCalls: 1},
+		{name: "movie keeps its credits", mediaType: MediaTypeMovie, seriesCast: wholeRun, want: []string{"This Season's Lead"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.settings.RequestsEnabled = true
+			client := &fakeTMDBClient{
+				detail:     &tmdb.MediaDetail{MediaType: string(tt.mediaType), ID: 42, Title: "Long Runner", Cast: latestSeason},
+				seriesCast: tt.seriesCast, seriesCastErr: tt.seriesCastErr,
+			}
+			detail, err := newTestServiceWithTMDB(store, client).GetDetail(context.Background(), testViewer(1), tt.mediaType, 42)
+			if err != nil {
+				t.Fatalf("GetDetail: %v", err)
+			}
+			var got []string
+			for _, member := range detail.Cast {
+				got = append(got, member.Name)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("cast = %v, want %v", got, tt.want)
+			}
+			if client.seriesCastCalls != tt.wantCalls {
+				t.Errorf("series cast reads = %d, want %d", client.seriesCastCalls, tt.wantCalls)
+			}
+		})
 	}
 }
 

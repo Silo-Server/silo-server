@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -78,6 +79,81 @@ func writeManifestFixture(t *testing.T, dir, manifest string, files ...string) {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
+}
+
+// A wakeup should find complete output immediately. If the playlist
+// arrives before its media, the original poll must still run on time.
+func TestCopyPlaylistWakeup(t *testing.T) {
+	for _, tc := range []struct {
+		generation       bool
+		mediaAt, readyAt time.Duration
+	}{
+		{false, 7 * time.Millisecond, 8 * time.Millisecond}, // ordinary playlist request
+		{true, 7 * time.Millisecond, 8 * time.Millisecond},  // startup checks this generation
+		{true, 9 * time.Millisecond, 10 * time.Millisecond}, // a regular poll finds the segment
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			hint := make(chan struct{}, 1)
+			s := &TranscodeSession{
+				outputDir: dir, running: true, firstPlaylist: hint,
+				opts: TranscodeOpts{TargetCodecVideo: "copy", FastStart: true},
+			}
+			start := time.Now()
+			done := make(chan error, 1)
+			wait := s.WaitForManifestContext
+			if tc.generation {
+				wait = s.WaitForGenerationManifestContext
+			}
+			go func() {
+				_, err := wait(t.Context(), 11*time.Millisecond)
+				done <- err
+			}()
+			synctest.Wait()
+			writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+			time.AfterFunc(8*time.Millisecond, func() { hint <- struct{}{} })
+			select {
+			case err := <-done:
+				t.Fatalf("completed before media: %v", err)
+			case <-time.After(tc.mediaAt):
+			}
+			if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got := time.Since(start); got != tc.readyAt {
+				t.Fatalf("media at %v: wait took %v, want %v", tc.mediaAt, got, tc.readyAt)
+			}
+		})
+	}
+}
+
+// A fast remux can publish after the first poll, with less than a whole
+// interval left on the request. Wait for the actual media file.
+func TestCopyManifestFindsMediaInTheSecondInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := &TranscodeSession{outputDir: dir, running: true, opts: TranscodeOpts{TargetCodecVideo: "copy"}}
+		writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.WaitForGenerationManifestContext(t.Context(), 19*time.Millisecond)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			t.Fatalf("ready without a segment: %v", err)
+		case <-time.After(11 * time.Millisecond):
+		}
+		if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestBuildPlaybackManifest_AdvancedCopyGenerationKeepsHistoricalRemountPosition(t *testing.T) {
@@ -650,6 +726,62 @@ func TestRewriteManifestPaths_RejectsInvalidManifest(t *testing.T) {
 	}
 }
 
+func TestSegmentProgressRefreshesReplacedPlaylistAndTail(t *testing.T) {
+	dir := t.TempDir()
+	opts := TranscodeOpts{TargetCodecVideo: "copy"}
+	session := &TranscodeSession{outputDir: dir, opts: opts}
+	path := filepath.Join(dir, "stream.m3u8")
+	stamp := time.Unix(1000, 0)
+	publish := func(data string) {
+		t.Helper()
+		writePrunerTestFile(t, path+".tmp", []byte(data), stamp)
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		if got := session.SegmentProgress(time.Now()); !got.HasManifest || got.ProducedHead != want || !got.ManifestModTime.Equal(stamp) {
+			t.Fatalf("segment progress = %+v, want head %d", got, want)
+		}
+	}
+	const last = 1023
+	for n := last - 1; n <= last+1; n++ {
+		writePrunerTestFile(t, filepath.Join(dir, segmentFilename(n, opts)), []byte("x"), stamp)
+	}
+	manifest := copyPrunerManifest(opts, 0, last)
+	publish(manifest)
+	// Repeated checks should allocate by playlist, not by line.
+	if allocations := testing.AllocsPerRun(3, func() { check(last) }); allocations > 64 {
+		t.Fatalf("checking %d segments allocated %.0f objects", last+1, allocations)
+	}
+	if err := os.Truncate(filepath.Join(dir, segmentFilename(last, opts)), 0); err != nil {
+		t.Fatal(err)
+	}
+	check(last - 1)
+	// Keep the length and timestamp while changing both the head and
+	// an earlier duration used by copy recovery.
+	changed := strings.Replace(manifest, "#EXTINF:2.0,", "#EXTINF:3.0,", 1)
+	changed = strings.Replace(changed, segmentFilename(last, opts), segmentFilename(last+1, opts), 1)
+	publish(changed)
+	check(last + 1)
+	if got, ok, err := session.SegmentStartTime(1); err != nil || !ok || got != 3 {
+		t.Fatalf("segment 1 starts at %g, found=%v, err=%v", got, ok, err)
+	}
+	publish(strings.Replace(changed, "#EXTINF:3.0,", "#EXTINF:x.0,", 1))
+	check(-1)
+	if _, _, err := session.SegmentStartTime(1); err == nil {
+		t.Fatal("accepted corrupt replacement")
+	}
+}
+
+func TestSubtitlePlaylistRangeIgnoresCommentPaths(t *testing.T) {
+	manifest := []byte(copyFragmentTimelineManifest + "# omitted /seg_00088.m4s\n")
+	if first, head, ok := playlistSegmentRange(manifest); !ok || first != 9 || head != 11 {
+		t.Fatalf("range = %d..%d, found = %v", first, head, ok)
+	}
+}
+
 func TestTranscodeSession_SegmentStartTimeUsesManifestTimeline(t *testing.T) {
 	tempDir := t.TempDir()
 	writeManifestFixture(t, tempDir, copyFragmentTimelineManifest)
@@ -779,8 +911,8 @@ var segmentRecoveryDecisionCases = []struct {
 	running, restarting  bool
 	lastRequestedSegment int
 	startSegment         int
-	// requestFrontier and waiting are the requests before this one: the
-	// highest segment asked for, and those still waiting.
+	// requestFrontier is the highest segment previously requested. waiting
+	// lists registered requests, including the current one for duplicate checks.
 	requestFrontier int
 	waiting         []int
 	// restartStart is where the restart under way starts FFmpeg.
@@ -812,6 +944,60 @@ var segmentRecoveryDecisionCases = []struct {
 		running: true, startSegment: 0, request: 0,
 		wantWait: true, wantReason: "startup_manifest_not_ready",
 		check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts for a forward seek when the first segment is stale and rate is unknown",
+		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
+		running: true, startSegment: 41, requestFrontier: 41, request: 44,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "restarts for a distant seek even with another seek waiting after a restart",
+		setup:   producedRun(900, 900, 2*time.Second, 7*time.Second),
+		running: true, startSegment: 900, requestFrontier: 950, waiting: []int{950}, request: 951,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 3 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 55,
+		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 2 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 54,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts for a two-segment seek beyond a slow encoder's reach",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, request: 54,
+		wantReason: "produced_output_stale",
+	},
+	{
+		name:    "waits for a duplicate during a sudden slow segment",
+		setup:   producedRun(0, 4, 2*time.Second, 6*time.Second),
+		running: true, waiting: []int{5, 5}, request: 5,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "waits for the second segment before a production rate is known",
+		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
+		running: true, startSegment: 41, waiting: []int{42}, request: 42,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "waits for a repeated request while a slow encode keeps pace",
+		setup:   producedRun(0, 3, 7*time.Second, 6*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts a slow encode after a full wait without output",
+		setup:   producedRun(0, 3, 7*time.Second, 13*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantReason: "produced_output_stale",
 	},
 	{
 		name: "restarts when produced output is stale",
@@ -948,6 +1134,26 @@ func TestSegmentRecoveryDecision(t *testing.T) {
 				tt.check(t, decision)
 			}
 		})
+	}
+}
+
+// A backward seek keeps the previous playlist until the new run writes
+// its first segment. A retry at the old position needs a seek back there.
+func TestSegmentRecoveryAfterBackwardSeek(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	now := time.Now()
+	producedRun(96, 100, 2*time.Second, 7*time.Second)(t, s.outputDir, now)
+	old := now.Add(-7 * time.Second)
+	if err := os.Chtimes(filepath.Join(s.outputDir, "stream.m3u8"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if err := s.Restart(t.Context(), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if d := s.SegmentRecoveryDecision(101, time.Now()); d.Wait || !d.RestartOnTimeout {
+		t.Fatalf("retry at the previous position would wait for the new run: %+v", d)
 	}
 }
 

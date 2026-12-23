@@ -1,6 +1,7 @@
 import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatLanguage } from "@/lib/languageNames";
 import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -325,17 +326,10 @@ export function getSessionBitrate(session: AdminSession): SessionBitrate {
 }
 
 export function getSessionClientLabel(session: AdminSession): string {
-  const explicitLabel = session.client_label?.trim();
-  if (explicitLabel) {
-    return explicitLabel;
-  }
-
-  const clientName = session.client_name?.trim();
-  const clientVersion = session.client_version?.trim();
-  if (clientName && clientVersion) {
-    return `${clientName} ${clientVersion}`;
-  }
-  return clientName || "";
+  // A client that names itself gets its build too. The server's label covers
+  // the rest, which it names from the user agent.
+  if (session.client_name?.trim()) return formatClientVersion(session);
+  return session.client_label?.trim() || "";
 }
 
 /**

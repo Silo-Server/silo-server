@@ -72,6 +72,10 @@ func (f *recordingAllowances) SetTitleAllowance(_ context.Context, actor handler
 	f.seen(actor, profileID, allowed)
 	return nil
 }
+func (f *recordingAllowances) PatchTitleAllowances(_ context.Context, actor handlers.AllowanceActor, profileID string, addIDs, _ []string) error {
+	f.seen(actor, profileID, len(addIDs) > 0)
+	return nil
+}
 func (f *recordingAllowances) TitleAllowanceStates(_ context.Context, actor handlers.AllowanceActor, _ string) ([]handlers.ProfileAllowanceState, error) {
 	f.seen(actor, "", false)
 	return nil, nil

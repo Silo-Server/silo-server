@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 // channelDispatcher is the shared dispatch core behind the per-channel
@@ -20,6 +22,8 @@ type channelDispatcher[A any] struct {
 	claimPending func(ctx context.Context, deliveryID string) ([]A, error)
 	process      func(ctx context.Context, attempt A)
 
+	// attemptsTable holds the channel's outbox rows; claimDue claims from it.
+	attemptsTable string
 	// Optional integrated retry sweep: when claimDue is set, run also drains
 	// due retries and recovers stale pending rows, skipping ticks while
 	// enabled reports the channel off. Webhooks instead run the standalone
@@ -42,7 +46,7 @@ func (d *channelDispatcher[A]) dispatch(deliveryID string) {
 // run consumes the dispatch queue with a bounded worker pool (plus the retry
 // sweep when configured) until ctx is canceled. One slow destination cannot
 // block other deliveries.
-func (d *channelDispatcher[A]) run(ctx context.Context) {
+func (d *channelDispatcher[A]) run(ctx context.Context, queues *workpoll.Poller) {
 	var wg sync.WaitGroup
 	for range webhookDispatchWorkers {
 		wg.Add(1)
@@ -59,10 +63,11 @@ func (d *channelDispatcher[A]) run(ctx context.Context) {
 		}()
 	}
 	if d.claimDue != nil {
+		due := watchDueAttempts(queues, d.attemptsTable)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			runRetrySweep(ctx, d.channel, d.logger, d.enabled, d.claimDue, d.claimLimit, d.process)
+			runRetrySweep(ctx, due, d.channel, d.logger, d.enabled, d.claimDue, d.claimLimit, d.process)
 		}()
 	}
 	wg.Wait()
@@ -84,11 +89,23 @@ func (d *channelDispatcher[A]) processDelivery(ctx context.Context, deliveryID s
 	}
 }
 
-// runRetrySweep polls for due attempts until ctx is canceled, draining every
-// due batch each tick. Shared by the integrated dispatcher sweeps and the
-// standalone webhook retry worker.
+// watchDueAttempts watches an outbox table for attempts its ClaimDue takes:
+// due retries, and pending rows whose hand-off never ran.
+func watchDueAttempts(queues *workpoll.Poller, table string) workpoll.Signal {
+	return queues.Watch(workpoll.Queue{
+		Name: table,
+		HasWork: `EXISTS (SELECT 1 FROM ` + table + ` WHERE outcome = 'retrying' AND next_retry_at <= now())
+			OR EXISTS (SELECT 1 FROM ` + table + ` WHERE outcome = 'pending' AND attempted_at <= now() - interval '60 seconds')`,
+		Every: webhookRetryInterval,
+	})
+}
+
+// runRetrySweep claims due attempts whenever due signals some, until ctx is
+// canceled, draining every due batch each time. Shared by the integrated
+// dispatcher sweeps and the standalone webhook retry worker.
 func runRetrySweep[A any](
 	ctx context.Context,
+	due workpoll.Signal,
 	channel string,
 	logger *slog.Logger,
 	enabled func(context.Context) bool,
@@ -96,13 +113,12 @@ func runRetrySweep[A any](
 	limit int,
 	process func(context.Context, A),
 ) {
-	ticker := time.NewTicker(webhookRetryInterval)
-	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-due.C:
+		case <-time.After(due.Interval):
 		}
 		if !enabled(ctx) {
 			continue

@@ -28,7 +28,7 @@ type AdminCollection struct {
 	SortOrder         int             `json:"sort_order"`
 	GroupID           *ID             `json:"group_id" nullable:"true"`
 	Featured          bool            `json:"featured"`
-	HideWatched       bool            `json:"hide_watched" doc:"Each viewer sees the collection without the titles its profile has watched: on the collection's page, in its Home and library rows, and in its counts. Members and posters stay the same for everyone; a capped smart collection picks its members first, so it can show fewer titles than its limit. A series counts as watched once every episode is. Jellyfin clients see every member." example:"false"`
+	HideWatched       bool            `json:"hide_watched" required:"false" doc:"Each viewer sees the collection without the titles its profile has watched: on the collection's page, in its Home and library rows, and in its counts. Members and posters stay the same for everyone; a capped smart collection picks its members first, so it can show fewer titles than its limit. A series counts as watched once every episode is. Jellyfin clients see every member. Servers that predate it omit this; read an absent value as false" example:"false"`
 	PosterURL         string          `json:"poster_url" format:"uri-reference"`
 	BackdropURL       string          `json:"backdrop_url" format:"uri-reference"`
 	PosterThumbhash   string          `json:"poster_thumbhash,omitempty"`

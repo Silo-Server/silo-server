@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 const (
@@ -50,7 +52,7 @@ func (d *WebhookDispatcher) Dispatch(_ context.Context, delivery DeliveryRow) er
 // Run consumes the dispatch queue with a bounded worker pool until ctx is
 // canceled. One slow destination cannot block other deliveries.
 func (d *WebhookDispatcher) Run(ctx context.Context) {
-	d.core.run(ctx)
+	d.core.run(ctx, nil)
 }
 
 // WebhookRetryWorker drains due retries and recovers stale pending outbox
@@ -69,8 +71,8 @@ func newWebhookRetryWorker(sender *webhookSender) *WebhookRetryWorker {
 }
 
 // Run polls for due attempts until ctx is canceled.
-func (w *WebhookRetryWorker) Run(ctx context.Context) {
-	runRetrySweep(ctx, "webhook", w.logger,
+func (w *WebhookRetryWorker) Run(ctx context.Context, queues *workpoll.Poller) {
+	runRetrySweep(ctx, watchDueAttempts(queues, "webhook_delivery_attempts"), "webhook", w.logger,
 		w.sender.settings.WebhooksEnabled, w.sender.webhooks.ClaimDue,
 		webhookRetryClaimLimit, w.sender.processAttempt)
 }

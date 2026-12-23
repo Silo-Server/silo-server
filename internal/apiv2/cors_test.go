@@ -70,31 +70,30 @@ func TestSameOriginOperationsRefuseOtherOrigins(t *testing.T) {
 	link := `{"installation_id":"5","password":"right password"}`
 	for _, tc := range []struct {
 		name       string
-		handler    func() http.Handler
+		deps       Dependencies
 		path, body string
 		headers    map[string]string
 		allowed    int
 	}{
-		{"setup", func() http.Handler { return newTestHandler(t, pilotDeps(nil, nil)) }, "/auth/setup", setup, nil, http.StatusCreated},
-		{"network sign-in", func() http.Handler {
-			return newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true}))
-		}, "/auth/network/5/sign-in", `{}`, nil, http.StatusOK},
-		{"network link", func() http.Handler { return newTestHandler(t, externalSignInDeps(&fakeExternalSignIn{})) }, "/account/identities/link-network", link, bearer(memberToken), http.StatusCreated},
+		{"setup", pilotDeps(nil, nil), "/auth/setup", setup, nil, http.StatusCreated},
+		{"network sign-in", networkSignInDeps(&fakeSessionService{networkPeer: true}), "/auth/network/5/sign-in", `{}`, nil, http.StatusOK},
+		{"network link", externalSignInDeps(&fakeExternalSignIn{}), "/account/identities/link-network", link, bearer(memberToken), http.StatusCreated},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			preflight := do(t, tc.handler(), http.MethodOptions, Prefix+tc.path, "", map[string]string{
+			h := newTestHandler(t, tc.deps)
+			preflight := do(t, h, http.MethodOptions, Prefix+tc.path, "", map[string]string{
 				"Origin": "null", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type",
 			})
 			if preflight.Header().Get("Access-Control-Allow-Origin") != "" || preflight.Code < http.StatusBadRequest {
 				t.Fatalf("preflight granted: %d %v", preflight.Code, preflight.Header())
 			}
-			crossSite := do(t, tc.handler(), http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}))
+			crossSite := do(t, h, http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}))
 			requireProblem(t, crossSite, TypePermissionDenied)
 			if crossSite.Header().Get("Access-Control-Allow-Origin") != "" {
 				t.Fatalf("answer carries CORS: %v", crossSite.Header())
 			}
 			for _, origin := range []map[string]string{nil, {"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"}} {
-				if rec := do(t, tc.handler(), http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, origin)); rec.Code != tc.allowed {
+				if rec := do(t, h, http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, origin)); rec.Code != tc.allowed {
 					t.Fatalf("%v: %d %s, want %d", origin, rec.Code, rec.Body.String(), tc.allowed)
 				}
 			}

@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { joinList } from "@/lib/appLocale";
+import { formatAppVersion } from "@/lib/appVersion";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { SeparatedRow, SettingsScopeControl } from "./DeviceFilters";
 import type { DeviceAnomalyReason } from "./fleet";
@@ -65,6 +66,7 @@ export function DeviceDetailPanel({
   // values API, because the detail endpoint's `settings` array still reports
   // the legacy device-settings table that nothing writes to any more.
   const { data, isLoading } = useAdminDeviceDetail(userId, deviceId);
+  const appVersion = formatAppVersion(data?.client_version, data?.client_build);
   const { data: overrides } = useAdminDeviceOverrides(userId, deviceId);
   // Both hooks read the same cached list. Wait for it even when the initial
   // request is paused, so an inherited edit never starts from app defaults.
@@ -364,6 +366,7 @@ export function DeviceDetailPanel({
             >
               <span className="text-foreground/80 font-mono">{data.device_id}</span>
               <span>{platformLabel(data.device_platform)}</span>
+              {appVersion ? <bdi className="tabular-nums">{appVersion}</bdi> : null}
               <Link
                 to={`/admin/users/${data.user_id}`}
                 className="text-foreground/85 hover:text-foreground inline-flex items-center gap-0.5 font-medium transition-colors"

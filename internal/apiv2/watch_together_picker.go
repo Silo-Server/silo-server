@@ -82,9 +82,21 @@ func registerWatchTogetherPicker(reg *Registry) {
 		out.Body.Members = watchTogetherMembersOf(view.Members)
 		sel := reg.ratingSelection(ctx)
 		out.Body.HiddenPersonal = view.HiddenPersonal
-		out.Body.SharedHistory = new(watchTogetherPickerEntriesOf(view.SharedHistory, sel))
+		sharedHistory := watchTogetherPickerEntriesOf(view.SharedHistory, sel)
 		out.Body.ContinueTogether = watchTogetherPickerEntriesOf(view.ContinueTogether, sel)
 		out.Body.WatchlistUnion = watchTogetherPickerEntriesOf(view.WatchlistUnion, sel)
+		ptrs := make([]*CatalogItem, 0, len(sharedHistory)+len(out.Body.ContinueTogether)+len(out.Body.WatchlistUnion))
+		for i := range sharedHistory {
+			ptrs = append(ptrs, &sharedHistory[i].Item)
+		}
+		for i := range out.Body.ContinueTogether {
+			ptrs = append(ptrs, &out.Body.ContinueTogether[i].Item)
+		}
+		for i := range out.Body.WatchlistUnion {
+			ptrs = append(ptrs, &out.Body.WatchlistUnion[i].Item)
+		}
+		reg.attachCustomOverlays(ctx, filter, ptrs...)
+		out.Body.SharedHistory = &sharedHistory
 		return out, nil
 	})
 }

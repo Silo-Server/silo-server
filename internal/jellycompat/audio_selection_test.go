@@ -269,7 +269,7 @@ func writeCompatTestFFmpeg(t *testing.T) string {
 	path := filepath.Join(t.TempDir(), "fake-ffmpeg.sh")
 	script := "#!/bin/sh\n" +
 		"case \"$2\" in\n" +
-		"  -bsfs) exit 0;;\n" +
+		"  -bsfs|-filters) exit 0;;\n" +
 		"  -encoders) printf ' A....D aac AAC\\n'; exit 0;;\n" +
 		"esac\n" +
 		"case \" $* \" in\n" +

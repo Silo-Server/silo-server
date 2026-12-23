@@ -23,9 +23,8 @@ type fakeAudiobookMetadataProvider struct {
 	getErr    error
 }
 
-func (f *fakeAudiobookMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeAudiobookMetadataProvider) Name() string       { return f.slug }
-func (f *fakeAudiobookMetadataProvider) ForTypes() []string { return []string{"audiobook"} }
+func (f *fakeAudiobookMetadataProvider) Slug() string { return f.slug }
+func (f *fakeAudiobookMetadataProvider) Name() string { return f.slug }
 func (f *fakeAudiobookMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }

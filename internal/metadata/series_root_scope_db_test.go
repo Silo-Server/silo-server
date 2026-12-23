@@ -79,9 +79,9 @@ func TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB(t *testing.T) {
 	}
 	// The recorder also holds the transaction's begin and commit and the
 	// stale-row DELETE; only the upsert reads files to discover roots.
-	upsertSQL := recordedSQLContaining(recorder, "in_scope_roots")
+	upsertSQL := recordedSQLContaining(recorder, "eligible_roots")
 	if upsertSQL == "" {
-		t.Fatal("query recorder captured no in_scope_roots SQL for SyncInScope")
+		t.Fatal("query recorder captured no eligible_roots SQL for SyncInScope")
 	}
 
 	requireSkippedRootPathRangeIndexed(t, pool, upsertSQL)

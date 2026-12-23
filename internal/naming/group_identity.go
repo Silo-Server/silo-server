@@ -294,17 +294,22 @@ func groupProviderIDs(filePath, anchorRoot string) FolderIDHints {
 		ids = *folder
 	}
 	if file := ParseFolderIDs(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))); file != nil {
-		if ids.TmdbID == "" {
-			ids.TmdbID = file.TmdbID
-		}
-		if ids.ImdbID == "" {
-			ids.ImdbID = file.ImdbID
-		}
-		if ids.TvdbID == "" {
-			ids.TvdbID = file.TvdbID
-		}
+		ids.fill(*file)
 	}
 	return ids
+}
+
+// fill takes from other the IDs of the providers ids leaves out.
+func (ids *FolderIDHints) fill(other FolderIDHints) {
+	if ids.TmdbID == "" {
+		ids.TmdbID = other.TmdbID
+	}
+	if ids.ImdbID == "" {
+		ids.ImdbID = other.ImdbID
+	}
+	if ids.TvdbID == "" {
+		ids.TvdbID = other.TvdbID
+	}
 }
 
 func deriveObservedRootPath(filePath, candidateRoot string) string {

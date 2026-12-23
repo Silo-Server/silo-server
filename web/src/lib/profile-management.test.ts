@@ -85,6 +85,13 @@ describe("profile-management", () => {
     expect(avatarCategories({ categories })).toEqual(categories);
     const profile = makeProfile({ avatar: avatarPresetRef(id) });
     expect(buildProfileUpdateFromDraft(createProfileDraft(profile)).avatar).toBe(profile.avatar);
+    const signed = `/api/v2/profile-avatars/${id}.0f.png?exp=1&sig=a`;
+    const picture = (image_url: string) =>
+      avatarCategories({
+        categories: [{ ...categories[0]!, presets: [{ ...preset, image_url }] }],
+      })[0]!.presets[0]!.url;
+    expect(picture(signed)).toBe(signed);
+    expect(picture(`https://other.example${signed}`)).toBe(preset.url);
     preset.url = "/profile-avatars/farm-cow.png";
     expect(avatarCategories({ categories })).toEqual(legacyAvatarCategories);
   });
@@ -261,6 +268,30 @@ describe("profile-management", () => {
 
     expect(buildProfileAccessSummary(makeProfile({ requests_allowed: false })).text).toBe(
       "Any content · All libraries · Any quality · No requests",
+    );
+  });
+
+  it("carries excluded tags through drafts, requests and the summary", () => {
+    const supported = { excludedTagsSupported: true };
+    expect(createProfileDraft(makeProfile()).excludedTagsEnabled).toBe(false);
+
+    const hiding = createProfileDraft(makeProfile({ excluded_tags: ["Gore", "Scary"] }));
+    expect(hiding.excludedTagsEnabled).toBe(true);
+    expect(buildProfileUpdateFromDraft(hiding, supported).excluded_tags).toBeUndefined();
+    // Switched off, the update clears them.
+    const off = { ...hiding, excludedTagsEnabled: false };
+    expect(buildProfileUpdateFromDraft(off, supported).excluded_tags).toEqual([]);
+    expect(
+      buildProfileRequestFromDraft({ ...hiding, name: "Teen" }, supported).excluded_tags,
+    ).toEqual(["Gore", "Scary"]);
+    expect(
+      "excluded_tags" in buildProfileRequestFromDraft({ ...off, name: "Teen" }, supported),
+    ).toBe(false);
+    // Never sent to a server that does not accept it.
+    expect("excluded_tags" in buildProfileUpdateFromDraft(hiding)).toBe(false);
+
+    expect(buildProfileAccessSummary(makeProfile({ excluded_tags: ["Gore", "Scary"] })).text).toBe(
+      "Any content · All libraries · Any quality · Hides 2 tags",
     );
   });
 

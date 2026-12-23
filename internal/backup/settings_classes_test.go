@@ -1,12 +1,14 @@
 package backup
 
 import (
+	"bytes"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -110,7 +112,7 @@ func TestEverySwitchSettingIsDecided(t *testing.T) {
 // every outbound setting is a classified one.
 func TestEveryCredentialSettingIsDecided(t *testing.T) {
 	own := func(key string) bool {
-		return key == settingJWTSecret || key == settingABSJWTSecret || key == "storage.transition.target" ||
+		return key == settingJWTSecret || key == settingABSJWTSecret || key == settingStreamSigningKeys || key == "storage.transition.target" ||
 			key == "notifications.web_push.vapid_keypair" || strings.HasPrefix(key, "s3.") || strings.HasPrefix(key, "redis.") ||
 			strings.HasPrefix(key, backupBucketSettingPrefix)
 	}
@@ -207,5 +209,36 @@ func TestOnlyAConnectionIsSupplied(t *testing.T) {
 		if got := suppliesConnection(tc.key, tc.value, tc.cipher); got != tc.want {
 			t.Errorf("%s: suppliesConnection = %t, want %t", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestRotatedStreamSigningKeysAreAFreshKeySet: a restore replaces the stream
+// signing keys with a set the server reads, built from the random bytes the
+// rotation hands every generator, so no backup's private key signs again.
+func TestRotatedStreamSigningKeysAreAFreshKeySet(t *testing.T) {
+	generate, rotated := rotatedSettings[settingStreamSigningKeys]
+	if !rotated || slices.Contains(restoredSecretSettings, settingStreamSigningKeys) {
+		t.Fatal("the stream signing keys are not a rotated setting")
+	}
+	if kind, ok := SettingKindOf(settingStreamSigningKeys); !ok || kind != SettingKindServerSpecific {
+		t.Fatalf("kind = %q, want server-specific: the auth. prefix would restore the backup's keys", kind)
+	}
+	if _, offered := RestorableSetting(settingStreamSigningKeys); offered {
+		t.Fatal("a selective restore offers the stream signing keys")
+	}
+	sets := map[string]bool{}
+	for _, fill := range []byte{1, 2} {
+		stored := generate(bytes.Repeat([]byte{fill}, 32))
+		keys, err := auth.ParseStreamSigningKeys(stored)
+		if err != nil {
+			t.Fatalf("the rotated value is not a key set: %v", err)
+		}
+		if _, _, ok := keys.Signing(); !ok || len(keys.Keys()) != 1 {
+			t.Fatalf("the rotated set has %d keys, want one that signs", len(keys.Keys()))
+		}
+		sets[stored] = true
+	}
+	if len(sets) != 2 {
+		t.Fatal("two rotations wrote the same key set")
 	}
 }

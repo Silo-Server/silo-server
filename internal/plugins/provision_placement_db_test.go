@@ -54,7 +54,7 @@ func TestProvisionWriterMetadataPlacementRecoveryDB(t *testing.T) {
 	}
 	staged := &PreparedProvisionPackage{RepositoryID: repo.ID, root: root}
 	if err := staged.stageBinary(ctx, &downloadedBinary{
-		data: binary, checksum: manifest.Checksum, manifest: manifest, manifestJSON: manifestJSON,
+		binary: binaryOf(binary), checksum: manifest.Checksum, manifest: manifest, manifestJSON: manifestJSON,
 		signature: Signature{State: SignatureStateVerified, SourceRepo: new(tmdbRepoURL), VerifiedAt: new(time.Now())},
 	}); err != nil {
 		t.Fatal(err)

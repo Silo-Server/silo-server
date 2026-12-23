@@ -171,7 +171,8 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.LibraryCollectionItemsPage(ctx, id, string(in.CollectionID), handlers.AccessFilterFromContext(ctx, ""), opts, collectionQueryPosition(c, scope, in.Cursor))
+	filter := handlers.AccessFilterFromContext(ctx, "")
+	v, e := s.LibraryCollectionItemsPage(ctx, id, string(in.CollectionID), filter, opts, collectionQueryPosition(c, scope, in.Cursor))
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -180,6 +181,7 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	for _, i := range v.Items {
 		items = append(items, catalogItemOfListing(i, sel))
 	}
+	reg.attachCustomOverlays(ctx, filter, catalogItemPtrs(items)...)
 	shown := ""
 	if len(v.Items) > 0 {
 		shown = v.Items[len(v.Items)-1].ContentID

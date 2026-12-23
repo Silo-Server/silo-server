@@ -187,7 +187,7 @@ func TestPendingMatchKeepsRecoveryAfterFailure(t *testing.T) {
 	h.service.refreshDebtRepo = debts
 	h.itemRepo.items["saved"] = &models.MediaItem{ContentID: "saved", Type: "series", Status: "pending"}
 	ctx := WithNewMatchRefresh(t.Context())
-	if err := debts.UpsertDebt(ctx, "saved", 300, refreshDebtReasonSavedMatch, time.Now()); err != nil {
+	if err := debts.UpsertTargetDebt(ctx, RefreshTargetItem, "saved", 300, refreshDebtReasonSavedMatch, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.service.syncRefreshDebtFailure(ctx, "saved", ErrMetadataNotFound, false); err != nil {

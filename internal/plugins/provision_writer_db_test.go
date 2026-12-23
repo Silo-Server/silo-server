@@ -387,7 +387,7 @@ func seedTrustedProvisionInstallation(t *testing.T, pool *pgxpool.Pool, store *I
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive, err := buildBinaryPluginArchive(manifestJSON, binary)
+	archive, err := buildBinaryPluginArchive(manifestJSON, binaryOf(binary))
 	if err != nil {
 		t.Fatal(err)
 	}

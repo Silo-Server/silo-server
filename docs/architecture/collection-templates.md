@@ -78,7 +78,7 @@ templates only, never bundles. The rules the web keeps:
 - **No deletes.** The web always sends `delete_existing: false`. The server option stays for
   other clients.
 - **Heroes are opt-in.** The hero switch is off by default and then the request carries no
-  `featured` member, so `ClearFeaturedForSurface` never runs and hand-set heroes stay. With the
+  `featured` member, so no pack row takes the hero and hand-set heroes stay. With the
   switch on, the dry run and the job carry the same `featured`; a page set to Keep current is left
   out of it. The line for each page names the hero it replaces, read from the admin sections list.
 - **Pinned first is the template's.** A pack collection keeps the template's `Featured` flag

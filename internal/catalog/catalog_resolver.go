@@ -690,14 +690,15 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		snapshot = req.SnapshotAt.UTC()
 	}
 	targets, total, hasMore, err := NewRecentTVRepository(r.itemRepo.pool).List(ctx, RecentTVQuery{
-		LibraryIDs:   effectiveLibraryIDs,
-		Access:       access,
-		NamePrefix:   req.NamePrefix,
-		SnapshotAt:   &snapshot,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		SkipTotal:    req.SkipTotal,
-		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
+		UniqueTargets: true,
+		LibraryIDs:    effectiveLibraryIDs,
+		Access:        access,
+		NamePrefix:    req.NamePrefix,
+		SnapshotAt:    &snapshot,
+		Limit:         req.Limit,
+		Offset:        req.Offset,
+		SkipTotal:     req.SkipTotal,
+		CursorPaging:  req.CursorPaging, After: req.After, Seek: req.Seek,
 	})
 	if err != nil {
 		return nil, true, err

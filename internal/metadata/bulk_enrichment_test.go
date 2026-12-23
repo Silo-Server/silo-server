@@ -118,10 +118,8 @@ func newBulkStubProvider(slug string, gate int, answer func(ctx context.Context,
 	return p
 }
 
-func (p *bulkStubProvider) Slug() string       { return p.slug }
-func (p *bulkStubProvider) Name() string       { return p.slug }
-func (p *bulkStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *bulkStubProvider) Slug() string { return p.slug }
+func (p *bulkStubProvider) Name() string { return p.slug }
 func (p *bulkStubProvider) GetMetadata(ctx context.Context, req MetadataRequest) (*MetadataResult, error) {
 	contentID := req.ProviderIDs["silo"]
 	p.mu.Lock()

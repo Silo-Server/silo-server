@@ -271,10 +271,8 @@ type corpusProvider struct {
 	byID map[string]*metadata.MetadataResult
 }
 
-func (p *corpusProvider) Slug() string       { return p.slug }
-func (p *corpusProvider) Name() string       { return p.slug }
-func (p *corpusProvider) ForTypes() []string { return []string{kindMovie} }
-
+func (p *corpusProvider) Slug() string { return p.slug }
+func (p *corpusProvider) Name() string { return p.slug }
 func (p *corpusProvider) GetMetadata(_ context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
 	return p.byID[req.ProviderIDs[p.slug]], nil
 }

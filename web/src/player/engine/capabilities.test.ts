@@ -1,15 +1,22 @@
+import { renderHook } from "@testing-library/react";
+import { useBrowserEngineCapabilities } from "../hooks/useBrowserEngine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HDR_CHECK_GRACE_MS,
   PROBE_TIMEOUT_MS,
   probeEngineCapabilities,
+  probeExtendedOutput,
   resetEngineCapabilitiesForTests,
 } from "./capabilities";
 
 const presenter = vi.hoisted(() => ({
+  extended: vi.fn<() => Promise<boolean>>(),
   probe: vi.fn<(adapter: unknown) => Promise<boolean | null>>(),
 }));
-vi.mock("./renderers", () => ({ probePresenter: presenter.probe }));
+vi.mock("./renderers", () => ({
+  probePresenter: presenter.probe,
+  probeExtendedCanvas: presenter.extended,
+}));
 
 function stubRuntime(gpu?: { requestAdapter: () => Promise<unknown> }) {
   vi.stubGlobal("isSecureContext", true);
@@ -26,6 +33,7 @@ const hardware = { info: { isFallbackAdapter: false } };
 describe("probeEngineCapabilities", () => {
   beforeEach(() => {
     presenter.probe.mockReset();
+    presenter.extended.mockReset();
   });
 
   afterEach(() => {
@@ -128,5 +136,68 @@ describe("probeEngineCapabilities", () => {
     answer(hardware);
     await vi.advanceTimersByTimeAsync(0);
     await expect(probeEngineCapabilities()).resolves.toMatchObject({ hdr: true });
+  });
+
+  it("distinguishes 8-bit decoder support from the codecs that can supply HDR pictures", async () => {
+    stubRuntime({ requestAdapter: async () => hardware });
+    vi.stubGlobal("VideoDecoder", {
+      isConfigSupported: async ({ codec }: VideoDecoderConfig) => ({
+        supported: codec.startsWith("av01") || codec.startsWith("hev1.1"),
+      }),
+    });
+    presenter.probe.mockResolvedValue(true);
+    await expect(probeEngineCapabilities()).resolves.toMatchObject({
+      videoCodecs: ["hevc", "av1"],
+      hdrVideoCodecs: ["av1"],
+    });
+  });
+
+  it("uses a ten-bit decoder answer that arrives after the grace from the next probe on", async () => {
+    vi.useFakeTimers();
+    presenter.probe.mockResolvedValue(true);
+    stubRuntime({ requestAdapter: async () => hardware });
+    vi.stubGlobal("VideoDecoder", {
+      isConfigSupported: ({ codec }: VideoDecoderConfig) =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ supported: true }), codec === "av01.0.08M.10" ? 1_500 : 0),
+        ),
+    });
+    const first = probeEngineCapabilities();
+    await vi.advanceTimersByTimeAsync(HDR_CHECK_GRACE_MS);
+    expect((await first)?.hdrVideoCodecs).not.toContain("av1");
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await probeEngineCapabilities())?.hdrVideoCodecs).toContain("av1");
+  });
+
+  it("checks the extended canvas once it has worked, not for every player", async () => {
+    stubRuntime({ requestAdapter: async () => hardware });
+    presenter.extended.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(probeExtendedOutput()).resolves.toBe(false);
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    expect(presenter.extended).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an adopted engine available while the new output is still being checked", async () => {
+    stubRuntime({ requestAdapter: async () => hardware });
+    presenter.probe.mockResolvedValue(true);
+    presenter.extended.mockReturnValue(new Promise(() => {}));
+    await probeEngineCapabilities();
+    const player = renderHook((high: boolean) => useBrowserEngineCapabilities(high), {
+      initialProps: false,
+    });
+    player.rerender(true);
+    expect(player.result.current.settled).toBe(false);
+    expect(player.result.current.capabilities?.hdr).toBe(true);
+    player.unmount();
+  });
+
+  it("never promotes a hardware adapter alone to extended canvas support", async () => {
+    vi.useFakeTimers();
+    stubRuntime({ requestAdapter: async () => hardware });
+    presenter.extended.mockReturnValue(new Promise(() => {}));
+    const extended = probeExtendedOutput();
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+    await expect(extended).resolves.toBe(false);
   });
 });

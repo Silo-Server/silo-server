@@ -65,6 +65,15 @@ func insertPersonKey(t *testing.T, pool *pgxpool.Pool, userID int64, key appkeys
 	return id
 }
 
+func passkeyApprovals(t *testing.T, pool *pgxpool.Pool, personID string) string {
+	t.Helper()
+	var approvals string
+	if err := pool.QueryRow(t.Context(), `SELECT passkey_approvals::text FROM auth_person_keys WHERE id = $1`, personID).Scan(&approvals); err != nil {
+		t.Fatal(err)
+	}
+	return approvals
+}
+
 // deviceKeyRow is how insertDeviceKey stores a device key: vouched for by
 // personID (or none), with status (active when empty), and bound to the
 // provider identity identityID when set.
@@ -267,6 +276,7 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 		{name: "backup without key tables", noKeys: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			source, sourceURL := backuptest.Database(t)
 			dbExec(t, source, `INSERT INTO server_settings (key, value) VALUES ($1, $2)`, serveridentity.Key, keyBackupServerID)
 			if tc.noKeys {
@@ -281,7 +291,8 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 			if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('admin', 'person-key-admin') RETURNING id`).Scan(&adminID); err != nil {
 				t.Fatal(err)
 			}
-			insertPersonKey(t, source, adminID, appkeystest.NewKey(t))
+			adminKey := insertPersonKey(t, source, adminID, appkeystest.NewKey(t))
+			dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"bound": "commitment", "retired": ""}' WHERE id = $1`, adminKey)
 			// An account whose only key is bound to its sign-in link.
 			var linkedID, identityID int64
 			if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'linked') RETURNING id`).Scan(&linkedID); err != nil {
@@ -312,6 +323,10 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 			got := serverIDOf(t, restored)
 			if _, revoked := keyRevoked(t, restored, tableAuthDeviceKeys, waiting); !revoked {
 				t.Fatal("the backup's waiting key is not revoked")
+			}
+			// This server can't know whether a passkey was retired since.
+			if got := passkeyApprovals(t, restored, adminKey); got != `{"retired": ""}` {
+				t.Fatalf("passkey approvals = %s, want only the retired tag", got)
 			}
 			listed := fmt.Sprintf("person-key-admin (account %d), linked (account %d).", adminID, linkedID)
 			if tc.stranded {
@@ -400,6 +415,7 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	boundID := insertDeviceKey(t, source, linked.userID, bound, deviceKeyRow{personID: linked.personID, identityID: &identityID})
 	deleted := seedKeyHolder(t, source, "deleted", "user")
 	other := seedKeyHolder(t, source, "other", "user")
+	dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"tag": "commitment"}' WHERE id = $1`, demoted.personID)
 	r := backupKeys(t, source, sourceURL)
 
 	// After the backup.
@@ -413,6 +429,7 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	// reach the restore new key first, the order that would break the
 	// one-live-person-key index were the restored key not staged.
 	dbExec(t, source, `UPDATE auth_person_keys SET revoked_at = revoked_at WHERE id = $1`, changed.personID)
+	dbExec(t, source, `UPDATE auth_person_keys SET passkey_approvals = '{"tag": "", "added": "commitment"}' WHERE id = $1`, demoted.personID)
 	dbExec(t, source, `UPDATE users SET role = 'user' WHERE id = $1`, demoted.userID)
 	sinceDemotion := insertDeviceKey(t, source, demoted.userID, appkeystest.NewKey(t), deviceKeyRow{personID: demoted.personID})
 	dbExec(t, source, `DELETE FROM plugin_auth_identities WHERE id = $1`, identityID)
@@ -439,6 +456,11 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 		}
 		if _, revoked := keyRevoked(t, restored, tableAuthPersonKeys, newPersonID); revoked {
 			t.Fatal("the person key enrolled since the backup is revoked")
+		}
+	})
+	t.Run("passkey retired since", func(t *testing.T) {
+		if got := passkeyApprovals(t, restored, demoted.personID); got != `{"tag": "", "added": "commitment"}` {
+			t.Fatalf("passkey approvals = %s, want the live server's", got)
 		}
 	})
 	t.Run("more authority in the backup", func(t *testing.T) {
@@ -492,6 +514,7 @@ func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
 		{name: "fresh id, same install", sameKeys: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			server := newSameAccountServer(t, testTools(t))
 			var first, second keyHolder
 			server.with(t, func(pool *pgxpool.Pool) { first = seedKeyHolder(t, pool, "first", "user") })
