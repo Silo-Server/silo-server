@@ -122,7 +122,6 @@ type Reconciler struct {
 	sessionProvider SessionSyncProvider
 	interval        time.Duration
 	stop            chan struct{}
-	work            sync.WaitGroup
 	EventBus        cache.EventBus
 	EventsHub       *evt.Hub
 	PreSync         PreSyncHook
@@ -133,6 +132,8 @@ type Reconciler struct {
 	syncMu      sync.Mutex
 	syncCancel  context.CancelFunc
 	syncPending bool
+	// syncs counts the owner's sync, for Stop to wait on.
+	syncs sync.WaitGroup
 	// clearedAt is when a sync of an empty snapshot last committed; zero once
 	// a snapshot with sessions has been tried since. Only the periodic tick
 	// reads it, to skip clearing rows that are already gone.
@@ -778,12 +779,7 @@ func (r *Reconciler) ReconcileAggregates(ctx context.Context, userID int, totals
 // Start begins the background reconciliation loop. It runs until Stop is
 // called. On each tick it syncs active playback sessions to PostgreSQL.
 func (r *Reconciler) Start() {
-	r.syncMu.Lock()
-	defer r.syncMu.Unlock()
-	if r.stopping() {
-		return
-	}
-	r.work.Go(func() {
+	go func() {
 		ticker := time.NewTicker(r.interval)
 		defer ticker.Stop()
 
@@ -795,7 +791,7 @@ func (r *Reconciler) Start() {
 				r.tick()
 			}
 		}
-	})
+	}()
 }
 
 // tick runs one reconciliation cycle.
@@ -842,8 +838,8 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	r.syncCancel = cancel
-	r.work.Add(1)
-	defer r.work.Done()
+	r.syncs.Add(1)
+	defer r.syncs.Done()
 	defer cancel()
 	// The fresh capture below supersedes any pass queued before ownership.
 	r.syncPending = false
@@ -854,7 +850,7 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		r.syncMu.Lock()
 		// Leave a queued pass for the next caller (the periodic tick at the
 		// latest) rather than burning it on an already-expired context.
-		if !r.syncPending || ctx.Err() != nil || r.stopping() {
+		if !r.syncPending || ctx.Err() != nil {
 			r.syncCancel = nil
 			r.syncMu.Unlock()
 			return err
@@ -903,8 +899,9 @@ func (r *Reconciler) stopping() bool {
 	}
 }
 
-// Stop rejects new work, cancels the active session sync and waits for both
-// the periodic loop and any request-owned session sync to finish.
+// Stop refuses new session syncs, cancels the one in flight and waits for it
+// to finish, so shutdown can then remove this node's rows. It does not wait
+// for a PreSync hook, which cannot be canceled: the sync after it is refused.
 func (r *Reconciler) Stop() {
 	r.syncMu.Lock()
 	if !r.stopping() {
@@ -914,7 +911,7 @@ func (r *Reconciler) Stop() {
 		}
 	}
 	r.syncMu.Unlock()
-	r.work.Wait()
+	r.syncs.Wait()
 }
 
 func equalOptionalString(a, b *string) bool {

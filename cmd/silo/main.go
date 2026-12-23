@@ -4936,8 +4936,8 @@ func main() {
 	// 2b. Remove this node's heartbeat and sessions from shared state, after
 	// saving the sessions' watch time for whichever server rebuilds or stops
 	// them next. Both writers stop first so neither puts a removed row back
-	// (#5861). The stale-session sweep cannot be canceled, so a stuck database
-	// or Redis uses up this step's deadline, not the whole shutdown.
+	// (#5861). A Redis publish after a sync can ignore cancellation, so this
+	// step has a deadline like the others.
 	cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
 		run: func(ctx context.Context) error {
 			stopped := make(chan struct{})
