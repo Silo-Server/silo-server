@@ -2883,7 +2883,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 	// Every book scan runs this over the whole folder, so roots that already
 	// name their item are left unwritten. The comparison stays outside the
 	// DISTINCT ON: inside, a root holding two items would swap its owner on
-	// every scan.
+	// every scan. The order picks the same one of them each time.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
 		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
@@ -2897,6 +2897,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mf.content_id IS NOT NULL
 			  AND COALESCE(mf.canonical_root_path, '') <> ''
 			  AND mi.type IN ('audiobook', 'podcast')
+			ORDER BY mf.media_folder_id, mf.canonical_root_path, mf.content_id
 		) present
 		WHERE NOT EXISTS (
 			SELECT 1 FROM media_item_roots mir

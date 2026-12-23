@@ -113,7 +113,8 @@ func TestAudiobookFolderFallbackKeepsItemDB(t *testing.T) {
 }
 
 // Every book scan restores the folder's roots. One that already names its item
-// keeps its row version, and one that names another item is corrected.
+// keeps its row version, one that names another item is corrected, and one that
+// holds two items keeps the same owner.
 func TestAudioRootRestoreLeavesCurrentRootsUnwrittenDB(t *testing.T) {
 	pool := newBookScanTestPool(t)
 	folder := newBookScanTestFolder(t, pool, "audiobooks")
@@ -155,5 +156,12 @@ func TestAudioRootRestoreLeavesCurrentRootsUnwrittenDB(t *testing.T) {
 	exec(`UPDATE media_item_roots SET content_id = $2 WHERE media_folder_id = $1`, folder.ID, other)
 	if owner, _ := restore(); owner != book {
 		t.Errorf("a root naming another item stayed on %s", owner)
+	}
+	// The second item's file comes first in path order.
+	exec(`INSERT INTO media_files (media_folder_id, file_path, file_size, canonical_root_path, content_id) VALUES ($1, $2, 1024, $3, $4)`,
+		folder.ID, root+"/00.mp3", root, other)
+	shared, sharedVersion := restore()
+	if again, version := restore(); shared != book || again != book || version != sharedVersion {
+		t.Errorf("a root holding two items names %s, then %s (rewritten: %v); want %s kept", shared, again, version != sharedVersion, book)
 	}
 }
