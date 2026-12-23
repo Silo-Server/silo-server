@@ -431,6 +431,17 @@ func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
 	if job != ArtifactFailed || download != StatusFailed {
 		t.Fatalf("after a drain: job %q, download %q, want both failed", job, download)
 	}
+
+	// A create that read the job before it failed links its download after:
+	// nothing else in a busy pass would notice, so the link starts the job again.
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+	late := &Download{ArtifactID: exhausted}
+	if err := pool.QueryRow(ctx, `SELECT id FROM downloads WHERE artifact_id = $1 AND status = 'preparing'`, exhausted).Scan(&late.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, requeued, err := m.downloads.ConfirmArtifactLink(ctx, late); err != nil || !requeued {
+		t.Fatalf("late link requeued = (%v, %v), want the job queued again", requeued, err)
+	}
 }
 
 func TestStaleAbandonedPreparationsAreRetiredNotClaimedDB(t *testing.T) {

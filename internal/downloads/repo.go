@@ -715,7 +715,8 @@ func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, 
 // row elsewhere is left alone. A preparing row whose artifact is gone was
 // linked to a job an administrator canceled meanwhile; it fails as the
 // cancel's own downloads did, since no job will ever finish it. A preparing
-// row whose job was retired as abandoned meanwhile queues that job again;
+// row whose job was retired as abandoned or failed meanwhile queues that job
+// again, as Ensure does for a create that reads it afterwards;
 // requeued reports it, so the caller can start preparation.
 func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Download, bool, error) {
 	if d == nil || d.ArtifactID == "" {
@@ -742,17 +743,17 @@ func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Dow
 	}
 	requeued := false
 	switch artifactStatus {
-	case ArtifactExpired:
-		// The job was retired as abandoned after the create read it. This
-		// download needs it, so prepare it again.
+	case ArtifactExpired, ArtifactFailed:
+		// The job was retired as abandoned, or failed, after the create read
+		// it. This download needs it, so prepare it again.
 		tag, err := tx.Exec(ctx,
 			`UPDATE download_artifacts a SET `+requeueArtifactAssignment+`, last_used_at = now()
-			 WHERE a.id = $2 AND a.status = 'expired'
+			 WHERE a.id = $2 AND a.status IN ('expired', 'failed')
 			   AND EXISTS (SELECT 1 FROM downloads d WHERE d.id = $1 AND d.artifact_id = a.id AND d.status = 'preparing')`,
 			d.ID, d.ArtifactID,
 		)
 		if err != nil {
-			return nil, false, fmt.Errorf("requeuing expired artifact of a new download: %w", err)
+			return nil, false, fmt.Errorf("requeuing artifact of a new download: %w", err)
 		}
 		requeued = tag.RowsAffected() > 0
 	case "queued", "tone_map_queued", "audio_v2_queued", "tracks_v1_queued", "running", "tone_map_running", "audio_v2_running", "tracks_v1_running":
