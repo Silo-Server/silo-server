@@ -227,7 +227,8 @@ func TestQSVScalesOddWidthAtSourceHeight(t *testing.T) {
 
 // Intel's QSV HEVC decoder hangs the GPU on some files that VAAPI decodes with
 // the same driver (#6771), so HEVC decodes through VAAPI and only encodes on
-// QSV, on every Intel GPU and under each name the codec goes by.
+// QSV, on every Intel GPU and under each name the codec goes by. One decode
+// thread keeps VAAPI from holding an extra 4K surface for each of the others.
 func TestQSVDecodesHEVCThroughVAAPI(t *testing.T) {
 	for _, codec := range []string{"hevc", "h265", "hvc1", "HEV1"} {
 		for _, resolution := range []string{"1080p", "2160p"} {
@@ -237,7 +238,7 @@ func TestQSVDecodesHEVCThroughVAAPI(t *testing.T) {
 			opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
 			opts.TargetResolution = resolution
 			assertTokens(t, strings.Join(buildFFmpegArgs(resolveSDRCapabilities(opts)), " "),
-				[]string{"-hwaccel vaapi -hwaccel_output_format vaapi", ",hwmap=derive_device=qsv,format=qsv", "-c:v h264_qsv"},
+				[]string{"-hwaccel vaapi -hwaccel_output_format vaapi -threads:v:0 1 -noautorotate", ",hwmap=derive_device=qsv,format=qsv", "-c:v h264_qsv"},
 				[]string{"hevc_qsv", "-hwaccel qsv", "vpp_qsv"})
 		}
 	}
@@ -351,7 +352,7 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 		low.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(low), " "),
 			[]string{
-				"-init_hw_device qsv=qs@va -filter_hw_device va -hwaccel vaapi -hwaccel_output_format vaapi -noautorotate",
+				"-init_hw_device qsv=qs@va -filter_hw_device va -hwaccel vaapi -hwaccel_output_format vaapi -threads:v:0 1 -noautorotate",
 				"-c:v h264_qsv -profile:v high -low_power 1 -preset medium -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
 				"-vf scale_vaapi=w=-2:h=720:format=nv12:mode=default:extra_hw_frames=24,hwmap=derive_device=qsv,format=qsv",
 			},

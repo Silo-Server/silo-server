@@ -1942,7 +1942,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
 			fewCaptionThreads := limitCaptionThreads(opts)
-			if oneThreadToneMapDecode(opts) || fewCaptionThreads ||
+			if oneThreadToneMapDecode(opts) || oneThreadHEVCDecode(opts) || fewCaptionThreads ||
 				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
@@ -2052,6 +2052,16 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 // more frames. NVENC keeps them too, since NVDEC decodes slower with one.
 func oneThreadToneMapDecode(opts TranscodeOpts) bool {
 	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
+}
+
+// oneThreadHEVCDecode reports whether a plain HEVC transcode on QSV should
+// decode with one host thread. The GPU does the decoding, so more threads only
+// hold more surfaces: on a UHD 770 and an Arc A310, a 4K stream used about
+// twice the GPU memory and started no sooner.
+func oneThreadHEVCDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == "" && opts.SourceVideoProgressive &&
+		(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
+		isAVCOrHEVCSource(opts.SourceVideoCodec) && !isAVCSource(opts.SourceVideoCodec)
 }
 
 // captionFilterThreads is the filter thread count limitCaptionThreads selects.
