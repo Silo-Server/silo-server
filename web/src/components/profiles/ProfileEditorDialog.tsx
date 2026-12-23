@@ -442,19 +442,6 @@ function ProfileEditorForm({
                         : t("web.profiles.editor.initialsFallback")}
               </div>
             </div>
-            <Button
-              type="button"
-              variant={usesInitials ? "default" : "outline"}
-              size="sm"
-              className="h-auto min-h-8 max-w-full py-1 text-center whitespace-normal"
-              aria-pressed={usesInitials}
-              disabled={isPending}
-              onClick={() => {
-                if (!usesInitials) selectPreset("");
-              }}
-            >
-              {t("web.profiles.helpers.avatar.style.initials.label")}
-            </Button>
           </div>
 
           <div className="flex-1 space-y-4">
@@ -528,7 +515,19 @@ function ProfileEditorForm({
         {farmAvatarsSupported && category && (
           <div className="space-y-3">
             <div className="space-y-1">
-              <Label>{t("web.profiles.editor.presets")}</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>{t("web.profiles.editor.presets")}</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-auto min-h-8 max-w-full py-1 whitespace-normal"
+                  disabled={isPending || usesInitials}
+                  onClick={() => selectPreset("")}
+                >
+                  {t("web.profiles.editor.useInitials")}
+                </Button>
+              </div>
               {!keepUpload && !avatarFile && (
                 <p className="text-muted-foreground text-xs">
                   {t("web.profiles.editor.presetsHint")}
