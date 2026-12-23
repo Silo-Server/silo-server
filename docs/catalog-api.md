@@ -1156,8 +1156,13 @@ such as a digit, a symbol, or another script.
 
 Recently added TV matches either the series sort key or the episode title.
 For example, `name_prefix=#` can return the episode "Alpha" from the series
-"1923". PostgreSQL cursor searches with `q` and no rule groups currently
-ignore `name_prefix` for every prefix, including `#`.
+"1923".
+
+With `q`, the search finds the same titles as without `name_prefix` and keeps
+only those that match the prefix. This holds whether PostgreSQL or Meilisearch
+serves the search. As in browse, `query_limit` and `group=work` apply after the
+prefix, so `group=work` can choose a different edition for a work than in the
+unprefixed search, one that matches the prefix.
 
 Jellyfin item and episode browses also treat `NameStartsWith=#` as the
 `#` group. An Episode browse matches the episode's own title. Genre,
@@ -1743,6 +1748,25 @@ none of them changed titles. Restoring a restore set of format version 4 or olde
 those servers wrote, does the same for the collections it creates. Rules that named only libraries
 outside the collection's own matched nothing on those servers; they now draw from the libraries
 they name, as the admin preview always showed.
+
+## Server collections that hide watched titles
+
+A server collection with `hide_watched` (`createAdminCollection`, `updateAdminCollection`) keeps
+one set of members for everyone, and each profile reads it without the members that profile has
+watched. That applies to every viewer read: the catalog `library_collection` source,
+`getLibraryCollectionItems`, play and shuffle of the collection, its Home and library rows, and the
+`item_count` user surfaces show (Collections tabs, rows of collections, `listServerCollections`).
+A series counts as watched once every episode is. A smart collection with a `limit` picks its
+members first and then hides, so a viewer can see fewer titles than the limit. Its row is read per
+profile and never shared through the row cache. Admin reads (`getAdminCollection`,
+`previewAdminCollection`, the editor's counts), posters, and Jellyfin BoxSets (children and
+counts) show every member. A `getLibraryCollectionItems` page of a manual or synced collection
+reads past members the viewer has watched the way it reads past members outside the viewer's
+access, and continues from the last title it lists. A page can list fewer titles than its limit
+or none at all, so keep paging until `next` is absent.
+A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
+shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
+is accepted. `/api/v1` neither takes nor answers it.
 
 ## Admin template list
 

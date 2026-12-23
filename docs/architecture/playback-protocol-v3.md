@@ -1277,6 +1277,19 @@ node builds its playlists before it reads a recipe.
 
 A playlist served larger than 3.5 MiB is logged with its session id.
 
+Silo refuses a playlist request instead of building a playlist larger than
+128 MiB, and refuses a query longer than 16 KiB whatever the title's length.
+Only the literal form can reach the size limit, since a playlist without a
+query stays under 10 MB. The limit leaves room for a 2.6 KB query on every URI
+of the longest complete playlist, 50,000 segments or about 27.8 hours. A stream
+token with every claim set and a 400-byte media path is 2.5 KB. The API server
+and a transcode node work the size out before they build the playlist. An API
+server or media proxy that rewrites or re-encodes a node's playlist stops
+reading at the same limit, which covers a node from before it. The answer is
+`400`: a client should not retry it, and it neither restarts the transcode nor
+moves it to another node. FFmpeg's own playlist grows while it is produced, so
+an oversized query can succeed at first and be refused later in the title.
+
 The synthetic VOD playlist of an encoded transcode lists two-second segments
 up to the file's stored duration, which the scanner takes from the video and
 audio tracks when a subtitle track alone stretches the container. A container
@@ -2193,8 +2206,10 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
-A `track_change` that only switches a subtitle the client draws over an
-`original_http` plan keeps the stream the same way: the answer carries the
+For a subtitle drawn by the client over an `original_http` stream, the
+same reuse rules apply to both `track_change` and `failure_recovery`
+classified as `subtitle_track_changed`. When only the subtitle changes
+and the stream remains eligible, the answer carries the
 playing `stream.url` unchanged, including a proxy URL whose stream token is in
 its path, and keeps the plan's `expires_at`. These get a new stream instead:
 a change to the audio track, the file or the delivery; a burn-in on either
