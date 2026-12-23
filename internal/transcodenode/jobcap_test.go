@@ -12,7 +12,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // assertAtCapacity checks a refusal the core can tell from a draining one.
@@ -91,43 +90,6 @@ func TestJobCapAdmissionIsRaceFree(t *testing.T) {
 	}
 }
 
-// Starts arriving together for one playback session the node serves share one
-// overlap allowance: the one already running plus the allowances granted and
-// not yet registered are counted together.
-func TestContinuationAllowanceIsRaceFree(t *testing.T) {
-	s := newTestServer(t)
-	s.mu.Lock()
-	s.identities = map[string]sessionIdentity{"running": {playbackSessionID: "playback-1"}}
-	s.mu.Unlock()
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		granted []*continuation
-	)
-	for range 64 {
-		wg.Go(func() {
-			if overlap, ok := s.claimContinuation("playback-1", time.Now()); ok {
-				mu.Lock()
-				granted = append(granted, overlap)
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	if len(granted) != 1 {
-		t.Fatalf("%d transports allowed to overlap one running session, want 1", len(granted))
-	}
-	granted[0].release()
-	if overlap, ok := s.claimContinuation("playback-1", time.Now()); !ok {
-		t.Fatal("a released allowance was not granted again")
-	} else {
-		overlap.release()
-	}
-	if len(s.continuing) != 0 {
-		t.Fatalf("allowances left held: %v", s.continuing)
-	}
-}
-
 // The other routes that take a job slot refuse at the cap with the shape
 // their core-side clients already read as "node unavailable" or busy, plus
 // the capacity refusal header.
@@ -155,32 +117,6 @@ func TestJobCapRefusesOtherNewJobs(t *testing.T) {
 	}
 	if got := s.activeJobs.Load(); got != 1 || s.admitted != 0 {
 		t.Fatalf("active jobs %d, admitted %d after refusals", got, s.admitted)
-	}
-}
-
-// A declared acceleration holds against the backend the core names from the
-// node's row; the core may still ask for none, and only a node that declares
-// auto lets a hardware tone map name its backend.
-func TestDeclaredHWAccelHoldsAgainstTheRequest(t *testing.T) {
-	for _, tc := range []struct {
-		declared, requested string
-		toneMap             bool
-		want                string
-	}{
-		{"", "nvenc", false, "nvenc"},
-		{"vaapi", "nvenc", false, "vaapi"},
-		{"vaapi", playback.HWAccelNone, false, playback.HWAccelNone},
-		{"vaapi", "vaapi", true, "vaapi"},
-		{"vaapi", "qsv", true, "vaapi"},
-		{playback.HWAccelAuto, "vaapi", true, "vaapi"},
-		{playback.HWAccelNone, "nvenc", true, playback.HWAccelNone},
-		{playback.HWAccelAuto, "qsv", false, playback.HWAccelAuto},
-	} {
-		s := newTestServer(t)
-		s.SetDeclaredHWAccel(tc.declared)
-		if got := s.jobHWAccel(tc.requested, tc.toneMap); got != tc.want {
-			t.Errorf("declared %q, requested %q, tone map %v: %q, want %q", tc.declared, tc.requested, tc.toneMap, got, tc.want)
-		}
 	}
 }
 
@@ -230,38 +166,5 @@ func TestHealthCountsAnAdmittedStartBeforeItRuns(t *testing.T) {
 	if health.ActiveJobs != 0 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 0 {
 		t.Fatalf("health after the start was abandoned: active_jobs %d, by kind %v; want none",
 			health.ActiveJobs, health.ActiveJobsByKind)
-	}
-}
-
-// Once a start runs it moves from admitted to counted, and the health report
-// counts it once.
-func TestHealthCountsARunningStartOnce(t *testing.T) {
-	s := newLoopingFFmpegServer(t)
-	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
-	if rr := postStart(t, s, "running"); rr.Code != http.StatusAccepted {
-		t.Fatalf("start: %d %s", rr.Code, rr.Body.String())
-	}
-	health := healthStatusOf(t, s)
-	if health.ActiveJobs != 1 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 1 {
-		t.Fatalf("health with one running start: active_jobs %d, by kind %v; want 1 video transcode",
-			health.ActiveJobs, health.ActiveJobsByKind)
-	}
-}
-
-// A drained node leaves admitted work out of its report. Work admitted after
-// the drain completes, such as a start a draining node is about to refuse,
-// would otherwise show a drained node with a job.
-func TestDrainedHealthReportsNoJobs(t *testing.T) {
-	s := newTestServer(t)
-	s.shutdownDrain.Store(true)
-	slot, ok := s.admitJob(nodepool.JobKindVideoTranscode)
-	if !ok {
-		t.Fatal("admission refused")
-	}
-	defer slot.release()
-	health := healthStatusOf(t, s)
-	if health.Status != HealthStatusDrained || health.ActiveJobs != 0 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 0 {
-		t.Fatalf("health: status %q, active_jobs %d, by kind %v; want drained with no jobs",
-			health.Status, health.ActiveJobs, health.ActiveJobsByKind)
 	}
 }

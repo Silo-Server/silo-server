@@ -57,15 +57,15 @@ func (s *fencedStore) PutStream(ctx context.Context, key string, r io.Reader, co
 
 // PutStreamParts is PutStream at partSize for a store that takes a part
 // size (S3), and PutStream for one that does not, under the same fence.
-func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error {
+func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error {
 	if err := s.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
 	defer s.mutations.Release(1)
 	if sized, ok := s.Store.(interface {
-		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error
+		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error
 	}); ok {
-		return sized.PutStreamParts(ctx, key, r, contentType, partSize)
+		return sized.PutStreamParts(ctx, key, r, contentType, partSize, concurrency)
 	}
 	return s.Store.PutStream(ctx, key, r, contentType)
 }

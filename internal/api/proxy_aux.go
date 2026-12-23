@@ -1,0 +1,77 @@
+package api
+
+import (
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/downloads"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
+)
+
+// proxyArtifactAuthority is the authority of POST
+// self/proxy/artifact-missing: a proxy's report that a download artifact is
+// gone from its origin node. The artifact's coordinates come from the
+// client's download token, verified as this server minted it and bound to
+// the calling proxy; the artifact manager requeues it. Without an artifact
+// manager the route answers 501.
+func (d Dependencies) proxyArtifactAuthority() nodecontrol.ProxyArtifactAuthority {
+	if d.ArtifactManager == nil {
+		return nil
+	}
+	return nodecontrol.NewProxyArtifactMisses(d.downloadTokenVerifier(), d.ArtifactManager)
+}
+
+// downloadTokenVerifier verifies the download tokens this server mints for a
+// proxy: the token service's Verify. It does not know the presenter; ProxyArtifactMisses compares the token's proxy
+// with the authenticated one. Without the token service, HS256 under the live
+// auth.jwt_secret.
+func (d Dependencies) downloadTokenVerifier() streamtoken.Verifier {
+	if d.StreamTokens != nil {
+		return d.StreamTokens
+	}
+	return streamtoken.NewHMAC(func() string {
+		if cfg := d.CurrentConfig(); cfg != nil {
+			return cfg.Auth.JWTSecret
+		}
+		return ""
+	})
+}
+
+// proxyBudgetAuthority is the authority of POST self/proxy/download-budget:
+// a proxy's lease of download bytes. Its manager reserves from the same Redis
+// buckets as every server's own transfers (SetSharedBudget with the client
+// and settings the download service uses), so proxies and API servers share
+// the server-wide and per-account budgets. Without Redis there is no budget
+// to share: the route answers 501, and the download service keeps capped
+// downloads on the API server (Service.proxyDeliveryAllowed).
+func (d Dependencies) proxyBudgetAuthority() nodecontrol.ProxyBudgetAuthority {
+	if d.Config == nil || d.DB == nil || d.DownloadBandwidthRedis == nil {
+		return nil
+	}
+	manager := downloads.NewBandwidthManager(d.Config.Download.ServerBandwidthBPS, d.Config.Download.UserBandwidthBPS)
+	manager.SetSharedBudget(d.DownloadBandwidthRedis, downloads.BandwidthRates(d.DB))
+	return nodecontrol.NewProxyDownloadBudget(manager)
+}
+
+// wirePlaybackNodeAuth gives the playback handler the node credentials it
+// works with: the keys it signs calls to transcode nodes with, the stream
+// token service, and the proxy keys it checks a connection receipt a proxy
+// signed with (ProxyReceiptKeys). Without the key registry a proxy's receipt
+// is refused; the API host's own receipts, under the shared secret, are not
+// affected.
+func (d Dependencies) wirePlaybackNodeAuth(h *handlers.PlaybackHandler) {
+	h.NodeKeys = d.NodeKeys
+	h.StreamTokens = d.StreamTokens
+	h.NodeReceiptKeys = d.ProxyReceiptKeys()
+}
+
+// ProxyReceiptKeys returns the key a connection receipt signed by proxy
+// nodeID is checked with, for handlers.PlaybackHandler.NodeReceiptKeys: that
+// proxy's own node key, never a transcode node's. A proxy whose key is not
+// loaded yet gets one reload, bounded by the registry. Nil without the key
+// registry, which refuses every receipt a proxy signed with its key.
+func (d Dependencies) ProxyReceiptKeys() func(nodeID int) (string, error) {
+	if d.NodeKeyRegistry == nil {
+		return nil
+	}
+	return d.NodeKeyRegistry.ProxyKey
+}

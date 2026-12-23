@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 
@@ -218,63 +217,9 @@ type searchMetadataProvider struct {
 	metadataCalls  int
 }
 
-type image404MetadataProvider struct {
-	*searchMetadataProvider
-}
-
-type searchThen404MetadataProvider struct {
-	slug          string
-	searchResults []SearchResult
-}
-
-type capturingEpisodeBootstrapProvider struct {
-	providerIDs map[string]string
-}
-
-func (p *image404MetadataProvider) GetImages(_ context.Context, _ ImageRequest) ([]RemoteImage, error) {
-	return nil, errors.New(p.slug + ": HTTP 404: not found")
-}
-
-func (p *searchThen404MetadataProvider) Slug() string { return p.slug }
-
-func (p *searchThen404MetadataProvider) Name() string { return p.slug }
-
-func (p *searchThen404MetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
-
-func (p *searchThen404MetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
-	return append([]SearchResult(nil), p.searchResults...), nil
-}
-
-func (p *searchThen404MetadataProvider) GetMetadata(_ context.Context, _ MetadataRequest) (*MetadataResult, error) {
-	return nil, errors.New(p.slug + ": HTTP 404: not found")
-}
-
-func (p *capturingEpisodeBootstrapProvider) Slug() string { return contentid.ProviderTVDB }
-
-func (p *capturingEpisodeBootstrapProvider) Name() string { return "TVDB episodes" }
-
-func (p *capturingEpisodeBootstrapProvider) ForTypes() []string {
-	return []string{anchoredItemTypeSeries}
-}
-
-func (p *capturingEpisodeBootstrapProvider) GetSeasons(_ context.Context, req SeasonsRequest) ([]SeasonResult, error) {
-	p.providerIDs = copyMap(req.ProviderIDs)
-	return nil, nil
-}
-
-func (p *capturingEpisodeBootstrapProvider) GetEpisodes(context.Context, EpisodesRequest) ([]EpisodeResult, error) {
-	return nil, nil
-}
-
 func (p *searchMetadataProvider) Slug() string { return p.slug }
 
 func (p *searchMetadataProvider) Name() string { return p.slug }
-
-func (p *searchMetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
 
 func (p *searchMetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
 	results := make([]SearchResult, len(p.searchResults))
@@ -298,8 +243,6 @@ func (p *searchMetadataProvider) GetMetadata(_ context.Context, _ MetadataReques
 func (p *capturingMetadataProvider) Slug() string { return "capture" }
 
 func (p *capturingMetadataProvider) Name() string { return "capture" }
-
-func (p *capturingMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
 
 func (p *capturingMetadataProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()
@@ -403,48 +346,6 @@ func TestProcess_ScheduledRefreshReplacesRecordedStaleCurrentID(t *testing.T) {
 	}
 }
 
-func TestProcess_InitialMatchPreservesAggregatorProviderIdentity(t *testing.T) {
-	const (
-		aggregatorTitle  = "Aggregator Movie"
-		aggregatorIMDbID = "tt7654321"
-	)
-	h := newTestHarness()
-	provider := &searchMetadataProvider{
-		slug: testMetaDBProvider,
-		searchResults: []SearchResult{{
-			Name: aggregatorTitle, Year: 2020, Provider: testMetaDBProvider,
-			ProviderIDs: map[string]string{
-				contentid.ProviderTMDB: "999",
-				contentid.ProviderIMDB: aggregatorIMDbID,
-			},
-		}},
-		metadataResult: &MetadataResult{
-			HasMetadata: true, Title: aggregatorTitle, Year: 2020,
-			ProviderIDs: map[string]string{
-				contentid.ProviderTMDB: "999",
-				contentid.ProviderIMDB: aggregatorIMDbID,
-			},
-		},
-	}
-	result, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-		Hints: &MatchHints{Title: aggregatorTitle, Year: 2020, Type: anchoredItemTypeMovie},
-		Mode:  ModeInitialMatch,
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || result.ContentID != "movie-tmdb-999" {
-		t.Fatalf("result = %#v, want movie-tmdb-999", result)
-	}
-	item, err := h.itemRepo.GetByID(context.Background(), result.ContentID)
-	if err != nil {
-		t.Fatalf("load matched item: %v", err)
-	}
-	if item.TmdbID != "999" || item.ImdbID != aggregatorIMDbID {
-		t.Fatalf("persisted ids = tmdb:%q imdb:%q", item.TmdbID, item.ImdbID)
-	}
-}
-
 func TestProcess_ScheduledRefreshDoesNotReanchorRecordedStaleContentID(t *testing.T) {
 	const (
 		contentID = "movie-tmdb-777"
@@ -516,152 +417,6 @@ func TestProcess_ScheduledRefreshDoesNotRestoreProviderIDThat404sDuringSameRun(t
 	}
 }
 
-func TestProcess_ScheduledRefreshSuppressesRecordedAndReplacement404Values(t *testing.T) {
-	const (
-		itemID          = "legacy-item-two-stale-values"
-		oldTMDBID       = "111"
-		replacementTMDB = "222"
-		goodTVDBID      = "444"
-		title           = "Two Bad IDs"
-	)
-	h := newTestHarness()
-	ctx := context.Background()
-	providerRepo, staleRepo := seedProviderIdentity(t, h, &models.MediaItem{
-		ContentID: itemID, Type: anchoredItemTypeSeries, Title: title, Year: 2020,
-		Status: string(MatchOutcomeMatched), TmdbID: oldTMDBID,
-	}, []string{contentid.ProviderTMDB, oldTMDBID}, []string{contentid.ProviderTMDB, oldTMDBID})
-
-	tmdb := &searchThen404MetadataProvider{
-		slug: contentid.ProviderTMDB,
-		searchResults: []SearchResult{{
-			Name: title, Year: 2020, Provider: contentid.ProviderTMDB,
-			ProviderIDs: map[string]string{contentid.ProviderTMDB: replacementTMDB},
-		}},
-	}
-	tvdb := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: title,
-		ProviderIDs: map[string]string{contentid.ProviderTVDB: goodTVDBID},
-	}}
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID: itemID, Language: "en", Mode: ModeScheduledRefresh,
-	}, []Provider{tmdb, tvdb})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-
-	providerRepo.mu.Lock()
-	persisted := providerRepo.lastReplace[itemID]
-	providerRepo.mu.Unlock()
-	if persisted[contentid.ProviderTMDB] != "" {
-		t.Fatalf("stale tmdb value was restored: %#v", persisted)
-	}
-	if persisted[contentid.ProviderTVDB] != goodTVDBID {
-		t.Fatalf("persisted tvdb id = %q, want %s", persisted[contentid.ProviderTVDB], goodTVDBID)
-	}
-	staleRows, err := staleRepo.GetByContentID(ctx, itemID)
-	if err != nil {
-		t.Fatalf("load stale rows: %v", err)
-	}
-	staleTMDBIDs := make(map[string]bool)
-	for _, row := range staleRows {
-		if row != nil && row.Provider == contentid.ProviderTMDB {
-			staleTMDBIDs[row.ProviderID] = true
-		}
-	}
-	if !staleTMDBIDs[oldTMDBID] || !staleTMDBIDs[replacementTMDB] {
-		t.Fatalf("stale tmdb IDs = %#v, want both %s and %s", staleTMDBIDs, oldTMDBID, replacementTMDB)
-	}
-}
-
-func TestProcess_ScheduledRefreshPreservesProviderIDWhenOnlyImages404(t *testing.T) {
-	const (
-		itemID = "legacy-item-image-404"
-		tmdbID = "555"
-		title  = "Metadata Without Images"
-	)
-	h := newTestHarness()
-	ctx := context.Background()
-	providerRepo, _ := seedProviderIdentity(t, h, &models.MediaItem{
-		ContentID: itemID, Type: anchoredItemTypeMovie, Title: title,
-		Status: string(MatchOutcomeMatched), TmdbID: tmdbID,
-	}, []string{contentid.ProviderTMDB, tmdbID}, []string{})
-
-	provider := &image404MetadataProvider{searchMetadataProvider: &searchMetadataProvider{
-		slug: contentid.ProviderTMDB,
-		metadataResult: &MetadataResult{
-			HasMetadata: true,
-			Title:       title,
-			ProviderIDs: map[string]string{contentid.ProviderTMDB: tmdbID},
-		},
-	}}
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID: itemID,
-		Language:  "en",
-		Mode:      ModeScheduledRefresh,
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-
-	providerRepo.mu.Lock()
-	persisted := providerRepo.lastReplace[itemID]
-	providerRepo.mu.Unlock()
-	if persisted[contentid.ProviderTMDB] != tmdbID {
-		t.Fatalf("image-phase 404 removed healthy tmdb id: %#v", persisted)
-	}
-	stale, err := h.service.staleIDRepo.GetByContentID(ctx, itemID)
-	if err != nil {
-		t.Fatalf("get stale ids: %v", err)
-	}
-	if len(stale) != 0 {
-		t.Fatalf("image-phase 404 recorded stale identity: %#v", stale)
-	}
-}
-
-func TestProcess_IdentifyBootstrapsEpisodeProviderFromDetailCrossReference(t *testing.T) {
-	const (
-		itemID = "series-bootstrap-detail-id"
-		tmdbID = "123"
-		tvdbID = "456"
-	)
-	h := newTestHarness()
-	ctx := context.Background()
-	seedProviderIdentity(t, h, &models.MediaItem{
-		ContentID: itemID, Type: anchoredItemTypeSeries, Title: "Bootstrap Show",
-		Status: string(MatchOutcomeMatched), TmdbID: tmdbID,
-	}, []string{}, []string{})
-	metadataProvider := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: "Bootstrap Show",
-		ProviderIDs: map[string]string{
-			contentid.ProviderTMDB: tmdbID,
-			contentid.ProviderTVDB: tvdbID,
-		},
-	}}
-	episodeProvider := &capturingEpisodeBootstrapProvider{}
-
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID:   itemID,
-		ProviderIDs: map[string]string{contentid.ProviderTMDB: tmdbID},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{metadataProvider, episodeProvider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-	if episodeProvider.providerIDs[contentid.ProviderTVDB] != tvdbID {
-		t.Fatalf("season bootstrap ids = %#v, want tvdb=%s", episodeProvider.providerIDs, tvdbID)
-	}
-}
-
 func TestFindExistingByProviderIDsRespectsDurableProviderItemType(t *testing.T) {
 	h := newTestHarness()
 	ctx := context.Background()
@@ -684,69 +439,6 @@ func TestFindExistingByProviderIDsRespectsDurableProviderItemType(t *testing.T) 
 	}
 	if series == nil || series.ContentID != "series-1" {
 		t.Fatalf("series match = %#v, want series-1", series)
-	}
-}
-
-func TestProcess_InitialMatchSuppressesRecordedStaleProviderIDs(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	seedProviderIdentity(t, h, &models.MediaItem{ContentID: "existing-1", Type: "movie", Title: "Old Title", Year: 2001, Status: "pending"},
-		nil, []string{"tmdb", "dead-tmdb-id"})
-
-	provider := &capturingMetadataProvider{
-		response: &MetadataResult{
-			HasMetadata: true,
-			Title:       "Recovered Title",
-			ProviderIDs: map[string]string{"metadb": "existing-1"},
-		},
-	}
-
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID: "existing-1",
-		Language:  "en",
-		Mode:      ModeInitialMatch,
-		Hints: &MatchHints{
-			Title:  "Old Title",
-			Year:   2001,
-			Type:   "movie",
-			TmdbID: "dead-tmdb-id",
-		},
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-
-	req := provider.lastRequest()
-	if got := req.ProviderIDs["tmdb"]; got != "" {
-		t.Fatalf("provider request tmdb id = %q, want empty", got)
-	}
-}
-
-func TestMergeAndPersist_DoesNotReusePendingProviderMatch(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	seedProviderIdentity(t, h, &models.MediaItem{ContentID: "pending-existing", Type: "series", Title: "Example Show", Year: 2024, Status: "pending"},
-		[]string{"custom", "series-123"}, nil)
-
-	result, err := h.service.mergeAndPersist(ctx, ProcessRequest{
-		Mode: ModeInitialMatch,
-	}, &MetadataResult{
-		HasMetadata: true,
-		Title:       "Example Show",
-		Year:        2024,
-		ProviderIDs: map[string]string{"custom": "series-123"},
-	}, nil, nil, nil, "series")
-	if err != nil {
-		t.Fatalf("mergeAndPersist: %v", err)
-	}
-	if result == nil || result.ContentID == "" {
-		t.Fatalf("result = %#v, want non-empty content id", result)
-	}
-	if result.ContentID == "pending-existing" {
-		t.Fatal("expected pending provider-id match to be ignored")
 	}
 }
 

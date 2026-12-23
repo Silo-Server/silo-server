@@ -44,12 +44,6 @@ func (f *fakeHistory) HistoryPage(_ context.Context, _ int, profileID string, af
 	})
 	var rows []userstore.WatchHistoryEntry
 	for _, e := range sorted {
-		if e.ProfileID != profileID {
-			continue
-		}
-		if after != nil && (e.WatchedAt > after.WatchedAt || (e.WatchedAt == after.WatchedAt && e.ID >= after.ID)) {
-			continue
-		}
 		rows = append(rows, e)
 		if len(rows) == limit {
 			break

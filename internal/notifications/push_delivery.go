@@ -14,6 +14,9 @@ import (
 const (
 	PushTriggerDelivery = "delivery"
 	PushTriggerTest     = "test"
+	// PushTriggerProfileSet is a background wake after a profile from the
+	// account's profile set changed on this server (push_profile_set.go).
+	PushTriggerProfileSet = "profile_set"
 
 	PushOutcomePending   = "pending"
 	PushOutcomeDelivered = "delivered"
@@ -170,6 +173,12 @@ func (r *PushDeviceRepository) ListEnabledPushByProfiles(ctx context.Context, tx
 // foreign key. Like enqueueAttemptsForLiveTargets, it key-share locks the
 // devices that still exist, in id order, until the transaction ends.
 func (r *PushDeviceRepository) EnqueuePushAttempts(ctx context.Context, tx pgx.Tx, attempts []PushDeliveryAttempt) error {
+	return enqueuePushAttempts(ctx, tx, attempts, PushOutcomePending)
+}
+
+// enqueuePushAttempts is EnqueuePushAttempts with the rows' outcome, and
+// next_retry_at left NULL.
+func enqueuePushAttempts(ctx context.Context, tx pgx.Tx, attempts []PushDeliveryAttempt, outcome string) error {
 	if len(attempts) == 0 {
 		return nil
 	}
@@ -189,13 +198,14 @@ func (r *PushDeviceRepository) EnqueuePushAttempts(ctx context.Context, tx pgx.T
 			FOR KEY SHARE
 		)
 		INSERT INTO push_delivery_attempts
-			(id, notification_delivery_id, push_device_id, trigger_type, provider, platform, attempt_number, outcome)
-		SELECT a.id, a.delivery_id, live.id, a.trigger_type, a.provider, a.platform, 0, $7
+			(id, notification_delivery_id, push_device_id, trigger_type, provider, platform, attempt_number, outcome, relay_owner)
+		SELECT a.id, a.delivery_id, live.id, a.trigger_type, a.provider, a.platform, 0, $7,
+		       CASE WHEN a.trigger_type = 'profile_set' THEN '' END
 		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
 			AS a(id, delivery_id, device_id, trigger_type, provider, platform)
 		JOIN live ON live.id = a.device_id
 		ON CONFLICT DO NOTHING`,
-		ids, deliveries, devices, triggers, providers, platforms, PushOutcomePending); err != nil {
+		ids, deliveries, devices, triggers, providers, platforms, outcome); err != nil {
 		return fmt.Errorf("enqueue push attempts: %w", err)
 	}
 	return nil
@@ -381,10 +391,14 @@ func (r *PushDeviceRepository) claimPushAttempts(ctx context.Context, query stri
 // Lock the claimed row before checking the time. A worker may wait for the
 // device or attempt lock past its deadline, and now() is fixed at BEGIN.
 // $1 is the attempt ID and $2 is the lease returned by the claim.
+// A profile wake belongs to its enqueueing sender alone. Its NULL retry
+// time keeps it out of all sweeps. Use the enqueue transaction's updated_at as its claim time.
 const pushClaimRowSQL = `
 	WITH locked AS MATERIALIZED (
-		SELECT id, next_retry_at, relay_started_at FROM push_delivery_attempts
-		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2`
+		SELECT id, COALESCE(next_retry_at, updated_at + interval '90 seconds') AS next_retry_at,
+		       relay_started_at FROM push_delivery_attempts
+		WHERE id = $1 AND outcome = 'retrying' AND (next_retry_at = $2 OR
+		       (trigger_type = 'profile_set' AND next_retry_at IS NULL AND $2 IS NULL))`
 
 const pushClaimClockSQL = `
 		FOR NO KEY UPDATE

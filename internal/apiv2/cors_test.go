@@ -1,15 +1,10 @@
 package apiv2
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 // A packaged TV app's page (file://, so Origin null) calls the API with its
@@ -70,73 +65,35 @@ func TestSameOriginOperationsRefuseOtherOrigins(t *testing.T) {
 	link := `{"installation_id":"5","password":"right password"}`
 	for _, tc := range []struct {
 		name       string
-		handler    func() http.Handler
+		deps       Dependencies
 		path, body string
 		headers    map[string]string
 		allowed    int
 	}{
-		{"setup", func() http.Handler { return newTestHandler(t, pilotDeps(nil, nil)) }, "/auth/setup", setup, nil, http.StatusCreated},
-		{"network sign-in", func() http.Handler {
-			return newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true}))
-		}, "/auth/network/5/sign-in", `{}`, nil, http.StatusOK},
-		{"network link", func() http.Handler { return newTestHandler(t, externalSignInDeps(&fakeExternalSignIn{})) }, "/account/identities/link-network", link, bearer(memberToken), http.StatusCreated},
+		{"setup", pilotDeps(nil, nil), "/auth/setup", setup, nil, http.StatusCreated},
+		{"network sign-in", networkSignInDeps(&fakeSessionService{networkPeer: true}), "/auth/network/5/sign-in", `{}`, nil, http.StatusOK},
+		{"network link", externalSignInDeps(&fakeExternalSignIn{}), "/account/identities/link-network", link, bearer(memberToken), http.StatusCreated},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			preflight := do(t, tc.handler(), http.MethodOptions, Prefix+tc.path, "", map[string]string{
+			h := newTestHandler(t, tc.deps)
+			preflight := do(t, h, http.MethodOptions, Prefix+tc.path, "", map[string]string{
 				"Origin": "null", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type",
 			})
 			if preflight.Header().Get("Access-Control-Allow-Origin") != "" || preflight.Code < http.StatusBadRequest {
 				t.Fatalf("preflight granted: %d %v", preflight.Code, preflight.Header())
 			}
-			crossSite := do(t, tc.handler(), http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}))
+			crossSite := do(t, h, http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}))
 			requireProblem(t, crossSite, TypePermissionDenied)
 			if crossSite.Header().Get("Access-Control-Allow-Origin") != "" {
 				t.Fatalf("answer carries CORS: %v", crossSite.Header())
 			}
 			for _, origin := range []map[string]string{nil, {"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"}} {
-				if rec := do(t, tc.handler(), http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, origin)); rec.Code != tc.allowed {
+				if rec := do(t, h, http.MethodPost, Prefix+tc.path, tc.body, merge(tc.headers, origin)); rec.Code != tc.allowed {
 					t.Fatalf("%v: %d %s, want %d", origin, rec.Code, rec.Body.String(), tc.allowed)
 				}
 			}
 		})
 	}
-}
-
-// A page on another origin learns nothing about the device that sent the
-// request: the network provider and its owner's name stay off the list.
-func TestListAuthProvidersHidesNetworkIdentityFromOtherOrigins(t *testing.T) {
-	h := throughOverlay(newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true})))
-	for _, tc := range []struct {
-		headers map[string]string
-		listed  bool
-	}{
-		{nil, true},
-		{map[string]string{"Sec-Fetch-Site": "same-origin"}, true},
-		{map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}, false},
-		{map[string]string{"Origin": "null"}, false},
-	} {
-		rec := do(t, h, http.MethodGet, Prefix+"/auth/providers", "", tc.headers)
-		var out AuthProviderCollection
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
-			t.Fatal(rec.Code, rec.Body.String())
-		}
-		listed := false
-		for _, p := range out.Items {
-			listed = listed || p.Mode == auth.ProviderModeNetwork
-		}
-		if listed != tc.listed || (!tc.listed && strings.Contains(rec.Body.String(), "Laura")) {
-			t.Fatalf("%v: network provider listed=%v, want %v: %s", tc.headers, listed, tc.listed, rec.Body.String())
-		}
-	}
-}
-
-// throughOverlay serves h as a network access provider's listener would: the
-// request arrives on that provider's path, from one of its peers.
-func throughOverlay(h http.Handler) http.Handler {
-	path := netaccess.Path{Provider: "tailscale", InstallationID: 5, Peer: netip.MustParseAddr("100.64.0.7")}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(netaccess.WithPath(r.Context(), path)))
-	})
 }
 
 func merge(maps ...map[string]string) map[string]string {

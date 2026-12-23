@@ -13,7 +13,7 @@ import (
 // same bodies, validation and writes as the profiles operations, addressed by
 // account instead of by the signed-in household. The household-manager check
 // does not apply; the acting-admin check and the Owner rules replace it. That is how an
-// administrator resets a forgotten profile PIN, including the primary
+// administrator resets a forgotten local profile PIN, including the primary
 // profile's: updateAdminUserProfile with "pin": null removes it, and a new
 // value replaces it. Writes are audited like every /admin mutation.
 
@@ -97,7 +97,7 @@ func registerAdminProfiles(reg *Registry) {
 
 	update := adminAccountOperation(http.MethodPatch, adminProfilePath, "updateAdminUserProfile", false)
 	update.Summary = "Update one profile of an account; omitted members are unchanged."
-	update.Description = "Takes the updateProfile body, every member included. \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
+	update.Description = "Takes the updateProfile body. Only the account can change a synced PIN. Supplying pin for a synced profile returns 403 permission_denied. For a local profile, \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
 	update.Errors = append(update.Errors, http.StatusConflict)
 	Register(reg, update, func(ctx context.Context, in *AdminProfileUpdateInput) (*ProfileOutput, error) {
 		svc, id, p := reg.adminProfilesTarget(ctx, in.ID)

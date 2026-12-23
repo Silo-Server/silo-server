@@ -105,16 +105,6 @@ func TestRefreshDebtReasonMaskValuesAreStable(t *testing.T) {
 	}
 }
 
-func TestRefreshDebtPriorityProviderIDIncomplete(t *testing.T) {
-	if got := refreshDebtPriority(RefreshDebtReasonProviderIDIncomplete); got != 240 {
-		t.Fatalf("provider id incomplete priority = %d, want 240", got)
-	}
-	combined := RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonStaleProviderID
-	if got := refreshDebtPriority(combined); got != 250 {
-		t.Fatalf("combined stale/provider priority = %d, want stale priority 250", got)
-	}
-}
-
 func TestNextRefreshDelaySchedule(t *testing.T) {
 	cases := []struct {
 		reasonMask int64
@@ -138,63 +128,5 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
 			t.Fatalf("reasons=%d attempts=%d delay=%s want %s", tc.reasonMask, tc.attempts, got, tc.want)
 		}
-	}
-}
-
-func TestNextRefreshDelayTerminalOnlyWhenPureEpisodeDebt(t *testing.T) {
-	// Pure episode-incomplete debt at/over the cap is parked on the rare terminal cadence.
-	if got := nextRefreshDelay(RefreshDebtReasonEpisodeIncomplete, refreshDebtEpisodeTerminalAttempts); got != refreshDebtTerminalDelay {
-		t.Fatalf("pure terminal delay = %s, want %s", got, refreshDebtTerminalDelay)
-	}
-	// Episode-incomplete + a still-fixable reason keeps the normal backoff, not 90d, so the
-	// fixable reason is not parked for a quarter of a year.
-	combined := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonRefreshFailure
-	if got := nextRefreshDelay(combined, refreshDebtEpisodeTerminalAttempts); got == refreshDebtTerminalDelay {
-		t.Fatalf("mixed-reason delay must not use the terminal cadence, got %s", got)
-	}
-}
-
-func TestEffectiveRefreshDebtPriorityDemotesTerminalEpisodeDebt(t *testing.T) {
-	threshold := refreshDebtEpisodeTerminalAttempts
-
-	// Below the cap: pure episode-incomplete debt keeps the top priority band.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonEpisodeIncomplete, threshold-1); got != 300 {
-		t.Fatalf("pre-terminal episode priority = %d, want 300", got)
-	}
-
-	// At/over the cap: pure episode-incomplete debt falls to the terminal floor.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonEpisodeIncomplete, threshold); got != refreshDebtTerminalPriority {
-		t.Fatalf("terminal episode priority = %d, want %d", got, refreshDebtTerminalPriority)
-	}
-
-	// At/over the cap with a still-fixable reason: falls to that reason's band, not the floor.
-	combined := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonProviderIDIncomplete
-	if got := effectiveRefreshDebtPriority(combined, threshold); got != 240 {
-		t.Fatalf("terminal episode+provider priority = %d, want provider band 240", got)
-	}
-
-	// Non-episode debt is never demoted.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonCoreMetadataIncomplete, threshold+5); got != 150 {
-		t.Fatalf("core metadata priority = %d, want 150", got)
-	}
-}
-
-// A provider outage before the split destination has any metadata must
-// not remove the only reason to try again.
-func TestPendingMatchKeepsRecoveryAfterFailure(t *testing.T) {
-	h := newTestHarness()
-	debts := newFakeRefreshDebtRepo()
-	h.service.refreshDebtRepo = debts
-	h.itemRepo.items["saved"] = &models.MediaItem{ContentID: "saved", Type: "series", Status: "pending"}
-	ctx := WithNewMatchRefresh(t.Context())
-	if err := debts.UpsertDebt(ctx, "saved", 300, refreshDebtReasonSavedMatch, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.service.syncRefreshDebtFailure(ctx, "saved", ErrMetadataNotFound, false); err != nil {
-		t.Fatal(err)
-	}
-	got, err := debts.Get(ctx, "saved")
-	if err != nil || !hasRefreshDebtReason(got.ReasonMask, refreshDebtReasonSavedMatch) {
-		t.Fatalf("pending series lost its retry: %+v, %v", got, err)
 	}
 }

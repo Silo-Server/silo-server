@@ -13,6 +13,9 @@ package profileavatar
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"strings"
 	"time"
 
@@ -51,6 +54,9 @@ type Config struct {
 	Users userstore.UserStoreProvider
 	// Resolver turns an image key into a link.
 	Resolver artworkurl.Resolver
+	// Presets signs links to the bundled pictures. Nil links to the public
+	// static file instead.
+	Presets *PresetImages
 	// LegacyTTL is the link lifetime of a legacy key. Zero takes 15 minutes.
 	LegacyTTL time.Duration
 	// LockWait bounds the wait for the lock and HeldBound the time a write
@@ -68,6 +74,7 @@ type Avatars struct {
 	db        *pgxpool.Pool
 	users     userstore.UserStoreProvider
 	resolver  artworkurl.Resolver
+	presets   *PresetImages
 	legacyTTL time.Duration
 	lockWait  time.Duration
 	heldBound time.Duration
@@ -80,6 +87,7 @@ func New(cfg Config) *Avatars {
 		db:        cfg.DB,
 		users:     cfg.Users,
 		resolver:  cfg.Resolver,
+		presets:   cfg.Presets,
 		legacyTTL: cfg.LegacyTTL,
 		lockWait:  cfg.LockWait,
 		heldBound: cfg.HeldBound,
@@ -99,6 +107,21 @@ func New(cfg Config) *Avatars {
 // Enabled reports whether an avatar store is configured.
 func (a *Avatars) Enabled() bool { return a != nil && a.store != nil }
 
+// StoredHash identifies the stored bytes of an upload that predates source hashes.
+func (a *Avatars) StoredHash(ctx context.Context, ref string) (string, error) {
+	key := strings.TrimPrefix(strings.TrimSpace(ref), userstore.AvatarUploadPrefix)
+	body, _, err := a.store.Get(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = body.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, body); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
 // RecordIdentity records the avatar store's storage identity now, as its first
 // write would, so a write that holds a database connection never needs a
 // second one for the settings row. A caller runs it before taking the lock.
@@ -110,7 +133,7 @@ func (a *Avatars) RecordIdentity(ctx context.Context) error {
 }
 
 // URL resolves a profile's avatar reference to its source ("none", "preset"
-// or "upload") and a link. A preset links to its bundled image; an upload
+// or "upload") and a link. A preset links to its bundled image, signed; an upload
 // links to its 256 px image, through the resolver, for the lifetime its key
 // allows: the resolver's default for a versioned key, whose bytes never
 // change, and LegacyTTL for a legacy flat key.
@@ -134,6 +157,11 @@ func (a *Avatars) URL(ctx context.Context, ref string) (source, url string) {
 		return sourceUpload, ""
 	}
 	if path := PresetURL(trimmed); path != "" {
+		if a != nil {
+			if signed := a.presets.URL(trimmed); signed != "" {
+				return sourcePreset, signed
+			}
+		}
 		return sourcePreset, path
 	}
 	return sourceNone, ""

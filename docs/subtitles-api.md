@@ -330,10 +330,12 @@ transcripts, or revocation of cues already delivered. The publication and
 all-worker rollout limits in `docs/architecture/subtitle-storage.md` apply.
 No new enqueue or durable request-replay receipt is implied.
 
-The web player has no existing job-cancellation caller; closing its creation
-modal is a local UI action. Native callers adopt this operation separately,
-retaining the exact job ID and captured account/profile/PIN authority for
-requests and any completion-driven UI updates.
+When a worker observes a canceled live request, it sends the existing
+`subtitle_translation_failed` event even if the job never started. The Web
+player also checks the job once after acceptance to catch an earlier
+cancellation. Closing the creation modal does not cancel a job. Native
+callers adopt this operation separately, retaining the exact job ID and
+captured account/profile/PIN authority for requests and UI updates.
 
 ### AI creation and live delivery
 
@@ -388,10 +390,16 @@ model have a separate fixed budget: an account that the transcription quota does
 not exempt may create 20 new `translate` jobs in a rolling hour. When no
 transcription quota is set, `transcribe_translate` jobs share that budget; when
 one is set, they count only against the transcription quota.
-Completed, failed and cancelled jobs all count, since a job can make billed model
-calls before it fails; only a job the server cancelled before it started (a
-restart with the job still queued) does not. Past the budget the request is
-refused with the same `429`. Returning an active or completed job costs nothing.
+Completed, failed and canceled jobs count because model calls can incur charges
+even at zero progress. Silo releases the slot when it confirms a cancellation
+before work starts or records that the worker could not mark the job running
+and stopped before calling the provider. During an upgrade, older workers may
+still start queued jobs after cancellation, so those requests can still count.
+After a rollback, older servers count failed starts until the jobs leave the
+hourly window. Upgraded servers recognize the recorded failure again even
+if the rollback removed the start guard column.
+Once the account reaches the limit, new requests return `429`. Returning an
+active or completed job costs nothing.
 `GET /api/v2/subtitles/ai/quota` does not report this budget.
 
 Live notifications capture account, profile, effective/requested file and
@@ -548,9 +556,11 @@ valid UTF-8); offline downloads serve a SUB subtitle as
 saved in a legacy code page (Windows-1251 Russian, Windows-1250 Polish,
 UTF-16, and so on) are decoded on delivery, with the code page chosen from the
 subtitle's language and, among a language's common code pages, from the bytes
-(`subtitles.DecodeText`). UTF-8 is delivered unchanged. Text the server cannot
-place safely, such as Chinese tagged without a script or region, or untagged
-text that is not Latin, is delivered as stored. The administrator attachment
+(`subtitles.DecodeText`). Untagged text is decoded when it reads as Latin
+(Windows-1252) or when enough of its words can only be Hebrew (Windows-1255).
+UTF-8 is delivered unchanged. Text the server cannot place safely, such as
+Chinese tagged without a script or region, or other untagged text that is not
+Latin, is delivered as stored. The administrator attachment
 returns the stored bytes unchanged.
 
 ## Subtitle sync

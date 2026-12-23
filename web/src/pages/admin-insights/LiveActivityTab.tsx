@@ -438,9 +438,9 @@ export function LiveActivityTab() {
           s.profile_name?.toLowerCase().includes(q) ||
           s.media_title?.toLowerCase().includes(q) ||
           s.series_title?.toLowerCase().includes(q) ||
-          // Search the exact label, not the compact one: "which sessions are on
-          // build 5?" is the question this identity exists to answer, and the
-          // compact label deliberately omits the build.
+          // The label the row shows ("1.3.0 (31)") and the exact one, which
+          // adds the channel and answers "build 31".
+          getSessionClientLabel(s).toLowerCase().includes(q) ||
           getSessionClientLabelFull(s).toLowerCase().includes(q) ||
           s.client_user_agent?.toLowerCase().includes(q) ||
           s.client_ip?.toLowerCase().includes(q) ||
@@ -1488,8 +1488,8 @@ function ViewerCell({
   const username =
     session.username || t("web.admin.activity.userFallback", { id: session.user_id });
   const clientLabel = getSessionClientLabel(session);
-  // The row stays compact; the exact version, build, and channel live in the
-  // tooltip and in the expanded panel.
+  // The row stays compact; the channel and user agent live in the tooltip
+  // and in the expanded panel.
   const clientLabelFull = getSessionClientLabelFull(session);
   const clientUserAgent = session.client_user_agent?.trim() || "";
   const clientTitle = clientUserAgent

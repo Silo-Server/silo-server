@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -23,6 +24,7 @@ type NotificationInboxService interface {
 	GetNotificationInboxItem(context.Context, int, string, string) (notifications.DeliveryRowPayload, error)
 	NotificationUnreadCount(context.Context, int, string) (int, error)
 	MarkNotificationRead(context.Context, int, string, string) error
+	MarkNotificationsReadBatch(context.Context, int, string, []string) (int, error)
 	MarkNotificationInboxThrough(context.Context, int, string, notifications.Cursor) error
 	NotificationPreferences(context.Context, int, string) (notifications.Preferences, error)
 	PatchNotificationPreferences(context.Context, int, string, notifications.PreferencePatch) (notifications.Preferences, error)
@@ -200,7 +202,7 @@ type NotificationPushDisplayOutput struct{ Body NotificationPushDisplay }
 func registerNotificationInbox(reg *Registry) {
 	display := notificationOperation(http.MethodGet, "/push/apple/display/{delivery_id}", notificationApplePushDisplayOperation)
 	display.Summary = "Read compact display metadata for an Apple push notification."
-	Register(reg, display, func(ctx context.Context, in *NotificationPushDisplayInput) (*NotificationPushDisplayOutput, error) {
+	Register(reg, withOrigins(display, grantedInbox), func(ctx context.Context, in *NotificationPushDisplayInput) (*NotificationPushDisplayOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -212,7 +214,7 @@ func registerNotificationInbox(reg *Registry) {
 		return &NotificationPushDisplayOutput{Body: NotificationPushDisplay{DeliveryID: ID(view.DeliveryID), Title: view.Title, Body: view.Body, ThreadID: view.ThreadID, Category: view.Category, URL: view.URL}}, nil
 	})
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, notificationOperation(http.MethodGet, "/capabilities", "getNotificationCapabilities"), func(ctx context.Context, _ *CapabilityInput) (*NotificationCapabilitiesOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "/capabilities", "getNotificationCapabilities"), grantedCapability), func(ctx context.Context, _ *CapabilityInput) (*NotificationCapabilitiesOutput, error) {
 		svc := reg.deps.NotificationInbox
 		if svc == nil {
 			body := notificationCapabilitiesOf(handlers.NotificationCapabilitiesView{})
@@ -220,6 +222,7 @@ func registerNotificationInbox(reg *Registry) {
 			return &NotificationCapabilitiesOutput{Body: body}, nil
 		}
 		body := notificationCapabilitiesOf(svc.NotificationCapabilities(ctx))
+		body.BatchRead = true
 		body.Series.Available = reg.deps.PersonalLists != nil
 		body.Series.Mute = body.Series.Available
 		body.Series.BulkMute = body.Series.Available
@@ -229,7 +232,7 @@ func registerNotificationInbox(reg *Registry) {
 		}
 		return &NotificationCapabilitiesOutput{Body: body}, nil
 	})
-	Register(reg, notificationOperation(http.MethodGet, "", "listNotifications"), func(ctx context.Context, in *NotificationListInput) (*NotificationListOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "", "listNotifications"), grantedInbox), func(ctx context.Context, in *NotificationListInput) (*NotificationListOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -268,7 +271,7 @@ func registerNotificationInbox(reg *Registry) {
 		out.Body.ReadCutoff = cutoff
 		return out, nil
 	})
-	Register(reg, notificationOperation(http.MethodGet, "/sync", "syncNotifications"), func(ctx context.Context, in *NotificationSyncInput) (*NotificationSyncOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "/sync", "syncNotifications"), grantedInbox), func(ctx context.Context, in *NotificationSyncInput) (*NotificationSyncOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -312,7 +315,7 @@ func registerNotificationInbox(reg *Registry) {
 		out.Body.InitialSnapshot = since == nil
 		return out, nil
 	})
-	Register(reg, notificationOperation(http.MethodGet, "/unread-count", "getNotificationUnreadCount"), func(ctx context.Context, _ *struct{}) (*NotificationCountOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "/unread-count", "getNotificationUnreadCount"), grantedInbox), func(ctx context.Context, _ *struct{}) (*NotificationCountOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -325,7 +328,7 @@ func registerNotificationInbox(reg *Registry) {
 		out.Body.Count = count
 		return out, nil
 	})
-	Register(reg, notificationOperation(http.MethodGet, "/{id}", "getNotification"), func(ctx context.Context, in *NotificationItemInput) (*NotificationItemOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "/{id}", "getNotification"), grantedInbox), func(ctx context.Context, in *NotificationItemInput) (*NotificationItemOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -338,7 +341,7 @@ func registerNotificationInbox(reg *Registry) {
 	})
 	one := notificationOperation(http.MethodPost, "/{id}/read", "markNotificationRead")
 	one.DefaultStatus = 204
-	Register(reg, one, func(ctx context.Context, in *NotificationItemInput) (*struct{}, error) {
+	Register(reg, withOrigins(one, grantedInbox), func(ctx context.Context, in *NotificationItemInput) (*struct{}, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -350,7 +353,7 @@ func registerNotificationInbox(reg *Registry) {
 	})
 	all := notificationOperation(http.MethodPost, "/read-all", "markNotificationsRead")
 	all.DefaultStatus = 204
-	Register(reg, all, func(ctx context.Context, in *NotificationReadAllInput) (*struct{}, error) {
+	Register(reg, withOrigins(all, grantedInbox), func(ctx context.Context, in *NotificationReadAllInput) (*struct{}, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -364,7 +367,25 @@ func registerNotificationInbox(reg *Registry) {
 		}
 		return &struct{}{}, nil
 	})
-	Register(reg, notificationOperation(http.MethodGet, "/preferences", "getNotificationPreferences"), func(ctx context.Context, _ *struct{}) (*NotificationPreferencesOutput, error) {
+	selected := notificationOperation(http.MethodPost, "/read", "markSelectedNotificationsRead")
+	selected.Summary = "Atomically mark up to 100 selected notifications read for the acting profile."
+	selected.Description = "Validates ownership of every delivery ID in one transaction before marking unread deliveries read. Missing or foreign IDs fail atomically with 404 before any write; already-read deliveries remain read and are not counted in marked."
+	Register(reg, withOrigins(selected, grantedInbox), func(ctx context.Context, in *NotificationReadBatchInput) (*NotificationReadBatchOutput, error) {
+		svc, p := reg.notificationInbox()
+		if p != nil {
+			return nil, p
+		}
+		ids, valErr := validateNotificationReadBatchIDs(in.Body.IDs)
+		if valErr != nil {
+			return nil, valErr
+		}
+		marked, err := svc.MarkNotificationsReadBatch(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), ids)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		return &NotificationReadBatchOutput{Body: NotificationReadBatchResult{Marked: marked}}, nil
+	})
+	Register(reg, withOrigins(notificationOperation(http.MethodGet, "/preferences", "getNotificationPreferences"), grantedSettingsRead), func(ctx context.Context, _ *struct{}) (*NotificationPreferencesOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -375,7 +396,7 @@ func registerNotificationInbox(reg *Registry) {
 		}
 		return &NotificationPreferencesOutput{Body: notificationPreferencesOf(prefs)}, nil
 	})
-	Register(reg, notificationOperation(http.MethodPut, "/preferences", "updateNotificationPreferences"), func(ctx context.Context, in *NotificationPreferencesInput) (*NotificationPreferencesOutput, error) {
+	Register(reg, withOrigins(notificationOperation(http.MethodPut, "/preferences", "updateNotificationPreferences"), grantedRefusedNotifyPrefs), func(ctx context.Context, in *NotificationPreferencesInput) (*NotificationPreferencesOutput, error) {
 		svc, p := reg.notificationInbox()
 		if p != nil {
 			return nil, p
@@ -403,7 +424,7 @@ func registerNotificationInbox(reg *Registry) {
 // once: the display-token path before the long-lived token's session lookup,
 // the access-token path after RequireAuth. A credential that does not validate
 // is refused before any limiter, as on every other authenticated operation.
-func notificationDisplayGateChain(deps Dependencies) ([]func(http.Handler) http.Handler, string) {
+func notificationDisplayGateChain(deps Dependencies, origins OriginDecisions) ([]func(http.Handler) http.Handler, string) {
 	if deps.Auth == nil {
 		return nil, "auth"
 	}
@@ -420,7 +441,10 @@ func notificationDisplayGateChain(deps Dependencies) ([]func(http.Handler) http.
 		}
 		return h
 	}
-	fallback := func(next http.Handler) http.Handler { return deps.Auth.RequireAuth(limited(next)) }
+	// A login session's bearer is judged by the operation's origin
+	// decisions as on every other route; the display token is not a login
+	// session and carries no session kind.
+	fallback := func(next http.Handler) http.Handler { return deps.Auth.RequireAuth(originGate(origins)(limited(next))) }
 	return []func(http.Handler) http.Handler{deps.Auth.RequireApplePushDisplayAuth(fallback, deps.RateLimit, viewer)}, ""
 }
 
@@ -438,6 +462,52 @@ type NotificationCapabilities struct {
 	// PluginDestinations is filled from the plugin destination seam, not
 	// the shared bridge view, so the frozen v1 capability stays unchanged.
 	PluginDestinations NotificationPluginDestinationCapability `json:"plugin_destinations"`
+	BatchRead          bool                                    `json:"batch_read,omitempty" required:"false" doc:"Whether markSelectedNotificationsRead (POST /api/v2/notifications/read) is served to atomically mark up to 100 selected notifications read"`
+}
+
+// NotificationReadBatchInput marks up to 100 selected notifications read.
+type NotificationReadBatchInput struct {
+	Body struct {
+		IDs []ID `json:"ids" minItems:"1" maxItems:"100" doc:"Unique notification delivery IDs to mark read (1..100)"`
+	}
+}
+
+// NotificationReadBatchResult reports how many deliveries transitioned to read.
+type NotificationReadBatchResult struct {
+	Marked int `json:"marked" doc:"Deliveries that transitioned from unread to read"`
+}
+
+// NotificationReadBatchOutput is the markSelectedNotificationsRead response.
+type NotificationReadBatchOutput struct {
+	Body NotificationReadBatchResult
+}
+
+func validateNotificationReadBatchIDs(rawIDs []ID) ([]string, *Problem) {
+	if len(rawIDs) == 0 || len(rawIDs) > handlers.MaxNotificationsReadBatchItems {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: "body.ids", Code: codeInvalid, Detail: "Provide between 1 and 100 notification IDs."})
+	}
+	var errs []ProblemError
+	seen := make(map[string]struct{}, len(rawIDs))
+	out := make([]string, 0, len(rawIDs))
+	for i, raw := range rawIDs {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.ids[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Notification ID must not be empty."})
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate notification ID."})
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(errs) > 0 {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return out, nil
 }
 
 // NotificationSeriesCapability reports listNotificationSeries and the series

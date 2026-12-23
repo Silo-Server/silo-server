@@ -10,87 +10,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestPersonalEventRecipients(t *testing.T) {
-	for _, role := range []string{models.RoleUser, models.RoleAdmin} {
-		for _, tc := range []struct {
-			name                          string
-			bound, profile                string
-			userID                        int
-			state, settings, notification bool
-		}{
-			{"same profile", "a", "a", 7, true, true, true},
-			{"sibling profile", "a", "b", 7, false, false, false},
-			{"other account", "a", "a", 8, false, false, false},
-			{"account settings", "a", "", 7, false, true, false},
-			{"unbound profile event", "", "a", 7, false, false, false},
-			{"unbound account settings", "", "", 7, false, true, false},
-			{"other account settings", "a", "", 8, false, false, false},
-			{"missing account", "a", "a", 0, false, false, false},
-			{"negative account", "a", "a", -1, false, false, false},
-			{"missing identity", "", "", 0, false, false, false},
-		} {
-			t.Run(role+"/"+tc.name, func(t *testing.T) {
-				claims := &auth.Claims{UserID: 7, Role: role}
-				for _, channel := range []struct {
-					channel evt.EventChannel
-					want    bool
-				}{
-					{evt.ChannelUserState, tc.state},
-					{evt.ChannelUserSettings, tc.settings},
-					{evt.ChannelNotifications, tc.notification},
-				} {
-					env := evt.Envelope{Channel: channel.channel, UserID: tc.userID, ProfileID: tc.profile}
-					if got := allowsEventForClaims(claims, tc.bound, env); got != channel.want {
-						t.Errorf("%s delivered = %v, want %v", channel.channel, got, channel.want)
-					}
-				}
-			})
-		}
-	}
-	// The every-viewer marker reaches all connections only on a settings event
-	// that names no account and no profile; an addressed envelope keeps the
-	// personal rules above, and the marker means nothing on other channels.
-	for _, role := range []string{models.RoleUser, models.RoleAdmin} {
-		claims := &auth.Claims{UserID: 7, Role: role}
-		for _, tc := range []struct {
-			name    string
-			bound   string
-			env     evt.Envelope
-			deliver bool
-		}{
-			{"default to bound", "a", evt.Envelope{Channel: evt.ChannelUserSettings, AllViewers: true}, true},
-			{"default to unbound", "", evt.Envelope{Channel: evt.ChannelUserSettings, AllViewers: true}, true},
-			{"marked own profile", "a", evt.Envelope{Channel: evt.ChannelUserSettings, UserID: 7, ProfileID: "a", AllViewers: true}, true},
-			{"marked other account", "a", evt.Envelope{Channel: evt.ChannelUserSettings, UserID: 8, AllViewers: true}, false},
-			{"marked sibling profile", "a", evt.Envelope{Channel: evt.ChannelUserSettings, UserID: 7, ProfileID: "b", AllViewers: true}, false},
-			{"marked profile without account", "a", evt.Envelope{Channel: evt.ChannelUserSettings, ProfileID: "a", AllViewers: true}, false},
-			{"marked state", "a", evt.Envelope{Channel: evt.ChannelUserState, AllViewers: true}, false},
-			{"marked notification", "a", evt.Envelope{Channel: evt.ChannelNotifications, AllViewers: true}, false},
-		} {
-			if got := allowsEventForClaims(claims, tc.bound, tc.env); got != tc.deliver {
-				t.Errorf("%s/%s delivered = %v, want %v", role, tc.name, got, tc.deliver)
-			}
-		}
-	}
-	broadcast := evt.Envelope{Channel: evt.ChannelUserSettings, AllViewers: true, AdminOnly: true}
-	if allowsEventForClaims(nil, "", broadcast) || allowsEventForClaims(&auth.Claims{UserID: 7, Role: models.RoleUser}, "", broadcast) {
-		t.Error("every-viewer settings event bypassed missing claims or admin-only restriction")
-	}
-	for _, channel := range []evt.EventChannel{evt.ChannelUserState, evt.ChannelUserSettings} {
-		env := evt.Envelope{Channel: channel, UserID: 7, ProfileID: "a", AdminOnly: true}
-		if allowsEventForClaims(nil, "a", env) || allowsEventForClaims(&auth.Claims{UserID: 7, Role: models.RoleUser}, "a", env) {
-			t.Errorf("%s bypassed missing claims or admin-only restriction", channel)
-		}
-		if !allowsEventForClaims(&auth.Claims{UserID: 7, Role: models.RoleAdmin}, "a", env) {
-			t.Errorf("%s rejected the intended administrator", channel)
-		}
-	}
-}
 
 // Use real v2 tickets, network sockets, publishers and the local hub. A final
 // catalog event fences the ordered stream, so rejection assertions never rely

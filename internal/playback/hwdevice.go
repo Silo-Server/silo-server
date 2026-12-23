@@ -2,11 +2,12 @@ package playback
 
 import (
 	"log/slog"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // Multi-GPU balancing: playback.hw_device accepts a comma-separated list of
@@ -62,11 +63,8 @@ func (s HWDeviceSet) First() string {
 	return s.devices[0]
 }
 
-// hwDeviceStat reports whether a device path exists; overridable in tests.
-var hwDeviceStat = func(path string) error {
-	_, err := os.Stat(path)
-	return err
-}
+// Tests substitute a host's accessible render nodes.
+var hwDeviceOpenable = deviceOpenable
 
 // hwDeviceLoad tracks active GPU workloads per render device.
 var hwDeviceLoad = struct {
@@ -163,19 +161,13 @@ func ToneMapProbeDevice(configured, resolvedHWAccel string) string {
 	return defaultHWDevice(resolvedHWAccel)
 }
 
-// presentHWDevices filters a device list to the entries that exist, falling
-// back to the first entry when none do so the failure mode stays
-// deterministic (ffmpeg reports the missing device, matching the historical
-// wrong-path behavior of an explicit single value).
-func presentHWDevices(devices []string) []string {
+// openableHWDevices filters a device list to the entries this process can open.
+func openableHWDevices(devices []string) []string {
 	present := make([]string, 0, len(devices))
 	for _, device := range devices {
-		if hwDeviceStat(device) == nil {
+		if hwDeviceOpenable(device) {
 			present = append(present, device)
 		}
-	}
-	if len(present) == 0 {
-		return devices[:1]
 	}
 	return present
 }
@@ -244,7 +236,7 @@ var nvencMultiDeviceWarnOnce sync.Once
 //   - Single value: passes through unchanged for every accelerator, and is
 //     counted for the GPU accelerators, because a node with one GPU is the
 //     common deployment and its sessions have to be reportable too.
-//   - Multi-device value with QSV/VAAPI: reserves the present device with the
+//   - Multi-device value with QSV/VAAPI: reserves the openable device with the
 //     fewest active workloads (ties keep list order) until release.
 //   - NVENC: selection is unchanged — the first entry, or empty for
 //     auto-detection — but the workload is counted against the device it will
@@ -258,7 +250,7 @@ func AcquireHWDevice(configured, resolvedHWAccel string) (string, func()) {
 }
 
 // acquireHWDevice applies the normal allocator while optionally excluding one
-// previously failed render device when another present device is available.
+// previously failed render device when another openable device is available.
 // The selected device is still reserved through the same accounting path.
 //
 // It also returns the key the workload was counted under ("" when it was not
@@ -307,7 +299,12 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 	// behind it, so nothing past it takes work. Applied to the parsed list in
 	// the order it was configured, which is the order the walk probed, so both
 	// sides keep exactly the same devices.
-	present := verifiedHWDevices(resolvedHWAccel, presentHWDevices(UsableHWDevices(set.List())))
+	present := set.balanceCandidates(resolvedHWAccel)
+	if len(present) == 0 {
+		// As for an explicit single value, let FFmpeg report the device
+		// error. This last resort is not another GPU for a startup retry.
+		present = set.List()[:1]
+	}
 	if len(present) > 1 && avoidDevice != "" {
 		eligible := make([]string, 0, len(present)-1)
 		for _, device := range present {
@@ -327,6 +324,12 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 	slog.Info("GPU workload device selected", "device", selected, "active_workloads", count)
 
 	return selected, selected, newHWDeviceRelease(selected)
+}
+
+// balanceCandidates gives the allocator and startup retries the same view
+// of a configured render device list.
+func (set HWDeviceSet) balanceCandidates(accel string) []string {
+	return verifiedHWDevices(accel, openableHWDevices(UsableHWDevices(set.List())))
 }
 
 // verifiedHWDevices narrows a configured device list to the entries whose smoke
@@ -364,10 +367,14 @@ func verifiedHWDevices(resolvedHWAccel string, present []string) []string {
 	return eligible
 }
 
-// hwDeviceActiveCount reports the active workload count for one device; test
-// helper for asserting release boundaries.
+// hwDeviceActiveCount includes jobs using other names for the same render
+// node. Resolve the paths outside the allocator lock.
 func hwDeviceActiveCount(device string) int {
-	hwDeviceLoad.mu.Lock()
-	defer hwDeviceLoad.mu.Unlock()
-	return hwDeviceLoad.counts[device]
+	total := 0
+	for path, count := range HWDeviceLoadSnapshot() {
+		if path == device || tonemap.SameDRMDevice(device, path) {
+			total += count
+		}
+	}
+	return total
 }

@@ -24,7 +24,7 @@ func (h *DownloadHandler) ServeDownloadFile(w http.ResponseWriter, r *http.Reque
 	profileID, deviceID, _, _ := managedIdentity(r)
 	filter := requestAccessFilter(r)
 	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) { attachTransfer(r.Context(), userID, profileID, target.MediaFileID) })
-	if delegate && deviceID != "" {
+	if delegate && deviceID != "" && !apimw.GetClaims(r.Context()).IsGrantedApp() {
 		handled, err := h.redirectManagedDownload(r.Context(), w, r, userID, profileID, deviceID, id, filter)
 		if err != nil {
 			return err

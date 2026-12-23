@@ -135,32 +135,6 @@ func registerProbes(reg *Registry) {
 		Operation: humaOp(http.MethodGet, Prefix+"/probe/panic", "probePanic", "probe", "panic"),
 		Class:     ClassPublic,
 	}, func(context.Context, *struct{}) (*probeOutput, error) { panic("boom: secret detail") })
-	Register(reg, Operation{
-		Operation: humaOp(http.MethodGet, Prefix+"/probe/slow", "probeSlow", "probe", "slow"),
-		Class:     ClassPublic,
-	}, func(ctx context.Context, _ *struct{}) (*probeOutput, error) {
-		<-ctx.Done()
-		return &probeOutput{Body: probeEcho{Name: "late", Tags: []string{}, Labels: map[string]int{}}}, nil
-	})
-	Register(reg, Operation{
-		Operation: humaOp(http.MethodGet, Prefix+"/probe/apperror", "probeAppError", "probe", "app error"),
-		Class:     ClassPublic,
-	}, func(context.Context, *struct{}) (*probeOutput, error) {
-		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: "body.name", Code: "required", Detail: "expected required property name to be present"})
-	})
-	Register(reg, Operation{
-		Operation: humaOp(http.MethodGet, Prefix+"/probe/ratelimited", "probeRateLimited", "probe", "429"),
-		Class:     ClassPublic,
-	}, func(context.Context, *struct{}) (*probeOutput, error) {
-		return nil, NewProblem(TypeRateLimited, "Slow down.").WithRetryAfter(7)
-	})
-	Register(reg, Operation{
-		Operation: humaOp(http.MethodGet, Prefix+"/probe/unavailable", "probeUnavailable", "probe", "503"),
-		Class:     ClassPublic,
-	}, func(context.Context, *struct{}) (*probeOutput, error) {
-		return nil, NewProblem(TypeDependencyUnavailable, "The database is unavailable.").WithRetryAfter(3)
-	})
 	// Deprecated operations: one public with a planned sunset, one
 	// authenticated without, so the headers are observed on a 200, on a gate
 	// denial, and on a guard problem.
@@ -204,10 +178,7 @@ type guardedProbeRow struct {
 	Version int64
 }
 
-// guardedProbeStore is the storage side of the probe. Update and Delete are
-// the compare-and-update: they return ErrStaleVersion when the expected
-// version is no longer current, the way a `WHERE version = $expected` write
-// reports zero rows.
+// guardedProbeStore is the storage side of the probe.
 type guardedProbeStore struct {
 	mu   sync.Mutex
 	rows map[string]guardedProbeRow
@@ -226,36 +197,7 @@ func (s *guardedProbeStore) Get(id string) (guardedProbeRow, bool) {
 	return row, ok
 }
 
-func (s *guardedProbeStore) Update(id string, expected int64, name string) (guardedProbeRow, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	row, ok := s.rows[id]
-	if !ok || row.Version != expected {
-		return guardedProbeRow{}, ErrStaleVersion
-	}
-	row.Name = name
-	row.Version++
-	s.rows[id] = row
-	return row, nil
-}
-
-// Create stores a new row at a client-selected id; a row already there is
-// left alone and reported as ErrStaleVersion, the same sentinel a
-// create-only insert races into when another writer lands first.
-func (s *guardedProbeStore) Create(id string, name string) (guardedProbeRow, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.rows[id]; ok {
-		return guardedProbeRow{}, ErrStaleVersion
-	}
-	row := guardedProbeRow{Name: name, Version: 1}
-	s.rows[id] = row
-	return row, nil
-}
-
-// Upsert is the unconditional create-or-replace: it never fails on a race,
-// because a request that supplied no precondition has none to lose.
-func (s *guardedProbeStore) Upsert(id string, name string) guardedProbeRow {
+func (s *guardedProbeStore) Update(id, name string) guardedProbeRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	row := s.rows[id]
@@ -265,15 +207,10 @@ func (s *guardedProbeStore) Upsert(id string, name string) guardedProbeRow {
 	return row
 }
 
-func (s *guardedProbeStore) Delete(id string, expected int64) error {
+func (s *guardedProbeStore) Delete(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	row, ok := s.rows[id]
-	if !ok || row.Version != expected {
-		return ErrStaleVersion
-	}
 	delete(s.rows, id)
-	return nil
 }
 
 type guardedProbeReadInput struct {
@@ -355,39 +292,18 @@ func registerGuardedProbes(store *guardedProbeStore) func(*Registry) {
 			Guarded:     true,
 			RetrySafety: RetrySafetyNaturalIdempotent,
 		}, func(_ context.Context, in *guardedProbeWriteInput) (*guardedProbeWriteOutput, error) {
-			// Every attempt runs the whole sequence against the row it
-			// loaded: 404 before any precondition, then both preconditions
-			// in RFC order, then domain state, then the compare-and-update.
-			// A lost race under an exact If-Match is 412; under "*" the
-			// resource still existing keeps that precondition true, but the
-			// If-None-Match and the domain rule are judged again against
-			// the latest row before the write is retried.
-			for attempt := 0; ; attempt++ {
-				row, ok := store.Get(in.ID)
-				if !ok {
-					if attempt == 0 {
-						return nil, NewProblem(TypeNotFound, "No probe resource has this id.")
-					}
-					// The race winner deleted the row: nothing current to
-					// advertise, so the 412 carries no ETag.
-					return nil, StaleVersionProblem(EntityTag{})
-				}
-				current := RenderETag(guardedProbeScope, in.ID, row.Version)
-				if attempt > 0 && !IsOverwrite(in.IfMatch) {
-					return nil, StaleVersionProblem(current)
-				}
-				if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, current); p != nil {
-					return nil, p
-				}
-				updated, err := store.Update(in.ID, row.Version, in.Body.Name)
-				if err != nil {
-					continue
-				}
-				return &guardedProbeWriteOutput{
-					ETag: RenderETag(guardedProbeScope, in.ID, updated.Version).String(),
-					Body: guardedProbeBody{ID: in.ID, Name: updated.Name, Version: updated.Version},
-				}, nil
+			row, ok := store.Get(in.ID)
+			if !ok {
+				return nil, NewProblem(TypeNotFound, "No probe resource has this id.")
 			}
+			if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, RenderETag(guardedProbeScope, in.ID, row.Version)); p != nil {
+				return nil, p
+			}
+			updated := store.Update(in.ID, in.Body.Name)
+			return &guardedProbeWriteOutput{
+				ETag: RenderETag(guardedProbeScope, in.ID, updated.Version).String(),
+				Body: guardedProbeBody{ID: in.ID, Name: updated.Name, Version: updated.Version},
+			}, nil
 		})
 		Register(reg, Operation{
 			Operation:   humaOp(http.MethodDelete, Prefix+"/probe/guarded/{id}", "deleteGuardedProbe", "probe", "guarded delete"),
@@ -395,36 +311,19 @@ func registerGuardedProbes(store *guardedProbeStore) func(*Registry) {
 			Guarded:     true,
 			RetrySafety: RetrySafetyNaturalIdempotent,
 		}, func(_ context.Context, in *guardedProbeDeleteInput) (*guardedProbeDeleteOutput, error) {
-			// The same shape as the guarded PUT: every attempt loads the
-			// row and runs the whole sequence, so a wildcard retry judges
-			// If-None-Match again against the latest row before deleting.
-			for attempt := 0; ; attempt++ {
-				row, ok := store.Get(in.ID)
-				if !ok {
-					if attempt == 0 {
-						return nil, NewProblem(TypeNotFound, "No probe resource has this id.")
-					}
-					// The race winner deleted it: nothing current to advertise.
-					return nil, StaleVersionProblem(EntityTag{})
-				}
-				current := RenderETag(guardedProbeScope, in.ID, row.Version)
-				if attempt > 0 && !IsOverwrite(in.IfMatch) {
-					return nil, StaleVersionProblem(current)
-				}
-				if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, current); p != nil {
-					return nil, p
-				}
-				if err := store.Delete(in.ID, row.Version); err != nil {
-					continue
-				}
-				// The deleted representation has no ETag: 204 with no validator.
-				return &guardedProbeDeleteOutput{}, nil
+			row, ok := store.Get(in.ID)
+			if !ok {
+				return nil, NewProblem(TypeNotFound, "No probe resource has this id.")
 			}
+			if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, RenderETag(guardedProbeScope, in.ID, row.Version)); p != nil {
+				return nil, p
+			}
+			store.Delete(in.ID)
+			// The deleted representation has no ETag: 204 with no validator.
+			return &guardedProbeDeleteOutput{}, nil
 		})
-		// The create-only probe: PUT at a client-selected id. Without
-		// If-None-Match it creates or replaces; with "*" it refuses to
-		// overwrite. It shares the store so a created row is then readable
-		// and guardable through the other probes.
+		// The create-only probe: PUT at a client-selected id, where "*" in
+		// If-None-Match refuses to overwrite.
 		Register(reg, Operation{
 			Operation:   humaOp(http.MethodPut, Prefix+"/probe/created/{id}", "putCreatedProbe", "probe", "create-only put"),
 			Class:       ClassPublic,
@@ -432,48 +331,14 @@ func registerGuardedProbes(store *guardedProbeStore) func(*Registry) {
 			RetrySafety: RetrySafetyUniqueConstraint, // client-selected id; the store refuses a second create
 		}, func(_ context.Context, in *createOnlyProbeInput) (*guardedProbeWriteOutput, error) {
 			var existing *EntityTag
-			row, ok := store.Get(in.ID)
-			if ok {
+			if row, ok := store.Get(in.ID); ok {
 				tag := RenderETag(guardedProbeScope, in.ID, row.Version)
 				existing = &tag
 			}
 			if p := EvaluateCreateOnlyPreconditions(in.IfMatch, in.IfNoneMatch, existing); p != nil {
 				return nil, p
 			}
-			var updated guardedProbeRow
-			if in.IfNoneMatch == "" && in.IfMatch == "" {
-				// No precondition at all: an ordinary create-or-replace that
-				// no concurrent writer can make fail.
-				updated = store.Upsert(in.ID, in.Body.Name)
-			} else {
-				// Either precondition passed against the state read above;
-				// the write re-checks that state atomically. A writer that
-				// landed in between does not by itself falsify the
-				// preconditions (If-Match: * still holds while the resource
-				// exists; a non-matching If-None-Match may still not match),
-				// so both are evaluated again against the latest state and
-				// the write retried while they hold.
-				for {
-					var err error
-					if ok {
-						updated, err = store.Update(in.ID, row.Version, in.Body.Name)
-					} else {
-						updated, err = store.Create(in.ID, in.Body.Name)
-					}
-					if err == nil {
-						break
-					}
-					row, ok = store.Get(in.ID)
-					existing = nil
-					if ok {
-						tag := RenderETag(guardedProbeScope, in.ID, row.Version)
-						existing = &tag
-					}
-					if p := EvaluateCreateOnlyPreconditions(in.IfMatch, in.IfNoneMatch, existing); p != nil {
-						return nil, p
-					}
-				}
-			}
+			updated := store.Update(in.ID, in.Body.Name)
 			return &guardedProbeWriteOutput{
 				ETag: RenderETag(guardedProbeScope, in.ID, updated.Version).String(),
 				Body: guardedProbeBody{ID: in.ID, Name: updated.Name, Version: updated.Version},
