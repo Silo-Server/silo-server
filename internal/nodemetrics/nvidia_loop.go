@@ -41,7 +41,7 @@ type nvidiaLoop struct {
 	cancel   context.CancelFunc
 	latest   chan nvidiaReading
 	done     chan struct{}
-	err      error // readable after done closes
+	err      error // readable after latest closes
 
 	// Only the sampling goroutine touches these.
 	lastRead time.Time
@@ -57,13 +57,19 @@ func (s *Sampler) startNVIDIALoop(ctx context.Context, interval time.Duration) *
 		latest: make(chan nvidiaReading, 1), done: make(chan struct{}),
 	}
 	reader, writer := io.Pipe()
+	scanned := make(chan struct{})
 	go func() {
-		defer close(loop.done)
 		defer cancel()
 		loop.err = s.runNVIDIALoop(ctx, interval, loop.compat, writer)
 		_ = writer.Close()
+		// EOF can produce a final row. Let the scanner publish it before
+		// ending the stream, so a receiver drains it before seeing the exit.
+		<-scanned
+		close(loop.latest)
+		close(loop.done)
 	}()
 	go func() {
+		defer close(scanned)
 		defer cancel()
 		loop.scan(reader)
 		_ = reader.Close()
@@ -76,24 +82,35 @@ func (s *Sampler) startNVIDIALoop(ctx context.Context, interval time.Duration) *
 // healthy cards within the current pass's deadline.
 const nvidiaRowGrace = 100 * time.Millisecond
 
-func (s *Sampler) readNVIDIALoop(ctx context.Context) ([]nvidiaGPU, error) {
+func (loop *nvidiaLoop) fresh(reading nvidiaReading) bool {
+	return reading.at.After(loop.lastRead) && time.Since(reading.at) < loop.interval
+}
+
+func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, error) {
 	loop := s.nvidiaLoop
 	var partial nvidiaReading
 	var flush <-chan time.Time
 	for {
 		select {
-		case <-ctx.Done():
+		case <-queryCtx.Done():
+			// Only the pass deadline can shorten the grace period. A
+			// canceled sampler must still shut down its reader.
+			if ctx.Err() == nil && loop.fresh(partial) {
+				loop.lastRead = partial.at
+				return partial.gpus, nil
+			}
 			loop.stopping = true
 			loop.cancel()
-			return nil, ctx.Err()
-		case <-loop.done:
-			s.nvidiaLoop = nil
-			return nil, loop.err
+			return nil, queryCtx.Err()
 		case <-flush:
 			loop.lastRead = partial.at
 			return partial.gpus, nil
-		case reading := <-loop.latest:
-			if !reading.at.After(loop.lastRead) || time.Since(reading.at) >= loop.interval {
+		case reading, ok := <-loop.latest:
+			if !ok {
+				s.nvidiaLoop = nil
+				return nil, loop.err
+			}
+			if !loop.fresh(reading) {
 				continue
 			}
 			if reading.complete {

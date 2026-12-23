@@ -170,11 +170,18 @@ func (b *sourceBreaker) reset() {
 func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
 	now := s.now()
 	// Count an exit between passes before deciding whether to restart.
-	if loop := s.nvidiaLoop; loop != nil && !loop.stopping && !s.restartNVIDIA.Load() {
+	if loop := s.nvidiaLoop; loop != nil && !loop.stopping {
 		select {
 		case <-loop.done:
 			s.nvidiaLoop = nil
 			s.nvidiaBreaker.failed(now, loop.err)
+			// A reader that exited between passes may have left one last
+			// complete reading. A re-probe or a rate change needs a new one.
+			final := <-loop.latest
+			reuse := !s.restartNVIDIA.Load() && loop.interval == s.sampleInterval()
+			if reuse && ctx.Err() == nil && final.complete && loop.fresh(final) {
+				return final.gpus
+			}
 		default:
 		}
 	}
@@ -223,7 +230,7 @@ func (s *Sampler) readNVIDIA(ctx, queryCtx context.Context) ([]nvidiaGPU, error)
 		if s.nvidiaLoop == nil {
 			s.nvidiaLoop = s.startNVIDIALoop(ctx, interval)
 		}
-		gpus, err := s.readNVIDIALoop(queryCtx)
+		gpus, err := s.readNVIDIALoop(ctx, queryCtx)
 		if len(gpus) == 0 {
 			// Try the original query fields and seconds-based loop on the
 			// next attempt. Never fall back to an exec every five seconds.

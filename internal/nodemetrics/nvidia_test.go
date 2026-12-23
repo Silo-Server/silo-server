@@ -236,6 +236,62 @@ func TestNVIDIAWSLMissingCard(t *testing.T) {
 	})
 }
 
+// The last healthy row can arrive too late to wait a full grace period.
+// The pass should keep it and continue reading from the same process.
+func TestNVIDIAWSLPartialAtDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, _ bool, out io.Writer) error {
+			for i := 1; i <= 2; i++ {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(nvidiaSMITimeout - nvidiaRowGrace/2):
+				}
+				if _, err := fmt.Fprintf(out, "2, 0, GPU-A, , %d, 1, 3, 10, 20\n", i); err != nil {
+					return err
+				}
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		for i := 1; i <= 2; i++ {
+			if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != i {
+				t.Fatalf("lost reading %d at the query deadline: %+v", i, gpus)
+			}
+		}
+	})
+}
+
+// An unterminated final line is only available to the scanner at EOF.
+// Keep that reading once and still count the unexpected exit.
+func TestNVIDIAWSLFinalReading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		starts := 0
+		s.runNVIDIALoop = func(_ context.Context, _ time.Duration, _ bool, out io.Writer) error {
+			starts++
+			_, err := fmt.Fprintf(out, "1, 0, GPU-A, , %d, 1, 3, 10, 20", starts)
+			return err
+		}
+		for i := 1; i <= sourceFailureLimit; i++ {
+			if gpus := s.queryNVIDIA(t.Context()); len(gpus) != 1 || *gpus[0].GPUUtil != i {
+				t.Fatalf("lost final reading from reader %d: %+v", i, gpus)
+			}
+			synctest.Wait()
+		}
+		if len(s.queryNVIDIA(t.Context())) != 0 || starts != sourceFailureLimit {
+			t.Fatalf("final readings masked repeated exits: %d launches", starts)
+		}
+	})
+}
+
 // Each process answers once, then fails during the next query. Its first
 // answer must not erase the previous failure or launches will never stop.
 func TestNVIDIAWSLSecondReadFails(t *testing.T) {
