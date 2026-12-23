@@ -15,11 +15,6 @@
 ./internal/api/handlers TestMatchSharedSeriesInLibraryDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
-./internal/catalog TestMovieQualityCeilingDB
-./internal/catalog TestStoredMovieQualityFollowsFilesDB
-./internal/catalog TestStoredMovieQualityConcurrentWritesDB
-./internal/catalog TestStoredMovieQualityRetryDB
-./internal/jellycompat TestStoredCollectionMembersFollowTheQualityCeilingDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB

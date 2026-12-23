@@ -407,12 +407,17 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 	}
 
 	// A search provider's hits have no library condition to check the ceiling
-	// in. Rows of the 4K library must not answer for a viewer without it.
+	// in. Copies in a library the viewer cannot use must not count there.
 	hits := []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}
 	search := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
-	kept, err := search.filterRankingWindow(ctx, CatalogSearchRequest{Access: AccessFilter{AllowedLibraryIDs: []int{hd}, MaxPlaybackQuality: "1080p"}}, hits)
-	if want := []string{id("both"), id("linked")}; err != nil || !slices.Equal(kept, want) {
-		t.Errorf("search hits for a 1080p viewer of the HD library = %v (%v), want %v", kept, err, want)
+	for name, viewer := range map[string]AccessFilter{
+		"with only the HD library": {AllowedLibraryIDs: []int{hd}, MaxPlaybackQuality: "1080p"},
+		"without a closed library": {DisabledLibraryIDs: []int{closed}, MaxPlaybackQuality: "1080p"},
+	} {
+		kept, err := search.filterRankingWindow(ctx, CatalogSearchRequest{Access: viewer}, hits)
+		if want := []string{id("both"), id("linked")}; err != nil || !slices.Equal(kept, want) {
+			t.Errorf("search hits for a 1080p viewer %s = %v (%v), want %v", name, kept, err, want)
+		}
 	}
 }
 

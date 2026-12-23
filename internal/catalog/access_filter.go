@@ -245,8 +245,12 @@ func applyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]st
 		return
 	}
 	// Only a row of a library the viewer can use answers for them.
-	if allowed := filter.viewerLibraries().allowed; allowed != nil {
-		playable = fmt.Sprintf("ceiling_mil.media_folder_id = ANY($%d) AND %s", bind(allowed), playable)
+	libraries := filter.viewerLibraries()
+	if libraries.allowed != nil {
+		playable += fmt.Sprintf(" AND ceiling_mil.media_folder_id = ANY($%d)", bind(libraries.allowed))
+	}
+	if len(libraries.disabled) > 0 {
+		playable += fmt.Sprintf(" AND NOT (ceiling_mil.media_folder_id = ANY($%d))", bind(libraries.disabled))
 	}
 	*conditions = append(*conditions, fmt.Sprintf(
 		"(%[1]s.type <> 'movie' OR EXISTS (SELECT 1 FROM media_item_libraries ceiling_mil WHERE ceiling_mil.content_id = %[1]s.content_id AND %[2]s))",

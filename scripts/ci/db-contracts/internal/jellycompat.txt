@@ -1,0 +1,2 @@
+# Shuffle or Play all on a Jellyfin collection queues a movie above the viewer's quality limit.
+./internal/jellycompat TestStoredCollectionMembersFollowTheQualityCeilingDB
