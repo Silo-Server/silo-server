@@ -334,7 +334,7 @@ func (d *denialWriter) Write(p []byte) (int, error) {
 // with the same meaning. It switches on the body's machine-readable `error`
 // code, and on the reason the gate recorded where one code covers denials v2
 // must tell apart (internal/api/middleware, Reason* constants, pinned by
-// TestDenialCodesAreStable there). A human message is never parsed.
+// TestGateDenialCodesThroughMiddleware). A human message is never parsed.
 // Retry-After is carried over on 429 and 503; the legacy X-RateLimit-* fields
 // are not part of v2 and are dropped.
 func (d *denialWriter) problem() *Problem {

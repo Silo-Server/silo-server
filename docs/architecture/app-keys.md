@@ -207,15 +207,10 @@ or a session. Those locks are kept anyway, so every path takes installation
 rows before the settings lock and a later change that locks an installation
 row under the settings lock can't bring the cycle back. A whole restore
 writes installation rows only in the restored database, before any server
-uses it. `TestEverySignInRowWriterKeepsTheLockOrder` lists every function
-that locks or writes installation rows with the rule it follows, and fails
-on one that is not listed. A staged test
-(`TestRestoreSwitchOffAgainstPluginWriteDB`) runs a selective restore that
-turns app keys off against a plugin binding write, with the installation
-there before the restore and installed after the restore took its rows;
-both waited on each other in a cycle before the restore and the sweep took
-this order. The sweep taking no row of its own is now enough for both cases,
-so the test guards that change.
+uses it. No test checks this order, so when you add a function that locks or
+writes installation rows, follow the rule above. Before the restore and the
+sweep took this order, a selective restore that turned app keys off and a
+plugin binding write could wait on each other in a cycle.
 
 A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the
@@ -581,21 +576,18 @@ decision. The document declares 403 where an operation may refuse access.
 A capability advertises only actions open to the session. For example,
 `getCollectionCapabilities` reports the profile's permitted imports and
 artwork actions, and `getWatchTogetherCapabilities` excludes host powers.
-`TestPublishedReasonsReadAsDecisions` checks that every decision is final.
 See [the capability rule](api-contract.md#discovery-and-capability-detection).
 
 **What such a session reads about what it may do describes that session,
-never the account.** The rule has three shapes, each checked:
+never the account.** The rule has three shapes:
 
 - a boolean permission member (`allowed`, `*_allowed`, `can_*`): a row in
   `capabilityMembers`, checked by `TestPermissionMembersStateTheirCase`. A
   member that says what the caller may do under another name has a row there
   too: the collection read's write flags, `import_sources` and
-  `sort_preference_kinds`, and the Watch Together read's host flags, checked
-  for both kinds of session by `TestCapabilityReadsAnswerForTheSession`;
+  `sort_preference_kinds`, and the Watch Together read's host flags;
 - a list of named powers (`permissions`, `*_permissions`, `*_actions`,
-  `*_capabilities`): a row in `powerListMembers`, checked by
-  `TestPowerListsStateTheirCase`. The account's `permissions` keep only the
+  `*_capabilities`), which no test checks. The account's `permissions` keep only the
   permissions one of whose gated operations is open to the session
   (`permittedPermissions`);
 - a capability read's `allowed`: the capability rule above.
@@ -685,7 +677,7 @@ session itself (`ActionManageKeys`). `getDeviceLogin` refuses it in the
 handler: with its session attached it would look up the account's Quick
 Connect codes and mark requests opened. The Apple push display-token path
 (`RequireApplePushDisplayAuth`) builds claims with no session kind and serves
-one operation, which `TestDisplayTokenOperationsStayAllowed` keeps allowed.
+one operation, which must stay allowed for such a session.
 The plugin-content proxy (`/api/v2/plugin-content/...`) is outside the
 registry: its access resolver answers such a session as a caller with no
 session, whether its token comes as the bearer header, the token query or a
@@ -745,8 +737,7 @@ resolver (`TestPluginContentMountsAllReachTheContentHandler`,
   refuses such a session a socket for a room its own account and profile
   hosts (`TestRoomSocketV2KeepsAnotherAppFromHosting`). For a guest's seat it
   is what keeps the person's own device's view right while such a session is
-  connected as the same profile (`TestGuestSeatAnotherAppKeepsOwnDeviceViewDB`
-  drives it through the routes). The
+  connected as the same profile. The
   room read leaves out the playback session id
   attached to the member (a member is the account and profile, so it may be
   the person's own device's), and a connection of such a session starts with
@@ -901,8 +892,7 @@ frames.
 
 **Another kind of session.** `OriginDecisions` has one member per kind of
 session judged apart, and `originMembers` one row per member; the gate, the
-registration check and the published extension read every kind through it
-(`TestOriginDecisionsTakeAnotherKind`). A device signed in by code would add
+registration check and the published extension read every kind through it. A device signed in by code would add
 its member, its row and its `auth.SessionKind`, set from `opened_via` in the
 same lookup, and a decision on every operation; the gate does not change.
 
@@ -2647,7 +2637,7 @@ installation row itself. Ending a session
 writes only its row: a device sign-in the session approved in advance stops
 being honored because collection reads the session's state, not because a
 trigger rewrites the request (a migration dropped the trigger that did; no
-row was rewritten). A schema check (`TestNoUnlistedSideWritesDB`) fails on
+row was rewritten). Review a migration that adds one of these with care: no test fails on
 any trigger, rule or foreign-key action that writes another table on a write
 to sessions, device sign-ins, keys or sign-in links, or writes one of those on
 a write to another table, unless it is listed with its reason. It cannot see

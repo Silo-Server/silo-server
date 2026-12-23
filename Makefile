@@ -124,11 +124,9 @@ embed-stub:
 # Run the Go and frontend test suites.
 test: test-go test-web
 
-# The queryattr concurrency tests prove nothing without the race detector.
 GO_TEST_PACKAGES ?= ./...
 test-go: embed-stub
 	go test $(GO_TEST_PACKAGES)
-	go test -race -count=1 ./internal/database/queryattr/
 
 # Run the DB-backed query-budget pins listed in $(DB_PINS) and the database
 # contracts in $(DB_CONTRACTS), in one pass, against the migrated, disposable

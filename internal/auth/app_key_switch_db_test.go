@@ -102,10 +102,7 @@ func TestAppKeySwitchOffEndsKeySessionsDB(t *testing.T) {
 	}
 
 	// Back on: the same device key signs in again and its session renews.
-	// In demo mode key sign-in is refused as with the setting off. (A key
-	// session the sweep missed is ended at its next refresh:
-	// TestKeySessionSweepMissedEndsAtRefreshDB drives that through the
-	// routes.)
+	// In demo mode key sign-in is refused as with the setting off.
 	env.setSetting(t, config.AuthAppKeySignInSettingKey, "true")
 	again, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device}))
 	if err != nil || again.DeviceID != enrolled.DeviceID {

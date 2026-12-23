@@ -512,4 +512,3 @@ and `sessions.replaced` frames carry no rows; monitors re-read this list, as
 
 `worker.SessionSyncRowJSON` renders a session exactly as a sync stores its row, so a
 start event and the start row read through `jsonb_populate_record` match the live list.
-`TestSessionSyncRowJSONMatchesTheSyncedRowDB` pins that.

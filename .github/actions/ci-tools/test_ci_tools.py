@@ -58,7 +58,8 @@ class SelectionTests(unittest.TestCase):
             ("internal/nodeinstall/install.go", True, False, True),
             ("internal/procgroup/kill_darwin.go", True, False, True),
             ("web/src/pages/Home.tsx", False, True, False),
-            ("web/src/api/v2/schema.ts", True, True, False),
+            ("web/src/api/v2/schema.ts", False, True, False),
+            ("web/src/lib/scanCode.vectors.json", True, True, False),
             ("contracts/api/v2/openapi.json", True, True, False),
             (".github/workflows/ci.yml", True, True, False),
             ("go.mod", True, True, True),
@@ -89,6 +90,11 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(jobs.plan("pull_request", event)["go"])
             finally:
                 os.chdir(previous)
+
+
+    def test_web_files_that_go_tests_read_exist(self):
+        for path in jobs.GO_INPUTS_IN_WEB:
+            self.assertTrue((HERE.parents[2] / path).is_file(), path)
 
 
 class ResultTests(unittest.TestCase):

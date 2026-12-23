@@ -119,8 +119,7 @@ agreeing windows. Cues are spotted slightly ahead of speech and stay up after
 it, which bounds the precision and sets the `already_synced` margin.
 
 The joint search's thresholds were measured on real sidecar jobs with their
-cached speech (`internal/subtitles/subsync/eval_test.go`, build tag
-`subsynceval`): it matched about a third of the sidecars the window search had
+cached speech: it matched about a third of the sidecars the window search had
 rejected, changed no result the window search had matched, and matched no
 subtitle of another episode or title across the cross-title and cross-episode
 pairings, most of them other episodes of the same series.

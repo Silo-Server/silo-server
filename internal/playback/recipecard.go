@@ -216,24 +216,10 @@ type RecipeExecutor struct {
 	NodeURL string
 }
 
-// NamesAnotherNode reports whether card was issued for a different node to
-// run, so that e must not delete it. The API moves a transport to another node
-// under the same transport id, so a stop the old node runs late can find the
-// new node's card stored there. Only a card whose row id and node URL both
-// differ from e's counts: when either side lacks one, or either matches, the
-// card is treated as e's and deleted as it always was, because keeping a card
-// a stop should remove leaves the stopped transport reconstructable. A node
-// whose row or URL changed while it ran a transport therefore still deletes
-// that transport's card.
-func (e RecipeExecutor) NamesAnotherNode(card RecipeCard) bool {
-	nodeURL, cardURL := normalizeExecutorURL(e.NodeURL), normalizeExecutorURL(card.TranscodeNodeURL)
-	return e.NodeID > 0 && card.RoutingExecutionNodeID > 0 && card.RoutingExecutionNodeID != e.NodeID &&
-		nodeURL != "" && cardURL != "" && cardURL != nodeURL
-}
-
-// IssuedForAnotherRoute is NamesAnotherNode for the core stopping the node at
-// e.NodeURL, the URL it dialed. The core knows that URL exactly, so the card's
-// own node URL decides: a card naming a different node URL was written for
+// IssuedForAnotherRoute reports whether card was issued for a route other than
+// the node at e.NodeURL, the URL the core dialed, so that a stop must not
+// delete it. The core knows that URL exactly, so the card's own node URL
+// decides: a card naming a different node URL was written for
 // another start of the transport id (a move, or the next candidate a
 // Jellyfin-compatible start tried) and is kept, whatever row id it carries,
 // which a candidate's card may lack or carry stale. Only a card without a URL
@@ -244,10 +230,6 @@ func (e RecipeExecutor) IssuedForAnotherRoute(card RecipeCard) bool {
 		return issued != stopped
 	}
 	return e.NodeID > 0 && card.RoutingExecutionNodeID > 0 && card.RoutingExecutionNodeID != e.NodeID
-}
-
-func normalizeExecutorURL(nodeURL string) string {
-	return strings.TrimRight(strings.TrimSpace(nodeURL), "/")
 }
 
 // ValidateCopyFMP4RecipeCard rejects an old copy card under the current

@@ -117,9 +117,7 @@ func TestRequestTrailersRefreshReleasesSlotWhenRefreshFails(t *testing.T) {
 //
 // The newer claim is taken against the gate directly rather than through
 // RequestTrailersRefresh: the point under test is the timestamp guard, and
-// driving it through the public API would only exercise the in-process dedup
-// that TestRequestTrailersRefreshInFlightRefreshQueuesWithoutConsumingSlot
-// already covers.
+// driving it through the public API would only exercise the in-process dedup.
 func TestRequestTrailersRefreshReleaseDoesNotClobberNewerClaim(t *testing.T) {
 	h := newTrailersHarness()
 	ctx := context.Background()
