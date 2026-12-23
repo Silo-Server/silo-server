@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
@@ -122,5 +123,16 @@ func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
 	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
 	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
 		t.Fatalf("source read failure = %v, want an error that does not blame the target", err)
+	}
+	// Both sides fail: the cleanup error has no known reason, and the source's
+	// refusal must not stand in for it.
+	target.shortDelete = true
+	err = ensureNamespacesDistinct(t.Context(), source, target, "overlap")
+	failure, ok = errors.AsType[*targetCheckError](err)
+	if !ok || failure.reason != "" {
+		t.Fatalf("source refusal reported as the target's reason: %+v", failure)
+	}
+	if !errors.Is(err, refused) || !strings.Contains(err.Error(), "deleted 0 of 1 target sentinels") {
+		t.Fatalf("error %v lost one of its two causes", err)
 	}
 }
