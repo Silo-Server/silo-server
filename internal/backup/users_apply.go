@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -126,6 +127,8 @@ func lockPlanned(ctx context.Context, tx pgx.Tx, plan accountPlan) (bool, error)
 // changed (password, role, permissions, group, login and owner flags, PIN,
 // and access stay); only missing profiles are added and chosen data merged.
 func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection) (applied, error) {
+	// A restore is not an edit made on this server.
+	ctx = profileedits.WithoutRecording(ctx)
 	item := ReportItem{Kind: KindAccount, Label: sel.Account}
 	ref, ok := a.rs.user(sel.Account)
 	if !ok {
@@ -146,8 +149,17 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	if locked, err := lockPlanned(ctx, tx, plan); err != nil {
 		return applied{}, err
 	} else if locked {
+		originalID := plan.localID
 		if plan, err = planner.plan(ctx, doc); err != nil {
 			return applied{}, err
+		}
+		// A delete can win the account locks while this restore waits.
+		// Report it as a deletion during restore even if replanning now
+		// finds a different match or offers to create a new account.
+		if originalID != 0 && plan.localID != originalID {
+			if err := lockRestoreAccountRow(ctx, tx, originalID); err != nil {
+				return applied{}, err
+			}
 		}
 	}
 	item.Label = plan.item.Label
@@ -534,6 +546,16 @@ func restoredAccount(a AccountEntry, plan accountPlan) auth.RestoredAccount {
 		AccessGroupID: plan.groupID}
 }
 
+func lockRestoreAccountRow(ctx context.Context, tx pgx.Tx, id int) error {
+	var one int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, id).Scan(&one); errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("account %d was deleted during the restore: %w", id, err)
+	} else if err != nil {
+		return fmt.Errorf("locking account %d: %w", id, err)
+	}
+	return nil
+}
+
 // createProfile adds a missing profile with the backup's name, avatar, PIN
 // hash, and access fields, its allowed libraries mapped (entries with no
 // library here dropped, the restriction flag kept). It reports false when
@@ -548,11 +570,8 @@ func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocumen
 		return false, err
 	}
 	if existing {
-		var one int
-		if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, plan.localID).Scan(&one); errors.Is(err, pgx.ErrNoRows) {
-			return false, fmt.Errorf("account %d was deleted during the restore: %w", plan.localID, err)
-		} else if err != nil {
-			return false, fmt.Errorf("locking account %d: %w", plan.localID, err)
+		if err := lockRestoreAccountRow(ctx, tx, plan.localID); err != nil {
+			return false, err
 		}
 	}
 	if plan.profileLimit > 0 && count >= plan.profileLimit {
@@ -569,7 +588,8 @@ func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocumen
 	primary, err := pgstore.CreateRestoredProfileInTx(ctx, tx, plan.localID, pgstore.RestoredProfile{
 		ID: id, Name: e.Name, Avatar: avatar, IsPrimary: e.IsPrimary, PINHash: e.PINHash, IsChild: e.IsChild,
 		MaxContentRating: e.MaxContentRating, MaxAdvisoryAge: e.MaxAdvisoryAge, RequireAdvisoryAge: e.RequireAdvisoryAge,
-		RequestsBlocked: e.RequestsBlocked, LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
+		RequestsBlocked: e.RequestsBlocked, ExcludedTags: access.NormalizeTags(e.ExcludedTags),
+		LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
 	})
 	if err != nil {
 		return false, err

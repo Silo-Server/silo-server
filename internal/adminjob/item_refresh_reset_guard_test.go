@@ -78,10 +78,10 @@ func TestItemRefreshResolverGuardsChildResets(t *testing.T) {
 	})
 	ctx := context.Background()
 	for _, id := range []string{"season-1", "episode-1"} {
-		if _, err := resolver.ResolveWithMode(ctx, id, ItemRefreshModeReset); !errors.Is(err, refused) {
+		if _, err := resolver.ResolveScope(ctx, id, 0, ItemRefreshModeReset); !errors.Is(err, refused) {
 			t.Fatalf("reset of %s: err = %v, want the guard's refusal", id, err)
 		}
-		if _, err := resolver.ResolveWithMode(ctx, id, ItemRefreshModeQuick); err != nil {
+		if _, err := resolver.ResolveScope(ctx, id, 0, ItemRefreshModeQuick); err != nil {
 			t.Fatalf("quick refresh of %s: %v", id, err)
 		}
 	}

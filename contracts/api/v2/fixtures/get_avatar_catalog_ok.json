@@ -1,0 +1,394 @@
+{
+  "categories": [
+    {
+      "id": "animals",
+      "label": "Animals",
+      "presets": [
+        {
+          "id": "farm-cow",
+          "label": "Cow",
+          "url": "/profile-avatars/farm-cow.png"
+        },
+        {
+          "id": "farm-hen",
+          "label": "Hen",
+          "url": "/profile-avatars/farm-hen.png"
+        },
+        {
+          "id": "farm-pig",
+          "label": "Pig",
+          "url": "/profile-avatars/farm-pig.png"
+        },
+        {
+          "id": "farm-sheep",
+          "label": "Sheep",
+          "url": "/profile-avatars/farm-sheep.png"
+        },
+        {
+          "id": "farm-horse",
+          "label": "Horse",
+          "url": "/profile-avatars/farm-horse.png"
+        },
+        {
+          "id": "farm-sheepdog",
+          "label": "Sheepdog",
+          "url": "/profile-avatars/farm-sheepdog.png"
+        },
+        {
+          "id": "farm-cat",
+          "label": "Barn cat",
+          "url": "/profile-avatars/farm-cat.png"
+        },
+        {
+          "id": "farm-duck",
+          "label": "Duck",
+          "url": "/profile-avatars/farm-duck.png"
+        },
+        {
+          "id": "farm-goat",
+          "label": "Goat",
+          "url": "/profile-avatars/farm-goat.png"
+        },
+        {
+          "id": "farm-donkey",
+          "label": "Donkey",
+          "url": "/profile-avatars/farm-donkey.png"
+        },
+        {
+          "id": "farm-rabbit",
+          "label": "Rabbit",
+          "url": "/profile-avatars/farm-rabbit.png"
+        },
+        {
+          "id": "farm-alpaca",
+          "label": "Alpaca",
+          "url": "/profile-avatars/farm-alpaca.png"
+        },
+        {
+          "id": "farm-laughing-cow",
+          "label": "Laughing cow",
+          "url": "/profile-avatars/farm-laughing-cow.png"
+        },
+        {
+          "id": "farm-startled-hen",
+          "label": "Startled hen",
+          "url": "/profile-avatars/farm-startled-hen.png"
+        },
+        {
+          "id": "farm-winking-pig",
+          "label": "Winking pig",
+          "url": "/profile-avatars/farm-winking-pig.png"
+        },
+        {
+          "id": "farm-sleeping-sheep",
+          "label": "Sleeping sheep",
+          "url": "/profile-avatars/farm-sleeping-sheep.png"
+        },
+        {
+          "id": "farm-honking-goose",
+          "label": "Honking goose",
+          "url": "/profile-avatars/farm-honking-goose.png"
+        },
+        {
+          "id": "farm-highland-calf",
+          "label": "Highland calf",
+          "url": "/profile-avatars/farm-highland-calf.png"
+        },
+        {
+          "id": "farm-excited-puppy",
+          "label": "Excited puppy",
+          "url": "/profile-avatars/farm-excited-puppy.png"
+        },
+        {
+          "id": "farm-skeptical-owl",
+          "label": "Skeptical owl",
+          "url": "/profile-avatars/farm-skeptical-owl.png"
+        },
+        {
+          "id": "farm-laughing-horse",
+          "label": "Laughing horse",
+          "url": "/profile-avatars/farm-laughing-horse.png"
+        },
+        {
+          "id": "farm-startled-rabbit",
+          "label": "Startled rabbit",
+          "url": "/profile-avatars/farm-startled-rabbit.png"
+        },
+        {
+          "id": "farm-smirking-fox",
+          "label": "Smirking fox",
+          "url": "/profile-avatars/farm-smirking-fox.png"
+        },
+        {
+          "id": "farm-grumpy-llama",
+          "label": "Grumpy llama",
+          "url": "/profile-avatars/farm-grumpy-llama.png"
+        },
+        {
+          "id": "farm-happy-frog",
+          "label": "Happy frog",
+          "url": "/profile-avatars/farm-happy-frog.png"
+        },
+        {
+          "id": "farm-sleepy-duckling",
+          "label": "Sleepy duckling",
+          "url": "/profile-avatars/farm-sleepy-duckling.png"
+        },
+        {
+          "id": "farm-proud-turkey",
+          "label": "Proud turkey",
+          "url": "/profile-avatars/farm-proud-turkey.png"
+        },
+        {
+          "id": "farm-nervous-raccoon",
+          "label": "Nervous raccoon",
+          "url": "/profile-avatars/farm-nervous-raccoon.png"
+        }
+      ]
+    },
+    {
+      "id": "farmers",
+      "label": "Farmers",
+      "presets": [
+        {
+          "id": "farm-bea",
+          "label": "Bea with a red headband",
+          "url": "/profile-avatars/farm-bea.png"
+        },
+        {
+          "id": "farm-otis",
+          "label": "Otis with a white mustache",
+          "url": "/profile-avatars/farm-otis.png"
+        },
+        {
+          "id": "farm-june",
+          "label": "June in a straw hat",
+          "url": "/profile-avatars/farm-june.png"
+        },
+        {
+          "id": "farm-kit",
+          "label": "Kit in a teal beanie",
+          "url": "/profile-avatars/farm-kit.png"
+        },
+        {
+          "id": "farm-dev",
+          "label": "Dev in a purple turban",
+          "url": "/profile-avatars/farm-dev.png"
+        },
+        {
+          "id": "farm-rosa",
+          "label": "Rosa with red glasses",
+          "url": "/profile-avatars/farm-rosa.png"
+        },
+        {
+          "id": "farm-max",
+          "label": "Max with red curls",
+          "url": "/profile-avatars/farm-max.png"
+        },
+        {
+          "id": "farm-malik",
+          "label": "Malik with locs",
+          "url": "/profile-avatars/farm-malik.png"
+        },
+        {
+          "id": "farm-hana",
+          "label": "Hana in a yellow visor",
+          "url": "/profile-avatars/farm-hana.png"
+        },
+        {
+          "id": "farm-samir",
+          "label": "Samir with a gray beard",
+          "url": "/profile-avatars/farm-samir.png"
+        },
+        {
+          "id": "farm-lou",
+          "label": "Lou with green glasses",
+          "url": "/profile-avatars/farm-lou.png"
+        },
+        {
+          "id": "farm-amina",
+          "label": "Amina in an orange hijab",
+          "url": "/profile-avatars/farm-amina.png"
+        },
+        {
+          "id": "farm-tala",
+          "label": "Tala with a braid",
+          "url": "/profile-avatars/farm-tala.png"
+        },
+        {
+          "id": "farm-luis",
+          "label": "Luis in a cowboy hat",
+          "url": "/profile-avatars/farm-luis.png"
+        },
+        {
+          "id": "farm-mei",
+          "label": "Mei with silver hair",
+          "url": "/profile-avatars/farm-mei.png"
+        },
+        {
+          "id": "farm-arun",
+          "label": "Arun in a blue cap",
+          "url": "/profile-avatars/farm-arun.png"
+        },
+        {
+          "id": "farm-laughing-farmer",
+          "label": "Laughing farmer",
+          "url": "/profile-avatars/farm-laughing-farmer.png"
+        },
+        {
+          "id": "farm-surprised-farmer",
+          "label": "Surprised farmer",
+          "url": "/profile-avatars/farm-surprised-farmer.png"
+        },
+        {
+          "id": "farm-winking-farmer",
+          "label": "Winking farmer",
+          "url": "/profile-avatars/farm-winking-farmer.png"
+        },
+        {
+          "id": "farm-skeptical-farmer",
+          "label": "Skeptical farmer",
+          "url": "/profile-avatars/farm-skeptical-farmer.png"
+        },
+        {
+          "id": "farm-whistling-farmer",
+          "label": "Whistling farmer",
+          "url": "/profile-avatars/farm-whistling-farmer.png"
+        },
+        {
+          "id": "farm-grinning-farmer",
+          "label": "Grinning farmer",
+          "url": "/profile-avatars/farm-grinning-farmer.png"
+        },
+        {
+          "id": "farm-doubtful-farmer",
+          "label": "Doubtful farmer",
+          "url": "/profile-avatars/farm-doubtful-farmer.png"
+        },
+        {
+          "id": "farm-smiling-farmer",
+          "label": "Smiling farmer",
+          "url": "/profile-avatars/farm-smiling-farmer.png"
+        }
+      ]
+    },
+    {
+      "id": "harvest",
+      "label": "Harvest",
+      "presets": [
+        {
+          "id": "farm-corn",
+          "label": "Corn",
+          "url": "/profile-avatars/farm-corn.png"
+        },
+        {
+          "id": "farm-pumpkin",
+          "label": "Pumpkin",
+          "url": "/profile-avatars/farm-pumpkin.png"
+        },
+        {
+          "id": "farm-apple",
+          "label": "Apple",
+          "url": "/profile-avatars/farm-apple.png"
+        },
+        {
+          "id": "farm-carrot",
+          "label": "Carrot",
+          "url": "/profile-avatars/farm-carrot.png"
+        }
+      ]
+    },
+    {
+      "id": "buildings",
+      "label": "Buildings",
+      "presets": [
+        {
+          "id": "farm-barn",
+          "label": "Barn",
+          "url": "/profile-avatars/farm-barn.png"
+        },
+        {
+          "id": "farm-silo",
+          "label": "Grain silo",
+          "url": "/profile-avatars/farm-silo.png"
+        },
+        {
+          "id": "farm-windmill",
+          "label": "Windmill",
+          "url": "/profile-avatars/farm-windmill.png"
+        },
+        {
+          "id": "farm-farmhouse",
+          "label": "Farmhouse",
+          "url": "/profile-avatars/farm-farmhouse.png"
+        },
+        {
+          "id": "farm-greenhouse",
+          "label": "Greenhouse",
+          "url": "/profile-avatars/farm-greenhouse.png"
+        },
+        {
+          "id": "farm-water-tower",
+          "label": "Water tower",
+          "url": "/profile-avatars/farm-water-tower.png"
+        },
+        {
+          "id": "farm-produce-stand",
+          "label": "Produce stand",
+          "url": "/profile-avatars/farm-produce-stand.png"
+        },
+        {
+          "id": "farm-watermill",
+          "label": "Watermill",
+          "url": "/profile-avatars/farm-watermill.png"
+        }
+      ]
+    },
+    {
+      "id": "machines",
+      "label": "Machines",
+      "presets": [
+        {
+          "id": "farm-tractor",
+          "label": "Tractor",
+          "url": "/profile-avatars/farm-tractor.png"
+        },
+        {
+          "id": "farm-harvester",
+          "label": "Combine harvester",
+          "url": "/profile-avatars/farm-harvester.png"
+        },
+        {
+          "id": "farm-pickup",
+          "label": "Pickup truck",
+          "url": "/profile-avatars/farm-pickup.png"
+        },
+        {
+          "id": "farm-loader",
+          "label": "Skid-steer loader",
+          "url": "/profile-avatars/farm-loader.png"
+        },
+        {
+          "id": "farm-red-tractor",
+          "label": "Red tractor",
+          "url": "/profile-avatars/farm-red-tractor.png"
+        },
+        {
+          "id": "farm-milk-tanker",
+          "label": "Milk tanker",
+          "url": "/profile-avatars/farm-milk-tanker.png"
+        },
+        {
+          "id": "farm-crop-duster",
+          "label": "Crop duster",
+          "url": "/profile-avatars/farm-crop-duster.png"
+        },
+        {
+          "id": "farm-farm-quad",
+          "label": "Farm quad",
+          "url": "/profile-avatars/farm-farm-quad.png"
+        }
+      ]
+    }
+  ]
+}

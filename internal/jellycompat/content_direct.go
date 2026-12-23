@@ -243,6 +243,8 @@ type directContentService struct {
 	storeProvider    userstore.UserStoreProvider
 	accessFilter     AccessFilterResolver
 	libraryArtwork   LibraryArtworkResolver
+	// files places a list entry's position on a multipart item.
+	files catalog.FileVersionFetcher
 }
 
 func newDirectContentService(
@@ -752,6 +754,7 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 func (s *directContentService) enrichDetailUserData(ctx context.Context, store userstore.UserStore, profileID, contentID string, result *upstreamItemDetail) {
 	progress, _ := userstore.GetProgressWithCompletedHistory(ctx, store, profileID, contentID)
 	result.UserData = seasonUserDataFromProgress(progress)
+	openResumedPart(result)
 
 	// A series never has a progress row of its own, so roll watch state up from
 	// its episodes (mirrors applySeasonUserData) to give clients Played/
@@ -967,6 +970,7 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 				s.enrichDetailUserData(ctx, store, session.ProfileID, id, &upstream)
 			default:
 				upstream.UserData = seasonUserDataFromProgress(wp)
+				openResumedPart(&upstream)
 			}
 		}
 		out[id] = &upstream
@@ -1217,6 +1221,7 @@ func (s *directContentService) ListEpisodes(ctx context.Context, session *Sessio
 		ue := modelEpisodeToUpstream(ep, seriesID)
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ue.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 		result = append(result, ue)
@@ -1309,6 +1314,7 @@ func (s *directContentService) enrichListItemsUserData(ctx context.Context, sess
 		progress, ok := progressMap[items[i].ContentID]
 		if ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			items[i].UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}
@@ -1476,6 +1482,7 @@ func (s *directContentService) enrichEpisodeUserData(ctx context.Context, sessio
 	if progressMap, err := s.progressForContentIDs(ctx, session, []string{ep.ContentID}); err == nil {
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ep.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}
@@ -1509,6 +1516,9 @@ func seasonUserDataFromProgress(progress *userstore.WatchProgress) *catalog.Seas
 		DurationSeconds: progress.DurationSeconds,
 		Played:          progress.Completed,
 		IsInProgress:    progress.PositionSeconds > 0,
+
+		LastFileID:          progress.LastFileID,
+		FilePositionSeconds: progress.FilePositionSeconds,
 	}
 }
 
@@ -1605,7 +1615,8 @@ func mediaItemToListItem(mi *models.MediaItem) upstreamListItem {
 func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 	versions := append([]catalog.FileVersion(nil), d.Versions...)
 	// applyListFileFields picks the same first version in SQL (widest first
-	// track, ties in file id order); keep the two orders in step. The catalog
+	// track, ties in file id order); keep the two orders in step. For a multipart
+	// item, openResumedPart can then list the resumed part first. The catalog
 	// ranks movie, episode and extra versions best first, so those break ties
 	// by file id here. Other types arrive in their builder's order (an
 	// audiobook's or ebook's parts in sequence), which ties keep.

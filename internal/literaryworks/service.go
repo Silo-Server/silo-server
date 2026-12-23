@@ -60,6 +60,9 @@ func (s *Service) ListCandidates(ctx context.Context, contentID string, limit in
 	if err != nil {
 		return nil, err
 	}
+	if in, err := s.repo.inSomeLibrary(ctx, source.ContentID); err != nil || !in {
+		return []Candidate{}, err
+	}
 	targets, err := s.repo.ListMatchCandidates(ctx, source.MatchItem, limit*5)
 	if err != nil {
 		return nil, err
@@ -144,6 +147,9 @@ func (s *Service) AutoLinkContent(ctx context.Context, contentID string) (string
 	source, err := s.repo.GetMatchItem(ctx, contentID)
 	if err != nil {
 		return "", false, err
+	}
+	if in, err := s.repo.inSomeLibrary(ctx, source.ContentID); err != nil || !in {
+		return source.WorkID, false, err
 	}
 	// Select the strongest match across bounded pages before linking anything.
 	// A later page may identify an existing work more reliably than page one.

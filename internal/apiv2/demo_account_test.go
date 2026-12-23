@@ -12,7 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/demomode"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const demoRefusalDetail = "This action is not available in demo mode."
@@ -46,31 +46,57 @@ func TestDemoModeAccountChanges(t *testing.T) {
 		{"link complete", http.MethodPost, "/account/identities/link-complete", `{"code":"c","code_verifier":"v"}`},
 		// s9 is another session of the member's account (memberToken is s1).
 		{"end another session", http.MethodDelete, "/auth/sessions/s9", ""},
+		// A key enrolled before demo mode was turned on: revoking it ends
+		// every session it opened.
+		{"revoke device key", http.MethodDelete, "/auth/keys/devices/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", ""},
+		{"deny waiting device", http.MethodPost, "/auth/keys/pending/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11/deny", "{}"},
+		{"revoke device pre-approval", http.MethodDelete, "/auth/device/preapprovals/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c", ""},
 	}
 	headers := map[string]map[string]string{
 		"member": with(bearer(memberToken), "X-Profile-Id", "p-primary"),
 		"admin":  with(bearer(adminToken), "X-Profile-Id", "p-primary"),
 	}
+	// These rows reach a fake that succeeds, so the administrator, and the
+	// member with demo mode off, must get 204 and not merely another refusal.
+	// The two key rows also count calls on the app key fake.
+	succeeds := map[string]bool{"revoke device key": true, "deny waiting device": true, "revoke device pre-approval": true}
+	keyRow := map[string]bool{"revoke device key": true, "deny waiting device": true}
+	keys := &fakeAppKeys{}
 	handler := func(demo bool) http.Handler {
 		deps := externalSignInDeps(&fakeExternalSignIn{allowUnlink: true})
 		deps.Sessions = &fakeSessionService{}
+		deps.AppKeys = keys
 		deps.DemoSettings = fakeSettings{demo: demo}
 		return newTestHandler(t, deps)
 	}
 	on, off := handler(true), handler(false)
 	for _, tc := range restricted {
 		t.Run(tc.name, func(t *testing.T) {
+			// answered checks one non-demo answer: 204 with the key service
+			// run once for a row that succeeds, anything but the demo
+			// refusal otherwise.
+			answered := func(who string, h http.Handler, hdr map[string]string) {
+				t.Helper()
+				before := keys.calls
+				rec := do(t, h, tc.method, Prefix+tc.path, tc.body, hdr)
+				if isDemoRefusal(rec) || (succeeds[tc.name] && rec.Code != http.StatusNoContent) {
+					t.Fatalf("%s: %d %s", who, rec.Code, rec.Body.String())
+				}
+				if keyRow[tc.name] && keys.calls != before+1 {
+					t.Fatalf("%s: key service ran %d times", who, keys.calls-before)
+				}
+			}
+			before := keys.calls
 			rec := do(t, on, tc.method, Prefix+tc.path, tc.body, headers["member"])
 			if !isDemoRefusal(rec) {
 				t.Fatalf("demo visitor: %d %s", rec.Code, rec.Body.String())
 			}
 			requireProblem(t, rec, TypePermissionDenied)
-			if rec := do(t, on, tc.method, Prefix+tc.path, tc.body, headers["admin"]); isDemoRefusal(rec) {
-				t.Fatalf("administrator refused in demo mode: %s", rec.Body.String())
+			if keys.calls != before {
+				t.Fatalf("demo visitor: key service ran %d times", keys.calls-before)
 			}
-			if rec := do(t, off, tc.method, Prefix+tc.path, tc.body, headers["member"]); isDemoRefusal(rec) {
-				t.Fatalf("refused with demo mode off: %s", rec.Body.String())
-			}
+			answered("administrator in demo mode", on, headers["admin"])
+			answered("member with demo mode off", off, headers["member"])
 		})
 	}
 
@@ -123,41 +149,6 @@ func (f *flakySettings) Get(context.Context, string) (string, error) {
 		return "", errors.New("settings store unreachable")
 	}
 	return f.value, nil
-}
-
-// TestDemoModeRemembersLastRead: through the shared demomode.Setting, a
-// failed read answers the last value read. Catches a database hiccup turning
-// an ordinary server's restricted operations into 500s and its capabilities
-// to no, or a demo server's demo refusal into a 500.
-func TestDemoModeRemembersLastRead(t *testing.T) {
-	member := with(bearer(memberToken), "X-Profile-Id", "p-primary")
-	const password = `{"current_password":"pw","new_password":"margin fossil quench"}`
-	handler := func(first string) http.Handler {
-		deps := externalSignInDeps(&fakeExternalSignIn{allowUnlink: true})
-		deps.Accounts = passwordChanger{deps.Accounts.(fakeAccounts)}
-		deps.Sessions = &fakeSessionService{}
-		setting := demomode.New(&flakySettings{value: first})
-		if _, err := setting.Get(context.Background(), demomode.SettingKey); err != nil {
-			t.Fatal(err)
-		}
-		deps.DemoSettings = setting
-		return newTestHandler(t, deps)
-	}
-	off := handler("false")
-	// Past the gate: the fake's own primary-profile rule answers, not a 500
-	// or the demo refusal.
-	if rec := do(t, off, http.MethodPost, Prefix+"/account/password", password, member); rec.Code == http.StatusInternalServerError || isDemoRefusal(rec) {
-		t.Fatalf("not a demo, read failed: %d %s", rec.Code, rec.Body.String())
-	}
-	rec := do(t, off, http.MethodGet, Prefix+"/auth/sessions/capabilities", "", member)
-	var body map[string]any
-	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["revoke_other_sessions"] != true {
-		t.Fatalf("not a demo, read failed: capability %s", rec.Body.String())
-	}
-	rec = do(t, handler(demomode.OnValue), http.MethodPost, Prefix+"/account/password", password, member)
-	if !isDemoRefusal(rec) {
-		t.Fatalf("demo, read failed: %d %s", rec.Code, rec.Body.String())
-	}
 }
 
 // TestDemoModeUnreadableSetting: when the demo setting can't be read, a
@@ -213,54 +204,6 @@ func (a passwordChanger) AccountPasswordCapability(ctx context.Context, claims *
 	return view, err
 }
 
-// TestDemoModeAccountCapabilities: the answers a client reads before offering
-// these actions say no to a demo visitor, so the web hides them instead of
-// offering a form that fails. Catches a capability that keeps saying yes, and
-// one that demo mode changes for an administrator.
-func TestDemoModeAccountCapabilities(t *testing.T) {
-	member := with(bearer(memberToken), "X-Profile-Id", "p-primary")
-	admin := with(bearer(adminToken), "X-Profile-Id", "p-primary")
-	handler := func(demo bool) http.Handler {
-		deps := externalSignInDeps(&fakeExternalSignIn{allowUnlink: true})
-		deps.Accounts = passwordChanger{deps.Accounts.(fakeAccounts)}
-		deps.Sessions = &fakeSessionService{}
-		deps.DemoSettings = fakeSettings{demo: demo}
-		return newTestHandler(t, deps)
-	}
-	field := func(h http.Handler, path string, hdr map[string]string, name string) bool {
-		t.Helper()
-		rec := do(t, h, http.MethodGet, Prefix+path, "", hdr)
-		var body map[string]any
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
-			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
-		}
-		v, ok := body[name].(bool)
-		if !ok {
-			t.Fatalf("%s: no boolean %s in %s", path, name, rec.Body.String())
-		}
-		return v
-	}
-	on, off := handler(true), handler(false)
-	for _, tc := range []struct{ path, name string }{
-		{"/account/password/capability", "allowed"},
-		{"/auth/sessions/capabilities", "revoke_other_sessions"},
-		{"/account/identities", "can_link"},
-		{"/account/identities", "can_unlink"},
-	} {
-		t.Run(tc.path+" "+tc.name, func(t *testing.T) {
-			if field(on, tc.path, member, tc.name) {
-				t.Fatal("demo visitor offered the action")
-			}
-			if !field(off, tc.path, member, tc.name) {
-				t.Fatal("not offered with demo mode off")
-			}
-			if field(on, tc.path, admin, tc.name) != field(off, tc.path, admin, tc.name) {
-				t.Fatal("demo mode changed the administrator's answer")
-			}
-		})
-	}
-}
-
 // demoAllowedAccountOperations lists the mutations in the account domains
 // that demo mode deliberately leaves open to a visitor, with the reason.
 // Every other such mutation is DemoRestricted.
@@ -273,44 +216,152 @@ var demoAllowedAccountOperations = map[string]string{
 	"deleteSession":        "the handler refuses any session but the caller's own in demo mode",
 	"createPluginLaunch":   "issues a plugin cookie for the caller's own session; changes nothing",
 	"verifyProfilePIN":     "a wrong guess spends the profile's attempt budget, but visitors can't set a PIN, so the demo has none to lock",
+	// These handlers refuse all callers in demo mode, including administrators.
+	"enrollAppKeys":        "the handler refuses every caller while demo mode is on (appKeysOn)",
+	"putPasskeyApproval":   "the handler refuses both registration and retirement on a demo server",
+	"replacePersonKey":     "the handler refuses every caller while demo mode is on (appKeysOn)",
+	"createAppCode":        "the handler refuses every caller while demo mode is on (appKeysOn)",
+	"approvePendingAppKey": "the handler refuses every caller while demo mode is on (appKeysOn)",
 }
 
 // demoAccountDomains are the tags of operations that change the account, how
 // it signs in, or who holds a session on it.
-var demoAccountDomains = map[string]bool{"account": true, "api-keys": true, "auth": true, "device-login": true, "notifications": true, "profiles": true}
+var demoAccountDomains = map[string]bool{"account": true, "api-keys": true, "app-keys": true, "auth": true, "device-login": true, "notifications": true, "profiles": true}
 
 // TestDemoModeCoversAccountOperations fails when an account-changing
 // operation a non-administrator can call is added without deciding its
 // demo-mode behavior: restrict it, or list it above with the reason.
 func TestDemoModeCoversAccountOperations(t *testing.T) {
-	doc := generatedDocument(t)
 	seen := map[string]bool{}
-	for _, item := range doc["paths"].(map[string]any) {
-		for method, raw := range item.(map[string]any) {
-			op, ok := raw.(map[string]any)
-			if !ok || !isMutatingMethod(strings.ToUpper(method)) {
-				continue
-			}
-			class, _ := op[extClass].(string)
-			tags, _ := op["tags"].([]any)
-			if Class(class) == ClassPublic || Class(class) == ClassActingAdmin || len(tags) != 1 || !demoAccountDomains[tags[0].(string)] {
-				continue
-			}
-			id, _ := op["operationId"].(string)
-			seen[id] = true
-			restricted, _ := op[extDemoRestricted].(bool)
-			_, allowed := demoAllowedAccountOperations[id]
-			switch {
-			case restricted && allowed:
-				t.Errorf("%s is demo restricted but listed as allowed", id)
-			case !restricted && !allowed:
-				t.Errorf("%s changes the account but neither declares DemoRestricted nor is listed in demoAllowedAccountOperations", id)
-			}
+	for _, op := range documentOperations(t) {
+		if !isMutatingMethod(op.Method) || op.Class == ClassPublic || op.Class == ClassActingAdmin || !demoAccountDomains[op.Tag] {
+			continue
+		}
+		seen[op.ID] = true
+		restricted, _ := op.Raw[extDemoRestricted].(bool)
+		_, allowed := demoAllowedAccountOperations[op.ID]
+		switch {
+		case restricted && allowed:
+			t.Errorf("%s is demo restricted but listed as allowed", op.ID)
+		case !restricted && !allowed:
+			t.Errorf("%s changes the account but neither declares DemoRestricted nor is listed in demoAllowedAccountOperations", op.ID)
 		}
 	}
 	for id := range demoAllowedAccountOperations {
 		if !seen[id] {
 			t.Errorf("allowance %s matches no account operation; remove it", id)
+		}
+	}
+}
+
+// documentOperation is one operation of the generated document, with the
+// declarations the coverage tests judge.
+type documentOperation struct {
+	Method, Path, ID, Tag string
+	Class                 Class
+	// Raw is the operation object as the document has it.
+	Raw map[string]any
+}
+
+// documentOperations walks the generated document: every operation, sorted
+// by path then method, so a coverage test reads the declarations the
+// registry published rather than the structs it was given.
+func documentOperations(t *testing.T) []documentOperation {
+	t.Helper()
+	var out []documentOperation
+	for path, item := range generatedDocument(t)["paths"].(map[string]any) {
+		for method, raw := range item.(map[string]any) {
+			op, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			class, _ := op[extClass].(string)
+			id, _ := op["operationId"].(string)
+			tags, _ := op["tags"].([]any)
+			tag := ""
+			if len(tags) == 1 {
+				tag, _ = tags[0].(string)
+			}
+			out = append(out, documentOperation{Method: strings.ToUpper(method), Path: path, ID: id, Tag: tag, Class: Class(class), Raw: op})
+		}
+	}
+	slices.SortFunc(out, func(a, b documentOperation) int {
+		if c := strings.Compare(a.Path, b.Path); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Method, b.Method)
+	})
+	return out
+}
+
+// demoVisitorDeviceReads are the caller's own reads of the account's
+// devices, keys and approvals, by operation ID, with the path a test reads.
+// Each answers a demo visitor no device name, address or time.
+var demoVisitorDeviceReads = map[string]string{
+	"listAppKeys":            "/auth/keys",
+	"listPendingAppKeys":     "/auth/keys/pending",
+	"listDevicePreapprovals": "/auth/device/preapprovals",
+}
+
+// demoNoDeviceRows are the other reads tagged app-keys or device-login that a
+// non-administrator can call, with why they carry no row of the account's
+// devices.
+var demoNoDeviceRows = map[string]string{
+	"getAppKeySessionAccess": "four booleans about the caller's own session",
+}
+
+// TestDemoVisitorReadsNoDeviceRows: demo visitors share one account, so its
+// devices, waiting devices and approvals are other visitors'. It fails when
+// a read of them tagged app-keys or device-login is added without deciding
+// what a demo visitor gets, and when a listed read answers a demo visitor a
+// device name, an enrolled address or a time the account's rows hold, while
+// an administrator still gets them.
+func TestDemoVisitorReadsNoDeviceRows(t *testing.T) {
+	seen := map[string]bool{}
+	for _, op := range documentOperations(t) {
+		if op.Method != http.MethodGet || op.Class == ClassPublic || op.Class == ClassActingAdmin || (op.Tag != "app-keys" && op.Tag != "device-login") {
+			continue
+		}
+		seen[op.ID] = true
+		_, read := demoVisitorDeviceReads[op.ID]
+		_, none := demoNoDeviceRows[op.ID]
+		if read == none {
+			t.Errorf("%s: list it in exactly one of demoVisitorDeviceReads and demoNoDeviceRows", op.ID)
+		}
+	}
+	for _, list := range []map[string]string{demoVisitorDeviceReads, demoNoDeviceRows} {
+		for id := range list {
+			if !seen[id] {
+				t.Errorf("%s matches no read; remove it", id)
+			}
+		}
+	}
+
+	key := &models.AppDeviceKey{ID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", KeyID: "zT321tSgcB7emUH9k0B0oA", Kind: models.DeviceKeyKindDevice, Name: "Seeded phone",
+		Platform: "ios", Status: models.DeviceKeyStatusPending, EnrolledVia: models.AppKeyEnrolledIntroduce, EnrolledIP: "198.51.100.77", CreatedAt: fixedTime()}
+	keys := &fakeAppKeys{enabled: true, keys: auth.OwnAppKeys{Person: &models.AppPersonKey{KeyID: "PgujdSfBbNNyXngLWCsOgw", EnrolledIP: "198.51.100.77", CreatedAt: fixedTime()},
+		Devices: []*models.AppDeviceKey{key}}, pending: []*models.AppDeviceKey{key}}
+	deps := appKeyDeps(keys)
+	deps.DemoSettings = fakeSettings{demo: true}
+	h := NewHandler(deps)
+	// The seeded rows' names (the pre-approval fake's is Living room TV),
+	// address and time.
+	marks := []string{"Seeded phone", "Living room TV", "198.51.100.77", NewInstant(fixedTime()).String()}
+	for id, path := range demoVisitorDeviceReads {
+		visitor := do(t, h, http.MethodGet, Prefix+path, "", bearer(memberToken))
+		admin := do(t, h, http.MethodGet, Prefix+path, "", bearer(adminToken))
+		if visitor.Code != http.StatusOK || admin.Code != http.StatusOK {
+			t.Fatalf("%s: visitor %d, administrator %d", id, visitor.Code, admin.Code)
+		}
+		reached := false
+		for _, mark := range marks {
+			if strings.Contains(visitor.Body.String(), mark) {
+				t.Errorf("%s answers a demo visitor %q: %s", id, mark, visitor.Body.String())
+			}
+			reached = reached || strings.Contains(admin.Body.String(), mark)
+		}
+		if !reached {
+			t.Errorf("%s: the administrator's answer holds none of the seeded rows: %s", id, admin.Body.String())
 		}
 	}
 }

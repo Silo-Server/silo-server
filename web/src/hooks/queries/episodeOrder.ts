@@ -13,7 +13,7 @@ import { v2, V2ProblemError } from "@/api/v2/request";
 import type { V2Body, V2Result } from "@/api/v2/request";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import { t } from "@/i18n";
-import { invalidateSeriesEpisodes } from "./items";
+import { invalidateSeriesEpisodes, resetSeasonRequests } from "./items";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
@@ -92,7 +92,9 @@ export async function storedDespiteError(
       stored.order_id === sent.order_id &&
       stored.file_order === sent.file_order &&
       stored.layout === sent.layout;
-    return landed ? state.etag : null;
+    if (!landed) return null;
+    void resetSeasonRequests(queryClient, contentId);
+    return state.etag;
   } catch {
     return null;
   }
@@ -171,6 +173,9 @@ function useRenumberingSave<B>(
       // The dialog closes first, so its queries do not reload for nothing.
       onSaved?.();
       invalidateEpisodeOrder(queryClient, contentId);
+      // Reset again when the job ends: a read while it runs answers against
+      // the catalog's old numbering.
+      void resetSeasonRequests(queryClient, contentId);
       const toastId = toast.loading(t("web.item.episodeOrder.applying", { title }), {
         description: t("web.item.episodeOrder.appliedBody"),
       });

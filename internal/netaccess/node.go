@@ -115,12 +115,3 @@ func (c *StatusCache) NodeNetworkAccess() NodeNetworkAccess {
 	}
 	return out
 }
-
-// HostStatusReport is what a proxy node answers the API's bearer-authenticated
-// GET /network-access/status with: the full status (auth URL and error text
-// included, since the caller holds the node bearer) of every provider
-// instance running beside it. A provider whose process is not running is
-// listed as StateUnavailable with the reason in Error.
-type HostStatusReport struct {
-	Providers []Status `json:"providers"`
-}

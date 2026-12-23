@@ -7,8 +7,7 @@ provider on a Movies and Series server) does not keep that process in memory.
 
 The period is fixed (`pluginhost.IdleStopAfter`). Thirty minutes covers a burst
 of calls, and a plugin that caches responses for up to half an hour keeps that
-cache through a quiet spell. Proxy nodes build their plugin host without an idle
-period, so nothing there is stopped for being idle.
+cache through a quiet spell. Proxy and transcode nodes run no plugins.
 
 ## What counts as use
 

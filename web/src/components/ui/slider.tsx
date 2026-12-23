@@ -22,6 +22,9 @@ function Slider({
   return (
     <SliderPrimitive.Root
       data-slot="slider"
+      // It uses all four arrows, so a remote passing over it would change the
+      // value and then have no way off.
+      data-nav-skip
       defaultValue={defaultValue}
       value={value}
       min={min}

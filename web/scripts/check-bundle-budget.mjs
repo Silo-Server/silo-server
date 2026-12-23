@@ -27,7 +27,7 @@ const manifestPath = path.join(webRoot, ".bundle-manifest.json");
  * every chunk reachable through static imports, and the CSS those chunks
  * carry. Dynamic imports are lazy and stay out.
  */
-export function eagerFiles(manifest, entryKey = "index.html") {
+function eagerFiles(manifest, entryKey = "index.html") {
   if (!manifest[entryKey]) throw new Error(`manifest has no ${entryKey} entry`);
   const js = [];
   const css = new Set();
@@ -55,7 +55,7 @@ export const VENDOR_CHUNK_NAME = "vendor-react";
  * itself, so an import only appears after a config change splits vendor code
  * across chunks, such as a second manual chunk that claims a shared module.
  */
-export function vendorChunkFailures(manifest) {
+function vendorChunkFailures(manifest) {
   const vendor = Object.values(manifest).find((chunk) => chunk.name === VENDOR_CHUNK_NAME);
   if (!vendor) {
     return [
@@ -89,7 +89,7 @@ function isCrossOrigin(url) {
  * that block rendering. Module, async, and deferred scripts do not block, and
  * neither do print-only stylesheets or preconnect and preload hints.
  */
-export function crossOriginRenderBlocking(html) {
+function crossOriginRenderBlocking(html) {
   const blocking = [];
   for (const [, tag, source] of html.matchAll(tagPattern)) {
     const attributes = parseAttributes(source);
@@ -110,7 +110,7 @@ export function crossOriginRenderBlocking(html) {
 }
 
 /** Returns one message per cross-origin render-blocking resource. */
-export function renderBlockingFailures(blocking) {
+function renderBlockingFailures(blocking) {
   return blocking.map(
     (url) =>
       `index.html blocks first paint on ${url}. ` +
@@ -125,7 +125,7 @@ export function renderBlockingFailures(blocking) {
  * Lightning CSS pass produces these from `backdrop-filter: X;` followed by
  * `-webkit-backdrop-filter: X;`; see the glass section of src/app.css.
  */
-export function webkitOnlyBackdropRules(css) {
+function webkitOnlyBackdropRules(css) {
   const selectors = [];
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const properties = new Set(

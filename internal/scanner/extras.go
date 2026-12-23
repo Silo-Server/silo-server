@@ -2,12 +2,17 @@ package scanner
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -69,6 +74,8 @@ type extrasClassifier struct {
 	// probeFS switches ownership checks to bounded os.ReadDir probes for
 	// single-file (watch event) scans, which have no walked path list.
 	probeFS bool
+	// Deferred attachments must retry an inconclusive ownership probe.
+	probeErr error
 }
 
 // newExtrasClassifier builds a classifier from the paths a scan walked under
@@ -303,17 +310,23 @@ func (c *extrasClassifier) probeOwner(owner string) bool {
 		return owns
 	}
 	owns := false
-	if rules, ignored, err := scanRootIgnoreRules(owner, c.libraryRoots); err == nil && !ignored {
-		if librarykind.IsMovie(c.folderType) {
-			owns, _ = c.walkMedia(owner, 1, rules, func(string) (bool, string) { return true, "" })
-		} else {
-			owns, _ = c.walkMedia(owner, showEvidenceDepth, rules, func(file string) (bool, string) {
-				if filepath.Dir(file) == owner {
-					return true, ""
-				}
-				return c.showEvidence(file, owner)
-			})
-		}
+	rules, ignored, err := scanRootIgnoreRules(owner, c.libraryRoots)
+	c.probeErr = err
+	if err != nil || ignored {
+		return false
+	}
+	if librarykind.IsMovie(c.folderType) {
+		owns, _ = c.walkMedia(owner, 1, rules, func(string) (bool, string) { return true, "" })
+	} else {
+		owns, _ = c.walkMedia(owner, showEvidenceDepth, rules, func(file string) (bool, string) {
+			if filepath.Dir(file) == owner {
+				return true, ""
+			}
+			return c.showEvidence(file, owner)
+		})
+	}
+	if owns {
+		c.probeErr = nil
 	}
 	if c.probedOwners != nil {
 		c.probedOwners[owner] = owns
@@ -334,10 +347,15 @@ func (c *extrasClassifier) walkMedia(dir string, depth int, inherited []ignoreRu
 	}
 	entries, err := fspath.ReadDir(dir)
 	if err != nil {
+		c.probeErr = err
 		return false, ""
 	}
 	rules, ignored, err := dirIgnoreRules(inherited, dir, dir, entries)
-	if err != nil || ignored {
+	if err != nil {
+		c.probeErr = err
+		return false, ""
+	}
+	if ignored {
 		return false, ""
 	}
 	for _, entry := range entries {
@@ -351,6 +369,7 @@ func (c *extrasClassifier) walkMedia(dir string, depth int, inherited []ignoreRu
 			// season folder holds the show's episodes too.
 			info, err := fspath.Stat(child)
 			if err != nil {
+				c.probeErr = err
 				continue
 			}
 			isDir = info.IsDir()
@@ -431,34 +450,56 @@ type extrasScanStats struct {
 	New       int
 	Updated   int
 	Unchanged int
-	Skipped   int
+	Deferred  []extraCandidate
 	Errors    int
 }
 
-// processExtraFiles ingests classified extras: bind to a parent item, upsert
-// the media_extras entity, and upsert the backing media_files row (probe data
-// included) with extra_id set and content/episode ids cleared. Files whose
-// parent cannot be resolved yet (parent unmatched or ambiguous) are skipped;
-// the next scan retries once the parent has a content id. sidecars is the
-// walk's directory listing, used to find extras' images; nil reads each
-// extras folder instead.
-func (s *Scanner) processExtraFiles(
-	ctx context.Context,
-	folder *models.MediaFolder,
-	extras []extraCandidate,
-	existingByPath map[string]*scanStateFile,
-	sidecars SidecarListing,
-) extrasScanStats {
-	var stats extrasScanStats
-	if len(extras) == 0 || s.extraRepo == nil {
-		return stats
+func (stats extrasScanStats) addTo(result *ScanResult) {
+	result.New += stats.New
+	result.Updated += stats.Updated
+	result.Unchanged += stats.Unchanged
+	result.Errors += stats.Errors
+	result.deferredExtras = append(result.deferredExtras, stats.Deferred...)
+}
+
+// RetryDeferredExtras gives files whose parent was unknown during the walk
+// one more chance after the match queue drains. Ambiguous owners still wait
+// for a future scan.
+func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaFolder, result *ScanResult) error {
+	if result == nil || len(result.deferredExtras) == 0 {
+		return nil
 	}
+	extras := result.deferredExtras
+	kind := librarykind.Of(folder.Type)
+	if s.movieQueueSyncer != nil && (kind.Movie || kind.Mixed) {
+		handedOff, err := s.movieQueueSyncer.DeferMovieExtras(ctx, folder.ID, s.extraPathsForMovie(ctx, folder, extras))
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: deferring extras to movie matcher", "folder_id", folder.ID, "error", err)
+		}
+		extras = slices.DeleteFunc(extras, func(e extraCandidate) bool { return handedOff[e.Path] })
+	}
+	err := s.processScopeExtras(ctx, folder, extras, result, &deferredAttachment{})
+	result.deferredExtras = nil
+	return err
+}
 
-	// Parent binding is scoped by the library's configured roots, not the
-	// (possibly narrower) walk roots of a scoped scan: a movie folder targeted
-	// directly by a subtree scan must still bind its own extras.
-	rootSet := walkRootSet(folder.Paths)
+// Only paths matching the query's literal stem followed by a dot can
+// participate in a filename lookup. Sending the whole directory for every
+// trailer would make flat library scans quadratic in the number of extras.
+func stemExclusions(paths []string, base string) []string {
+	if len(paths) == 0 {
+		return []string{} // A SQL NULL would reject every candidate.
+	}
+	prefix := base + "."
+	start, _ := slices.BinarySearch(paths, prefix)
+	end := start
+	for end < len(paths) && strings.HasPrefix(paths[end], prefix) {
+		end++
+	}
+	return paths[start:end]
+}
 
+func extraPathsByLookupDir(extras []extraCandidate) map[string][]string {
 	// A late extra may already own a primary row from an earlier scan that
 	// imported it as its own (unmatched) item. Those rows would make the title
 	// folder look ambiguous to the parent lookup and defer the extra forever,
@@ -480,6 +521,187 @@ func (s *Scanner) processExtraFiles(
 			dir = parent
 		}
 	}
+	for _, paths := range batchByLookupDir {
+		slices.Sort(paths)
+	}
+	return batchByLookupDir
+}
+
+// Prefer the matching filename even when a sibling finishes matching first.
+// Only non-root directories can fall back to ownership by directory.
+func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate) func([]string) map[string][]string {
+	return func(movies []string) map[string][]string {
+		rootSet := walkRootSet(folder.Paths)
+		dirs, stems := map[string][]string{}, map[string][]string{}
+		// A newly classified extra can still have an old movie claim.
+		// Its own conversion must not wait for that claim to complete.
+		converting := make(map[string]bool, len(extras))
+		for _, extra := range extras {
+			converting[extra.Path] = true
+		}
+		for _, movie := range movies {
+			if converting[movie] {
+				continue
+			}
+			// findExtraParentForStem accepts any dot-delimited suffix.
+			for stem := movie; filepath.Ext(stem) != ""; {
+				stem = strings.TrimSuffix(stem, filepath.Ext(stem))
+				stems[stem] = append(stems[stem], movie)
+			}
+			for dir := filepath.Dir(movie); !rootSet[dir] && filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+				dirs[dir] = append(dirs[dir], movie)
+			}
+		}
+		batchByLookupDir := extraPathsByLookupDir(extras)
+		byMovie := make(map[string][]string)
+		for _, extra := range extras {
+			dir := extraParentLookupDir(extra)
+			owners := dirs[dir]
+			if extra.SupplementalDir == "" {
+				stem := extraParentStem(extra.Path)
+				named := stems[filepath.Join(dir, stem)]
+				if len(named) > 0 {
+					owners = named
+				}
+				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem, extra.Path, batchByLookupDir[dir]) {
+					continue
+				}
+			}
+			for _, movie := range owners {
+				byMovie[movie] = append(byMovie[movie], extra.Path)
+			}
+		}
+		return byMovie
+	}
+}
+
+// A linked movie can take its trailer immediately, even if a sibling is pending.
+func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem, extraPath string, excludePaths []string) bool {
+	if stem == "" {
+		return false
+	}
+	parent, err := findExtraParentForStem(ctx, s.fileRepo.pool, folderID, dir, stem, extraPath, excludePaths)
+	return err == nil && parent != nil && parent.id != ""
+}
+
+// A missing entry can also mean that an ancestor symlink lost its target.
+// Check the nearest surviving directory entry before retiring the path.
+func checkMissingExtra(extra extraCandidate) error {
+	owner := extraParentLookupDir(extra)
+	for dir := filepath.Dir(extra.Path); dir != owner && filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+		if _, err := fspath.Lstat(dir); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		_, err := fspath.Stat(dir)
+		return err
+	}
+	_, err := fspath.Stat(owner)
+	return err
+}
+
+// Recheck each path independently so an unavailable extra cannot prevent
+// delivery of another one from the same movie.
+func (c *extrasClassifier) deferredExtra(path string) (extraCandidate, bool, error) {
+	if !pathWithinAnyRoot(path, c.libraryRoots) {
+		return extraCandidate{}, false, nil
+	}
+	ignored, err := FileIgnored(path, c.libraryRoots)
+	if err != nil || ignored {
+		return extraCandidate{}, false, err
+	}
+	c.probeErr = nil
+	extra, ok := c.classify(path)
+	if c.probeErr != nil || !ok {
+		return extraCandidate{}, false, c.probeErr
+	}
+	// A missing entry is obsolete. Keep symlinks so a failed target
+	// lookup in processExtraFiles triggers a retry.
+	if _, err := fspath.Lstat(path); os.IsNotExist(err) {
+		return extraCandidate{}, false, checkMissingExtra(extra)
+	} else if err != nil {
+		return extraCandidate{}, false, err
+	}
+	return extra, true, nil
+}
+
+// An immediate retry runs after the membership sweep too, but only a
+// queue worker has a claim to check and a set of owners to notify.
+type deferredAttachment struct {
+	batch   *models.MovieExtraBatch
+	parents map[string]struct{}
+}
+
+// AttachMovieExtras processes only the paths discovered by the original walk.
+// Recheck the current roots, ignore rules and ownership before acknowledgement.
+func (s *Scanner) AttachMovieExtras(ctx context.Context, batch models.MovieExtraBatch) (map[string]struct{}, error) {
+	folderID, paths := batch.FolderID, batch.Paths
+	folder, err := s.folderRepo.GetByID(ctx, folderID)
+	if err != nil || folder == nil || !folder.Enabled {
+		return nil, err
+	}
+	kind := librarykind.Of(folder.Type)
+	if !kind.Movie && !kind.Mixed {
+		return nil, nil
+	}
+	classifier := newWatchExtrasClassifier(folder.Type, folder.Paths)
+	var extras []extraCandidate
+	var failures int
+	for _, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		extra, ok, err := classifier.deferredExtra(path)
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: checking deferred extra", "path", path, "error", err)
+			failures++
+		} else if ok {
+			extras = append(extras, extra)
+		}
+	}
+	existing, err := s.loadExtraScanState(ctx, folderID, extras)
+	if err != nil {
+		return nil, err
+	}
+	parents := make(map[string]struct{})
+	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, &deferredAttachment{&batch, parents})
+	unresolved, err := s.unclaimedExtras(ctx, batch, stats.Deferred)
+	if err != nil {
+		return parents, err
+	}
+	if failures+stats.Errors > 0 || unresolved > 0 {
+		return parents, fmt.Errorf("attaching movie extras: %d file errors, %d unresolved owners", failures+stats.Errors, unresolved)
+	}
+	return parents, ctx.Err()
+}
+
+// processExtraFiles ingests classified extras: bind to a parent item, upsert
+// the media_extras entity, and upsert the backing media_files row (probe data
+// included) with extra_id set and content/episode ids cleared. Files whose
+// parent cannot be resolved yet (parent unmatched or ambiguous) are skipped;
+// library ingest retries these after matching. sidecars is the
+// walk's directory listing, used to find extras' images; nil reads each
+// extras folder instead.
+func (s *Scanner) processExtraFiles(
+	ctx context.Context,
+	folder *models.MediaFolder,
+	extras []extraCandidate,
+	existingByPath map[string]*scanStateFile,
+	sidecars SidecarListing,
+	deferred *deferredAttachment,
+) extrasScanStats {
+	var stats extrasScanStats
+	if len(extras) == 0 || s.extraRepo == nil {
+		return stats
+	}
+
+	// Parent binding is scoped by the library's configured roots, not the
+	// (possibly narrower) walk roots of a scoped scan: a movie folder targeted
+	// directly by a subtree scan must still bind its own extras.
+	rootSet := walkRootSet(folder.Paths)
+
+	batchByLookupDir := extraPathsByLookupDir(extras)
 
 	stillDirs := newExtraStillDirs(sidecars)
 	for _, candidate := range extras {
@@ -494,95 +716,197 @@ func (s *Scanner) processExtraFiles(
 			continue
 		}
 
-		parentID, err := s.resolveExtraParent(ctx, folder.ID, candidate, rootSet,
-			batchByLookupDir[extraParentLookupDir(candidate)])
+		lookup := extraParentLookup{folder.ID, candidate, rootSet, batchByLookupDir[extraParentLookupDir(candidate)]}
+		parent, err := lookup.resolve(ctx, s.fileRepo.pool)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra parent lookup failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
 		}
+		if parent.ambiguous {
+			continue
+		}
+		parentID := parent.id
 		if parentID == "" {
 			slog.DebugContext(ctx, "scanner: extra parent unresolved, deferring", "component", "scanner",
 				"path", candidate.Path, "kind", candidate.Kind)
-			stats.Skipped++
+			stats.Deferred = append(stats.Deferred, candidate)
 			continue
 		}
 		existing := existingByPath[candidate.Path]
 		extraID := extraContentID(candidate.Path, parentID, existing)
 
-		// Upsert the entity before the unchanged check so parent/kind/title
-		// converge on every scan (a rematched parent or reclassified kind
-		// must not be masked by an unchanged file), and the sidecar image
-		// too: replacing only the image leaves the video unchanged.
-		stillSource, err := s.extraRepo.Upsert(ctx, models.MediaExtra{
+		// Always refresh the parent, classification and still image, even
+		// when the backing video is unchanged.
+		extra := models.MediaExtra{
 			ContentID: extraID,
 			ParentID:  parentID,
 			Kind:      candidate.Kind,
 			Title:     naming.ExtraTitleFromFile(candidate.Path),
-		})
+		}
+		var file *models.MediaFile
+		if !extraFileUnchanged(existing, extraID, info.Size(), normalizeFileModifiedAt(info.ModTime())) {
+			file = s.prepareExtraFile(ctx, lookup, info, extraID, existing)
+		}
+		stillSource, err := s.saveExtra(ctx, extra, file, deferred, lookup)
+		if errors.Is(err, errExtraLinkChanged) {
+			// Immediate attachments have no queue retry. Rebuild the file
+			// once from fresh state, keeping the full batch's exclusions.
+			file, err = s.reloadExtraFile(ctx, lookup, parentID)
+			if err == nil {
+				extra.ContentID = file.ExtraID
+				stillSource, err = s.saveExtra(ctx, extra, file, deferred, lookup)
+			}
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
 		}
-		s.syncExtraStill(ctx, extraID, candidate.Path, stillSource, stillDirs)
+		s.syncExtraStill(ctx, extra.ContentID, candidate.Path, stillSource, stillDirs)
 
-		fileModifiedAt := normalizeFileModifiedAt(info.ModTime())
-		if extraFileUnchanged(existing, extraID, info.Size(), fileModifiedAt) {
+		if file == nil {
 			stats.Unchanged++
-			continue
-		}
-
-		hints := s.gatherHints(candidate.Path)
-		probe, probeSource, probeRejected := s.probeFile(ctx, candidate.Path, probeRejectionStands(existing, info.Size(), fileModifiedAt))
-
-		mf := models.MediaFile{
-			MediaFolderID:  folder.ID,
-			FilePath:       candidate.Path,
-			FileSize:       info.Size(),
-			FileModifiedAt: &fileModifiedAt,
-			FileHash:       hints.FileHash,
-			ExtraID:        extraID,
-		}
-		if probe != nil {
-			applyProbeData(&mf, probe, probeSource)
-		} else if probeRejected {
-			markProbeRejected(&mf)
-		}
-		if mf.SubtitleTracks == nil {
-			mf.SubtitleTracks = []models.SubtitleTrack{}
-		}
-		if mf.ExternalSubtitles == nil {
-			mf.ExternalSubtitles = []models.ExternalSubtitle{}
-		}
-
-		// The upsert clears content/episode linkage atomically when extra_id
-		// is set, so a pre-existing primary row (e.g. a "-trailer" file
-		// previously scanned as a movie version) converts in one statement.
-		if _, err := s.fileRepo.Upsert(ctx, mf); err != nil {
-			slog.WarnContext(ctx, "scanner: extra file upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
-			stats.Errors++
-			continue
-		}
-
-		if existing == nil {
+		} else if existing == nil {
 			stats.New++
 		} else {
 			stats.Updated++
 		}
 	}
 
-	if stats.New+stats.Updated+stats.Skipped+stats.Errors > 0 {
-		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
-			"folder_id", folder.ID,
-			"new", stats.New,
-			"updated", stats.Updated,
-			"unchanged", stats.Unchanged,
-			"deferred", stats.Skipped,
-			"errors", stats.Errors,
-		)
-	}
+	stats.log(ctx, folder.ID)
 	return stats
+}
+
+func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, existing *scanStateFile) {
+	hints := s.gatherHints(mf.FilePath)
+	probe, probeSource, probeRejected := s.probeFile(ctx, mf.FilePath, probeRejectionStands(existing, mf.FileSize, *mf.FileModifiedAt))
+
+	mf.FileHash = hints.FileHash
+	if probe != nil {
+		applyProbeData(mf, probe, probeSource)
+	} else if probeRejected {
+		markProbeRejected(mf)
+	}
+	if mf.SubtitleTracks == nil {
+		mf.SubtitleTracks = []models.SubtitleTrack{}
+	}
+	if mf.ExternalSubtitles == nil {
+		mf.ExternalSubtitles = []models.ExternalSubtitle{}
+	}
+}
+
+var errExtraLinkChanged = errors.New("movie extra file link changed")
+
+// A merge can cascade through the former owner and clear the file link
+// after the scan snapshot. Retry with fresh file state in that case.
+func checkExtraLink(ctx context.Context, tx pgx.Tx, folderID int, path, extraID string) error {
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM media_files WHERE media_folder_id=$1
+		AND file_path=$2 AND extra_id=$3 AND missing_since IS NULL FOR SHARE`, folderID, path, extraID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errExtraLinkChanged
+	}
+	return nil
+}
+
+func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *models.MediaFile, deferred *deferredAttachment, lookup extraParentLookup) (string, error) {
+	if deferred == nil {
+		source, err := s.extraRepo.Upsert(ctx, extra)
+		if err == nil && file != nil {
+			_, err = s.fileRepo.Upsert(ctx, *file)
+		}
+		return source, err
+	}
+
+	// A successor can take over during probing. Hold the claim only for
+	// the catalog writes so the old worker cannot undo its replacement.
+	var source, former string
+	var orphanedImageDirs []string
+	batch := deferred.batch
+	err := pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		if batch != nil && batch.FileID != 0 {
+			tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
+			WHERE media_file_id=$1 AND media_folder_id=$2 AND lease_token=$3
+			  AND ($3 <> '' OR updated_at=$4) FOR NO KEY UPDATE`,
+				batch.FileID, batch.FolderID, batch.LeaseToken, batch.UpdatedAt)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errors.New("movie extra claim superseded")
+			}
+		}
+		var err error
+		source, former, err = s.extraRepo.UpsertTx(ctx, tx, extra)
+		if err != nil {
+			return err
+		}
+		// Different movie jobs can share a path. Recheck after the upsert
+		// serializes their writes, including when the file is unchanged.
+		current, err := lookup.resolve(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if current.id != extra.ParentID {
+			return errors.New("movie extra owner changed")
+		}
+		// Record moves with the claim so recovery can still notify the
+		// previous owners after the catalog only shows the new one.
+		if batch != nil && batch.FileID != 0 && former != "" && former != extra.ParentID {
+			if _, err := tx.Exec(ctx, `UPDATE movie_match_queue
+				SET extra_former_owners = array_append(extra_former_owners, $2)
+				WHERE media_file_id=$1 AND NOT ($2 = ANY(extra_former_owners))`, batch.FileID, former); err != nil {
+				return err
+			}
+		}
+		if file == nil {
+			return checkExtraLink(ctx, tx, lookup.folderID, lookup.candidate.Path, extra.ContentID)
+		}
+		orphanedImageDirs, err = s.saveDeferredExtraFile(ctx, tx, *file)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	if s.artworkStore != nil {
+		for _, dir := range orphanedImageDirs {
+			_, _ = s.artworkStore.DeletePrefix(ctx, dir)
+		}
+	}
+	if deferred.parents != nil {
+		deferred.parents[extra.ParentID] = struct{}{}
+		if former != "" {
+			deferred.parents[former] = struct{}{}
+		}
+	}
+	return source, nil
+}
+
+// The scan's membership sweep can finish before a deferred conversion.
+// Preserve the old links until conversion and cleanup commit together.
+func (s *Scanner) saveDeferredExtraFile(ctx context.Context, tx pgx.Tx, file models.MediaFile) ([]string, error) {
+	var primaryID int
+	var contentID, episodeID string
+	err := tx.QueryRow(ctx, `
+		SELECT id, COALESCE(content_id, ''), COALESCE(episode_id, '')
+		FROM media_files WHERE file_path=$1 AND media_folder_id=$2 AND extra_id IS NULL
+		FOR NO KEY UPDATE`, file.FilePath, file.MediaFolderID).Scan(&primaryID, &contentID, &episodeID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if _, err := s.fileRepo.UpsertTx(ctx, tx, file); err != nil {
+		return nil, err
+	}
+	// Conversion keeps the file ID, but the matcher can no longer claim it.
+	if primaryID != 0 {
+		if _, err := tx.Exec(ctx, "DELETE FROM movie_match_queue WHERE media_file_id=$1", primaryID); err != nil {
+			return nil, err
+		}
+	}
+	return s.libraryRepo.ReconcileConvertedFileTx(ctx, tx, file.MediaFolderID, contentID, episodeID)
 }
 
 // extraContentID is the content id for an extra backed by path: the id its
@@ -602,7 +926,14 @@ func extraContentID(path, parentID string, existing *scanStateFile) string {
 	return id
 }
 
-// resolveExtraParent finds the content id of the item owning an extra.
+type extraParentLookup struct {
+	folderID     int
+	candidate    extraCandidate
+	rootSet      map[string]bool
+	excludePaths []string
+}
+
+// resolve finds the content id of the item owning an extra.
 //
 // Directory-classified extras bind to the directory containing the
 // supplemental folder ("Movie (2020)/" for "Movie (2020)/Extras/x.mkv"),
@@ -612,35 +943,36 @@ func extraContentID(path, parentID string, existing *scanStateFile) string {
 // fall back to the unambiguous-directory rule. Library roots never bind.
 // excludePaths are extra files whose rows must not count toward the
 // directory's owners (see processExtraFiles).
-func (s *Scanner) resolveExtraParent(
-	ctx context.Context,
-	folderID int,
-	candidate extraCandidate,
-	rootSet map[string]bool,
-	excludePaths []string,
-) (string, error) {
+func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraParent, error) {
+	candidate := l.candidate
 	dir := extraParentLookupDir(candidate)
 	if candidate.SupplementalDir == "" {
-		stem := strings.TrimSuffix(filepath.Base(candidate.Path), filepath.Ext(candidate.Path))
-		if idx := strings.LastIndexAny(stem, "-."); idx > 0 {
-			stem = strings.TrimSpace(stem[:idx])
-		}
+		stem := extraParentStem(candidate.Path)
 		if stem != "" {
-			parentID, err := s.fileRepo.FindParentContentIDForStem(ctx, folderID, dir, stem)
+			parent, err := findExtraParentForStem(ctx, db, l.folderID, dir, stem, candidate.Path, l.excludePaths)
 			if err != nil {
-				return "", err
+				return extraParent{}, err
 			}
-			if parentID != "" {
-				return parentID, nil
+			// A pending stem still takes precedence over unrelated siblings.
+			if parent != nil {
+				return *parent, nil
 			}
 		}
 	}
-	if rootSet[filepath.Clean(dir)] {
+	if l.rootSet[filepath.Clean(dir)] {
 		// The extra (or its supplemental dir) sits at the library root — no
 		// single owner.
-		return "", nil
+		return extraParent{}, nil
 	}
-	return s.fileRepo.FindUnambiguousParentContentIDForDir(ctx, folderID, dir, excludePaths)
+	return findExtraParentForDir(ctx, db, l.folderID, dir, candidate.Path, l.excludePaths)
+}
+
+func extraParentStem(path string) string {
+	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if idx := strings.LastIndexAny(stem, "-."); idx > 0 {
+		stem = strings.TrimSpace(stem[:idx])
+	}
+	return stem
 }
 
 // extraParentLookupDir is the directory whose single item owns the extra: the

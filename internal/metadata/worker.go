@@ -76,6 +76,7 @@ type MovieFileClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error)
 	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error)
 	Delete(ctx context.Context, mediaFileID int, leaseToken string) error
+	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error
 	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
@@ -88,8 +89,6 @@ type SeriesRootClaimer interface {
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
 	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
-	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error)
-	CountByFolder(ctx context.Context, folderID int) (int, error)
 }
 
 // NewMatchWorker creates a new background match worker.
@@ -223,23 +222,6 @@ func (w *MatchWorker) processBackgroundMovieQueue(ctx context.Context) {
 			return
 		}
 	}
-}
-
-func (w *MatchWorker) processFile(ctx context.Context, file *models.MediaFile) {
-	if w.fileLister != nil {
-		defer func() {
-			stampCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-
-			if err := w.fileLister.MarkMatchAttempted(stampCtx, file.ID); err != nil {
-				slog.WarnContext(ctx, "metadata: failed to record match attempt", "component", "metadata",
-					"file_id", file.ID,
-					"path", file.FilePath,
-					"error", err)
-			}
-		}()
-	}
-	w.processFileWithFolderCache(ctx, file, nil, nil)
 }
 
 func (w *MatchWorker) processFileWithFolderCache(ctx context.Context, file *models.MediaFile, folderEnabledCache *sync.Map, deferredSeriesLinks *sync.Map) {
@@ -474,29 +456,41 @@ func matchIdentityKey(title string, year int) string {
 	return title + "\x00" + strconv.Itoa(year)
 }
 
-func compactUniquePaths(paths []string) []string {
-	if len(paths) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(paths))
-	out := make([]string, 0, len(paths))
-	for _, path := range paths {
-		clean := filepath.Clean(path)
-		if clean == "." || clean == "" {
-			continue
-		}
-		if _, ok := seen[clean]; ok {
-			continue
-		}
-		seen[clean] = struct{}{}
-		out = append(out, clean)
-	}
-	return out
+// dueWorkChecker is a queue or file claimer that can say, without claiming,
+// whether its next claim could return anything.
+type dueWorkChecker interface {
+	HasDue(ctx context.Context) (bool, error)
 }
 
-// ProcessFile applies the normal unmatched-file pipeline to a single file.
-func (w *MatchWorker) ProcessFile(ctx context.Context, file *models.MediaFile) {
-	w.processFile(ctx, file)
+var (
+	_ dueWorkChecker = (*MovieMatchQueueRepository)(nil)
+	_ dueWorkChecker = (*SeriesRootMatchQueueRepository)(nil)
+)
+
+type mixedFileChecker interface {
+	HasUnmatchedMixed(ctx context.Context) (bool, error)
+}
+
+// HasWork reports whether ProcessBatch could claim anything. A claimer that
+// cannot say counts as having work.
+func (w *MatchWorker) HasWork(ctx context.Context) (bool, error) {
+	if !w.enableTVSeriesRootQueue || w.seriesClaimer == nil || w.movieClaimer == nil {
+		return true, nil
+	}
+	for _, claimer := range []any{w.seriesClaimer, w.movieClaimer} {
+		checker, ok := claimer.(dueWorkChecker)
+		if !ok {
+			return true, nil
+		}
+		if due, err := checker.HasDue(ctx); due || err != nil {
+			return due, err
+		}
+	}
+	files, ok := w.fileLister.(mixedFileChecker)
+	if !ok {
+		return true, nil
+	}
+	return files.HasUnmatchedMixed(ctx)
 }
 
 // ProcessBatch fetches and processes one batch of unmatched files. Returns the
@@ -834,6 +828,10 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		return false
 	}
 
+	if job.ExtrasOnly {
+		// The previous worker may have committed the match before publishing it.
+		return w.finishQueuedMovie(ctx, job, file.ContentID)
+	}
 	skeleton, reusedLinkedItem, err := w.queuedMovieSkeleton(ctx, file, job.RerunRequested, folder.paths...)
 	if err != nil {
 		queueErr := truncateSeriesQueueError(err.Error())
@@ -855,9 +853,9 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		// Deliberately skipped during skeleton creation (e.g. a misplaced TV
 		// episode inside a movie library): no item is created on purpose.
 		// Dequeue immediately; the recorded skipped root keeps the file out of
-		// future enqueues (see movieQueueFileEligibleCond), so this drains rows
+		// future enqueues (see movieQueueFileBaseEligibleCond), so this drains rows
 		// claimed before the skipped root was recorded.
-		if err := w.movieClaimer.Delete(ctx, file.ID, job.LeaseToken); err != nil {
+		if err := w.movieClaimer.Discard(ctx, file.ID, job.LeaseToken); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to delete skipped movie queue row", "component", "metadata",
 				"file_id", file.ID,
 				"path", file.FilePath,
@@ -889,10 +887,18 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		return true
 	}
 
+	var changedID string
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
+		req.movieFileID = file.ID
 		result, processErr := w.service.Process(ctx, req)
+		if errors.Is(processErr, errMovieConverted) {
+			// The conversion already retired this claim. The former owner
+			// may still have other versions, so leave its status alone.
+			return true
+		}
 		if processErr != nil {
+			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.movieClaimer.UpdateError(ctx, file.ID, job.LeaseToken, queueErr); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
@@ -906,9 +912,9 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 				"path", file.FilePath,
 				"error", processErr,
 			)
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result != nil && !result.Updated && !result.Pinned {
+			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			if updateErr := w.updateMovieFailure(ctx, file.ID, job.LeaseToken, result.Decision); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
 					"file_id", file.ID,
@@ -916,15 +922,19 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 					"error", updateErr,
 				)
 			}
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result == nil || !result.Pinned {
 			// A pinned result is an item an admin left unmatched: nothing
 			// matched or changed, and the job is complete.
-			w.publishCatalogItemChanged(ctx, file.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+			changedID = resultContentID(result, skeleton.ContentID)
 		}
 	}
+	return w.finishQueuedMovie(ctx, job, changedID)
+}
 
+func (w *MatchWorker) finishQueuedMovie(ctx context.Context, job models.MovieMatchJob, changedID string) bool {
+	file := job.File
+	w.publishCatalogItemChanged(ctx, file.MediaFolderID, changedID, "metadata_updated")
 	if err := w.movieClaimer.Delete(ctx, file.ID, job.LeaseToken); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to delete movie queue row", "component", "metadata",
 			"file_id", file.ID,

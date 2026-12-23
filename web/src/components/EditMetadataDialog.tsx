@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MetadataTranslatePanel } from "@/components/MetadataTranslatePanel";
 import { TagInput } from "@/components/TagInput";
+import { CustomTagInput } from "@/components/CustomTagInput";
 import ImageSelectorTab from "@/components/ImageSelectorTab";
 import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import type { ItemDetail } from "@/api/types";
@@ -185,6 +186,9 @@ function EditMetadataForm({
   // Seasons order by number, so a sort title would do nothing.
   const ownsSortTitle = item.type !== "season";
   const fieldLockMap = FIELD_LOCK_MAPS[item.type];
+  // The server sends a movie's or series' custom tags only to a viewer who
+  // curates its metadata. No provider writes them, so they have no lock.
+  const hasCustomTags = item.custom_tags !== undefined;
   // An audiobook's fields mostly come from its file tags, which no provider
   // supplies, so a reset would empty them rather than restore them.
   const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
@@ -258,6 +262,8 @@ function EditMetadataForm({
       data.networks = form.networks;
     if (JSON.stringify(form.countries) !== JSON.stringify(originalForm.countries))
       data.countries = form.countries;
+    if (JSON.stringify(form.custom_tags) !== JSON.stringify(originalForm.custom_tags))
+      data.custom_tags = form.custom_tags;
     if (form.release_date !== originalForm.release_date)
       data.release_date = form.release_date || null;
     if (form.first_air_date !== originalForm.first_air_date)
@@ -935,6 +941,21 @@ function EditMetadataForm({
                         />
                       )}
                     </FieldRow>
+
+                    {hasCustomTags && (
+                      <FieldRow
+                        label={t("web.item.editMetadata.customTags")}
+                        hint={t("web.item.editMetadata.customTagsHint")}
+                      >
+                        {(id) => (
+                          <CustomTagInput
+                            id={id}
+                            value={form.custom_tags}
+                            onChange={(v) => setField("custom_tags", v)}
+                          />
+                        )}
+                      </FieldRow>
+                    )}
                   </div>
                 )}
 
@@ -1057,10 +1078,12 @@ function EditMetadataForm({
 // clicking the label focuses it.
 function FieldRow({
   label,
+  hint,
   lockIcon,
   children,
 }: {
   label: string;
+  hint?: string;
   lockIcon?: (label: string) => React.ReactNode;
   children: (id: string) => React.ReactNode;
 }) {
@@ -1074,6 +1097,7 @@ function FieldRow({
         {lockIcon?.(label)}
       </div>
       {children(id)}
+      {hint && <p className="text-muted-foreground mt-1.5 text-xs">{hint}</p>}
     </div>
   );
 }

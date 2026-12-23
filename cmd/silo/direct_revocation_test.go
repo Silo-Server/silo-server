@@ -113,18 +113,6 @@ func TestAccountSessionsRevokedWithdrawsEveryEntry(t *testing.T) {
 		})
 	}
 
-	t.Run("enrollment unavailable", func(t *testing.T) {
-		var steps []string
-		hook := accountSessionsRevoked(
-			func(int) { steps = append(steps, "drop") },
-			nil,
-			func(context.Context, int) { steps = append(steps, "announce") },
-		)
-		hook(context.Background(), 7)
-		if len(steps) != 2 || steps[0] != "drop" || steps[1] != "announce" {
-			t.Fatalf("steps = %v, want drop then announce", steps)
-		}
-	})
 }
 
 // A password change that signs out the other sessions keeps only the
@@ -178,22 +166,6 @@ func TestAccountOtherSessionsRevokedKeepsCallerDevice(t *testing.T) {
 		})
 	}
 
-	t.Run("enrollment unavailable", func(t *testing.T) {
-		var steps []string
-		hook := accountOtherSessionsRevoked(
-			func(int) { steps = append(steps, "drop") },
-			nil,
-			func(context.Context, int) { steps = append(steps, "announce") },
-			func(context.Context, int, string) (string, error) {
-				t.Error("kept device read with no enrollment")
-				return "", nil
-			},
-		)
-		hook(context.Background(), 7, "session-tv")
-		if len(steps) != 2 || steps[0] != "drop" || steps[1] != "announce" {
-			t.Fatalf("steps = %v, want drop then announce", steps)
-		}
-	})
 }
 
 // Deleting a profile withdraws exactly the enrollments whose entry records

@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { User } from "@/api/types";
+import { belongsToSomeoneElse, markEntry, personId, resetPageOwner, showPage } from "./pageOwner";
+
+const page = (key: string, pathname: string, search = "") => ({ key, pathname, search, hash: "" });
+const visit = (location: ReturnType<typeof page>) =>
+  window.history.pushState(
+    { key: location.key },
+    "",
+    `${location.pathname}${location.search}` || "/",
+  );
+
+describe("belongsToSomeoneElse", () => {
+  let leave: () => void;
+  beforeEach(() => {
+    resetPageOwner();
+    const search = page("k1", "/catalog", "?q=surprise+party");
+    visit(search);
+    leave = showPage(search, "ana");
+  });
+  afterEach(() => leave());
+
+  it("keeps a page left before it loaded", () => {
+    const title = page("k2", "/item/9");
+    visit(title);
+    markEntry(title);
+    leave();
+    expect(belongsToSomeoneElse(title, "ben")).toBe(true);
+    expect(belongsToSomeoneElse(title, "ana")).toBe(false);
+  });
+
+  it("leaves an address opened after the person left to whoever opens it", () => {
+    leave();
+    const link = page("k3", "/item/9");
+    visit(link);
+    markEntry(link);
+    expect(belongsToSomeoneElse(link, "ben")).toBe(false);
+  });
+});
+
+it("tells an administrator viewing as an account from the account's own person", () => {
+  const profile = { id: "p-1" };
+  const own: Pick<User, "id" | "impersonation"> = { id: 7 };
+  const viewed = {
+    id: 7,
+    impersonation: { active: true, impersonator_user_id: 1, impersonator_username: "admin" },
+  };
+  expect(personId(viewed, profile)).not.toBe(personId(own, profile));
+  expect(personId(own, null)).toBeNull();
+});
+
+describe("after a reload", () => {
+  const search = page("k1", "/catalog", "?q=surprise+party");
+
+  /** The module as a new page load finds it: no memory, the tab's history and storage. */
+  async function reloaded() {
+    vi.resetModules();
+    return import("./pageOwner");
+  }
+
+  beforeEach(() => {
+    resetPageOwner();
+    visit(search);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  // The guard renders again while the sign-in page is still loading.
+  it("keeps the page out of the address once its history entry is replaced", async () => {
+    showPage(search, "ana")();
+    const { leavePageTarget } = await reloaded();
+    expect(leavePageTarget("/login", search)).toBe("/login");
+    window.history.replaceState({ key: "k9" }, "", "/login");
+    expect(leavePageTarget("/login", search)).toBe("/login");
+  });
+});

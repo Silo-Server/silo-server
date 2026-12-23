@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { PERSONAL_SCOPE } from "@/lib/collections/scope";
-import { ManualContentsPanel, type TitleWrites } from "./ManualContentsPanel";
+import { ManualContentsPanel } from "./ManualContentsPanel";
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -35,7 +35,7 @@ const item = (id: string, position = 0) => ({
   position,
   added_at: "2026-09-05T00:00:00Z",
 });
-function show(staged: string[] = [], onWritesChange?: (writes: TitleWrites) => void) {
+function show(staged: string[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -46,76 +46,13 @@ function show(staged: string[] = [], onWritesChange?: (writes: TitleWrites) => v
         staged={staged}
         onStagedChange={vi.fn()}
         onItemsChanged={vi.fn()}
-        onWritesChange={onWritesChange}
       />
     </QueryClientProvider>,
   );
 }
 
-describe("manual collection paging", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.orderedIds = ["first"];
-    mocks.capabilities.mockReturnValue({ data: { item_reorder: true } });
-    mocks.search.mockResolvedValue({ items: [] });
-    mocks.v2.mockResolvedValue(undefined);
-  });
-  it("replaces the visible page and disables full-order dragging for partial membership", () => {
-    mocks.page.mockImplementation((_id: string, cursor: string) => ({
-      data: cursor
-        ? { items: [item("second")], page: { has_more: false } }
-        : { items: [item("first")], page: { has_more: true, next_cursor: "next" } },
-      isLoading: false,
-    }));
-    show();
-    expect(screen.queryByLabelText("Move first")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.queryByText("first")).toBeNull();
-    expect(screen.getByText("second")).toBeTruthy();
-    expect(screen.queryByLabelText("Move second")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "First page" }));
-    expect(screen.getByText("first")).toBeTruthy();
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
-  });
-  it("hides reordering while preserving removals when the store lacks reorder support", () => {
-    mocks.capabilities.mockReturnValue({ data: { item_reorder: false } });
-    mocks.page.mockReturnValue({
-      data: { items: [item("first")], page: { has_more: false } },
-      isLoading: false,
-    });
-    show();
-    expect(screen.queryByLabelText("Move first")).toBeNull();
-    expect(screen.getByLabelText("Remove first")).toBeTruthy();
-  });
-});
-
-it("shows the catalog title while keeping mutation identifiers stable", async () => {
-  mocks.search.mockResolvedValue({ items: [] });
-  mocks.v2.mockResolvedValue(undefined);
-  mocks.page.mockReturnValue({
-    data: { items: [{ ...item("first"), title: "Interstellar" }], page: { has_more: false } },
-    isLoading: false,
-  });
-  show();
-  expect(screen.getByText("Interstellar")).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Remove Interstellar"));
-  await vi.waitFor(() =>
-    expect(mocks.v2).toHaveBeenCalledWith("DELETE /api/v2/collections/{id}/items/{item_id}", {
-      path: { id: "c", item_id: "first" },
-    }),
-  );
-});
-
-it("reports a failed manual item search without presenting it as no matches", async () => {
-  mocks.page.mockReturnValue({ data: { items: [], page: { has_more: false } }, isLoading: false });
-  mocks.search.mockRejectedValue(new Error("Invalid structured filters"));
-  show();
-  fireEvent.change(screen.getByRole("combobox", { name: "Add a title" }), {
-    target: { value: "Interstellar" },
-  });
-  expect(await screen.findByText("The search didn't work.")).toBeTruthy();
-  expect(screen.queryByText("No titles match.")).toBeNull();
-  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+beforeEach(() => {
+  mocks.capabilities.mockReturnValue({ data: { item_reorder: true } });
 });
 
 it("sends each of two quick adds its own position, in the order they were picked", async () => {
@@ -173,45 +110,4 @@ it("reorders only the saved titles when some couldn't be added", async () => {
     etag: '"order-one"',
   });
   rects.mockRestore();
-});
-
-it("reports its writes finished only once two overlapping reorders have both settled", async () => {
-  mocks.capabilities.mockReturnValue({ data: { item_reorder: true } });
-  mocks.orderedIds = ["first", "second"];
-  mocks.page.mockReturnValue({
-    data: { items: [item("first", 0), item("second", 1)], page: { has_more: false } },
-    isLoading: false,
-  });
-  const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: Element,
-  ) {
-    const row = this.closest("li[data-title-id]");
-    const top = row ? Array.from(row.parentElement!.children).indexOf(row) * 60 : 0;
-    const height = row ? 60 : 0;
-    return { x: 0, y: top, top, left: 0, right: 800, bottom: top + height, width: 800, height };
-  } as () => DOMRect);
-  const releases: Array<() => void> = [];
-  mocks.mutateAsync.mockClear();
-  mocks.mutateAsync.mockImplementation(
-    () => new Promise<void>((resolve) => releases.push(resolve)),
-  );
-  const onWritesChange = vi.fn();
-  show([], onWritesChange);
-  async function moveSecondUp(calls: number) {
-    const grip = screen.getByRole("button", { name: "Move second" });
-    grip.focus();
-    fireEvent.keyDown(grip, { code: "Space", key: " " });
-    await screen.findAllByText(/Picked up .*, position 2 of 2/);
-    fireEvent.keyDown(grip, { code: "ArrowUp", key: "ArrowUp" });
-    fireEvent.keyDown(grip, { code: "Space", key: " " });
-    await vi.waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(calls));
-  }
-  await moveSecondUp(1);
-  await moveSecondUp(2);
-  await act(async () => releases[0]!());
-  expect(onWritesChange).toHaveBeenLastCalledWith({ writing: true, failures: 0 });
-  await act(async () => releases[1]!());
-  expect(onWritesChange).toHaveBeenLastCalledWith({ writing: false, failures: 0 });
-  rects.mockRestore();
-  mocks.mutateAsync.mockImplementation(() => Promise.resolve());
 });

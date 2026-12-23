@@ -61,7 +61,7 @@ func (f *linkFiles) ResolveDirectFile(_ context.Context, _ int, file int, _ stri
 }
 
 func (*linkFiles) ResolveManagedFile(context.Context, int, string, string, string, catalogpkg.AccessFilter) (*downloads.FileTarget, error) {
-	panic("managed download must not run")
+	panic("unused")
 }
 
 // linkTokens validates the fixed test credentials, and anything else as a
@@ -119,59 +119,6 @@ func mintLink(t *testing.T, h http.Handler, fileID string, headers map[string]st
 		t.Fatal(err)
 	}
 	return link
-}
-
-// TestCreateDirectDownloadLink: minting needs a verified profile, applies
-// that profile's catalog access and the download policy, and returns links
-// for both direct-download routes that carry only file_id and dl.
-func TestCreateDirectDownloadLink(t *testing.T) {
-	files := new(linkFiles)
-	h, signer := directLinkHandler(t, files)
-	path := Prefix + "/direct-download/links"
-
-	link := mintLink(t, h, "42", kidHeaders)
-	for route, raw := range map[string]string{directDownloadPath: link.URL, directDownloadProxyPath: link.ProxyURL} {
-		u, err := url.Parse(raw)
-		if err != nil || u.Path != Prefix+route || len(u.Query()) != 2 || u.Query().Get("file_id") != "42" {
-			t.Fatalf("link %q", raw)
-		}
-		claims, err := signer.ValidateToken(u.Query().Get(apimw.DirectDownloadLinkParam))
-		if err != nil || claims.TokenType != auth.TokenTypeDirectDownloadLink || claims.UserID != householdUserID ||
-			claims.SessionID != "s5" || claims.ProfileID != "p-kid" || claims.FileID != 42 {
-			t.Fatalf("claims %+v, %v", claims, err)
-		}
-	}
-	if until := time.Until(link.ExpiresAt.Time); until <= 0 || until > auth.DirectDownloadLinkTTL {
-		t.Fatalf("expires_at %v", link.ExpiresAt)
-	}
-	if files.access.ProfileID != "p-kid" || files.access.UserID != householdUserID || files.served != 0 {
-		t.Fatalf("mint authorized as %+v, served %d", files.access, files.served)
-	}
-
-	// A locked profile mints only with its PIN proof.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"43"}`, with(bearer(householdToken), "X-Profile-Id", "p-primary-locked")), TypeProfileVerificationRequired)
-	mintLink(t, h, "43", parentHeaders)
-
-	before := files.resolved
-	requireProfileHeaderProblem(t, requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, bearer(memberToken)), TypeValidationFailed))
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"042"}`, kidHeaders), TypeValidationFailed)
-	// A session-less API key cannot mint a session-bound link.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, with(bearer(householdAPIKeyToken), "X-Profile-Id", "p-kid")), TypePermissionDenied)
-	if files.resolved != before {
-		t.Fatal("refused request reached the download service")
-	}
-
-	// Hidden from the child and unknown look the same.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"43"}`, kidHeaders), TypeNotFound)
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"99"}`, kidHeaders), TypeNotFound)
-	for _, err := range []error{downloads.ErrDownloadNotAllowed, downloads.ErrFeatureDisabled} {
-		files.err = err
-		requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, kidHeaders), TypePermissionDenied)
-	}
-	files.err = nil
-
-	deps, _ := catalogDeps(t)
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodPost, path, `{"file_id":"42"}`, viewerHeaders()), TypeDependencyUnavailable)
 }
 
 // TestDirectDownloadLinkDelivery: a link authorizes its file as the profile

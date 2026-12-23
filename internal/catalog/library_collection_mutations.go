@@ -24,10 +24,11 @@ var (
 // all collection memberships, groups, and the synthetic ungrouped position in
 // that library. Group editors use their owning library's witness.
 type libraryCollectionMutation struct {
-	pool         *pgxpool.Pool
-	collectionID string
-	libraryID    int
-	groupID      string
+	pool              *pgxpool.Pool
+	collectionID      string
+	libraryID         int
+	groupID           string
+	committedRevision *int64 // optional result of a guarded collection edit
 }
 
 type libraryRevisionReader interface {
@@ -133,7 +134,12 @@ func (m libraryCollectionMutation) attempt(ctx context.Context, expected *int64,
 		// Consume no-ops only after target writes: never reserve a counter before
 		// acquiring rows that legacy writers acquire before their revision triggers.
 		if m.collectionID != "" {
-			_, err = tx.Exec(ctx, `UPDATE library_collection_revisions SET revision=revision+1 WHERE collection_id=$1`, m.collectionID)
+			const advance = `UPDATE library_collection_revisions SET revision=revision+1 WHERE collection_id=$1`
+			if m.committedRevision != nil {
+				err = tx.QueryRow(ctx, advance+" RETURNING revision", m.collectionID).Scan(m.committedRevision)
+			} else {
+				_, err = tx.Exec(ctx, advance, m.collectionID)
+			}
 		} else {
 			_, err = tx.Exec(ctx, `INSERT INTO library_collection_order_revisions(library_id,revision) VALUES($1,2) ON CONFLICT(library_id) DO UPDATE SET revision=library_collection_order_revisions.revision+1`, libraryID)
 		}

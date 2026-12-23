@@ -22,7 +22,7 @@ export function AuthCard({
     <div className="auth-shell">
       <AuthBackground />
       <AuthLanguagePicker />
-      <Card className="auth-card glass panel-border w-full max-w-sm border-0">
+      <Card className="auth-card glass panel-border w-full max-w-sm min-w-0 border-0 wrap-anywhere">
         <CardHeader>
           {eyebrow && (
             <p
