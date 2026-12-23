@@ -258,6 +258,9 @@ type EffectivePolicy struct {
 	Used            int
 	Remaining       int
 	WindowStart     time.Time
+	// LimitElsewhere says another system takes the requests and holds them to
+	// its own limits, which can differ by media type. Used counts what it took.
+	LimitElsewhere bool
 }
 
 type Request struct {

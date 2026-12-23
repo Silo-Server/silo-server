@@ -102,8 +102,8 @@ type Service struct {
 	records Records
 }
 
-// New wraps the built-in service, whose limits then count the requests of
-// whichever system takes them.
+// New wraps the built-in service, which then counts the requests of whichever
+// system takes them, and leaves its limits to that system.
 func New(builtIn *mediarequests.Service, system System, records Records) *Service {
 	s := &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
 	builtIn.SetUsageElsewhere(s.used)
@@ -435,8 +435,12 @@ func (s *Service) overlay(ctx context.Context, viewer mediarequests.Viewer, titl
 func apply(t title, found portal.Title) {
 	open := slices.DeleteFunc(slices.Clone(found.Records), func(record *portal.Record) bool { return !isOpen(record.RequestRecord) })
 	if len(open) == 0 {
-		if t.state.Requestable && !found.Requestable {
+		switch {
+		case !t.state.Requestable:
+		case !found.Requestable:
 			t.state.Requestable, t.state.Reason = false, "blocked"
+		case found.LimitReached:
+			t.state.Requestable, t.state.Reason = false, "quota_exceeded"
 		}
 		return
 	}
@@ -549,7 +553,7 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer mediarequests.V
 			return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestRequested, RequestedByViewer: record.Mine, Following: record.Mine, TMDBID: season.TMDBID}, nil
 		}
 	}
-	if !found[0].Requestable {
+	if !found[0].Requestable || found[0].LimitReached {
 		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestNone}, nil
 	}
 	return state, nil

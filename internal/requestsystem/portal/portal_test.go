@@ -493,6 +493,10 @@ func TestHasRoom(t *testing.T) {
 		if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || got != want {
 			t.Errorf("with %d left = %v, %v", left, got, err)
 		}
+		titles, err := s.Titles(t.Context(), viewer(requester, "one"), []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}})
+		if err != nil || titles[0].LimitReached == want {
+			t.Errorf("a title with %d left = %+v, %v", left, titles, err)
+		}
 	}
 	d.left = nil
 	if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || !got {
