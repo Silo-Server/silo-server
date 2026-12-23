@@ -694,11 +694,7 @@ func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	if err != nil || poster == "" {
-		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
-		return
-	}
-	matched := tag != "" && h.imageTags != nil && h.imageTags.Equal(
+	matched := poster != "" && tag != "" && h.imageTags != nil && h.imageTags.Equal(
 		imageTagSeed(routeID, compatImagePrimary, poster),
 		tag,
 	)
@@ -717,6 +713,12 @@ func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 			return
 		}
+	}
+	// Checked after access, so a failed access check answers the same whether
+	// or not the library exists.
+	if poster == "" {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
 	}
 	resolved := h.resolveLibraryArtwork(r.Context(), poster)
 	if resolved.URL == "" {

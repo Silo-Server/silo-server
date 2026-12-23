@@ -605,7 +605,7 @@ answer as follows.
   missing tag gets the current poster only from a session that sees the
   library (as `private, no-cache` where the server streams, and as a `302`
   with the `no-store` set where it redirects). Otherwise it gets `404`, or
-  `500` if checking library visibility fails. A versioned poster stays in
+  `500` if reading the library list fails. A versioned poster stays in
   storage for 76 hours after it is replaced or cleared, at the default link
   grace; deleting a whole library is outside that promise.
 - **BoxSets.** Where the server streams, a BoxSet's uploaded or collage image

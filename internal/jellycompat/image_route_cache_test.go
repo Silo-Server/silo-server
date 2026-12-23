@@ -587,6 +587,7 @@ func TestLibraryImageReadFailuresDB(t *testing.T) {
 		want    int
 	}{
 		{[]int{8}, http.StatusNotFound},
+		{[]int{}, http.StatusNotFound},
 		{[]int{7}, http.StatusOK},
 		{nil, http.StatusOK},
 	} {
@@ -601,10 +602,15 @@ func TestLibraryImageReadFailuresDB(t *testing.T) {
 		}
 	}
 
-	pool.Close()
+	f.h.content = &directContentService{folderRepo: catalog.NewFolderRepository(newUnreachableCompatPool(t))}
 	for _, id := range []int64{7, 9} {
-		if got := status(id, nil); got != http.StatusInternalServerError {
-			t.Errorf("database unavailable, library %d: status %d, want 500", id, got)
+		if got := status(id, collectionsTestSession()); got != http.StatusInternalServerError {
+			t.Errorf("library list unreadable, library %d: status %d, want 500", id, got)
 		}
+	}
+
+	pool.Close()
+	if got := status(7, nil); got != http.StatusInternalServerError {
+		t.Errorf("poster unreadable: status %d, want 500", got)
 	}
 }
