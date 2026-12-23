@@ -3613,7 +3613,7 @@ func (h *PlaybackHandler) prepareIdentityTransportV3(r *http.Request, session *p
 	// The shared resolver removes proxy shapes when this client cannot address
 	// an authorized origin, then applies the same policy ordering as every HLS
 	// path. Legacy and authorized-origin attempts differ only in URL authority.
-	decision, routeErr := h.resolveIdentityRouteV3(r, session.ID, result, mode, policy, excludedShapes)
+	decision, routeErr := h.resolveIdentityRouteV3(r, session.ID, file, result, mode, policy, excludedShapes)
 	if routeErr != nil {
 		return preparedTransportV3{}, routeErr
 	}
@@ -4144,7 +4144,7 @@ func requiresProgressiveRemuxAuthorityV3(session *playback.Session) bool {
 // resolveIdentityRouteV3 resolves direct and progressive routes through the
 // same policy compiler as HLS, including the transcode-execution/proxy-egress
 // progressive route.
-func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID string, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, initialExcludedShapes map[string]struct{}) (noderouting.Decision, *transportErrorV3) {
+func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID string, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, initialExcludedShapes map[string]struct{}) (noderouting.Decision, *transportErrorV3) {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok {
 		return noderouting.Decision{}, &transportErrorV3{reason: string(noderouting.OutcomePolicyUnsatisfied), message: "The playback delivery has no legal node route.", retryable: false}
@@ -4180,7 +4180,7 @@ func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID stri
 			Workload: workload, Delivery: delivery,
 			Policy: policy, ProxyAllowed: proxyAllowed,
 		},
-		SessionID: sessionID, EstimatedBitrateKbps: identityStreamBitrateKbpsV3(result),
+		SessionID: sessionID, EstimatedBitrateKbps: identityStreamBitrateKbpsV3(result, file),
 		TranscodeEligible:      excludeUnreachableRouteNodesV3(r.Context(), h.transcodeEligibilityV3(r.Context(), result, nil)),
 		ProxyEligible:          excludeUnreachableRouteNodesV3(r.Context(), nodepool.MediaReachableVia(accessPath, direct, relayEligible)),
 		ProxyExecutionEligible: excludeUnreachableRouteNodesV3(r.Context(), nodepool.MediaReachableVia(accessPath, direct, h.identityProxyEligibilityV3(r.Context(), result))),
@@ -4401,20 +4401,20 @@ func (h *PlaybackHandler) progressiveRemuxRouteAvailableV3(ctx context.Context, 
 }
 
 // identityStreamBitrateKbpsV3 estimates the bitrate a proxy will egress for an
-// identity delivery, so bandwidth-capped proxies admit it accurately. The plan's
-// effective recipe is authoritative (a remux that downmixes audio egresses less
-// than the source); the source descriptor is the fallback.
-func identityStreamBitrateKbpsV3(result playback.PlannerResultV3) int {
+// identity delivery, so bandwidth-capped proxies don't admit more than they
+// can send. The plan's rates can be the video's alone, so a known file rate,
+// which counts every track, is the floor; for a remux that is an upper bound.
+// A plan just made knows that rate, but one replayed from its record has lost
+// it, so a commit passes the file. A preview passes nil.
+func identityStreamBitrateKbpsV3(result playback.PlannerResultV3, file *models.MediaFile) int {
 	if result.Plan == nil {
 		return 0
 	}
-	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil && *effective > 0 {
-		return *effective
+	sentKbps := max(result.Plan.Source.SentKbps(), playback.NormalizeBitrateKbps(fileBitrateKbps(file)))
+	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil {
+		return max(*effective, sentKbps)
 	}
-	if source := result.Plan.Source.BitrateKbps; source > 0 {
-		return source
-	}
-	return 0
+	return sentKbps
 }
 
 // identityStreamURLV3 builds the stream URL for a direct-play or

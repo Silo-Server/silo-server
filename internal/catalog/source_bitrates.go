@@ -34,18 +34,25 @@ func (s *SourceBitrates) Percentile(ctx context.Context, filter AccessFilter, fr
 	)
 	var kbps int
 	// A file counts at the bitrate playback plans it at
-	// (playback.SourceDescriptorFromFileV3): its first video track's when
-	// positive, else the file's, with a legacy bps figure over 10,000,000 read
-	// as kbps.
+	// (playback.SourceVideoKbps): its first video track's when positive, else
+	// the file's less its audio tracks', unless that leaves under a quarter of
+	// it. A legacy bps figure over 10,000,000 reads as kbps.
 	err := s.Pool.QueryRow(ctx, `
 		SELECT COALESCE(percentile_disc($1) WITHIN GROUP (ORDER BY planned.kbps), 0)
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
-		CROSS JOIN LATERAL (SELECT CASE
-			WHEN jsonb_typeof(mf.video_tracks->0->'bitrate') <> 'number' THEN mf.bitrate
-			WHEN (mf.video_tracks->0->>'bitrate')::numeric > 0 THEN (mf.video_tracks->0->>'bitrate')::numeric
-			ELSE mf.bitrate END AS kbps) recorded
-		CROSS JOIN LATERAL (SELECT trunc(CASE WHEN recorded.kbps > 10000000 THEN recorded.kbps / 1000 ELSE recorded.kbps END)::bigint AS kbps) planned
+		CROSS JOIN LATERAL (SELECT
+			CASE WHEN jsonb_typeof(mf.video_tracks->0->'bitrate') = 'number' THEN (mf.video_tracks->0->>'bitrate')::numeric ELSE 0 END AS video,
+			trunc(CASE WHEN mf.bitrate > 10000000 THEN mf.bitrate / 1000 ELSE mf.bitrate END)::bigint AS file) recorded
+		CROSS JOIN LATERAL (SELECT CASE WHEN recorded.video > 0 THEN 0 ELSE (
+			SELECT COALESCE(sum(GREATEST((track->>'bitrate')::numeric, 0)), 0)
+			FROM jsonb_array_elements(CASE WHEN jsonb_typeof(mf.audio_tracks) = 'array' THEN mf.audio_tracks ELSE '[]' END) track
+			WHERE jsonb_typeof(track->'bitrate') = 'number') END AS kbps) audio
+		CROSS JOIN LATERAL (SELECT trunc(CASE
+			WHEN recorded.video > 10000000 THEN recorded.video / 1000
+			WHEN recorded.video > 0 THEN recorded.video
+			WHEN recorded.file - audio.kbps < recorded.file / 4 THEN recorded.file
+			ELSE recorded.file - audio.kbps END)::bigint AS kbps) planned
 		WHERE `+strings.Join(conditions, " AND "), args...).Scan(&kbps)
 	return kbps, err
 }

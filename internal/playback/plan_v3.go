@@ -1174,7 +1174,7 @@ func ResolveQualityPolicyV3(request StartRequestV3, source SourceDescriptorV3) Q
 	capKbps := optionalValueV3(request.BandwidthCapKbps)
 	// The cap is a hard ceiling, so a video source whose bitrate is unknown
 	// cannot be shown to fit it, as with the server cap.
-	capExceededBySource := capKbps > 0 && (source.BitrateKbps > capKbps || source.BitrateKbps <= 0 && source.VideoCodec != "")
+	capExceededBySource := capKbps > 0 && (source.SentKbps() > capKbps || source.BitrateKbps <= 0 && source.VideoCodec != "")
 	if rung, ok := ladderRungForLabelV3(quality); ok {
 		res := compoundRungQualityResultV3(rung, source, capKbps, warnings)
 		res.SourceExceedsCap = capExceededBySource
@@ -1336,16 +1336,16 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 	if source.BitrateKbps > 0 && source.BitrateKbps < bitrate {
 		bitrate = source.BitrateKbps
 	}
-	capApplied := capKbps > 0 && bitrate > capKbps
+	fitsRung := sourceClassHeight > 0 && sourceClassHeight <= rung.Height && source.BitrateKbps > 0 && source.BitrateKbps <= rung.BitrateKbps
+	capApplied := capKbps > 0 && (bitrate > capKbps || fitsRung && source.SentKbps() > capKbps)
 	if capApplied {
-		bitrate = capKbps
+		bitrate = min(bitrate, capKbps)
 	}
 	reason := qualityReasonFixedRungV3
 	if capApplied {
 		reason = decisionReasonBandwidthCapV3
 		warnings = append(warnings, DegradationWarningV3{Code: "bandwidth_cap_applied", Message: "Delivery quality is limited by the configured bandwidth cap."})
 	}
-	fitsRung := sourceClassHeight > 0 && sourceClassHeight <= rung.Height && source.BitrateKbps > 0 && source.BitrateKbps <= rung.BitrateKbps
 	if fitsRung && !capApplied {
 		label, width, height := sourceFrameV3(source)
 		return QualityResultV3{

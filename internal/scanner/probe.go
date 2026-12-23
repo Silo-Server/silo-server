@@ -638,6 +638,11 @@ func convertProbeDataForKind(raw *ffprobeOutput, audioMedia bool) *ProbeData {
 				continue
 			}
 			track := videoTrackFromStream(s, len(pd.VideoTracks) == 0)
+			// Tools that re-encode a file often copy the old statistics tags
+			// with it, so a tagged rate the file's own can't confirm is unknown.
+			if parseNumeric(s.BitRate) <= 0 && track.Bitrate > pd.Bitrate {
+				track.Bitrate = 0
+			}
 			pd.VideoTracks = append(pd.VideoTracks, track)
 			if pd.CodecVideo == "" {
 				pd.CodecVideo = s.CodecName
@@ -724,6 +729,7 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		Interlaced:          normalized.Interlaced,
 		FrameRate:           normalized.FrameRate,
 		Bitrate:             normalized.Bitrate,
+		BitrateRead:         normalized.BitrateRead,
 		VideoRange:          normalized.VideoRange,
 		VideoRangeType:      normalized.VideoRangeType,
 		ColorRange:          normalized.ColorRange,

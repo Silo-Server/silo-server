@@ -1,7 +1,10 @@
 package scanner
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -176,5 +179,102 @@ func TestPrimaryVideoTrackMissingDecPicBuffering(t *testing.T) {
 		if got := primaryVideoTrackMissingDecPicBuffering([]models.VideoTrack{tc.track}); got != tc.want {
 			t.Errorf("%s: missing = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Opening a file repairs a Matroska row probed before the video track's own
+// bitrate was read, once, and only where other audio tracks inflate its rate.
+func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
+	probed := time.Now()
+	file := func(container string, audioTracks int, track models.VideoTrack) *models.MediaFile {
+		track.Codec, track.ColorRange = "h264", "tv"
+		return &models.MediaFile{
+			Container: container, Bitrate: 12_000, Duration: 7200, FileSize: 8 << 30, ProbeSource: "local", ProbeUpdatedAt: &probed,
+			CodecVideo: "h264", CodecAudio: "ac3", Resolution: "1080p", Chapters: []models.MediaChapter{},
+			VideoTracks: []models.VideoTrack{track}, AudioTracks: make([]models.AudioTrack, audioTracks),
+		}
+	}
+	unknownRate := file("mkv", 2, models.VideoTrack{})
+	unknownRate.Bitrate = 0
+	for _, tc := range []struct {
+		name string
+		file *models.MediaFile
+		want bool
+	}{
+		{name: "never read", file: file("mkv", 2, models.VideoTrack{}), want: true},
+		{name: "read but unknown", file: file("mkv", 2, models.VideoTrack{BitrateRead: true})},
+		{name: "known", file: file("mkv", 2, models.VideoTrack{Bitrate: 8_000})},
+		{name: "file rate unknown", file: unknownRate},
+		{name: "one audio track", file: file("mkv", 1, models.VideoTrack{})},
+		{name: "not Matroska", file: file("mp4", 2, models.VideoTrack{})},
+	} {
+		if got := needsPlaybackProbeRepair(tc.file); got != tc.want {
+			t.Errorf("%s: repair = %v, want %v", tc.name, got, tc.want)
+		}
+		if NeedsCriticalProbeRepair(tc.file) {
+			t.Errorf("%s: a scan would reprobe the file", tc.name)
+		}
+	}
+
+	// The read is for a play: browsing doesn't start it. It is optional: a file
+	// it fails for still plays, and later plays don't wait for it again until
+	// the file changes.
+	unread := file("mkv", 2, models.VideoTrack{})
+	unread.ID = 7
+	calls := 0
+	repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{unread.ID: unread}}
+	ensurer := &PlaybackProbeEnsurer{
+		fileRepo:    repo,
+		ffprobePath: "ffprobe", timeout: time.Second,
+		probeFile: func(context.Context, string, string) (*ProbeData, error) {
+			calls++
+			return nil, errors.New("slow storage")
+		},
+	}
+	if _, err := ensurer.EnsureProbeOnly(t.Context(), unread); err != nil || calls != 0 {
+		t.Fatalf("browsing: error %v, %d reads, want none", err, calls)
+	}
+	for _, step := range []struct {
+		size  int64
+		calls int
+	}{{unread.FileSize, 1}, {unread.FileSize, 1}, {unread.FileSize + 1, 2}} {
+		unread.FileSize = step.size
+		if got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread); err != nil || got != unread || calls != step.calls {
+			t.Fatalf("size %d: file %p, error %v, %d reads, want %d", step.size, got, err, calls, step.calls)
+		}
+	}
+
+	// With every probe slot busy the play goes ahead without the read. A read
+	// that works stores the bitrate and nothing else.
+	unread.FileSize++
+	unread.Chapters = []models.MediaChapter{{Title: "One", Source: chapterSourceEmbedded, ThumbnailPath: "one.jpg"}}
+	ensurer.probeFile = func(context.Context, string, string) (*ProbeData, error) {
+		return &ProbeData{VideoTracks: []VideoTrackInfo{{Bitrate: 8_000}}, Chapters: []ChapterInfo{{Title: "One"}}}, nil
+	}
+	ensurer.probeSlots = make(chan struct{}, 1)
+	ensurer.probeSlots <- struct{}{}
+	if got, err := ensurer.EnsureCopySafetyCached(t.Context(), unread); err != nil || got.VideoTracks[0].BitrateRead {
+		t.Fatalf("busy: tracks %+v, error %v, want the read skipped", got.VideoTracks, err)
+	}
+	<-ensurer.probeSlots
+	// The caller's file was replaced after its access check.
+	replaced := *unread
+	replaced.FileSize--
+	if got, err := ensurer.EnsureCopySafetyCached(t.Context(), &replaced); err != nil || got != &replaced || repo.files[unread.ID].VideoTracks[0].BitrateRead {
+		t.Fatalf("replaced: file %+v, error %v, want no read", got, err)
+	}
+	// The row moved to another library after the caller's access check.
+	held := *unread
+	unread.MediaFolderID = held.MediaFolderID + 1
+	got, err := ensurer.EnsureCopySafetyCached(t.Context(), &held)
+	if err != nil || got.VideoTracks[0].Bitrate != 8_000 || !got.VideoTracks[0].BitrateRead {
+		t.Fatalf("tracks %+v, error %v, want the bitrate read", got.VideoTracks, err)
+	}
+	if got.MediaFolderID != held.MediaFolderID {
+		t.Fatal("the read replaced the row the caller had checked access to")
+	}
+	got = repo.files[unread.ID]
+	if !got.VideoTracks[0].BitrateRead || len(got.AudioTracks) != 2 || len(got.Chapters) != 1 || got.Chapters[0].ThumbnailPath != "one.jpg" {
+		t.Fatalf("the read changed audio %+v or chapters %+v", got.AudioTracks, got.Chapters)
 	}
 }

@@ -3280,8 +3280,8 @@ func compatEncodeTarget(profile DeviceProfile, videoCodec string, maxBitrate int
 // either falls back to the file's rate: a target that is too high costs only
 // bandwidth, while a bogus low one ruins the picture.
 func compatSourceEncodeKbps(version catalog.FileVersion, sourceVideo models.VideoTrack, videoCodec string) int {
-	fileKbps := playback.SourceVideoKbps(version.Bitrate, 0)
-	videoKbps := playback.SourceVideoKbps(version.Bitrate, sourceVideo.Bitrate)
+	fileKbps := playback.NormalizeBitrateKbps(version.Bitrate)
+	videoKbps := playback.SourceVideoKbps(version.Bitrate, sourceVideo.Bitrate, version.AudioTracks)
 	if fileKbps > 0 && (videoKbps > fileKbps || videoKbps < fileKbps/4) {
 		videoKbps = fileKbps
 	}

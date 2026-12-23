@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,6 +86,23 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 		return true
 	}
 	return false
+}
+
+// needsPlaybackProbeRepair reports whether to reprobe a file about to be
+// played: its critical metadata is missing, or it is a Matroska file with
+// several audio tracks probed before the video track's bitrate was read from
+// its statistics tags. Without that rate, automatic quality judges the video
+// by a file rate that includes audio nobody is playing. Scans and browsing do
+// not check this, so an upgrade does not reprobe whole libraries.
+func needsPlaybackProbeRepair(file *models.MediaFile) bool {
+	return NeedsCriticalProbeRepair(file) || videoBitrateNeverRead(file)
+}
+
+// videoBitrateNeverRead leaves out a file whose own rate is unknown: a video
+// rate alone would let it pass a viewer's cap that counts everything sent.
+func videoBitrateNeverRead(file *models.MediaFile) bool {
+	return strings.EqualFold(file.Container, "mkv") && file.Bitrate > 0 && len(file.AudioTracks) > 1 &&
+		len(file.VideoTracks) > 0 && file.VideoTracks[0].Bitrate <= 0 && !file.VideoTracks[0].BitrateRead
 }
 
 // chapterSourceEmbedded marks a chapter read from the file's container.
@@ -240,6 +258,9 @@ type PlaybackProbeEnsurer struct {
 	// copySafetyFlight collapses concurrent first scans of the same file so a
 	// burst of playback/detail requests spawns one ffmpeg, not one each.
 	copySafetyFlight singleflight.Group
+	// failedBitrateReads holds the file revisions whose optional video bitrate
+	// read failed; see bitrateReadFailed.
+	failedBitrateReads sync.Map // file ID -> revision fingerprint
 }
 
 type copySafetyResult struct {
@@ -322,7 +343,7 @@ func (e *PlaybackProbeEnsurer) binaries() probeBinaries {
 // copy-safety verdict. Use it where a play is being prepared — the planner
 // consumes the verdict to decide whether a video stream-copy is safe.
 func (e *PlaybackProbeEnsurer) Ensure(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	current, err := e.ensureProbeRepair(ctx, file)
+	current, err := e.ensureProbeRepair(ctx, file, true)
 	if err != nil || current == nil || e == nil {
 		return current, err
 	}
@@ -339,9 +360,10 @@ func (e *PlaybackProbeEnsurer) Ensure(ctx context.Context, file *models.MediaFil
 // consume the copy-safety verdict — VideoTrack.MultiplePPS is json:"-" and
 // never reaches a client — so running the bitstream scan there was pure
 // warm-up, and it is exactly what made first-time browsing slow on remote
-// storage. The verdict is resolved when a play is actually being prepared.
+// storage. The verdict is resolved when a play is actually being prepared, and
+// so is a video bitrate that was never read.
 func (e *PlaybackProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	return e.ensureProbeRepair(ctx, file)
+	return e.ensureProbeRepair(ctx, file, false)
 }
 
 // EnsureCopySafetyCached repairs playback-critical probe metadata and stamps
@@ -355,7 +377,7 @@ func (e *PlaybackProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models
 // the verdict reaches the row the download policy and the planner's strict web
 // decoder check read.
 func (e *PlaybackProbeEnsurer) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	current, err := e.ensureProbeRepair(ctx, file)
+	current, err := e.ensureProbeRepair(ctx, file, true)
 	if err != nil || current == nil || e == nil {
 		return current, err
 	}
@@ -442,24 +464,83 @@ func (e *PlaybackProbeEnsurer) knownCopySafetyVerdict(file *models.MediaFile) (b
 	return false, false
 }
 
-func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+// acquireProbeSlot takes one of the process's probe slots. Only with wait does
+// it wait for one to free up, until ctx ends.
+func (e *PlaybackProbeEnsurer) acquireProbeSlot(ctx context.Context, wait bool) (release func(), ok bool) {
+	if e.probeSlots == nil {
+		return func() {}, true
+	}
+	release = func() { <-e.probeSlots }
+	select {
+	case e.probeSlots <- struct{}{}:
+		return release, true
+	default:
+	}
+	if !wait {
+		return nil, false
+	}
+	select {
+	case e.probeSlots <- struct{}{}:
+		return release, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
+// fileWithVideoBitrate returns a copy of file whose first video track has the
+// bitrate read for it, 0 when the file states none.
+func fileWithVideoBitrate(file *models.MediaFile, kbps int) *models.MediaFile {
+	updated := *file
+	updated.VideoTracks = slices.Clone(file.VideoTracks)
+	updated.VideoTracks[0].Bitrate, updated.VideoTracks[0].BitrateRead = kbps, true
+	return &updated
+}
+
+// bitrateReadFailed reports whether this process already failed to read the
+// video bitrate of this revision of the file. The file plays without it, so
+// slow storage must not hold up every later open.
+func (e *PlaybackProbeEnsurer) bitrateReadFailed(file *models.MediaFile) bool {
+	failed, ok := e.failedBitrateReads.Load(file.ID)
+	return ok && failed == tonemap.RevisionForFile(file).Fingerprint()
+}
+
+// ensureProbeRepair repairs critical probe metadata. With readBitrate, for a
+// play being prepared, it also reads a video bitrate that was never read.
+func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *models.MediaFile, readBitrate bool) (*models.MediaFile, error) {
 	if file == nil || e == nil || e.fileRepo == nil {
 		return file, nil
 	}
-
-	current := file
 	// One snapshot per repair: the guard and the ffprobe run must see the same
 	// binaries, or a SetFFmpegPath between them hands probeFile an empty path.
 	ffprobePath := strings.TrimSpace(e.binaries().ffprobePath)
-	if NeedsCriticalProbeRepair(file) && ffprobePath != "" {
-		repaired, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
-		if err != nil {
-			return file, err
-		}
-		current = repaired
+	switch {
+	case ffprobePath == "":
+		return file, nil
+	case NeedsCriticalProbeRepair(file):
+		return e.ensureCriticalProbe(ctx, file, ffprobePath)
+	case readBitrate && videoBitrateNeverRead(file) && !e.bitrateReadFailed(file):
+		return e.ensureVideoBitrate(ctx, file, ffprobePath)
 	}
+	return file, nil
+}
 
-	return current, nil
+// ensureVideoBitrate reads the video bitrate of a file that is otherwise
+// complete. The file plays without it, so only the caller's own cancellation is
+// an error. The caller has checked access to the row it holds, so only the
+// bitrate is taken from the latest one.
+func (e *PlaybackProbeEnsurer) ensureVideoBitrate(ctx context.Context, file *models.MediaFile, ffprobePath string) (*models.MediaFile, error) {
+	latest, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
+	if ctx.Err() != nil {
+		return file, ctx.Err()
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "video bitrate read failed", "component", "scanner", "file_id", file.ID, "error", err)
+		return file, nil
+	}
+	if !sameProbeFileRevision(file, latest) || len(latest.VideoTracks) == 0 || !latest.VideoTracks[0].BitrateRead {
+		return file, nil
+	}
+	return fileWithVideoBitrate(file, latest.VideoTracks[0].Bitrate), nil
 }
 
 // ensureCriticalProbe reprobes one source revision at a time, shared across
@@ -488,7 +569,7 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil {
 			return nil, err
 		}
-		if current == nil || !NeedsCriticalProbeRepair(current) {
+		if current == nil || !needsPlaybackProbeRepair(current) {
 			return current, nil
 		}
 		timeout := e.timeout
@@ -500,14 +581,18 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeCtx, cancel := context.WithTimeout(sharedCtx, timeout)
 		defer cancel()
-		if e.probeSlots != nil {
-			select {
-			case e.probeSlots <- struct{}{}:
-				defer func() { <-e.probeSlots }()
-			case <-probeCtx.Done():
-				return nil, probeCtx.Err()
-			}
+		critical := NeedsCriticalProbeRepair(current)
+		if !critical && !sameProbeFileRevision(file, current) {
+			return current, nil // replaced since the caller checked access to it
 		}
+		release, ok := e.acquireProbeSlot(probeCtx, critical)
+		if !ok && critical {
+			return nil, probeCtx.Err()
+		}
+		if !ok {
+			return current, nil // plays without the bitrate; the next play reads it
+		}
+		defer release()
 		probeFile := e.probeFile
 		if probeFile == nil {
 			marked := current.ProbeFailedAt != nil
@@ -523,6 +608,9 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			}
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
+		if err != nil && !critical {
+			e.failedBitrateReads.Store(current.ID, revisionKey)
+		}
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
 			return e.recordProbeRejection(sharedCtx, current, err)
 		}
@@ -536,10 +624,19 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		writeCtx, cancelWrite := context.WithTimeout(sharedCtx, lookupTimeout)
 		defer cancelWrite()
 		return e.fileRepo.SaveProbeRepair(writeCtx, current.ID, func(latest *models.MediaFile) (*models.MediaFile, bool) {
-			if latest == nil || !sameProbeFileRevision(current, latest) || !NeedsCriticalProbeRepair(latest) {
+			if latest == nil || !sameProbeFileRevision(current, latest) || !needsPlaybackProbeRepair(latest) {
 				return nil, false
 			}
 			updated := *latest
+			if !NeedsCriticalProbeRepair(latest) {
+				// Only the bitrate is missing. The rest of the row, such as its
+				// chapter thumbnails, stays as it is.
+				kbps := 0
+				if len(probe.VideoTracks) > 0 {
+					kbps = probe.VideoTracks[0].Bitrate
+				}
+				return fileWithVideoBitrate(latest, kbps), true
+			}
 			applyProbeData(&updated, probe, "local")
 			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
 			carryUnprobedChapters(latest.Chapters, &updated)
