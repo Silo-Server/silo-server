@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,24 @@ type searchStub struct {
 
 func (s searchStub) SearchItems(context.Context, *Session, SearchItemsOptions) (*upstreamBrowseResponse, error) {
 	return &upstreamBrowseResponse{Total: len(s.items), Items: s.items}, nil
+}
+
+// ownDetailOnly refuses the reads an episode's response must not need: the
+// whole detail of its series, and its season with every episode in it.
+type ownDetailOnly struct {
+	ContentService
+	seriesID string
+}
+
+func (c ownDetailOnly) GetItemDetail(ctx context.Context, session *Session, contentID string, libraryID *int) (*upstreamItemDetail, error) {
+	if contentID == c.seriesID {
+		return nil, errors.New("built the series detail for an episode")
+	}
+	return c.ContentService.GetItemDetail(ctx, session, contentID, libraryID)
+}
+
+func (ownDetailOnly) GetSeason(context.Context, *Session, string, int, *int) (*upstreamSeason, error) {
+	return nil, errors.New("loaded the season's episodes for an episode")
 }
 
 // imageTagFixture is the parity fixture plus what the tag checks add: a season
@@ -234,7 +253,11 @@ func (f *imageTagFixture) collect(t *testing.T) map[string]string {
 		epID := item(f.series[i] + "-e2")
 		episodes := decodeItems(t, f.call(t, h.HandleEpisodes, "/Shows/"+seriesRoute+"/Episodes", map[string]string{"id": seriesRoute}))
 		addEpisode(fmt.Sprintf("episode%d.list", i), pickItem(t, "episode list", episodes, epID))
-		addEpisode(fmt.Sprintf("episode%d.detail", i), decodeItem(t, f.call(t, h.HandleItem, "/Items/"+epID, map[string]string{"id": epID})))
+		episodeHandler := *h
+		episodeHandler.content = ownDetailOnly{ContentService: h.content, seriesID: f.series[i]}
+		detail := decodeItem(t, f.call(t, episodeHandler.HandleItem, "/Items/"+epID, map[string]string{"id": epID}))
+		addEpisode(fmt.Sprintf("episode%d.detail", i), detail)
+		tags[fmt.Sprintf("episode%d.detail.parentPrimary", i)] = detail.ParentPrimaryImageTag
 	}
 	nextUp := decodeItems(t, f.call(t, h.HandleNextUp, "/Shows/NextUp?"+url.Values{"SeriesId": {series0}}.Encode(), nil))
 	addEpisode("episode0.nextUp", pickItem(t, "Next Up (the watched first episode makes the second the next one)", nextUp, item(f.series[0]+"-e2")))
@@ -275,7 +298,7 @@ func TestItemImageTagsAgreeAcrossResponsesDB(t *testing.T) {
 			same("movie.list.primary", "movie.detail.primary", "movie.hints.primary", "movie.latest.primary")
 			same("movie.list.backdrop", "movie.detail.backdrop", "movie.hints.backdrop", "movie.latest.backdrop")
 			same("episode0.list.primary", "episode0.detail.primary", "episode0.nextUp.primary")
-			same("season.list.primary", "season.detail.primary")
+			same("season.list.primary", "season.detail.primary", "episode0.detail.parentPrimary")
 			for _, response := range []string{"list", "detail", "nextUp"} {
 				e := "episode0." + response
 				same("series0.primary", e+".seriesPrimary")
@@ -329,4 +352,29 @@ func TestItemImageTagsAgreeAcrossResponsesDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestEpisodeNamesItsOwnSeasonDB: an episode's response names the season it is
+// in, not whichever one its row points at. An episode moved to a season that has
+// no row still points at the season it came from (see episode_renumber.go), and
+// nothing in the schema keeps it from pointing at another series' season.
+func TestEpisodeNamesItsOwnSeasonDB(t *testing.T) {
+	f := newImageTagFixture(t)
+	episode := f.series[0] + "-e2"
+	id := f.handler.codec.EncodeStringID(EncodedIDItem, episode)
+	check := func(state, name, seasonID string) {
+		t.Helper()
+		got := decodeItem(t, f.call(t, f.handler.HandleItem, "/Items/"+id, map[string]string{"id": id}))
+		want := f.handler.codec.EncodeStringID(EncodedIDSeason, seasonID)
+		if got.SeasonName != name || got.SeasonID != want || got.ParentID != want {
+			t.Errorf("%s: season = %q (%s) under parent %s, want %q (%s)", state, got.SeasonName, got.SeasonID, got.ParentID, name, want)
+		}
+	}
+	f.exec(t, `UPDATE seasons SET title = 'Own' WHERE content_id = $1`, f.seasons[0])
+	f.exec(t, `UPDATE seasons SET title = 'Other' WHERE content_id = $1`, f.seasons[1])
+	check("linked", "Own", f.seasons[0])
+	f.exec(t, `UPDATE episodes SET season_id = $2 WHERE content_id = $1`, episode, f.seasons[1])
+	check("linked to another series", "Own", f.seasons[0])
+	f.exec(t, `UPDATE episodes SET season_id = $2, season_number = 2 WHERE content_id = $1`, episode, f.seasons[0])
+	check("renumbered", "Season 2", f.series[0]+"-S02")
 }

@@ -147,6 +147,13 @@ type upstreamItemDetail struct {
 	ClearArtPath       string   `json:"-"`
 	DiscPath           string   `json:"-"`
 	ExtraBackdropPaths []string `json:"-"`
+	// An episode's series artwork (its backdrop is BackdropPath) and its
+	// stored season, nil when it has none.
+	SeriesPosterURL  string          `json:"-"`
+	SeriesPosterPath string          `json:"-"`
+	SeriesLogoPath   string          `json:"-"`
+	SeriesThumbPath  string          `json:"-"`
+	Season           *upstreamSeason `json:"-"`
 }
 
 type upstreamSeason struct {

@@ -274,6 +274,13 @@ type ItemDetail struct {
 	SeriesBackdropThumbhash string `json:"-"`
 	SeasonPosterURL         string `json:"-"`
 	SeasonPosterThumbhash   string `json:"-"`
+	// The rest of what the Jellyfin item response shows of an episode's
+	// parents: the stored paths of its series' localized artwork (BackdropPath
+	// is the series' already) and its season.
+	SeriesPosterPath string         `json:"-"`
+	SeriesLogoPath   string         `json:"-"`
+	SeriesThumbPath  string         `json:"-"`
+	Season           *EpisodeSeason `json:"-"`
 
 	// Banner, thumb, clear art and disc art, and every backdrop in display
 	// order with the primary first, for movies and series. Kept out of this
@@ -3686,10 +3693,21 @@ func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Se
 	return detail, nil
 }
 
-// seasonPoster is a season's signed poster and its ThumbHash.
+// EpisodeSeason is an episode's stored season, localized for the viewer.
+type EpisodeSeason struct {
+	ContentID    string
+	SeriesID     string
+	SeasonNumber int
+	Title        string
+	PosterPath   string
+}
+
+// seasonPoster is a season's signed poster and its ThumbHash, with the season
+// they came from.
 type seasonPoster struct {
 	url       string
 	thumbhash string
+	season    *EpisodeSeason
 }
 
 // episodeSeasonPoster returns the poster of an episode's season, signing each
@@ -3721,6 +3739,13 @@ func (s *DetailService) episodeSeasonPoster(ctx context.Context, seriesCtx *seri
 		poster = seasonPoster{
 			url:       s.PresignImageURL(ctx, season.PosterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster))),
 			thumbhash: season.PosterThumbhash,
+			season: &EpisodeSeason{
+				ContentID:    season.ContentID,
+				SeriesID:     season.SeriesID,
+				SeasonNumber: season.SeasonNumber,
+				Title:        season.Title,
+				PosterPath:   season.PosterPath,
+			},
 		}
 	}
 	if seriesCtx.seasonPosters != nil {
@@ -3826,6 +3851,8 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 	detail.SeriesBackdropURL, detail.SeriesBackdropThumbhash = seriesCtx.backdropURL, series.BackdropThumbhash
 	seasonArt := s.episodeSeasonPoster(ctx, seriesCtx, episode.SeasonID, filter)
 	detail.SeasonPosterURL, detail.SeasonPosterThumbhash = seasonArt.url, seasonArt.thumbhash
+	detail.SeriesPosterPath, detail.SeriesLogoPath, detail.SeriesThumbPath = series.PosterPath, series.LogoPath, series.ThumbPath
+	detail.Season = seasonArt.season
 
 	files := seriesCtx.filesByEpisode[episode.ContentID]
 	if seriesCtx.filesByEpisode == nil {

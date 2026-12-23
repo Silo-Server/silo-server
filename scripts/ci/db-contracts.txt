@@ -2636,6 +2636,7 @@
 # Jellyfin item image tags: one image has one tag in every response that offers
 # it, and the tag follows the stored path only.
 ./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
 
 # One series failing during artwork resolution leaves other episode details intact.
 ./internal/jellycompat TestCompatEpisodeDetailPanicIsolationDB

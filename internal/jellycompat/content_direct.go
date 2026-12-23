@@ -1676,6 +1676,22 @@ func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 		BackdropPath: d.BackdropPath,
 		LogoPath:     d.LogoPath,
 		UpdatedAt:    d.UpdatedAt,
+
+		SeriesPosterURL:  d.SeriesPosterURL,
+		SeriesPosterPath: d.SeriesPosterPath,
+		SeriesLogoPath:   d.SeriesLogoPath,
+		SeriesThumbPath:  d.SeriesThumbPath,
+	}
+	// The schema doesn't hold an episode's season to its own series. Another
+	// series' season may be one the viewer can't open.
+	if d.Season != nil && d.Season.SeriesID == d.SeriesID {
+		detail.Season = &upstreamSeason{
+			ContentID:    d.Season.ContentID,
+			SeasonNumber: d.Season.SeasonNumber,
+			Title:        d.Season.Title,
+			PosterURL:    d.SeasonPosterURL,
+			PosterPath:   d.Season.PosterPath,
+		}
 	}
 	if detail.Genres == nil {
 		detail.Genres = []string{}
