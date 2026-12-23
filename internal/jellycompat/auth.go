@@ -30,8 +30,9 @@ type sessionContextKey string
 
 const (
 	compatSessionKey sessionContextKey = "jellycompat_session"
-	// compatPlaybackGrantKey carries the negotiation whose PlaySessionId
-	// authorized a media request, when one did.
+	// compatPlaybackGrantKey carries the negotiation that authorized a media
+	// request through its PlaySessionId, per-play tag or, for a subtitle
+	// stream, the address-only grant.
 	compatPlaybackGrantKey sessionContextKey = "jellycompat_playback_grant"
 )
 
@@ -345,13 +346,11 @@ func resolveCompatToken(ctx context.Context, sessions *SessionStore, keyAuth *Ad
 // compatPlayTag). Catalog IDs are not credentials. The one credential-less
 // path is the address-only grant, which runs only while the administrator
 // turns on config.JellyfinCompatAddressStreamGrantSettingKey: a static video
-// stream of a source that the same client address negotiated through an
+// or subtitle stream of a source that the same client address negotiated through an
 // authenticated PlaybackInfo that is still live (staticStreamGrantIdle).
 // Clients behind one shared address (a household NAT, carrier-grade NAT) can
 // then reuse each other's live negotiation for that exact source. settings
-// may be nil, which refuses the address-only grant. Subtitle stream routes get
-// the same address-bound grant whatever the setting; see
-// serveSubtitleAddressGrant.
+// may be nil, which refuses the address-only grant.
 func PlaybackSessionAuth(sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator, settings SettingsReader) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -405,48 +404,8 @@ func PlaybackSessionAuth(sessions *SessionStore, playbackStore CompatPlaybackSto
 				}
 			}
 
-			// Jellyfin serves subtitle streams anonymously, so clients that
-			// hand a sidecar subtitle URL to the system player (Rivulet before
-			// 1.4.0, through AVPlayer) send no credential. Grant one bound to a
-			// live negotiation of this exact item and source from the same
-			// client address; see serveSubtitleAddressGrant.
-			if playbackStore != nil && isSubtitleStreamRequest(r) && serveSubtitleAddressGrant(next, w, r, sessions, playbackStore, keyAuth) {
+			if serveAddressGrant(next, w, r, sessions, playbackStore, keyAuth, settings, staticStream) {
 				return
-			}
-
-			// Findroid, and Jellyfin for Android TV when the tag does not
-			// grant, open static direct-play URLs with no credential at all
-			// (upstream Jellyfin serves them anonymously). Only while the
-			// administrator allows it, grant a static stream of a source the
-			// same client address negotiated through an authenticated
-			// PlaybackInfo that is still live and recently active, so an item
-			// or source id is never a credential on its own. Of several such
-			// negotiations, the most recent one whose caller is still signed
-			// in grants it. The setting is read only here, and only for a
-			// request FindStreamGrants could match, so requests that carry a
-			// credential or name no source never pay for it.
-			itemID := chi.URLParam(r, "id")
-			sourceID := newCaseInsensitiveQuery(r.URL.Query()).Get("MediaSourceId")
-			clientIP := clientip.FromContext(r.Context())
-			peer := requestPeerHost(r)
-			if staticStream && itemID != "" && sourceID != "" && clientIP != "" && peer != "" && addressStreamGrantEnabled(r.Context(), settings) {
-				for _, grant := range playbackStore.FindStreamGrants(itemID, sourceID, clientIP, peer, staticStreamGrantIdle) {
-					session, ok, err := resolveCompatToken(r.Context(), sessions, keyAuth, grant.CompatToken)
-					if err != nil {
-						writeSessionLookupFailed(w, r, grant.CompatToken, err)
-						return
-					}
-					if ok {
-						slog.InfoContext(r.Context(), "jellycompat static stream granted without credentials",
-							"play_session", playSessionFingerprint(grant.ID), "user_id", grant.UserID, "item_id", itemID, "media_source_id", sourceID, "client_ip", clientIP, "peer", peer, "negotiated_peer", grant.ClientPeer,
-							"client_name", grant.ClientName, "client_version", grant.ClientVersion)
-						// This grant infers an owner from a shared address; the
-						// caller supplied no credential. Keep source/global
-						// protection without spending that owner's account budget.
-						serveWithSessionContext(next, w, r, session)
-						return
-					}
-				}
 			}
 
 			if playSessionErr != nil {
@@ -477,23 +436,36 @@ func addressStreamGrantEnabled(ctx context.Context, settings SettingsReader) boo
 	return err == nil && config.AdminSettingEnabled(config.JellyfinCompatAddressStreamGrantSettingKey, value)
 }
 
-// serveSubtitleAddressGrant answers a credential-less subtitle stream through
-// a live negotiation of the route's item and source that the same client
-// address made through the same connection path (streamGrantMatches), and
-// reports whether it answered. Unlike the static video stream's address-only
-// grant it needs no administrator setting: it serves only subtitle text of a
-// source that a client at that address negotiated, and the path must name
-// that negotiation's route item and one of its offered sources. The grant
-// also binds the handler to that play.
-func serveSubtitleAddressGrant(
+// serveAddressGrant answers a credential-less static video or subtitle stream
+// through a live negotiation from the same client address, and reports whether
+// it answered. Findroid, and Jellyfin for Android TV when the tag does not
+// grant, open static direct-play URLs with no credential at all, and Rivulet
+// before 1.4.0 fetches sidecar subtitles the same way (upstream Jellyfin serves
+// both anonymously). Only while the administrator allows it, a stream is
+// granted when the same client address negotiated its source through an
+// authenticated PlaybackInfo that is still live and recently active, so an item
+// or source id is never a credential on its own. Of several such negotiations,
+// the most recent one whose caller is still signed in grants it. The setting is
+// read only here, and only for a request FindStreamGrants could match, so
+// requests that carry a credential or name no source never pay for it.
+func serveAddressGrant(
 	next http.Handler, w http.ResponseWriter, r *http.Request,
 	sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator,
+	settings SettingsReader, staticStream bool,
 ) bool {
-	itemID := chi.URLParam(r, "routeItemId")
-	sourceID := chi.URLParam(r, "routeMediaSourceId")
+	var itemID, sourceID string
+	subtitle := isSubtitleStreamRequest(r)
+	switch {
+	case staticStream:
+		itemID = chi.URLParam(r, "id")
+		sourceID = newCaseInsensitiveQuery(r.URL.Query()).Get("MediaSourceId")
+	case subtitle:
+		itemID = chi.URLParam(r, "routeItemId")
+		sourceID = chi.URLParam(r, "routeMediaSourceId")
+	}
 	clientIP := clientip.FromContext(r.Context())
 	peer := requestPeerHost(r)
-	if itemID == "" || sourceID == "" || clientIP == "" || peer == "" {
+	if playbackStore == nil || itemID == "" || sourceID == "" || clientIP == "" || peer == "" || !addressStreamGrantEnabled(r.Context(), settings) {
 		return false
 	}
 	for _, grant := range playbackStore.FindStreamGrants(itemID, sourceID, clientIP, peer, staticStreamGrantIdle) {
@@ -505,12 +477,17 @@ func serveSubtitleAddressGrant(
 		if !ok {
 			continue
 		}
-		slog.InfoContext(r.Context(), "jellycompat subtitle stream granted without credentials",
+		slog.InfoContext(r.Context(), "jellycompat stream granted without credentials", "subtitle", subtitle,
 			"play_session", playSessionFingerprint(grant.ID), "user_id", grant.UserID, "item_id", itemID, "media_source_id", sourceID, "client_ip", clientIP, "peer", peer, "negotiated_peer", grant.ClientPeer,
 			"client_name", grant.ClientName, "client_version", grant.ClientVersion)
-		// As with the static stream's address grant, the caller supplied no
-		// credential, so the owner's account budget is not spent.
-		serveWithSessionContext(next, w, r.WithContext(context.WithValue(r.Context(), compatPlaybackGrantKey, grant)), session)
+		if subtitle {
+			// Serve the subtitle as the play that granted it.
+			r = r.WithContext(context.WithValue(r.Context(), compatPlaybackGrantKey, grant))
+		}
+		// This grant infers an owner from a shared address; the caller supplied
+		// no credential. Keep source/global protection without spending that
+		// owner's account budget.
+		serveWithSessionContext(next, w, r, session)
 		return true
 	}
 	return false
@@ -615,8 +592,8 @@ func singleQueryValue(query url.Values, name string) (string, bool) {
 
 // staticStreamGrantIdle bounds how long after its last activity (PlaybackInfo,
 // progress report, or ping) a negotiation keeps granting credential-less static
-// streams. Playing clients report progress well within it; it also covers a
-// long pause followed by a seek.
+// and subtitle streams. Playing clients report progress well within it; it also
+// covers a long pause followed by a seek.
 const staticStreamGrantIdle = 2 * time.Hour
 
 // isStaticStreamRequest reports a direct-file video stream read, using the
@@ -691,8 +668,8 @@ func requestPeerHost(r *http.Request) string {
 const staticStreamGrantTouchInterval = 10 * time.Minute
 
 // touchStaticStreamGrant refreshes the activity of a started play that may
-// back a credential-less static stream. Best effort: a failed touch only
-// shortens the grant.
+// back a credential-less static or subtitle stream. Best effort: a failed touch
+// only shortens the grant.
 func touchStaticStreamGrant(store CompatPlaybackStore, playSession *PlaybackSession, stop bool) {
 	if stop || store == nil || playSession == nil || playSession.ClientIP == "" || time.Since(playSession.UpdatedAt) < staticStreamGrantTouchInterval {
 		return
@@ -796,8 +773,8 @@ func playbackGrantCovers(session *PlaybackSession, routeItemID, sourceID string)
 	return playbackSessionAcceptsSource(session, sourceID)
 }
 
-// playbackGrantFromContext returns the negotiation whose PlaySessionId
-// authorized the request, or nil when a token did.
+// playbackGrantFromContext returns the negotiation that authorized the request
+// (see compatPlaybackGrantKey), or nil when a token did.
 func playbackGrantFromContext(ctx context.Context) *PlaybackSession {
 	grant, _ := ctx.Value(compatPlaybackGrantKey).(*PlaybackSession)
 	return grant

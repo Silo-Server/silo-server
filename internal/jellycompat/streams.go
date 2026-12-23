@@ -4394,7 +4394,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 	// lookup below may still find the session cached, and only when it doesn't
 	// is the request answered as unreadable rather than absent.
 	var readErr error
-	// A request authorized by a play's PlaySessionId or per-play tag is
+	// A request authorized by a play (see compatPlaybackGrantKey) is
 	// served as that play, whatever PlaySessionId it also carries: a tag
 	// request carries none, and the ID-less fallback below would pick
 	// whichever started play matches. A play that can't be read answers as

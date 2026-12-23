@@ -670,7 +670,7 @@ the item id and then opens a stream or manifest route under an offered
 `PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
 resolution accept that offered media-source id in the item position as long as
 any `MediaSourceId` parameter matches it. The credential-less address-only
-static-stream grant still requires the negotiated route item id.
+stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
@@ -792,9 +792,8 @@ registrations release their slots when the token next registers a profile.
 The quota is enforced across API processes.
 
 Media requests require a login/API token, an unexpired `PlaySessionId` grant,
-or, on a static video stream only, a per-play `tag`. Apart from the subtitle
-address grant described below, and with the setting below off, nothing else
-grants a media request.
+or, on a static video stream only, a per-play `tag`. With the setting below
+off, nothing else grants a media request.
 
 `PlaybackInfo` sets each `MediaSources[].ETag` to a per-play value: the play
 session ID in compact form (32 lowercase hex digits) followed by the source's
@@ -812,7 +811,7 @@ one can send those 32 digits as `PlaySessionId` and reach every source and
 media route that play covers, so a URL carrying a tag needs the same care as
 one carrying a `PlaySessionId`.
 
-The address-only static-stream grant runs only while the administrator turns
+The address-only stream grant runs only while the administrator turns
 on `jellyfin_compat.address_stream_grant_enabled`; its default is the
 `config.DefaultJellyfinCompatAddressStreamGrantEnabled` constant. Findroid
 sends only `Static=true&MediaSourceId=...` and has no way to carry a
@@ -823,28 +822,19 @@ same client address and connection path, has not stopped or expired, and was
 active in the last two hours, while that caller's login or API key is still
 valid. Anyone sharing that address (household or carrier NAT, a VPN exit, a
 proxy that collapses clients to one address) who knows the item and source IDs
-can then stream the file. Each request that reaches this grant reads the
-setting from the database, so a change applies on every API server without a
-restart, and requests that carry a credential never read it. An unreadable
-setting refuses the grant. Each grant is logged as `jellycompat static stream
-granted without credentials` with the negotiating client's name and version.
+can then stream the file or read its subtitles. Each request that reaches this
+grant reads the setting from the database, so a change applies on every API
+server without a restart, and requests that carry a credential never read it.
+An unreadable setting refuses the grant. Each grant is logged as
+`jellycompat stream granted without credentials` with the negotiating client's
+name and version.
 
-Subtitle streams (`/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}`
-and its start-position form) get the same address-bound grant whatever that
-setting says. Jellyfin serves these routes without authentication, and clients
-that hand a sidecar subtitle URL to the system player, such as Rivulet before
-1.4.0 through AVPlayer, send no credential. A credential-less GET of a
-subtitle stream is served as the caller of a live, authenticated `PlaybackInfo`
-for the item and source the path names, under the same address, connection
-path, two-hour activity and signed-in rules, and as that play. A subtitle
-grant does not cover the video stream. Its exposure is narrower than the
-static-stream grant's, but of the same kind: anyone sharing the address (or,
-behind a reverse proxy missing from `trusted_proxies`, any client of that
-proxy) who knows the route item and source IDs can read the subtitle tracks of
-a source negotiated from that address in the last two hours, and can tell from
-the answer whether it was negotiated. Item IDs derive from provider IDs and
-source IDs from sequential file IDs, so neither is secret. Each grant is logged
-as `jellycompat subtitle stream granted without credentials`.
+The same setting and rules cover a credential-less GET of a subtitle stream
+(`/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` and its
+start-position form), with the item and source taken from the path. Jellyfin
+serves these routes without authentication, and Rivulet before 1.4.0 fetches
+sidecar subtitles with no credential. The subtitle is served as the play that
+granted it.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall
@@ -856,7 +846,8 @@ Media URLs that Silo builds (`DirectStreamUrl`, `TranscodingUrl`, subtitle
 `PlaySessionId`, never the login token, so a URL recorded by a proxy or player
 log grants that media only until the play session ends. A client that fetches
 one after the play session expired or stopped, or after a newer negotiation
-from the same device replaced an unstarted one, must send its own token.
+from the same device replaced an unstarted one, must send its own token, unless
+the address-only grant covers the request.
 A `PlaySessionId` or `tag` grant whose play session cannot be read because the
 database is unavailable answers a retryable `503`, not `401`, unless the API server that
 answers still holds the play session. HLS master playlist, playlist and
@@ -1236,7 +1227,7 @@ connection's shared budget, as described in
   tier budget does not apply here. Compat sessions, admin API keys, explicit
   `PlaySessionId` grants and per-play `tag` grants charge the owning login
   account, shared with its native sessions and keys. The address-only
-  static-stream grant, which runs only while
+  stream grant, which runs only while
   `jellyfin_compat.address_stream_grant_enabled` is on, carries no caller
   credential and spends only source/global budgets, without charging an
   inferred owner's account. See [Authenticated account allowance](auth-api.md#authenticated-account-allowance)
