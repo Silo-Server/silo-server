@@ -309,7 +309,8 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	// of the task; a task that returns its own error keeps it. Read before the
 	// cancel below, which would make every run look canceled. shuttingDown
 	// takes the manager's lock, so it is checked before w.mu.
-	interrupted := ctxerr.Abandoned(execCtx, err) && w.manager.shuttingDown()
+	abandoned := ctxerr.Abandoned(execCtx, err)
+	interrupted := abandoned && w.manager.shuttingDown()
 	// Stop the max runtime timer now, so it can't relabel a run that already
 	// returned while this goroutine waits for the worker lock.
 	cancel()
@@ -328,6 +329,10 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	if limitReached && err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
 		// The run is recorded as stopped at its limit; keep the task's own error.
 		slog.WarnContext(execCtx, "task returned an error after reaching its max runtime", "task", w.task.Key(), "error", err)
+	}
+	if !limitReached && err != nil && !abandoned && w.manager.failureLogs.Allow(taskFailure{w.task.Key(), err.Error()}) {
+		// The admin API withholds a failed run's error and points to the logs.
+		w.manager.logger.WarnContext(execCtx, "task returned an error", "component", "taskmanager", "task", w.task.Key(), "error", err)
 	}
 	w.mu.Lock()
 	switch {

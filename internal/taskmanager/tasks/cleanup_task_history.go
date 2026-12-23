@@ -71,7 +71,6 @@ func (t *TaskHistoryCleanupTask) Execute(ctx context.Context, progress taskmanag
 		progress.SetResultData(data)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "task history cleanup failed", "component", "taskmanager", "task", t.Key(), "deleted", result.Deleted, "error", err)
 		progress.Report(100, fmt.Sprintf("Task history cleanup failed after deleting %d executions", result.Deleted))
 		return err
 	}

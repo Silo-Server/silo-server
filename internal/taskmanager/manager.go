@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
@@ -23,6 +24,13 @@ const (
 	historyWriteAttempts         = 3
 	defaultShutdownDrainTimeout  = 5 * time.Second
 )
+
+// failureLogInterval spaces the log lines of a task that keeps failing with
+// the same error. Some tasks run every few seconds.
+const failureLogInterval = 15 * time.Minute
+
+// taskFailure is one task failing with one error text.
+type taskFailure struct{ key, message string }
 
 // TriggerFactory is a function that creates a live Trigger from a TriggerConfig.
 type TriggerFactory func(TriggerConfig) Trigger
@@ -39,6 +47,7 @@ type TaskManager struct {
 	triggerFactory TriggerFactory
 	quietMode      bool
 	logger         *slog.Logger
+	failureLogs    *logthrottle.Throttle[taskFailure]
 	observers      []Observer
 	libraryTypes   LibraryTypesFunc
 	firingClaims   FiringClaims
@@ -72,6 +81,7 @@ func New(triggerRepo TriggerRepository, historyRepo ExecutionRepository, trigger
 		historyRepo:          historyRepo,
 		triggerFactory:       triggerFactory,
 		logger:               logger,
+		failureLogs:          logthrottle.New[taskFailure](failureLogInterval),
 		tracker:              tracker,
 		leaseRenewInterval:   defaultRunLeaseRenewInterval,
 		leaseStaleAfter:      defaultRunLeaseStaleAfter,
