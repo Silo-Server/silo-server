@@ -455,9 +455,9 @@ operations (`internal/trickplay/admin.go`):
   finishes makes the previews again, so it is non-retryable.
 - `listAdminTrickplayLibraries` counts each enabled, opted-in video library's
   generation states, with `trickplay_generate` and the pending files parked
-  until a usable sidecar arrives (`awaiting_sidecar`). Missing files in the
-  removal grace period are excluded from generation counts. Present tracked
-  files that become ineligible count as `unusable`. Ineligible files never
+  until a usable sidecar arrives (`awaiting_sidecar`). Files marked
+  missing are excluded from generation counts; they count again if they return.
+  Present tracked files that become ineligible count as `unusable`. Ineligible files never
   added to the queue are excluded. Retained published sheets, including those
   for missing files, still contribute to storage bytes.
 
