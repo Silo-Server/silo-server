@@ -30,21 +30,25 @@ func (s searchStub) SearchItems(context.Context, *Session, SearchItemsOptions) (
 }
 
 // ownDetailOnly refuses the reads an episode's response must not need: the
-// whole detail of its series, and its season with every episode in it.
+// whole detail of its series, and its season with every episode in it. It fails
+// the test itself, because a handler may ignore the error.
 type ownDetailOnly struct {
 	ContentService
+	t        *testing.T
 	seriesID string
 }
 
 func (c ownDetailOnly) GetItemDetail(ctx context.Context, session *Session, contentID string, libraryID *int) (*upstreamItemDetail, error) {
 	if contentID == c.seriesID {
-		return nil, errors.New("built the series detail for an episode")
+		c.t.Error("built the series detail for an episode")
+		return nil, errors.New("refused")
 	}
 	return c.ContentService.GetItemDetail(ctx, session, contentID, libraryID)
 }
 
-func (ownDetailOnly) GetSeason(context.Context, *Session, string, int, *int) (*upstreamSeason, error) {
-	return nil, errors.New("loaded the season's episodes for an episode")
+func (c ownDetailOnly) GetSeason(context.Context, *Session, string, int, *int) (*upstreamSeason, error) {
+	c.t.Error("loaded the season's episodes for an episode")
+	return nil, errors.New("refused")
 }
 
 // imageTagFixture is the parity fixture plus what the tag checks add: a season
@@ -254,7 +258,7 @@ func (f *imageTagFixture) collect(t *testing.T) map[string]string {
 		episodes := decodeItems(t, f.call(t, h.HandleEpisodes, "/Shows/"+seriesRoute+"/Episodes", map[string]string{"id": seriesRoute}))
 		addEpisode(fmt.Sprintf("episode%d.list", i), pickItem(t, "episode list", episodes, epID))
 		episodeHandler := *h
-		episodeHandler.content = ownDetailOnly{ContentService: h.content, seriesID: f.series[i]}
+		episodeHandler.content = ownDetailOnly{ContentService: h.content, t: t, seriesID: f.series[i]}
 		detail := decodeItem(t, f.call(t, episodeHandler.HandleItem, "/Items/"+epID, map[string]string{"id": epID}))
 		addEpisode(fmt.Sprintf("episode%d.detail", i), detail)
 		tags[fmt.Sprintf("episode%d.detail.parentPrimary", i)] = detail.ParentPrimaryImageTag
