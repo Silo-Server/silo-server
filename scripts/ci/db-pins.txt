@@ -259,6 +259,11 @@
 # Home sections: one statement for a content ID lookup of any length.
 ./internal/sections TestContentIDLookupsKeepOneStatementPostgres
 
+# Home sections: a Watchlist, Favorites or collection row reads only its own
+# cards' records, however long the list.
+./internal/sections TestListOrderRowsReadOnlyTheirCardsPostgres
+./internal/sections TestListRowsThatNeedTheWholeListPostgres
+
 # Server collection rows: a cached row costs one revision read, which shows an
 # edit on the next read, and lists what the collection's page lists.
 ./internal/sections TestLibraryCollectionRailsMatchTheCollectionPageDB

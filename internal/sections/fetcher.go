@@ -1652,6 +1652,11 @@ func (f *Fetcher) fetchUserCollection(ctx context.Context, s ResolvedSection, li
 		return items, total, nil
 	}
 
+	// A display filter picks from the whole collection's items.
+	if strings.TrimSpace(collection.DisplayQueryDefinition) == "" && muchLongerThanRow(contentIDs, s.ItemLimit) {
+		return f.fetchFirstListedItems(ctx, contentIDs, s.ItemLimit, libraryID, libraryIDs, SectionConfigFilters{}, filter)
+	}
+
 	items, err := f.fetchItemsByContentIDs(ctx, contentIDs, libraryID, libraryIDs, filter)
 	if err != nil {
 		return nil, 0, err
@@ -1797,8 +1802,14 @@ func (f *Fetcher) fetchPersonalListSection(ctx context.Context, s ResolvedSectio
 	// sorts are applied to the resolved items further down.
 	qs, hasSort := catalog.NormalizePersonalListSort(parsePersonalListSort(s.Config))
 	contentIDs := catalog.OrderPersonalListIDs(listed, qs)
+	cfgFilters := ParseConfigFilters(s.Config)
+	inListOrder := !hasSort || qs.Field == personalListAddedSort
 
-	items, err := f.fetchPersonalListItems(ctx, contentIDs, libraryID, libraryIDs, ParseConfigFilters(s.Config), filter)
+	if inListOrder && cfgFilters.MediaScope != mediaScopeEpisode && muchLongerThanRow(contentIDs, s.ItemLimit) {
+		return f.fetchFirstListedItems(ctx, contentIDs, s.ItemLimit, libraryID, libraryIDs, cfgFilters, filter)
+	}
+
+	items, err := f.fetchPersonalListItems(ctx, contentIDs, libraryID, libraryIDs, cfgFilters, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1814,13 +1825,16 @@ func (f *Fetcher) fetchPersonalListSection(ctx context.Context, s ResolvedSectio
 		}
 	}
 
-	if hasSort && qs.Field != "added_at" {
+	if !inListOrder {
 		sortPersonalListItems(ordered, qs)
 	}
 
 	ordered, total := limitUserCollectionSectionItems(ordered, s.ItemLimit)
 	return ordered, total, nil
 }
+
+// personalListAddedSort orders a list by when each title was added to it.
+const personalListAddedSort = "added_at"
 
 // parsePersonalListSort extracts the optional flat sort/order keys from a
 // watchlist/favorites section config.
@@ -3149,6 +3163,45 @@ func (f *Fetcher) fetchPersonalListItems(ctx context.Context, contentIDs []strin
 		return []*models.MediaItem{}, nil
 	}
 	return catalog.EpisodesByID(ctx, f.pool, contentIDs, def, filter)
+}
+
+// muchLongerThanRow reports whether a list is long enough for
+// fetchFirstListedItems to pay for its extra query. Up to twice the row,
+// reading every title at once is as fast or faster.
+func muchLongerThanRow(contentIDs []string, limit int) bool {
+	return limit > 0 && len(contentIDs) > 2*limit
+}
+
+// fetchFirstListedItems returns the first limit items of contentIDs, in list
+// order, that the row's scope and the viewer's access leave in, and how many
+// of contentIDs they leave in. It checks the whole list by ID and reads only
+// the returned items in full, so a long list costs a row's worth of records.
+func (f *Fetcher) fetchFirstListedItems(ctx context.Context, contentIDs []string, limit int, libraryID *int, libraryIDs []int, cfgFilters SectionConfigFilters, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
+	conditions, args, fromClause := contentIDScopeConditions(contentIDs, libraryID, libraryIDs, cfgFilters, filter)
+	conditions = append([]string{"mi.content_id = ANY($1::text[])"}, conditions...)
+	rows, err := f.pool.Query(ctx, fmt.Sprintf(`SELECT mi.content_id FROM %s WHERE %s`, fromClause, strings.Join(conditions, " AND ")), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	visibleIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, 0, err
+	}
+	visible := make(map[string]struct{}, len(visibleIDs))
+	for _, id := range visibleIDs {
+		visible[id] = struct{}{}
+	}
+	first := make([]string, 0, limit)
+	for _, id := range contentIDs {
+		if _, ok := visible[id]; ok && len(first) < limit {
+			first = append(first, id)
+		}
+	}
+	items, err := f.fetchItemsByContentIDsFiltered(ctx, first, libraryID, libraryIDs, cfgFilters, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	return orderMediaItems(items, first), len(visible), nil
 }
 
 // episodeScopeQuery is an episode-scoped row's query: the episode scope within
