@@ -545,6 +545,7 @@ export function useAudiobookPlayback({
     const audio = audioRef.current;
     const samePart = initialSeekAppliedRef.current && index === activeFileIndexRef.current;
     initialSeekAppliedRef.current = true;
+    pausedAtRef.current = null;
     currentTimeRef.current = target;
     setCurrentTime(target);
     if (
@@ -557,7 +558,6 @@ export function useAudiobookPlayback({
       // A new start position for the part already loaded (a chapter picked
       // on the book page while it plays): seek the element now. The source
       // effect does not re-run for an unchanged part, so nothing else would.
-      pausedAtRef.current = null;
       audio.currentTime = Math.max(0, local - timelineOffsetSecondsRef.current);
       if (autoPlay && audio.paused) {
         audio.play().catch(() => {});
@@ -565,11 +565,10 @@ export function useAudiobookPlayback({
       reportRef.current(target);
       return;
     }
-    if (samePart) {
-      // The loaded stream cannot seek there: it is forward-only, still loading
-      // or over. Start again. The old stream's timeline stays until the new
-      // plan arrives, so another seek before then also starts again.
-      pausedAtRef.current = null;
+    if (samePart && !canSeekAnywhereRef.current) {
+      // A forward-only stream reaches the new position only by starting again.
+      // Its timeline stays until the new plan arrives, so another seek before
+      // then also starts again.
       setSourceRevision((revision) => revision + 1);
     } else {
       timelineOffsetSecondsRef.current = 0;
@@ -884,7 +883,11 @@ export function useAudiobookPlayback({
       const nextIndex = findPartIndex(parts, target);
       const nextPart = parts[nextIndex];
       const audio = audioRef.current;
-      const shouldContinuePlaying = audio ? !audio.paused : playing;
+      // A source still loading has paused the element but may be due to play.
+      const shouldContinuePlaying =
+        playAfterSourceSwitchRef.current ||
+        autoPlayPendingRef.current ||
+        (audio ? !audio.paused : playing);
       const local = localTimeForPart(nextPart, target);
 
       if (nextIndex !== activeFileIndex) {

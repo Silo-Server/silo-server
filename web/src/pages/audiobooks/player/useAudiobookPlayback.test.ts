@@ -373,23 +373,41 @@ describe("useAudiobookPlayback", () => {
 
     const lastStart = () => JSON.parse(String(startCalls().at(-1)?.[1]?.body)).start_position;
 
-    // A chapter picked on the book page, then a seek before its stream loads.
+    const play = vi.spyOn(audio, "play").mockResolvedValue(undefined);
+
+    // A chapter picked on the book page after a pause plays from its start.
+    fireEvent.pause(audio);
+    vi.advanceTimersByTime(60_000);
     startAt(500);
     await flushAsyncWork();
+    act(() => onPlayback.mock.lastCall?.[0].togglePlay());
+    await flushAsyncWork();
     expect(lastStart()).toBe(500);
+
+    // A seek before a picked chapter's stream loads wins.
     startAt(100);
     act(() => onPlayback.mock.lastCall?.[0].seekTo(200));
     await flushAsyncWork();
     expect(lastStart()).toBe(200);
+    fireEvent.loadedMetadata(audio);
+
+    // Two skips while playing: replacing the source pauses the element.
+    const paused = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
+    act(() => onPlayback.mock.lastCall?.[0].seekTo(230));
+    await flushAsyncWork();
+    paused.mockRestore();
+    act(() => onPlayback.mock.lastCall?.[0].seekTo(260));
+    await flushAsyncWork();
+    play.mockClear();
+    fireEvent.loadedMetadata(audio);
+    expect(play).toHaveBeenCalledOnce();
 
     // Smart rewind on resume: the stream it starts must play.
-    const play = vi.spyOn(audio, "play").mockResolvedValue(undefined);
-    fireEvent.loadedMetadata(audio);
     fireEvent.pause(audio);
     vi.advanceTimersByTime(60_000);
     act(() => onPlayback.mock.lastCall?.[0].togglePlay());
     await flushAsyncWork();
-    expect(lastStart()).toBeLessThan(200);
+    expect(lastStart()).toBeLessThan(260);
     play.mockClear();
     fireEvent.loadedMetadata(audio);
     expect(play).toHaveBeenCalledOnce();
