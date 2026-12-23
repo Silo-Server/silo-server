@@ -437,6 +437,12 @@ must use the returned height and reject chunks whose geometry differs.
   4K frame straight to a 300-pixel tile aliases: SSIM 0.94 against the
   software area scale on four 4K frames, where the two-step scale gives 0.999
   and downloads a fraction of the frame.
+
+  On Intel (QSV and VAAPI) `scale_vaapi` also gets `out_chroma_location=left`.
+  A frame that already fits would otherwise pass through unscaled, and
+  downloading the decoder's own surface while the decoder closes crashes
+  Intel's driver (intel/media-driver#2091). The option makes the filter copy
+  every frame and leaves the picture unchanged.
 - HDR sources are tone mapped in software after scaling, so the tone map
   only handles thumbnail-sized frames, followed by
   `scale=out_range=full:out_color_matrix=bt601`.

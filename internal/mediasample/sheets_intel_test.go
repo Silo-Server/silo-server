@@ -12,47 +12,40 @@ import (
 	"testing"
 )
 
-// TestRunSheetsDecodesSmallVideosInSoftwareOnIntel: scale_vaapi passes a frame
-// that needs no scaling through, so the download would wait on the decoder's
-// own surface while the decoder closes, which crashes Intel's driver (#6738).
-func TestRunSheetsDecodesSmallVideosInSoftwareOnIntel(t *testing.T) {
-	maxW, maxH := gpuScaleFactor*testTileW, gpuScaleFactor*testTileH
-	size := func(w, h int) string { return fmt.Sprintf(", %dx%d", w, h) }
+// TestRunSheetsCopiesFramesOnIntel: without the copy, scale_vaapi passes a
+// frame that needs no scaling through, and Intel's driver crashes when the
+// decoder closes while its own surface is being downloaded (#6738).
+func TestRunSheetsCopiesFramesOnIntel(t *testing.T) {
 	for _, tt := range []struct {
-		name, accel, size string
-		amd               bool
-		want              string
+		name, accel string
+		amd, want   bool
 	}{
-		{"fits", hwAccelVAAPI, size(maxW, maxH), false, softwareDecoder},
-		{"fits on QSV", hwAccelQSV, size(maxW, maxH), false, softwareDecoder},
-		{"wider", hwAccelVAAPI, size(maxW+2, maxH), false, "hardware:vaapi"},
-		{"taller", hwAccelVAAPI, size(maxW, maxH+2), false, "hardware:vaapi"},
-		{"fits on another vendor", hwAccelVAAPI, size(maxW, maxH), true, "hardware:vaapi"},
-		{"unknown size", hwAccelVAAPI, "", false, "hardware:vaapi"},
+		{"Intel VAAPI", hwAccelVAAPI, false, true},
+		{"QSV", hwAccelQSV, false, true},
+		{"AMD VAAPI", hwAccelVAAPI, true, false},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5), tagged(20, 15)}}
-			hardwareDecodes := 0
-			exec := func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-				err := list.exec(ctx, name, args, stdin, stdout, stderr)
-				if !slices.Contains(args, "concat") {
-					_, _ = io.WriteString(stderr, "  Stream #0:0: Video: h264 (High), yuv420p(progressive)"+tt.size+", 25 fps\n")
-				} else if slices.Contains(args, hwaccelOption) {
-					hardwareDecodes++
+		for _, inputAspect := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/input aspect %v", tt.name, inputAspect), func(t *testing.T) {
+				list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5), tagged(20, 15)}}
+				var graph string
+				exec := func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+					if i := slices.Index(args, videoFilterOption); i >= 0 {
+						graph = args[i+1]
+					}
+					return list.exec(ctx, name, args, stdin, stdout, stderr)
 				}
-				return err
-			}
-			req := sheetsRequest(secondsFrom(5, 10, 2), 2, 1)
-			req.Attempts = []Attempt{{Hardware: true}, {}}
-			runner := Runner{Exec: exec, HWAccel: tt.accel, HWDevice: "/dev/dri/renderD128", IsIntelVAAPI: func(string) bool { return !tt.amd }}
-			result, err := runner.Run(t.Context(), req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if result.Decoder != tt.want || (hardwareDecodes > 0) != (tt.want != softwareDecoder) {
-				t.Fatalf("decoder %q after %d hardware decodes, want %q", result.Decoder, hardwareDecodes, tt.want)
-			}
-		})
+				req := sheetsRequest(secondsFrom(5, 10, 2), 2, 1)
+				req.Sheets.UseInputAspect = inputAspect
+				req.Attempts = []Attempt{{Hardware: true}}
+				runner := Runner{Exec: exec, HWAccel: tt.accel, HWDevice: "/dev/dri/renderD128", IsIntelVAAPI: func(device string) bool { return device == "/dev/dri/renderD128" && !tt.amd }}
+				if _, err := runner.Run(t.Context(), req); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(graph, "scale_vaapi=") || strings.Contains(graph, ":out_chroma_location=") != tt.want {
+					t.Fatalf("graph %q, want the frame copy: %v", graph, tt.want)
+				}
+			})
+		}
 	}
 }
 

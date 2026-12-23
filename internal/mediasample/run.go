@@ -167,7 +167,7 @@ func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, to
 	}
 	var sheetsGraph string
 	if req.Sheets != nil {
-		graph, failure := r.prepareSheets(ctx, req, attempt, toneMap)
+		graph, failure := r.prepareSheets(ctx, req, attempt, hw, toneMap)
 		if failure != nil {
 			failure.Decoder = decoder
 			return Result{}, failure
@@ -286,16 +286,12 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 				return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonArgs, Err: err}
 			}
 			req.Sheets = &out
-			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.toneMap)
+			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.hw, a.toneMap)
 			if failure != nil {
 				failure.Decoder = a.decoder
 				return Result{}, failure
 			}
 			a.sheetsGraph = graph
-		}
-		if req.Sheets != nil && a.downloadsIntelDecoderFrames(*req.Sheets, header.info) {
-			return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonUnsupported,
-				Err: fmt.Errorf("a %dx%d video needs no GPU scaling, and downloading its decoder's frames can crash Intel's driver", header.info.Width, header.info.Height)}
 		}
 		// An MP4 that lists no sync samples seeks every entry to its start
 		// (see syncsamples.go).
