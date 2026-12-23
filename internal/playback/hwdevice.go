@@ -140,10 +140,10 @@ func hwAccelBalancesRenderDevices(hwAccel string) bool {
 // hw_device walks its hardware only when something like the admin hardware
 // page asks. Until then it takes the first render node of the backend's vendor,
 // classified as the walk classifies them (Intel for QSV, any non-NVIDIA node
-// for VAAPI). That is the node the walk tries first, so a later walk confirms
-// it rather than moving the workload to another GPU (#5921). With no node of
-// that vendor it keeps the first render node, the one appendHWAccelArgs
-// resolves an empty value to.
+// for VAAPI). That is the node the walk tries first, so unless it fails its
+// probe, a later walk confirms it rather than moving the workload to another
+// GPU (#5921). With no node of that vendor it keeps the first render node, the
+// one appendHWAccelArgs resolves an empty value to.
 func defaultHWDevice(resolvedHWAccel string) string {
 	if verified := VerifiedHWDevice(resolvedHWAccel); verified != "" {
 		return verified
