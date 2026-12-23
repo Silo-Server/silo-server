@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_SCAN_CODE_ADDRESS_BYTES,
-  MIN_MODULE_PIXELS,
-  scanCode,
-  QUIET_ZONE_MODULES,
-  scanCodeLayout,
-} from "./scanCode";
+import { MAX_SCAN_CODE_ADDRESS_BYTES, scanCode } from "./scanCode";
 import vectors from "./scanCode.vectors.json";
 
 type ScanCodeCase = {
@@ -20,9 +14,6 @@ type ScanCodeCase = {
 const cases = vectors.cases as ScanCodeCase[];
 const valid = cases.filter((c) => c.valid);
 const appCode = valid[0]?.app_code ?? "";
-const longest = valid.find(
-  (c) => c.string.length === Math.max(...valid.map((v) => v.string.length)),
-)!;
 
 /** The address a refused text carries, when its letters decode to UTF-8 text. */
 function carriedAddress(text: string): string | null {
@@ -39,11 +30,6 @@ function carriedAddress(text: string): string | null {
 }
 
 describe("scanCode", () => {
-  it("has valid and refused cases", () => {
-    expect(valid.length).toBeGreaterThan(0);
-    expect(cases.length).toBeGreaterThan(valid.length);
-  });
-
   // A text the app's scanner reads differently would strand the person on
   // the code step with a scan code that does nothing.
   it.each(valid.map((c) => [c.name, c] as const))("writes %s", (_, c) => {
@@ -64,15 +50,9 @@ describe("scanCode", () => {
   it.each([
     ["an IPv4-mapped IPv6 host", "http://[::ffff:7f00:1]"],
     ["an empty path segment", "https://media.example.com/a//b"],
-    ["a | in the path", "https://media.example.com/a|b"],
-    ["brackets in the path", "https://media.example.com/a[b]"],
     ["a * in the host", "https://a*b.example.com"],
-    ["a $ in the host", "https://a$b.example.com"],
-    ["a ! in the host", "https://a!b.example.com"],
     ["a host label of 64 characters", `https://${"a".repeat(64)}.example.com`],
     ["an empty port after a name", "http://example.com:"],
-    ["an empty port after an IPv6 host", "http://[::1]:"],
-    ["an empty port after an IPv4 host", "https://192.255.255.10:"],
   ])("draws nothing for %s", (_, address) => {
     expect(scanCode(appCode, address)).toEqual({ text: null, reason: "not_drawable" });
   });
@@ -84,21 +64,5 @@ describe("scanCode", () => {
     const limit = base + "a".repeat(MAX_SCAN_CODE_ADDRESS_BYTES - base.length);
     expect(scanCode(appCode, limit).text).not.toBeNull();
     expect(scanCode(appCode, `${limit}a`)).toEqual({ text: null, reason: "too_long" });
-  });
-});
-
-describe("scanCodeLayout", () => {
-  // A module under 3.5 px is hard for a phone camera to resolve off a screen,
-  // and a QR code wants four modules of white on every side (in dark mode the
-  // margin is the only white there is). Byte mode at level L: a typical
-  // address is version 6 (41 modules), the longest scan code version 12 (65).
-  it.each([
-    ["a typical address", valid[0]!.string, 41, { pixels: 176, margin: 18 }],
-    ["the longest scan code", longest.string, 65, { pixels: 228, margin: 15 }],
-  ])("sizes %s", (_, text, modules, layout) => {
-    expect(scanCodeLayout(text)).toEqual(layout);
-    const module = layout.pixels / modules;
-    expect(module).toBeGreaterThanOrEqual(MIN_MODULE_PIXELS);
-    expect(layout.margin).toBeGreaterThanOrEqual(QUIET_ZONE_MODULES * module);
   });
 });

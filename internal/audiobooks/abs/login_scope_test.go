@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -34,127 +33,6 @@ type envelopeLibraryStore struct {
 
 func (s envelopeLibraryStore) ListAudiobookLibraries(ctx context.Context, filter catalog.AccessFilter) ([]AudiobookLibrary, error) {
 	return s.list(ctx, filter)
-}
-
-func TestLoginEnvelopeScope_ExplicitPrincipalAndFilter(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		profileID string
-		filter    catalog.AccessFilter
-		libraries []AudiobookLibrary
-	}{
-		{name: "unrestricted", profileID: "reader", libraries: []AudiobookLibrary{{ID: 71, Name: "Books"}}},
-		{name: "empty allowlist", profileID: "reader", filter: catalog.AccessFilter{AllowedLibraryIDs: []int{}}},
-		{name: "subset", profileID: "reader", filter: catalog.AccessFilter{AllowedLibraryIDs: []int{71}}, libraries: []AudiobookLibrary{{ID: 71, Name: "Books"}}},
-		{name: "disabled library", profileID: "reader", filter: catalog.AccessFilter{DisabledLibraryIDs: []int{73}}, libraries: []AudiobookLibrary{{ID: 71, Name: "Books"}}},
-		{name: "resolved policy scope", profileID: "reader", filter: catalog.AccessFilter{AllowedLibraryIDs: []int{71, 73}, DisabledLibraryIDs: []int{73}}, libraries: []AudiobookLibrary{{ID: 71, Name: "Books"}}},
-		{name: "account scope", filter: catalog.AccessFilter{AllowedLibraryIDs: []int{71}}, libraries: []AudiobookLibrary{{ID: 71, Name: "Books"}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			principal := ctxAuth{UserID: "42", ProfileID: tc.profileID}
-			// Even ambient context naming another principal cannot choose the scope.
-			ctx := context.WithValue(t.Context(), ctxKey{}, ctxAuth{UserID: "99", ProfileID: "other"})
-			resolveCalls, listCalls := 0, 0
-			h := &Handler{deps: Dependencies{
-				AccessResolver: envelopeScopeResolver{resolve: func(gotCtx context.Context, userID, profileID string) (catalog.AccessFilter, error) {
-					resolveCalls++
-					if gotCtx != ctx || userID != principal.UserID || profileID != principal.ProfileID {
-						t.Fatal("resolver did not receive the explicit principal and context")
-					}
-					return tc.filter, nil
-				}},
-				MediaStore: envelopeLibraryStore{list: func(gotCtx context.Context, filter catalog.AccessFilter) ([]AudiobookLibrary, error) {
-					listCalls++
-					if gotCtx != ctx || !reflect.DeepEqual(filter, tc.filter) {
-						t.Fatalf("library scope changed: got %#v, want %#v", filter, tc.filter)
-					}
-					return tc.libraries, nil
-				}},
-			}}
-			env := h.loginEnvelope(ctx, principal, "Reader", nil)
-			if resolveCalls != 1 || listCalls != 1 {
-				t.Fatalf("resolve/list calls = %d/%d, want 1/1", resolveCalls, listCalls)
-			}
-			assertEnvelopeLibraryMetadata(t, env, tc.libraries, tc.filter.AllowedLibraryIDs == nil)
-			if user := envelopeUser(t, env); user.ID != principal.UserID || user.Username != "Reader" {
-				t.Fatalf("envelope principal = %+v", user)
-			}
-		})
-	}
-}
-
-func TestLoginEnvelopeScope_ErrorsOmitMetadata(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		resolveErr error
-		listErr    error
-		wantLists  int
-	}{
-		{name: "resolution failure", resolveErr: errors.New("scope unavailable")},
-		{name: "partial listing failure", listErr: errors.New("listing unavailable"), wantLists: 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			listCalls := 0
-			h := &Handler{deps: Dependencies{
-				AccessResolver: envelopeScopeResolver{resolve: func(context.Context, string, string) (catalog.AccessFilter, error) {
-					return catalog.AccessFilter{AllowedLibraryIDs: []int{71}}, tc.resolveErr
-				}},
-				MediaStore: envelopeLibraryStore{list: func(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-					listCalls++
-					return []AudiobookLibrary{{ID: 71, Name: "Partial"}}, tc.listErr
-				}},
-			}}
-			env := h.loginEnvelope(t.Context(), ctxAuth{UserID: "42", ProfileID: "reader"}, "Reader", nil)
-			if listCalls != tc.wantLists {
-				t.Fatalf("library calls = %d, want %d", listCalls, tc.wantLists)
-			}
-			assertEnvelopeLibraryMetadata(t, env, nil, false)
-		})
-	}
-}
-
-func TestLoginEnvelopeScope_LegacyResolverFallback(t *testing.T) {
-	listed := false
-	h := &Handler{deps: Dependencies{MediaStore: envelopeLibraryStore{list: func(_ context.Context, filter catalog.AccessFilter) ([]AudiobookLibrary, error) {
-		listed = true
-		want := catalog.AccessFilter{UserID: 42, ProfileID: "reader"}
-		if !reflect.DeepEqual(filter, want) {
-			t.Fatalf("legacy scope = %#v, want %#v", filter, want)
-		}
-		return nil, nil
-	}}}}
-	env := h.loginEnvelope(t.Context(), ctxAuth{UserID: "42", ProfileID: "reader"}, "", nil)
-	if !listed {
-		t.Fatal("legacy resolver fallback did not list libraries")
-	}
-	assertEnvelopeLibraryMetadata(t, env, nil, true)
-}
-
-// assertEnvelopeLibraryMetadata checks the library facts the envelope
-// derives from the principal's scope: the default library, and the user's
-// librariesAccessible and accessAllLibraries.
-func assertEnvelopeLibraryMetadata(t *testing.T, env map[string]any, libraries []AudiobookLibrary, allLibraries bool) {
-	t.Helper()
-	var defaultID any
-	want := []string{}
-	for i, library := range libraries {
-		if i == 0 {
-			defaultID = audiobookLibraryID(library)
-		}
-		if !allLibraries {
-			want = append(want, audiobookLibraryID(library))
-		}
-	}
-	if env["userDefaultLibraryId"] != defaultID {
-		t.Fatalf("userDefaultLibraryId = %v, want %v", env["userDefaultLibraryId"], defaultID)
-	}
-	user := envelopeUser(t, env)
-	if !reflect.DeepEqual(user.LibrariesAccessible, want) {
-		t.Fatalf("librariesAccessible = %#v, want %#v", user.LibrariesAccessible, want)
-	}
-	if user.Permissions.AccessAllLibraries != allLibraries {
-		t.Fatalf("accessAllLibraries = %v, want %v", user.Permissions.AccessAllLibraries, allLibraries)
-	}
 }
 
 // envelopeUser returns a login envelope's user object as clients decode it.

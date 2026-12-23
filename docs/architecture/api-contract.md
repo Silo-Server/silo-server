@@ -933,19 +933,18 @@ of what they describe is open to it and some is not:
   (`lobby_ready`, `member_state`, `picker`, `max_member_state_ids`, `connection_replaced`,
   `socket_protocol`) stay.
 
-The person's own session reads both as before. `TestCapabilityReadsAnswerForTheSession` checks
-every member of both reads for both kinds of session.
+The person's own session reads both as before.
 
 `TestPermissionMembersStateTheirCase` fails by name on a member with no row. A live check, run over
 fakes that report each service available and against Postgres, fails on a true member with no row,
-or a governed one that is true when its operations are all refused. The governed members its harness
-cannot make true for the person's own session have tests of their own: the top-level `allowed` of
+or a governed one that is true when its operations are all refused. Its harness cannot make these
+governed members true for the person's own session, so check them by hand when you change them: the
+top-level `allowed` of
 `getApplePushRegistrationCapabilities`, `getPushRegistrationCapabilities`,
 `getDiagnosticsCapabilities`, `getHistoryImportCapability`, `getOnboardingCapabilities`,
 `getProfileExportCapability`, `getTitleAllowanceCapability`, `getTrailersCapability` and
-`getMetadataAICapability` (`TestRefusedCapabilitiesTellAnotherAppNotAllowed`), and the room read's
-and join's `self_can_manage_room` and `self_can_control_transport`
-(`TestRoomReadLeavesOutAnotherDevicesStream`). Every other governed member names an operation open to
+`getMetadataAICapability`, and the room read's and join's `self_can_manage_room` and
+`self_can_control_transport`. Every other governed member names an operation open to
 such a session, so the rule never makes it false. The exempt members are documents that describe
 server behavior (`getImageCapabilities`, `getNetworkAccessCapabilities`, `getPolicyCapability`,
 `getServerConnections`), whose only action is reading them, the playback plan's

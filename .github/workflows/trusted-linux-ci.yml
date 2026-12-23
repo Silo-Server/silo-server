@@ -471,8 +471,6 @@ jobs:
       - *libvips-restore
       - *libvips-install
 
-      # Shard 2 covers internal/collections/templates, which reads
-      # collection-template artwork.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -482,8 +480,6 @@ jobs:
             !/web/assets-source/
             !/web/src/locales/
             !/web/public/images/
-            ${{ matrix.shard == 2 && '/web/public/images/collection-templates/' || '' }}
-            ${{ matrix.shard == 2 && '/web/assets-source/collection-templates/' || '' }}
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
