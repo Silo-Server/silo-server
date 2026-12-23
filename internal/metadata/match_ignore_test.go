@@ -268,7 +268,7 @@ func TestRefreshLeavesIgnoredItemAloneDB(t *testing.T) {
 		t.Fatalf("refresh of an ignored movie left %d refresh debt rows, want the claimed row settled", debtRows)
 	}
 
-	if err := svc.refreshSeriesChildTarget(ctx, seriesID, 1, 1, 0, ModeManualRefresh, nil); !errors.Is(err, ErrMetadataNotFound) {
+	if err := svc.refreshSeriesChildTarget(ctx, seriesID, 1, 1, 0, ModeManualRefresh, nil, func() {}); !errors.Is(err, ErrMetadataNotFound) {
 		t.Fatalf("episode refresh of an ignored series = %v, want ErrMetadataNotFound", err)
 	}
 }

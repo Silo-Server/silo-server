@@ -4525,7 +4525,6 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
-		s.maybeAutoTranslate(ctx, folderID, targetType, contentID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	case RefreshTargetEpisode:
 		seriesID, err := s.refreshEpisodeTarget(ctx, contentID, folderID, mode, reset)
@@ -4533,7 +4532,6 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
 		}
-		s.maybeAutoTranslate(ctx, folderID, targetType, contentID)
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	default:
 		return fmt.Errorf("unsupported metadata refresh target type %q", targetType)
@@ -5503,7 +5501,9 @@ func (s *MetadataService) refreshSeasonTarget(ctx context.Context, seasonID stri
 	if reset {
 		seasonReset = &childReset{contentID: season.ContentID, language: season.DefaultMetadataLanguage}
 	}
-	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset)
+	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset, func() {
+		s.maybeAutoTranslate(ctx, folderID, RefreshTargetSeason, season.ContentID)
+	})
 }
 
 // refreshEpisodeTarget refreshes one episode and reports the series it belongs to.
@@ -5519,7 +5519,9 @@ func (s *MetadataService) refreshEpisodeTarget(ctx context.Context, episodeID st
 	if reset {
 		episodeReset = &childReset{episode: true, contentID: episode.ContentID, language: episode.DefaultMetadataLanguage}
 	}
-	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset)
+	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset, func() {
+		s.maybeAutoTranslate(ctx, folderID, RefreshTargetEpisode, episode.ContentID)
+	})
 }
 
 // targetAnswer is what the providers sent in one language for the season or
@@ -5533,6 +5535,9 @@ type targetAnswer struct {
 	searched        localArtworkLevel
 }
 
+// refreshSeriesChildTarget refreshes one season, or one episode when
+// episodeNumber is set. autoTranslate runs once the target is stored, but not
+// when the whole series is refreshed instead, which asks for its own translation.
 func (s *MetadataService) refreshSeriesChildTarget(
 	ctx context.Context,
 	seriesID string,
@@ -5541,6 +5546,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	folderID int,
 	mode RefreshMode,
 	reset *childReset,
+	autoTranslate func(),
 ) error {
 	if s == nil || s.itemRepo == nil || s.seasonRepo == nil || s.episodeRepo == nil {
 		return ErrMetadataNotFound
@@ -5760,6 +5766,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if reset != nil && !resetApplied {
 		return fmt.Errorf("metadata: reset to provider: the providers have no %s data for this series", seriesLanguage)
 	}
+	autoTranslate()
 	return nil
 }
 

@@ -153,6 +153,7 @@
 ./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
 ./internal/catalogseed TestImportSkipsProviderIDTakenConcurrentlyDB
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
+./internal/metadata TestReorderedChildRefreshAsksForOneTranslationDB
 ./internal/catalog TestItemLockedTextKeepsItsLanguageDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
