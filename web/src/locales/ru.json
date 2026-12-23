@@ -2701,6 +2701,18 @@
       "value": "Одобрение запросов"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Указывайте здесь тип медиа, только если его параметры отличаются от общих настроек запросов. Запросы типа с собственным лимитом учитываются отдельно."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Запросы медиа"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -44886,10 +44898,58 @@
       "value": " дн."
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Аккаунт"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Устройство"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Устройства"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Последняя активность"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Переопределения"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Пользователь"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Найдите любое устройство, которое подключалось к этому серверу, и измените его настройки воспроизведения для каждого профиля."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "аномалия"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Устройства"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -44902,6 +44962,16 @@
     {
       "type": 0,
       "value": "Выберите устройство"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Последняя активность: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -44946,6 +45016,12 @@
       "value": "Открыть пользователя"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Настройки устройства"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -44986,6 +45062,98 @@
       "value": "Нет устройств, соответствующих фильтрам"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "За всё время"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Последние 24 часа"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Последний "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " день"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Последние "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дня"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Последние "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дней"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Последние "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дня"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Все типы"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -45016,6 +45184,86 @@
       "value": "Много переопределений"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Более "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дня назад"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Более "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дней назад"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Более "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дней назад"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Более "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " дня назад"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Тип устройства"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -45032,6 +45280,22 @@
     {
       "type": 0,
       "value": "нет"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Любое число"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " и более"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -45186,6 +45450,64 @@
     {
       "type": 0,
       "value": "JSON"
+    }
+  ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " аккаунт"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " аккаунта"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " аккаунта"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.list.clearAll": [
@@ -45358,6 +45680,88 @@
             {
               "type": 0,
               "value": " устройств"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить устройства"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить остальные устройства"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить остальных пользователей"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить устройства этого пользователя"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пользователь"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пользователя"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пользователей"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пользователя"
             }
           ]
         }
@@ -45556,6 +45960,78 @@
     {
       "type": 0,
       "value": "Аномалия: переопределения отличаются от других устройств платформы, или устройство неактивно"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + ещё "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " переопределение"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " переопределения"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " переопределений"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " переопределения"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -45864,6 +46340,24 @@
     {
       "type": 0,
       "value": "Устройство без названия"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Все устройства"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Вид"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "По пользователям"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -74644,6 +75138,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Добавить"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Добавить в список «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -74660,6 +75174,50 @@
     {
       "type": 0,
       "value": "Оставить сохранённый секрет"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Новая запись"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Ничего не добавлено"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Не настроено"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Плагин перестанет использовать эти настройки, пока вы не введёте их снова."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Удалить подключение «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -82975,6 +83533,12 @@
       "value": "Правило удалено"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить правило"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -85910,7 +86474,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Для приложений вроде Findroid, которые открывают ссылки для прямого воспроизведения и скачивания без входа. Открывает доступ на 2 часа после того, как приложение с выполненным входом с того же IP-адреса запросит воспроизведение этого файла. Любой, кто использует тот же IP-адрес (та же домашняя сеть, мобильный оператор или VPN), тоже сможет его воспроизвести — включайте этот параметр, только если пользуетесь одним из таких приложений."
+      "value": "Для приложений вроде Findroid, которые открывают ссылки для прямого воспроизведения и скачивания без входа, а также для старых версий Rivulet, которые так же загружают субтитры. Открывает доступ на 2 часа после того, как приложение с выполненным входом с того же IP-адреса запросит воспроизведение этого файла. Любой, кто использует тот же IP-адрес (та же домашняя сеть, мобильный оператор или VPN), тоже сможет его воспроизвести — включайте этот параметр, только если пользуетесь одним из таких приложений."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -96391,6 +96955,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Если тайтл "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -97045,6 +97619,12 @@
     {
       "type": 0,
       "value": "Администраторы всегда могут одобрять запросы."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Использовать общие настройки"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -98011,6 +98591,174 @@
     {
       "type": 0,
       "value": "Куда отправлять"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Что задаёт правило"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Подходящие под него запросы будут обрабатываться по вашим остальным правилам и настройкам выше."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Правила применяются сверху вниз. Значение параметра определяет первое подходящее правило, которое его задаёт, а всё, что не задано ни одним правилом, берётся из настроек выше. Изменения сохраняются автоматически."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Выберите, каким запросам соответствует это правило и что оно задаёт."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все фильмы обрабатываются по настройкам выше. Добавьте правило, если для некоторых фильмов нужны другие настройки, например для аниме или детских фильмов."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все сериалы обрабатываются по настройкам выше. Добавьте правило, если для некоторых сериалов нужны другие настройки, например для аниме или детских сериалов."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Все запросы обрабатываются по настройкам выше. Добавьте правило, если для некоторых из них нужны другие настройки."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "В этом правиле используется параметр, который эта версия Silo пока не поддерживает, поэтому сохранить его здесь нельзя."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Плагин "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " не ответил, поэтому невозможно показать, что задаёт это правило."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Правила"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить правила."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Плагин «"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "» сейчас не обрабатывает запросы этого типа. Эти правила не будут применяться, пока он не начнёт их обрабатывать."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Правила для типа «"
+    },
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Плагин "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " не ответил, поэтому невозможно показать результат для этого тайтла."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — подходит"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Проверьте, каким сохранённым правилам соответствует тайтл и как будет обработан запрос на него."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Плагин "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " не ответил. Показано только, чему соответствуют эти правила."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -166802,6 +167550,18 @@
     {
       "type": 0,
       "value": "Удалённо"
+    }
+  ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Медиа передаётся по прямому соединению между устройством и этим сервером."
     }
   ],
   "web.player.routeBadge.unknownNetwork": [

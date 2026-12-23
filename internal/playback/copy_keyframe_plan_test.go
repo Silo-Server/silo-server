@@ -625,6 +625,29 @@ func TestPlannedRestartFollowsTheSourceBytes(t *testing.T) {
 	if err := plan.checkSource(t.Context(), path); err != nil {
 		t.Errorf("a new inode ended the session: %v", err)
 	}
+	// A mount that reports a wrong ctime for a moment changes it back while
+	// the restart is still probing the file.
+	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
+		probeInputStart = func(context.Context, TranscodeOpts) (float64, error) { return 0, nil }
+		replace("original")
+		return 0, nil
+	}
+	replace("original")
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("a change during the recheck ended the session: %v", err)
+	}
+	// FFmpeg may have opened the other file, so the original coming back
+	// before another read must not hide it.
+	readIndex := loadKeyframeIndex
+	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
+		loadKeyframeIndex = readIndex
+		replace("original")
+		return keyframes.Index{}, keyframes.ErrNoIndex
+	}
+	replace("no index")
+	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("accepted a file without an index: %v", err)
+	}
 	replace("replaced")
 	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {
 		t.Errorf("accepted other bytes: %v", err)

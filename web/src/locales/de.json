@@ -2671,6 +2671,18 @@
       "value": "Anfragen genehmigen"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Lege hier nur dann einen Medientyp fest, wenn er von den allgemeinen Einstellungen für Anfragen abweicht. Ein Typ mit eigenem Limit zählt separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Titel anfragen"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -36552,10 +36564,58 @@
       "value": " Tg."
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Gerät"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Geräte"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Zuletzt aktiv"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Überschreibungen"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Benutzer"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Finde jedes Gerät, das diesen Server verwendet hat, und ändere seine Wiedergabeeinstellungen für jedes Profil."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "Anomalie"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Geräte"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -36568,6 +36628,16 @@
     {
       "type": 0,
       "value": "Gerät auswählen"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Zuletzt aktiv "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -36612,6 +36682,12 @@
       "value": "Benutzer öffnen"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Geräteeinstellungen"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -36652,6 +36728,66 @@
       "value": "Keine Geräte entsprechen deinen Filtern"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Beliebiger Zeitpunkt"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Letzte 24 Stunden"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letzter "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " Tag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letzte "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " Tage"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Alle Typen"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -36682,6 +36818,54 @@
       "value": "Viele Anpassungen"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vor über "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " Tag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vor über "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " Tagen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Gerätetyp"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -36698,6 +36882,22 @@
     {
       "type": 0,
       "value": "keine"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Beliebig"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " oder mehr"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -36854,6 +37054,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Konten"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -36948,6 +37182,64 @@
             {
               "type": 0,
               "value": " Geräten"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Geräte konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Weitere Geräte konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Weitere Benutzer konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Die Geräte dieses Benutzers konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Benutzer"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Benutzer"
             }
           ]
         }
@@ -37122,6 +37414,58 @@
     {
       "type": 0,
       "value": "Anomalie: Das Überschreibungsmuster weicht von Geräten derselben Plattform ab, oder das Gerät ist inaktiv"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " weitere"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Überschreibung"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Überschreibungen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -37350,6 +37694,24 @@
     {
       "type": 0,
       "value": "Unbenanntes Gerät"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Alle Geräte"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Ansicht"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Nach Benutzer"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -60537,6 +60899,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Hinzufügen"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Zu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hinzufügen"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60553,6 +60935,46 @@
     {
       "type": 0,
       "value": "Gespeicherten geheimen Wert behalten"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Neu"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Keine hinzugefügt"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nicht eingerichtet"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Entfernen"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Das Plugin verwendet diese Einstellungen nicht mehr, bis du sie erneut eingibst."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " entfernen?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -67214,6 +67636,12 @@
       "value": "Regel gelöscht"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Regel konnte nicht gespeichert werden"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -69945,7 +70373,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Für Apps wie Findroid, die Links zur Direktwiedergabe und zum Download ohne Anmeldung öffnen. Erlaubt den Zugriff für 2 Stunden, nachdem eine angemeldete App unter derselben IP-Adresse die Wiedergabe dieser Datei angefragt hat. Alle, die diese IP teilen (im selben Heimnetz, beim selben Mobilfunkanbieter oder im selben VPN), können sie ebenfalls abspielen – aktiviere diese Option nur, wenn du eine dieser Apps verwendest."
+      "value": "Für Apps wie Findroid, die Links zur Direktwiedergabe und zum Download ohne Anmeldung öffnen, und ältere Rivulet-Versionen, die Untertitel auf diese Weise laden. Erlaubt den Zugriff für 2 Stunden, nachdem eine angemeldete App unter derselben IP-Adresse die Wiedergabe dieser Datei angefragt hat. Alle, die diese IP teilen (im selben Heimnetz, beim selben Mobilfunkanbieter oder im selben VPN), können sie ebenfalls abspielen – aktiviere diese Option nur, wenn du eine dieser Apps verwendest."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -80060,6 +80488,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Wenn ein Titel "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -80686,6 +81124,12 @@
     {
       "type": 0,
       "value": "Admins können Anfragen immer genehmigen."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Allgemeine Einstellungen verwenden"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -81628,6 +82072,154 @@
     {
       "type": 0,
       "value": "Wohin sie gehen"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Was sie festlegt"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Anfragen, auf die sie zutrifft, folgen dann deinen anderen Regeln und den Einstellungen oben."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Regeln werden von oben nach unten angewendet. Die erste passende Regel, die eine Option festlegt, entscheidet darüber, und alles, was keine Regel festlegt, folgt den Einstellungen oben. Änderungen werden automatisch gespeichert."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Wähle, auf welche Anfragen diese Regel zutrifft und was sie festlegt."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jeder Film folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche Filme andere Einstellungen brauchen, etwa Anime oder Kindertitel."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jede Serie folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche Serien andere Einstellungen brauchen, etwa Anime oder Kindertitel."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jede Anfrage folgt den Einstellungen oben. Füge eine Regel hinzu, wenn manche andere Einstellungen brauchen."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Diese Regel verwendet eine Option, die diese Version von Silo noch nicht unterstützt, daher kann sie hier nicht gespeichert werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet, daher kann nicht angezeigt werden, was diese Regel festlegt."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regeln"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Regeln konnten nicht geladen werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " bearbeitet derzeit keine Anfragen dieser Art. Diese Regeln werden erst verwendet, sobald sich das ändert."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regeln für "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet, daher kann das Ergebnis für diesen Titel nicht angezeigt werden."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – trifft zu"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Teste, auf welche gespeicherten Regeln ein Titel zutrifft und wie eine Anfrage dafür behandelt würde."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hat nicht geantwortet. Es wird nur angezeigt, worauf diese Regeln zutreffen."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -140637,6 +141229,18 @@
     {
       "type": 0,
       "value": "Extern"
+    }
+  ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Medien werden über eine direkte Verbindung zwischen dem Gerät und diesem Server übertragen."
     }
   ],
   "web.player.routeBadge.unknownNetwork": [
