@@ -34,8 +34,6 @@ type Client struct {
 	unhealthy bool
 }
 
-func (c *Client) StartSeq() uint64 { return c.startSeq }
-
 type MetadataProviderClient struct {
 	client pluginv1.MetadataProviderClient
 	// orders serves ListEpisodeOrders; nil when the capability does not

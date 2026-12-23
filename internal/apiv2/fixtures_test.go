@@ -2654,7 +2654,7 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 type fakeCatalogCustomTags struct{}
 
 func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.FacetValue, error) {
-	return nil, nil
+	panic("unused")
 }
 
 // devicePreapprovalFixtureCases are the shapes the phone and TV apps decode

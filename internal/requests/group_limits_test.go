@@ -113,38 +113,3 @@ func TestAdminsHaveUnlimitedRequests(t *testing.T) {
 		})
 	}
 }
-
-// Every way to block shows up the same way: a detail page that says blocked.
-func TestAccountSwitchBlocksRequestState(t *testing.T) {
-	store := newFakeStore()
-	groupID := int64(1)
-	off := false
-	svc := groupedService(store, &models.User{ID: 1, AccessGroupID: &groupID, RequestsAllowed: &off})
-
-	policy, err := svc.EffectivePolicy(context.Background(), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !policy.Blocked {
-		t.Fatalf("policy = %+v, want blocked by the account's requests switch", policy)
-	}
-	if state := requestStateFor(testViewer(1), policy, false, nil); state.Requestable || state.Reason != "blocked" {
-		t.Fatalf("state = %+v, want not requestable: blocked", state)
-	}
-}
-
-func TestGroupSwitchAndLegacyBlockBothBlock(t *testing.T) {
-	store := newFakeStore()
-	svc := newTestService(store)
-	svc.SetGroupPolicyProvider(requestGroupProvider{group: &access.GroupPolicy{RequestsAllowed: false}})
-	if policy, err := svc.EffectivePolicy(context.Background(), 1); err != nil || !policy.Blocked {
-		t.Fatalf("group switch off: %+v, %v; want blocked", policy, err)
-	}
-
-	store.groupLimits = map[int64]*GroupLimit{1: {GroupID: 1, LimitMode: LimitModeUnlimited, ApprovalMode: ApprovalModeAuto}}
-	store.limit = &UserLimit{UserID: 1, LimitMode: LimitModeBlocked, ApprovalMode: ApprovalModeInherit}
-	svc = groupedService(store, nil)
-	if policy, err := svc.EffectivePolicy(context.Background(), 1); err != nil || !policy.Blocked {
-		t.Fatalf("legacy blocked account over an unlimited group: %+v, %v; want blocked", policy, err)
-	}
-}

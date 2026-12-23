@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
@@ -56,6 +57,16 @@ func TestWithinRatingLimits(t *testing.T) {
 			t.Errorf("%s: %v, %v; want %d", name, got, err, tc.want)
 		}
 	}
+}
+
+func (f *fakeStore) ListRequestedTMDB(_ context.Context, viewer Viewer, mediaType MediaType, ids []int) (map[int]bool, error) {
+	out := map[int]bool{}
+	for _, req := range f.requests {
+		if req.MediaType == mediaType && slices.Contains(ids, req.TMDBID) && req.RequestedByUserID == viewer.UserID && req.RequestedByProfileID == viewer.ProfileID {
+			out[req.TMDBID] = true
+		}
+	}
+	return out, nil
 }
 
 // A title counts as requested under an ID TMDB has replaced since, and

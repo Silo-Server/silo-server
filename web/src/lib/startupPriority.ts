@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
  */
 
 /** How long a widget waits at most when nothing marks the content loaded. */
-export const STARTUP_DEFER_FALLBACK_MS = 1500;
+const STARTUP_DEFER_FALLBACK_MS = 1500;
 
 let loaded = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -43,11 +43,4 @@ function getSnapshot() {
 /** True once the page's first content has loaded (or the fallback elapsed). */
 export function useCriticalContentLoaded(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
-
-/** Test hook: return to the initial, not-yet-loaded state. */
-export function resetCriticalContentLoadedForTests() {
-  loaded = false;
-  if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-  fallbackTimer = undefined;
 }

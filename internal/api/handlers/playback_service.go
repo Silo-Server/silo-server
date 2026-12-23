@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -423,9 +424,9 @@ func latestAcceptedSampleV2(ctx context.Context, store playback.ProgressStoreV3,
 // persistProgressV2 runs the side effects of a sample its receipt just
 // reported as the attempt's latest, and reconciles them with the attempt row:
 // another replica can accept a newer sequence before or during the write. A
-// store that orders samples itself writes only while the sample is still the
-// latest, so a write it made needs no second look at the row; every other
-// outcome does. The user store also orders samples across attempts by
+// store that orders samples itself checks that the sample is still the latest,
+// so one it accepted needs no second look at the row, written or not; every
+// other outcome does. The user store also orders samples across attempts by
 // acceptance time.
 func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.ProgressStoreV3, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) {
 	// Within one replica the passes are serialized per session so two local
@@ -457,8 +458,8 @@ func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.
 
 // writeProgressSideEffectsV2 applies one sample to the live session when this
 // replica holds it and to the user-store writer either way. It reports
-// whether the sample was still the attempt's latest when its resume point was
-// written (see persistProgress).
+// whether the store found the sample still the attempt's latest (see
+// persistProgress).
 func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) bool {
 	session, err := h.sessionMgr.GetSession(sessionID)
 	if err == nil && session != nil {
@@ -476,12 +477,17 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		}
 		if current, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil && current != nil {
 			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
-			latest := h.persistProgress(ctx, current, sample, acceptedAt)
+			latest := h.persistProgress(ctx, current, sample, acceptedAt, holdUntilV3(record))
 			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
 			return latest
 		}
 	}
-	return h.persistProgress(ctx, h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused), sample, acceptedAt)
+	session, err = h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
+	if err != nil {
+		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)
+		return false
+	}
+	return h.persistProgress(ctx, session, sample, acceptedAt, holdUntilV3(record))
 }
 
 // progressSideEffects orders one session's progress side effects on this
@@ -534,11 +540,10 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if loadErr != nil || file == nil {
 		return
 	}
-	targetID := playbackProgressTarget(file)
-	if targetID == "" {
+	event, ok := h.sessionScrobbleEvent(ctx, sess, file)
+	if !ok {
 		return
 	}
-	event := h.scrobbleEventForSession(ctx, sess, targetID, float64(file.Duration), sess.Position)
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
@@ -684,7 +689,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	reason := endReasonForStop(sessionID, receipt.StopID)
 	accepted := receipt.Accepted
-	ctx = withNativeStop(ctx, sessionID, receipt)
+	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
 	position, paused := 0.0, false
 	if accepted != nil {
@@ -716,7 +721,11 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if accepted == nil {
 		position = playback.PositionUnknown
 	}
-	session := h.attemptSessionV2(ctx, record, position, paused)
+	session, err := h.attemptSessionV2(ctx, record, position, paused)
+	if err != nil {
+		// Retried like a failed history write.
+		return "", err
+	}
 	carried := endWatch(ctx)
 	session.Watch = carried
 	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
@@ -741,7 +750,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	// The copy on another replica is dropped without telling providers, so
 	// the end recorded here does, unless its caller tells them itself.
-	if !leaveProviderNotice(ctx) {
+	if !leaveProviderNotice(ctx, result) {
 		h.notifyStoppedSession(ctx, session, result, reason)
 	}
 	return result.HistoryID, nil
@@ -749,8 +758,11 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 
 // attemptSessionV2 synthesizes the session the v1 writers read when this
 // replica does not hold the live one. Only the fields the writers consult are
-// populated.
-func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) *playback.Session {
+// populated. It fails when it cannot read the played file to tell whether the
+// attempt may save a part's progress: an attempt that did not negotiate
+// multipart_item_timeline_v1 must not save one, and the writer's own read of
+// the file could succeed where this one failed.
+func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) (*playback.Session, error) {
 	session := &playback.Session{
 		ID:                   record.SessionID,
 		UserID:               record.UserID,
@@ -762,11 +774,21 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	}
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
-		if file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID); err == nil && !sessionOwnsResumeTimelineV3(file) {
-			session.DisableProgressPersistence = true
+		file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		needsCheck := !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+		if needsCheck && err != nil && !isPlaybackFileLookupMissing(err) && ctx.Err() == nil {
+			// A detached writer used to get a second read. Retry the eligibility
+			// check here so a transient error cannot drop an ordinary sample.
+			file, err = h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		}
+		switch {
+		case err == nil:
+			session.DisableProgressPersistence = !sessionKeepsMultipartProgressV3(file, record.NormalizedRequest.ClientFeatures)
+		case needsCheck && !isPlaybackFileLookupMissing(err):
+			return nil, fmt.Errorf("load played file %d: %w", record.EffectiveMediaFileID, err)
 		}
 	}
-	return session
+	return session, nil
 }
 
 // attemptOwnedBy reports whether the attempt belongs to the caller's profile.
