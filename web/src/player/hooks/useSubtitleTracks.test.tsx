@@ -111,6 +111,32 @@ function renderTracks(initial: {
 }
 
 describe("useSubtitleTracks", () => {
+  // The server marks sidecar files itself. A track embedded in the media file
+  // arrives unmarked, and the player lays each line out by its own direction.
+  it.each([
+    {
+      name: "written for left-to-right players",
+      lines: ["...لأنه كان هنا", "!هيا بنا", "ماذا حدث للتو؟ -", "نعم"],
+      mark: "\u200e",
+    },
+    {
+      name: "written in reading order",
+      lines: ["لأنه كان هنا...", "- هيا بنا!", "...ماذا حدث.", "نعم"],
+      mark: "",
+    },
+  ])("keeps the punctuation of an Arabic track $name in place", async ({ lines, mark }) => {
+    const cues = lines.map((line, i) => `00:0${i}.000 --> 00:0${i}.900\n${line}\n\n`);
+    fetchMock.mockResolvedValue(vttResponse(`WEBVTT\n\n${cues.join("")}`));
+    const { result } = renderTracks({ origin: 0, durationRef: { current: 7200 } });
+    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(lines.length));
+
+    const track = createdTracks[0]!;
+    track.activeCues = [track.cues[0]!, new FakeVTTCue(0, 1, "Hello.")];
+    act(() => track.addEventListener.mock.calls.find(([type]) => type === "cuechange")![1]());
+
+    expect(result.current).toEqual([mark + lines[0], "Hello."]);
+  });
+
   it("adds cues rebased by the stream origin", async () => {
     fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:01:40.000 --> 00:01:44.000\nhello\n\n"));
 

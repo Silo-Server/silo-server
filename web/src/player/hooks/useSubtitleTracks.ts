@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LtrAuthoredTrack } from "../utils/ltrAuthoredCues";
 import { parseVTT, type ParsedCue } from "../utils/parseVTT";
 import type { PlayerSubtitleInfo } from "../types";
 import { isASSCodec, isBitmapCodec } from "../utils/subtitleCodecs";
@@ -222,7 +223,9 @@ export function useSubtitleTracks(
     for (const cue of restored?.cues ?? []) {
       sourceCues.set(`${cue.start}|${cue.end}|${cue.text}`, cue);
     }
+    const authored = new LtrAuthoredTrack();
     if (restored) {
+      authored.observe(restored.cues, stripVTTTags);
       const origin = appliedOriginRef.current;
       const delaySec = appliedDelayMsRef.current / 1000;
       addCuesToTrack(track, restored.cues, origin, delaySec, seenCueKeysRef.current);
@@ -245,7 +248,9 @@ export function useSubtitleTracks(
         setActiveCueTexts([]);
         return;
       }
-      setActiveCueTexts(Array.from(active).map((c) => stripVTTTags((c as VTTCue).text)));
+      setActiveCueTexts(
+        Array.from(active).map((c) => authored.layOut(stripVTTTags((c as VTTCue).text))),
+      );
     }
 
     track.addEventListener("cuechange", handleCueChange);
@@ -271,6 +276,7 @@ export function useSubtitleTracks(
     function addParsedCues(newCues: ParsedCue[]) {
       if (newCues.length === 0) return;
       dropPlaceholders();
+      authored.observe(newCues, stripVTTTags);
       // Cue timestamps come from ffmpeg in source-PTS. For copy-mode HLS
       // the player timeline is rebased to start at `streamOriginSeconds`,
       // so subtract it. For regular transcodes origin is 0 and the
