@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -16,6 +17,9 @@ type playbackCommandRecord struct {
 	Name      playback.CommandName
 	// Reason is the administrator's, which a confirmed stop records.
 	Reason string
+	// rejected is set once the player refuses the command. The command's
+	// ledger receipt shares it, and reads it without a lock.
+	rejected *atomic.Bool
 }
 
 // stopPlaybackSession stops a session. end's reason is PlaybackEndStopped or
@@ -325,9 +329,12 @@ func (h *PlaybackHandler) abortPlaybackSessionByID(ctx context.Context, sessionI
 	return h.abortPlaybackSession(ctx, session)
 }
 
-func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, name playback.CommandName, reason string) {
+// rememberRealtimeCommand records a command until its result, and returns
+// whether the player has rejected it (playbackCommandRecord.rejected).
+func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, name playback.CommandName, reason string) *atomic.Bool {
+	rejected := new(atomic.Bool)
 	if h == nil || commandID == "" || sessionID == "" {
-		return
+		return rejected
 	}
 
 	h.realtimeCommandMu.Lock()
@@ -335,8 +342,10 @@ func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, n
 		SessionID: sessionID,
 		Name:      name,
 		Reason:    reason,
+		rejected:  rejected,
 	}
 	h.realtimeCommandMu.Unlock()
+	return rejected
 }
 
 func (h *PlaybackHandler) forgetRealtimeCommand(commandID string) {

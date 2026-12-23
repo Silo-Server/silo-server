@@ -112,6 +112,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 		}
 		h.forgetRealtimeCommand(result.CommandID)
 		if result.Status != playback.RealtimeResultStatusCompleted {
+			record.rejected.Store(true)
 			// A rejected plan_invalidated leaves the client running a route the
 			// server has withdrawn, and the tracker's deadline was already
 			// canceled by the result. Fall back to the same session stop an
