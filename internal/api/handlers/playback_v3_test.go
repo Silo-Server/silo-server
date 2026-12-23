@@ -2187,6 +2187,7 @@ func TestPrepareTransportV3RoutesDirectPlayThroughProxyNode(t *testing.T) {
 	file.VideoTracks[0].Bitrate = 5_673
 	preview := identityProxyPlanV3(playback.DeliveryOriginalHTTPV3)
 	preview.Source = playback.SourceDescriptorFromFileV3(file, 0)
+	planner.estBitrateKbps = 0
 	handler.selectMediaHostV3(httptest.NewRequest(http.MethodPost, "/", nil), mediaAuthModeV3{}, playback.PlannerResultV3{Plan: preview, PlayMethod: playback.PlayDirect})
 	if planner.estBitrateKbps != 8_000 {
 		t.Fatalf("previewed bitrate = %d, want the file bitrate", planner.estBitrateKbps)

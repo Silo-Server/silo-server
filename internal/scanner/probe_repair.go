@@ -98,8 +98,10 @@ func needsPlaybackProbeRepair(file *models.MediaFile) bool {
 	return NeedsCriticalProbeRepair(file) || videoBitrateNeverRead(file)
 }
 
+// videoBitrateNeverRead leaves out a file whose own rate is unknown: a video
+// rate alone would let it pass a viewer's cap that counts everything sent.
 func videoBitrateNeverRead(file *models.MediaFile) bool {
-	return strings.EqualFold(file.Container, "mkv") && len(file.AudioTracks) > 1 &&
+	return strings.EqualFold(file.Container, "mkv") && file.Bitrate > 0 && len(file.AudioTracks) > 1 &&
 		len(file.VideoTracks) > 0 && file.VideoTracks[0].Bitrate <= 0 && !file.VideoTracks[0].BitrateRead
 }
 
@@ -462,6 +464,29 @@ func (e *PlaybackProbeEnsurer) knownCopySafetyVerdict(file *models.MediaFile) (b
 	return false, false
 }
 
+// acquireProbeSlot takes one of the process's probe slots. Only with wait does
+// it wait for one to free up, until ctx ends.
+func (e *PlaybackProbeEnsurer) acquireProbeSlot(ctx context.Context, wait bool) (release func(), ok bool) {
+	if e.probeSlots == nil {
+		return func() {}, true
+	}
+	release = func() { <-e.probeSlots }
+	select {
+	case e.probeSlots <- struct{}{}:
+		return release, true
+	default:
+	}
+	if !wait {
+		return nil, false
+	}
+	select {
+	case e.probeSlots <- struct{}{}:
+		return release, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
 // fileWithVideoBitrate returns a copy of file whose first video track has the
 // bitrate read for it, 0 when the file states none.
 func fileWithVideoBitrate(file *models.MediaFile, kbps int) *models.MediaFile {
@@ -557,17 +582,17 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		probeCtx, cancel := context.WithTimeout(sharedCtx, timeout)
 		defer cancel()
 		critical := NeedsCriticalProbeRepair(current)
-		if e.probeSlots != nil {
-			if !critical && len(e.probeSlots) == cap(e.probeSlots) {
-				return current, nil // plays without the bitrate; the next play reads it
-			}
-			select {
-			case e.probeSlots <- struct{}{}:
-				defer func() { <-e.probeSlots }()
-			case <-probeCtx.Done():
-				return nil, probeCtx.Err()
-			}
+		if !critical && !sameProbeFileRevision(file, current) {
+			return current, nil // replaced since the caller checked access to it
 		}
+		release, ok := e.acquireProbeSlot(probeCtx, critical)
+		if !ok && critical {
+			return nil, probeCtx.Err()
+		}
+		if !ok {
+			return current, nil // plays without the bitrate; the next play reads it
+		}
+		defer release()
 		probeFile := e.probeFile
 		if probeFile == nil {
 			marked := current.ProbeFailedAt != nil

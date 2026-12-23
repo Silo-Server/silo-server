@@ -189,11 +189,13 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 	file := func(container string, audioTracks int, track models.VideoTrack) *models.MediaFile {
 		track.Codec, track.ColorRange = "h264", "tv"
 		return &models.MediaFile{
-			Container: container, Duration: 7200, FileSize: 8 << 30, ProbeSource: "local", ProbeUpdatedAt: &probed,
+			Container: container, Bitrate: 12_000, Duration: 7200, FileSize: 8 << 30, ProbeSource: "local", ProbeUpdatedAt: &probed,
 			CodecVideo: "h264", CodecAudio: "ac3", Resolution: "1080p", Chapters: []models.MediaChapter{},
 			VideoTracks: []models.VideoTrack{track}, AudioTracks: make([]models.AudioTrack, audioTracks),
 		}
 	}
+	unknownRate := file("mkv", 2, models.VideoTrack{})
+	unknownRate.Bitrate = 0
 	for _, tc := range []struct {
 		name string
 		file *models.MediaFile
@@ -202,6 +204,7 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 		{name: "never read", file: file("mkv", 2, models.VideoTrack{}), want: true},
 		{name: "read but unknown", file: file("mkv", 2, models.VideoTrack{BitrateRead: true})},
 		{name: "known", file: file("mkv", 2, models.VideoTrack{Bitrate: 8_000})},
+		{name: "file rate unknown", file: unknownRate},
 		{name: "one audio track", file: file("mkv", 1, models.VideoTrack{})},
 		{name: "not Matroska", file: file("mp4", 2, models.VideoTrack{})},
 	} {
@@ -219,8 +222,9 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 	unread := file("mkv", 2, models.VideoTrack{})
 	unread.ID = 7
 	calls := 0
+	repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{unread.ID: unread}}
 	ensurer := &PlaybackProbeEnsurer{
-		fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{unread.ID: unread}},
+		fileRepo:    repo,
 		ffprobePath: "ffprobe", timeout: time.Second,
 		probeFile: func(context.Context, string, string) (*ProbeData, error) {
 			calls++
@@ -253,6 +257,12 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 		t.Fatalf("busy: tracks %+v, error %v, want the read skipped", got.VideoTracks, err)
 	}
 	<-ensurer.probeSlots
+	// The caller's file was replaced after its access check.
+	replaced := *unread
+	replaced.FileSize--
+	if got, err := ensurer.EnsureCopySafetyCached(t.Context(), &replaced); err != nil || got != &replaced || repo.files[unread.ID].VideoTracks[0].BitrateRead {
+		t.Fatalf("replaced: file %+v, error %v, want no read", got, err)
+	}
 	// The row moved to another library after the caller's access check.
 	held := *unread
 	unread.MediaFolderID = held.MediaFolderID + 1
@@ -263,7 +273,7 @@ func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
 	if got.MediaFolderID != held.MediaFolderID {
 		t.Fatal("the read replaced the row the caller had checked access to")
 	}
-	got = ensurer.fileRepo.(*probeRepairTestRepository).files[unread.ID]
+	got = repo.files[unread.ID]
 	if !got.VideoTracks[0].BitrateRead || len(got.AudioTracks) != 2 || len(got.Chapters) != 1 || got.Chapters[0].ThumbnailPath != "one.jpg" {
 		t.Fatalf("the read changed audio %+v or chapters %+v", got.AudioTracks, got.Chapters)
 	}
