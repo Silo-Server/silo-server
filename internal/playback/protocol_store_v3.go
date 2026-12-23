@@ -58,6 +58,8 @@ const (
 // ProgressReceiptV3 is the durable outcome of one ApplyProgress call.
 type ProgressReceiptV3 struct {
 	Outcome string
+	// AcceptedAt belongs to Accepted, including on a retry or stale request.
+	AcceptedAt time.Time
 	// Accepted is the latest sample the attempt holds after the call: the
 	// caller's sample when applied or replayed, the newer stored sample when
 	// stale, nil when nothing has been applied yet.
@@ -79,7 +81,10 @@ type LifecycleChangeV3 struct {
 // StopReceiptV3 is what a stop returns, and what every later stop of the same
 // attempt replays. It is stored on the attempt row as JSON.
 type StopReceiptV3 struct {
-	StopID string `json:"stop_id"`
+	// Unplayed is fixed when the stop wins the attempt row, including when a
+	// concurrent first frame or a stop on another replica raced the caller.
+	Unplayed bool   `json:"unplayed,omitempty"`
+	StopID   string `json:"stop_id"`
 	// Accepted is the final sample the stop settled on: the stop's own final
 	// sample when it was newer than the row, otherwise the last applied
 	// progress sample; nil when the attempt never reported progress.
@@ -96,6 +101,13 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
+	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
+	// for an attempt without a sample or one written before stamping began.
+	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
+	// PlayedAt is when an explicit stop's session last played before the stop,
+	// or its start. It orders the stop's position against other sessions, on
+	// whichever server finishes it. A stop an older server sealed has none.
+	PlayedAt time.Time `json:"played_at,omitzero"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -127,6 +139,10 @@ type ProgressStoreV3 interface {
 }
 
 type AttemptRecordV3 struct {
+	// PartyPreparationRevision is nonzero only for a Watch Party selection
+	// that is still waiting for its first advancing frame.
+	PartyPreparationRevision int64
+
 	PlaybackAttemptID      string
 	SessionID              string
 	UserID                 int
@@ -164,6 +180,9 @@ type AttemptRecordV3 struct {
 	// A replica reaping a stale local copy compares it with its own activity
 	// clock, since requests can land on other replicas.
 	LastSampleAt time.Time
+	// The memory store tracks sample acceptance separately because a replan
+	// advances LastSampleAt for recovery. Postgres keeps this in last_sample.
+	acceptedSampleAt time.Time
 	// CreatedAt is when the attempt row was saved, which is when its session
 	// started. SaveAttempt ignores it.
 	CreatedAt time.Time
@@ -358,6 +377,15 @@ type RouteEventRecordV3 struct {
 	ClientBuild   string
 	ClientChannel string
 	ClientModel   string
+	// RouteSnapshot and OutcomeSessionID feed the plan outcome fold and are
+	// never read from a client: they sit on the record, not on the wire type
+	// RouteEventV3. The server's own start and replan emitters set
+	// RouteSnapshot to the route they just committed; ReportRouteEventV2 sets
+	// OutcomeSessionID to the session of the attempt identity it read, which
+	// is how a client that reports by attempt id alone reaches its session's
+	// row. The raw row keeps the event's own session_id.
+	RouteSnapshot    *PlanRouteSnapshotV3
+	OutcomeSessionID string
 }
 
 type ReplanLeaseStateV3 string
@@ -402,6 +430,11 @@ type PlanStoreV3 interface {
 	// repeats an event_id already stored for its attempt is a no-op and
 	// returns false, so derived metrics count a retried report once.
 	RecordRouteEvent(context.Context, RouteEventRecordV3) (inserted bool, err error)
+	// RecordPlanOutcome merges one stored route event's evidence into its
+	// plan's outcome row; RecordStartRefusal stores one refused start. Both
+	// feed the admin Problems view, which a DB-less deployment does not have.
+	RecordPlanOutcome(context.Context, PlanOutcomeV3) error
+	RecordStartRefusal(context.Context, StartRefusalV3) error
 	CleanupExpired(context.Context, time.Time) (int64, error)
 }
 
@@ -457,6 +490,9 @@ func (s *MemoryPlanStoreV3) SaveAttempt(_ context.Context, record AttemptRecordV
 		}
 	}
 	for _, existing := range s.attempts {
+		if partyPreparationConflict(existing, record) && existing.ExpiresAt.After(now) {
+			return ErrPartyPreparationExists
+		}
 		if existing.PlaybackAttemptID != record.PlaybackAttemptID && (record.SessionID == "" || existing.SessionID != record.SessionID) {
 			continue
 		}
@@ -468,6 +504,7 @@ func (s *MemoryPlanStoreV3) SaveAttempt(_ context.Context, record AttemptRecordV
 	}
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = 0, nil, nil, ""
 	record.CreatedAt = now
+	record.acceptedSampleAt = time.Time{}
 	record.LastSampleAt = now
 	s.attempts[record.PlaybackAttemptID] = record
 	return nil
@@ -601,8 +638,10 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	entry.updatedAt = now
 	s.replans[key] = entry
 	record.CreatedAt = existing.CreatedAt
+	record.PartyPreparationRevision = existing.PartyPreparationRevision
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
 	record.LastSampleAt = now
+	record.acceptedSampleAt = existing.acceptedSampleAt
 	record.PlanAttribution = AdvancePlanAttribution(existing.PlanAttribution, baseReplanRequestID, record.PlanAttribution)
 	s.attempts[attemptID] = record
 	return nil
@@ -722,6 +761,12 @@ func (s *MemoryPlanStoreV3) RecordRouteEvent(_ context.Context, record RouteEven
 	return true, nil
 }
 
+// RecordPlanOutcome and RecordStartRefusal store nothing: the Problems view
+// reads PostgreSQL, which the memory store's DB-less deployment does not have.
+func (s *MemoryPlanStoreV3) RecordPlanOutcome(context.Context, PlanOutcomeV3) error { return nil }
+
+func (s *MemoryPlanStoreV3) RecordStartRefusal(context.Context, StartRefusalV3) error { return nil }
+
 func (s *MemoryPlanStoreV3) CleanupExpired(_ context.Context, now time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -756,30 +801,34 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	if record.StoppedAt != nil {
 		return ProgressReceiptV3{}, ErrAttemptStoppedV3
 	}
-	if sample.Sequence > record.LastSequence {
-		now := time.Now()
-		applied := sample
-		record.LastSequence, record.LastSample = sample.Sequence, &applied
-		record.LastSampleAt = now
-		if s.pausedAt == nil {
-			s.pausedAt = make(map[string]time.Time)
-		}
-		if sample.IsPaused {
-			if _, alreadyPaused := s.pausedAt[sessionID]; !alreadyPaused {
-				s.pausedAt[sessionID] = now
-			}
-		} else {
-			delete(s.pausedAt, sessionID)
-		}
-		s.attempts[attemptID] = *record
-		return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample}, nil
+	if record.PartyPreparationRevision != 0 || sample.Sequence <= record.LastSequence {
+		return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample, record.acceptedSampleAt)
 	}
-	return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample)
+	now := time.Now()
+	applied := sample
+	// A paused client that only repeats its position has not played since.
+	if last := record.LastSample; last == nil || !last.IsPaused || !sample.IsPaused || last.Position != sample.Position || record.acceptedSampleAt.IsZero() {
+		record.acceptedSampleAt = now
+	}
+	record.LastSequence, record.LastSample = sample.Sequence, &applied
+	record.LastSampleAt = now
+	if s.pausedAt == nil {
+		s.pausedAt = make(map[string]time.Time)
+	}
+	if sample.IsPaused {
+		if _, alreadyPaused := s.pausedAt[sessionID]; !alreadyPaused {
+			s.pausedAt[sessionID] = now
+		}
+	} else {
+		delete(s.pausedAt, sessionID)
+	}
+	s.attempts[attemptID] = *record
+	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: record.acceptedSampleAt}, nil
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected
 // against the row's committed state; shared by the memory and Postgres stores.
-func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, sample ProgressSampleV3) (ProgressReceiptV3, error) {
+func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, sample ProgressSampleV3, acceptedAt time.Time) (ProgressReceiptV3, error) {
 	var accepted *ProgressSampleV3
 	if last != nil {
 		copy := *last
@@ -787,11 +836,26 @@ func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, samp
 	}
 	if sample.Sequence == lastSequence && last != nil {
 		if last.Position == sample.Position && last.IsPaused == sample.IsPaused {
-			return ProgressReceiptV3{Outcome: ProgressReplayedV3, Accepted: accepted}, nil
+			return ProgressReceiptV3{Outcome: ProgressReplayedV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
 		}
 		return ProgressReceiptV3{}, ErrProgressConflictV3
 	}
-	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted}, nil
+	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
+}
+
+// ReleaseMultipartHold drops the attempt's hold (MultipartStartV3).
+func (s *MemoryPlanStoreV3) ReleaseMultipartHold(_ context.Context, sessionID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attemptID, record := s.findAttemptLocked(sessionID)
+	if record == nil || record.NormalizedRequest.MultipartStart == nil {
+		return nil
+	}
+	released := *record.NormalizedRequest.MultipartStart
+	released.HoldUntilSeconds = 0
+	record.NormalizedRequest.MultipartStart = &released
+	s.attempts[attemptID] = *record
+	return nil
 }
 
 func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
@@ -811,17 +875,21 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		}
 		return receipt, false, nil
 	}
-	if final != nil && final.Sequence > record.LastSequence {
+	now := time.Now()
+	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt, PlayedAt: record.acceptedSampleAt}
+	if receipt.PlayedAt.IsZero() {
+		receipt.PlayedAt = record.CreatedAt
+	}
+	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
+		receipt.AcceptedSampleAt = now
 	}
-	now := time.Now()
 	record.StoppedAt = &now
 	record.StopID = stopID
 	record.LastSampleAt = now
 	delete(s.pausedAt, sessionID)
 	s.attempts[attemptID] = *record
-	receipt := StopReceiptV3{StopID: stopID}
 	if record.LastSample != nil {
 		accepted := *record.LastSample
 		receipt.Accepted = &accepted

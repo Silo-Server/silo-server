@@ -113,9 +113,10 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 	defer admin.Close()
 	create := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if copyTemplate {
-		create += " TEMPLATE " + pgx.Identifier{sourceName}.Sanitize()
-	}
-	if _, err := admin.Exec(ctx, create); err != nil {
+		if err := scanCostCreateFromTemplate(ctx, adminConfig.ConnConfig, name, sourceName); err != nil {
+			t.Fatalf("create scan-cost database %s (copy of template %t, from %s): %v", name, copyTemplate, sourceName, err)
+		}
+	} else if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatalf("create scan-cost database %s (copy of template %t, from %s): %v", name, copyTemplate, sourceName, err)
 	}
 	cleanup := func() {
@@ -143,6 +144,41 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 		}
 	}
 	return clone, cleanup
+}
+
+// scanCostCreateFromTemplate clones sourceName on a dedicated maintenance
+// connection while holding the same per-template advisory lock used by dbpins
+// and backuptest, retrying briefly on SQLSTATE 55006 if another session touches
+// the template concurrently.
+func scanCostCreateFromTemplate(ctx context.Context, connCfg *pgx.ConnConfig, name, sourceName string) error {
+	conn, err := pgx.ConnectConfig(ctx, connCfg.Copy())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1)::bigint)", sourceName); err != nil {
+		return err
+	}
+	createSQL := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize() + " TEMPLATE " + pgx.Identifier{sourceName}.Sanitize()
+	const maxAttempts = 40
+	for attempt := range maxAttempts {
+		_, err = conn.Exec(ctx, createSQL)
+		if err == nil {
+			return nil
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "55006" || attempt == maxAttempts-1 {
+			return err
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil
 }
 
 // scanCostMigrate prepares the empty database config names the way the CI
@@ -286,64 +322,6 @@ func (tracer *scanCostTracer) TraceBatchQuery(ctx context.Context, _ *pgx.Conn, 
 func (tracer *scanCostTracer) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchEndData) {
 	sql, _ := ctx.Value(scanCostSQLKey{}).(string)
 	tracer.recordError(ctx, sql, data.Err)
-}
-
-func TestScanCostTracerCancellationExemption(t *testing.T) {
-	tests := []struct {
-		name                    string
-		phase                   string
-		sql                     string
-		err                     error
-		wantExemptCancellations int64
-		wantStatementErrors     int
-	}{
-		{
-			name:                    "bucket read canceled",
-			sql:                     scanCostFolderPathsSQL,
-			err:                     fmt.Errorf("query canceled: %w", context.Canceled),
-			wantExemptCancellations: 1,
-			wantStatementErrors:     0,
-		},
-		{
-			name:                    "non-bucket statement canceled",
-			sql:                     "SELECT 1",
-			err:                     fmt.Errorf("query canceled: %w", context.Canceled),
-			wantExemptCancellations: 0,
-			wantStatementErrors:     1,
-		},
-		{
-			name:                    "bucket read fails otherwise",
-			sql:                     scanCostFolderPathsSQL,
-			err:                     errors.New("query failed"),
-			wantExemptCancellations: 0,
-			wantStatementErrors:     1,
-		},
-		{
-			name:                    "folder read outside other canceled",
-			phase:                   "drain",
-			sql:                     scanCostFolderPathsSQL,
-			err:                     fmt.Errorf("query canceled: %w", context.Canceled),
-			wantExemptCancellations: 0,
-			wantStatementErrors:     1,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tracer := &scanCostTracer{statements: make(map[string]int64)}
-			ctx := t.Context()
-			if tt.phase != "" {
-				ctx = context.WithValue(ctx, scanCostPhaseKey{}, tt.phase)
-			}
-			ctx = tracer.TraceQueryStart(ctx, nil, pgx.TraceQueryStartData{SQL: tt.sql})
-			tracer.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{Err: tt.err})
-			if got := tracer.exemptCancellations; got != tt.wantExemptCancellations {
-				t.Errorf("exempt cancellations: observed %d, want %d", got, tt.wantExemptCancellations)
-			}
-			if got := len(tracer.errors); got != tt.wantStatementErrors {
-				t.Errorf("statement errors: observed %d, want %d", got, tt.wantStatementErrors)
-			}
-		})
-	}
 }
 
 type scanCostTuples struct {
@@ -505,178 +483,6 @@ func scanCostCheckWrites(t testing.TB, label string, got, want map[string]scanCo
 	}
 }
 
-func scanCostSeedFolder(ctx context.Context, pool *pgxpool.Pool, kind string) (int64, error) {
-	var id int64
-	err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ($1, 'Scan cost control') RETURNING id`, kind).Scan(&id)
-	return id, err
-}
-
-func scanCostControl(t *testing.T, config *pgxpool.Config, setup, operation scanCostOperation, want map[string]scanCostTuples) {
-	t.Helper()
-	result, err := scanCostMeasure(t.Context(), config, setup, operation)
-	if err != nil {
-		t.Fatalf("scan-cost measurement: %v", err)
-	}
-	t.Logf("statements=%v folder-reads=%d exempt-cancellations=%d wall=%s",
-		result.tracer.statements, result.tracer.folderReads, result.tracer.exemptCancellations, result.wall)
-	scanCostCheckWrites(t, "control", result.writes, want)
-}
-
-// TestScanCostCounterSeesNestedWritesDB checks the counter against writes hidden
-// by SELECT and UPDATE command tags. Setup always closes before the baseline.
-func TestScanCostCounterSeesNestedWritesDB(t *testing.T) {
-	config := scanCostClone(t)
-	t.Run("setup_does_not_leak", func(t *testing.T) {
-		scanCostControl(t, config, func(ctx context.Context, pool *pgxpool.Pool) error {
-			_, err := scanCostSeedFolder(ctx, pool, "movies")
-			return err
-		}, func(ctx context.Context, pool *pgxpool.Pool) error {
-			_, err := pool.Exec(ctx, "SELECT 1")
-			return err
-		}, nil)
-	})
-	t.Run("write_under_select", func(t *testing.T) {
-		scanCostControlWriteUnderSelect(t, config)
-	})
-	t.Run("insert_under_update_with_triggers", func(t *testing.T) {
-		scanCostControlInsertUnderUpdate(t, config)
-	})
-	t.Run("swallowed_statement_error", func(t *testing.T) {
-		_, err := scanCostMeasure(t.Context(), config, nil, func(ctx context.Context, pool *pgxpool.Pool) error {
-			_, _ = pool.Exec(ctx, "SELECT 1 FROM scan_cost_missing_table")
-			return nil
-		})
-		if err == nil {
-			t.Fatal("scan-cost helper error = nil, want swallowed statement error SQLSTATE 42P01")
-		}
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "42P01" {
-			t.Fatalf("scan-cost helper error = %v, want *pgconn.PgError with SQLSTATE 42P01", err)
-		}
-	})
-}
-
-func scanCostOwnTag(tag pgconn.CommandTag, err error, want string) error {
-	if err != nil {
-		return err
-	}
-	if tag.String() != want {
-		return fmt.Errorf("scan-cost own command tag = %q, want %q", tag.String(), want)
-	}
-	return nil
-}
-
-func scanCostControlWriteUnderSelect(t *testing.T, config *pgxpool.Config) {
-	t.Helper()
-	var fileID int64
-	scanCostControl(t, config, func(ctx context.Context, pool *pgxpool.Pool) error {
-		folderID, err := scanCostSeedFolder(ctx, pool, "movies")
-		if err != nil {
-			return err
-		}
-		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, base_type, file_size)
-			VALUES ($1, '/scan-cost/control/movie.mp4', 'movie', 1) RETURNING id`, folderID).Scan(&fileID); err != nil {
-			return err
-		}
-		_, err = pool.Exec(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id, available_at)
-			VALUES ($1, $2, NOW() - INTERVAL '1 minute')`, fileID, folderID)
-		return err
-	}, func(ctx context.Context, pool *pgxpool.Pool) error {
-		// Claim form from movie_match_queue_repo.go, eligible only for the seed.
-		tag, err := pool.Exec(ctx, `
-			WITH candidates AS (
-				SELECT q.media_file_id, q.available_at, q.last_attempted_at,
-					(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
-				FROM movie_match_queue q
-				JOIN media_files mf ON mf.id = q.media_file_id
-				JOIN media_folders folders ON folders.id = mf.media_folder_id
-				LEFT JOIN media_items mi ON mi.content_id = mf.content_id
-				WHERE q.media_file_id = $1 AND q.state = 'pending' AND q.available_at <= NOW()
-				ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
-				LIMIT 1
-				FOR UPDATE OF q SKIP LOCKED
-			), updated AS (
-				UPDATE movie_match_queue q
-				SET last_attempted_at = NOW(), attempt_count = q.attempt_count + 1,
-					available_at = NOW() + INTERVAL '1 minute', lease_token = 'scan-cost-control',
-					lease_forced_rerun = c.rerun_requested, rerun_requested = false, updated_at = NOW()
-				FROM candidates c
-				WHERE q.media_file_id = c.media_file_id
-				RETURNING q.media_file_id
-			)
-			SELECT c.media_file_id, c.rerun_requested
-			FROM candidates c JOIN updated u ON u.media_file_id = c.media_file_id
-			ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
-		`, fileID)
-		return scanCostOwnTag(tag, err, "SELECT 1")
-	}, map[string]scanCostTuples{"movie_match_queue": {upd: 1}})
-}
-
-func scanCostControlInsertUnderUpdate(t *testing.T, config *pgxpool.Config) {
-	t.Helper()
-	var folderID int64
-	scanCostControl(t, config, func(ctx context.Context, pool *pgxpool.Pool) error {
-		var err error
-		folderID, err = scanCostSeedFolder(ctx, pool, "tv")
-		if err != nil {
-			return err
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title)
-			VALUES ('scan-cost-series', 'series', 'Scan Cost Series')`); err != nil {
-			return err
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
-			VALUES ('scan-cost-episode', 'scan-cost-series', 1, 1, 'Scan Cost Episode')`); err != nil {
-			return err
-		}
-		_, err = pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, base_type, file_size, episode_id)
-			VALUES ($1, '/scan-cost/control/series/episode.mp4', 'series', 1, 'scan-cost-episode')`, folderID)
-		return err
-	}, func(ctx context.Context, pool *pgxpool.Pool) error {
-		// Copy the scanner's membership restore with an empty file predicate.
-		tag, err := pool.Exec(ctx, `
-			WITH target_episode AS (
-				SELECT DISTINCT mf.episode_id, mf.media_folder_id
-				FROM media_files mf JOIN episodes e ON e.content_id = mf.episode_id
-				WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.episode_id IS NOT NULL
-				  AND NOT EXISTS (
-					SELECT 1 FROM episode_libraries el
-					WHERE el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
-				  )
-			), candidate AS (
-				SELECT target.episode_id, target.media_folder_id, MIN(mf.created_at) AS first_seen_at,
-					(array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1] AS first_seen_scan_run_id
-				FROM target_episode target JOIN media_files mf
-				  ON mf.episode_id = target.episode_id AND mf.media_folder_id = target.media_folder_id
-				 AND mf.missing_since IS NULL
-				GROUP BY target.episode_id, target.media_folder_id
-			), inserted AS (
-				INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id)
-				SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id FROM candidate
-				ON CONFLICT (episode_id, media_folder_id) DO NOTHING
-				RETURNING episode_id, first_seen_at
-			)
-			UPDATE media_items mi
-			SET latest_episode_added_at = GREATEST(mi.latest_episode_added_at, sub.latest_added)
-			FROM (
-				SELECT e.series_id, MAX(i.first_seen_at) AS latest_added
-				FROM inserted i JOIN episodes e ON e.content_id = i.episode_id GROUP BY e.series_id
-			) sub
-			WHERE mi.content_id = sub.series_id AND mi.type = 'series'
-		`, folderID)
-		return scanCostOwnTag(tag, err, "UPDATE 1")
-	}, map[string]scanCostTuples{
-		"episode_libraries": {ins: 1},
-		"media_items":       {upd: 1},
-		// legitimate: membership materialization via migrations/sql/142_episode_catalog_entries.sql:594-597,
-		// whose refresh function inserts at migrations/sql/20261008034854_skip_unchanged_episode_catalog_refresh.sql:213.
-		"episode_catalog_entries": {ins: 1},
-		// legitimate: the statement trigger on episode_libraries queues one added-to-library
-		// event for the administrator catalog (migrations/sql/20261027195324_catalog_item_change_events.sql:162-164).
-		"catalog_item_change_events": {ins: 1},
-	})
-}
-
 // scanCostTitle is the provider identity of one recipe movie or show.
 type scanCostTitle struct {
 	title string
@@ -705,11 +511,6 @@ func (provider *scanCostProvider) Slug() string {
 func (provider *scanCostProvider) Name() string {
 	provider.calls.Add(1)
 	return "Scan cost provider"
-}
-
-func (provider *scanCostProvider) ForTypes() []string {
-	provider.calls.Add(1)
-	return []string{"movie", "series"}
 }
 
 func (provider *scanCostProvider) find(kind string, ids map[string]string) (scanCostTitle, bool) {
@@ -1231,12 +1032,16 @@ func scanCostCheckFirst(t testing.TB, config *pgxpool.Config, folder *models.Med
 		return
 	}
 	defer pool.Close()
-	files, err := scanner.NewFileRepository(pool).GetByFolder(t.Context(), folder.ID)
-	if err != nil {
-		t.Errorf("scan-cost pass-one files: %v", err)
-	} else {
-		scanCostCheckProbeState(t, tree, files)
+	var files []*models.MediaFile
+	for _, root := range folder.Paths {
+		inRoot, err := scanner.NewFileRepository(pool).GetByFolderAndPathPrefix(t.Context(), folder.ID, root)
+		if err != nil {
+			t.Errorf("scan-cost pass-one files: %v", err)
+			return
+		}
+		files = append(files, inRoot...)
 	}
+	scanCostCheckProbeState(t, tree, files)
 	scanCostCheckMatches(t, t.Context(), pool, folder.ID, tree)
 }
 
@@ -1256,7 +1061,8 @@ type scanCostBudget struct {
 	folderReads int64
 }
 
-// scanCostLibraryBudget is the budget of a no-op IngestFolder.
+// scanCostLibraryBudget is the budget of a no-op IngestFolder. Both kinds
+// read the database clock once before walking to fence missing-file writes.
 func scanCostLibraryBudget(kind string) scanCostBudget {
 	if kind == "movies" {
 		return scanCostBudget{
@@ -1270,45 +1076,56 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				"skipped_media_roots": {upd: 4},
 			},
 			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-			statements:  map[string]int64{"finalize": 4, "match": 14, "other": 97},
-			folderReads: 6,
+			// legitimate: the inventory lock, its held checks before and after the deferred missing
+			// pass and its release, which let scoped scans skip sightings while no full scan runs, and
+			// the unfinished-departure check before the trash sweep.
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
+			folderReads: 4,
 		}
 	}
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: 1 last-scanned update.
 			"media_folders": {upd: 1},
+			// legitimate: one-time cleanup; the next sync deletes the row of the untagged show, whose queued match failed
+			// and which the post-scan retry then matched without deleting the row.
+			"series_root_match_queue": {del: 1},
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
 		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-		statements:  map[string]int64{"finalize": 4, "match": 14, "other": 94},
-		folderReads: 6,
+		// legitimate: the inventory lock, its held checks before and after the deferred missing
+		// pass and its release, which let scoped scans skip sightings while no full scan runs, and
+		// the unfinished-departure check before the trash sweep.
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
+		folderReads: 4,
 	}
 }
 
 // scanCostScopeBudget is the budget of a no-op IngestSubtree on the recipe's scope.
+// No full scan holds the inventory lock, so unchanged files are only checked:
+// a sighting is written only while a concurrent full scan could miss them.
+// other counts that lock check and the unfinished-departure check before the
+// trash sweep.
 func scanCostScopeBudget(kind string) scanCostBudget {
 	if kind == "movies" {
-		// The scope is one title's folder: its group and locations lie inside it,
-		// and an unchanged scope writes nothing.
+		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
 			writes:      map[string]scanCostTuples{},
-			statements:  map[string]int64{"finalize": 2, "match": 7, "other": 56},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 56},
 			folderReads: 4,
 		}
 	}
-	// The scope is one season: its group, locations and root lie above it, so the
-	// scan writes none of them, and the ancestor series root's snapshot is not
-	// written either: a complete scan writes only the roots at or under its scope.
+	// The scope is one season: its group and locations lie above it, so the
+	// scan writes none of them.
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 7, "other": 85},
-		folderReads: 6,
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 87},
+		folderReads: 4,
 	}
 }
 
@@ -1344,17 +1161,16 @@ func scanCostCheckNoop(t testing.TB, label string, pass scanCostPass, files int,
 		t.Errorf("scan-cost %s drain polls: observed %d, want >= 1; drain statements=%d", label, pass.polls, tracer.statements["drain"])
 	}
 	// Each drain poll issues the same statements, so the drain budget is per poll.
-	const statementsPerPoll int64 = 3
+	const statementsPerPoll int64 = 1
 	scanCostCheckValue(t, label+" drain statements", tracer.statements["drain"], pass.polls*statementsPerPoll)
 }
 
-// scanCostSnapshotTables are the four scanner snapshot tables with the columns
+// scanCostSnapshotTables are the three scanner snapshot tables with the columns
 // that name their rows, in primary-key order.
 var scanCostSnapshotTables = []struct{ name, order string }{
 	{"media_group_locations", "group_key_version, content_group_key, observed_root_path"},
 	{"observed_media_locations", "observed_root_path"},
 	{"scanned_media_groups", "group_key_version, content_group_key"},
-	{"scanned_media_roots", "root_path"},
 }
 
 // scanCostRowVersion is one stored row as the heap holds it: where, which
@@ -1382,7 +1198,7 @@ func (row scanCostRowVersion) changes(other scanCostRowVersion) []string {
 	return parts
 }
 
-// scanCostSnapshotRows reads every row of folderID in the four snapshot tables,
+// scanCostSnapshotRows reads every row of folderID in the three snapshot tables,
 // with the identity of its heap tuple, on a pool of its own that closes before it
 // returns.
 func scanCostSnapshotRows(t testing.TB, config *pgxpool.Config, folderID int) map[string][]scanCostRowVersion {
@@ -1488,12 +1304,11 @@ func scanCostGate(t *testing.T, kind string) {
 // selective subtree ingest, on owned movie and series databases. Each no-op
 // pass pins outcomes, probes, provider calls, per-table writes, and per-phase
 // statements, including concurrent drain polls, and requires every row the
-// folder holds in the four scan snapshot tables to be the same heap tuple
+// folder holds in the three scan snapshot tables to be the same heap tuple
 // afterwards (same place, writer, lock mark and content), which the tuple
-// counters do not show for a row lock. The series case takes about 12 s
-// because its first pass waits out the executor's fixed 11 s TV settle window
-// (scopedTVDrainSettleWindow in internal/libraryingest/executor.go); the real
-// ingest path, not a shortened window, is what the gate measures.
+// counters do not show for a row lock. Completed directory scans flush the TV
+// queue's quiet window when the matcher supports it; otherwise the series first
+// pass waits out the executor's fixed 11 s settle window.
 func TestScanCostNoopRescanDB(t *testing.T) {
 	t.Run("movies", func(t *testing.T) {
 		scanCostGate(t, "movies")

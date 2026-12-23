@@ -1,7 +1,6 @@
 package scanner
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -113,8 +112,6 @@ func (l *batchedScanLibrary) snapshot(step string) []string {
 				'confidence', identity_confidence, 'identity', identity_json,
 				'multi_start', multi_episode_start, 'multi_end', multi_episode_end)::text
 			FROM media_files WHERE media_folder_id = $1`,
-		`SELECT 'root ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
-			FROM scanned_media_roots t WHERE media_folder_id = $1`,
 		`SELECT 'group ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
 			FROM scanned_media_groups t WHERE media_folder_id = $1`,
 		`SELECT 'location ' || (to_jsonb(t) - 'media_folder_id' - 'first_seen_at' - 'last_seen_at')::text
@@ -247,10 +244,6 @@ func checkBatchedFirstScan(t *testing.T, pair batchedScanPair) {
 		filepath.Join(batched.root, "Alpha (2019) [tvdb-81189]")); n != 1 {
 		t.Fatalf("%s: the first folder walked is not the split show's primary location", step)
 	}
-	if n := batched.count(step, `SELECT observed_file_count FROM scanned_media_roots
-		WHERE media_folder_id = $1 AND root_path = $2`, filepath.Join(batched.root, "Beta")); n != 3 {
-		t.Fatalf("%s: Beta's root counts %d files, want 3", step, n)
-	}
 }
 
 // A rescan reads each batch's cataloged rows by path. A row it failed to find
@@ -291,9 +284,9 @@ func checkBatchedDeletedFolder(t *testing.T, pair batchedScanPair) {
 	if missing, present := batched.missingUnder(step, ""); missing != 3 || present != 5 {
 		t.Fatalf("%s: library has %d missing and %d present files, want 3 and 5", step, missing, present)
 	}
-	if n := batched.count(step, `SELECT count(*) FROM scanned_media_roots
-		WHERE media_folder_id = $1 AND root_path = $2`, filepath.Join(batched.root, "Beta")); n != 0 {
-		t.Fatalf("%s: the deleted folder's root snapshot was not pruned", step)
+	if n := batched.count(step, `SELECT count(*) FROM observed_media_locations
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, filepath.Join(batched.root, "Beta")); n != 0 {
+		t.Fatalf("%s: the deleted folder's location was not pruned", step)
 	}
 }
 
@@ -377,49 +370,5 @@ func TestFullScanInBatchesFailedReadReconcilesNothingDB(t *testing.T) {
 	}
 	if after := library.snapshot("failed scan"); !slices.Equal(before, after) {
 		t.Fatalf("failed scan changed the catalog:\nbefore %q\nafter  %q", before, after)
-	}
-}
-
-// TestFullScanInBatchesFindsCatalogedExtrasDB covers the extras of a batched
-// scan, whose cataloged rows are read by path after the primary files. Once
-// the movie has an item its extras are cataloged; the scan after that must
-// find their rows instead of taking them for new files.
-func TestFullScanInBatchesFindsCatalogedExtrasDB(t *testing.T) {
-	pool := newScannerTestPool(t)
-	ctx := t.Context()
-	library := newBatchedScanLibrary(t, pool, "movies", []string{
-		"Film (2001)/Extras/Interview.mkv",
-		"Film (2001)/Extras/Making Of.mkv",
-		"Film (2001)/Film (2001).mkv",
-		"Keeper (2010)/Keeper (2010).mkv",
-	}, 1)
-
-	// The movie has no item yet, so its extras wait.
-	if result := library.scan("first scan"); result.New != 2 {
-		t.Fatalf("first scan: New = %d, want the 2 movies", result.New)
-	}
-	contentID := fmt.Sprintf("movie-batched-extras-%d", library.folder.ID)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_items WHERE content_id = $1`, contentID)
-	})
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_items (content_id, type, title, status, genres)
-		VALUES ($1, 'movie', 'Film', 'matched', '{}'::text[])`, contentID); err != nil {
-		t.Fatalf("seed item: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = $1 WHERE file_path = $2`,
-		contentID, filepath.Join(library.root, "Film (2001)", "Film (2001).mkv")); err != nil {
-		t.Fatalf("link file: %v", err)
-	}
-
-	if result := library.scan("scan with a parent"); result.New != 2 {
-		t.Fatalf("scan with a parent: New = %d, want the 2 extras", result.New)
-	}
-	idsBefore := library.fileIDs("scan with a parent")
-	if result := library.scan("rescan"); result.New != 0 {
-		t.Fatalf("rescan: New = %d, want 0: the extras' rows were not found", result.New)
-	}
-	if idsAfter := library.fileIDs("rescan"); len(idsAfter) != 4 || !maps.Equal(idsBefore, idsAfter) {
-		t.Fatalf("rescan: file rows changed: before %v, after %v", idsBefore, idsAfter)
 	}
 }

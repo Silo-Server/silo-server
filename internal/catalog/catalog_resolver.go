@@ -690,14 +690,15 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		snapshot = req.SnapshotAt.UTC()
 	}
 	targets, total, hasMore, err := NewRecentTVRepository(r.itemRepo.pool).List(ctx, RecentTVQuery{
-		LibraryIDs:   effectiveLibraryIDs,
-		Access:       access,
-		NamePrefix:   req.NamePrefix,
-		SnapshotAt:   &snapshot,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		SkipTotal:    req.SkipTotal,
-		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
+		UniqueTargets: true,
+		LibraryIDs:    effectiveLibraryIDs,
+		Access:        access,
+		NamePrefix:    req.NamePrefix,
+		SnapshotAt:    &snapshot,
+		Limit:         req.Limit,
+		Offset:        req.Offset,
+		SkipTotal:     req.SkipTotal,
+		CursorPaging:  req.CursorPaging, After: req.After, Seek: req.Seek,
 	})
 	if err != nil {
 		return nil, true, err
@@ -2861,11 +2862,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2878,7 +2884,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}

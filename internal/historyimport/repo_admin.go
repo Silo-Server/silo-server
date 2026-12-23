@@ -55,14 +55,23 @@ func (r *Repository) CreateMapping(ctx context.Context, input CreateMappingInput
 	return r.createMappingChecked(ctx, input)
 }
 
+const mappingDisplayColumns = `
+		SELECT m.id, m.source_id, m.external_user_id, m.external_user_name,
+		       m.silo_user_id, m.silo_profile_id, m.last_imported_at,
+		       m.created_at, m.updated_at, m.revision,
+		       COALESCE(u.username, ''), COALESCE(p.name, '')`
+
+const mappingDisplayJoins = `
+		LEFT JOIN users u ON u.id = m.silo_user_id
+		LEFT JOIN user_profiles p ON p.user_id = u.id AND p.id = m.silo_profile_id`
+
+const mappingDisplayQuery = mappingDisplayColumns + `
+		FROM history_import_user_mappings m` + mappingDisplayJoins
+
 // ListMappings lists one source's mappings, or every source's when
 // sourceID is nil.
 func (r *Repository) ListMappings(ctx context.Context, sourceID *int) ([]UserMapping, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT m.id, m.source_id, m.external_user_id, m.external_user_name,
-		       m.silo_user_id, m.silo_profile_id, m.last_imported_at,
-		       m.created_at, m.updated_at, m.revision
-		FROM history_import_user_mappings m
+	rows, err := r.pool.Query(ctx, mappingDisplayQuery+`
 		WHERE $1::integer IS NULL OR m.source_id = $1
 		ORDER BY m.external_user_name ASC, m.id ASC`, sourceID)
 	if err != nil {
@@ -72,7 +81,7 @@ func (r *Repository) ListMappings(ctx context.Context, sourceID *int) ([]UserMap
 
 	var mappings []UserMapping
 	for rows.Next() {
-		m, err := scanMappingRow(rows)
+		m, err := scanDisplayMapping(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -82,12 +91,6 @@ func (r *Repository) ListMappings(ctx context.Context, sourceID *int) ([]UserMap
 		return nil, fmt.Errorf("iterating mappings: %w", err)
 	}
 
-	// Enrich with silo user/profile names.
-	for i := range mappings {
-		if enriched, err := enrichMapping(ctx, r, &mappings[i]); err == nil {
-			mappings[i] = *enriched
-		}
-	}
 	return mappings, nil
 }
 
@@ -112,7 +115,7 @@ func (r *Repository) ListMappingsForBulkRun(ctx context.Context, sourceID int) (
 
 	var mappings []UserMapping
 	for rows.Next() {
-		m, err := scanMappingRow(rows)
+		m, err := scanMapping(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -125,20 +128,15 @@ func (r *Repository) ListMappingsForBulkRun(ctx context.Context, sourceID int) (
 }
 
 func (r *Repository) GetMappingByID(ctx context.Context, id int) (*UserMapping, error) {
-	row := r.pool.QueryRow(ctx, `
-		SELECT id, source_id, external_user_id, external_user_name,
-		       silo_user_id, silo_profile_id, last_imported_at,
-		       created_at, updated_at, revision
-		FROM history_import_user_mappings
-		WHERE id = $1`, id)
-	m, err := scanMapping(row)
+	row := r.pool.QueryRow(ctx, mappingDisplayQuery+" WHERE m.id = $1", id)
+	m, err := scanDisplayMapping(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMappingNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("getting mapping %d: %w", id, err)
 	}
-	return enrichMapping(ctx, r, m)
+	return m, nil
 }
 
 // HasActiveRunForMapping reports whether a queued or running run already exists for the mapping.
@@ -259,43 +257,24 @@ func (r *Repository) CancelRunIfActive(ctx context.Context, runID string) error 
 
 // --- Scan helpers ---
 
-type mappingScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanMapping(s mappingScanner) (*UserMapping, error) {
-	var m UserMapping
-	var lastImportedAt *time.Time
-	err := s.Scan(
+func (m *UserMapping) scanTargets() []any {
+	return []any{
 		&m.ID, &m.SourceID, &m.ExternalUserID, &m.ExternalUserName,
-		&m.SiloUserID, &m.SiloProfileID, &lastImportedAt,
+		&m.SiloUserID, &m.SiloProfileID, &m.LastImportedAt,
 		&m.CreatedAt, &m.UpdatedAt, &m.Revision,
-	)
-	if err != nil {
-		return nil, err
 	}
-	m.LastImportedAt = lastImportedAt
-	return &m, nil
 }
 
-type mappingRowScanner interface {
-	Scan(dest ...any) error
+func scanMapping(row pgx.Row) (*UserMapping, error) {
+	var m UserMapping
+	err := row.Scan(m.scanTargets()...)
+	return &m, err
 }
 
-func scanMappingRow(s mappingRowScanner) (*UserMapping, error) {
-	return scanMapping(s)
-}
-
-// enrichMapping looks up the Silo username and profile name for display purposes.
-func enrichMapping(ctx context.Context, r *Repository, m *UserMapping) (*UserMapping, error) {
-	_ = r.pool.QueryRow(ctx, `
-		SELECT COALESCE(u.username, ''), COALESCE(p.name, '')
-		FROM users u
-		LEFT JOIN user_profiles p ON p.user_id = u.id AND p.id = $2
-		WHERE u.id = $1`, m.SiloUserID, m.SiloProfileID,
-	).Scan(&m.SiloUsername, &m.SiloProfileName)
-	// Non-fatal — enrichment is best-effort for display purposes.
-	return m, nil
+func scanDisplayMapping(row pgx.Row) (*UserMapping, error) {
+	var m UserMapping
+	err := row.Scan(append(m.scanTargets(), &m.SiloUsername, &m.SiloProfileName)...)
+	return &m, err
 }
 
 type adminRunScanner interface {

@@ -3,6 +3,12 @@
 The native library administration operations are acting-admin operations. Their
 complete request and response schemas are generated in `contracts/api/v2/openapi.json`.
 
+`POST /api/v2/libraries` accepts an optional `providers` object with the
+same `levels` array as `PUT /api/v2/libraries/{id}/providers`. The server
+saves the folder and its providers together before it starts monitoring or
+queues the first scan. If a provider entry fails to save, creation fails and
+the path stays available. Omitting `providers` uses the library type's defaults.
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`
@@ -88,6 +94,14 @@ provider identity directly.
 left as it is, and an unknown one answers `404`. The item returns to the listing and its
 files are queued for matching again.
 
+`PATCH /api/v2/libraries/unmatched-items/ignore` (`patchUnmatchedItemsIgnore`)
+atomically applies `ignore` and/or `unignore` lists (up to 100 combined unique IDs) in
+one transaction and answers `200` with `{ "ignored", "unignored", "unchanged" }`. Missing
+items in either list fail atomically with `404`; matched items or books in `ignore` fail
+atomically with `409 conflict` before any write. Matcher queues are updated only for
+items whose state actually changed. `getLibraryCapabilities` reports
+`batch_ignore_unmatched` when supported.
+
 The mark lives on the item, and an unmatched item's `local-` ID comes from its file
 path, so a renamed or moved file comes back as a new unmatched item.
 
@@ -140,9 +154,16 @@ is ignored. `state` is the first that applies:
 
 `GET /api/v2/libraries/capabilities` (`getLibraryCapabilities`, administrators
 only) is the feature-detection document for these library features; it answers
-`realtime_monitoring: true`, `trickplay: true`, and `ignore_unmatched: true` (the
-unmatched-item ignore operations above) alongside the common capability members. `trickplay_supported` reports whether public asset storage is configured,
-so administrators can enable seek previews when creating the first library.
+`realtime_monitoring: true`, `trickplay: true`, `trickplay_sidecars: true`, and
+`ignore_unmatched: true` (the unmatched-item ignore operations above) alongside
+the common capability members. `trickplay_sidecars` covers the library's
+`trickplay_generate` setting: on (the default when omitted on create), Silo
+imports a Jellyfin `.trickplay` folder or Emby/Roku `.bif` file beside a video
+and makes previews with FFmpeg for files without one; off, it only imports
+sidecars and keeps the FFmpeg previews it already made (see
+[trickplay](architecture/trickplay.md#sidecars)). `trickplay_supported` reports
+whether public asset storage is configured, so administrators can enable seek
+previews when creating the first library.
 
 Scans the monitor queues carry the trigger `realtime_monitor`.
 

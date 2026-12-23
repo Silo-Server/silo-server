@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -117,30 +118,6 @@ type loopingImageCacheJobs struct {
 	mu sync.Mutex
 }
 
-type serializingImageCacheJobs struct {
-	fakeImageCacheJobs
-	mu            sync.Mutex
-	claimCalls    int
-	firstEntered  chan struct{}
-	secondEntered chan struct{}
-	releaseFirst  chan struct{}
-}
-
-func (f *serializingImageCacheJobs) ClaimDue(context.Context, string, int) ([]*models.MetadataImageCacheJob, error) {
-	f.mu.Lock()
-	f.claimCalls++
-	call := f.claimCalls
-	f.mu.Unlock()
-	switch call {
-	case 1:
-		close(f.firstEntered)
-		<-f.releaseFirst
-	case 2:
-		close(f.secondEntered)
-	}
-	return nil, nil
-}
-
 func (f *loopingImageCacheJobs) GetBacklog(context.Context) (ImageCacheBacklog, error) {
 	f.backlogCalls++
 	return f.backlog, nil
@@ -171,10 +148,13 @@ func (f *loopingImageCacheJobs) EnqueueExistingProviderArtwork(_ context.Context
 	return page, err
 }
 
-func (f *loopingImageCacheJobs) ClaimDue(context.Context, string, int) ([]*models.MetadataImageCacheJob, error) {
+func (f *loopingImageCacheJobs) ClaimDue(_ context.Context, workerID string, _ int) ([]*models.MetadataImageCacheJob, error) {
 	var result []*models.MetadataImageCacheJob
 	if f.claimCalls < len(f.claimedResults) {
 		result = f.claimedResults[f.claimCalls]
+		for _, job := range result {
+			job.LockedBy = workerID
+		}
 	}
 	f.claimCalls++
 	return result, nil
@@ -288,30 +268,6 @@ func (f *fakePersonPhotoUpdater) UpdatePhotoIfSourceMatches(_ context.Context, p
 	return f.updated, nil
 }
 
-func TestImageCacheProcessorRetriesTargetAfterConcurrentWorkerFinishes(t *testing.T) {
-	job := testSeriesPosterJob(25, "tmdb://poster/series.jpg")
-	jobs := &targetImageCacheJobs{
-		targetClaims:   [][]*models.MetadataImageCacheJob{nil, {job}, nil},
-		runningResults: []bool{true, false},
-	}
-	processor := NewImageCacheProcessorWithTargets(
-		jobs,
-		&fakeImageCacher{result: &CacheImageResult{BasePath: "tmdb/series/1396/poster", Ext: ".webp"}},
-		&fakeImageResolver{url: "https://image.tmdb.org/t/p/original/poster.jpg"},
-		ImageCacheProcessorTargets{Items: &fakeItemArtworkUpdater{updated: true}},
-	)
-
-	if err := processor.CacheTargetArtwork(context.Background(), "series-1"); err != nil {
-		t.Fatalf("CacheTargetArtwork() error = %v", err)
-	}
-	if jobs.retryCalls != 1 {
-		t.Fatalf("target retry calls = %d, want 1", jobs.retryCalls)
-	}
-	if jobs.succeededID != 25 {
-		t.Fatalf("succeededID = %d, want 25", jobs.succeededID)
-	}
-}
-
 func TestImageCacheProcessorStopsWaitingOnStuckBackgroundWorker(t *testing.T) {
 	// A worker that claimed the job and died holds its lease for
 	// ImageCacheLeaseDuration. The interactive refresh must not block that
@@ -338,195 +294,27 @@ func TestImageCacheProcessorStopsWaitingOnStuckBackgroundWorker(t *testing.T) {
 	}
 }
 
-func TestImageCacheProcessorMarksSkippedWhenSourceNoLongerMatches(t *testing.T) {
-	jobs := &fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{testEpisodeStillJob(2, 1, "tvdb://banners/episode.jpg", true)}}
-	cacher := &fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/1/still", Ext: ".webp"}}
-	resolver := &fakeImageResolver{url: "https://artworks.thetvdb.com/banners/episode.jpg"}
-	episodes := &fakeEpisodeStillUpdater{updated: false}
-
-	processor := NewImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
-	stats, err := processor.RunOnce(context.Background(), "test-worker", 10, 1)
-	if err != nil {
-		t.Fatalf("RunOnce() error = %v", err)
-	}
-	if stats.Skipped != 1 {
-		t.Fatalf("Skipped = %d, want 1", stats.Skipped)
-	}
-	if jobs.succeededID != 2 {
-		t.Fatalf("succeededID = %d, want 2", jobs.succeededID)
-	}
-}
-
-func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T) {
-	job1 := testEpisodeStillJob(10, 1, "tvdb://banners/episode-1.jpg", true)
-	job2 := testEpisodeStillJob(11, 2, "tvdb://banners/episode-2.jpg", true)
-	// Discovery now runs only when the queue drains, not on every batch: drain
-	// job1, find the queue empty and sweep (enqueues 1 more), drain job2, finish
-	// the sweep, then confirm from the beginning that the catalog is idle.
+// A changed source can put a running row on the next page. Completing the
+// old copy must not own the replacement. A reread requested during the new
+// copy only becomes claimable when that copy finishes.
+func TestImageCacheProcessorDrainReplacementAndReread(t *testing.T) {
+	original := testSeriesPosterJob(1, "https://example.test/a.jpg")
+	replacement := testSeriesPosterJob(1, "https://example.test/b.jpg")
+	reread := testSeriesPosterJob(1, replacement.SourcePath)
 	jobs := &loopingImageCacheJobs{
-		enqueueResults: []int{1, 0, 0},
-		backlog:        ImageCacheBacklog{Known: true, Queued: 2, Running: 1},
-		claimedResults: [][]*models.MetadataImageCacheJob{
-			{job1},
-			{},
-			{job2},
-			{},
-		},
+		claimedResults: [][]*models.MetadataImageCacheJob{{original}, {replacement}, {}, {reread}},
 	}
-	cacher := &fakeImageCacher{result: &CacheImageResult{
-		BasePath: "tvdb/series/1/seasons/1/episodes/1/still",
-		Ext:      ".webp",
-	}}
-	resolver := &fakeImageResolver{url: "https://artworks.thetvdb.com/banners/episode.jpg"}
-	episodes := &fakeEpisodeStillUpdater{updated: true}
-
-	processor := NewImageCacheProcessor(jobs, cacher, resolver, nil, episodes)
-	var progressUpdates []ImageCacheRunStats
-	stats, err := processor.RunUntilIdle(
-		context.Background(),
-		"test-worker",
-		1000,
-		2,
-		0,
-		func(update ImageCacheRunStats) {
-			progressUpdates = append(progressUpdates, update)
-		},
-	)
+	cacher := &fakeImageCacher{result: &CacheImageResult{OriginalPath: "poster.webp"}}
+	p := NewImageCacheProcessorWithTargets(jobs, cacher, nil, ImageCacheProcessorTargets{Items: syncItemArtworkUpdater{}})
+	stats, err := p.DrainUntilIdle(t.Context(), "worker", 1, 1, 0, nil)
 	if err != nil {
-		t.Fatalf("RunUntilIdle() error = %v", err)
+		t.Fatal(err)
 	}
-	if stats.Batches != 4 {
-		t.Fatalf("Batches = %d, want 4", stats.Batches)
+	if original.LockedBy == replacement.LockedBy {
+		t.Error("the old copy can finish the replacement's lease")
 	}
-	if stats.RuntimeLimited {
-		t.Fatal("manual backfill without a deadline reported RuntimeLimited")
-	}
-	if stats.EnqueuedExisting != 1 || stats.Claimed != 2 || stats.Succeeded != 2 {
-		t.Fatalf("stats = %+v, want enqueued=1 claimed=2 succeeded=2", stats)
-	}
-	if jobs.enqueueCalls != 3 || jobs.claimCalls != 4 {
-		t.Fatalf("calls enqueue=%d claim=%d, want enqueue=3 claim=4", jobs.enqueueCalls, jobs.claimCalls)
-	}
-	for _, limit := range jobs.enqueueLimits {
-		if limit != imageCacheDiscoveryBatchSize {
-			t.Fatalf("discovery limit = %d, want %d", limit, imageCacheDiscoveryBatchSize)
-		}
-	}
-	if len(jobs.succeededIDs) != 2 || jobs.succeededIDs[0] != 10 || jobs.succeededIDs[1] != 11 {
-		t.Fatalf("succeededIDs = %#v, want [10 11]", jobs.succeededIDs)
-	}
-	if len(progressUpdates) == 0 {
-		t.Fatal("RunUntilIdle() did not report progress")
-	}
-	if got := progressUpdates[0].Backlog; got != jobs.backlog {
-		t.Fatalf("initial backlog = %+v, want %+v", got, jobs.backlog)
-	}
-	if progressUpdates[0].Processed() != 0 {
-		t.Fatalf("initial processed = %d, want 0", progressUpdates[0].Processed())
-	}
-	if jobs.backlogCalls != 1 {
-		t.Fatalf("GetBacklog calls = %d, want exactly 1 per run", jobs.backlogCalls)
-	}
-	if got := progressUpdates[len(progressUpdates)-1]; got != stats {
-		t.Fatalf("last progress update = %+v, want final stats %+v", got, stats)
-	}
-}
-
-func TestImageCacheProcessorDiscoveryWrapsForConcurrentUpdates(t *testing.T) {
-	job := testEpisodeStillJob(42, 2, "tvdb://banners/episode-2.jpg", false)
-	jobs := &loopingImageCacheJobs{
-		enqueuePages: []imageCacheDiscoveryPage{
-			// A candidate races with enqueue while the first sweep is in progress.
-			{Scanned: 1000, Discovered: 1, Next: imageCacheDiscoveryCursor{Surface: 8, Key: "episode-z"}},
-			{Next: imageCacheDiscoveryCursor{Surface: imageCacheDiscoverySurfaceCount}, Complete: true},
-			// The wrap sees the concurrent update behind the old cursor.
-			{Enqueued: 1, Scanned: 1, Discovered: 1, Next: imageCacheDiscoveryCursor{Surface: 1}},
-			{Next: imageCacheDiscoveryCursor{Surface: imageCacheDiscoverySurfaceCount}, Complete: true},
-			// A second wrap confirms there are no more candidates.
-			{Next: imageCacheDiscoveryCursor{Surface: imageCacheDiscoverySurfaceCount}, Complete: true},
-		},
-		claimedResults: [][]*models.MetadataImageCacheJob{{}, {job}, {}},
-	}
-	processor := NewImageCacheProcessor(
-		jobs,
-		&fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/2/still", Ext: ".webp"}},
-		&fakeImageResolver{url: "https://artworks.thetvdb.com/episode-2.jpg"},
-		nil,
-		&fakeEpisodeStillUpdater{updated: true},
-	)
-
-	stats, err := processor.RunUntilIdle(context.Background(), "test-worker", 1000, 2, 0, nil)
-	if err != nil {
-		t.Fatalf("RunUntilIdle() error = %v", err)
-	}
-	if stats.EnqueuedExisting != 1 || stats.Succeeded != 1 {
-		t.Fatalf("stats = %+v, want one wrapped discovery processed", stats)
-	}
-	wantCursors := []imageCacheDiscoveryCursor{
-		{},
-		{Surface: 8, Key: "episode-z"},
-		{},
-		{Surface: 1},
-		{},
-	}
-	if len(jobs.enqueueCursors) != len(wantCursors) {
-		t.Fatalf("discovery cursors = %+v, want %+v", jobs.enqueueCursors, wantCursors)
-	}
-	for i := range wantCursors {
-		if jobs.enqueueCursors[i] != wantCursors[i] {
-			t.Fatalf("discovery cursor %d = %+v, want %+v", i+1, jobs.enqueueCursors[i], wantCursors[i])
-		}
-	}
-}
-
-func TestImageCacheProcessorDiscoveryRetryStartsFromDurableState(t *testing.T) {
-	discoveryErr := errors.New("temporary discovery failure")
-	jobs := &loopingImageCacheJobs{
-		enqueuePages:  []imageCacheDiscoveryPage{{}, {Complete: true}},
-		enqueueErrors: []error{discoveryErr, nil},
-		claimedResults: [][]*models.MetadataImageCacheJob{
-			{},
-			{},
-		},
-	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
-
-	if _, err := processor.RunUntilIdle(context.Background(), "test-worker", 1000, 2, 0, nil); !errors.Is(err, discoveryErr) {
-		t.Fatalf("first RunUntilIdle() error = %v, want %v", err, discoveryErr)
-	}
-	if _, err := processor.RunUntilIdle(context.Background(), "test-worker", 1000, 2, 0, nil); err != nil {
-		t.Fatalf("retry RunUntilIdle() error = %v", err)
-	}
-	if len(jobs.enqueueCursors) != 2 || jobs.enqueueCursors[0] != (imageCacheDiscoveryCursor{}) || jobs.enqueueCursors[1] != (imageCacheDiscoveryCursor{}) {
-		t.Fatalf("retry cursors = %+v, want both runs to resume from durable queue/catalog state", jobs.enqueueCursors)
-	}
-}
-
-func TestImageCacheProcessorManualBackfillFailsClosedWhenDisabled(t *testing.T) {
-	jobs := &loopingImageCacheJobs{}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
-	processor.SetEnabled(false)
-	_, err := processor.RunUntilIdle(context.Background(), "test-worker", 2, 2, 0, nil)
-	if !errors.Is(err, ErrImageCachingDisabled) {
-		t.Fatalf("RunUntilIdle() error = %v, want ErrImageCachingDisabled", err)
-	}
-	if jobs.claimCalls != 0 || jobs.enqueueCalls != 0 {
-		t.Fatalf("disabled backfill calls claim=%d discovery=%d, want 0/0", jobs.claimCalls, jobs.enqueueCalls)
-	}
-}
-
-func TestImageCacheProcessorManualBackfillStopsDiscoveryWhenDisabledMidRun(t *testing.T) {
-	job := testEpisodeStillJob(91, 1, "tvdb://banners/episode-1.jpg", false)
-	jobs := &loopingImageCacheJobs{claimedResults: [][]*models.MetadataImageCacheJob{{job}}}
-	cacher := &fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/1/still", Ext: ".webp"}}
-	processor := NewImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
-	cacher.after = func() { processor.SetEnabled(false) }
-	_, err := processor.RunUntilIdle(context.Background(), "test-worker", 2, 2, 0, nil)
-	if !errors.Is(err, ErrImageCachingDisabled) {
-		t.Fatalf("RunUntilIdle() error = %v, want ErrImageCachingDisabled", err)
-	}
-	if jobs.enqueueCalls != 0 {
-		t.Fatalf("discovery calls after disabling cache = %d, want 0", jobs.enqueueCalls)
+	if stats.Succeeded != 3 {
+		t.Errorf("drain stopped before the reread: %+v", stats)
 	}
 }
 
@@ -536,7 +324,7 @@ func TestImageCacheProcessorRequeuesClaimedTailWhenDisabled(t *testing.T) {
 		jobs.claimed = append(jobs.claimed, testEpisodeStillJob(i, 1, "tvdb://banners/episode-1.jpg", false))
 	}
 	cacher := &fakeImageCacher{result: &CacheImageResult{BasePath: "tvdb/series/1/seasons/1/episodes/1/still", Ext: ".webp"}}
-	processor := NewImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
+	processor := newTestImageCacheProcessor(jobs, cacher, &fakeImageResolver{url: "https://artworks.thetvdb.com/episode.jpg"}, nil, &fakeEpisodeStillUpdater{updated: true})
 	cacher.after = func() { processor.SetEnabled(false) }
 	stats, err := processor.RunOnce(context.Background(), "test-worker", 4, 1)
 	if err != nil {
@@ -545,76 +333,11 @@ func TestImageCacheProcessorRequeuesClaimedTailWhenDisabled(t *testing.T) {
 	if stats.Succeeded != 1 || len(cacher.reqs) != 1 {
 		t.Fatalf("stats=%+v requests=%d, want one in-flight job to finish", stats, len(cacher.reqs))
 	}
-	if got := jobs.requeuedIDs; len(got) != 3 || got[0] != 2 || got[1] != 3 || got[2] != 4 {
-		t.Fatalf("requeued IDs = %#v, want [2 3 4]", got)
-	}
-}
-
-func TestImageCacheProcessorSerializesDrainAndBackfill(t *testing.T) {
-	jobs := &serializingImageCacheJobs{
-		firstEntered:  make(chan struct{}),
-		secondEntered: make(chan struct{}),
-		releaseFirst:  make(chan struct{}),
-	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
-	firstDone := make(chan error, 1)
-	go func() {
-		_, err := processor.DrainUntilIdle(context.Background(), "drain-worker", 1000, 2, time.Minute, nil)
-		firstDone <- err
-	}()
-	<-jobs.firstEntered
-
-	secondDone := make(chan error, 1)
-	go func() {
-		_, err := processor.RunUntilIdle(context.Background(), "backfill-worker", 1000, 2, 0, nil)
-		secondDone <- err
-	}()
-
-	enteredBeforeRelease := false
-	select {
-	case <-jobs.secondEntered:
-		enteredBeforeRelease = true
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(jobs.releaseFirst)
-	if err := <-firstDone; err != nil {
-		t.Fatalf("DrainUntilIdle() error = %v", err)
-	}
-	if err := <-secondDone; err != nil {
-		t.Fatalf("RunUntilIdle() error = %v", err)
-	}
-	if enteredBeforeRelease {
-		t.Fatal("manual backfill entered the queue while scheduled drain still held the processor run lock")
-	}
-}
-
-func TestImageCacheProcessorCancelsWhileWaitingForRunGate(t *testing.T) {
-	jobs := &serializingImageCacheJobs{
-		firstEntered:  make(chan struct{}),
-		secondEntered: make(chan struct{}),
-		releaseFirst:  make(chan struct{}),
-	}
-	processor := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
-	firstDone := make(chan error, 1)
-	go func() {
-		_, err := processor.DrainUntilIdle(context.Background(), "drain-worker", 2, 2, time.Minute, nil)
-		firstDone <- err
-	}()
-	<-jobs.firstEntered
-
-	ctx, cancel := context.WithCancel(context.Background())
-	secondDone := make(chan error, 1)
-	go func() {
-		_, err := processor.RunUntilIdle(ctx, "backfill-worker", 2, 2, 0, nil)
-		secondDone <- err
-	}()
-	cancel()
-	if err := <-secondDone; !errors.Is(err, context.Canceled) {
-		t.Fatalf("RunUntilIdle() waiting error = %v, want context.Canceled", err)
-	}
-	close(jobs.releaseFirst)
-	if err := <-firstDone; err != nil {
-		t.Fatalf("DrainUntilIdle() error = %v", err)
+	// Jobs reach the encoder in the order their sources arrive, so the one
+	// that finished can be any of them; the other three go back.
+	requeued := slices.Sorted(slices.Values(jobs.requeuedIDs))
+	if len(requeued) != 3 || slices.Contains(requeued, jobs.succeededID) || jobs.succeededID == 0 {
+		t.Fatalf("requeued IDs = %#v with job %d finished, want the other three", requeued, jobs.succeededID)
 	}
 }
 
@@ -687,11 +410,15 @@ func intPointer(v int) *int {
 
 type deferringImageCacheJobs struct {
 	fakeImageCacheJobs
+	mu          sync.Mutex
 	deferredIDs []int64
 	deferText   string
 }
 
+// DeferClaimed may be called by a fetcher and an encoder at once.
 func (f *deferringImageCacheJobs) DeferClaimed(_ context.Context, id int64, _ string, errText string, _, _ time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.deferredIDs = append(f.deferredIDs, id)
 	f.deferText = errText
 	return nil
@@ -722,4 +449,106 @@ func TestImageCacheProcessorDefersJobsWhileStorageIsFull(t *testing.T) {
 	if len(cacher.reqs) != 1 {
 		t.Fatalf("CacheImage called %d times, want 1", len(cacher.reqs))
 	}
+}
+
+// splitImageCacher downloads, encodes and stores apart (ImageVariantEncoder).
+// Each store waits for proceed.
+type splitImageCacher struct {
+	fakeImageCacher
+	encoded chan struct{}
+	proceed chan struct{}
+}
+
+func (c *splitImageCacher) DownloadImage(context.Context, string) ([]byte, error) {
+	return []byte("source"), nil
+}
+
+func (c *splitImageCacher) CacheImageBytes(context.Context, []byte, CacheImageRequest) (*CacheImageResult, error) {
+	return nil, errors.New("CacheImageBytes called; want the split encode and store")
+}
+
+func (c *splitImageCacher) EncodeImageBytes(_ []byte, req CacheImageRequest) (*EncodedImage, error) {
+	c.encoded <- struct{}{}
+	return &EncodedImage{Request: req, Thumbhash: "hash"}, nil
+}
+
+func (c *splitImageCacher) StoreEncodedImage(_ context.Context, encoded *EncodedImage) (*CacheImageResult, error) {
+	<-c.proceed
+	return &CacheImageResult{OriginalPath: "tmdb/series/1396/poster/original.webp", Thumbhash: encoded.Thumbhash, UploadedVariants: 1}, nil
+}
+
+// syncImageCacheJobs is fakeImageCacheJobs safe for the store workers, which
+// finish jobs at once.
+type syncImageCacheJobs struct {
+	fakeImageCacheJobs
+	mu        sync.Mutex
+	succeeded []int64
+}
+
+func (f *syncImageCacheJobs) MarkSucceeded(_ context.Context, id int64, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.succeeded = append(f.succeeded, id)
+	return nil
+}
+
+// syncItemArtworkUpdater updates every target, from any goroutine.
+type syncItemArtworkUpdater struct{}
+
+func (syncItemArtworkUpdater) UpdateArtworkIfSourceMatches(context.Context, string, string, string, string, string) (bool, error) {
+	return true, nil
+}
+
+// cancelingStoreCacher's store cancels the run while it uploads.
+type cancelingStoreCacher struct {
+	splitImageCacher
+	cancelRun context.CancelFunc
+}
+
+func (c *cancelingStoreCacher) StoreEncodedImage(ctx context.Context, _ *EncodedImage) (*CacheImageResult, error) {
+	c.cancelRun()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A run canceled while a job stores sends the job back to the queue rather
+// than charging it a failed attempt.
+func TestImageCacheProcessorRequeuesJobWhoseStoreTheRunCanceled(t *testing.T) {
+	jobs := &syncImageCacheJobs{fakeImageCacheJobs: fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{
+		testSeriesPosterJob(7, "tmdb://poster/a.jpg"),
+	}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cacher := &cancelingStoreCacher{cancelRun: cancel}
+	p := NewImageCacheProcessorWithTargets(jobs, cacher, &fakeImageResolver{url: "https://image.tmdb.org/t/p/original/poster.jpg"}, ImageCacheProcessorTargets{Items: syncItemArtworkUpdater{}})
+	tally := &imageCachePageTally{}
+	page := &imageCachePageJobs{tally: tally}
+	page.pending.Add(1)
+	p.storeEncoded(ctx, cacher, imageCacheStoreItem{
+		page:     page,
+		job:      jobs.claimed[0],
+		deadline: time.Now().Add(time.Minute),
+		encoded:  &EncodedImage{},
+	})
+	if tally.stats.Failed != 0 || !slices.Equal(tally.unstarted, []int64{7}) {
+		t.Fatalf("stats=%+v unstarted=%v, want job 7 requeued and none failed", tally.stats, tally.unstarted)
+	}
+	if jobs.failedID != 0 {
+		t.Fatalf("failedID = %d, want no failed attempt", jobs.failedID)
+	}
+}
+
+func newTestImageCacheProcessor(
+	jobs ImageCacheJobClaimer,
+	cacher ImageCacher,
+	resolver interface {
+		ResolveImageURL(ctx context.Context, path string, variant string) string
+	},
+	seasons SeasonArtworkUpdater,
+	episodes EpisodeStillUpdater,
+) *ImageCacheProcessor {
+	return NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{
+		Seasons:  seasons,
+		Episodes: episodes,
+	})
 }

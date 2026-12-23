@@ -1,6 +1,9 @@
 package playback
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 // An explicit QSV or VAAPI backend with no hw_device never runs the detection
 // walk, so nothing is verified until something like the admin hardware page
@@ -9,6 +12,7 @@ import "testing"
 // the walk must then confirm that node, so the device doesn't change once
 // someone opens the page (#5921).
 func TestExplicitBackendWithNoDeviceUsesItsVendorsRenderNode(t *testing.T) {
+	qsvProbe := fakeFFmpegProbe{qsvHWAccel: true, h264QSV: true, hevcQSV: true, smokeOK: true}
 	for _, tc := range []struct {
 		name    string
 		backend string
@@ -17,15 +21,15 @@ func TestExplicitBackendWithNoDeviceUsesItsVendorsRenderNode(t *testing.T) {
 		probe   fakeFFmpegProbe
 		want    string
 	}{
-		{name: "qsv past an NVIDIA node", backend: transcodeHWQSV, first: "0x10de", second: "0x8086", probe: successfulQSVProbe(), want: "renderD129"},
-		{name: "qsv past an AMD node", backend: transcodeHWQSV, first: "0x1002", second: "0x8086", probe: successfulQSVProbe(), want: "renderD129"},
+		{name: "qsv past an NVIDIA node", backend: transcodeHWQSV, first: "0x10de", second: "0x8086", probe: qsvProbe, want: "renderD129"},
+		{name: "qsv past an AMD node", backend: transcodeHWQSV, first: "0x1002", second: "0x8086", probe: qsvProbe, want: "renderD129"},
 		{name: "vaapi past an NVIDIA node", backend: transcodeHWVAAPI, first: "0x10de", second: "0x1002", probe: successfulVAAPIProbe(), want: "renderD129"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := setupHWAccelTest(t)
 			env.addRenderDevice(t, "renderD128", tc.first)
 			env.addRenderDevice(t, "renderD129", tc.second)
-			want := env.devicePath(tc.want)
+			want := filepath.Join(env.driDir, tc.want)
 
 			if got := VerifiedHWDevice(tc.backend); got != "" {
 				t.Fatalf("VerifiedHWDevice = %q, want nothing verified before a walk", got)
@@ -64,7 +68,7 @@ func TestExplicitBackendWithNoVendorNodeKeepsTheFirstRenderNode(t *testing.T) {
 
 	device, release := AcquireHWDevice("", transcodeHWQSV)
 	release()
-	if want := env.devicePath("renderD128"); device != want {
+	if want := filepath.Join(env.driDir, "renderD128"); device != want {
 		t.Fatalf("AcquireHWDevice = %q, want the first render node %s", device, want)
 	}
 }

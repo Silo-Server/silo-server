@@ -33,7 +33,7 @@ type AdminPlaybackHistoryListInput struct {
 	EndedBefore      string `query:"ended_before" format:"date-time" doc:"Only attempts that ended strictly before this instant (exclusive), so windows that share a bound never list an attempt twice"`
 	StartedAfter     string `query:"started_after" format:"date-time" doc:"Only attempts that started at or after this instant (inclusive)"`
 	StartedBefore    string `query:"started_before" format:"date-time" doc:"Only attempts that started strictly before this instant (exclusive)"`
-	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID"`
+	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID"`
 	PlayMethod       string `query:"play_method" enum:"all,direct,remux,transcode" default:"all" doc:"Filter by finalized play method"`
 	DevicePlatform   string `query:"device_platform" maxLength:"128" doc:"Filter by reported device platform (case-insensitive; 'unknown' matches rows without a platform)"`
 	ClientName       string `query:"client_name" maxLength:"256" doc:"Filter by reported client name (case-insensitive; 'unknown' matches rows without a client name)"`
@@ -62,7 +62,7 @@ type AdminPlaybackHistoryEntry struct {
 	UserID             ID       `json:"user_id"`
 	Username           string   `json:"username" doc:"Empty when the account no longer exists"`
 	ProfileID          string   `json:"profile_id"`
-	ProfileName        string   `json:"profile_name" doc:"Profile display name at the time of playback; the profile id when none was recorded"`
+	ProfileName        string   `json:"profile_name" doc:"Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known"`
 	MediaItemID        string   `json:"media_item_id" doc:"Catalog content id; empty when the attempt was not attributed to an item"`
 	MediaFileID        ID       `json:"media_file_id"`
 	MediaTitle         string   `json:"media_title" doc:"Episode or item title; empty when the item is no longer in the catalog"`
@@ -88,6 +88,7 @@ type AdminPlaybackHistoryEntry struct {
 	DevicePlatform       *string                                 `json:"device_platform" nullable:"true" doc:"Platform the client declared in X-Silo-Device-Platform when playback started, never derived from the user agent. Null when unknown, and for a Jellyfin play"`
 	ClientName           *string                                 `json:"client_name" nullable:"true" doc:"App name the client reported; null when unknown"`
 	ClientVersion        *string                                 `json:"client_version" nullable:"true" doc:"App version the client reported; null when unknown"`
+	ClientBuild          *string                                 `json:"client_build,omitempty" doc:"Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept"`
 	VideoDecision        *string                                 `json:"video_decision" nullable:"true" enum:"direct,remux,transcode" doc:"How the video stream was delivered when the play ended: direct, remux (copied into a new container), or transcode. Null when unknown"`
 	AudioDecision        *string                                 `json:"audio_decision" nullable:"true" enum:"direct,remux,transcode" doc:"How the audio stream was delivered when the play ended, with the video_decision values. Null when unknown"`
 	EndReason            *string                                 `json:"end_reason" nullable:"true" enum:"stopped,terminated,expired,aborted,replaced" doc:"Why the attempt ended: stopped by the viewer's client, terminated by an administrator, expired after the client went quiet, aborted by the server, or replaced by a new session for the same play (a Jellyfin client switched play method or version). Null when unknown, which includes every attempt recorded before it existed and a server teardown the client never recovered from"`
@@ -154,6 +155,7 @@ type AdminPlaybackHistoryCapabilities struct {
 	ClientIP         bool     `json:"client_ip" doc:"Entries carry client_ip"`
 	DeviceIdentity   bool     `json:"device_identity" doc:"Entries carry device_id and device_platform"`
 	ClientIdentity   bool     `json:"client_identity" doc:"Entries carry client_name and client_version"`
+	ClientBuild      bool     `json:"client_build,omitempty" doc:"Entries carry client_build"`
 	StreamDecisions  bool     `json:"stream_decisions" doc:"Entries carry video_decision and audio_decision"`
 	EndReason        bool     `json:"end_reason" doc:"Entries carry end_reason"`
 	EndReasonValues  []string `json:"end_reason_values" doc:"Values end_reason may take"`
@@ -186,6 +188,7 @@ func registerAdminPlaybackHistory(reg *Registry) {
 		out.Body.ClientIP = available
 		out.Body.DeviceIdentity = available
 		out.Body.ClientIdentity = available
+		out.Body.ClientBuild = available
 		out.Body.StreamDecisions = available
 		out.Body.EndReason = available
 		out.Body.LifecycleSeq = available
@@ -346,7 +349,7 @@ func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlay
 		Measured: row.Measured, StartPositionSeconds: row.StartPositionSeconds, PausedSeconds: row.PausedSeconds,
 		MeasuredSince: instantPtr(row.MeasuredSince), MeasuredUntil: instantPtr(row.MeasuredUntil),
 		ClientIP: row.ClientIP, DeviceID: row.DeviceID, DevicePlatform: row.DevicePlatform,
-		ClientName: row.ClientName, ClientVersion: row.ClientVersion,
+		ClientName: row.ClientName, ClientVersion: row.ClientVersion, ClientBuild: row.ClientBuild,
 		VideoDecision: row.VideoDecision, AudioDecision: row.AudioDecision, EndReason: row.EndReason,
 		LifecycleSeq: row.LifecycleSeq, Subtitle: playbackSessionSubtitleOf(row.Subtitle),
 		RouteFactsRecorded: row.RouteFactsRecorded, TargetVideoCodec: row.TargetVideoCodec,

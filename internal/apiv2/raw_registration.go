@@ -159,9 +159,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	if op.Metadata == nil {
 		op.Metadata = map[string]any{}
 	}
+	reg.recordOrigins(op.OperationID, op.Origins)
 	op.Metadata[metaClass] = op.Class
 	op.Metadata[metaPermission] = op.Permission
 	op.Metadata[metaDemoRestricted] = op.DemoRestricted
+	recordOriginDecisions(&op)
 	op.Metadata[metaProfileOptional] = op.ProfileOptional
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
@@ -205,8 +207,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 		}
 	}
 	reg.api.OpenAPI().AddOperation(&op.Operation)
+	// The route's own copy needs what its middlewares read, the metadata, and
+	// none of the documentation.
 	routeOp := op.Operation
 	routeOp.Path = rawRouterPath(op.Path, raw.WildcardParam)
+	routeOp.Parameters, routeOp.RequestBody, routeOp.Responses = nil, nil, nil
 	reg.recordDeclared(Declared{Method: op.Method, Path: routeOp.Path, OperationID: op.OperationID, Class: op.Class, RetrySafety: op.RetrySafety})
 	serve := func(ctx huma.Context) {
 		r, w := humachi.Unwrap(ctx)

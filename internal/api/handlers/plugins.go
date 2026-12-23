@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -391,11 +390,11 @@ func (h *PluginHandler) installUploadedPlugin(ctx context.Context, file *os.File
 		})
 	}
 
-	uploadData, err := io.ReadAll(io.NewSectionReader(file, 0, math.MaxInt64))
+	info, err := file.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("read uploaded plugin binary: %w", err)
 	}
-	return h.service.InstallBinaryUpload(ctx, uploadData)
+	return h.service.InstallBinaryUpload(ctx, io.NewSectionReader(file, 0, info.Size()))
 }
 
 // syncMetadataProviders appends any metadata_provider.v1 capabilities from the
@@ -690,10 +689,10 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 			continue
 		}
 		manifest, err := plugins.LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))
-		if errors.Is(err, plugins.ErrInvalidPluginIdentity) {
-			// A row admitted before the identity check never loads; it has
+		if errors.Is(err, plugins.ErrInvalidPluginIdentity) || errors.Is(err, plugins.ErrNonCanonicalPluginRoute) {
+			// A row admitted before these checks never loads. It has
 			// no settings to offer and must not hide the other plugins.
-			slog.WarnContext(ctx, "skipping plugin with an invalid identity", "component", "api", "installation_id", installation.ID, "error", err)
+			slog.WarnContext(ctx, "skipping plugin with an invalid identity or route", "component", "api", "installation_id", installation.ID, "error", err)
 			continue
 		}
 		if errors.Is(err, os.ErrNotExist) {

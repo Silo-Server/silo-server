@@ -22,6 +22,7 @@ import {
   platformKindLabel,
 } from "@/components/admin/deviceOverrides";
 import { DeviceList, deviceSelectionKey, lastSeenLabel } from "@/components/settings/DeviceList";
+import { useNextUpChoice } from "@/components/settings/useNextUpChoice";
 import { DeviceSettingGroups } from "@/components/settings/DeviceSettingGroups";
 import { ProfileLaunchSettingsGroup } from "@/components/settings/ProfileLaunchSettingsGroup";
 import { SubtitleBrightnessDialog } from "@/components/settings/SubtitleBrightnessDialog";
@@ -323,6 +324,30 @@ function DeviceDetail({
     profileId: targetProfileId,
   };
 
+  const nextUpSupported = supportedKeys.includes(SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED);
+  const nextUp = useNextUpChoice(
+    nextUpSupported,
+    async (key, value) => {
+      await setValue.mutateAsync({ key, value, identity });
+    },
+    async (assertActive) => {
+      // Restore the time before lifting Off, so a failed reset cannot
+      // enable the card with a stale device time.
+      for (const key of [
+        SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS,
+        SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED,
+      ]) {
+        if (settings?.[key]?.scope !== "profile_device") continue;
+        assertActive();
+        try {
+          await clearValue.mutateAsync({ key, identity });
+        } catch (error) {
+          if (!isSettingValueMissing(error)) throw error;
+        }
+      }
+    },
+  );
+
   // While a profile value outranks the device's own (ui.title_art's "apply to
   // all devices"), the effective read answers with the profile row only. The
   // device row it passes over is read here so it stays visible and resettable.
@@ -444,7 +469,7 @@ function DeviceDetail({
             <Button
               variant="outline"
               className="w-full max-sm:min-h-[max(2.75rem,calc(1lh+2px))] sm:h-8 sm:w-auto sm:px-3 sm:text-sm"
-              disabled={clearDevice.isPending}
+              disabled={clearDevice.isPending || nextUp.saving}
               onClick={() => {
                 if (
                   !window.confirm(
@@ -572,10 +597,11 @@ function DeviceDetail({
         <DeviceSettingGroups
           settings={settings}
           keys={supportedKeys}
+          nextUp={nextUpSupported ? nextUp : undefined}
           owner={owner}
           devicePlatform={device.device_platform}
           storedOnDevice={storedOnDevice}
-          disabled={setValue.isPending || clearValue.isPending}
+          disabled={setValue.isPending || clearValue.isPending || clearDevice.isPending}
           onChange={(key: SettingKey, value: unknown) =>
             setValue.mutate(
               { key, value, identity },

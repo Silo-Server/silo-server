@@ -1,3 +1,4 @@
+import { partyActivityText } from "@/lib/partyActivity";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -22,6 +23,7 @@ const modeText: Record<string, MessageKey> = {
   vote: "web.watchTogether.activity.modeVote",
 };
 const policyText: Record<string, MessageKey> = {
+  everyone: "watchParty.next.sharedControls",
   host_only: "web.watchTogether.common.policyHostOnly",
   guest_play_pause: "web.watchTogether.common.policyGuestPlayPause",
 };
@@ -59,6 +61,8 @@ function ActivityLine({ entry }: { entry: ActivityEntry }) {
     return <span className="italic">{key ? t(key) : entry.detail}</span>;
   };
   switch (entry.kind) {
+    case "room_action":
+      return entry.activity ? <>{partyActivityText(entry.activity, t)}</> : null;
     case "joined":
       return <>{t("web.watchTogether.activity.joined", { who })}</>;
     case "left":

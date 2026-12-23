@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -37,9 +39,35 @@ import (
 // recommendations), and a struct-scoped cache (as editorialCandidateCache is
 // today) could never be shared across them.
 const (
-	// resolvedListTTL is the hard expiry: past this an entry must be rebuilt
-	// synchronously.
+	// resolvedListTTL is the hard expiry. Past it, a generation-scoped or
+	// short-lived entry, a collection, a row with episodes or maturity limits
+	// must be rebuilt synchronously; any other entry is served stale while one
+	// background rebuild runs, up to resolvedListMaxStale (see
+	// resolvedListEntry.servableUntil and resolvedListStaleBound).
 	resolvedListTTL = 15 * time.Minute
+	// resolvedListMaxStale bounds how old a generation-independent list may be
+	// and still be served past its hard expiry. Such a row (trending, most
+	// watched, critically acclaimed, ...) changes slowly, so a reader who
+	// returns after the row went idle sees the previous list once instead of
+	// waiting on its rebuild. Past this age a read blocks on the rebuild.
+	//
+	// It is also the bound on a catalog change this node never hears of. Each
+	// node keeps its own catalog revision (resolvedListCatalogRevision), so a
+	// node that misses another server's event (a Redis disconnect while it was
+	// sent) can serve rows built before the change for up to this long instead
+	// of resolvedListTTL, and show a title's old name, rating or ranking.
+	// Recently Added and admin edits already depend on the same delivery, and
+	// the bound is accepted. Before serving a stale row, check all its
+	// titles against current library membership. Rows with episodes keep
+	// the hard expiry because their catalog also checks episode membership.
+	//
+	// Also accepted: a split or merge can add the target to a library whose
+	// filtered row (a genre row, say) lists neither item. It evicts only the
+	// rows that list one of them, so that row leaves the target out until the
+	// membership change's catalog event arrives, and on a server that misses
+	// that event for up to this long instead of resolvedListTTL. It never
+	// lists a wrong title.
+	resolvedListMaxStale = time.Hour
 	// resolvedListRefreshLead is how far ahead of expiry a background rebuild is
 	// kicked off, so steady traffic is always served a warm entry.
 	resolvedListRefreshLead = 10 * time.Minute
@@ -86,6 +114,99 @@ type resolvedListEntry struct {
 	refreshAfter   time.Time
 	expiresAt      time.Time
 	refreshPending bool // scan invalidation; first reader starts the bounded grace
+	// maxStale lets the entry be served past expiresAt, until
+	// builtAt+maxStale, while a background rebuild replaces it. 0 serves it
+	// only until expiresAt. resolvedListSet sets it only for
+	// generation-independent keys with a full TTL, from the stale bound of the
+	// viewers the key names (see resolvedListStaleBound).
+	maxStale time.Duration
+	// Readers get copies of the same stale entry. Only the first rejection
+	// can evict a competing refresh. Later checks must leave its rebuild alone.
+	rejectOnce *sync.Once
+	// revision is resolvedListCatalogRevision when the entry's load started.
+	// Any catalog change this node hears of (a scan, a metadata refresh, a
+	// match, a membership change) advances it, and from then on the entry is
+	// served only until its hard expiry: it may list a title the change
+	// removed, or show one it renamed.
+	revision uint64
+}
+
+// servableUntil is when the entry stops being served from the cache: its hard
+// expiry, or for a stale-servable entry with no catalog change since its load
+// started, builtAt+maxStale. A read between the two serves the entry and
+// starts one background rebuild.
+func (e resolvedListEntry) servableUntil() time.Time {
+	if e.maxStale > 0 && e.revision == resolvedListCatalogRevision.Load() {
+		if until := e.builtAt.Add(e.maxStale); until.After(e.expiresAt) {
+			return until
+		}
+	}
+	return e.expiresAt
+}
+
+// resolvedListServesStale reports whether an entry stored under key with ttl
+// may be served past its hard expiry. A generation-scoped (Recently Added)
+// entry may not: its membership tracks catalog scans, and past expiry a scan
+// may have added or removed titles since it was built; such an entry keeps
+// only the bounded scan grace. An entry cached for less than the full TTL (an
+// empty seasonal row) is short-lived on purpose. Episode cards need the
+// episode catalog's membership check, so keep their original expiry too.
+func resolvedListServesStale(key string, ttl time.Duration, items []*models.MediaItem) bool {
+	return ttl >= resolvedListTTL && !strings.HasPrefix(key, resolvedListGenerationPrefix) &&
+		!slices.ContainsFunc(items, func(item *models.MediaItem) bool {
+			return item != nil && item.Type == mediaScopeEpisode
+		})
+}
+
+// resolvedListStaleBound returns how old a stale-servable entry built for a
+// viewer with filter may be when served. The filter is part of the cache key,
+// so every reader of the entry has the same bound. A viewer with maturity
+// limits gets 0, the hard expiry: a library metadata refresh can raise a
+// title's rating without evicting the rows that show it, and only a rebuild
+// applies the new rating, so such a viewer must not see a list older than the
+// TTL. Such an entry is also swept from memory at its hard expiry.
+func resolvedListStaleBound(sectionType SectionType, filter catalog.AccessFilter) time.Duration {
+	// A smart collection's library rules live in its stored query, outside
+	// the row config. Let the collection loader evaluate them at expiry.
+	if filter.Active() || sectionType == SectionCollection {
+		return 0
+	}
+	return resolvedListMaxStale
+}
+
+// A stale row must still be a complete page. See All treats a short row as
+// the end of the list, so if a title left the scope, rebuild to fill its slot.
+// Check every viewer: even an unrestricted listing excludes orphaned titles.
+func (f *Fetcher) staleListLibraryAccessCheck(resolved ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) resolvedListStaleCheck {
+	return func(ctx context.Context, items []*models.MediaItem) (bool, error) {
+		if f.pool == nil {
+			return false, nil
+		}
+		ids := make([]string, 0, len(items))
+		for _, item := range items {
+			if item == nil || item.ContentID == "" {
+				return false, nil
+			}
+			ids = append(ids, item.ContentID)
+		}
+		cfg := ParseConfigFilters(resolved.Config)
+		scope := libraryIDs
+		if libraryID == nil && (resolved.SectionType == SectionGenre || resolved.SectionType == SectionCustomFilter) {
+			// The query executor requires a single membership common to
+			// the viewer and the row.
+			scope = narrowLibraryScope(scope, cfg.LibraryIDs())
+			cfg.FilterLibraryID, cfg.FilterLibraryIDs = nil, nil
+		}
+		conditions, args, from := contentIDScopeConditions(ids, libraryID, scope, cfg, filter)
+		query := `SELECT count(*) FROM unnest($1::text[]) AS req(content_id)
+			JOIN ` + from + ` ON mi.content_id = req.content_id
+			WHERE ` + strings.Join(conditions, " AND ")
+		var count int
+		if err := f.pool.QueryRow(ctx, query, args...).Scan(&count); err != nil {
+			return false, fmt.Errorf("checking cached row membership: %w", err)
+		}
+		return count == len(ids), nil
+	}
 }
 
 var (
@@ -105,6 +226,14 @@ var (
 	resolvedListRefreshMu  sync.Mutex
 	resolvedListRefreshing = make(map[string]struct{})
 	resolvedListGeneration atomic.Uint64
+	// resolvedListCatalogRevision advances on every catalog change this node
+	// hears of, with no coalescing. An entry is served past its hard expiry
+	// only while the revision its load started under is current. It is one
+	// revision for the whole catalog: a change in any library ends stale
+	// serving for every row. A revision per library would keep more rows
+	// stale-servable on a server that scans or matches often, at the cost of
+	// more code; it can follow if measurements show the churn matters.
+	resolvedListCatalogRevision atomic.Uint64
 	// resolvedListEvictionEpoch advances on every item eviction. A rebuild
 	// records it before loading and installs its result only if no eviction
 	// ran meanwhile, so a load that read an item before an admin edit cannot
@@ -129,6 +258,7 @@ var (
 // completes. Scan-complete bursts are coalesced so large batches advance the
 // namespace at most once per 30 seconds.
 func InvalidateResolvedListCache() {
+	NoteResolvedListCatalogChange()
 	resolvedListInvalidationMu.Lock()
 	defer resolvedListInvalidationMu.Unlock()
 
@@ -161,6 +291,54 @@ func InvalidateResolvedListCache() {
 	resolvedListInvalidationPending = false
 	resolvedListLastInvalidation = now
 	dropSupersededResolvedListEntries(resolvedListGeneration.Add(1))
+}
+
+// NoteResolvedListCatalogChange ends stale serving for every cached list
+// loaded before now: each is served only until its hard expiry, as it may hold
+// a title a scan removed or an old name a metadata refresh replaced. Unlike
+// InvalidateResolvedListCache it takes effect at once, even inside the
+// coalescing window, and leaves Recently Added's namespace alone, so it is
+// safe to call for every catalog event, and more than once for one event.
+func NoteResolvedListCatalogChange() {
+	resolvedListCatalogRevision.Add(1)
+}
+
+// WatchCatalogEvents calls NoteResolvedListCatalogChange for every catalog
+// event hub carries, from this server or another. Several catalog changes
+// reach only clients and never the cache bus: a match or merge the background
+// match worker commits, a membership or file change from the item change
+// outbox (including one from a job that later fails), and each item of a
+// library metadata refresh. It subscribes before returning and stops when ctx
+// ends.
+//
+// The hub drops an envelope for a subscriber whose buffer is full and counts
+// the drop per channel. A full buffer still holds envelopes published before
+// the drop, so a catalog drop count that moved since the last read also
+// advances the revision.
+func WatchCatalogEvents(ctx context.Context, hub *evt.Hub) {
+	if hub == nil {
+		return
+	}
+	events, unsubscribe := hub.Subscribe()
+	dropped := hub.Dropped(evt.ChannelCatalog)
+	go func() {
+		defer unsubscribe()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case env, ok := <-events:
+				if !ok {
+					return
+				}
+				droppedNow := hub.Dropped(evt.ChannelCatalog)
+				if env.Channel == evt.ChannelCatalog || droppedNow != dropped {
+					NoteResolvedListCatalogChange()
+				}
+				dropped = droppedNow
+			}
+		}
+	}()
 }
 
 // dropSupersededResolvedListEntries moves the immediately preceding generation's
@@ -206,29 +384,51 @@ func dropSupersededResolvedListEntries(generation uint64) {
 	resolvedListCacheMu.Unlock()
 }
 
-// getOrRefresh returns the shared item list for key, implementing serve /
-// refresh-ahead / block-only-when-dead:
-//
-//   - now < refreshAfter          → return cached, do nothing.
-//   - refreshAfter <= now < expiry → return cached AND trigger one async rebuild.
-//   - now >= expiry (or cold miss) → block on the build (singleflight collapses
-//     concurrent blockers into one).
-//
-// Returned slices are defensive copies so a caller mutating the result can never
-// corrupt the cached entry. An empty list is cached for emptyTTL (see
-// resolvedListEmptyTTL); with 0 it is rebuilt on every read.
-func getOrRefresh(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
+// resolvedListStaleCheck confirms membership for the whole page in one query.
+type resolvedListStaleCheck func(context.Context, []*models.MediaItem) (bool, error)
+
+// getOrRefreshChecked rechecks a stale row before starting a refresh. A
+// failed check or a change during the query takes the blocking path, which
+// reuses any fresh result another reader installed in the meantime.
+func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTTL, maxStale time.Duration, loader resolvedListLoader, check resolvedListStaleCheck) ([]*models.MediaItem, int, error) {
 	if entry, ok := resolvedListRead(key, now); ok {
-		switch {
-		case now.Before(entry.refreshAfter):
-			return cloneMediaItems(entry.items), entry.total, nil
-		case now.Before(entry.expiresAt):
-			scheduleResolvedListRefresh(key, now, loader)
+		if now.Before(entry.refreshAfter) {
 			return cloneMediaItems(entry.items), entry.total, nil
 		}
-		// Past hard expiry: fall through to the blocking rebuild.
+		if now.Before(entry.servableUntil()) {
+			valid := true
+			if check != nil && !now.Before(entry.expiresAt) {
+				var err error
+				valid, err = check(ctx, entry.items)
+				if err == nil && !valid {
+					entry.rejectOnce.Do(func() { rejectResolvedList(key) })
+				}
+				if err != nil {
+					valid = false
+					if ctx.Err() == nil {
+						slog.WarnContext(ctx, "resolved list cache stale access check failed", "key_hash", resolvedListLogKey(key), "error", err)
+					}
+				}
+			}
+			if valid && scheduleResolvedListRefresh(key, entry.builtAt, now, emptyTTL, maxStale, loader) {
+				return cloneMediaItems(entry.items), entry.total, nil
+			}
+		}
 	}
-	return blockingResolvedListRebuild(ctx, key, now, emptyTTL, loader)
+	return blockingResolvedListRebuild(ctx, key, now, emptyTTL, maxStale, loader)
+}
+
+// A refresh can publish its earlier snapshot during the membership query.
+// Discard it and fence any load still running, just as an item eviction does.
+// A refresh that started after the reader can still have read the title
+// before it left the library. Request timestamps cannot order those reads.
+func rejectResolvedList(key string) {
+	resolvedListCacheMu.Lock()
+	defer resolvedListCacheMu.Unlock()
+	if _, ok := resolvedListCache[key]; ok {
+		delete(resolvedListCache, key)
+		resolvedListEvictionEpoch.Add(1)
+	}
 }
 
 // blockingResolvedListRebuild rebuilds the entry for key, using singleflight so
@@ -236,7 +436,7 @@ func getOrRefresh(ctx context.Context, key string, now time.Time, emptyTTL time.
 // build is shared, so it runs detached from the request that started it; each
 // caller still stops waiting, with its context's error, when its own context
 // ends, and the build carries on for the others and fills the cache.
-func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
+func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time, emptyTTL, maxStale time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
 	// A caller whose context is already done starts no detached build.
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
@@ -257,7 +457,7 @@ func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time,
 					err = errors.New("resolved list cache rebuild panicked")
 				}
 			}()
-			return buildResolvedList(ctx, key, now, emptyTTL, loader)
+			return buildResolvedList(ctx, key, now, emptyTTL, maxStale, loader)
 		})
 		var outcome singleflight.Result
 		select {
@@ -287,8 +487,9 @@ type resolvedListBuild struct {
 	epoch uint64
 }
 
-func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) (resolvedListBuild, error) {
+func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL, maxStale time.Duration, loader resolvedListLoader) (resolvedListBuild, error) {
 	epoch := resolvedListEvictionEpoch.Load()
+	revision := resolvedListCatalogRevision.Load()
 	// A concurrent async refresh may have installed a still-usable entry
 	// between the outer read and acquiring the flight; reuse it rather than
 	// hitting the database again. An eviction after this epoch read drops
@@ -312,25 +513,32 @@ func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL 
 	// rows: some builders (trending, most-watched, new-to-library) can be
 	// transiently empty mid-refresh, and freezing an empty rail for the full
 	// TTL would starve it. Such a row serves the empty result for this
-	// request and keeps rebuilding until it has content.
+	// request and keeps rebuilding until it has content. Its zero-TTL entry is
+	// never served; it only records this build's time, so an older background
+	// refresh still in flight cannot reinstall the list this build replaced.
 	switch {
 	case len(items) > 0:
-		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
-	case emptyTTL > 0:
-		resolvedListSet(key, items, total, now, emptyTTL, epoch)
+		resolvedListSet(key, items, total, now, resolvedListTTL, maxStale, epoch, revision)
+	default:
+		resolvedListSet(key, items, total, now, emptyTTL, maxStale, epoch, revision)
 	}
 	return resolvedListBuild{items: items, total: total, epoch: epoch}, nil
 }
 
-// scheduleResolvedListRefresh kicks off at most one background rebuild per key.
-// The rebuild runs on a detached context so it survives the request that
-// triggered it; a loader error or panic keeps the existing (stale-but-usable)
-// entry rather than taking down the process.
-func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListLoader) {
+// scheduleResolvedListRefresh claims one background rebuild per key. A
+// membership check may outlast another reader's refresh, so check the entry
+// and claim the slot together. False sends the caller back to the current row.
+func scheduleResolvedListRefresh(key string, builtAt, now time.Time, emptyTTL, maxStale time.Duration, loader resolvedListLoader) bool {
+	resolvedListCacheMu.RLock()
+	defer resolvedListCacheMu.RUnlock()
+	current, ok := resolvedListCache[key]
+	if !ok || !current.builtAt.Equal(builtAt) || !now.Before(current.servableUntil()) {
+		return false
+	}
 	resolvedListRefreshMu.Lock()
 	if _, inflight := resolvedListRefreshing[key]; inflight {
 		resolvedListRefreshMu.Unlock()
-		return
+		return true
 	}
 	resolvedListRefreshing[key] = struct{}{}
 	resolvedListRefreshMu.Unlock()
@@ -351,18 +559,30 @@ func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListL
 		defer cancel()
 
 		epoch := resolvedListEvictionEpoch.Load()
+		revision := resolvedListCatalogRevision.Load()
 		items, total, err := loader(ctx)
 		if err != nil {
 			slog.Warn("resolved list cache refresh failed", "key_hash", resolvedListLogKey(key), "error", err)
 			return
 		}
-		// A transiently empty refresh preserves the existing (stale-but-usable)
-		// entry rather than overwriting a good rail with nothing.
+		// An empty refresh keeps the existing entry before hard expiry; past
+		// it, the empty result replaces the entry for emptyTTL, as a blocking
+		// rebuild would cache it. Expiry is checked at completion too: a
+		// refresh that started just before it may finish after it.
 		if len(items) == 0 {
+			entry, ok := resolvedListGet(key)
+			if ok && now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
+				return
+			}
+			// An empty list holds no item an eviction could have changed, so
+			// an eviction during the load doesn't void it; the build-order
+			// check still applies.
+			resolvedListSet(key, items, total, now, emptyTTL, maxStale, resolvedListEvictionEpoch.Load(), revision)
 			return
 		}
-		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
+		resolvedListSet(key, items, total, now, resolvedListTTL, maxStale, epoch, revision)
 	}()
+	return true
 }
 
 // resolvedListRead starts scan grace when a reader actually requests the
@@ -400,21 +620,37 @@ func resolvedListGet(key string) (resolvedListEntry, bool) {
 // load). The epoch is checked under the cache lock that EvictResolvedListItems
 // also takes, so an eviction either sees this entry and drops it or makes this
 // call skip. An entry kept for less than resolvedListRefreshAfter has no
-// background refresh: the first read after it expires rebuilds it.
-func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl time.Duration, epoch uint64) {
+// background refresh: the first read after it expires rebuilds it. An entry
+// kept for the full TTL under a generation-independent key may also be served
+// stale past it, up to builtAt+maxStale (see resolvedListServesStale), while
+// revision, the catalog revision read before the load like epoch, is still
+// current. A load never replaces an entry built after it started: a background
+// refresh and a blocking rebuild of the same key can overlap, and the older one
+// may finish last.
+func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl, maxStale time.Duration, epoch, revision uint64) {
 	resolvedListCacheMu.Lock()
 	if resolvedListEvictionEpoch.Load() != epoch {
 		resolvedListCacheMu.Unlock()
 		return
 	}
+	if current, ok := resolvedListCache[key]; ok && current.builtAt.After(now) {
+		resolvedListCacheMu.Unlock()
+		return
+	}
 	pruneExpiredResolvedListEntriesLocked(now)
-	resolvedListCache[key] = resolvedListEntry{
+	entry := resolvedListEntry{
 		items:        cloneMediaItems(items),
 		total:        total,
 		builtAt:      now,
 		refreshAfter: now.Add(min(resolvedListRefreshAfter, ttl)),
 		expiresAt:    now.Add(ttl),
+		revision:     revision,
 	}
+	if maxStale > 0 && resolvedListServesStale(key, ttl, items) {
+		entry.maxStale = maxStale
+		entry.rejectOnce = new(sync.Once)
+	}
+	resolvedListCache[key] = entry
 	resolvedListCacheMu.Unlock()
 }
 
@@ -467,16 +703,29 @@ func resolvedListItemChanged(ids map[string]struct{}, contentID string) bool {
 	return ok
 }
 
-// pruneExpiredResolvedListEntriesLocked sweeps expired entries at most once per
-// resolvedListPruneInterval. The caller must hold resolvedListCacheMu. Keys for
-// scopes that are never looked up again would otherwise remain forever, so this
-// bounds the map to roughly the set of scopes seen within one TTL window.
+// pruneExpiredResolvedListEntriesLocked sweeps entries that can no longer be
+// served at most once per resolvedListPruneInterval. The caller must hold
+// resolvedListCacheMu. Keys for scopes that are never looked up again would
+// otherwise remain forever, so this bounds the map to roughly the set of
+// scopes seen within one resolvedListMaxStale window; an entry built for a
+// viewer with maturity limits leaves at its hard expiry. An entry whose key has
+// a background refresh in flight is kept even past its serving deadline: its
+// build time is what stops that refresh, if it started earlier, from replacing
+// it (see resolvedListSet). Blocking rebuilds of one key never overlap, so a
+// background refresh is the only earlier load that can still publish. Lock
+// order: resolvedListRefreshMu is taken inside resolvedListCacheMu, never the
+// reverse.
 func pruneExpiredResolvedListEntriesLocked(now time.Time) {
 	if !resolvedListLastPrune.IsZero() && now.Sub(resolvedListLastPrune) < resolvedListPruneInterval {
 		return
 	}
+	resolvedListRefreshMu.Lock()
+	defer resolvedListRefreshMu.Unlock()
 	for k, entry := range resolvedListCache {
-		if !now.Before(entry.expiresAt) {
+		if _, inflight := resolvedListRefreshing[k]; inflight {
+			continue
+		}
+		if !now.Before(entry.servableUntil()) {
 			delete(resolvedListCache, k)
 		}
 	}
@@ -565,7 +814,8 @@ func resolvedListCacheKey(resolved ResolvedSection, libraryID *int, libraryIDs [
 // any node changes the key on every node and the next read rebuilds the row
 // instead of serving it until the entry expires. A seasonal row's key carries
 // the list in season, so the row changes with the season rather than showing
-// the last season's titles until the entry expires.
+// the last season's titles until the entry expires. An anniversaries row's key
+// carries the month its titles were picked for, for the same reason.
 func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) (string, error) {
 	key := resolvedListCacheKey(resolved, libraryID, libraryIDs, filter)
 	if dailyMixSectionTypes[resolved.SectionType] {
@@ -574,6 +824,9 @@ func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection,
 	if resolved.SectionType == SectionSeasonalThemed {
 		pick, _ := f.activeSeasonalPick(resolved.Config)
 		key += "|seasonal=" + pick.ListURL
+	}
+	if resolved.SectionType == SectionAnniversaries {
+		key += "|month=" + f.now().Format("2006-01")
 	}
 	if resolved.SectionType != SectionCollection || f.CollectionRepo == nil {
 		return key, nil

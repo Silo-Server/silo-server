@@ -35,6 +35,12 @@ const (
 	// brotliBlock is the input the block encoder takes at a time, and how
 	// much brotliWriter holds back before it commits to that encoder.
 	brotliBlock = 1 << 16
+	// brotliSmallBody is the largest body encoded with the small encoder
+	// (newBrotliSmall). On JSON of 1.5 and 8 KiB its output is 1-3% smaller
+	// than the block encoder's in about the same time, from 0.1 MiB of
+	// tables where the block encoder clears 1.3 MiB for every body. By
+	// 36 KiB it takes twice the CPU.
+	brotliSmallBody = 8 << 10
 	// The streaming encoder serves only responses that flush, which are
 	// progressive subtitle extracts flushed every 32 KiB.
 	brotliStreamQuality = 4
@@ -245,41 +251,50 @@ func newZstdEncoder() *zstd.Encoder {
 	return e
 }
 
-func newBrotliEncoder() *brotliWriter {
-	return &brotliWriter{block: brotli.NewWriterV2(nil, brotliLevel)}
+func newBrotliEncoder() *brotliWriter { return &brotliWriter{} }
+
+func newBrotliSmall() *matchfinder.Writer {
+	return &matchfinder.Writer{
+		MatchFinder: &matchfinder.M4{MaxDistance: brotliBlock, ChainLength: 4, TableBits: 13, HashLen: 5},
+		Encoder:     &brotli.Encoder{},
+		BlockSize:   brotliBlock,
+	}
 }
 
-var brotliStreams sync.Pool
+// The encoders a brotliWriter picks from once it knows its body, each held
+// only while a body is encoded.
+var (
+	brotliSmalls  = sync.Pool{New: func() any { return newBrotliSmall() }}
+	brotliBlocks  = sync.Pool{New: func() any { return brotli.NewWriterV2(nil, brotliLevel) }}
+	brotliStreams sync.Pool
+)
 
 // brotliWriter encodes with brotli's block encoder, which is fast and keeps
 // its memory bounded whatever the body size, but cannot end a block early to
 // flush. It therefore holds back the first block of input: a body that ends
 // without a flush, which is every buffered API response, goes through the
-// block encoder; a response that flushes first, such as a progressive
+// block encoder, or the small one up to brotliSmallBody; a response that flushes first, such as a progressive
 // subtitle extract, switches to the streaming encoder, which can. A flush
 // after the first block has gone to the block encoder sends nothing early;
 // the rest follows block by block and at Close.
 type brotliWriter struct {
-	dst       io.Writer
-	held      []byte
-	block     *matchfinder.Writer
-	blockMode bool
-	stream    *brotli.Writer
+	dst    io.Writer
+	held   []byte
+	block  *matchfinder.Writer // set once the body goes to the block encoder
+	stream *brotli.Writer      // set once the body goes to the streaming encoder
 }
 
-// Reset readies b for a body written to dst. The block encoder gets dst only
-// once it is used (startBlocks), so until then it points nowhere and keeps no
-// earlier destination reachable.
+// Reset readies b for a body written to dst. An encoder left from a body that
+// was not closed is dropped.
 func (b *brotliWriter) Reset(dst io.Writer) {
-	b.dst, b.held, b.blockMode, b.stream = dst, b.held[:0], false, nil
-	b.block.Dest = nil
+	b.dst, b.held, b.block, b.stream = dst, b.held[:0], nil, nil
 }
 
 func (b *brotliWriter) Write(p []byte) (int, error) {
 	switch {
 	case b.stream != nil:
 		return writeChunked(b.stream, p)
-	case b.blockMode:
+	case b.block != nil:
 		return writeChunked(b.block, p)
 	case len(b.held)+len(p) <= brotliBlock:
 		b.held = append(b.held, p...)
@@ -308,8 +323,8 @@ func writeChunked(w io.Writer, p []byte) (int, error) {
 }
 
 func (b *brotliWriter) startBlocks() error {
+	b.block, _ = brotliBlocks.Get().(*matchfinder.Writer)
 	b.block.Reset(b.dst)
-	b.blockMode = true
 	held := b.held
 	b.held = b.held[:0]
 	if len(held) == 0 {
@@ -323,7 +338,7 @@ func (b *brotliWriter) Flush() error {
 	switch {
 	case b.stream != nil:
 		return b.stream.Flush()
-	case b.blockMode || len(b.held) == 0:
+	case b.block != nil || len(b.held) == 0:
 		return nil
 	}
 	stream, ok := brotliStreams.Get().(*brotli.Writer)
@@ -340,20 +355,38 @@ func (b *brotliWriter) Flush() error {
 	return b.stream.Flush()
 }
 
-// Close ends the body. Whether it succeeds or not, the pooled encoder keeps no
+// Close ends the body. Whether it succeeds or not, the pooled encoders keep no
 // destination reachable afterwards.
 func (b *brotliWriter) Close() error {
-	defer func() { b.dst, b.block.Dest = nil, nil }()
+	defer func() { b.dst = nil }()
 	if b.stream != nil {
 		err := b.stream.Close()
 		brotliStreams.Put(b.stream)
 		b.stream = nil
 		return err
 	}
-	if !b.blockMode {
+	if b.block == nil && len(b.held) <= brotliSmallBody {
+		small, _ := brotliSmalls.Get().(*matchfinder.Writer)
+		defer putBrotli(&brotliSmalls, small)
+		small.Reset(b.dst)
+		if _, err := small.Write(b.held); err != nil {
+			return err
+		}
+		return small.Close()
+	}
+	defer func() {
+		putBrotli(&brotliBlocks, b.block)
+		b.block = nil
+	}()
+	if b.block == nil {
 		if err := b.startBlocks(); err != nil {
 			return err
 		}
 	}
 	return b.block.Close()
+}
+
+func putBrotli(pool *sync.Pool, w *matchfinder.Writer) {
+	w.Dest = nil
+	pool.Put(w)
 }

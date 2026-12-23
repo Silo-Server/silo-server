@@ -21,7 +21,7 @@ import (
 // cannot run fails before anything is stored. A reset of one season or
 // episode of a series with its own episode order answers
 // metadata.ErrResetReorderedChild.
-func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
+func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
 	if h == nil || h.JobRepo == nil || h.ItemRefreshResolver == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Item refresh jobs are not configured")
 	}
@@ -36,7 +36,7 @@ func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID
 	default:
 		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid refresh mode")
 	}
-	payload, err := h.ItemRefreshResolver.ResolveWithMode(ctx, contentID, mode)
+	payload, err := h.ItemRefreshResolver.ResolveScope(ctx, contentID, libraryID, mode)
 	if err != nil {
 		if scopeErr, ok := errors.AsType[*adminjob.ScopeResolutionError](err); ok {
 			code := "bad_request"
@@ -104,6 +104,14 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		}
 	}
 
+	if req.CustomTags != nil {
+		tags, apiErr := normalizeTagsField("custom_tags", *req.CustomTags)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		req.CustomTags = &tags
+	}
+
 	upd := catalog.MetadataUpdate{
 		Title: req.Title, SortTitle: req.SortTitle, OriginalTitle: req.OriginalTitle,
 		Overview: req.Overview, Tagline: req.Tagline, ContentRating: req.ContentRating,
@@ -117,6 +125,7 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		ImdbID: req.ImdbID, TmdbID: req.TmdbID, TvdbID: req.TvdbID,
 		SeasonNumber: req.SeasonNumber, EpisodeNumber: req.EpisodeNumber,
 		LockedFields: req.LockedFields,
+		CustomTags:   req.CustomTags,
 		Clear:        cleared,
 	}
 
@@ -124,6 +133,9 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 	if err := h.DetailSvc.UpdateMediaItemMetadata(ctx, contentID, &upd); err != nil {
 		if errors.Is(err, access.ErrMetadataCurationScope) {
 			return nil, metadataCurationForbidden()
+		}
+		if errors.Is(err, catalog.ErrCustomTagsUnsupported) {
+			return nil, customTagsUnsupported()
 		}
 		if !errors.Is(err, catalog.ErrItemNotFound) {
 			slog.ErrorContext(ctx, "admin: update item metadata failed", "component", "api", "content_id", contentID, "error", err)
@@ -158,5 +170,13 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		slog.ErrorContext(ctx, "admin: fetch updated detail failed", "component", "api", "content_id", contentID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Updated but failed to fetch result")
 	}
+	if err := h.DetailSvc.AttachCustomTags(ctx, detail); err != nil {
+		slog.ErrorContext(ctx, "admin: fetch updated custom tags failed", "component", "api", "content_id", contentID, "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Updated but failed to fetch result")
+	}
 	return detail, nil
+}
+
+func customTagsUnsupported() error {
+	return fieldError("custom_tags", "Only movies and series have custom tags")
 }
