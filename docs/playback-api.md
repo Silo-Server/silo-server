@@ -554,9 +554,10 @@ API, progressive URLs use the query parameter and HLS URLs normally use the
 can omit a copy of the reference on each line.
 
 The API keeps `?st=` for an attempt that lists `hls_variable_substitution_v1`
-or sets `client_playback_context.output.sink_type` to `cast`. Variable substitution
-names the reference once in the playlist. The Android Cast sender reads it from the
-query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+or sets `client_playback_context.output.sink_type` to `cast`. For an attempt that
+lists the feature, a long playlist names the reference once. Without it, a Cast
+playlist repeats the reference on each segment URI. The Android Cast sender reads
+it from the query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
 When a media proxy serves a signed HLS URL directly, it uses
 `/stream/transcode/{token}/master.m3u8` even for Cast.
 
