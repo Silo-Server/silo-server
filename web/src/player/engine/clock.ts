@@ -14,23 +14,21 @@ export interface AudioAnchor {
 }
 
 /**
- * Context seconds of anchors kept from the current run, more than any output
- * device's latency.
+ * Context seconds of anchors kept, more than any output device's latency.
  */
 const ANCHOR_HISTORY_SECONDS = 1;
 
 export class EngineClock {
   /** Null while running from wall time: no audio, or audio that has ended. */
   private audible: (() => number) | null;
-  private anchor: AudioAnchor | null = null;
   /**
-   * The current run's anchors, newest last. The audio reaching the speakers
-   * was rendered a while ago, possibly at a rate since changed, so the clock
-   * reads from the newest anchor at or before the audible context time.
+   * Recent anchors, newest last. The audio reaching the speakers was rendered
+   * a while ago, possibly at a rate since changed or before a stop, so the
+   * clock reads from the newest anchor at or before the audible context time.
    */
   private history: AudioAnchor[] = [];
-  /** First anchor of the current advancing run; nothing before it is audible. */
-  private runStart: AudioAnchor | null = null;
+  /** The audible context time when the newest anchor, a stop, arrived. */
+  private stopped: { audible: number; at: number } | null = null;
   private lastReading = 0;
   private wallBase = 0;
   private wallStartedAt: number | null = null;
@@ -49,9 +47,8 @@ export class EngineClock {
   reset(position: number): void {
     this.audible = this.audioSource;
     this.origin = position;
-    this.anchor = null;
     this.history = [];
-    this.runStart = null;
+    this.stopped = null;
     this.lastReading = position;
     this.wallBase = position;
     this.wallStartedAt = null;
@@ -66,13 +63,10 @@ export class EngineClock {
   }
 
   onAnchor(anchor: AudioAnchor): void {
-    if (anchor.advancing && !this.anchor?.advancing) this.runStart = anchor;
-    if (!anchor.advancing) this.runStart = null;
-    this.anchor = anchor;
-    if (!anchor.advancing) {
-      this.history = [];
-      return;
-    }
+    if (!this.audible) return;
+    this.stopped = anchor.advancing
+      ? null
+      : { audible: this.audibleTime(this.audible), at: performance.now() };
     this.history.push(anchor);
     // Keep the newest anchor at or before the oldest time still worth reading.
     const oldest = anchor.contextTime - ANCHOR_HISTORY_SECONDS;
@@ -87,7 +81,10 @@ export class EngineClock {
    */
   detachAudio(running: boolean): void {
     if (!this.audible) return;
-    this.wallBase = this.now();
+    const last = this.history[this.history.length - 1];
+    // Paused, nothing would carry the clock on to a stop still on its way to
+    // the speakers.
+    this.wallBase = !running && last && !last.advancing ? last.mediaTime : this.now();
     this.audible = null;
     this.wallStartedAt = running ? performance.now() : null;
   }
@@ -108,27 +105,35 @@ export class EngineClock {
       if (this.wallStartedAt === null) return this.wallBase;
       return this.wallBase + ((performance.now() - this.wallStartedAt) / 1000) * this.rate;
     }
-    const anchor = this.anchor;
-    if (!anchor) return this.origin;
-    if (!anchor.advancing) {
-      this.lastReading = anchor.mediaTime;
-      return anchor.mediaTime;
-    }
-    const audible = this.audible();
-    if (this.runStart && audible < this.runStart.contextTime) {
-      return Math.max(this.lastReading, this.runStart.mediaTime);
-    }
-    let base = this.history[0] ?? anchor;
+    if (this.history.length === 0) return this.origin;
+    const audible = this.audibleTime(this.audible);
+    let base = this.history[0]!;
     for (let i = this.history.length - 1; i >= 0; i--) {
       if (this.history[i]!.contextTime <= audible) {
         base = this.history[i]!;
         break;
       }
     }
+    if (!base.advancing) {
+      this.lastReading = base.mediaTime;
+      return base.mediaTime;
+    }
     const reading = base.mediaTime + (audible - base.contextTime) * (base.rate ?? this.rate);
     // Anchors arrive every few milliseconds with independent jitter; never
     // let the picture step backwards between them.
     this.lastReading = Math.max(this.lastReading, reading);
     return this.lastReading;
+  }
+
+  /**
+   * After a stop, wall time also carries the audible time forward: a context
+   * suspended meanwhile no longer advances, and the clock must still reach
+   * the stop.
+   */
+  private audibleTime(source: () => number): number {
+    const audible = source();
+    if (!this.stopped) return audible;
+    const elapsed = (performance.now() - this.stopped.at) / 1000;
+    return Math.max(audible, this.stopped.audible + elapsed);
   }
 }
