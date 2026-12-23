@@ -229,6 +229,9 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 		return fmt.Errorf("loading existing sessions for node %s: %w", reportingNode, err)
 	}
 
+	// Several servers can hold a copy of one Jellyfin play, and only the one
+	// its reports reach knows the position. A copy at zero saw none, so it
+	// keeps the position another copy synced, with the time it belongs to.
 	const upsertSession = `
 			INSERT INTO playback_sessions_sync
 				(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method,
@@ -277,7 +280,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				routing_egress      = EXCLUDED.routing_egress,
 				routing_egress_node_id = EXCLUDED.routing_egress_node_id,
 				routing_egress_node_url = EXCLUDED.routing_egress_node_url,
-				position_seconds    = EXCLUDED.position_seconds,
+				position_seconds    = CASE WHEN EXCLUDED.compat_origin AND EXCLUDED.position_seconds <= 0 AND playback_sessions_sync.position_seconds > 0
+					THEN playback_sessions_sync.position_seconds ELSE EXCLUDED.position_seconds END,
 				is_paused           = EXCLUDED.is_paused,
 				has_websocket       = EXCLUDED.has_websocket,
 				compat_origin       = EXCLUDED.compat_origin,
@@ -291,7 +295,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				adaptation_reasons  = EXCLUDED.adaptation_reasons,
 				subtitle            = EXCLUDED.subtitle,
 				plan_id             = EXCLUDED.plan_id,
-				position_updated_at = EXCLUDED.position_updated_at,
+				position_updated_at = CASE WHEN EXCLUDED.compat_origin AND EXCLUDED.position_seconds <= 0 AND playback_sessions_sync.position_seconds > 0
+					THEN playback_sessions_sync.position_updated_at ELSE EXCLUDED.position_updated_at END,
 				last_sync_at        = NOW()
 		`
 	// Keep the account locks and all writes in this transaction. Send

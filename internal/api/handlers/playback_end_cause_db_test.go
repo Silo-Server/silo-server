@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/worker"
 )
 
 // endCauseFixture is servers sharing one Postgres, with a play per case.
@@ -242,6 +243,7 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 		holders         int     // other servers that do
 		position        float64 // the reporting copy's, synced to the shared row
 		mediaOnly       bool    // the ending server's copy saw no reports
+		mediaSyncs      bool    // a copy that saw no reports synced last
 		lateReport      bool
 		writeFails      bool
 		policy          string // changes the stored progress policy, so the play stays out of watch history and providers
@@ -250,9 +252,10 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 	}{
 		{name: "held here", position: 1200, lateReport: true, want: terminated, watched: 1},
 		{name: "held here, no progress yet", want: terminated},
-		{name: "held here, reports taken elsewhere", mediaOnly: true, holders: 1, position: 1200, want: terminated, watched: 1},
+		{name: "held here, reports taken elsewhere", mediaOnly: true, mediaSyncs: true, holders: 1, position: 1200, want: terminated, watched: 1},
 		{name: "held elsewhere", remote: true, holders: 1, position: 1200, lateReport: true, want: terminated, watched: 1},
 		{name: "held elsewhere, client silent", remote: true, holders: 1, position: 1200, want: terminated, watched: 1},
+		{name: "held elsewhere, media served by a third server", remote: true, mediaSyncs: true, holders: 1, position: 1200, want: terminated, watched: 1},
 		{name: "copies on two servers, below the minimum resume", remote: true, holders: 2, position: 5, want: terminated},
 		{name: "held by no server", remote: true, position: 1200, want: terminated, watched: 1},
 		{name: "no progress yet", remote: true, holders: 1, want: terminated},
@@ -276,6 +279,13 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 				(session_id, user_id, profile_id, media_file_id, play_method, started_at, position_seconds, compat_origin, last_sync_at)
 				VALUES ($1, $2, 'p-1', $3, 'transcode', NOW() - interval '1 hour', $4, TRUE, NOW())`, play.ID, f.account, f.file, tc.position); err != nil {
 				t.Fatal(err)
+			}
+			if tc.mediaSyncs {
+				if err := worker.NewReconciler(f.pool, "media", nil).ReconcileNodeSessions(t.Context(), "media", []worker.SessionSync{{
+					SessionID: play.ID, UserID: f.account, ProfileID: "p-1", MediaFileID: f.file, PlayMethod: "transcode",
+					StartedAt: play.StartedAt, UpdatedAt: time.Now(), PositionUpdatedAt: play.StartedAt, IsJellyfinCompat: true}}); err != nil {
+					t.Fatal(err)
+				}
 			}
 			scrobbler := &recordingPlaybackWatchScrobbler{}
 			server := func() *PlaybackHandler {
