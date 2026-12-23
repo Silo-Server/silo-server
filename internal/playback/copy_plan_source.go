@@ -107,6 +107,9 @@ func (p *copySegmentPlan) checkSource(ctx context.Context, path string) error {
 // Return the exact version checked by this run. A concurrent restart can
 // verify a newer revision before this run needs to reject a bad index.
 func (p *copySegmentPlan) checkedFile(ctx context.Context, path string) (keyframes.Version, error) {
+	// The rechecks share the time one stat and one index read may take.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	return rereadCopySource(func() (keyframes.Version, error) { return p.checkFileOnce(ctx, path) })
 }
 

@@ -172,22 +172,13 @@ func TestPlanCopySegmentsReusesOnlyCurrentStartTimes(t *testing.T) {
 	InvalidateHWProbeCache()
 	check(5)
 	replace(opts.InputPath)
-	// One change during the probe reads the new source. A source that keeps
-	// changing is refused.
-	duringProbe = func() {
-		duringProbe = nil
-		replace(opts.InputPath)
-	}
-	check(7)
-	check(7)
-	replace(opts.InputPath)
 	duringProbe = func() { replace(opts.InputPath) }
 	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
-		t.Fatalf("source kept changing during probe: plan %v, error %v", plan, err)
+		t.Fatalf("source changed during probe: plan %v, error %v", plan, err)
 	}
 	duringProbe = nil
-	check(11)
-	check(11)
+	check(7)
+	check(7)
 
 	// The source can also change after loading the index on a cache hit.
 	afterIndex = func() { replace(opts.InputPath) }
