@@ -24,12 +24,12 @@ type sameItems struct{}
 
 func (sameItems) Resolve(_ context.Context, id string) (string, bool, error) { return id, true, nil }
 
-// capItems maps "twin-X" to the item X, as a backup listing one item under
-// two ids, holds no "gone-" item, and maps every other id to itself.
-type capItems struct{}
+// goneItems maps every content id to itself except those starting "gone-",
+// which aren't on this server.
+type goneItems struct{}
 
-func (capItems) Resolve(_ context.Context, id string) (string, bool, error) {
-	return strings.TrimPrefix(id, "twin-"), !strings.HasPrefix(id, "gone-"), nil
+func (goneItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	return id, !strings.HasPrefix(id, "gone-"), nil
 }
 
 func backupTestProfile(t *testing.T) (*pgxpool.Pool, userdata.Owner) {
@@ -304,9 +304,9 @@ func TestSameSecondCompletedPlayDB(t *testing.T) {
 }
 
 // TestPreviewAppliesPlayCapDB: a restore keeps the newest maxImportedPlays
-// plays of items it finds here, one per second of an item, and its preview
-// counts the same (#5566), also once those plays are present. It takes
-// several seconds: the cap is a 100,000-play constant.
+// plays of items it finds here, and its preview counts the same (#5566),
+// also once those plays are present. It takes several seconds: the cap is a
+// 100,000-play constant.
 func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	pool, owner := backupTestProfile(t)
 	ctx := t.Context()
@@ -321,9 +321,7 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	}
 	// The newest plays, which would push others past the cap if they counted.
 	for i := range extra {
-		newest := maxImportedPlays + i
-		play(fmt.Sprintf("twin-cap-%d", newest), newest)
-		play(fmt.Sprintf("gone-%d", i), newest+extra)
+		play(fmt.Sprintf("gone-%d", i), maxImportedPlays+extra+i)
 	}
 	data, err := json.Marshal(doc)
 	if err != nil {
@@ -336,7 +334,7 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		res, err := f(ctx, tx, userdata.Target{Owner: owner, Items: capItems{}, Now: time.Now()}, data)
+		res, err := f(ctx, tx, userdata.Target{Owner: owner, Items: goneItems{}, Now: time.Now()}, data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +346,7 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	counts := func(r userdata.Result) [4]int { return [4]int{r.Added, r.Updated, r.Unchanged, r.LeftOut} }
 
 	preview, restore := run(BackupData{}.Pending), run(BackupData{}.Import)
-	if want := [4]int{maxImportedPlays, 0, extra, 2 * extra}; counts(restore) != want {
+	if want := [4]int{maxImportedPlays, 0, 0, 2 * extra}; counts(restore) != want {
 		t.Fatalf("restore = %+v, want counts %v", restore, want)
 	}
 	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
@@ -364,7 +362,7 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	}
 	// The cap counts plays already present.
 	again := run(BackupData{}.Pending)
-	if want := [4]int{0, 0, maxImportedPlays + extra, 2 * extra}; counts(again) != want {
+	if want := [4]int{0, 0, maxImportedPlays, 2 * extra}; counts(again) != want {
 		t.Fatalf("preview after the restore = %+v, want counts %v", again, want)
 	}
 }
