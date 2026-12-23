@@ -24,7 +24,10 @@ import {
 } from "@/pages/catalogSearchParams";
 
 import ActiveFilterBadges from "./ActiveFilterBadges";
-import CatalogFilterBar, { CATALOG_SOURCE_ORDER_SORT_FIELD } from "./CatalogFilterBar";
+import CatalogFilterBar, {
+  CATALOG_SOURCE_ORDER_SORT_FIELD,
+  type CollectionDefaultSort,
+} from "./CatalogFilterBar";
 import CatalogFilterSheet from "./CatalogFilterSheet";
 import { getActiveFilterBadges } from "./catalogFilterBadges";
 
@@ -45,6 +48,8 @@ export interface CatalogFiltersPanelProps {
    * viewer picks another, and picking it again sends `sort=relevance`.
    */
   relevanceSort?: boolean;
+  /** Offers the way back to a collection's default sort. */
+  collectionDefaultSort?: CollectionDefaultSort;
 }
 
 export default function CatalogFiltersPanel({
@@ -60,6 +65,7 @@ export default function CatalogFiltersPanel({
   resultCountLoading = false,
   libraryType,
   relevanceSort = false,
+  collectionDefaultSort,
 }: CatalogFiltersPanelProps) {
   const t = useT();
   // Badge labels come from a plain helper; recompute them on a language change.
@@ -206,6 +212,7 @@ export default function CatalogFiltersPanel({
                   ? t("web.catalog.sort.listOrder")
                   : undefined
         }
+        collectionDefaultSort={collectionDefaultSort}
         allowEpisodeMediaScope={!isCollectionSource}
       />
 

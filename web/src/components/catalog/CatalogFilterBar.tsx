@@ -36,10 +36,20 @@ interface CatalogFilterBarProps {
   resultCountLabel?: string;
   resultCountLoading?: boolean;
   sourceOrderLabel?: string;
+  collectionDefaultSort?: CollectionDefaultSort;
   allowEpisodeMediaScope?: boolean;
 }
 
+/** The sort menu's Default choice on a collection page. */
+export interface CollectionDefaultSort {
+  /** The collection's sort_config, which names the default; absent while unknown. */
+  sortConfig?: Record<string, unknown>;
+  onSelect: () => void;
+}
+
 export const CATALOG_SOURCE_ORDER_SORT_FIELD = "__source_order";
+// An action, never the selected value: the menu keeps showing the sort applied.
+const COLLECTION_DEFAULT_SORT = "__collection_default";
 
 const CATALOG_MEDIA_SCOPE_OPTIONS = [
   { value: "all", label: "web.catalog.mediaType.allMedia" },
@@ -64,6 +74,7 @@ export default function CatalogFilterBar({
   resultCountLabel,
   resultCountLoading = false,
   sourceOrderLabel,
+  collectionDefaultSort,
   allowEpisodeMediaScope = true,
 }: CatalogFilterBarProps) {
   const t = useT();
@@ -89,6 +100,14 @@ export default function CatalogFilterBar({
           shownRatingSources,
         },
       );
+
+  // A default this menu doesn't offer (none set, or a rating the server hides)
+  // leaves the collection in its own order.
+  const defaultSortConfig = collectionDefaultSort?.sortConfig;
+  const defaultSortName =
+    defaultSortConfig &&
+    (sortOptions.find((option) => option.value === defaultSortConfig.field)?.label ??
+      sourceOrderLabel);
 
   return (
     <div data-nav-group="toolbar" className="flex flex-wrap items-center gap-3">
@@ -131,6 +150,10 @@ export default function CatalogFilterBar({
       <Select
         value={selectedSort.field}
         onValueChange={(v) => {
+          if (v === COLLECTION_DEFAULT_SORT) {
+            collectionDefaultSort?.onSelect();
+            return;
+          }
           if (v === CATALOG_SOURCE_ORDER_SORT_FIELD) {
             onUpdate({ sortField: CATALOG_SOURCE_ORDER_SORT_FIELD });
             return;
@@ -173,6 +196,13 @@ export default function CatalogFilterBar({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
+          {collectionDefaultSort ? (
+            <SelectItem value={COLLECTION_DEFAULT_SORT}>
+              {defaultSortName
+                ? t("web.catalog.sort.defaultNamed", { sort: defaultSortName })
+                : t("web.catalog.sort.default")}
+            </SelectItem>
+          ) : null}
           {sourceOrderLabel ? (
             <SelectItem value={CATALOG_SOURCE_ORDER_SORT_FIELD}>{sourceOrderLabel}</SelectItem>
           ) : null}

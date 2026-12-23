@@ -19,6 +19,8 @@ export type CollectionPageHeader =
       description?: string;
       backdropUrl?: string;
       backdropThumbhash?: string;
+      /** The default sort the creator set; absent when the collection couldn't be read. */
+      sortConfig?: Record<string, unknown>;
     };
 
 const PENDING: CollectionPageHeader = { status: "pending" };
@@ -45,7 +47,7 @@ function serverCollectionLibraryIds(
 }
 
 /**
- * The description and backdrop of the collection a catalog page shows. A
+ * The description, backdrop and default sort of the collection a catalog page shows. A
  * server collection reads them from its library's Collections tab, the query
  * that tab already makes; a personal collection, which has no backdrop, from
  * the snapshot the page's actions already load.
@@ -74,8 +76,13 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
   if (!target) return EMPTY;
   if (target.scope === "personal") {
     if (personal.isPending) return PENDING;
-    const description = personal.data?.view.description.trim();
-    return description ? { status: "ready", description } : EMPTY;
+    if (!personal.data) return EMPTY;
+    const { description, raw } = personal.data.view;
+    return {
+      status: "ready",
+      description: description.trim() || undefined,
+      sortConfig: raw.sort_config ?? {},
+    };
   }
   if (!libraryIds) return PENDING;
   for (const list of libraryLists) {
@@ -86,6 +93,7 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
         description: found.description?.trim() || undefined,
         backdropUrl: found.backdrop_url || undefined,
         backdropThumbhash: found.backdrop_thumbhash || undefined,
+        sortConfig: found.sort_config,
       };
     }
   }

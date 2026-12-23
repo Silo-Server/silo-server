@@ -111065,6 +111065,26 @@
       "value": "\u200F\u202ECollection Order\u202C"
     }
   ],
+  "web.catalog.sort.default": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault\u202C"
+    }
+  ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -122167,6 +122187,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to reorder items\u202C"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't return to the default sort\u202C"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

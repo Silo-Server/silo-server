@@ -18,7 +18,7 @@ import type {
 import { requiredETag } from "@/api/v2/etag";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { PERSONAL_SCOPE } from "@/lib/collections/scope";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { t } from "@/i18n";
@@ -281,13 +281,19 @@ export function useReorderCollectionItems(
   });
 }
 
-export interface SetCollectionSortPreferenceInput {
+export interface SortPreferenceTarget {
   collection_kind: "library" | "user" | "watchlist" | "favorites";
   collection_id?: string;
-  field: string;
-  order: NonNullable<CollectionSortConfig["order"]> | "";
+}
+
+export interface ClearCollectionSortPreferenceInput extends SortPreferenceTarget {
   /** Profile authority captured when the viewer picked this sort. */
   profileAuth: ProfileRequestContextSnapshot;
+}
+
+export interface SetCollectionSortPreferenceInput extends ClearCollectionSortPreferenceInput {
+  field: string;
+  order: NonNullable<CollectionSortConfig["order"]> | "";
 }
 
 // One serialized write chain per query client. A TanStack mutation would order
@@ -297,13 +303,41 @@ export interface SetCollectionSortPreferenceInput {
 // chain keeps the ordering without ever putting credentials in cached state.
 const sortPreferenceWriteQueues = new WeakMap<object, { tail: Promise<unknown> }>();
 
-function sortPreferenceWriteQueue(queryClient: object) {
+function sortPreferenceWriteQueue(queryClient: QueryClient) {
   let queue = sortPreferenceWriteQueues.get(queryClient);
   if (!queue) {
     queue = { tail: Promise.resolve() };
     sortPreferenceWriteQueues.set(queryClient, queue);
   }
   return queue;
+}
+
+/**
+ * Runs a sort-preference write after the ones before it, then refreshes the
+ * catalog. True once the write is stored and its profile is still the active
+ * one; false when the viewer switched profiles. Rejects when the write fails.
+ */
+function queueSortPreferenceWrite(
+  queryClient: QueryClient,
+  profileAuth: ProfileRequestContextSnapshot,
+  write: () => Promise<unknown>,
+): Promise<boolean> {
+  const queue = sortPreferenceWriteQueue(queryClient);
+  const result = queue.tail
+    .catch(() => undefined)
+    .then(async () => {
+      if (!isProfileRequestContextCurrent(profileAuth)) return false;
+      await write();
+      // The next visit resolves through the server, so drop cached catalog
+      // pages built against the previous effective sort. Skip it when the
+      // viewer has since switched profiles: those pages belong to someone
+      // else, and refetching them would cancel their in-flight first load.
+      if (!isCapturedProfileAuthorityActive(profileAuth)) return false;
+      queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+      return true;
+    });
+  queue.tail = result;
+  return result;
 }
 
 /**
@@ -326,28 +360,37 @@ function sortPreferenceWriteQueue(queryClient: object) {
 export function useSetCollectionSortPreference() {
   const queryClient = useQueryClient();
   return useCallback(
-    ({ profileAuth, ...body }: SetCollectionSortPreferenceInput): Promise<void> => {
-      const queue = sortPreferenceWriteQueue(queryClient);
-      queue.tail = queue.tail
-        .catch(() => undefined)
-        .then(async () => {
-          if (!isProfileRequestContextCurrent(profileAuth)) return;
-          try {
-            await v2("PUT /api/v2/collections/sort-preference", {
-              profileContext: profileAuth,
-              body,
-            });
-          } catch {
-            return;
-          }
-          // The next visit resolves through the server, so drop cached catalog
-          // pages built against the previous effective sort. Skip it when the
-          // viewer has since switched profiles: those pages belong to someone
-          // else, and refetching them would cancel their in-flight first load.
-          if (!isCapturedProfileAuthorityActive(profileAuth)) return;
-          queryClient.invalidateQueries({ queryKey: catalogKeys.all });
-        });
-      return queue.tail as Promise<void>;
+    ({ profileAuth, ...body }: SetCollectionSortPreferenceInput): Promise<void> =>
+      queueSortPreferenceWrite(queryClient, profileAuth, () =>
+        v2("PUT /api/v2/collections/sort-preference", { profileContext: profileAuth, body }),
+      ).then(
+        () => undefined,
+        () => undefined,
+      ),
+    [queryClient],
+  );
+}
+
+/**
+ * Drops the viewer's saved sort for a collection, so the collection follows
+ * its creator's default sort again. Runs in the same queue as the saves.
+ * Resolves to whether the saved sort is gone. A failure shows a toast: unlike
+ * a picked sort, nothing on the page would otherwise say it didn't happen.
+ */
+export function useClearCollectionSortPreference() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async ({ profileAuth, ...query }: ClearCollectionSortPreferenceInput): Promise<boolean> => {
+      try {
+        return await queueSortPreferenceWrite(queryClient, profileAuth, () =>
+          v2("DELETE /api/v2/collections/sort-preference", { profileContext: profileAuth, query }),
+        );
+      } catch {
+        if (isCapturedProfileAuthorityActive(profileAuth)) {
+          toast.error(t("web.collections.toast.resetSortFailed"));
+        }
+        return false;
+      }
     },
     [queryClient],
   );

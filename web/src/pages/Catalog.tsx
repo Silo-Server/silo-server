@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { CheckSquare, RefreshCw, Search, Trash2, X } from "lucide-react";
 
@@ -15,7 +15,11 @@ import { Button } from "@/components/ui/button";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import SearchScopeChips from "@/components/catalog/SearchScopeChips";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
-import { useSetCollectionSortPreference } from "@/hooks/queries/collections";
+import {
+  useClearCollectionSortPreference,
+  useSetCollectionSortPreference,
+  type SortPreferenceTarget,
+} from "@/hooks/queries/collections";
 import { querySortToSelectValue } from "@/lib/collectionSortConfig";
 import { useSearchScopeChips } from "@/hooks/useSearchMediaScope";
 import { useRemoveHistory } from "@/hooks/queries/history";
@@ -74,6 +78,25 @@ function defaultCatalogSubtitle(t: Translate, source: string): string | null {
   if (source === "history") return t("web.catalog.page.historySubtitle");
   return t("web.catalog.page.catalogSubtitle");
 }
+
+/** What a saved sort for this source is stored under, or null when it keeps none. */
+function sortPreferenceTarget(state: CatalogSearchState): SortPreferenceTarget | null {
+  if (state.source === "watchlist" || state.source === "favorites") {
+    return { collection_kind: state.source };
+  }
+  const collectionId = state.collection_id?.trim();
+  if (!collectionId) return null;
+  if (state.source === "library_collection") {
+    return { collection_kind: "library", collection_id: collectionId };
+  }
+  if (state.source === "user_collection") {
+    return { collection_kind: "user", collection_id: collectionId };
+  }
+  return null;
+}
+
+/** The URL parameters that must be unchanged for a finished sort reset to apply to the page. */
+const SORT_RESET_KEYS = ["source", "collection_id", "sort", "order"];
 
 export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -215,19 +238,8 @@ function CatalogResults({
   const saveCollectionSortPreference = useSetCollectionSortPreference();
   const rememberCollectionSort = useCallback(
     (nextState: CatalogSearchState) => {
-      const collectionId = nextState.collection_id?.trim();
-      let collectionKind: "library" | "user" | "watchlist" | "favorites";
-      if (nextState.source === "library_collection") {
-        if (!collectionId) return;
-        collectionKind = "library";
-      } else if (nextState.source === "user_collection") {
-        if (!collectionId) return;
-        collectionKind = "user";
-      } else if (nextState.source === "watchlist" || nextState.source === "favorites") {
-        collectionKind = nextState.source;
-      } else {
-        return;
-      }
+      const target = sortPreferenceTarget(nextState);
+      if (!target) return;
       const nextValue = nextState.uses_source_order
         ? ""
         : querySortToSelectValue(nextState.query_definition.sort);
@@ -242,8 +254,7 @@ function CatalogResults({
       if (!profileAuth) return;
       const [field, order] = nextValue ? nextValue.split(":") : ["", ""];
       void saveCollectionSortPreference({
-        collection_kind: collectionKind,
-        collection_id: collectionId,
+        ...target,
         field: field ?? "",
         order: order === "asc" || order === "desc" ? order : "",
         profileAuth,
@@ -251,6 +262,32 @@ function CatalogResults({
     },
     [saveCollectionSortPreference, sortedState],
   );
+
+  const clearCollectionSortPreference = useClearCollectionSortPreference();
+  // The page's current URL, or null once it is gone, for the reset below to
+  // read when its request settles.
+  const currentParams = useRef<URLSearchParams | null>(null);
+  useEffect(() => {
+    currentParams.current = searchParams;
+    return () => {
+      currentParams.current = null;
+    };
+  }, [searchParams]);
+  const returnToDefaultSort = async () => {
+    const target = sortPreferenceTarget(state);
+    const profileAuth = captureProfileRequestContext();
+    if (!target || !profileAuth) return;
+    if (!(await clearCollectionSortPreference({ ...target, profileAuth }))) return;
+    // A sort in the URL would still win over the default. Leave it when the
+    // viewer has since opened something else or picked another sort.
+    const params = currentParams.current;
+    if (!params || SORT_RESET_KEYS.some((key) => params.get(key) !== searchParams.get(key))) return;
+    if (!params.has("sort") && !params.has("order")) return;
+    const next = new URLSearchParams(params);
+    next.delete("sort");
+    next.delete("order");
+    setSearchParams(next);
+  };
 
   const loadedHistoryItems = useMemo(() => {
     if (!isHistorySource) {
@@ -453,6 +490,15 @@ function CatalogResults({
                 setSearchParams(nextSearchParams);
               }
             }}
+            collectionDefaultSort={
+              collectionTarget
+                ? {
+                    sortConfig:
+                      collectionHeader.status === "ready" ? collectionHeader.sortConfig : undefined,
+                    onSelect: () => void returnToDefaultSort(),
+                  }
+                : undefined
+            }
             allowLibrarySelection={!isCollectionSource}
             allowPersonalizedFilters={allowPersonalizedOverlayControls}
             allowPersonalizedSorts={
