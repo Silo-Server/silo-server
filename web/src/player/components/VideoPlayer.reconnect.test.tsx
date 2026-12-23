@@ -631,7 +631,16 @@ describe("VideoPlayer with the playback session: reconnect", () => {
 });
 
 describe("VideoPlayer with the playback session: display changes", () => {
-  it("leaves an SDR stream open when the window moves to an HDR display", async () => {
+  it.each<[string, Partial<PlanV3>]>([
+    ["original", {}],
+    [
+      "remuxed",
+      {
+        delivery: "server_remux_progressive",
+        timeline: { ...directPlan().timeline, can_seek_anywhere: false },
+      },
+    ],
+  ])("leaves an %s SDR stream open when the window moves to an HDR display", async (_, route) => {
     let hdr = false;
     const listeners = new Set<() => void>();
     vi.stubGlobal("matchMedia", (media: string) => ({
@@ -641,7 +650,7 @@ describe("VideoPlayer with the playback session: display changes", () => {
       addEventListener: (_: string, listener: () => void) => listeners.add(listener),
       removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
     }));
-    const base = directPlan();
+    const base = directPlan(route);
     const plan = { ...base, source: { ...base.source, dynamic_range: "sdr" } };
     const reply = {
       ...playable("session-1", plan),

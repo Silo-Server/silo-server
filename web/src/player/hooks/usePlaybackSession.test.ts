@@ -2205,7 +2205,7 @@ describe("usePlaybackSession output capability changes", () => {
     unmount();
   });
 
-  describe("when only the display's HDR support changes", () => {
+  describe("when the window moves to another display", () => {
     const plan = (overrides: Partial<PlanV3> = {}) => {
       const base = fixturePlanV3({ session_id: "session-hdr" });
       return { ...base, source: { ...base.source, dynamic_range: "sdr" }, ...overrides };
@@ -2235,6 +2235,8 @@ describe("usePlaybackSession output capability changes", () => {
       const hook = renderSession();
       await waitFor(() => expect(hook.result.current.sessionId).toBe("session-hdr"));
       const moveTo = async (hdr: boolean) => {
+        // The displays also scale the page differently.
+        vi.stubGlobal("devicePixelRatio", hdr ? 1.5 : 1);
         act(() => setHDR(hdr));
         await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 0));

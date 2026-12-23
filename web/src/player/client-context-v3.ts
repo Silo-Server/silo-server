@@ -244,21 +244,24 @@ function engineOriginalOverrides(
 }
 
 /**
- * Whether two serialized capability reports differ only in how HDR video is
- * shown. The plan for an SDR source never depends on that.
+ * Whether the plan for an SDR source could change between two serialized
+ * capability reports. How the display shows HDR and how it scales the page
+ * differ between a viewer's displays, and neither changes that plan.
  */
-export function differsOnlyInHDR(before: string, after: string): boolean {
-  const withoutHDR = (report: string) =>
+export function mayChangeSDRPlan(before: string, after: string): boolean {
+  const relevant = (report: string) =>
     JSON.stringify(
       JSON.parse(report, (key, value) => {
-        if (key === "hdr" || key === "hdr_details") return undefined;
+        if (key === "hdr" || key === "hdr_details" || key === "device_pixel_ratio") {
+          return undefined;
+        }
         if (key !== "validated_claims") return value;
         return (value as string[]).filter(
           (claim) => !claim.startsWith(CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3),
         );
       }),
     );
-  return withoutHDR(before) === withoutHDR(after);
+  return relevant(before) !== relevant(after);
 }
 
 /** Opt-ins that depend on how the calling player recovers, not on the browser. */
