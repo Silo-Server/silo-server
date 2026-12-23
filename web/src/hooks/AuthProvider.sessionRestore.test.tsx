@@ -167,8 +167,8 @@ describe("AuthProvider session restore", () => {
       refresh_token: "refresh-sam",
       expires_in: 3600,
       next: "/",
+      user: sam,
     });
-    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:sam$/));
 
     await server.answer(lauraRead, lateAnswer.status, lateAnswer.body);
@@ -209,8 +209,8 @@ describe("AuthProvider session restore", () => {
       refresh_token: "refresh-sam",
       expires_in: 3600,
       next: "/",
+      user: sam,
     });
-    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:sam$/));
 
     // The client discards the overtaken exchange, so the restore fails.
