@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -61,8 +62,9 @@ func newImportedEpisode(itemID string, record Record) importedEpisode {
 
 // importedShows aggregates the episodes a run imported per Silo series, so
 // the Continue Watching pass costs memory per show, not per episode. It is fed
-// a page at a time. Past maxTrackedSeries it stops, and the pass is skipped
-// rather than judging shows from a partial picture.
+// a page at a time. Past maxTrackedSeries, or when the run's retained budget has
+// no room for another source series id, it stops, and the pass is skipped rather
+// than judging shows from a partial picture.
 type importedShows struct {
 	episodes int
 	// links counts source-series-to-Silo-series pairs in bySource and sourcesOf.
@@ -110,9 +112,16 @@ func (a *importedShows) add(ctx context.Context, drops SeriesDropStore, episodes
 				a.failed = errors.New("too many shows to track")
 				return
 			}
+			if err := retainBytes(ctx, 2*mapKeyBytes(episode.sourceSeriesID)); err != nil {
+				a.failed = err
+				return
+			}
 			a.links++
-			a.bySource[episode.sourceSeriesID] = append(a.bySource[episode.sourceSeriesID], seriesID)
-			a.sourcesOf[seriesID] = append(a.sourcesOf[seriesID], episode.sourceSeriesID)
+			// The copy keeps only the id that was charged, not the longer source
+			// text it was trimmed from.
+			sourceID := strings.Clone(episode.sourceSeriesID)
+			a.bySource[sourceID] = append(a.bySource[sourceID], seriesID)
+			a.sourcesOf[seriesID] = append(a.sourcesOf[seriesID], sourceID)
 		}
 		show := a.shows[seriesID]
 		if show == nil {

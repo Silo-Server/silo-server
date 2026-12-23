@@ -2,6 +2,7 @@ package historyimport
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,6 +34,21 @@ func peakHeapDuring(fn func(sample func())) uint64 {
 // generated on request, so the fake's own memory does not grow with total.
 type syntheticSource struct {
 	total int
+	// episodesPerSeries is how many consecutive episodes share a series; zero
+	// cycles through 2000 series.
+	episodesPerSeries int
+	// seriesTitleBytes is the length of every series title.
+	seriesTitleBytes int
+	// plexMoviesWithoutIDs lists Plex movies that carry no external ids, which
+	// the admin history looks up one by one.
+	plexMoviesWithoutIDs bool
+}
+
+func (s syntheticSource) series(i int) int {
+	if s.episodesPerSeries > 0 {
+		return i / s.episodesPerSeries
+	}
+	return i % 2000
 }
 
 func (s syntheticSource) slice(start, limit int) (int, int) {
@@ -48,9 +64,10 @@ func (s syntheticSource) plexHandler(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"MediaContainer":{"Directory":[{"key":"1","type":"show","title":"TV"}]}}`)
 	case strings.HasPrefix(r.URL.Path, "/library/metadata/"):
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/library/metadata/"), ",")
+		title := strings.Repeat("s", s.seriesTitleBytes)
 		var items []string
 		for _, key := range parts {
-			items = append(items, fmt.Sprintf(`{"ratingKey":%q,"type":"show","title":"Show","year":2001,"Guid":[{"id":"tvdb://%s"}]}`, key, key))
+			items = append(items, fmt.Sprintf(`{"ratingKey":%q,"type":"show","title":%q,"year":2001,"Guid":[{"id":"tvdb://%s"}]}`, key, title, key))
 		}
 		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"Metadata":[%s]}}`, strings.Join(items, ","))
 	case q.Get("inProgress") == "1", q.Get(plexFilterRated) != "":
@@ -72,7 +89,11 @@ func (s syntheticSource) plexPage(w http.ResponseWriter, _ *http.Request, offset
 		if i > start {
 			_, _ = io.WriteString(w, ",")
 		}
-		_, _ = fmt.Fprintf(w, `{"ratingKey":"%d","type":"episode","title":%q,"grandparentTitle":"Show","grandparentRatingKey":"%d","parentIndex":1,"index":%d,"duration":1000,"viewCount":1,"lastViewedAt":1700000000,"viewedAt":1700000000,"Guid":[{"id":"tvdb://%d"}]}`, i+1, syntheticEpisodeTitle, i%2000+1000000, i+1, i+1)
+		if s.plexMoviesWithoutIDs {
+			_, _ = fmt.Fprintf(w, `{"ratingKey":"%d","type":"movie","title":"Movie","duration":1000,"viewCount":1,"lastViewedAt":1700000000,"viewedAt":1700000000}`, i+1)
+			continue
+		}
+		_, _ = fmt.Fprintf(w, `{"ratingKey":"%d","type":"episode","title":%q,"grandparentTitle":"Show","grandparentRatingKey":"%d","parentIndex":1,"index":%d,"duration":1000,"viewCount":1,"lastViewedAt":1700000000,"viewedAt":1700000000,"Guid":[{"id":"tvdb://%d"}]}`, i+1, syntheticEpisodeTitle, s.series(i)+1000000, i+1, i+1)
 	}
 	_, _ = io.WriteString(w, `]}}`)
 }
@@ -93,9 +114,10 @@ func (s syntheticSource) mediaBrowserItems(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Content-Type", "application/json")
 	q := r.URL.Query()
 	if ids := q.Get("Ids"); ids != "" {
+		name := strings.Repeat("s", s.seriesTitleBytes)
 		var items []string
 		for _, id := range strings.Split(ids, ",") {
-			items = append(items, fmt.Sprintf(`{"Id":%q,"Type":"Series","Name":"Show","ProviderIds":{"Tvdb":"1"}}`, id))
+			items = append(items, fmt.Sprintf(`{"Id":%q,"Type":"Series","Name":%q,"ProviderIds":{"Tvdb":"1"},"UserData":{"UnplayedItemCount":1}}`, id, name))
 		}
 		_, _ = fmt.Fprintf(w, `{"Items":[%s]}`, strings.Join(items, ","))
 		return
@@ -112,9 +134,33 @@ func (s syntheticSource) mediaBrowserItems(w http.ResponseWriter, r *http.Reques
 		if i > start {
 			_, _ = io.WriteString(w, ",")
 		}
-		_, _ = fmt.Fprintf(w, `{"Id":"item-%d","Name":%q,"Type":"Episode","SeriesId":"series-%d","SeriesName":"Show","ParentIndexNumber":1,"IndexNumber":%d,"RunTimeTicks":1000000000,"UserData":{"Played":true,"PlayCount":1,"LastPlayedDate":"2026-09-02T00:00:00Z"},"ProviderIds":{"Tvdb":"%d"}}`, i, syntheticEpisodeTitle, i%2000, i+1, i)
+		_, _ = fmt.Fprintf(w, `{"Id":"item-%d","Name":%q,"Type":"Episode","SeriesId":"series-%d","SeriesName":"Show","ParentIndexNumber":1,"IndexNumber":%d,"RunTimeTicks":1000000000,"UserData":{"Played":true,"PlayCount":1,"LastPlayedDate":"2026-09-02T00:00:00Z"},"ProviderIds":{"Tvdb":"%d"}}`, i, syntheticEpisodeTitle, s.series(i), i+1, i)
 	}
 	_, _ = io.WriteString(w, `]}`)
+}
+
+// syntheticProviders builds every provider against a syntheticSource.
+var syntheticProviders = []struct {
+	name    string
+	handler func(syntheticSource) http.HandlerFunc
+	make    func(url string) Provider
+}{
+	{"plex", func(s syntheticSource) http.HandlerFunc { return s.plexHandler },
+		func(url string) Provider {
+			return NewPlexServerProvider(newUnthrottledPlexClient(), []string{url}, "t")
+		}},
+	{"plex admin", func(s syntheticSource) http.HandlerFunc { return s.adminHandler },
+		func(url string) Provider { return NewPlexAdminProvider(newUnthrottledPlexClient(), url, "t", "1") }},
+	{"emby", func(s syntheticSource) http.HandlerFunc { return s.mediaBrowserItems },
+		func(url string) Provider {
+			client := NewEmbyClient()
+			client.limiter = nil
+			return NewEmbyProvider(client, embyLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"})
+		}},
+	{"jellyfin", func(s syntheticSource) http.HandlerFunc { return s.mediaBrowserItems },
+		func(url string) Provider {
+			return NewJellyfinProvider(newUnthrottledJellyfinClient(), jellyfinLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"})
+		}},
 }
 
 // Watched records are released as pages are applied. Plex admin also keeps
@@ -122,29 +168,7 @@ func (s syntheticSource) mediaBrowserItems(w http.ResponseWriter, r *http.Reques
 // unrelated activity.
 func TestProviderPeakHeapIsIndependentOfHistorySize(t *testing.T) {
 	ctx := trustLoopback(context.Background())
-	providers := []struct {
-		name    string
-		handler func(syntheticSource) http.HandlerFunc
-		make    func(url string) Provider
-	}{
-		{"plex", func(s syntheticSource) http.HandlerFunc { return s.plexHandler },
-			func(url string) Provider {
-				return NewPlexServerProvider(newUnthrottledPlexClient(), []string{url}, "t")
-			}},
-		{"plex admin", func(s syntheticSource) http.HandlerFunc { return s.adminHandler },
-			func(url string) Provider { return NewPlexAdminProvider(newUnthrottledPlexClient(), url, "t", "1") }},
-		{"emby", func(s syntheticSource) http.HandlerFunc { return s.mediaBrowserItems },
-			func(url string) Provider {
-				client := NewEmbyClient()
-				client.limiter = nil
-				return NewEmbyProvider(client, embyLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"})
-			}},
-		{"jellyfin", func(s syntheticSource) http.HandlerFunc { return s.mediaBrowserItems },
-			func(url string) Provider {
-				return NewJellyfinProvider(newUnthrottledJellyfinClient(), jellyfinLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"})
-			}},
-	}
-	for _, tc := range providers {
+	for _, tc := range syntheticProviders {
 		t.Run(tc.name, func(t *testing.T) {
 			peak := func(total int) (uint64, int) {
 				server := httptest.NewServer(tc.handler(syntheticSource{total: total}))
@@ -176,6 +200,204 @@ func TestProviderPeakHeapIsIndependentOfHistorySize(t *testing.T) {
 			t.Logf("peak heap: %d records=%d MiB, %d records=%d MiB", smallHistory, small>>20, largeHistory, large>>20)
 			if large > small+5<<20 {
 				t.Fatalf("peak heap grew with history: %d records=%d MiB, %d records=%d MiB", smallHistory, small>>20, largeHistory, large>>20)
+			}
+		})
+	}
+}
+
+// What a run looks up counts against the memory it may keep, so a source that
+// answers with heavy series ends the run instead of filling the lookup cache or a
+// single page's lookup. Everything is released once it is dropped, or a large
+// library would run out of room.
+func TestProviderLookupsCountAsRetained(t *testing.T) {
+	t.Parallel()
+	const heavyTitle, room = 64 << 10, 1 << 20
+	for _, tc := range []struct {
+		name   string
+		source syntheticSource
+		room   int64
+		// lookups is how many lookup requests a run that hits the limit makes.
+		lookups int64
+	}{
+		{name: "heavy series across pages", source: syntheticSource{total: 4_000, episodesPerSeries: 64, seriesTitleBytes: heavyTitle}, room: room},
+		// Two lookup requests' worth of series, of which the first is too much.
+		{name: "heavy series on one page", source: syntheticSource{total: 2 * embyIDChunkSize, episodesPerSeries: 1, seriesTitleBytes: heavyTitle}, room: room, lookups: 1},
+		{name: "more series than the cache holds", source: syntheticSource{total: 3 * seriesLookupCacheEntries, episodesPerSeries: 1, seriesTitleBytes: 16}, room: maxRunRetainedBytes},
+		{name: "many items without ids", source: syntheticSource{total: 4_000, plexMoviesWithoutIDs: true, seriesTitleBytes: 1 << 10}, room: maxRunRetainedBytes},
+	} {
+		for _, provider := range syntheticProviders {
+			t.Run(tc.name+"/"+provider.name, func(t *testing.T) {
+				t.Parallel()
+				var lookups atomic.Int64
+				handler := provider.handler(tc.source)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Query().Has("Ids") || strings.HasPrefix(r.URL.Path, "/library/metadata/") {
+						lookups.Add(1)
+					}
+					handler(w, r)
+				}))
+				defer server.Close()
+				ctx := withRunBudget(trustLoopback(t.Context()))
+				budget := runBudgetFrom(ctx)
+				start := maxRunRetainedBytes - tc.room
+				budget.retained = start
+				err := provider.make(server.URL).Stream(ctx, nil, func(RecordBatch) error { return nil })
+				if tc.room == room {
+					if got := exceededLimit(err); got != "run_retained_bytes" {
+						t.Fatalf("Stream err = %v, want the retained-memory limit", err)
+					}
+					if tc.lookups > 0 && lookups.Load() != tc.lookups {
+						t.Fatalf("source got %d lookup requests, want %d", lookups.Load(), tc.lookups)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if budget.retained != start {
+					t.Fatalf("run still counts %d bytes as retained after the stream", budget.retained-start)
+				}
+			})
+		}
+	}
+}
+
+// A kept string can be a small part of a much longer one from the source. The run
+// must hold only the part it kept, or what it holds has no limit.
+func TestKeptSourceTextDropsTheRest(t *testing.T) {
+	const pieces, padding = 32, 1 << 20
+	padded := func(i int) string { return strconv.Itoa(i) + strings.Repeat(" ", padding) }
+	ctx := withRunBudget(t.Context())
+	drops := &fakeSeriesDrops{seriesOf: map[string]string{"episode": "series"}}
+	shows := newImportedShows()
+	guids := make([]PlexGuids, pieces)
+	var summary ExecutionSummary
+	// Past the logged samples, so the test does not log the long titles.
+	applier := &runApplier{summary: &ExecutionSummary{Unmatched: maxUnmatchedLogSamples}}
+	for name, keep := range map[string]func(i int) error{
+		"plex guids": func(i int) error {
+			return json.Unmarshal([]byte(strconv.Quote("tvdb://"+padded(i))), &guids[i])
+		},
+		"series links": func(i int) error {
+			shows.add(ctx, drops, []importedEpisode{{itemID: "episode", sourceSeriesID: strings.TrimSpace(padded(i))}})
+			return shows.failed
+		},
+		"warnings": func(i int) error {
+			addRunWarning(&summary, padded(i))
+			if want := min(i+1, maxStoredWarnings); len(summary.Warnings) != want {
+				return fmt.Errorf("kept %d warnings, want %d", len(summary.Warnings), want)
+			}
+			return nil
+		},
+		"unmatched samples": func(i int) error {
+			applier.recordUnmatched(Record{Kind: padded(i), Title: padded(i)}, missingProviderIDsReason)
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			liveHeap := func() uint64 { return peakHeapDuring(func(func()) {}) }
+			before := liveHeap()
+			for i := range pieces {
+				if err := keep(i); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if after := liveHeap(); after > before+4*padding {
+				t.Fatalf("kept %d MiB for %d short strings", (after-before)>>20, pieces)
+			}
+		})
+	}
+	runtime.KeepAlive(guids)
+	runtime.KeepAlive(shows)
+	runtime.KeepAlive(applier)
+	runtime.KeepAlive(&summary)
+}
+
+// The section list is read once and kept for the whole run.
+func TestPlexSectionsCountAsRetained(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"Directory":[{"key":"1","type":"photo","title":%q}]}}`, strings.Repeat("t", 64<<10))
+	}))
+	defer server.Close()
+	ctx := withRunBudget(trustLoopback(t.Context()))
+	runBudgetFrom(ctx).retained = maxRunRetainedBytes - 32<<10
+	err := NewPlexServerProvider(newUnthrottledPlexClient(), []string{server.URL}, "t").Stream(ctx, nil, func(RecordBatch) error { return nil })
+	if got := exceededLimit(err); got != "run_retained_bytes" {
+		t.Fatalf("Stream err = %v, want the retained-memory limit", err)
+	}
+}
+
+// Every episode's reason repeats its show's ids, so one page must not be able to
+// multiply a long id. A lookup error names the keys it asked for.
+func TestLongSourceIDsAreNotRepeated(t *testing.T) {
+	t.Parallel()
+	const maxText = 2 << 10
+	long := strings.Repeat("1", 65)
+	series := embyItem{ProviderIDs: map[string]string{"Tvdb": long, "Tmdb": "42"}}
+	if got := normalizeEmbyItem(embyItem{Type: "Episode"}, series); got.SeriesTVDBID != "" || got.SeriesTMDBID != "42" {
+		t.Fatalf("series ids = %q and %q, want only the TMDB id", got.SeriesTVDBID, got.SeriesTMDBID)
+	}
+	if hasMatchablePlexGuid(PlexGuids{{ID: "tvdb://" + long}}) {
+		t.Fatal("a Plex id too long to be real was kept")
+	}
+	if got := episodeRangeRecords(Record{Kind: KindEpisode, Played: true}, strings.Repeat("i", 1<<10), 1, 2); len(got) != 1 {
+		t.Fatalf("copied a 1 KiB item id into %d records, want 1", len(got))
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	var streak int
+	sweep, err := newUnthrottledPlexClient().fetchMetadataByKey(trustLoopback(t.Context()), server.URL, "t", []string{strings.Repeat("k", 2*maxText)}, &streak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sweep.firstErr == nil || len(sweep.firstErr.Error()) > maxText {
+		t.Fatalf("lookup error = %.80v..., want one cut to %d bytes", sweep.firstErr, maxText)
+	}
+}
+
+// A failed lookup only costs a side listing its series, and the run goes on, so
+// the chunks read before the failure must stop counting as retained.
+func TestFetchItemsByIDsReleasesOnFailure(t *testing.T) {
+	t.Parallel()
+	ids := make([]string, 2*embyIDChunkSize)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i)
+	}
+	for name, fetch := range map[string]func(ctx context.Context, url string) error{
+		"emby": func(ctx context.Context, url string) error {
+			_, err := newUnthrottledEmbyClient().FetchItemsByIDs(ctx, embyLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"}, ids, "Series")
+			return err
+		},
+		"jellyfin": func(ctx context.Context, url string) error {
+			_, err := newUnthrottledJellyfinClient().FetchItemsByIDs(ctx, jellyfinLocalAuth{BaseURL: url, UserID: "u", AccessToken: "t"}, ids, "Series")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var retainedByFirst int64
+			ctx := withRunBudget(trustLoopback(t.Context()))
+			budget := runBudgetFrom(ctx)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasPrefix(r.URL.Query().Get("Ids"), "0,") {
+					budget.mu.Lock()
+					retainedByFirst = budget.retained
+					budget.mu.Unlock()
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				syntheticSource{}.mediaBrowserItems(w, r)
+			}))
+			defer server.Close()
+			if err := fetch(ctx, server.URL); err == nil {
+				t.Fatal("lookup succeeded, want the second chunk's failure")
+			}
+			if retainedByFirst == 0 || budget.retained != 0 {
+				t.Fatalf("retained %d bytes for the first chunk and %d after the failure, want some and none", retainedByFirst, budget.retained)
 			}
 		})
 	}

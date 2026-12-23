@@ -38,6 +38,7 @@ const plexStageHistory = "history"
 // the sort, so a server that ignores it still imports the newest play.
 func (p *PlexAdminProvider) Stream(ctx context.Context, from *StreamPosition, sink RecordSink) error {
 	series := newPlexSeriesLookup(p.client, p.baseURL, p.token)
+	defer series.cache.release(ctx)
 	var ids plexItemIDLookup
 	seen := make(map[uint64]int64)
 	// A resume reads the pages before its checkpoint again, without applying
@@ -48,11 +49,7 @@ func (p *PlexAdminProvider) Stream(ctx context.Context, from *StreamPosition, si
 			markSeenHistory(page, seen)
 			return nil
 		}
-		records, err := p.normalizePage(ctx, page, series, &ids, seen)
-		if err != nil {
-			return err
-		}
-		return sink(RecordBatch{Records: records, Resume: StreamPosition{Stage: plexStageHistory, Offset: start}})
+		return p.emitPage(ctx, page, series, &ids, seen, StreamPosition{Stage: plexStageHistory, Offset: start}, sink)
 	})
 	if err != nil {
 		return err
@@ -70,11 +67,11 @@ func (p *PlexAdminProvider) Stream(ctx context.Context, from *StreamPosition, si
 	return sink(RecordBatch{Warnings: warnings})
 }
 
-// historySeenKey hashes a rating key, so the seen set costs the same for any
-// key length.
-func historySeenKey(ratingKey string) uint64 {
+// historySeenKey hashes a source's item id, so a set of seen items costs the
+// same for any id length.
+func historySeenKey(itemID string) uint64 {
 	hash := fnv.New64a()
-	_, _ = hash.Write([]byte(ratingKey))
+	_, _ = hash.Write([]byte(itemID))
 	return hash.Sum64()
 }
 
@@ -100,7 +97,9 @@ func markSeenHistory(page []PlexHistoryItem, seen map[uint64]int64) {
 	}
 }
 
-func (p *PlexAdminProvider) normalizePage(ctx context.Context, rows []PlexHistoryItem, series *plexSeriesLookup, ids *plexItemIDLookup, seen map[uint64]int64) ([]Record, error) {
+// emitPage normalizes the newest play of each item on one page of history and
+// hands them to sink.
+func (p *PlexAdminProvider) emitPage(ctx context.Context, rows []PlexHistoryItem, series *plexSeriesLookup, ids *plexItemIDLookup, seen map[uint64]int64, resume StreamPosition, sink RecordSink) error {
 	// Plex is inconsistent about including Guid on history rows for one item,
 	// so a row borrows ids from another row of the item on the page.
 	guids := make(map[string]PlexGuids, len(rows))
@@ -129,18 +128,20 @@ func (p *PlexAdminProvider) normalizePage(ctx context.Context, rows []PlexHistor
 	}
 	seriesMeta, err := series.resolve(ctx, seriesKeys)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer series.cache.releasePage(ctx, seriesMeta)
 	itemMeta, err := p.fetchItemMetadata(ctx, page, seriesMeta, ids)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer itemMeta.release(ctx)
 	records := make([]Record, 0, len(page))
 	for _, item := range page {
-		item = enrichPlexHistoryItem(item, itemMeta[item.RatingKey])
+		item = enrichPlexHistoryItem(item, itemMeta.items[item.RatingKey])
 		records = append(records, NormalizePlexHistoryItem(item, seriesMeta[item.GrandparentRatingKey]))
 	}
-	return records, nil
+	return sink(RecordBatch{Records: records, Resume: resume})
 }
 
 // plexItemIDLookup totals a run's per-item id lookups for one warning.
@@ -155,13 +156,14 @@ type plexItemIDLookup struct {
 // endpoint. Only movies and episodes are looked up: the matcher rejects every other
 // kind, so fetching metadata for music tracks or clips would be wasted requests.
 // Episodes whose series already carries ids match on series ids plus season/episode
-// numbers and are skipped. After a sweep gives up, later pages stop asking.
+// numbers and are skipped. After a sweep gives up, later pages stop asking. The
+// caller releases the sweep.
 func (p *PlexAdminProvider) fetchItemMetadata(
 	ctx context.Context,
 	items []PlexHistoryItem,
 	seriesMeta map[string]*PlexItem,
 	ids *plexItemIDLookup,
-) (map[string]*PlexItem, error) {
+) (plexMetadataSweep, error) {
 	var pending []string
 	for _, item := range items {
 		if item.Type != KindMovie && item.Type != KindEpisode {
@@ -173,16 +175,16 @@ func (p *PlexAdminProvider) fetchItemMetadata(
 	}
 	pending = uniqueNonEmpty(pending)
 	if len(pending) == 0 {
-		return nil, nil
+		return plexMetadataSweep{}, nil
 	}
 	ids.asked += len(pending)
 	if ids.aborted {
 		ids.unresolved += len(pending)
-		return nil, nil
+		return plexMetadataSweep{}, nil
 	}
 	sweep, err := p.client.fetchMetadataByKey(ctx, p.baseURL, p.token, pending, &ids.failureStreak)
 	if err != nil {
-		return nil, err
+		return plexMetadataSweep{}, err
 	}
 	for _, key := range pending {
 		meta, ok := sweep.items[key]
@@ -194,7 +196,7 @@ func (p *PlexAdminProvider) fetchItemMetadata(
 		ids.firstErr = sweep.firstErr
 	}
 	ids.aborted = ids.aborted || sweep.aborted || ids.failureStreak >= plexMetadataFailureStreakLimit
-	return sweep.items, nil
+	return sweep, nil
 }
 
 // enrichPlexHistoryItem fills what a sparse history row omits from the item's full
