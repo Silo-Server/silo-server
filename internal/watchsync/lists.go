@@ -790,41 +790,43 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 		return 0, err
 	}
 	removed := 0
-	// Removal failures intentionally do not set last_error (which would strand
-	// the row from ListPendingListItemRemovals, since there is no per-run upsert
-	// to clear it). Instead we track items attempted this run in memory so the
-	// loop terminates, and leave failed rows pending for the next scheduled run.
+	// Advance past rows held by a local re-add and rows the provider did not
+	// accept. They stay pending for the next run. The visited set also keeps
+	// rows whose sort fields change meanwhile from being attempted twice.
 	attempted := make(map[string]bool)
+	var after *ListItemState
 	for {
 		var pending []ListItemState
+		var items []LocalFavorite
 		if err := s.repo.WithListBinding(ctx, conn, func(ctx context.Context) error {
 			var err error
-			pending, err = s.repo.ListPendingListItemRemovals(ctx, conn.ID, b.kind, 100)
+			pending, err = s.repo.ListPendingListItemRemovals(ctx, conn.ID, b.kind, after, 100)
+			if err != nil || len(pending) == 0 {
+				return err
+			}
+			items = make([]LocalFavorite, 0, len(pending))
+			for _, state := range pending {
+				if attempted[state.MediaItemID] {
+					continue
+				}
+				attempted[state.MediaItemID] = true
+				items = append(items, LocalFavorite{
+					MediaItemID:     state.MediaItemID,
+					ProviderItemKey: state.ProviderItemKey,
+					Kind:            state.Kind,
+					Title:           state.Title,
+					Year:            state.Year,
+				})
+			}
+			items, err = s.listRemovalKeysStillAbsent(ctx, conn, b, items)
 			return err
 		}); err != nil {
 			return removed, err
 		}
-		items := make([]LocalFavorite, 0, len(pending))
-		for _, state := range pending {
-			if attempted[state.MediaItemID] {
-				continue
-			}
-			attempted[state.MediaItemID] = true
-			items = append(items, LocalFavorite{
-				MediaItemID:     state.MediaItemID,
-				ProviderItemKey: state.ProviderItemKey,
-				Kind:            state.Kind,
-				Title:           state.Title,
-				Year:            state.Year,
-			})
-		}
-		if len(items) == 0 {
+		if len(pending) == 0 {
 			return removed, nil
 		}
-		items, err := s.stillAbsentLocally(ctx, conn, b, items)
-		if err != nil {
-			return removed, err
-		}
+		after = &pending[len(pending)-1]
 		if len(items) == 0 {
 			continue
 		}

@@ -85,7 +85,7 @@ func TestListItemsSharingProviderKeyDB(t *testing.T) {
 	}
 	pendingRemovals := func() []string {
 		t.Helper()
-		removals, err := repo.ListPendingListItemRemovals(ctx, conn.ID, ListKindFavorites, 10)
+		removals, err := repo.ListPendingListItemRemovals(ctx, conn.ID, ListKindFavorites, nil, 10)
 		if err != nil {
 			t.Fatal(err)
 		}

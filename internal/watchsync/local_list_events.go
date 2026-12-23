@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -202,6 +204,61 @@ func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b lis
 			continue
 		}
 		absent = append(absent, item)
+	}
+	return absent, nil
+}
+
+// listRemovalKeysStillAbsent checks the current list for each pending item
+// and every library alias of its provider key, including aliases on later
+// pages and SQLite entries whose shadow still says they are absent.
+func (s *Service) listRemovalKeysStillAbsent(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) ([]LocalFavorite, error) {
+	if s.storeProvider == nil || b.localPresent == nil || len(items) == 0 {
+		return items, nil
+	}
+	keys := make([]string, 0, len(items))
+	for _, item := range items {
+		if item.ProviderItemKey != "" {
+			keys = append(keys, item.ProviderItemKey)
+		}
+	}
+	aliases, err := s.repo.ListListItemAliases(ctx, conn.ID, b.kind, keys)
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(items)+len(aliases))
+	for _, item := range s.checkableListItems(b, items) {
+		ids[item.MediaItemID] = true
+	}
+	for _, alias := range aliases {
+		ids[alias.MediaItemID] = true
+	}
+	if len(ids) == 0 {
+		return items, nil
+	}
+	store, err := s.storeProvider.ForUser(ctx, conn.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("open user store: %w", err)
+	}
+	present := make(map[string]bool)
+	for batch := range slices.Chunk(slices.Collect(maps.Keys(ids)), 100) {
+		listed, err := b.localPresent(ctx, store, conn.ProfileID, batch)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(present, listed)
+	}
+	type providerEntry struct{ kind, key string }
+	held := make(map[providerEntry]bool)
+	for _, alias := range aliases {
+		if present[alias.MediaItemID] {
+			held[providerEntry{alias.Kind, alias.ProviderItemKey}] = true
+		}
+	}
+	absent := make([]LocalFavorite, 0, len(items))
+	for _, item := range items {
+		if !present[item.MediaItemID] && !held[providerEntry{item.Kind, item.ProviderItemKey}] {
+			absent = append(absent, item)
+		}
 	}
 	return absent, nil
 }

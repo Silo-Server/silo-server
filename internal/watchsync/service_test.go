@@ -646,18 +646,44 @@ func (r *serviceFakeRepo) ListListItemStates(_ context.Context, connectionID str
 	return states, nil
 }
 
-func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
+func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connectionID string, kind ListKind, after *ListItemState, limit int) ([]ListItemState, error) {
 	var states []ListItemState
 	for _, state := range r.listItemStates {
 		if state.ConnectionID == connectionID && state.ListKind == kind && !state.LocalPresent && state.RemotePresent && state.LastError == "" &&
-			!r.listItemKeyHeldElsewhere(state) {
+			!r.listItemKeyHeldElsewhere(state) && (after == nil || comparePendingListRemovals(state, *after) > 0) {
 			states = append(states, state)
-			if limit > 0 && len(states) >= limit {
-				break
-			}
 		}
 	}
+	slices.SortFunc(states, comparePendingListRemovals)
+	if limit > 0 && len(states) > limit {
+		states = states[:limit]
+	}
 	return states, nil
+}
+
+func comparePendingListRemovals(a, b ListItemState) int {
+	if order := cmp.Compare(boolRank(a.LastRemovedLocalAt == nil), boolRank(b.LastRemovedLocalAt == nil)); order != 0 {
+		return order
+	}
+	if a.LastRemovedLocalAt != nil {
+		if order := a.LastRemovedLocalAt.Compare(*b.LastRemovedLocalAt); order != 0 {
+			return order
+		}
+	}
+	if order := a.UpdatedAt.Compare(b.UpdatedAt); order != 0 {
+		return order
+	}
+	return cmp.Compare(a.MediaItemID, b.MediaItemID)
+}
+
+func (r *serviceFakeRepo) ListListItemAliases(_ context.Context, connectionID string, kind ListKind, keys []string) ([]LocalFavorite, error) {
+	var items []LocalFavorite
+	for _, state := range r.listItemStates {
+		if state.ConnectionID == connectionID && state.ListKind == kind && containsString(keys, state.ProviderItemKey) {
+			items = append(items, LocalFavorite{MediaItemID: state.MediaItemID, Kind: state.Kind, ProviderItemKey: state.ProviderItemKey})
+		}
+	}
+	return items, nil
 }
 
 func (r *serviceFakeRepo) listItemKeyHeldElsewhere(state ListItemState) bool {

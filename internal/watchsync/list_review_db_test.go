@@ -153,8 +153,8 @@ type scheduledRemovalReadHook struct {
 	afterRead func()
 }
 
-func (r *scheduledRemovalReadHook) ListPendingListItemRemovals(ctx context.Context, id string, kind ListKind, limit int) ([]ListItemState, error) {
-	states, err := r.PostgresRepository.ListPendingListItemRemovals(ctx, id, kind, limit)
+func (r *scheduledRemovalReadHook) ListPendingListItemRemovals(ctx context.Context, id string, kind ListKind, after *ListItemState, limit int) ([]ListItemState, error) {
+	states, err := r.PostgresRepository.ListPendingListItemRemovals(ctx, id, kind, after, limit)
 	if err == nil && len(states) > 0 {
 		runOnce(&r.afterRead)
 	}

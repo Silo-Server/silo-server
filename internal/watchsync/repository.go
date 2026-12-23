@@ -46,7 +46,8 @@ type Repository interface {
 	AddListItemTitleIDs(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, ids []string) error
 	ListListItemStates(ctx context.Context, connectionID string, kind ListKind) ([]ListItemState, error)
 	ListPendingListItemExports(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error)
-	ListPendingListItemRemovals(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error)
+	ListPendingListItemRemovals(ctx context.Context, connectionID string, kind ListKind, after *ListItemState, limit int) ([]ListItemState, error)
+	ListListItemAliases(ctx context.Context, connectionID string, kind ListKind, keys []string) ([]LocalFavorite, error)
 	ListListItemsWithSharedKeyHeld(ctx context.Context, connectionID string, kind ListKind, mediaItemIDs []string) (map[string]bool, error)
 	MarkListItemExported(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, exportedAt time.Time) error
 	MarkListItemRemoteRemoved(ctx context.Context, conn Connection, kind ListKind, mediaItemID string, removedAt time.Time) error
@@ -1896,9 +1897,14 @@ func (r *PostgresRepository) ListPendingListItemExports(ctx context.Context, con
 	return scanListItemStates(rows)
 }
 
-func (r *PostgresRepository) ListPendingListItemRemovals(ctx context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
+func (r *PostgresRepository) ListPendingListItemRemovals(ctx context.Context, connectionID string, kind ListKind, after *ListItemState, limit int) ([]ListItemState, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 100
+	}
+	var afterID *string
+	var removedAt, updatedAt *time.Time
+	if after != nil {
+		afterID, removedAt, updatedAt = &after.MediaItemID, after.LastRemovedLocalAt, &after.UpdatedAt
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+listItemStateColumns+`
@@ -1909,14 +1915,48 @@ func (r *PostgresRepository) ListPendingListItemRemovals(ctx context.Context, co
 		  AND remote_present = true
 		  AND last_error = ''
 		  AND NOT `+listItemKeyHeldElsewhere+`
-		ORDER BY last_removed_local_at ASC NULLS LAST, updated_at ASC
+		  AND ($4::text IS NULL OR
+			(COALESCE(last_removed_local_at, 'infinity'::timestamptz), updated_at, media_item_id)
+				> (COALESCE($5::timestamptz, 'infinity'::timestamptz), $6::timestamptz, $4))
+		ORDER BY COALESCE(last_removed_local_at, 'infinity'::timestamptz), updated_at, media_item_id
 		LIMIT $3
-	`, connectionID, string(kind), limit)
+	`, connectionID, string(kind), limit, afterID, removedAt, updatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("list pending list item removals: %w", err)
 	}
 	defer rows.Close()
 	return scanListItemStates(rows)
+}
+
+// ListListItemAliases returns the library rows behind the keys in a removal
+// batch. It includes rows outside the pending page and leaves local presence
+// to the profile's store.
+func (r *PostgresRepository) ListListItemAliases(ctx context.Context, connectionID string, kind ListKind, keys []string) ([]LocalFavorite, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT item.media_item_id, item.kind, item.provider_item_key
+		FROM watch_provider_list_items item
+		WHERE item.connection_id = $1::uuid
+		  AND item.list_kind = $2
+		  AND item.provider_item_key <> ''
+		  AND item.provider_item_key = ANY($3)
+		  AND EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = item.media_item_id)
+	`, connectionID, string(kind), keys)
+	if err != nil {
+		return nil, fmt.Errorf("list provider list item aliases: %w", err)
+	}
+	defer rows.Close()
+	aliases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LocalFavorite, error) {
+		var item LocalFavorite
+		err := row.Scan(&item.MediaItemID, &item.Kind, &item.ProviderItemKey)
+		return item, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read provider list item aliases: %w", err)
+	}
+	return aliases, nil
 }
 
 // ListListItemsWithSharedKeyHeld reports which of the media items' rows share

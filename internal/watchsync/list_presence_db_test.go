@@ -550,7 +550,7 @@ func testExportErrorAfterRemovalDB(t *testing.T) {
 	if err := r.repo.MarkListItemError(t.Context(), r.conn, ListKindFavorites, r.id, "export failed"); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := r.repo.ListPendingListItemRemovals(t.Context(), r.conn.ID, ListKindFavorites, 10)
+	pending, err := r.repo.ListPendingListItemRemovals(t.Context(), r.conn.ID, ListKindFavorites, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
