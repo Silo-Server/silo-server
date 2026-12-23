@@ -1,0 +1,3 @@
+# Jellyfin apps would get titles a smart collection's limit left out, or named
+# titles the viewer may not see.
+./internal/catalog TestSmartCollectionLimitHoldsUnderFolderFilterAndNamedLookupDB

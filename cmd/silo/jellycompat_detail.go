@@ -1,35 +1,32 @@
 package main
 
 import (
-	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/jellycompat"
+	"github.com/Silo-Server/silo-server/internal/trickplay"
 )
 
-// newCompatDetailService builds the catalog detail service the Jellyfin
-// listener reads items through. Like the native API's, it resolves the
-// viewer's stored subtitle, audio and version defaults through userStores;
-// without them every Jellyfin item detail reads as having no preferences.
+// newCompatDetailService uses the viewer's stored subtitle, audio and
+// version defaults for Jellyfin item details, just as the native API does.
 func newCompatDetailService(
-	deps *api.Dependencies,
-	itemRepo *catalog.ItemRepository,
-	episodeRepo *catalog.EpisodeRepository,
-	seasonRepo *catalog.SeasonRepository,
-	personRepo *catalog.PersonRepository,
+	deps *jellycompat.Dependencies,
 	files catalog.FileVersionFetcher,
-	userStores userstore.UserStoreProvider,
+	probe catalog.PlaybackProbeEnsurer,
+	thumbnails catalog.ChapterThumbnailQueuer,
+	previews *trickplay.Reader,
+	images catalog.ImageResolver,
 ) *catalog.DetailService {
-	detailSvc := catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, personRepo, files)
+	detailSvc := catalog.NewDetailService(deps.ItemRepo, deps.EpisodeRepo, deps.SeasonRepo, deps.PersonRepo, files)
 	detailSvc.SetFolderRepository(deps.FolderRepo)
 	detailSvc.SetGroupClaimRepository(catalog.NewGroupClaimRepository(deps.DB))
-	detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
-	detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)
-	if deps.TrickplayReader != nil {
-		detailSvc.SetTrickplayAvailability(deps.TrickplayReader)
+	detailSvc.SetProbeEnsurer(probe)
+	detailSvc.SetChapterThumbnailQueuer(thumbnails)
+	if previews != nil {
+		detailSvc.SetTrickplayAvailability(previews)
 	}
-	if deps.ImageResolver != nil {
-		detailSvc.SetImageResolver(deps.ImageResolver)
+	if images != nil {
+		detailSvc.SetImageResolver(images)
 	}
-	detailSvc.SetUserStoreProvider(userStores)
+	detailSvc.SetUserStoreProvider(deps.UserStoreProvider)
 	return detailSvc
 }

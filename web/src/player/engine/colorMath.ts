@@ -12,6 +12,8 @@ import type { ChromaSiting, SourceMatrix, SourcePrimaries } from "./pictureColor
 
 /** Nits that SDR white represents; the server's tone-map recipes use 100. */
 export const SDR_WHITE_NITS = 100;
+/** ITU-R BT.2408 HDR reference white, represented by 1.0 on an extended canvas. */
+export const HDR_WHITE_NITS = 203;
 /**
  * Peak assumed for the source when it carries no usable mastering metadata,
  * and the nominal peak of HLG.
@@ -26,7 +28,7 @@ const PQ_C3 = (2392 / 4096) * 32;
 
 /** SMPTE ST 2084 EOTF: signal (0..1) to nits. */
 export function pqToNits(signal: number): number {
-  const e = Math.pow(Math.max(signal, 0), 1 / PQ_M2);
+  const e = Math.pow(Math.min(Math.max(signal, 0), 1), 1 / PQ_M2);
   const n = Math.max(e - PQ_C1, 0) / (PQ_C2 - PQ_C3 * e);
   return 10000 * Math.pow(n, 1 / PQ_M1);
 }
@@ -71,6 +73,16 @@ export const TO_BT709: Record<SourcePrimaries, readonly number[]> = {
   p3: [1.2249401, -0.2249404, 0, -0.0420569, 1.0420571, 0, -0.0196376, -0.0786361, 1.0982735],
 };
 
+/** Linear RGB to Display P3 (D65), via the chromaticities of each RGB space. */
+export const TO_DISPLAY_P3: Record<SourcePrimaries, readonly number[]> = {
+  bt2020: [
+    1.34357825, -0.28217967, -0.06139858, -0.06529745, 1.07578792, -0.01049046, 0.00282179,
+    -0.01959849, 1.01677671,
+  ],
+  bt709: [0.82246197, 0.17753803, 0, 0.0331942, 0.9668058, 0, 0.01708263, 0.07239744, 0.91051993],
+  p3: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+};
+
 /**
  * ITU-R BT.2390 EETF on absolute luminance: compresses [0, sourcePeak] into
  * [0, targetPeak] with a Hermite roll-off in the PQ domain, leaving
@@ -79,7 +91,7 @@ export const TO_BT709: Record<SourcePrimaries, readonly number[]> = {
 export function bt2390(nits: number, sourcePeak: number, targetPeak: number): number {
   if (sourcePeak <= targetPeak) return Math.min(nits, targetPeak);
   const sourcePQ = nitsToPQ(sourcePeak);
-  const e1 = nitsToPQ(nits) / sourcePQ;
+  const e1 = Math.min(1, nitsToPQ(nits) / sourcePQ);
   const maxLum = nitsToPQ(targetPeak) / sourcePQ;
   const knee = 1.5 * maxLum - 0.5;
   let e2 = e1;
@@ -146,8 +158,7 @@ export const YUV_TO_RGB: Record<SourceMatrix, readonly [number, number, number, 
 };
 
 /**
- * Limited-range non-constant-luminance Y'CbCr codes at `bitDepth` to
- * non-linear R'G'B' (0..1).
+ * Non-constant-luminance Y'CbCr codes at `bitDepth` to non-linear R'G'B'.
  */
 export function yuvToRGB(
   y: number,
@@ -155,11 +166,14 @@ export function yuvToRGB(
   cr: number,
   bitDepth: number,
   matrix: SourceMatrix = "bt2020",
+  fullRange = false,
 ): [number, number, number] {
   const scale = 2 ** (bitDepth - 8);
-  const luma = (y / scale - 16) / 219;
-  const blue = (cb / scale - 128) / 224;
-  const red = (cr / scale - 128) / 224;
+  const max = 256 * scale - 1;
+  const luma = fullRange ? y / max : (y / scale - 16) / 219;
+  const chromaRange = fullRange ? max : 224 * scale;
+  const blue = (cb - 128 * scale) / chromaRange;
+  const red = (cr - 128 * scale) / chromaRange;
   const [crR, cbG, crG, cbB] = YUV_TO_RGB[matrix];
   return [luma + crR * red, luma - cbG * blue - crG * red, luma + cbB * blue];
 }

@@ -19,8 +19,8 @@ func TestPostgresProfilePINRevision(t *testing.T) {
 	})
 }
 
-func TestPostgresProfilePINRevisionTransactions(t *testing.T) {
-	storetest.RunProfilePINRevisionTransactions(t, func(t *testing.T) userstore.UserStore {
+func TestPostgresProfileExcludedTags(t *testing.T) {
+	storetest.RunProfileExcludedTags(t, func(t *testing.T) userstore.UserStore {
 		pool, userID := newConstraintTestUser(t)
 		return newStore(pool, userID)
 	})
@@ -55,6 +55,14 @@ func TestPostgresProfileEditsStillBumpAccountRevision(t *testing.T) {
 	if got := accountRevision(); got != before+1 {
 		t.Fatalf("kid rating edit: account revision = %d, want %d", got, before+1)
 	}
+	tags := []string{"Gore"}
+	if err := store.UpdateProfile(ctx, "kid", userstore.UpdateProfileInput{ExcludedTags: &tags}); err != nil {
+		t.Fatal(err)
+	}
+	if got := accountRevision(); got != before+2 {
+		t.Fatalf("kid excluded tags edit: account revision = %d, want %d", got, before+2)
+	}
+	before++
 	if err := store.UpdateProfile(ctx, "parent", userstore.UpdateProfileInput{PINHash: str("hash-of-1234")}); err != nil {
 		t.Fatal(err)
 	}

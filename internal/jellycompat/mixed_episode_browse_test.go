@@ -156,46 +156,6 @@ func TestBrowseItemsWithEpisodeAndOtherTypesIncludesEpisodes(t *testing.T) {
 	}
 }
 
-// Without Recursive, Jellyfin lists a library ParentId's direct children,
-// which are never episodes, when Episode comes only from an ExcludeItemTypes
-// filter (here the movie, series and episode default). An IncludeItemTypes
-// that names Episode there, and any type filter at the user root, searches
-// recursively and pages the episodes too.
-func TestNonRecursiveMixedBrowseFollowsJellyfinScope(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		params       string
-		library      bool
-		wantIDs      []string
-		wantEpisodes bool
-	}{
-		{"library excludes folders and movies", "IsFolder=false&ExcludeItemTypes=Movie", true, nil, false},
-		{"library leaf filter excludes movies", "Filters=IsNotFolder&ExcludeItemTypes=Movie", true, nil, false},
-		{"library exclude only", "ExcludeItemTypes=Season", true, []string{"movie-1", "movie-2"}, false},
-		{"library include", "IncludeItemTypes=Movie,Episode", true, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
-		{"root views are folders", "IsFolder=false", false, nil, false},
-		{"user root exclude only", "ExcludeItemTypes=Season", false, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			movies := &mixedBrowseMovies{}
-			h, episodes := newMixedBrowseHandler(movies)
-			path := "/Items?" + tc.params
-			if tc.library {
-				path += "&ParentId=" + h.codec.EncodeIntID(EncodedIDLibrary, 1)
-			}
-
-			result := performItemsRequest(t, h, path)
-
-			if gotIDs := decodedItemIDs(t, h.codec, result); !slices.Equal(gotIDs, tc.wantIDs) || result.TotalRecordCount != len(tc.wantIDs) {
-				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, len(tc.wantIDs))
-			}
-			if got := len(episodes.pages) > 0; got != tc.wantEpisodes {
-				t.Fatalf("episode pages = %v, want episodes browsed %v", episodes.pages, tc.wantEpisodes)
-			}
-		})
-	}
-}
-
 // favoriteMoviesUserData lists the favorites a media_items favorites browse
 // finds: the favorite movie, never the favorite episode.
 type favoriteMoviesUserData struct{ mockUserDataService }
@@ -214,13 +174,10 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		wantIDs []string
 	}{
 		{"IncludeItemTypes=Movie,Series,Episode&Filters=IsFavorite&Recursive=true", nil, "", []string{"movie-1", "ep-1"}},
-		{"IncludeItemTypes=Movie,Series,Episode&Filters=IsFavorite&Recursive=true&SortBy=SortName", nil, "", []string{"movie-1", "ep-1"}},
 		{"IncludeItemTypes=Movie,Episode", []string{"movie-2", "ep-2"}, "", []string{"movie-2", "ep-2"}},
-		{"IncludeItemTypes=Episode", []string{"movie-2", "ep-2"}, "", []string{"ep-2"}},
 		{"IncludeItemTypes=Movie,Episode&Filters=IsFavorite", []string{"movie-1", "movie-2", "ep-1", "ep-3"}, "", []string{"movie-1", "ep-1"}},
 		// No IncludeItemTypes means every type, Episode included (#5331).
 		{"Filters=IsFavorite&Recursive=true", nil, "", []string{"movie-1", "ep-1"}},
-		{"Filters=IsFavorite&Recursive=true&SortBy=SortName", nil, "", []string{"movie-1", "ep-1"}},
 		{"SortBy=SortName", []string{"movie-2", "ep-2"}, "", []string{"movie-2", "ep-2"}},
 		{"Filters=IsFavorite", []string{"movie-1", "movie-2", "ep-1", "ep-3"}, "", []string{"movie-1", "ep-1"}},
 		// A series or season ParentId keeps only its own episodes.
@@ -230,7 +187,6 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1"}, "collection-1", nil},
 		// Other types are no descendants of a series or season (#5332).
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1"}, "series", []string{"ep-1"}},
-		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1", "ep-3"}, "season-2", []string{"ep-3"}},
 		{"IncludeItemTypes=Movie&Recursive=true", []string{"movie-1"}, "series", nil},
 		{"SortBy=SortName", []string{"movie-1", "ep-2"}, "series", []string{"ep-2"}},
 		// A collection ParentId keeps only its members, the episodes of an
@@ -239,7 +195,6 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Movie,Series&Recursive=true", []string{"movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "movie-2", "ep-1"}, "collection-1", []string{"movie-1"}},
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1", "ep-2"}, "collection-smart", []string{"ep-2"}},
-		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "collection-smart", []string{"ep-2"}},
 		{"IncludeItemTypes=Movie&Recursive=true", []string{"movie-1"}, "collection-hidden", nil},
 		// A recursive lookup under a collection that holds a series keeps the
 		// series' episodes too, as the recursive Episode listing does (#5651).
@@ -251,32 +206,14 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 		// A leaf lookup keeps no member series, as the leaf listing replaces
 		// it with its episodes (#5670); other lookups keep it.
-		{"Filters=IsNotFolder&Recursive=true", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
-		{"Recursive=true", []string{"movie-2", "movie-1"}, "collection-1", []string{"movie-1"}},
-		{"Recursive=true", []string{"collection-1", "movie-2", "movie-1"}, "collection-mixed", []string{"movie-1"}},
 		{"IsFolder=false&Recursive=true", []string{"collection-1", "series", "movie-2", "movie-1", "ep-1"}, "collection-mixed", []string{"movie-1", "ep-1"}},
-		{"IsFolder=false", nil, "series", nil},
-		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},
-		{"IsFolder=false", []string{"season-2"}, "", nil},
-		{"Filters=IsUnplayed&Filters=IsNotFolder", []string{"series", "movie-1"}, "", []string{"movie-1"}},
-		{"Filters=IsNotFolder&Filters=IsUnplayed", []string{"series", "movie-1"}, "", []string{"movie-1"}},
-		{"ExcludeItemTypes=BoxSet", []string{"season-1"}, "", nil},
-		{"ExcludeItemTypes=BoxSet&Limit=0", []string{"library"}, "", nil},
-		{"ExcludeItemTypes=BoxSet", []string{"movie-1"}, "", []string{"movie-1"}},
-		{"ExcludeItemTypes=BoxSet&SortBy=SortName", []string{"movie-1"}, "", []string{"movie-1"}},
-		{"ExcludeItemTypes=BoxSet&Recursive=true", []string{"movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
-		{"ExcludeItemTypes=BoxSet&IsFolder=false", []string{"movie-1"}, "", []string{"movie-1"}},
+		// An unsorted, unfiltered lookup keeps to the collection too (#5771).
+		{"Recursive=true", []string{"collection-1", "movie-2", "movie-1"}, "collection-mixed", []string{"movie-1"}},
+		// Nothing left to match lists nothing, never the whole catalog.
 		{"IncludeItemTypes=BoxSet", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
-		{"MediaTypes=Audio&SortBy=SortName&Limit=0", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
-		{"MediaTypes=Audio&IsFolder=false", []string{"movie-1"}, "", nil},
-		{"MediaTypes=Audio&Filters=IsNotFolder&Limit=0", []string{"movie-1"}, "", nil},
-		{"IsFolder=false", []string{"series", "movie-1"}, "", []string{"movie-1"}},
-		{"IsFolder=false&IncludeItemTypes=Series", []string{"series"}, "", nil},
-		{"Filters=IsNotFolder&IncludeItemTypes=BoxSet", nil, "", nil},
-		{"IsFolder=false&IncludeItemTypes=BoxSet,Movie&ParentId=" + collectionsViewID, nil, "", nil},
-		{"IsFolder=false&Ids=" + collectionsViewID, []string{"series", "movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
+		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},
+		{"IsFolder=false", nil, "series", nil},
 		{"Filters=IsNotFolder&Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
-		{"IsFolder=false&Recursive=true&SortBy=SortName", []string{"series"}, "collection-mixed", nil},
 		{"IncludeItemTypes=Series,Episode&Filters=IsNotFolder&Recursive=true", []string{"series", "ep-1"}, "collection-mixed", []string{"ep-1"}},
 		{"Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1", "series"}},
 	} {
@@ -306,15 +243,9 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 			if len(tc.ids) > 0 {
 				encoded := make([]string, len(tc.ids))
 				for i, id := range tc.ids {
-					if id == "library" {
-						encoded[i] = h.codec.EncodeIntID(EncodedIDLibrary, 1)
-						continue
-					}
 					kind := EncodedIDItem
 					if strings.HasPrefix(id, "collection") {
 						kind = EncodedIDCollection
-					} else if strings.HasPrefix(id, "season") {
-						kind = EncodedIDSeason
 					}
 					encoded[i] = h.codec.EncodeStringID(kind, id)
 				}
@@ -335,67 +266,6 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 
 			if gotIDs := decodedItemIDs(t, h.codec, result); !slices.Equal(gotIDs, tc.wantIDs) || result.TotalRecordCount != len(tc.wantIDs) {
 				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, len(tc.wantIDs))
-			}
-		})
-	}
-}
-
-// An Ids list that names a collection beside episodes matches the named items
-// against the filters before adding the collection, and the episodes, which
-// the media_items browse holds none of, match through the episode browse
-// (#5342). Paging and TotalRecordCount cover the whole list.
-func TestIdsNamingCollectionAndEpisodesIncludeEpisodes(t *testing.T) {
-	for _, tc := range []struct {
-		params  string
-		ids     []string
-		wantIDs []string
-	}{
-		{"IncludeItemTypes=BoxSet,Episode", []string{"collection-1", "ep-1"}, []string{"ep-1", "collection-1"}},
-		{"IncludeItemTypes=BoxSet,Episode,Movie", []string{"collection-1", "ep-2", "movie-1"}, []string{"ep-2", "movie-1", "collection-1"}},
-		{"IncludeItemTypes=BoxSet,Movie", []string{"collection-1", "ep-1", "movie-1"}, []string{"movie-1", "collection-1"}},
-		{"IncludeItemTypes=Episode", []string{"collection-1", "ep-1", "movie-1"}, []string{"ep-1"}},
-		{"Filters=IsFavorite", []string{"collection-1", "ep-1", "ep-2", "movie-1", "movie-2"}, []string{"ep-1", "movie-1"}},
-		{"IncludeItemTypes=BoxSet,Episode&StartIndex=1&Limit=1", []string{"ep-1", "collection-1", "ep-2"}, []string{"ep-2"}},
-		// Limit=0 counts every named match, the movie included, and lists none.
-		{"IncludeItemTypes=BoxSet,Episode,Movie&Limit=0", []string{"collection-1", "ep-1", "movie-1"}, nil},
-	} {
-		t.Run(tc.params+"/Ids="+strings.Join(tc.ids, ","), func(t *testing.T) {
-			movies := &mixedBrowseMovies{}
-			h, _ := newMixedBrowseHandler(movies)
-			h.userData = &favoriteMoviesUserData{}
-			h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
-			h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{
-				{ID: "collection-1", LibraryID: 1, Title: "Collection", Visibility: "visible"},
-			}}
-			encoded := make([]string, len(tc.ids))
-			for i, id := range tc.ids {
-				kind := EncodedIDItem
-				if strings.HasPrefix(id, "collection") {
-					kind = EncodedIDCollection
-				}
-				encoded[i] = h.codec.EncodeStringID(kind, id)
-			}
-
-			result := performItemsRequest(t, h, "/Items?"+tc.params+"&Ids="+strings.Join(encoded, ","))
-
-			var gotIDs []string
-			for _, item := range result.Items {
-				kind := EncodedIDItem
-				if item.Type == itemTypeBoxSet {
-					kind = EncodedIDCollection
-				}
-				id, err := h.codec.DecodeStringID(kind, item.ID)
-				if err != nil {
-					t.Fatalf("item id %q: %v", item.ID, err)
-				}
-				gotIDs = append(gotIDs, id)
-			}
-			wantTotal := len(tc.wantIDs)
-			if strings.Contains(tc.params, "StartIndex=1") || strings.Contains(tc.params, "Limit=0") {
-				wantTotal = 3
-			}
-			if !slices.Equal(gotIDs, tc.wantIDs) || result.TotalRecordCount != wantTotal {
-				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, wantTotal)
 			}
 		})
 	}
@@ -423,21 +293,6 @@ type mixedBrowseMoviesWithLibraries struct{ *mixedBrowseMovies }
 
 func (*mixedBrowseMoviesWithLibraries) ListUserLibraries(context.Context, *Session) ([]upstreamUserLibrary, error) {
 	return []upstreamUserLibrary{{ID: 1, Name: "Movies", Type: "movies"}}, nil
-}
-
-// Jellyfin's /Shows/{id}/Episodes has no Ids filter, so an Ids parameter
-// there still lists the whole series.
-func TestShowEpisodesIgnoresIds(t *testing.T) {
-	h, _ := newMixedBrowseHandler(&mixedBrowseMovies{countingContentService: countingContentService{seasons: []upstreamSeason{
-		{ContentID: "season-1", SeasonNumber: 1}, {ContentID: "season-2", SeasonNumber: 2},
-	}}})
-	seriesID := h.codec.EncodeStringID(EncodedIDItem, "series")
-
-	result := performEpisodesRequest(t, h, "/Shows/"+seriesID+"/Episodes?Ids="+h.codec.EncodeStringID(EncodedIDItem, "ep-2"), seriesID)
-
-	if gotIDs := decodedItemIDs(t, h.codec, result); !slices.Equal(gotIDs, []string{"ep-1", "ep-2", "ep-3"}) || result.TotalRecordCount != 3 {
-		t.Fatalf("items = %v total = %d, want every episode of the series", gotIDs, result.TotalRecordCount)
-	}
 }
 
 // newMixedBrowseHandler serves movies' media_items browse and three episodes

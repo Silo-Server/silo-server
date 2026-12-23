@@ -21,25 +21,18 @@ import {
   type InputAudioTrack,
   type InputVideoTrack,
 } from "mediabunny";
-import wasmUrl from "./wasm/silo-audio-decoders.wasm?url";
 import {
-  continuousAudioStart,
-  defaultSpeakers,
-  LinearResampler,
-  mixMatrix,
-  mixToInterleaved,
-  SERVER_PCM_FORMATS,
-  speakersFromMask,
-  unpackPCM,
-  type PCMFormat,
-  type PreviousAudioFrame,
-} from "./audioMix";
-import { isFFmpegAudioCodec, type FFmpegAudioCodec } from "./codecs";
-import {
-  FFmpegAudioDecoder,
-  loadFFmpegAudioDecoders,
-  type DecodedAudioFrame,
-} from "./ffmpegAudioDecoder";
+  createAudioDecoder,
+  createAudioMixer,
+  readAudioFacts,
+  matchVideoTrack,
+  serverVideoCodec,
+  toBytes,
+  type AudioDecoderAdapter,
+  type AudioFacts,
+  type DecodedAudio,
+} from "./decoderAdapters";
+import { isFFmpegAudioCodec } from "./codecs";
 import { avcLengthSize } from "./h264";
 import { type HevcPreparation, prepareHevcAccessUnit, prepareHevcTrack } from "./hevc";
 import { createMeteredFetch } from "./mediaFetch";
@@ -106,19 +99,6 @@ class Waker {
   }
 }
 
-interface DecodedAudio {
-  planes: Float32Array[];
-  sampleRate: number;
-  speakers: number[];
-  timestamp: number;
-}
-
-interface AudioDecoderAdapter {
-  decode(packet: EncodedPacket): Promise<DecodedAudio[]>;
-  flush(): Promise<DecodedAudio[]>;
-  close(): void;
-}
-
 let source: EngineSourceSpec | null = null;
 /** The range reader, when the page named a stripe URL and the server serves ranges; else null. */
 let reader: RangeReader | null = null;
@@ -128,8 +108,9 @@ let input: Input | null = null;
 let videoTrack: InputVideoTrack | null = null;
 let audioTrack: InputAudioTrack | null = null;
 /** Audio track facts, read once with Mediabunny's async getters. */
-let audioFacts: { sampleRate: number; channels: number } | null = null;
+let audioFacts: AudioFacts | null = null;
 let videoConfig: VideoDecoderConfig | null = null;
+let verifyVideoCrop = false;
 /**
  * Container time at player position 0. The server counts positions from the
  * start of the file, as ffmpeg's seeks do, so a file whose packets begin at
@@ -148,7 +129,7 @@ let framesInFlight = 0;
 let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
 const waker = new Waker();
-let activeVideoDecoder: VideoDecoder | null = null;
+let closeWebCodecsVideo: (() => void) | null = null;
 let activeAudioDecoder: AudioDecoderAdapter | null = null;
 
 function post(message: WorkerToPageMessage, transfer: Transferable[] = []): void {
@@ -167,21 +148,11 @@ function fail(run: number | null, error: unknown, fallback: string): void {
   post({ type: "error", generation: run, classification, message });
 }
 
-/** Server codec name for an audio track, from Mediabunny's codec or the raw Matroska ID. */
-async function serverAudioCodec(track: InputAudioTrack): Promise<string> {
-  const codec = await track.getCodec();
-  if (codec) {
-    if (codec.startsWith("pcm-")) {
-      const entry = Object.entries(SERVER_PCM_FORMATS).find(([, format]) => format === codec);
-      return entry ? entry[0] : codec;
-    }
-    return codec;
-  }
-  const id = String((await track.getInternalCodecId()) ?? "").toUpperCase();
-  if (id.startsWith("A_TRUEHD")) return "truehd";
-  if (id.startsWith("A_MLP")) return "mlp";
-  if (id.startsWith("A_DTS")) return "dts";
-  return id.toLowerCase();
+function wrongVideoTrack(): EngineFailure {
+  return new EngineFailure(
+    ENGINE_FAILURES.videoUnsupported,
+    "The first video track does not match the planned stream.",
+  );
 }
 
 async function open(spec: EngineSourceSpec): Promise<void> {
@@ -208,6 +179,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
         metered,
       })
     : null;
+  let videoTracks: InputVideoTrack[];
   try {
     const ranged = reader && (await openReaderSource(reader));
     // No stripe URL, or the reader disposed itself: the server ignores Range.
@@ -216,26 +188,38 @@ async function open(spec: EngineSourceSpec): Promise<void> {
       formats: ALL_FORMATS,
       source: ranged ?? new UrlSource(spec.url, { ...options, fetchFn: metered.fetch }),
     });
-    videoTrack = await input.getPrimaryVideoTrack();
+    // The server plans from the first video stream in file order. The
+    // demuxer's preferred stream can be a different angle or Dolby Vision layer.
+    videoTracks = await input.getVideoTracks();
   } catch (error) {
     throw new EngineFailure(ENGINE_FAILURES.open, `Could not read the file: ${String(error)}`);
   }
+  videoTrack = videoTracks[0] ?? null;
   if (!videoTrack) throw new EngineFailure(ENGINE_FAILURES.open, "The file has no video track.");
+  const videoCodec = await serverVideoCodec(videoTrack, spec.video.stripDolbyVision);
+  const codedWidth = await videoTrack.getCodedWidth();
+  const codedHeight = await videoTrack.getCodedHeight();
+  const match = matchVideoTrack(
+    spec.video,
+    videoCodec,
+    codedWidth,
+    codedHeight,
+    videoTracks.length,
+  );
+  if (!match) throw wrongVideoTrack();
+  verifyVideoCrop = match === "check-crop";
 
   if (spec.audio) {
     const tracks = await input.getAudioTracks();
     const track = tracks[spec.audio.ordinal] ?? null;
-    if (!track || (await serverAudioCodec(track)) !== spec.audio.codec) {
+    audioFacts = track ? await readAudioFacts(track, spec.audio.codec, spec.container) : null;
+    if (!audioFacts) {
       throw new EngineFailure(
         ENGINE_FAILURES.audioTrack,
         `Audio track ${spec.audio.ordinal} is not the ${spec.audio.codec} track the plan selected.`,
       );
     }
     audioTrack = track;
-    audioFacts = {
-      sampleRate: await track.getSampleRate(),
-      channels: await track.getNumberOfChannels(),
-    };
   }
 
   timelineOrigin = Math.max(0, await input.getFirstTimestamp());
@@ -249,7 +233,17 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   }
   // Read before the re-tag below replaces what the stream says.
   const color = pictureColorOf(config);
-  if (spec.video.transfer !== "sdr") {
+  let transfer = spec.video.transfer;
+  if (spec.video.transferUnknown) {
+    // Legacy HDR rows assume PQ. Use the stream when possible, and never
+    // drive an extended-range output from that assumption alone.
+    const tagged = config.colorSpace?.transfer as string | null | undefined;
+    if (tagged === "pq" || tagged === "hlg") transfer = tagged;
+    else if (spec.video.output === "hdr") {
+      throw new EngineFailure(ENGINE_FAILURES.videoUnsupported, "The HDR transfer is unknown.");
+    }
+  }
+  if (transfer !== "sdr") {
     // Tag HDR frames as BT.709/sRGB so that a GPU-backed frame imported as an
     // external texture keeps its PQ/HLG-encoded R'G'B' values: the browser
     // then applies only the YUV matrix, and the engine's shader decodes the
@@ -262,17 +256,22 @@ async function open(spec: EngineSourceSpec): Promise<void> {
       fullRange: config.colorSpace?.fullRange ?? false,
     };
   }
-  const videoCodec = await videoTrack.getCodec();
   let description = config.description ? toBytes(config.description) : null;
   hevcPreparation = null;
   if (videoCodec === "hevc" && description) {
     // HDR: Chromium tags HEVC frames with the SPS's colour description, not the config's.
     const track = prepareHevcTrack(description, {
       stripDolbyVision: spec.video.stripDolbyVision,
-      retagColor: spec.video.transfer !== "sdr",
+      retagColor: transfer !== "sdr",
     });
     config.description = description = track.description;
     hevcPreparation = track.units;
+  }
+  if (spec.video.stripDolbyVision && !hevcPreparation) {
+    throw new EngineFailure(
+      ENGINE_FAILURES.videoUnsupported,
+      "The Dolby Vision base layer cannot be isolated.",
+    );
   }
   const support = await VideoDecoder.isConfigSupported(config);
   if (!support.supported) {
@@ -282,7 +281,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     );
   }
   videoConfig = config;
-  h264LengthSize = videoCodec === "avc" ? avcLengthSize(description) : null;
+  h264LengthSize = videoCodec === "h264" ? avcLengthSize(description) : null;
 
   let duration = spec.durationSeconds ?? 0;
   if (!(duration > 0)) duration = (await input.computeDuration()) - timelineOrigin;
@@ -292,14 +291,15 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     info: {
       durationSeconds: duration,
       video: {
-        codedWidth: await videoTrack.getCodedWidth(),
-        codedHeight: await videoTrack.getCodedHeight(),
+        codedWidth,
+        codedHeight,
         // Already turned by the rotation; the presenter turns the pictures to match.
         displayWidth: await videoTrack.getDisplayWidth(),
         displayHeight: await videoTrack.getDisplayHeight(),
         rotation: await videoTrack.getRotation(),
         flip: await videoTrack.getFlip(),
         color,
+        transfer,
       },
       audio: audioFacts,
     },
@@ -311,18 +311,9 @@ function playerTime(packet: EncodedPacket): number {
   return packet.timestamp - timelineOrigin;
 }
 
-function toBytes(source: AllowSharedBufferSource): Uint8Array {
-  // SharedArrayBuffer is not even defined without cross-origin isolation, so
-  // only views and plain buffers are told apart.
-  return ArrayBuffer.isView(source)
-    ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
-    : new Uint8Array(source);
-}
-
 function stopRun(): void {
-  const video = activeVideoDecoder;
-  activeVideoDecoder = null;
-  if (video && video.state !== "closed") video.close();
+  closeWebCodecsVideo?.();
+  closeWebCodecsVideo = null;
   const audio = activeAudioDecoder;
   activeAudioDecoder = null;
   audio?.close();
@@ -449,53 +440,69 @@ async function decodeVideo(
   const skipBefore = start.recoveryPoint ? startPacket.timestamp : -Infinity;
   let decodedPicture = false;
   let rejected = false;
+  let cropMismatch = false;
 
   // Frames are handed over strictly in output order; copying planes is async.
   let delivery = Promise.resolve();
   const usePlanes = source!.video.transfer !== "sdr";
-  const decoder = new VideoDecoder({
-    output: (frame) => {
-      decodedPicture = true;
+  let preroll: VideoFrame | null = null;
+  let sentPicture = false;
+  const deliver = (frame: VideoFrame) => {
+    sentPicture = true;
+    preroll = null;
+    framesInFlight += 1;
+    delivery = delivery.then(async () => {
       if (run !== generation) {
         frame.close();
         return;
       }
-      const end = (frame.timestamp + (frame.duration ?? 0)) / 1e6;
-      if (end <= position - 0.001) {
-        // Decoded only as a reference for the frames after the seek target.
+      if (usePlanes && frame.format && RAW_PLANE_FORMATS.test(frame.format)) {
+        try {
+          const planes = await copyPlanes(frame);
+          frame.close();
+          if (run !== generation) {
+            planePool.push(planes.buffer);
+            return;
+          }
+          post({ type: "planes", generation: run, planes }, [planes.buffer]);
+          return;
+        } catch {
+          // Some GPU-backed frames report a format they cannot copy; fall
+          // through and hand the frame over for import instead.
+        }
+      }
+      post({ type: "frame", generation: run, frame }, [frame]);
+    });
+  };
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      if (run !== generation) {
         frame.close();
         return;
       }
-      framesInFlight += 1;
-      delivery = delivery.then(async () => {
-        if (run !== generation) {
-          frame.close();
-          return;
-        }
-        // The plane shader assumes limited range; a full-range frame goes to
-        // frame import instead, which converts with the frame's own range.
-        if (
-          usePlanes &&
-          frame.format &&
-          RAW_PLANE_FORMATS.test(frame.format) &&
-          frame.colorSpace?.fullRange !== true
-        ) {
-          try {
-            const planes = await copyPlanes(frame);
-            frame.close();
-            if (run !== generation) {
-              planePool.push(planes.buffer);
-              return;
-            }
-            post({ type: "planes", generation: run, planes }, [planes.buffer]);
-            return;
-          } catch {
-            // Some GPU-backed frames report a format they cannot copy; fall
-            // through and hand the frame over for import instead.
-          }
-        }
-        post({ type: "frame", generation: run, frame }, [frame]);
-      });
+      // visibleRect is in source pixels, before rotation or pixel aspect ratio.
+      if (
+        !decodedPicture &&
+        verifyVideoCrop &&
+        (frame.visibleRect?.width !== source!.video.width ||
+          frame.visibleRect.height !== source!.video.height)
+      ) {
+        cropMismatch = true;
+        frame.close();
+        decoder.close();
+        waker.wake();
+        fail(run, wrongVideoTrack(), "");
+        return;
+      }
+      decodedPicture = true;
+      preroll?.close();
+      if ((frame.timestamp + (frame.duration ?? 0)) / 1e6 <= position - 0.001) {
+        // Keep a picture if the resume position falls in an audio-only tail.
+        if (sentPicture) frame.close();
+        else preroll = frame;
+        return;
+      }
+      deliver(frame);
     },
     error: (error) => {
       if (start.recoveryPoint && !decodedPicture && run === generation) {
@@ -506,7 +513,10 @@ async function decodeVideo(
       fail(run, error, ENGINE_FAILURES.videoDecode);
     },
   });
-  activeVideoDecoder = decoder;
+  closeWebCodecsVideo = () => {
+    preroll?.close();
+    if (decoder.state !== "closed") decoder.close();
+  };
   decoder.addEventListener("dequeue", () => waker.wake());
   decoder.configure(config);
 
@@ -546,136 +556,14 @@ async function decodeVideo(
   try {
     await decoder.flush();
   } catch (error) {
+    if (cropMismatch) return "done"; // Closing on the first output aborts an in-flight flush.
     if (rejected) return "rejected";
     throw error;
   }
+  if (run === generation && preroll) deliver(preroll);
   await delivery;
   if (run === generation) post({ type: "video-ended", generation: run });
   return "done";
-}
-
-function webCodecsAudioDecoder(config: AudioDecoderConfig, run: number): AudioDecoderAdapter {
-  let ready: DecodedAudio[] = [];
-  const decoder = new AudioDecoder({
-    output: (data) => {
-      const planes: Float32Array[] = [];
-      for (let channel = 0; channel < data.numberOfChannels; channel++) {
-        const plane = new Float32Array(data.numberOfFrames);
-        data.copyTo(plane, { planeIndex: channel, format: "f32-planar" });
-        planes.push(plane);
-      }
-      ready.push({
-        planes,
-        sampleRate: data.sampleRate,
-        speakers: defaultSpeakers(data.numberOfChannels),
-        timestamp: data.timestamp / 1e6,
-      });
-      data.close();
-    },
-    error: (error) => fail(run, error, ENGINE_FAILURES.audioDecode),
-  });
-  decoder.configure(config);
-  const take = () => {
-    const out = ready;
-    ready = [];
-    return out;
-  };
-  return {
-    async decode(packet) {
-      decoder.decode(
-        new EncodedAudioChunk({
-          type: "key",
-          timestamp: Math.round(playerTime(packet) * 1e6),
-          duration: Math.round(packet.duration * 1e6),
-          data: packet.data,
-        }),
-      );
-      // Let the decoder run ahead a few packets rather than flushing each one.
-      while (decoder.decodeQueueSize > 8) {
-        await new Promise((resolve) =>
-          decoder.addEventListener("dequeue", resolve, { once: true }),
-        );
-      }
-      return take();
-    },
-    async flush() {
-      if (decoder.state === "configured") await decoder.flush();
-      return take();
-    },
-    close() {
-      if (decoder.state !== "closed") decoder.close();
-    },
-  };
-}
-
-async function ffmpegAudioDecoder(
-  codec: FFmpegAudioCodec,
-  track: InputAudioTrack,
-): Promise<AudioDecoderAdapter> {
-  const module = await loadFFmpegAudioDecoders({ locateFile: () => wasmUrl });
-  const config = await track.getDecoderConfig().catch(() => null);
-  const extradata = config?.description ? toBytes(config.description) : null;
-  const decoder = new FFmpegAudioDecoder(
-    module,
-    codec,
-    audioFacts!.sampleRate,
-    audioFacts!.channels,
-    extradata,
-  );
-  const convert =
-    (packetTimestamp: number) =>
-    (frame: DecodedAudioFrame): DecodedAudio => ({
-      planes: frame.channels,
-      sampleRate: frame.sampleRate,
-      speakers: speakersFromMask(frame.channelMask, frame.channels.length),
-      timestamp: frame.timestampUs === null ? packetTimestamp : frame.timestampUs / 1e6,
-    });
-  return {
-    async decode(packet) {
-      const timestamp = playerTime(packet);
-      return decoder.decode(packet.data, timestamp * 1e6).map(convert(timestamp));
-    },
-    async flush() {
-      return decoder.drain().map(convert(0));
-    },
-    close() {
-      decoder.close();
-    },
-  };
-}
-
-function pcmAudioDecoder(format: PCMFormat): AudioDecoderAdapter {
-  const { channels, sampleRate } = audioFacts!;
-  return {
-    async decode(packet) {
-      return [
-        {
-          planes: unpackPCM(packet.data, format, channels),
-          sampleRate,
-          speakers: defaultSpeakers(channels),
-          timestamp: playerTime(packet),
-        },
-      ];
-    },
-    async flush() {
-      return [];
-    },
-    close() {},
-  };
-}
-
-async function createAudioDecoder(
-  run: number,
-  codec: string,
-  track: InputAudioTrack,
-): Promise<AudioDecoderAdapter> {
-  if (isFFmpegAudioCodec(codec)) return ffmpegAudioDecoder(codec, track);
-  const pcm = SERVER_PCM_FORMATS[codec];
-  if (pcm) return pcmAudioDecoder(pcm);
-  const config = await track.getDecoderConfig();
-  if (!config)
-    throw new EngineFailure(ENGINE_FAILURES.audioDecode, `No decoder configuration for ${codec}.`);
-  return webCodecsAudioDecoder(config, run);
 }
 
 async function runAudio(run: number, position: number): Promise<void> {
@@ -694,43 +582,23 @@ async function runAudio(run: number, position: number): Promise<void> {
   const send = (message: WorkerToWorkletMessage, transfer: Transferable[] = []) =>
     output.port.postMessage(message, transfer);
   if (!startPacket) {
-    send({ type: "end", generation: run });
-    post({ type: "audio-ended", generation: run });
-    return;
+    throw new EngineFailure(ENGINE_FAILURES.audioDecode, "The selected audio track is empty.");
   }
 
-  const decoder = await createAudioDecoder(run, codec, track);
+  const decoder = await createAudioDecoder(codec, track, audioFacts!, (error) =>
+    fail(run, error, ENGINE_FAILURES.audioDecode),
+  );
   if (run !== generation) {
     decoder.close();
     return;
   }
   activeAudioDecoder = decoder;
-  let mix: { key: string; matrix: Float32Array } | null = null;
-  let resampler: LinearResampler | null = null;
-  let previous: PreviousAudioFrame | null = null;
-
+  const mix = createAudioMixer(position, output);
   const emit = (decoded: DecodedAudio) => {
     if (run !== generation) return;
-    let planes = decoded.planes;
-    const frames = planes[0]?.length ?? 0;
-    if (frames === 0) return;
-    let timestamp = continuousAudioStart(decoded.timestamp, previous);
-    const end = timestamp + frames / decoded.sampleRate;
-    previous = { stamped: decoded.timestamp, end };
-    if (end <= position) return;
-    if (timestamp < position) {
-      const skip = Math.min(frames, Math.round((position - timestamp) * decoded.sampleRate));
-      planes = planes.map((plane) => plane.subarray(skip));
-      timestamp = position;
-    }
-    if (decoded.sampleRate !== output.sampleRate) {
-      resampler ??= new LinearResampler(decoded.sampleRate, output.sampleRate, planes.length);
-      planes = resampler.process(planes);
-    }
-    const key = `${decoded.speakers.join(",")}>${output.channels}`;
-    if (mix?.key !== key) mix = { key, matrix: mixMatrix(decoded.speakers, output.channels) };
-    const samples = mixToInterleaved(planes, mix.matrix, output.channels);
-    if (samples.length === 0) return;
+    const chunk = mix(decoded);
+    if (!chunk) return;
+    const { timestamp, samples } = chunk;
     const wasBuffered = audioPostedSeconds >= AUDIO_BUFFERED_SECONDS;
     audioPostedSeconds += samples.length / output.channels / output.sampleRate;
     send({ type: "pcm", generation: run, timestamp, samples }, [samples.buffer]);
@@ -739,16 +607,23 @@ async function runAudio(run: number, position: number): Promise<void> {
     }
   };
 
+  let hasAudioAtPosition = false;
   for await (const packet of readPackets("audio", sink, startPacket)) {
     while (run === generation && audioPostedSeconds - audioConsumedSeconds > AUDIO_AHEAD_SECONDS) {
       await waker.wait();
     }
     if (run !== generation) return;
-    for (const decoded of await decoder.decode(packet)) emit(decoded);
+    const timestamp = playerTime(packet);
+    if (timestamp >= position) hasAudioAtPosition = true;
+    for (const decoded of await decoder.decode(packet, timestamp)) emit(decoded);
   }
   if (run !== generation) return;
   for (const decoded of await decoder.flush()) emit(decoded);
   if (run !== generation) return;
+  // A seek past the last audio packet can legitimately end with only video.
+  if (hasAudioAtPosition && audioPostedSeconds === 0) {
+    throw new EngineFailure(ENGINE_FAILURES.audioDecode, "The selected audio produced no samples.");
+  }
   send({ type: "end", generation: run });
   post({ type: "audio-ended", generation: run });
 }

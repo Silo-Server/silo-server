@@ -15,7 +15,7 @@ export const MIB = 2 ** 20;
 export const KIB = 2 ** 10;
 export const HEAD_URL = "https://app.example.test/api/v2/stream/s?st=x";
 export const STRIPE_URL = "https://media.example.test/api/v2/stream/s?st=x&token=t";
-export const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
+const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
 export const SIZE = 70 * MIB + 12345;
 
 export const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));

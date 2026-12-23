@@ -2,6 +2,7 @@ import "@/styles/player-hud.css";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { buildPlaybackInfoSections, type RuntimePlaybackStats } from "../playback-info";
+import type { BrowserEngineOutput } from "../engine";
 import type { PlanV3 } from "../protocol-v3";
 import type { PlayerFileVersion } from "../types";
 import { useT } from "@/i18n";
@@ -16,6 +17,7 @@ interface PlaybackInfoOverlayProps {
   requestedVersion?: PlayerFileVersion;
   /** True while the browser decode engine plays the stream. */
   browserEngine?: boolean;
+  browserOutput?: BrowserEngineOutput;
   onClose: () => void;
 }
 
@@ -27,6 +29,7 @@ export function PlaybackInfoOverlay({
   currentSourceVersion,
   requestedVersion,
   browserEngine = false,
+  browserOutput,
   onClose,
 }: PlaybackInfoOverlayProps) {
   const t = useT();
@@ -67,6 +70,7 @@ export function PlaybackInfoOverlay({
     requestedVersion,
     runtimeStats,
     browserEngine,
+    browserOutput,
   });
 
   return (

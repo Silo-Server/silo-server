@@ -556,10 +556,10 @@ func (h *LibraryHandler) CheckLibraryMount(ctx context.Context, id int) (Library
 	resp := h.checkLibraryMount(ctx, folder)
 	if resp.Healthy && folder.ScanWarningCode != nil &&
 		(*folder.ScanWarningCode == "empty_root" || *folder.ScanWarningCode == "dead_root") {
-		if err := h.folderRepo.ClearScanWarning(ctx, folder.ID); err != nil {
-			if errors.Is(err, catalog.ErrFolderNotFound) {
-				return LibraryMountCheckView{}, apiError(http.StatusNotFound, "not_found", "Library not found")
-			}
+		// Clear only the warning this check read. A scan can record a newer
+		// warning while a slow root is still listing, and that one stands.
+		checked := catalog.ScanWarning{Code: folder.ScanWarningCode, Message: folder.ScanWarningMessage, At: folder.ScanWarningAt}
+		if err := h.folderRepo.UpdateScanWarningIfUnchanged(ctx, folder.ID, checked, catalog.ScanWarning{}); err != nil {
 			slog.ErrorContext(ctx, "clearing empty-root warning after successful mount check", "component", "api", "library_id", folder.ID, "error", err)
 			return LibraryMountCheckView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to clear library warning")
 		}

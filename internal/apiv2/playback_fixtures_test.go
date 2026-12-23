@@ -47,9 +47,6 @@ func (f *fixturePlaybackService) StopPlaybackV2(_ context.Context, _ handlers.Pl
 	return handlers.PlaybackMutationView{Outcome: outcome, Accepted: &handlers.PlaybackAcceptedProgress{Sequence: 42, Position: 120, IsPaused: false}, StopID: command.StopID, HistoryID: "33333333-3333-4333-8333-333333333333"}, nil
 }
 func (f *fixturePlaybackService) ReplanPlaybackV2(ctx context.Context, caller handlers.PlaybackCaller, session string, command handlers.PlaybackReplanCommand) (playback.DecisionResponseV3, error) {
-	if caller.InstallationID != playbackTestInstallation {
-		return playback.DecisionResponseV3{}, &handlers.PlaybackOperationError{Status: 409, Code: "installation_changed", Message: "Playback installation changed; refresh capabilities"}
-	}
 	return f.fakePlaybackService.ReplanPlaybackV2(ctx, caller, session, command)
 }
 func (f *fixturePlaybackService) ReportRouteEventV2(_ context.Context, _ handlers.PlaybackCaller, _ handlers.PlaybackRouteEventCommand) error {

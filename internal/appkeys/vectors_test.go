@@ -2,21 +2,20 @@ package appkeys
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hkdf"
-	"crypto/rand"
+	"crypto/mldsa"
+	"crypto/mlkem"
 	"crypto/sha256"
 	"encoding/json"
-	"math/big"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
 )
 
 // The protocol's test vectors, copied unchanged by scripts/sync-app-key-vectors.
@@ -33,11 +32,16 @@ type vectorFile struct {
 
 func loadVectors(t *testing.T, name string) vectorFile {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "vectors", "v1", name))
+	data, err := os.ReadFile(filepath.Join("testdata", "vectors", "v2", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var f vectorFile
+	// Silo Sync publishes example origins. Compare the same join and scan
+	// cases using the public site this installation builds into its links.
+	if name == "links.json" {
+		data = bytes.ReplaceAll(data, []byte("https://sync-demo.test/join#"), []byte(joinLinkHTTPS))
+	}
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +118,13 @@ func (c vectorCase) expectRefusal(err error, known map[Code]bool) {
 // reads. A refreshed file that adds a field fails here, as a new case type
 // does, rather than passing with the field unchecked.
 var caseFields = map[string][]string{
+	"passkey-approval": {"type", "name", "valid", "reason", "error", "server_id", "account_id", "purpose", "person_key_id", "device_key",
+		"challenge", "reply_key", "record_id", "credential_id", "prf", "seed", "key", "tag", "input", "sig"},
 	"signed-message": {"type", "name", "valid", "reason", "error", "purpose", "now", "server_id", "signer_private_key",
 		"signer_public_key", "device_private_key", "device_public_key", "payload_json", "payload", "signing_input", "sig",
-		"device_sig", "envelope", "body", "verify_key", "s_form", "grant_signer_private_key", "grant_signer_public_key"},
+		"device_sig", "envelope", "body", "verify_key", "grant_signer_private_key", "grant_signer_public_key"},
 	"sealed-reply": {"type", "name", "valid", "reason", "error", "challenge", "reply_private_key", "reply_public_key",
-		"ephemeral_private_key", "ephemeral_public_key", "z", "kdf_input", "key", "nonce", "plaintext_json", "sealed"},
+		"coins", "kem_ciphertext", "z", "kdf_input", "key", "nonce", "plaintext_json", "sealed"},
 	"key":            {"type", "name", "valid", "private_key", "public_key", "kid"},
 	"token-hash":     {"type", "name", "valid", "token", "token_hash"},
 	"public-key":     {"type", "name", "valid", "reason", "error", "public_key"},
@@ -156,11 +162,11 @@ func (c vectorCase) privateOf(private, public string) {
 	if !c.has(private) {
 		return
 	}
-	priv, err := ecdh.P256().NewPrivateKey(c.bytes(private))
+	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), c.bytes(private))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if !bytes.Equal(priv.PublicKey().Bytes(), c.key(public).Bytes()) {
+	if sha256.Sum256(priv.PublicKey().Bytes()) != c.key(public).raw {
 		c.t.Fatalf("%s does not derive %s", private, public)
 	}
 }
@@ -170,6 +176,33 @@ var signedMessageCodes = map[Code]bool{
 	CodePayloadMalformed: true, CodePurposeMismatch: true, CodeDeviceSignatureInvalid: true, CodeFieldInvalid: true,
 	CodeServerMismatch: true, CodeExpired: true, CodeNotYetValid: true, CodeLifetimeTooLong: true,
 	CodeOriginNotGranted: true, CodeGrantInvalid: true, CodeGrantExpired: true,
+}
+
+// These shared vectors exercise both supported purposes and a signature
+// whose purpose changed. The private PRF inputs remain client-side.
+func TestPasskeyApprovalVectors(t *testing.T) {
+	runVectorCases(t, "passkey-approval.json", map[string]func(vectorCase){"passkey-approval": func(c vectorCase) {
+		reply, err := mlkem.NewEncapsulationKey768(c.bytes("reply_key"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		p := Payload{ServerID: c.str("server_id"), Purpose: Purpose(c.str("purpose")), Challenge: c.bytes("challenge"), ReplyKey: reply}
+		if err := p.parsePasskeyApproval(json.RawMessage(`{"tag":"` + c.str("tag") + `","sig":"` + c.str("sig") + `"}`)); err != nil {
+			c.t.Fatal(err)
+		}
+		userID, err := strconv.Atoi(c.str("account_id"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		key, err := p.ApprovalSigner(userID, c.str("person_key_id"), c.key("device_key"))
+		if c.valid() {
+			if err != nil || key != c.key("key") {
+				c.t.Fatalf("approval signer mismatch: %v", err)
+			}
+		} else if CodeOf(err) != CodeFieldInvalid {
+			c.t.Fatalf("expected an invalid approval, got %v", err)
+		}
+	}}, nil)
 }
 
 func TestSignedMessageVectors(t *testing.T) {
@@ -232,9 +265,7 @@ func checkSignedMessage(c vectorCase) {
 	checkSignedMessageInputs(c)
 }
 
-// checkSignedMessageInputs reads the inputs a valid case states beside its
-// envelope: the keys that made it, the payload JSON it encodes, and the form
-// of its s.
+// Check the key relationships and reproduce deterministic signatures.
 func checkSignedMessageInputs(c vectorCase) {
 	c.privateOf("signer_private_key", "signer_public_key")
 	c.privateOf("device_private_key", "device_public_key")
@@ -244,17 +275,17 @@ func checkSignedMessageInputs(c vectorCase) {
 			c.t.Fatalf("payload does not encode payload_json")
 		}
 	}
-	for _, field := range []string{"sig", "device_sig"} {
-		if c.has(field) && c.str(field) == "" {
-			c.t.Fatalf("empty %s", field)
+	for _, pair := range []struct{ field, seed string }{{"sig", "signer_private_key"}, {"device_sig", "device_private_key"}} {
+		if !c.has(pair.field) {
+			continue
 		}
-	}
-	if c.has("s_form") {
-		sig := c.bytes("sig")
-		half := new(big.Int).Rsh(elliptic.P256().Params().N, 1)
-		high := new(big.Int).SetBytes(sig[32:]).Cmp(half) > 0
-		if high != (c.str("s_form") == "high") {
-			c.t.Fatalf("s is not %s", c.str("s_form"))
+		priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), c.bytes(pair.seed))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		sig, err := priv.SignDeterministic([]byte(c.str("signing_input")), nil)
+		if err != nil || !bytes.Equal(append(priv.PublicKey().Bytes(), sig...), c.bytes(pair.field)) {
+			c.t.Fatalf("%s differs: %v", pair.field, err)
 		}
 	}
 }
@@ -277,28 +308,29 @@ func checkSealedReply(c vectorCase) {
 	if err != nil || string(opened) != c.str("plaintext_json") {
 		c.t.Fatalf("opened %q, %v", opened, err)
 	}
-	ephemeral, err := ecdh.P256().NewPrivateKey(c.bytes("ephemeral_private_key"))
+	priv, err := mlkem.NewDecapsulationKey768(c.bytes("reply_private_key"))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	resealed, err := sealWith(ephemeral, c.bytes("nonce"), c.key("reply_public_key"), challenge, []byte(c.str("plaintext_json")))
-	if err != nil {
+	pub := priv.EncapsulationKey().Bytes()
+	if !bytes.Equal(pub, c.bytes("reply_public_key")) {
+		c.t.Fatal("reply key differs")
+	}
+	// crypto/mlkem uses its own entropy. CIRCL can replay the vector's coins.
+	var keyForVector mlkem768.PublicKey
+	if err := keyForVector.Unpack(pub); err != nil {
 		c.t.Fatal(err)
 	}
-	if resealed != sealed {
-		c.t.Fatalf("sealed %+v, want %+v", resealed, sealed)
+	e, z := make([]byte, mlkem768.CiphertextSize), make([]byte, mlkem768.SharedKeySize)
+	keyForVector.EncapsulateTo(e, z, c.bytes("coins"))
+	if !bytes.Equal(e, c.bytes("kem_ciphertext")) || !bytes.Equal(z, c.bytes("z")) {
+		c.t.Fatal("encapsulation differs")
 	}
-	c.privateOf("reply_private_key", "reply_public_key")
-	c.privateOf("ephemeral_private_key", "ephemeral_public_key")
-	recipient, err := ecdh.P256().NewPublicKey(c.bytes("reply_public_key"))
-	if err != nil {
-		c.t.Fatal(err)
+	resealed, err := sealWith(z, e, pub, c.bytes("nonce"), challenge, opened)
+	if err != nil || resealed != sealed {
+		c.t.Fatalf("sealed reply differs: %v", err)
 	}
-	z, err := ephemeral.ECDH(recipient)
-	if err != nil || !bytes.Equal(z, c.bytes("z")) {
-		c.t.Fatalf("z differs: %v", err)
-	}
-	input := append(append(append([]byte(nil), z...), c.bytes("ephemeral_public_key")...), c.bytes("reply_public_key")...)
+	input := append(append(append([]byte(nil), z...), e...), pub...)
 	if !bytes.Equal(input, c.bytes("kdf_input")) {
 		c.t.Fatal("kdf_input differs")
 	}
@@ -311,12 +343,9 @@ func checkSealedReply(c vectorCase) {
 func TestKeyVectors(t *testing.T) {
 	runVectorCases(t, "keys.json", map[string]func(vectorCase){
 		"key": func(c vectorCase) {
-			priv, err := ecdh.P256().NewPrivateKey(c.bytes("private_key"))
-			if err != nil {
-				c.t.Fatal(err)
-			}
+			c.privateOf("private_key", "public_key")
 			key := c.key("public_key")
-			if !bytes.Equal(priv.PublicKey().Bytes(), key.Bytes()) || key.KeyID() != c.str("kid") {
+			if key.KeyID() != c.str("kid") {
 				c.t.Fatalf("key ID %s, want %s", key.KeyID(), c.str("kid"))
 			}
 		},
@@ -327,7 +356,7 @@ func TestKeyVectors(t *testing.T) {
 		},
 		"public-key": func(c vectorCase) {
 			_, err := ParsePublicKey(c.str("public_key"))
-			c.expectRefusal(err, map[Code]bool{CodeNotAPoint: true})
+			c.expectRefusal(err, map[Code]bool{CodeInvalidCommitment: true})
 		},
 	}, nil)
 }
@@ -385,113 +414,5 @@ func TestLinkVectors(t *testing.T) {
 	})
 	if scanIndex == 0 || scanIndex != len(web.Cases) {
 		t.Fatalf("scan code case counts: protocol %d, web %d", scanIndex, len(web.Cases))
-	}
-}
-
-// Host spellings the frozen vectors don't pin yet. A trailing dot names the
-// same host as the name without it, so an address written with one has a
-// second spelling. Only the last label decides whether a host is a number:
-// all digits, or 0x and zero or more hex digits, as URL parsers read it; a
-// LAN name such as 0xroom stays a name. A label is 1 to 63 characters from
-// letters, digits, '-' and '_', in any position.
-func TestAddressSpellings(t *testing.T) {
-	for _, tc := range []struct {
-		input string
-		ok    bool
-	}{
-		{input: "https://media.example.com."},
-		{input: "https://media.example.com./silo"},
-		{input: "http://192.168.1.20.:8080"},
-		{input: "http://0xroom:52830", ok: true},
-		{input: "http://0x1f:52830"},
-		{input: "http://0x:52830"},
-		{input: "http://0x1f.example:52830", ok: true},
-		{input: "http://room.0x1f:52830"},
-		{input: "http://0X1F:52830"},
-		{input: "http://my_nas:8096", ok: true},
-		{input: "http://-room:8096", ok: true},
-		{input: "http://room-:8096", ok: true},
-		{input: "http://_:8096", ok: true},
-		{input: "http://" + strings.Repeat("a", 63) + ":8096", ok: true},
-		{input: "http://" + strings.Repeat("a", 64) + ":8096"},
-		{input: "http://a..b:8096"},
-	} {
-		t.Run(tc.input, func(t *testing.T) {
-			_, err := CanonicalOrigin(tc.input)
-			if (err == nil) != tc.ok || (!tc.ok && CodeOf(err) != CodeNotAnAddress) {
-				t.Fatalf("CanonicalOrigin = %v, want ok %v", err, tc.ok)
-			}
-			if _, err := CanonicalServerAddress(tc.input); (err == nil) != tc.ok {
-				t.Fatalf("CanonicalServerAddress = %v, want ok %v", err, tc.ok)
-			}
-		})
-	}
-}
-
-// Go's strict base64url decoder skips CR and LF. A payload with a line break
-// in it, signed exactly as sent, would otherwise verify and decode as if the
-// break weren't there: one payload, two spellings. It is refused, and so is
-// any other character outside the alphabet.
-func TestPayloadRefusesCharactersOutsideBase64url(t *testing.T) {
-	var signIn vectorCase
-	for _, m := range loadVectors(t, "signed-messages.json").Cases {
-		if m["name"] == "sign-in" {
-			signIn = vectorCase{t: t, m: m}
-		}
-	}
-	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), signIn.bytes("signer_private_key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Unix(int64(signIn.m["now"].(float64)), 0)
-	payload := signIn.str("payload")
-	for _, tc := range []struct{ name, payload string }{
-		{name: "line feed", payload: payload[:20] + "\n" + payload[20:]},
-		{name: "carriage return", payload: payload[:20] + "\r" + payload[20:]},
-		{name: "standard alphabet", payload: payload[:20] + "+" + payload[21:]},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := Envelope{KeyID: signIn.key("signer_public_key").KeyID(), Payload: tc.payload}
-			digest := sha256.Sum256(env.signingInput(PurposeSignIn))
-			r, s, err := ecdsa.Sign(rand.Reader, priv, digest[:])
-			if err != nil {
-				t.Fatal(err)
-			}
-			sig := make([]byte, SignatureSize)
-			r.FillBytes(sig[:32])
-			s.FillBytes(sig[32:])
-			env.Sig = encoding.EncodeToString(sig)
-			if _, err := Verify(env, PurposeSignIn, signIn.key("signer_public_key"), signIn.str("server_id"), now); CodeOf(err) != CodePayloadMalformed {
-				t.Fatalf("Verify = %v, want payload_malformed", err)
-			}
-		})
-	}
-}
-
-// TestWebJoinLinkVectorsMatch: the web app's join link test reads a copy of
-// the valid join-link cases (its CI checkout has only web/). The copy is
-// derived from links.json; this fails when the two disagree, so a refreshed
-// vector file can't leave the web test checking old links.
-func TestWebJoinLinkVectorsMatch(t *testing.T) {
-	var want []map[string]any
-	for _, c := range loadVectors(t, "links.json").Cases {
-		if c["type"] == "join-link" && c["valid"] == true {
-			want = append(want, c)
-		}
-	}
-	data, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "joinLink.vectors.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var web struct {
-		Cases []map[string]any `json:"cases"`
-	}
-	if err := json.Unmarshal(data, &web); err != nil {
-		t.Fatal(err)
-	}
-	gotJSON, _ := json.Marshal(web.Cases)
-	wantJSON, _ := json.Marshal(want)
-	if len(want) == 0 || !bytes.Equal(gotJSON, wantJSON) {
-		t.Fatalf("web/src/lib/joinLink.vectors.json does not hold the valid join-link cases of links.json; regenerate it")
 	}
 }

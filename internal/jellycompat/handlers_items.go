@@ -1732,7 +1732,7 @@ func latestFastPathEligible(params url.Values, libraryItemType string) bool {
 // loadLatestViaSections serves a per-library /Items/Latest through the native
 // recently-added section fetch. Jellyfin expects a flat list of parent series,
 // so this compatibility path explicitly opts out of the native TV arrival-event
-// grouping that may return episode cards or repeat a series across arrivals.
+// grouping that may return episode cards.
 // The cached *models.MediaItem values are treated read-only;
 // LocalizeItemModels deep-copies before any presign mutation.
 func (h *ItemsHandler) loadLatestViaSections(ctx context.Context, session *Session, query itemsQuery) ([]baseItemDTO, error) {
@@ -2613,6 +2613,15 @@ func (h *ItemsHandler) writeEpisodeModelsPage(w http.ResponseWriter, r *http.Req
 		episodeDetails = make(map[string]*upstreamItemDetail, len(details))
 		for contentID, detail := range details {
 			upstream := itemDetailToUpstream(detail)
+			if entry := progress[contentID]; entry != nil {
+				saved := fromUpstreamProgress(*entry)
+				opened := upstream
+				opened.UserData = seasonUserDataFromProgress(&saved)
+				openResumedPart(&opened)
+				if resumedPart(opened.Versions, opened.UserData) >= 0 {
+					upstream = opened
+				}
+			}
 			episodeDetails[contentID] = &upstream
 		}
 	}
@@ -3862,6 +3871,7 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 		if meta.DurationSeconds != nil {
 			entry.DurationSeconds = *meta.DurationSeconds
 		}
+		entry.LastFileID, entry.FilePositionSeconds = meta.LastFileID, meta.FilePositionSeconds
 		if meta.ProgressUpdatedAt != nil {
 			entry.UpdatedAt = *meta.ProgressUpdatedAt
 		}
@@ -3878,6 +3888,11 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 	}
 	if len(entries) > pageSize {
 		entries = entries[:pageSize]
+	}
+	for i := range entries {
+		row := fromUpstreamProgress(entries[i])
+		openListedPart(ctx, itemFilesOf(h.FileResolver), &row)
+		entries[i] = toUpstreamProgress(row)
 	}
 
 	hydrated, err := h.hydrateProgressItems(ctx, session, entries, query.requestedFields, libraryID)

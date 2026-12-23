@@ -466,17 +466,9 @@ func (r *AppKeyRepository) RevokePersonKey(ctx context.Context, userID int) erro
 	})
 }
 
-// RevokeAccountKeys revokes every key the account holds and ends the login
-// sessions its device keys opened.
-func (r *AppKeyRepository) RevokeAccountKeys(ctx context.Context, userID int) error {
-	return r.inAccountTx(ctx, userID, func(tx pgx.Tx) error {
-		_, err := revokeAccountKeysTx(ctx, tx, userID)
-		return err
-	})
-}
-
-// revokeAccountKeysTx is RevokeAccountKeys in tx, which holds the account
-// row lock. The credential sweeps of account changes (a provider refusing
+// revokeAccountKeysTx revokes every key the account holds and ends the login
+// sessions its device keys opened, in tx, which holds the account row lock.
+// The credential sweeps of account changes (a provider refusing
 // the person, an email match taking the account over, a promotion to admin
 // or Owner) call it in their own transaction. The device keys' rows are
 // locked by their UPDATE before the sessions they opened, the documented
@@ -573,4 +565,18 @@ func deleteAccountKeysTx(ctx context.Context, tx sessionExecQuerier, userID int)
 		return fmt.Errorf("deleting person keys: %w", err)
 	}
 	return nil
+}
+
+// RetiredKeySessions returns the v1 sessions whose direct enrollments
+// could still be live after migration, including a separate migrate-only run.
+func (r *AppKeyRepository) RetiredKeySessions(ctx context.Context, lease time.Duration) ([]EndedSession, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.user_id, s.id
+		FROM auth_sessions s JOIN auth_device_keys d ON d.id = s.device_key_id
+		WHERE s.revoked_at >= now() - $1::interval AND octet_length(d.public_key) = 65
+		ORDER BY s.user_id, s.id`, lease)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[EndedSession])
 }

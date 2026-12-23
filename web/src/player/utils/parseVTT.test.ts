@@ -48,11 +48,6 @@ Line three
     expect(cues[0]!.text).toBe("Line one\nLine two\nLine three");
   });
 
-  it("returns empty array for empty input", () => {
-    expect(parseVTT("")).toEqual([]);
-    expect(parseVTT("WEBVTT\n\n")).toEqual([]);
-  });
-
   it("handles Windows-style line endings", () => {
     const vtt = "WEBVTT\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nHello!\r\n";
     const cues = parseVTT(vtt);

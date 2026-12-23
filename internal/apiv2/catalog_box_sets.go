@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 )
 
@@ -167,7 +168,7 @@ func (reg *Registry) getCatalogBoxSet(ctx context.Context, in *CatalogBoxSetInpu
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &CatalogBoxSetOutput{Body: reg.catalogBoxSetDetailOf(ctx, view)}, nil
+	return &CatalogBoxSetOutput{Body: reg.catalogBoxSetDetailOf(ctx, viewer.Access, view)}, nil
 }
 
 func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBoxSetInput) (*CatalogItemBoxSetOutput, error) {
@@ -192,15 +193,16 @@ func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBo
 	if view == nil {
 		return &CatalogItemBoxSetOutput{}, nil
 	}
-	return &CatalogItemBoxSetOutput{Body: CatalogItemBoxSet{BoxSet: new(reg.catalogBoxSetDetailOf(ctx, *view))}}, nil
+	return &CatalogItemBoxSetOutput{Body: CatalogItemBoxSet{BoxSet: new(reg.catalogBoxSetDetailOf(ctx, viewer.Access, *view))}}, nil
 }
 
-func (reg *Registry) catalogBoxSetDetailOf(ctx context.Context, view handlers.BoxSetDetailView) CatalogBoxSetDetail {
+func (reg *Registry) catalogBoxSetDetailOf(ctx context.Context, access catalogpkg.AccessFilter, view handlers.BoxSetDetailView) CatalogBoxSetDetail {
 	sel := reg.ratingSelection(ctx)
 	out := CatalogBoxSetDetail{CatalogBoxSet: catalogBoxSetOf(view.BoxSetView), Items: make([]CatalogItem, 0, len(view.Items))}
 	for _, item := range view.Items {
 		out.Items = append(out.Items, catalogItemOfListing(item, sel))
 	}
+	reg.attachCustomOverlays(ctx, access, catalogItemPtrs(out.Items)...)
 	return out
 }
 

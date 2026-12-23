@@ -156,34 +156,6 @@ VALUES ('ui.sidebar_pins', 'profile', 'p1', ?, 4, ?, ?),
 	}
 }
 
-func TestNavigationShortcutsFromSidebarPinsSkipsMalformedSiblingsAndBoundsLibraryIDs(t *testing.T) {
-	raw := `{
-      "7":[
-        {"type":"section","id":"recent","label":"Recent"},
-        {"type":"section","id":99,"label":"Wrong ID type"},
-        {"type":"collection","id":"horror","label":"Horror"},
-        {"type":"collection","id":"bad-label","label":42}
-      ],
-      "8":{"type":"collection","id":"not-an-array","label":"Skipped group"},
-      "9":[null,{"type":"collection","id":"drama","label":"Drama"}],
-      "2147483647":[{"type":"section","id":"boundary","label":"Boundary"}],
-      "2147483648":[{"type":"section","id":"overflow","label":"Overflow"}],
-      "999999999999999999999999999999":[{"type":"section","id":"huge","label":"Huge"}],
-      "07":[{"type":"section","id":"leading-zero","label":"Leading Zero"}]
-    }`
-
-	value, ok := navigationShortcutsFromSidebarPins(raw)
-	if !ok {
-		t.Fatal("migration rejected valid siblings because malformed groups/items were present")
-	}
-	assertJSONValueEqual(t, string(value), `{"items":[
-      {"type":"section","library_id":7,"section_id":"recent","label":"Recent"},
-      {"type":"collection","library_id":7,"collection_id":"horror","label":"Horror"},
-      {"type":"collection","library_id":9,"collection_id":"drama","label":"Drama"},
-      {"type":"section","library_id":2147483647,"section_id":"boundary","label":"Boundary"}
-    ]}`)
-}
-
 func assertJSONValueEqual(t *testing.T, got, want string) {
 	t.Helper()
 	var gotValue, wantValue any

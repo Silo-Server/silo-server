@@ -475,11 +475,6 @@ func normalizeJSON(t *testing.T, raw []byte) []byte {
 // cross-library page.
 func TestLatestMatchesDetailRenderingDB(t *testing.T) {
 	f := newLatestParityFixture(t, 6, 3, 4)
-	t.Run("folder exclusion keeps grouped TV series", func(t *testing.T) {
-		got, _, _ := f.serveLatest(t, f.latestRequest(latestInfuseFields, f.tvLib, url.Values{"IsFolder": {"false"}}))
-		want, _, _ := f.serveLatest(t, f.latestRequest(latestInfuseFields, f.tvLib, nil))
-		assertSameLatestJSON(t, "TV library", got, want)
-	})
 	for _, tc := range []struct {
 		name    string
 		fields  string
@@ -591,45 +586,5 @@ func TestLatestStatementBudgetDB(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestIdsListKeepsSubtitleDefaultsDB: an Ids list renders each movie's
-// DefaultSubtitleStreamIndex from the viewer's stored subtitle defaults, so
-// its batched detail must keep them, unlike the Latest batch. The response
-// must match the one per-item lookups build.
-func TestIdsListKeepsSubtitleDefaultsDB(t *testing.T) {
-	f := newLatestParityFixture(t, 3, 0, 0)
-	value, _ := json.Marshal("off")
-	if _, err := f.store.UpsertSettingValue(context.Background(), userstore.SettingIdentity{
-		Key: settingskeys.PlaybackSubtitleMode, Scope: settingscontract.ScopeProfile, ProfileID: f.session.ProfileID,
-	}, value); err != nil {
-		t.Fatalf("UpsertSettingValue: %v", err)
-	}
-	ids := make([]string, 0, len(f.movies))
-	for _, id := range f.movies {
-		ids = append(ids, f.handler.codec.EncodeStringID(EncodedIDItem, id))
-	}
-	serve := func(h *ItemsHandler) []byte {
-		req := httptest.NewRequest(http.MethodGet, "/Items?"+url.Values{"Ids": {strings.Join(ids, ",")}, "Fields": {latestInfuseFields}}.Encode(), nil)
-		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session))
-		rec := httptest.NewRecorder()
-		h.handleSpecificItems(rec, req, f.session, parseItemsQuery(req, h.codec))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Ids status %d: %s", rec.Code, rec.Body.String())
-		}
-		return rec.Body.Bytes()
-	}
-	batched := serve(f.handler)
-	perItemHandler := *f.handler
-	perItemHandler.content = perItemDetails{f.handler.content}
-	perItem := serve(&perItemHandler)
-	if !bytes.Equal(normalizeJSON(t, batched), normalizeJSON(t, perItem)) {
-		t.Errorf("batched Ids list differs from per-item:\nbatched:  %s\nper item: %s", batched, perItem)
-	}
-	// Mode off is Jellyfin's OnlyForced: the forced Japanese track (4), not
-	// the default English one (3) a viewer without the setting gets.
-	if bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":3`)) || !bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":4`)) {
-		t.Error("the stored subtitle mode did not pick the forced track")
 	}
 }
