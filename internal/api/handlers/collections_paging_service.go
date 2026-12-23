@@ -239,6 +239,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	if err != nil || !collectionSpansLibrary(c, libraryID) || c.Visibility != catalog.LibraryCollectionVisibilityVisible {
 		return out, apiError(http.StatusNotFound, "not_found", "Collection not found")
 	}
+	display := catalog.LibraryCollectionDisplayFor(c, access)
 	if catalog.IsLiveQueryType(c.CollectionType) {
 		if opts.Revision != 0 && opts.Revision != witness {
 			return out, collectionPageError(userstore.ErrCollectionChanged)
@@ -254,7 +255,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		if h.Executor == nil {
 			return out, apiError(503, "unavailable", "Catalog queries are unavailable")
 		}
-		page, err := h.Executor.PreviewCursorPage(ctx, def, access, opts.Limit, afterQuery, false)
+		page, err := catalog.PreviewLibraryCollectionCursorPage(ctx, h.Executor, def, display, access, opts.Limit, afterQuery)
 		if err != nil {
 			return out, collectionPageError(err)
 		}
@@ -276,10 +277,17 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		return out, collectionPageError(userstore.ErrCollectionChanged)
 	}
 	opts.Revision = witness
+	// A collection that hides watched titles shows the viewer only the
+	// members it has not watched, so a page reads past watched members as it
+	// reads past those outside the viewer's access.
 	page, items, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return h.repo.ListItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
-		return h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+		items, err := h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+		if err != nil || display == "" || h.Executor == nil {
+			return items, err
+		}
+		return catalog.FilterCollectionItemsByDisplayQuery(ctx, h.Executor.Pool, items, display, access)
 	})
 	if err != nil {
 		return out, collectionPageError(err)

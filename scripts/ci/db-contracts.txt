@@ -21,6 +21,10 @@
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
 ./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionHidesViewersWatchedTitlesDB
+./internal/catalog TestHideWatchedSmartCollectionKeepsItsMembersAndOrderDB
+./internal/sections TestHideWatchedCollectionRowsArePerProfileDB
+./internal/api/handlers TestLibraryCollectionItemsPageReadsPastWatchedMembersDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
 ./internal/catalog TestListAdminMetadataItemsDB
