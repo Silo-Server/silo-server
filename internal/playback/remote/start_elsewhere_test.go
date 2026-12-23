@@ -26,8 +26,14 @@ func TestLaunchPlaysOnAScreenThatOnlyHasTheAppOpen(t *testing.T) {
 	if offer.RequestedBy != signInID(r.Devices["phone"].Login) || offer.RequestedByName != "phone" || offer.SourceName != "phone" || offer.ExpiresAtMS != r.now+consentMS {
 		t.Fatalf("the tablet cannot tell who asks: %+v", offer)
 	}
+	asker := r.Devices["phone"]
+	delete(r.Devices, "phone") // The app was closed right after.
 	r.answer("tablet", commandOffer, resultReady)
 	start := r.snapshot("tablet", r.now).Commands[0]
+	if start.RequestedBy != offer.RequestedBy || start.RequestedByName != "phone" {
+		t.Fatalf("nobody seems to have asked: %+v", start)
+	}
+	r.Devices["phone"] = asker
 	want := RemotePlayback{ContentID: "film", FileID: "7", Position: 12, AudioTrackID: "a", SubtitlesOff: true}
 	if start.Action != commandStart || start.RemotePlayback != want || start.PlaybackAttemptID == "" {
 		t.Fatalf("it is told to play %+v", start)

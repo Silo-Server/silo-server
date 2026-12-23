@@ -105,7 +105,10 @@ type membership struct {
 	Until     int64
 }
 type operation struct {
-	Owner    string
+	Owner string
+	// By and ByName tell the screens who asks, also after the asking device left.
+	By       string `json:",omitempty"`
+	ByName   string `json:",omitempty"`
 	Request  OperationRequest
 	State    RemoteOperation
 	Members  []string
@@ -294,6 +297,9 @@ func (r *room) operate(self string, req OperationRequest, now int64) error {
 		seen[target] = true
 	}
 	op := &operation{Owner: self, Request: req, State: RemoteOperation{ID: req.ID, Action: req.Action, Status: statusPending}, Replies: make(map[string]answer)}
+	if owner := r.Devices[self]; owner != nil {
+		op.By, op.ByName = signInID(owner.Login), owner.Name
+	}
 	if req.Action == actionSaveGroup || req.Action == actionDeleteGroup {
 		if err := r.saveGroup(req); err != nil {
 			return err
@@ -670,14 +676,11 @@ func (r *room) dispatch(op *operation, stage string, ids []string, now int64) {
 
 func (r *room) issue(op *operation, stage, id string, now int64) {
 	d := r.Devices[id]
-	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS}
-	if owner := r.Devices[op.Owner]; owner != nil {
-		cmd.RequestedBy, cmd.RequestedByName = signInID(owner.Login), owner.Name
-	}
+	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS, RequestedBy: op.By, RequestedByName: op.ByName}
 	if source, _ := op.source(); r.Devices[source] != nil {
 		cmd.SourceName = r.Devices[source].Name
 	} else if op.Request.Action == actionLaunch {
-		cmd.SourceName = cmd.RequestedByName
+		cmd.SourceName = op.ByName
 	}
 	switch stage {
 	case commandOffer:
