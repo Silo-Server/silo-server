@@ -1709,7 +1709,9 @@ func LockHistoryCutoff(ctx context.Context, tx pgx.Tx, userID int, profileID str
 // unwatched leaves them listed. A NULL removed_before predates the column and
 // reads as hidden_before.
 const historyListSelect = `
-		SELECT h.id, h.profile_id, h.media_item_id, h.watched_at, h.duration_seconds, h.completed, h.source, h.watch_identity::text
+		SELECT h.id, h.profile_id, h.media_item_id, h.watched_at, h.duration_seconds, h.completed, h.source, h.watch_identity::text` + historyListFrom
+
+const historyListFrom = `
 		FROM user_watch_history h
 		WHERE h.user_id = $1 AND h.profile_id = $2
 		  AND NOT EXISTS (
@@ -1735,18 +1737,32 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // date_trunc('second', watched_at): the key then round-trips exactly and a
 // sub-second neighbor is never skipped or repeated. Ties within a second are
 // broken by the unique row id.
+//
+// No index holds that truncated order, so raw watched_at bounds keep a page
+// from reading and sorting the whole history. idx_user_watch_history_profile
+// finds the page's last row in raw order; everything from the start of that
+// row's second on, ties included, holds the page, and only those rows are
+// sorted. The upper bound restates the key's comparison for the index.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
-	query := historyListSelect
+	keyset := ""
 	if after != nil {
 		watchedAt, err := time.Parse(time.RFC3339Nano, after.WatchedAt)
 		if err != nil {
 			return nil, fmt.Errorf("parsing history key: %w", err)
 		}
 		args = append(args, watchedAt, after.ID)
-		query += fmt.Sprintf(`
-		  AND (date_trunc('second', h.watched_at), h.id) < ($%d::timestamptz, $%d)`, len(args)-1, len(args))
+		keyset = fmt.Sprintf(`
+		  AND (date_trunc('second', h.watched_at), h.id) < ($%d::timestamptz, $%d)
+		  AND h.watched_at < $%d::timestamptz + interval '1 second'`, len(args)-1, len(args), len(args)-1)
 	}
+	args = append(args, max(limit-1, 0))
+	query := historyListSelect + keyset + fmt.Sprintf(`
+		  AND h.watched_at >= COALESCE((
+			SELECT date_trunc('second', h.watched_at)`+historyListFrom+keyset+`
+			ORDER BY h.watched_at DESC
+			OFFSET $%d LIMIT 1
+		  ), '-infinity'::timestamptz)`, len(args))
 	args = append(args, limit)
 	query += fmt.Sprintf(`
 		ORDER BY date_trunc('second', h.watched_at) DESC, h.id DESC

@@ -16,8 +16,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// rollupCapture records the rollups whose SQL contains match, which go out in
-// a batch with their plan setting.
+// rollupCapture records the queries whose SQL contains match, sent alone or,
+// as rollups are, in a batch with their plan setting.
 type rollupCapture struct {
 	match      string
 	statements []rollupStatement
@@ -28,7 +28,10 @@ type rollupStatement struct {
 	args  []any
 }
 
-func (*rollupCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+func (c *rollupCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, c.match) {
+		c.statements = append(c.statements, rollupStatement{data.SQL, slices.Clone(data.Args)})
+	}
 	return ctx
 }
 
@@ -150,7 +153,7 @@ func TestOneSeriesWatchCountsLooksUpHistoryPerEpisode(t *testing.T) {
 }
 
 // explainGenericRollup runs EXPLAIN ANALYZE on the generic plan of a captured
-// rollup statement.
+// statement.
 func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStatement) ([]byte, rollupPlanNode) {
 	t.Helper()
 	conn, err := pool.Acquire(t.Context())
@@ -162,8 +165,12 @@ func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStat
 		t.Fatal(err)
 	}
 	// EXECUTE takes its arguments as SQL text, so pgx interpolates them.
+	params := make([]string, len(statement.args))
+	for i := range params {
+		params[i] = fmt.Sprintf("$%d", i+1)
+	}
 	var raw []byte
-	err = conn.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE captured_rollup($1, $2, $3)",
+	err = conn.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE captured_rollup("+strings.Join(params, ", ")+")",
 		append([]any{pgx.QueryExecModeSimpleProtocol}, statement.args...)...).Scan(&raw)
 	if _, deallocErr := conn.Exec(context.WithoutCancel(t.Context()), "DEALLOCATE captured_rollup; RESET plan_cache_mode"); deallocErr != nil {
 		t.Fatal(deallocErr)

@@ -167,6 +167,9 @@
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
+# A history page reads its own plays, not the profile's whole history.
+./internal/userstore/pgstore TestListHistoryPageReadsOnlyThePageDB
+
 # Per-row completed-progress probes read by primary key in their generic
 # plans, never through the completed-history cursor index, which cannot seek
 # one item: card played flags and the hide-watched watchlist's episode check.
