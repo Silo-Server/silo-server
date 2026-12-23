@@ -864,13 +864,13 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 	report(0, 0, "Checking target storage")
 	if publicChanged {
 		if err := target.Probe(ctx); err != nil {
-			return nil, fmt.Errorf("target storage is unavailable: %w", err)
+			return nil, newTargetCheckError("target storage is unavailable", target, err)
 		}
 	}
 	result := Result{Policy: req.Policy, SourceIdentity: s.source.Identity(), TargetIdentity: target.Identity(), RestartRequired: true, OldStorageRetained: true}
 	if targetPrivate != nil && privateChanged {
 		if err := targetPrivate.Probe(ctx); err != nil {
-			return nil, fmt.Errorf("target private storage is unavailable: %w", err)
+			return nil, newTargetCheckError("target private storage is unavailable", targetPrivate, err)
 		}
 	}
 	if req.Policy != PolicyFresh {
@@ -907,12 +907,12 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 	}
 	if publicChanged {
 		if err := probeTargetStorage(ctx, target); err != nil {
-			return nil, fmt.Errorf("target storage is unavailable: %w", err)
+			return nil, newTargetCheckError("target storage is unavailable", target, err)
 		}
 	}
 	if targetPrivate != nil && privateChanged {
 		if err := probeTargetStorage(ctx, targetPrivate); err != nil {
-			return nil, fmt.Errorf("target private storage is unavailable: %w", err)
+			return nil, newTargetCheckError("target private storage is unavailable", targetPrivate, err)
 		}
 	}
 	var sameRunListings map[string]objectListing

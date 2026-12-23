@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import type {
   ConnectionCheckResponse,
   StorageTransitionFailureCategory,
+  StorageTransitionFailureReason,
   StorageTransitionJobResult,
   StorageTransitionPhase,
 } from "@/api/types";
@@ -167,6 +168,33 @@ function transitionFailureLabel(
       return t("web.admin.settings.storage.failure.commit");
     default:
       return t("web.admin.settings.storage.failure.unknown");
+  }
+}
+
+// A known reason says what to fix. Otherwise the category says which step failed
+// and points to the server log.
+function transitionFailureText(
+  t: Translate,
+  category: StorageTransitionFailureCategory | undefined,
+  reason: StorageTransitionFailureReason | undefined,
+): string {
+  switch (reason) {
+    case "not_writable":
+      return t("web.admin.settings.storage.failure.targetNotWritable");
+    case "read_only":
+      return t("web.admin.settings.storage.failure.targetReadOnly");
+    case "storage_full":
+      return t("web.admin.settings.storage.failure.targetStorageFull");
+    case "unreachable":
+      return t("web.admin.settings.storage.failure.targetUnreachable");
+    case "access_denied":
+      return t("web.admin.settings.storage.failure.targetAccessDenied");
+    case "bucket_not_found":
+      return t("web.admin.settings.storage.failure.targetBucketNotFound");
+    default:
+      return t("web.admin.settings.storage.failed.body", {
+        reason: transitionFailureLabel(t, category),
+      });
   }
 }
 
@@ -1049,12 +1077,15 @@ export default function StorageSettings() {
                     : t("web.admin.settings.storage.failed.titleFailed")}
                 </p>
                 <p className="text-muted-foreground text-xs">
-                  {t("web.admin.settings.storage.failed.body", {
-                    reason:
-                      failedTransition.status === "cancelled"
-                        ? t("web.admin.settings.storage.failed.canceledReason")
-                        : transitionFailureLabel(t, latestTransitionResult?.failure_category),
-                  })}
+                  {failedTransition.status === "cancelled"
+                    ? t("web.admin.settings.storage.failed.body", {
+                        reason: t("web.admin.settings.storage.failed.canceledReason"),
+                      })
+                    : transitionFailureText(
+                        t,
+                        latestTransitionResult?.failure_category,
+                        latestTransitionResult?.failure_reason,
+                      )}
                 </p>
                 {verifiedObjectCount !== undefined ? (
                   <p className="text-muted-foreground text-xs">

@@ -285,12 +285,16 @@ func TestStorageTransitionJobProjectsSafeProgressAndFailure(t *testing.T) {
 		}
 	}
 	job.Status = adminjob.StatusFailed
-	job.ResultPayload = json.RawMessage(`{"phase":"secret endpoint","verified_objects":19,"failure_category":"target_check_failed"}`)
+	job.ResultPayload = json.RawMessage(`{"phase":"secret endpoint","verified_objects":19,"failure_category":"target_check_failed","failure_reason":"not_writable"}`)
 	response := do(t, h, http.MethodGet, path, "", bearer(adminToken))
 	var failed AdminTaskJob
 	decodeJSON(t, response.Body, &failed)
-	if response.Code != http.StatusOK || failed.StorageTransitionResult == nil || failed.StorageTransitionResult.Phase != "failed" || failed.StorageTransitionResult.FailureCategory != "target_check_failed" || strings.Contains(response.Body.String(), "secret endpoint") {
+	if response.Code != http.StatusOK || failed.StorageTransitionResult == nil || failed.StorageTransitionResult.Phase != "failed" || failed.StorageTransitionResult.FailureCategory != "target_check_failed" || failed.StorageTransitionResult.FailureReason != "not_writable" || strings.Contains(response.Body.String(), "secret endpoint") {
 		t.Fatalf("safe failure projection = %d %s", response.Code, response.Body)
+	}
+	job.ResultPayload = json.RawMessage(`{"phase":"failed","failure_category":"target_check_failed","failure_reason":"secret endpoint"}`)
+	if response = do(t, h, http.MethodGet, path, "", bearer(adminToken)); strings.Contains(response.Body.String(), "failure_reason") {
+		t.Fatalf("unknown failure reason was exposed: %s", response.Body)
 	}
 }
 

@@ -1120,6 +1120,31 @@ describe("StorageSettings", () => {
     expect(screen.queryByText(/Couldn’t verify the destination storage/)).not.toBeInTheDocument();
   });
 
+  it("explains a destination check failure with a known reason instead of the category", () => {
+    taskJobsMock.mockReturnValue({
+      data: [
+        {
+          id: "failed-transition",
+          status: "failed",
+          result_payload: {
+            phase: "failed",
+            verified_objects: 0,
+            failure_category: "target_check_failed",
+            failure_reason: "not_writable",
+          },
+        },
+      ],
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+    mockForm();
+
+    render(<StorageSettings />);
+
+    expect(screen.getByText(/Silo can’t write to the new folder/)).toBeVisible();
+    expect(screen.queryByText(/server diagnostics/)).not.toBeInTheDocument();
+  });
+
   it("shows a dismissible manual-restart alert without showing ordinary completed jobs", async () => {
     taskJobsMock.mockReturnValue({
       data: [

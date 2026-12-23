@@ -3943,11 +3943,20 @@ export type StorageTransitionFailureCategory =
   | "commit_failed"
   | "unknown";
 
+export type StorageTransitionFailureReason =
+  | "not_writable"
+  | "read_only"
+  | "storage_full"
+  | "unreachable"
+  | "access_denied"
+  | "bucket_not_found";
+
 export interface StorageTransitionJobResult {
   manual_restart_required?: boolean;
   phase?: StorageTransitionPhase;
   verified_objects?: number;
   failure_category?: StorageTransitionFailureCategory;
+  failure_reason?: StorageTransitionFailureReason;
 }
 
 export interface LibraryRefreshJobRequest {
