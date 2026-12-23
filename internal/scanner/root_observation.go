@@ -33,12 +33,6 @@ type RootObservation struct {
 
 type fileRootAssignment = naming.RootAssignment
 
-type rootInferenceResult struct {
-	Observations []RootObservation
-	Snapshots    []models.ScannedMediaRoot
-	Assignments  map[string]fileRootAssignment
-}
-
 // ObserveRoot derives the logical content root for a media file path.
 func ObserveRoot(filePath string, libraryType string, libraryRoots ...string) (RootObservation, bool) {
 	assignment, ok := observeRootAssignment(filePath, libraryType, libraryRoots...)
@@ -97,23 +91,7 @@ func observeRootAssignment(filePath string, libraryType string, libraryRoots ...
 			return fileRootAssignment{}, false
 		}
 	}
-	result := inferRootAssignments([]string{filePath}, libraryType, 0, nil, libraryRoots...)
-	assignment, ok := result.Assignments[filepath.Clean(filePath)]
-	return assignment, ok
-}
-
-func inferRootAssignments(
-	filePaths []string,
-	libraryType string,
-	folderID int,
-	overrides map[string]models.MediaRootOverride,
-	libraryRoots ...string,
-) rootInferenceResult {
-	inference := newScanRootInference(libraryType, folderID, overrides, libraryRoots...)
-	assignments := inference.add(filePaths)
-	result := inference.result()
-	result.Assignments = assignments
-	return result
+	return naming.NewRootInference(libraryType, libraryRoots...).Add(filePath), true
 }
 
 // observationFromAssignment counts a file-name tag only for a movie file: a
@@ -127,12 +105,12 @@ func observationFromAssignment(assignment fileRootAssignment) RootObservation {
 	)
 }
 
-// observationFromSnapshot checks the root's final type, after any override, so
-// a root forced to movie counts its files' tags.
-func observationFromSnapshot(snapshot models.ScannedMediaRoot, fileTagged bool) RootObservation {
-	hasProviderIDs := naming.ParseFolderIDs(filepath.Base(snapshot.RootPath)) != nil ||
-		(fileTagged && snapshot.InferredType == movieRootType)
-	return newRootObservation(snapshot.RootPath, snapshot.SampleFilePath, snapshot.ObservedFileCount, hasProviderIDs)
+// observationFromRoot checks the root's final type, which depends on all of its
+// files, so a root that ends up a movie counts its files' tags.
+func observationFromRoot(root naming.RootSummary, fileTagged bool) RootObservation {
+	hasProviderIDs := naming.ParseFolderIDs(filepath.Base(root.RootPath)) != nil ||
+		(fileTagged && root.InferredType == movieRootType)
+	return newRootObservation(root.RootPath, root.SampleFilePath, root.FileCount, hasProviderIDs)
 }
 
 func newRootObservation(rootPath, sampleFilePath string, fileCount int, hasProviderIDs bool) RootObservation {

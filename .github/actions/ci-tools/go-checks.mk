@@ -1,64 +1,40 @@
 # CI runs each target separately from the trusted CI tools checkout.
-# LINT_BASE_REF, LINT_BASE_MODE, CONTRACT_BASE_REF, and TEST_GOFLAGS come from
+# LINT_BASE_REF, LINT_BASE_MODE, CONTRACT_BASE_REF and TEST_SHARD come from
 # the workflow.
-.PHONY: lint vet contracts tests test-dependencies
+.PHONY: lint contracts modules generated api-compat macos-node tests-shard
 
 lint:
-	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "::error::gofmt is required on:"; echo "$$unformatted"; exit 1; fi
-	BASE_REF="$${LINT_BASE_REF}" LINT_CHANGED_CI=1 LINT_CHANGED_BASE_MODE="$${LINT_BASE_MODE}" CI_OPERATION=lint bash .ci-tools/scripts/lint-changed.sh
+	BASE_REF="$${LINT_BASE_REF}" LINT_CHANGED_BASE_MODE="$${LINT_BASE_MODE}" LINT_SHARD="$${LINT_SHARD:-all}" bash .ci-tools/scripts/lint-changed.sh
 
-# The whole tree, so a change that breaks vet in a package it did not touch
-# still fails; lint-changed reports only changed lines. The macOS node build
-# is vetted too, since Linux never compiles the darwin installer, and its
-# cross-build fails on a new cgo import or a gap in imageutil's node stub.
-vet:
-	go vet ./...
-	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet -tags silo_node ./cmd/silo/ ./internal/nodeinstall/ ./internal/nodebuild/ ./internal/imageutil/ ./web/
-	$(MAKE) -f Makefile build-node-darwin NODE_DARWIN_OUT=/dev/null
+# These check generated artifacts; assertions about them belong to the tests.
+# Run with --keep-going to report every stale artifact at once.
+contracts: modules generated api-compat macos-node
 
-# Package assertions belong to the tests lane; these check generated artifacts.
-contracts:
-	$(MAKE) -j1 -f Makefile verify-settings-bindings verify-playback-fixtures verify-route-inventory
-	$(MAKE) -j1 -f Makefile verify-apiv2-openapi CONTRACT_GO_TESTS=0
-	git fetch --no-tags origin "+refs/heads/$${CONTRACT_BASE_REF}:refs/remotes/origin/$${CONTRACT_BASE_REF}"
-	@base="$$(git merge-base "origin/$${CONTRACT_BASE_REF}" HEAD)" && \
-		entry="$$(git ls-tree "$$base" -- contracts/api/v2/openapi.json)" && \
-		blob="$$(printf '%s\n' "$$entry" | awk '$$2 == "blob" { print $$3 }')" && \
-		if [ -n "$$blob" ]; then git cat-file -e "$$blob"; fi
-	$(MAKE) -j1 -f Makefile verify-apiv2-contract CONTRACT_GO_TESTS=0 BASE_REF="origin/$${CONTRACT_BASE_REF}"
+modules:
+	go mod tidy -diff
+	@unformatted="$$(gofmt -l .)" || exit 1; if [ -n "$$unformatted" ]; then echo "::error::gofmt is required on:"; echo "$$unformatted"; exit 1; fi
+	$(MAKE) -f Makefile verify-fork-pins
+	$(MAKE) -f Makefile verify-migrations BASE_REF="origin/$${CONTRACT_BASE_REF}"
 
-# Go's test cache cannot see files a test's child process reads, so these
-# packages always rerun; the grep fails when a new test starts go, git, or node
-# outside them or the packages whose subprocess inputs are immutable.
-UNCACHED := cmd/silo internal/jellycompat internal/pluginhost internal/plugins scripts/ci/sizeratchet scripts/ci/migrationcheck
-# subprocess-manifest: scripts/ci/subprocess-tests.json
-# deferred: no recorded occurrence; retain UNCACHED and the subprocess guard.
-IMMUTABLE := internal/contractspec internal/debugserver
-test-dependencies:
-	@variants="$$(go list -deps -test -f '{{.ImportPath}}|{{.ForTest}}' ./internal/auth/ ./internal/api/handlers/)" || exit $$?; \
-	[ -n "$$variants" ] || { echo "::error::test dependency metadata is empty"; exit 1; }; \
-	printf '%s\n' "$$variants" | awk -F '|' '\
-	  $$2 != "" { split($$1, name, " "); \
-	    if ((name[1] == "github.com/Silo-Server/silo-server/internal/api/handlers" || \
-	         name[1] == "github.com/Silo-Server/silo-server/internal/apiv2") && name[1] != $$2) { \
-	      print "::error::lower-layer external test recompiles " $$0; bad=1 \
-	    } \
-	  } END { exit bad }'
+# verify-apiv2-openapi is missing on purpose. An internal/apiv2 test makes the
+# same comparison, and generating the document here compiles most of the tree.
+generated:
+	$(MAKE) -f Makefile verify-settings-bindings verify-playback-fixtures verify-route-inventory
 
-tests: test-dependencies
-	@want="$$(printf '%s\n' $(wildcard $(UNCACHED) $(IMMUTABLE)) | sort -u)"; \
-	got="$$(git grep -l -E '(exec\.Command(Context)?\(([^,]+, )?"(go|git|node)"|LookPath\("(go|git|node)"\))' -- '*_test.go' | sed 's@/[^/]*$$@@' | sort -u)"; \
-	if [ "$$want" != "$$got" ]; then echo "::error::packages whose tests start go, git, or node changed"; echo "want: $$want"; echo "got: $$got"; exit 1; fi
-	$(MAKE) -f Makefile embed-stub
-	@if [ "$${GITHUB_EVENT_NAME}" = schedule ]; then \
-		GOFLAGS="$${TEST_GOFLAGS}" $(MAKE) -f Makefile test-go; \
+api-compat:
+	$(MAKE) -f Makefile verify-apiv2-contract CONTRACT_GO_TESTS=0 BASE_REF="origin/$${CONTRACT_BASE_REF}"
+
+macos-node:
+	$(MAKE) -f Makefile verify-darwin-node
+
+# Shard 1 tests internal/apiv2 and the packages that import it, so only one
+# runner compiles it. The other shards split the rest. A pull request onto a
+# branch from before December 2026 has a Makefile without test-shard: it gets
+# the older targets, which run the same tests more slowly.
+tests-shard:
+	@if grep -q '^test-shard:' Makefile; then \
+		$(MAKE) -f Makefile test-shard TEST_SHARD="$${TEST_SHARD:?}"; \
 	else \
-		listed="$$(go list -f '{{.ImportPath}} {{.Module.Path}}' ./...)" || exit $$?; \
-		packages="$$(printf '%s\n' "$$listed" | awk -v excluded="$(UNCACHED)" '\
-			BEGIN { n = split(excluded, paths, " "); for (i = 1; i <= n; i++) uncached[paths[i]] = 1 } \
-		NF == 2 && !(substr($$1, length($$2) + 2) in uncached) { printf "%s ", $$1 } \
-		')" || exit $$?; \
-		if [ -z "$$packages" ]; then echo "::error::ordinary Go test package list is empty"; exit 1; fi; \
-		GOFLAGS="$${TEST_GOFLAGS}" $(MAKE) -f Makefile test-go GO_TEST_PACKAGES="$$packages" && \
-			go test -count=1 $(addprefix ./,$(UNCACHED)); \
+		{ [ "$${TEST_SHARD%/*}" != 1 ] || env -u SILO_TEST_DATABASE_URL $(MAKE) -f Makefile test-go; } && \
+		$(MAKE) -f Makefile test-db-pins CI_DB_PINS_SHARD="$${TEST_SHARD:?}"; \
 	fi

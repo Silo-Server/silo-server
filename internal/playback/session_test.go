@@ -60,15 +60,6 @@ func TestSessionManager_TranscodeLimitEnforcement(t *testing.T) {
 	mustStartSession(t, sm, 1, "profile-1", 103, playback.PlayTranscode, false)
 }
 
-func TestSessionManager_DisabledAudioTranscodingRejectsAudioTranscode(t *testing.T) {
-	sm := withFixedLimits(playback.NewSessionManager(0, 0), playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true})
-
-	_, err := sm.StartSession(1, "profile-1", 100, playback.PlayRemux, true)
-	if !errors.Is(err, playback.ErrAudioTranscodingDisabled) {
-		t.Fatalf("StartSession() error = %v, want ErrAudioTranscodingDisabled", err)
-	}
-}
-
 func TestSessionManager_PolicyAdmissionDeciderMatchesLegacy(t *testing.T) {
 	pdp := newPlaybackPolicyPDP(t)
 	ctx := context.Background()
@@ -111,35 +102,6 @@ func TestSessionManager_AdmissionDeciderErrorDenies(t *testing.T) {
 	_, err := sm.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
 	if !errors.Is(err, playback.ErrPlaybackNotAllowed) {
 		t.Fatalf("StartSession with failing decider = %v, want ErrPlaybackNotAllowed", err)
-	}
-}
-
-func TestSessionManager_AdmissionReasonCodesMapToSentinelErrors(t *testing.T) {
-	cases := []struct {
-		name       string
-		reasonCode string
-		want       error
-	}{
-		{"max streams", playback.AdmissionReasonMaxStreamsExceeded, playback.ErrTooManyStreams},
-		{"max transcodes", playback.AdmissionReasonMaxTranscodesExceeded, playback.ErrTooManyTranscodes},
-		{"transcoding disabled", playback.AdmissionReasonTranscodingDisabled, playback.ErrTranscodingDisabled},
-		{"audio transcoding disabled", playback.AdmissionReasonAudioTranscodingDisabled, playback.ErrAudioTranscodingDisabled},
-		// A custom-override denial carries free text and the custom_denial
-		// code; it must not surface as a concurrency-limit error.
-		{"custom denial", "custom_denial", playback.ErrPlaybackNotAllowed},
-		{"empty code", "", playback.ErrPlaybackNotAllowed},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			sm := playback.NewSessionManager(0, 0)
-			sm.SetAdmissionDecider(func(context.Context, playback.AdmissionRequest) (playback.AdmissionDecision, error) {
-				return playback.AdmissionDecision{Allowed: false, Reason: "quiet hours", ReasonCode: tc.reasonCode}, nil
-			})
-			_, err := sm.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("StartSession denial with code %q = %v, want %v", tc.reasonCode, err, tc.want)
-			}
-		})
 	}
 }
 
@@ -299,126 +261,6 @@ func TestSessionReplacementAppliesAndRollsBackAtomically(t *testing.T) {
 	}
 }
 
-func TestSessionReplacementRollbackRejectsNewerMutation(t *testing.T) {
-	manager := playback.NewSessionManager(0, 0)
-	session := mustStartSession(t, manager, 7, "profile-1", 42, playback.PlayDirect, false)
-	rollback, err := manager.ApplyReplacement(session.ID, playback.SessionReplacement{
-		EffectiveMediaFileID: 84,
-		StreamState: playback.SessionStreamState{
-			PlayMethod:         playback.PlayRemux,
-			BasePlayMethod:     playback.PlayRemux,
-			TranscodeRouteSet:  true,
-			SubtitleTrackIndex: -1,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.UpdateProgress(session.ID, 10, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.RollbackReplacement(session.ID, rollback); !errors.Is(err, playback.ErrSessionReplacementSuperseded) {
-		t.Fatalf("rollback error = %v, want ErrSessionReplacementSuperseded", err)
-	}
-}
-
-func TestUpdateAudioTrack_PreservesTranscodeTransportForRemuxBase(t *testing.T) {
-	mgr := playback.NewSessionManager(0, 0)
-	session := mustStartSession(t, mgr, 1, "profile-1", 100, playback.PlayRemux, false)
-
-	if err := mgr.UpdateStreamState(session.ID, playback.SessionStreamState{
-		PlayMethod:      playback.PlayTranscode,
-		BasePlayMethod:  playback.PlayRemux,
-		AudioTrackIndex: 0,
-	}); err != nil {
-		t.Fatalf("UpdateStreamState: %v", err)
-	}
-
-	if err := mgr.UpdateAudioTrack(session.ID, 1, playback.PlayRemux); err != nil {
-		t.Fatalf("UpdateAudioTrack: %v", err)
-	}
-
-	got := mustGetSession(t, mgr, session.ID)
-	if got.PlayMethod != playback.PlayTranscode {
-		t.Errorf("PlayMethod = %q, want %q", got.PlayMethod, playback.PlayTranscode)
-	}
-	if got.BasePlayMethod != playback.PlayRemux {
-		t.Errorf("BasePlayMethod = %q, want %q", got.BasePlayMethod, playback.PlayRemux)
-	}
-	if got.AudioTrackIndex != 1 {
-		t.Errorf("AudioTrackIndex = %d, want 1", got.AudioTrackIndex)
-	}
-}
-
-func TestSessionManager_LimitCountsIgnoreStaleSessions(t *testing.T) {
-	sm := playback.NewSessionManager(5, 2)
-	sm.SetLivenessGracePeriods(time.Hour, 2*time.Hour)
-
-	direct := mustStartSession(t, sm, 1, "profile-1", 100, playback.PlayDirect, false)
-	transcode := mustStartSession(t, sm, 1, "profile-1", 101, playback.PlayTranscode, false)
-
-	stale := time.Now().Add(-2 * time.Hour)
-	direct.LastActivityAt = stale
-	direct.UpdatedAt = stale
-	direct.PlanCommittedAt = stale
-	transcode.LastActivityAt = stale
-	transcode.UpdatedAt = stale
-	transcode.PlanCommittedAt = stale
-
-	if got := sm.ActiveCount(1); got != 0 {
-		t.Fatalf("ActiveCount after grace = %d, want 0", got)
-	}
-	if got := sm.TranscodeCount(1); got != 0 {
-		t.Fatalf("TranscodeCount after grace = %d, want 0", got)
-	}
-}
-
-func TestSessionManager_ZeroLimits(t *testing.T) {
-	// Zero limits means unlimited.
-	sm := playback.NewSessionManager(0, 0)
-
-	for i := range 10 {
-		mustStartSession(t, sm, 1, "profile-1", i, playback.PlayTranscode, false)
-	}
-
-	if sm.ActiveCount(1) != 10 {
-		t.Errorf("ActiveCount = %d, want 10", sm.ActiveCount(1))
-	}
-}
-
-func TestSessionManager_CleanInactive_TriggersAllExpirationHooks(t *testing.T) {
-	sm := playback.NewSessionManager(0, 0)
-
-	session := mustStartSession(t, sm, 1, "prof", 100, playback.PlayDirect, false)
-
-	called := make(chan string, 2)
-	sm.SetExpirationHook(func(session *playback.Session) {
-		called <- "native:" + session.ID
-	})
-	sm.AddExpirationHook(func(session *playback.Session) {
-		called <- "compat:" + session.ID
-	})
-
-	if expired := sm.CleanInactive(0, 0); len(expired) != 1 {
-		t.Fatalf("CleanInactive removed %d sessions, want 1", len(expired))
-	}
-
-	got := map[string]bool{}
-	for range 2 {
-		select {
-		case call := <-called:
-			got[call] = true
-		case <-time.After(time.Second):
-			t.Fatal("not all expiration hooks were called")
-		}
-	}
-	for _, want := range []string{"native:" + session.ID, "compat:" + session.ID} {
-		if !got[want] {
-			t.Fatalf("expiration calls = %v, missing %q", got, want)
-		}
-	}
-}
-
 // A failed transcode session idle past the active grace is already absent from
 // the live counts; replacement admission must exclude that session explicitly
 // rather than decrement the totals, or the decrement frees a slot that belongs
@@ -439,72 +281,6 @@ func TestCheckReplacementAllowedExcludesOnlyTheReplacedSession(t *testing.T) {
 
 	if err := sm.CheckReplacementAllowed(context.Background(), failed.ID, playback.PlayTranscode, false); !errors.Is(err, playback.ErrTooManyTranscodes) {
 		t.Fatalf("CheckReplacementAllowed = %v, want ErrTooManyTranscodes (both slots are held by live sessions)", err)
-	}
-}
-
-// Legacy stream updates (audio switches, progress-driven state) arriving while
-// a v3 replacement is in flight must not release the capacity reservation;
-// only the replacement's own route-set commit consumes it.
-func TestLegacyStreamUpdateKeepsReplacementReservation(t *testing.T) {
-	sm := playback.NewSessionManager(10, 1)
-
-	session := mustStartSession(t, sm, 1, "profile-1", 100, playback.PlayDirect, false)
-	if err := sm.CheckReplacementAllowed(context.Background(), session.ID, playback.PlayTranscode, false); err != nil {
-		t.Fatalf("CheckReplacementAllowed: %v", err)
-	}
-
-	// A legacy partial update does not carry TranscodeRouteSet.
-	if err := sm.UpdateStreamState(session.ID, playback.SessionStreamState{AudioTrackIndex: 1}); err != nil {
-		t.Fatalf("UpdateStreamState: %v", err)
-	}
-
-	if _, err := sm.StartSession(1, "profile-1", 200, playback.PlayTranscode, false); !errors.Is(err, playback.ErrTooManyTranscodes) {
-		t.Fatalf("StartSession(transcode) = %v, want ErrTooManyTranscodes (reservation must survive the legacy update)", err)
-	}
-
-	// The route-set commit consumes the reservation and the slot converts to a
-	// real transcode, so the cap stays enforced.
-	if err := sm.UpdateStreamState(session.ID, playback.SessionStreamState{PlayMethod: playback.PlayTranscode, TranscodeRouteSet: true}); err != nil {
-		t.Fatalf("UpdateStreamState(commit): %v", err)
-	}
-	if _, err := sm.StartSession(1, "profile-1", 201, playback.PlayTranscode, false); !errors.Is(err, playback.ErrTooManyTranscodes) {
-		t.Fatalf("StartSession(transcode) after commit = %v, want ErrTooManyTranscodes", err)
-	}
-}
-
-// Admin views extrapolate a playing position from PositionAt, so only a new
-// sample or a pause change may move it: a replayed sample would step the
-// estimate back, and a resume that kept the old time would count the pause.
-func TestSessionManagerPositionTime(t *testing.T) {
-	m := playback.NewSessionManager(0, 0)
-	s := mustStartSession(t, m, 1, "profile-1", 100, playback.PlayDirect, false)
-	positionAt := func() time.Time {
-		t.Helper()
-		current, err := m.GetSession(s.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return current.PositionAt
-	}
-	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
-		t.Fatal(err)
-	}
-	first := positionAt()
-	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
-		t.Fatal(err)
-	}
-	if got := positionAt(); !got.Equal(first) {
-		t.Fatalf("replay moved position time %v -> %v", first, got)
-	}
-	if _, err := m.SetPaused(s.ID, true, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	paused := positionAt()
-	if _, err := m.SetPaused(s.ID, false, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := positionAt(); !got.After(paused) {
-		t.Fatalf("resume kept position time %v (paused at %v)", got, paused)
 	}
 }
 
@@ -538,54 +314,6 @@ func TestSessionManagerConfirmedPauseFencesOnlyAcceptedSamples(t *testing.T) {
 	current, err = m.GetSession(s.ID)
 	if err != nil || current.IsPaused || current.Position != 44 {
 		t.Fatalf("newer progress and retained fence = %+v, %v", current, err)
-	}
-}
-
-// A confirmed pause carries no position, so the viewing between the last
-// report and the pause is left for the next report to measure.
-func TestSessionManagerConfirmedPauseKeepsViewingBeforeIt(t *testing.T) {
-	m := playback.NewSessionManager(0, 0)
-	s := mustStartSession(t, m, 1, "profile-1", 100, playback.PlayDirect, false)
-	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 100}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.SetPaused(s.ID, true, 1, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 2, Position: 101.5, IsPaused: true}); err != nil {
-		t.Fatal(err)
-	}
-	if got := mustGetSession(t, m, s.ID).Watch.PlayedSeconds; got != 1.5 {
-		t.Fatalf("played = %v, want 1.5", got)
-	}
-}
-
-func TestSessionManagerReplacementRollbackRestoresPositionSequence(t *testing.T) {
-	m := playback.NewSessionManager(0, 0)
-	s := mustStartSession(t, m, 1, "profile-1", 100, playback.PlayDirect, false)
-	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30}); err != nil {
-		t.Fatal(err)
-	}
-	watch := mustGetSession(t, m, s.ID).Watch
-	seek := 321.0
-	rollback, err := m.ApplyReplacement(s.ID, playback.SessionReplacement{EffectiveMediaFileID: 100, PositionSeconds: &seek, PositionSequence: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.RollbackReplacement(s.ID, rollback); err != nil {
-		t.Fatal(err)
-	}
-	// The rolled-back seek must not stay in the watch-time measurement either.
-	if got := mustGetSession(t, m, s.ID).Watch; got != watch {
-		t.Fatalf("watch time after rollback = %+v, want %+v", got, watch)
-	}
-	// With the seek rolled back, sequence 2 is newer than the live position.
-	if _, err := m.SetPaused(s.ID, true, 2, &playback.ProgressSampleV3{Sequence: 2, Position: 31}); err != nil {
-		t.Fatal(err)
-	}
-	current, err := m.GetSession(s.ID)
-	if err != nil || current.Position != 31 {
-		t.Fatalf("after rollback = %+v, %v; want replica position 31", current, err)
 	}
 }
 

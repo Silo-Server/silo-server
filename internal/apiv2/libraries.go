@@ -398,6 +398,27 @@ type UnmatchedItemIgnoreInput struct {
 	ContentID string `path:"content_id" minLength:"1" doc:"The catalog item" example:"local-ad5847acdd9590cc9d353da12446"`
 }
 
+// PatchUnmatchedItemsIgnoreInput sets and/or clears ignore marks for up to 100
+// unmatched items in one atomic transaction.
+type PatchUnmatchedItemsIgnoreInput struct {
+	Body struct {
+		Ignore   []ID `json:"ignore,omitempty" maxItems:"100" doc:"Unmatched, pending or ambiguous movie/series content IDs to ignore (up to 100 combined with unignore)"`
+		Unignore []ID `json:"unignore,omitempty" maxItems:"100" doc:"Content IDs whose ignore mark to clear (up to 100 combined with ignore)"`
+	}
+}
+
+// PatchUnmatchedItemsIgnoreResult reports how many items transitioned.
+type PatchUnmatchedItemsIgnoreResult struct {
+	Ignored   int `json:"ignored" doc:"Items newly marked intentionally unmatched"`
+	Unignored int `json:"unignored" doc:"Items whose intentionally-unmatched mark was cleared"`
+	Unchanged int `json:"unchanged" doc:"Items already in the requested state"`
+}
+
+// PatchUnmatchedItemsIgnoreOutput is the patchUnmatchedItemsIgnore response.
+type PatchUnmatchedItemsIgnoreOutput struct {
+	Body PatchUnmatchedItemsIgnoreResult
+}
+
 // UnmatchedItemCollection is the named envelope the contract carries, with
 // the unpaged total the admin UI shows.
 type UnmatchedItemCollection struct {
@@ -578,30 +599,31 @@ type offsetPosition struct {
 const sortStore = "store"
 
 const (
-	opUpdateLibrary            = "updateLibrary"
-	opRematchStaleId           = "rematchStaleId"
-	opSetLibraryProviders      = "setLibraryProviders"
-	opConfirmEmptyRootCleanup  = "confirmEmptyRootCleanup"
-	opRetryMetadataMatchQueue  = "retryMetadataMatchQueue"
-	opDeleteLibraryPoster      = "deleteLibraryPoster"
-	opDeleteLibrary            = "deleteLibrary"
-	opReorderLibraries         = "reorderLibraries"
-	opSetRootOverride          = "setRootOverride"
-	opDeleteRootOverride       = "deleteRootOverride"
-	opCreateLibrary            = "createLibrary"
-	opCancelMetadataMatchQueue = "cancelMetadataMatchQueue"
-	opCheckLibraryMount        = "checkLibraryMount"
-	opRefreshLibraryMetadata   = "refreshLibraryMetadata"
-	opListLibraryRoots         = "listLibraryRoots"
-	opListUnmatchedItems       = "listUnmatchedItems"
-	opIgnoreUnmatchedItem      = "ignoreUnmatchedItem"
-	opUnignoreUnmatchedItem    = "unignoreUnmatchedItem"
-	opListStaleIDs             = "listStaleIds"
-	opListSkippedRoots         = "listSkippedRoots"
-	tiebreakerContentID        = "content_id"
-	locationBodyLibraryID      = locationBody + ".library_id"
-	locationQueryLibraryID     = "query.library_id"
-	detailNotLibraryID         = "not a library identifier"
+	opUpdateLibrary             = "updateLibrary"
+	opRematchStaleId            = "rematchStaleId"
+	opSetLibraryProviders       = "setLibraryProviders"
+	opConfirmEmptyRootCleanup   = "confirmEmptyRootCleanup"
+	opRetryMetadataMatchQueue   = "retryMetadataMatchQueue"
+	opDeleteLibraryPoster       = "deleteLibraryPoster"
+	opDeleteLibrary             = "deleteLibrary"
+	opReorderLibraries          = "reorderLibraries"
+	opSetRootOverride           = "setRootOverride"
+	opDeleteRootOverride        = "deleteRootOverride"
+	opCreateLibrary             = "createLibrary"
+	opCancelMetadataMatchQueue  = "cancelMetadataMatchQueue"
+	opCheckLibraryMount         = "checkLibraryMount"
+	opRefreshLibraryMetadata    = "refreshLibraryMetadata"
+	opListLibraryRoots          = "listLibraryRoots"
+	opListUnmatchedItems        = "listUnmatchedItems"
+	opIgnoreUnmatchedItem       = "ignoreUnmatchedItem"
+	opUnignoreUnmatchedItem     = "unignoreUnmatchedItem"
+	opPatchUnmatchedItemsIgnore = "patchUnmatchedItemsIgnore"
+	opListStaleIDs              = "listStaleIds"
+	opListSkippedRoots          = "listSkippedRoots"
+	tiebreakerContentID         = "content_id"
+	locationBodyLibraryID       = locationBody + ".library_id"
+	locationQueryLibraryID      = "query.library_id"
+	detailNotLibraryID          = "not a library identifier"
 )
 
 func registerLibraries(reg *Registry) {
@@ -612,7 +634,7 @@ func registerLibraries(reg *Registry) {
 		case opCreateLibrary, opUpdateLibrary, opRematchStaleId, opSetLibraryProviders,
 			opConfirmEmptyRootCleanup, opRetryMetadataMatchQueue, opCancelMetadataMatchQueue, opDeleteLibraryPoster, opDeleteRootOverride, opSetRootOverride:
 			operation.RetrySafety = RetrySafetyNonRetryable
-		case opDeleteLibrary, opCheckLibraryMount, opReorderLibraries, opIgnoreUnmatchedItem, opUnignoreUnmatchedItem:
+		case opDeleteLibrary, opCheckLibraryMount, opReorderLibraries, opIgnoreUnmatchedItem, opUnignoreUnmatchedItem, opPatchUnmatchedItemsIgnore:
 			operation.RetrySafety = RetrySafetyNaturalIdempotent
 		case opRefreshLibraryMetadata:
 			operation.RetrySafety = RetrySafetyCoalescing
@@ -698,6 +720,11 @@ func registerLibraries(reg *Registry) {
 	unignore.DefaultStatus = http.StatusNoContent
 	unignore.Errors = []int{http.StatusNotFound}
 	Register(reg, admin(unignore), reg.unignoreUnmatchedItem)
+
+	batchIgnore := humaOp(http.MethodPatch, Prefix+"/libraries/unmatched-items/ignore", opPatchUnmatchedItemsIgnore, "libraries",
+		"Atomically mark up to 100 unmatched, pending or ambiguous movies/series as intentionally unmatched and/or clear existing ignore marks in one transaction. Missing items fail atomically with 404; non-ignorable items in ignore fail atomically with 409 before any write. Matcher queues update only for items whose state changed.")
+	batchIgnore.Errors = []int{http.StatusNotFound, http.StatusConflict}
+	Register(reg, admin(batchIgnore), reg.patchUnmatchedItemsIgnore)
 
 	Register(reg, admin(humaOp(http.MethodPost, Prefix+"/libraries/{id}/confirm-empty-root-cleanup", opConfirmEmptyRootCleanup, "libraries",
 		"Arm the library's next scan to clean up an empty root once instead of treating it as a lost mount.")), reg.confirmEmptyRootCleanup)
@@ -1477,6 +1504,79 @@ func (reg *Registry) setUnmatchedItemIgnored(ctx context.Context, contentID stri
 		return nil, libraryProblem(err)
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchUnmatchedItemsIgnore(ctx context.Context, in *PatchUnmatchedItemsIgnoreInput) (*PatchUnmatchedItemsIgnoreOutput, error) {
+	svc, p := reg.libraryAdmin()
+	if p != nil {
+		return nil, p
+	}
+	ignoreIDs, unignoreIDs, valErr := validateUnmatchedIgnoreDelta(in.Body.Ignore, in.Body.Unignore)
+	if valErr != nil {
+		return nil, valErr
+	}
+	res, err := svc.PatchUnmatchedItemsIgnored(ctx, ignoreIDs, unignoreIDs)
+	if err != nil {
+		return nil, libraryProblem(err)
+	}
+	return &PatchUnmatchedItemsIgnoreOutput{Body: PatchUnmatchedItemsIgnoreResult{
+		Ignored:   res.Ignored,
+		Unignored: res.Unignored,
+		Unchanged: res.Unchanged,
+	}}, nil
+}
+
+func validateUnmatchedIgnoreDelta(ignore, unignore []ID) ([]string, []string, *Problem) {
+	total := len(ignore) + len(unignore)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Provide at least one item in ignore or unignore."})
+	}
+	if total > handlers.MaxUnmatchedIgnoreBatchItems {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined ignore and unignore items must not exceed 100."})
+	}
+	var errs []ProblemError
+	ignoreSet := make(map[string]struct{}, len(ignore))
+	ignoreOut := make([]string, 0, len(ignore))
+	for i, raw := range ignore {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.ignore[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID must not be empty."})
+			continue
+		}
+		if _, dup := ignoreSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate content ID in ignore."})
+			continue
+		}
+		ignoreSet[id] = struct{}{}
+		ignoreOut = append(ignoreOut, id)
+	}
+	unignoreSet := make(map[string]struct{}, len(unignore))
+	unignoreOut := make([]string, 0, len(unignore))
+	for i, raw := range unignore {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.unignore[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID must not be empty."})
+			continue
+		}
+		if _, dup := unignoreSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate content ID in unignore."})
+			continue
+		}
+		if _, overlap := ignoreSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID cannot appear in both ignore and unignore."})
+			continue
+		}
+		unignoreSet[id] = struct{}{}
+		unignoreOut = append(unignoreOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return ignoreOut, unignoreOut, nil
 }
 
 func (reg *Registry) listUnmatchedItems(ctx context.Context, cursors *Cursors, in *UnmatchedItemListInput) (*UnmatchedItemCollectionOutput, error) {

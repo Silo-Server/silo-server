@@ -4,7 +4,6 @@ package playback
 const (
 	decisionReasonValidatedOriginalV3 = "validated_original_playback"
 	degradationDVRemovedV3            = "dolby_vision_removed"
-	dvBaseLayerReasonV3               = "base_layer_compatible_hevc"
 	degradationDVBaseLayerOnlyV3      = "dolby_vision_base_layer_only"
 	transcodeReasonCopyExhaustedV3    = "copy_routes_exhausted"
 	audioReasonNoTrackV3              = "no_audio_track"
@@ -19,8 +18,9 @@ type videoFactsV3 struct {
 	quality                                            QualityResultV3
 	videoOK                                            bool
 	high10                                             *AppliedQuirkV3
-	rangeOK, clientManagedRange, dv8BaseOK             bool
-	dv8BaseRange                                       string
+	rangeOK, clientManagedRange                        bool
+	dvBase                                             *dvBaseLayerRouteV3 // the Dolby Vision base-layer route the client may take, if any
+	dvBaseRange                                        string
 	audioOK, originalAudioOK, noAudioTrack             bool
 	audioClaims                                        AudioClaimsV3
 	stripProgressive, stripHLS                         bool
@@ -50,7 +50,7 @@ type remuxAudioFactsV3 struct {
 }
 
 func (f *videoFactsV3) originalRangeOK() bool {
-	return f.rangeOK || f.clientManagedRange || f.dv8BaseOK
+	return f.rangeOK || f.clientManagedRange || f.dvBase != nil
 }
 
 func (f *videoFactsV3) anyCopyRange() bool {
@@ -105,7 +105,7 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	rangeOK, videoClaims := outputRangeEligibleV3(source, request)
 	f.rangeOK = rangeOK
 	f.clientManagedRange = clientManagesOriginalDynamicRangeV3(source, request)
-	f.dv8BaseOK, f.dv8BaseRange = clientDV8BaseLayerFallbackV3(source, request)
+	f.dvBase, f.dvBaseRange = clientDVBaseLayerFallbackV3(source, request)
 	audioOK, passthrough, audioClaims := audioEligibilityV3(source, request)
 	f.originalAudioOK = audioSelectionUsesContainerDefaultV3(file, in.AudioTrackIndex) || clientSelectsOriginalAudioTrackV3(request)
 	// Video-only media has no audio to adapt.
@@ -310,11 +310,42 @@ func (p *candidatePlannerV3) remuxAudioFacts() {
 	}
 }
 
+// The browser engine discards Dolby Vision metadata. Prefer a remux that
+// keeps it, even when that takes an audio conversion. For HDR10, prefer
+// native presentation on an HDR display only if both tracks are copied.
+// Native HLS can also keep E-AC-3 object metadata on an SDR display.
+func (p *candidatePlannerV3) preferNativeWebRemux(c candidateV3) bool {
+	if c.route != candidateRemuxV3 {
+		return false
+	}
+	if p.source.DynamicRange == DynamicRangeDolbyVisionV3 {
+		return c.video != candidateServerStripV3
+	}
+	if c.audio != candidateAudioCopyV3 || !p.video.base.Claims.Video.HDR10 || p.source.VideoCodec != transcodeCodecHEVC {
+		return false
+	}
+	class := DeliveryClassProgressiveV3
+	if c.delivery == candidateHLSV3 {
+		class = DeliveryClassHLSV3
+	}
+	req := p.input.Request
+	delivery := req.ClientPlaybackContext.Deliveries[class]
+	if !HasFeatureV3(delivery.Features, FeatureExplicitCodecListsV3) || delivery.HDRDetails == nil || !delivery.HDRDetails.HDR10 {
+		return false
+	}
+	return req.Capabilities.HDR || c.delivery == candidateHLSV3 && p.source.AudioCodec == audioCodecEAC3 &&
+		HasFeatureV3(delivery.Features, ClientNativeHLSPlaybackV3)
+}
+
 // videoCandidates lists every candidate the facts allow, then sorts them.
 func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	f, source, request := &p.video, p.source, p.input.Request
 	var candidates []candidateV3
+	webManaged := f.clientManagedRange && webPlaybackV3(request)
 	add := func(c candidateV3, ok bool, subtitles ...candidateSubtitleV3) {
+		if webManaged && (c.video == candidateClientManagedV3 || p.preferNativeWebRemux(c)) {
+			c.route = candidateWebHDRV3
+		}
 		for _, subtitle := range subtitles {
 			if c.subtitle = subtitle; ok {
 				candidates = append(candidates, c)
@@ -334,8 +365,10 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 		original(candidateClientDV81V3, dv7 && f.clientDV81)
 		original(candidateClientHDR10V3, dv7 && f.clientHDR10)
 		original(candidateCopyV3, !dv7 && f.rangeOK)
-		original(candidateDV8BaseLayerV3, !dv7 && f.dv8BaseOK)
-		original(candidateClientManagedV3, f.clientManagedRange && (dv7 || !f.rangeOK && !f.dv8BaseOK))
+		original(candidateDVBaseLayerV3, !dv7 && f.dvBase != nil)
+		// Even a native output can require client presentation when the
+		// original delivery does not accept that range.
+		original(candidateClientManagedV3, f.clientManagedRange && f.dvBase == nil)
 	}
 	add(candidateV3{route: candidateSurroundBitstreamV3, video: candidateCopyV3, audio: candidateAudioConvertV3, delivery: candidateHLSV3}, len(p.surroundBitstreamCodecs()) > 0, sidecar...)
 	if f.remuxActive {
@@ -392,7 +425,7 @@ func (p *candidatePlannerV3) evaluateVideo(c candidateV3) (*PlannerResultV3, *Pl
 		return p.surroundBitstreamCandidate(), nil
 	case c.route == candidateTranscodeV3:
 		return p.transcodeCandidate(c)
-	case c.route == candidateOriginalV3:
+	case c.delivery == candidateOriginalHTTPV3:
 		return p.originalCandidate(c), nil
 	case c.delivery == candidateHLSV3:
 		return p.hlsRemuxCandidate(c), nil
