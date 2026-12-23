@@ -134,6 +134,8 @@ export interface WebCapabilityProbe {
   mseHLS?: boolean;
 }
 
+const MANAGED_RANGE_CLAIM_PREFIX = "client_managed_dynamic_range_";
+
 function union(...lists: readonly (readonly string[])[]): string[] {
   return Array.from(new Set(lists.flat()));
 }
@@ -234,10 +236,26 @@ function engineOriginalOverrides(
         ? ["native_only_hevc_v1"]
         : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
-        ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
+        ? engine.hdrVideoCodecs.map((codec) => `${MANAGED_RANGE_CLAIM_PREFIX}${codec}_v1`)
         : []),
     ],
   };
+}
+
+/**
+ * Whether two serialized capability reports differ only in how HDR video is
+ * shown. The plan for an SDR source never depends on that.
+ */
+export function differsOnlyInHDR(before: string, after: string): boolean {
+  const withoutHDR = (report: string) =>
+    JSON.stringify(
+      JSON.parse(report, (key, value) => {
+        if (key === "hdr" || key === "hdr_details") return undefined;
+        if (key !== "validated_claims") return value;
+        return (value as string[]).filter((claim) => !claim.startsWith(MANAGED_RANGE_CLAIM_PREFIX));
+      }),
+    );
+  return withoutHDR(before) === withoutHDR(after);
 }
 
 /** Opt-ins that depend on how the calling player recovers, not on the browser. */

@@ -33,6 +33,7 @@ import {
   buildClientCapabilitiesV3,
   buildClientPlaybackContextV3,
   detectBandwidthEstimateKbpsV3,
+  differsOnlyInHDR,
 } from "../client-context-v3";
 import { buildRouteEventV3, type RouteEventInput } from "../route-events-v3";
 import { reportSessionRouteEventV2 } from "../route-events-v2";
@@ -2069,6 +2070,7 @@ export function usePlaybackSession(
     ) {
       return;
     }
+    const previousCapabilities = activeCapabilityRequestKeyRef.current;
     activeCapabilityRequestKeyRef.current = capabilityRequestKey;
 
     const plan = planRef.current;
@@ -2092,6 +2094,21 @@ export function usePlaybackSession(
     }
 
     if (!serverFeaturesRef.current.includes(FEATURE_OUTPUT_CHANGE_V3)) {
+      return;
+    }
+
+    // Moving between SDR and HDR displays changes nothing for an SDR file, and
+    // a replan would reopen its stream. A replan in flight may bring another
+    // file, a fallback version may give way to the requested one, and a failed
+    // stream needs replacing, so those still ask.
+    if (
+      previousCapabilities !== null &&
+      plan.source.dynamic_range === "sdr" &&
+      plan.effective_media_file_id === plan.requested_media_file_id &&
+      !replanInFlightRef.current &&
+      failedTransportRevisionRef.current !== planRevisionRef.current &&
+      differsOnlyInHDR(previousCapabilities, capabilityRequestKey)
+    ) {
       return;
     }
 
