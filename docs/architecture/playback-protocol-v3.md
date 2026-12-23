@@ -875,13 +875,12 @@ inventory, so selecting a non-default audio track does not by itself require
 the server to remux the file. Without the claim, the server sends the
 original only when the selected track is the container default. For platform
 `web` it must also be the first audio track: Chromium ignores the default
-flag in Matroska and WebM, and Firefox in every container, and both play the
+flag in Matroska and WebM, and Firefox in every container; both play the
 first track. A browser that starts an MP4 on its default track, as Chromium
-does since version 115, adds `native_mp4_default_audio_v1` to the same list
+has since version 115, adds `native_mp4_default_audio_v1` to the same list
 and also gets an MP4 whose default track comes later. A client that claims
-track selection but cannot honor the identity reports a
-typed playback failure so the bounded replan ladder can choose a packaged
-route.
+track selection but cannot honor the identity reports a typed playback
+failure so the bounded replan ladder can choose a packaged route.
 
 A `server_remux_progressive` stream is forward-only: it has no byte ranges, and
 a request for it always starts at the plan's position. The server closes it

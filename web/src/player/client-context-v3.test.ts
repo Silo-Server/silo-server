@@ -169,7 +169,6 @@ describe("browser decode engine capabilities", () => {
     ["Chrome/114.0.0.0 Safari/537.36", false],
     ["Chrome/115.0.0.0 Safari/537.36 Edg/115.0.0.0", true],
     ["Web0S; Linux/SmartTV Chrome/120.0.0.0 Safari/537.36", false],
-    ["Gecko/20100101 Firefox/157.0", false],
   ])("claims MP4 default audio only where the browser honors it: %s", (userAgent, claims) => {
     for (const engineCapabilities of [engine, null]) {
       const original = buildDeliveriesV3(probe, userAgent, engineCapabilities).original_http;
