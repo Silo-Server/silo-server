@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -15,58 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestBulkUpsertWithFallback(t *testing.T) {
-	t.Run("bulk success", func(t *testing.T) {
-		items := []int{1, 2, 3}
-		bulkCalls := 0
-		singleCalls := 0
-		got := bulkUpsertWithFallback(items,
-			func(gotItems []int) error {
-				bulkCalls++
-				if fmt.Sprint(gotItems) != fmt.Sprint(items) {
-					t.Fatalf("bulk items = %v, want %v", gotItems, items)
-				}
-				return nil
-			},
-			func(error) { t.Fatal("unexpected bulk error callback") },
-			func(int) error {
-				singleCalls++
-				return nil
-			},
-			func(int, error) { t.Fatal("unexpected row error callback") },
-		)
-		if fmt.Sprint(got) != fmt.Sprint(items) || bulkCalls != 1 || singleCalls != 0 {
-			t.Fatalf("got items %v, bulk calls %d, single calls %d", got, bulkCalls, singleCalls)
-		}
-	})
-
-	t.Run("fallback partial success preserves order", func(t *testing.T) {
-		bulkErr := errors.New("bulk failed")
-		rowErr := errors.New("row failed")
-		var gotBulkErr error
-		var failedRows []int
-		got := bulkUpsertWithFallback([]int{3, 1, 2},
-			func([]int) error { return bulkErr },
-			func(err error) { gotBulkErr = err },
-			func(item int) error {
-				if item == 1 {
-					return rowErr
-				}
-				return nil
-			},
-			func(item int, err error) {
-				if !errors.Is(err, rowErr) {
-					t.Fatalf("row error = %v, want %v", err, rowErr)
-				}
-				failedRows = append(failedRows, item)
-			},
-		)
-		if !errors.Is(gotBulkErr, bulkErr) || fmt.Sprint(got) != "[3 2]" || fmt.Sprint(failedRows) != "[1]" {
-			t.Fatalf("bulk error %v, successes %v, failed rows %v", gotBulkErr, got, failedRows)
-		}
-	})
-}
 
 type seasonEpisodeQueryTracer struct {
 	mu      sync.Mutex

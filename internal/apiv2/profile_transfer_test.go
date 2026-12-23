@@ -22,9 +22,7 @@ func (f *fakeProfileTransfer) Admit(ctx context.Context, _ int) (context.Context
 	return ctx, func() {}, nil
 }
 
-func (f *fakeProfileTransfer) Capability() backup.ProfileExportCapability {
-	return backup.ProfileExportCapability{Format: backup.ProfileExportFormat, Version: 1, MaxImportBytes: 10, DataTypes: []string{"ratings"}}
-}
+func (f *fakeProfileTransfer) Capability() backup.ProfileExportCapability { panic("unused") }
 
 func (f *fakeProfileTransfer) Export(_ context.Context, scope backup.ProfileImportScope) ([]byte, error) {
 	f.exports = append(f.exports, scope.ProfileID)

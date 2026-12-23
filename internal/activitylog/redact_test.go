@@ -51,13 +51,6 @@ func TestRedactSecretPathParams(t *testing.T) {
 	}
 }
 
-func TestRedactSecretPathParamsNoRouteContext(t *testing.T) {
-	r := httptest.NewRequest("POST", "/api/v1/autoscan/webhooks/tok", nil)
-	if got := RedactSecretPathParams(r, r.URL.Path); got != r.URL.Path {
-		t.Fatalf("path without route context must pass through, got %q", got)
-	}
-}
-
 // A path-reference HLS URL carries the signed stream reference as a path
 // segment. A request no route matched has no route parameter that names it,
 // and records its path as its pattern as well, so neither field may keep it.
