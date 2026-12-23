@@ -750,11 +750,12 @@ the conversion. It must fit the bandwidth budget, keep the selected audio track
 and subtitle, and offer every audio language the requested version does. It must
 also have subtitles in the selected audio's language, forced ones included, where
 the requested version does; subtitles in other languages can be missing. The
-selected subtitle needs a known language and is matched by language, flags and
-descriptive title, including descriptors in sidecar names. If that leaves any
-doubt or the sibling's transport is unavailable, the server tries the requested
-version's conversion. The response identifies the chosen version in
-`effective_media_file_id`.
+selected subtitle needs a single known language. The match uses its language,
+flags and descriptive title, including descriptors in sidecar names. If that
+leaves any doubt or the sibling's transport is unavailable, the server tries
+the requested version's conversion. The same checks apply when a proxy's
+connection budget picks a different version. The response identifies the chosen
+version in `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

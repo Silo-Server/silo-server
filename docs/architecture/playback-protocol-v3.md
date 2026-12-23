@@ -2587,7 +2587,8 @@ sibling must:
   qualify;
 - fit the estimate and any bandwidth or server cap without a reduction;
 - deliver at least as many audio channels as the conversion;
-- keep the selected subtitle without burn-in. Its language must be known.
+- keep the selected subtitle without burn-in. The track must have a single
+  known language.
   The language, forced and SDH flags must match, and its title must match
   exactly one such track in each file.
   When each file has a single such track, either title can be missing. The
@@ -2602,9 +2603,10 @@ sibling must:
   can be missing;
 - have a working route. When `playback.routing.direct_play_egress` is
   `proxy_only`, a reachable proxy must have capacity and be able to authorize
-  playback. If the sibling's transport fails to prepare, the server tries
-  the conversion, including when the proxy's saved bandwidth limit picked
-  the same sibling.
+  playback. If the proxy has a separate connection budget, the server checks
+  each eligible sibling against that budget and the original conversion's
+  quality and track requirements. The conversion stays if no sibling passes
+  those checks or if the chosen sibling's transport fails to prepare.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.

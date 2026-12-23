@@ -442,6 +442,7 @@ type keyPassV3 struct {
 	record    string
 	clearAlso string
 	writes    bool
+	unkeyed   bool
 }
 
 // pinProxyEgressV3 returns r with the egress of every workload the operator
@@ -552,7 +553,7 @@ func (k *keyRetryV3) lost(failure *transportErrorV3) bool {
 func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, plan func(keyPassV3) T, resultOf func(T) playback.PlannerResultV3, modeOf func(T) mediaAuthModeV3, failed func(T) bool) (T, *http.Request) {
 	retry := keyRetryFromContext(r.Context())
 	if retry != nil && retry.unkeyed {
-		return plan(keyPassV3{}), r
+		return plan(keyPassV3{unkeyed: true}), r
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
@@ -575,7 +576,7 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 		}
 		return second, pinned
 	}
-	return plan(keyPassV3{}), r
+	return plan(keyPassV3{unkeyed: true}), r
 }
 
 // noLegalRouteV3 is the refusal of a request that no route can serve: its

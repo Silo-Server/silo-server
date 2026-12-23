@@ -205,6 +205,12 @@ func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {
 				file.SubtitleTracks[0].Language = "und"
 			}
 		}},
+		{name: "multiple languages with matching titles", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			for _, file := range []*models.MediaFile{v.source, v.sibling} {
+				embeddedTitlesV3(file, full)
+				file.SubtitleTracks[0].Language = "mul"
+			}
+		}},
 		{name: "untagged standalone sidecars with different languages", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			const description = ".Full-Dialogue" //nolint:misspell // Keep the reported subtitle filenames.
 			standaloneSidecarV3(v.source, "English"+description)
@@ -369,19 +375,7 @@ func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 			source, sibling := videoConversionVersionsV3(t)
 			_, req := videoConversionStartV3(t, source)
 			req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3)
-			// A failed alternative must release its only session slot before the conversion starts.
-			handler := audioLimitsHandlerV3(playback.SessionLimits{MaxStreams: 1}, source, source, sibling)
-			handler.ProxyGrantStore = tc.store
-			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{ProxyNode: directProxiesV3(1)[0]}}
-			presetLocalRegistryV3(handler, videoConversionRegistryV3())
-			playbackConfig := playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
-			handler.PlaybackConfig = func() config.PlaybackConfig {
-				cfg := playbackConfig()
-				cfg.Routing = config.DefaultPlaybackRoutingPolicy()
-				cfg.Routing.DirectPlayEgress = config.PlaybackEgressProxyOnly
-				cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressAPIOnly
-				return cfg
-			}
+			handler := proxyGrantVersionHandlerV3(t, tc.store, source, sibling)
 			caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
 			ctx := newAuthorizedPlaybackContext()
 			if tc.directPath {
@@ -415,6 +409,100 @@ func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 			if tc.wantDirect {
 				if grant, ok := tc.store.Get(t.Context(), started.SessionID); !ok || grant.InputPath != sibling.FilePath {
 					t.Fatalf("played the sibling without its proxy grant")
+				}
+			}
+		})
+	}
+}
+
+func proxyGrantVersionHandlerV3(t *testing.T, store recipeCardStoreV3, source *models.MediaFile, siblings ...*models.MediaFile) *PlaybackHandler {
+	t.Helper()
+	// A failed alternative must release its only session slot before the conversion starts.
+	handler := audioLimitsHandlerV3(playback.SessionLimits{MaxStreams: 1}, source, append([]*models.MediaFile{source}, siblings...)...)
+	handler.ProxyGrantStore = store
+	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{ProxyNode: directProxiesV3(1)[0]}}
+	presetLocalRegistryV3(handler, videoConversionRegistryV3())
+	playbackConfig := playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := playbackConfig()
+		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+		cfg.Routing.DirectPlayEgress = config.PlaybackEgressProxyOnly
+		cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressAPIOnly
+		return cfg
+	}
+	return handler
+}
+
+func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
+	const full, signs = "Full Dialog", "Signs & Songs"
+	for _, tc := range []struct {
+		name     string
+		fail     bool
+		fileID   int
+		subtitle *int
+		change   func(source, first, lower *models.MediaFile)
+	}{
+		{name: "a different sibling fits", fileID: 85},
+		{name: "different sibling cannot obtain grant", fail: true, fileID: 42},
+		{name: "same sibling retains the selected title", fileID: 84, subtitle: new(1), change: func(source, first, _ *models.MediaFile) {
+			first.Bitrate, first.VideoTracks[0].Bitrate = 8_500, 8_500
+			embeddedTitlesV3(source, full)
+			embeddedTitlesV3(first, signs, full)
+		}},
+		{name: "different sibling has the wrong subtitle", fileID: 42, subtitle: new(0), change: func(source, first, lower *models.MediaFile) {
+			embeddedTitlesV3(source, full)
+			embeddedTitlesV3(first, full)
+			embeddedTitlesV3(lower, signs)
+		}},
+		{name: "different sibling is below the conversion resolution", fileID: 42, change: func(_, _, lower *models.MediaFile) {
+			lower.Resolution, lower.VideoTracks[0].Width, lower.VideoTracks[0].Height = "720p", 1280, 720
+		}},
+		{name: "neither sibling fits the proxy budget", fileID: 42, change: func(_, _, lower *models.MediaFile) {
+			lower.Bitrate, lower.VideoTracks[0].Bitrate = 11_000, 11_000
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, first := videoConversionVersionsV3(t)
+			first.Bitrate, first.VideoTracks[0].Bitrate = 14_000, 14_000
+			lower := lowerAlternateFileV3(source)
+			lower.ID, lower.AudioTracks = 85, first.AudioTracks
+			if tc.change != nil {
+				tc.change(source, first, lower)
+			}
+			_, req := videoConversionStartV3(t, source)
+			if tc.subtitle != nil {
+				req.SubtitleTrackIndex = new(0)
+			}
+			req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3, playback.FeatureBufferingQualityV1)
+			req.MediaTransport = playback.MediaTransportDirectV3
+			grants := &recordingRecipeCardStoreV3{}
+			if tc.fail {
+				grants.putErr = errors.New("grant store unavailable")
+			}
+			handler := proxyGrantVersionHandlerV3(t, grants, source, first, lower)
+			handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{
+				Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3,
+			}}
+			caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv-1"}
+			ctx := saveProxyVersionLimitV3(t, handler, &caller)
+			started, err := handler.StartPlaybackV2(ctx, caller, req)
+			if started.SessionID != "" {
+				t.Cleanup(func() { handler.tm.CloseTranscodeSession(started.SessionID, "") })
+			}
+			plan := started.PlaybackPlan
+			if err != nil || plan == nil {
+				t.Fatalf("want playable file %d, got error %v and terminal %+v", tc.fileID, err, started.Terminal)
+			}
+			if plan.EffectiveMediaFileID != tc.fileID {
+				t.Fatalf("played file %d by %s, want file %d", plan.EffectiveMediaFileID, plan.Delivery, tc.fileID)
+			}
+			if tc.fileID == source.ID && (plan.Delivery != playback.DeliveryTranscodeHLSV3 || plan.MediaTransport != playback.MediaTransportDirectV3) {
+				t.Fatalf("original played by %s via %s, want conversion over the API host's direct path", plan.Delivery, plan.MediaTransport)
+			}
+			if tc.subtitle != nil {
+				want := playback.TrackIDV3(tc.fileID, "subtitle", *tc.subtitle)
+				if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != want {
+					t.Fatalf("selected subtitle %+v, want %s", track, want)
 				}
 			}
 		})

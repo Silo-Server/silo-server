@@ -1,5 +1,7 @@
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 # An Auto start whose direct-play version can't use its route falls back to
-# converting the requested file.
+# converting the requested file. A proxy's own bandwidth budget picks the
+# version again under the same rules.
 ./internal/api/handlers TestStartPlaybackV2DirectVersionWithProxyGrant
+./internal/api/handlers TestStartPlaybackV2RechecksDirectVersionOnProxyDB

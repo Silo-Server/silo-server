@@ -2193,14 +2193,14 @@ type startPassV3 struct {
 	storeErr    bool
 	escalateErr *transportErrorV3
 
-	preferredDirectVersion bool
+	replacedConversion *alternateCandidateV3
 }
 
 // planStartPassV3 plans a start from the request as the client sent it, under
 // keys. It writes the request's own observations only when keys says so, and
 // leaves the caller's request, file and audio track untouched so another pass
 // can start from them again.
-func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req playback.StartRequestV3, requestedFile, alternateBase, effectiveFile *models.MediaFile, audioIndex, preferredAudio int, serverAudio bool, settings playback.PlannerSettingsV3, settingsErr error, resumeTracks *playback.DesiredTracksV3) startPassV3 {
+func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req playback.StartRequestV3, requestedFile, alternateBase, effectiveFile *models.MediaFile, audioIndex, preferredAudio int, serverAudio bool, settings playback.PlannerSettingsV3, settingsErr error, resumeTracks *playback.DesiredTracksV3, replacedConversion *alternateCandidateV3) startPassV3 {
 	pass := startPassV3{read: keys.read}
 	connRow, hasConnRow, err := h.applyConnectionReadingRow(r, &req, keys.read)
 	if err != nil {
@@ -2233,16 +2233,29 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
-	bufferedBase := effectiveFile
-	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
-	if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {
-		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
+	if replacedConversion == nil {
+		bufferedBase := effectiveFile
+		effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
+		if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {
+			audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
+		}
 	}
 	pass.planning.lowerVersion = h.lowerVersionV3(r.Context(), req, alternateBase, settings, requestAccessFilter(r))
-	planned, fallbackWarnings := h.planStartV3(r, pass.planning, req, alternateBase, effectiveFile, audioIndex)
+	var planned alternateCandidateV3
+	if replacedConversion == nil {
+		planned, pass.warnings = h.planStartV3(r, pass.planning, req, alternateBase, effectiveFile, audioIndex)
+	} else {
+		// Apply the proxy budget while preserving the first pass's conversion
+		// as the reference for quality and track selection.
+		conversion := *replacedConversion
+		conversion.request = req
+		planned = h.preferDirectVersionV3(r, pass.planning, alternateBase, conversion)
+		if planned.replacedConversion == nil {
+			return pass
+		}
+	}
 	pass.req, pass.file, pass.audioIndex = planned.request, planned.file, planned.audioIndex
-	pass.preferredDirectVersion = planned.preferredDirectVersion
-	pass.warnings = fallbackWarnings
+	pass.replacedConversion = planned.replacedConversion
 	result := retryIncompleteToneMapPlanningV3(planned.result, planned.toneMapErr)
 	result = retryIncompletePlaybackSettingsV3(result, settingsErr)
 	// A refused progressive remux is escalated before the route is chosen, so
@@ -2289,11 +2302,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		if retry := keyRetryFromContext(ctx); retry != nil && retry.skipPreferredDirectVersion {
 			return planned, nil
 		}
-		alternates, err := h.findAlternateFiles(ctx, alternateBase, requestAccessFilter(r))
-		if err == nil {
-			planned = h.preferDirectVersionV3(r, p, alternates, planned)
-		}
-		return planned, nil
+		return h.preferDirectVersionV3(r, p, alternateBase, planned), nil
 	}
 	var warnings []playback.DegradationWarningV3
 	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
@@ -2337,14 +2346,18 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 	return planned, warnings
 }
 
-// preferDirectVersionV3 returns the first of alternates that can stand in for
+// preferDirectVersionV3 returns the first authorized version that can stand in for
 // planned, whose video the server would convert, or planned when none can. The
 // version must play directly over a route that is open now, keep the selected
 // tracks and the choice of others, and be about as good as the conversion.
 // planned already plays, so a version whose metadata needs repair or whose file
 // isn't there is passed over rather than waited for.
-func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, alternates []*models.MediaFile, planned alternateCandidateV3) alternateCandidateV3 {
+func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, alternateBase *models.MediaFile, planned alternateCandidateV3) alternateCandidateV3 {
 	ctx, source := r.Context(), planned.file
+	alternates, err := h.findAlternateFiles(ctx, alternateBase, requestAccessFilter(r))
+	if err != nil {
+		return planned
+	}
 	alternates = slices.DeleteFunc(alternates, func(file *models.MediaFile) bool {
 		descriptor := playback.SourceDescriptorFromFileV3(file, 0)
 		return source.PresentationPartIndex != file.PresentationPartIndex || source.PresentationPartTotal != file.PresentationPartTotal ||
@@ -2374,7 +2387,7 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		if candidate.result.PlayMethod == playback.PlayDirect &&
 			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
 			keepsTracksV3(planned, candidate) && h.directRouteOpenV3(r, candidate) {
-			candidate.preferredDirectVersion = true
+			candidate.replacedConversion = &planned
 			return candidate
 		}
 	}
@@ -2425,7 +2438,8 @@ func sameSubtitleIndexV3(source, target *models.MediaFile, index int) int {
 		return -1
 	}
 	want := from[index]
-	if lang.PrimaryLanguage(want.language) == "" {
+	switch lang.PrimaryLanguage(want.language) {
+	case "", "mis", "mul", "zxx":
 		return -1
 	}
 	alike := func(tracks []subtitleTraitV3) (variant, titled []int) {
@@ -2686,7 +2700,7 @@ func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input p
 	return &alternateCandidateV3{file: input.EffectiveFile, request: input.Request, audioIndex: input.AudioTrackIndex, result: result, toneMapErr: toneMapErr}
 }
 
-var errPreferredDirectVersionTransportV3 = errors.New("the preferred direct-play version's transport is unavailable")
+var errPreferredDirectVersionUnavailableV3 = errors.New("no suitable direct-play version is available on the chosen route")
 
 // startPlaybackWithRetryV3 replans when a pinned proxy disappears or the
 // optional direct-play version cannot start. Each retry is allowed once.
@@ -2696,7 +2710,7 @@ func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte)
 	for {
 		response, err := h.startPlaybackApplicationV3(r, body)
 		switch {
-		case errors.Is(err, errPreferredDirectVersionTransportV3) && !retry.skipPreferredDirectVersion:
+		case errors.Is(err, errPreferredDirectVersionUnavailableV3) && !retry.skipPreferredDirectVersion:
 			retry.skipPreferredDirectVersion = true
 			retry.pinned = false
 		case errors.Is(err, errPinnedRouteLostV3) && !retry.unkeyed:
@@ -2931,16 +2945,17 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	baseReq, baseFile, baseAudioIndex := req, effectiveFile, audioIndex
 	// Every planning pass of this start shares one bound on reading indexes.
 	r = r.WithContext(withCueIndexReadsV3(r.Context()))
-	var preferredDirectFileID int
+	var replacedConversion *alternateCandidateV3
 	pass, r := planUnderKeysV3(h, r, h.connectionKeyV3(r.Context(), mediaHostAPI),
 		func(keys keyPassV3) startPassV3 {
-			planned := h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr, resumeTracks)
-			// A proxy-key bandwidth limit can select the same direct version
-			// earlier in planning. It still replaces the API-key conversion.
-			if planned.preferredDirectVersion {
-				preferredDirectFileID = planned.file.ID
-			} else if planned.result.PlayMethod == playback.PlayDirect && planned.file.ID == preferredDirectFileID {
-				planned.preferredDirectVersion = true
+			if replacedConversion != nil && keys.unkeyed {
+				// The pinned proxy preview could not serve the optional
+				// version. Retry the conversion under the key of its host.
+				return startPassV3{}
+			}
+			planned := h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr, resumeTracks, replacedConversion)
+			if replacedConversion == nil {
+				replacedConversion = planned.replacedConversion
 			}
 			return planned
 		},
@@ -2949,11 +2964,17 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return withNativeDeliveryFeaturesV3(headerAuthenticatedMediaV3(p.req.ClientFeatures), p.req)
 		},
 		func(p startPassV3) bool { return p.storeErr })
+	if replacedConversion != nil && pass.replacedConversion == nil {
+		if err := r.Context().Err(); err != nil {
+			return playback.DecisionResponseV3{}, err
+		}
+		return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
+	}
 	if pass.storeErr {
 		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
-	intent.preferredDirectVersion = pass.preferredDirectVersion
+	intent.preferredDirectVersion = pass.replacedConversion != nil
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
 	if resumeTracks != nil && intent.subtitle != nil && pass.result.Plan != nil && pass.result.Plan.SelectedTracks.Subtitle == nil && len(pass.warnings) == 0 {
 		warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
@@ -3003,8 +3024,15 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		// the same version, or nothing plays without it, the limit lowered
 		// nothing.
 		readingErr := h.applyConnectionReading(r, &unlimitedReq, pass.read)
-		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, &planning)
-		unlimited, _ := h.planStartV3(r, planning, unlimitedReq, alternateBase, unlimitedFile, unlimitedAudioIndex)
+		var unlimited alternateCandidateV3
+		if pass.replacedConversion != nil {
+			conversion := *pass.replacedConversion
+			conversion.request = unlimitedReq
+			unlimited = h.preferDirectVersionV3(r, planning, alternateBase, conversion)
+		} else {
+			unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, &planning)
+			unlimited, _ = h.planStartV3(r, planning, unlimitedReq, alternateBase, unlimitedFile, unlimitedAudioIndex)
+		}
 		if readingErr != nil || unlimited.result.Plan == nil || deliveredKbpsV3(result.Plan) >= deliveredKbpsV3(unlimited.result.Plan) {
 			result.Plan.BandwidthLimit = nil
 		}
@@ -3027,8 +3055,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	timings.mark("session_transport_commit")
 	if statusErr != nil {
-		if pass.preferredDirectVersion && statusErr.routePreparation && !statusErr.attemptPersisted && r.Context().Err() == nil {
-			return playback.DecisionResponseV3{}, errPreferredDirectVersionTransportV3
+		if intent.preferredDirectVersion && statusErr.routePreparation && !statusErr.attemptPersisted && r.Context().Err() == nil {
+			return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
 		}
 		if keyRetryFromContext(r.Context()).lost(statusErr) {
 			return playback.DecisionResponseV3{}, errPinnedRouteLostV3
@@ -8465,7 +8493,7 @@ type alternateCandidateV3 struct {
 	result     playback.PlannerResultV3
 	toneMapErr error
 
-	preferredDirectVersion bool
+	replacedConversion *alternateCandidateV3
 }
 
 // appendWarningOnceV3 adds warning unless one with the same code is already
