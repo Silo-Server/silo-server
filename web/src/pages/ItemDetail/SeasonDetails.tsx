@@ -121,7 +121,11 @@ function SeasonInfo({
               {label}
             </span>
           )}
-          {prefs && <CardOverlays data={overlayDataFromSeason(season)} prefs={prefs} />}
+          <CardOverlays
+            data={prefs ? overlayDataFromSeason(season) : null}
+            prefs={prefs}
+            userState={season.user_data}
+          />
         </div>
         <div className="min-w-0 flex-1 basis-64 space-y-3">
           <h3 className="text-lg font-semibold">{label}</h3>

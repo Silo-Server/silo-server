@@ -41,7 +41,7 @@ func (fixtureSignInLinks) RedeemSignInLink(_ context.Context, token string, _ bo
 }
 
 func (fixtureSignInLinks) SetPasswordWithSignInLink(context.Context, string, string) error {
-	return nil
+	panic("unused")
 }
 
 // signInLinkFixtureCases are the sign-in link shapes the web page and the

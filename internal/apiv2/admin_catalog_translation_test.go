@@ -14,8 +14,6 @@ type fakeAdminTranslation struct {
 	content       string
 	jobID         int64
 	request       handlers.TranslateMetadataRequest
-	libraryID     int
-	language      string
 }
 
 func (f *fakeAdminTranslation) TranslateAdminMetadata(_ context.Context, id string, req handlers.TranslateMetadataRequest, userID int) (*translation.Job, error) {
@@ -34,19 +32,13 @@ func (f *fakeAdminTranslation) CancelAdminMetadataTranslation(_ context.Context,
 	return nil
 }
 func (f *fakeAdminTranslation) TranslateLibraryMetadata(_ context.Context, libraryID int, language string, userID int) (*translation.Job, error) {
-	f.calls++
-	f.libraryID, f.language, f.userID = libraryID, language, userID
-	return &translation.Job{ID: 9, TargetKind: translation.TargetLibrary, ContentID: translation.LibraryContentID(libraryID), TargetLanguage: language, IncludeChildren: true, CreatedAt: fixedTime(), UpdatedAt: fixedTime()}, nil
+	panic("unused")
 }
 func (f *fakeAdminTranslation) ListLibraryMetadataTranslationJobs(_ context.Context, libraryID int) ([]translation.Job, error) {
-	f.calls++
-	f.libraryID = libraryID
-	return nil, nil
+	panic("unused")
 }
 func (f *fakeAdminTranslation) CancelLibraryMetadataTranslation(_ context.Context, libraryID int, jobID int64) error {
-	f.calls++
-	f.libraryID, f.jobID = libraryID, jobID
-	return nil
+	panic("unused")
 }
 func adminTranslationGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

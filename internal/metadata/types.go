@@ -66,15 +66,6 @@ const (
 	FieldLanguage
 )
 
-// RefreshPriority controls queue ordering.
-type RefreshPriority int
-
-const (
-	PriorityHigh   RefreshPriority = 0 // Manual refresh, identify
-	PriorityNormal RefreshPriority = 1 // Newly matched items
-	PriorityLow    RefreshPriority = 2 // Scheduled background refresh
-)
-
 // ProcessRequest is the unified input to MetadataService.Process().
 type ProcessRequest struct {
 	ContentID   string            // Existing item (refresh/identify) or empty (new match)
@@ -125,6 +116,9 @@ type ProcessRequest struct {
 	// stamped before and after its reads; nil records nothing. See
 	// local_sidecar_match.go.
 	sidecarMatch *matchSidecars
+	// movieFileID is the primary file a movie worker matched. A later scan
+	// can convert it to an extra while the providers are answering.
+	movieFileID int
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -241,8 +235,6 @@ type MatchHints struct {
 	Title                     string
 	Year                      int
 	Type                      string // "movie" or "series"
-	SeasonNum                 int
-	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
 	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
@@ -642,6 +634,9 @@ type SeasonResult struct {
 	// persisting writes the poster of the stored season it names, when two
 	// libraries share the season, and no other column but updated_at.
 	artworkOnly bool
+	// originalLanguage is set when the only text is in the show's original
+	// language, which takes no other language's place (markOriginalText).
+	originalLanguage string
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -687,4 +682,6 @@ type EpisodeResult struct {
 	titleLocal bool
 	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
 	artworkOnly bool
+	// originalLanguage is SeasonResult.originalLanguage.
+	originalLanguage string
 }

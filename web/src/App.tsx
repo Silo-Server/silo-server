@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -44,6 +52,8 @@ import { RealtimeEventsProvider } from "@/components/RealtimeEventsProvider";
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
+import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
+import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useIssueStatus } from "@/hooks/queries/issues";
@@ -68,7 +78,14 @@ import LegacyAdminActivityRedirect from "@/pages/LegacyAdminActivityRedirect";
 import LegacyAdminHomeRowsRedirect from "@/pages/LegacyAdminHomeRowsRedirect";
 import LegacyRequestDetailRedirect from "@/pages/LegacyRequestDetailRedirect";
 import { buildLegacyWebhookSyncRedirectTarget } from "@/lib/webhookSync";
-import { guardRedirectTarget } from "@/lib/authRedirect";
+import {
+  belongsToSomeoneElse,
+  leavePageTarget,
+  markEntry,
+  personId,
+  setPageAside,
+  showPage,
+} from "@/lib/pageOwner";
 import { toast } from "sonner";
 import {
   prefetchRouteChunks,
@@ -264,6 +281,24 @@ function ScrollRestorationManager() {
 }
 
 /**
+ * A remote's Back key steps back a page; see `useRemoteBackKey`. Not on admin
+ * or settings pages or the taste picker, which hold unsaved edits that Back
+ * would discard.
+ */
+function RemoteBackKeyManager() {
+  const { pathname } = useLocation();
+  useRemoteBackKey(!/^\/(admin|settings|taste-seed)(\/|$)/.test(pathname));
+  return null;
+}
+
+/** Lands a remote's focus on each page that opens; see `spatialNavigation`. */
+function FocusLandingManager() {
+  const { key } = useLocation();
+  useEffect(() => pageOpened(), [key]);
+  return null;
+}
+
+/**
  * Tracks history provenance and the direction the page is moving in. A leaf
  * rather than a call inside `AppShell`: the hook reads the location, and
  * subscribing `AppShell` to it would re-render the whole provider stack on
@@ -274,10 +309,16 @@ function NavigationDirectionManager() {
   return null;
 }
 
+/** Sends the person to sign in or choose a profile; they come back to this page if it is theirs. */
+function LeavePage({ to }: { to: string }) {
+  const location = useLocation();
+  useEffect(() => setPageAside(location), [location]);
+  return <Navigate to={leavePageTarget(to, location)} replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const t = useT();
   const { user, pendingPasswordChange, loading, setupLoading } = useAuth();
-  const location = useLocation();
   // Setup status only decides where a signed-out visitor goes; a restored
   // session does not wait for it.
   if (loading || (setupLoading && !user)) {
@@ -289,10 +330,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
   // A temporary password confines the session to choosing a new one.
-  if (pendingPasswordChange) {
-    return <Navigate to={guardRedirectTarget(CHANGE_PASSWORD_PATH, location)} replace />;
-  }
-  if (!user) return <Navigate to={guardRedirectTarget("/login", location)} replace />;
+  if (pendingPasswordChange) return <LeavePage to={CHANGE_PASSWORD_PATH} />;
+  if (!user) return <LeavePage to="/login" />;
   return <>{children}</>;
 }
 
@@ -311,23 +350,30 @@ function SetupGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Shows a page to the active profile. A page someone else was on, reached by
+ * Back or a reload after the person changed, opens Home instead.
+ */
 function RequireProfile({ children }: { children: ReactNode }) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const location = useLocation();
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
+  const person = personId(user, profile);
+  const someoneElses = person !== null && belongsToSomeoneElse(location, person);
+  useLayoutEffect(() => {
+    if (person !== null && !someoneElses) return showPage(location, person);
+  }, [location, person, someoneElses]);
+  if (!profile) return <LeavePage to="/profiles" />;
+  if (someoneElses) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const actingAdmin = useIsActingAdmin();
-  const { profile } = useAuth();
-  const location = useLocation();
   if (!actingAdmin) return <Navigate to="/" replace />;
   // The server keeps admin powers for a session with no profile only while no
   // profile on the account has a PIN or an access limit, so choose the
   // profile first rather than open the admin area onto refusals.
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
-  return <>{children}</>;
+  return <RequireProfile>{children}</RequireProfile>;
 }
 
 function RequirePrimaryOrAdmin({ children }: { children: ReactNode }) {
@@ -481,6 +527,18 @@ function AppChrome() {
   const t = useT();
   const { user, isImpersonating, endImpersonation } = useAuth();
   const navigate = useNavigate();
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+
+  // Runs once the administrator's session is on screen. The page left sends
+  // them to the picker in that same commit; going right after it makes the
+  // picker lead back to where they started.
+  useEffect(() => {
+    if (returnTo === null) return;
+    queueMicrotask(() => {
+      setReturnTo(null);
+      void navigate(returnTo, { replace: true });
+    });
+  }, [returnTo, navigate]);
 
   if (!user?.impersonation || !isImpersonating) {
     return null;
@@ -490,7 +548,7 @@ function AppChrome() {
     const returnPath = loadStoredImpersonationAdminSession()?.returnPath ?? "/admin/users";
 
     try {
-      if (await endImpersonation()) navigate(returnPath, { replace: true });
+      if (await endImpersonation()) setReturnTo(returnPath);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("web.common.shell.endImpersonationFailed"),
@@ -1067,6 +1125,8 @@ function AppShell() {
                         <WebPushSubscriptionSync />
                         <RealtimeEventChannels />
                         <ScrollRestorationManager />
+                        <RemoteBackKeyManager />
+                        <FocusLandingManager />
                         <NavigationDirectionManager />
                         <RouteAnnouncer />
                         <QueryCacheManager />
@@ -1110,6 +1170,13 @@ export default function App() {
   // once against different entries.
   const [router] = useState(() => {
     const router = createBrowserRouter(appRoutes);
+    router.subscribe(({ location }) => {
+      // Back to someone else's page: the guard sends this person Home, but only
+      // once the page would render. Until then their address would show.
+      if (!markEntry(location)) {
+        queueMicrotask(() => void router.navigate("/", { replace: true }));
+      }
+    });
     // Back and Forward can replay transitions remembered before a reload or
     // resize. Those navigations bypass the link and navigate helpers.
     const subscribe = router.subscribe.bind(router);

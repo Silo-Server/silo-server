@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
@@ -116,27 +117,41 @@ func InputUnreadable(err error) bool {
 }
 
 // fallback moves a failed hardware attempt on to software, logging the
-// first failure per accelerator loudly. An input that has no video stream
-// fails the same way in software, so that ends the run. A GPU that cannot
-// decode a file's codec is no fault of the accelerator and is not its first
-// failure.
+// first failure per accelerator and every ffmpeg crash loudly. An input that
+// has no video stream fails the same way in software, so that ends the run. A
+// GPU that cannot decode a file's codec is no fault of the accelerator and is
+// not its first failure.
 func (e *LocalExtractor) fallback(ctx context.Context, accel string) func(mediasample.Attempt, mediasample.AttemptError) bool {
 	return func(attempt mediasample.Attempt, failure mediasample.AttemptError) bool {
 		if !attempt.Hardware {
+			WarnCrash(ctx, e.logger, failure)
 			return true
 		}
 		cause := failure.Cause()
 		if cause == mediasample.ReasonNoStream {
+			WarnCrash(ctx, e.logger, failure)
 			return false
 		}
 		level := slog.LevelDebug
-		if cause != mediasample.ReasonUnsupported && e.hardware.FirstFailure(accel) {
+		first := cause != mediasample.ReasonUnsupported && e.hardware.FirstFailure(accel)
+		if first || failure.Crashed() {
 			level = slog.LevelWarn
 		}
 		e.logger.Log(ctx, level, "trickplay hardware decode failed; using software",
 			"decoder", failure.Decoder, "reason", failure.Reason, "error", failure.Err, "stderr_tail", failure.StderrTail)
 		return true
 	}
+}
+
+// WarnCrash logs an attempt whose ffmpeg crashed, and nothing for any other
+// failure. The run itself can still succeed on a later attempt.
+func WarnCrash(ctx context.Context, logger *slog.Logger, failure mediasample.AttemptError) {
+	if !failure.Crashed() {
+		return
+	}
+	// On a transcode node ffmpeg's log can name a relayed input, a capability.
+	logger.WarnContext(ctx, "ffmpeg crashed while making seek previews",
+		"decoder", failure.Decoder, "error", failure.Err, "stderr_tail", fspath.RedactRelayed(failure.StderrTail))
 }
 
 func readSetting(ctx context.Context, settings SettingsReader, key string) string {

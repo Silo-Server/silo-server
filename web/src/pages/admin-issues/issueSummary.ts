@@ -7,6 +7,7 @@ import type {
 } from "@/api/v2/adminIssues";
 import { numberText, type MessageKey, type TextValues } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatDateTime } from "@/lib/datetime";
 import {
   formatIssuePosition,
@@ -124,7 +125,7 @@ function compactPlayback(t: TextTranslate, playback: AdminIssuePlayback): string
       : "";
     parts.push(`${playback.play_method}${reasons}`);
   }
-  const client = [playback.client_name, playback.client_version].filter(Boolean).join(" ");
+  const client = formatClientVersion(playback);
   if (client) parts.push(client);
   if (playback.device_platform) parts.push(playback.device_platform);
   const target = [playback.target_resolution, playback.target_video_codec]

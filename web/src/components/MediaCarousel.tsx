@@ -84,6 +84,11 @@ interface MediaCarouselProps {
    * row that loads more of itself; it may fire again as the row scrolls.
    */
   onNearEnd?: () => void;
+  /**
+   * The CSS height the row will have. Browsers lay a row out at this height
+   * until they first render it, so a wrong one moves the rows below.
+   */
+  intrinsicHeight?: string;
 }
 
 /**
@@ -254,6 +259,7 @@ export default function MediaCarousel({
   compact = false,
   windowing,
   onNearEnd,
+  intrinsicHeight,
 }: MediaCarouselProps) {
   const t = useT();
   // "Explore all" keeps its one-line width beside a wrapping heading, up to half
@@ -316,7 +322,8 @@ export default function MediaCarousel({
       className="section-row media-carousel group/carousel relative isolate -mt-2 pt-2"
       style={
         {
-          "--carousel-intrinsic-h": carouselIntrinsicHeight(cardPresentation.poster_size),
+          "--carousel-intrinsic-h":
+            intrinsicHeight ?? carouselIntrinsicHeight(cardPresentation.poster_size),
         } as CSSProperties
       }
     >
@@ -331,7 +338,14 @@ export default function MediaCarousel({
             "Explore all" moves to its own line before it would crowd the pin. */}
         <div className={`min-w-10 grow basis-0 ${titleSize}`}>
           {titleHref ? (
-            <Link to={titleHref} className="group/title">
+            <Link
+              to={titleHref}
+              // Stopping on the title would put a stop between every two rows.
+              // With "Explore all" beside it, a remote reaches the page there.
+              data-nav-skip={viewAllHref === titleHref ? "" : undefined}
+              data-nav-row-end={viewAllHref === titleHref ? undefined : ""}
+              className="group/title"
+            >
               {/* The heading and "View" set their own colors, so without "View"
                   an underline is the only hover cue. */}
               <h2
@@ -363,12 +377,13 @@ export default function MediaCarousel({
           <Link
             to={viewAllHref}
             aria-label={t("web.catalog.carousel.exploreAllLabel", { title })}
+            data-nav-row-end
             className={viewAllClass}
           >
             {t("web.catalog.carousel.exploreAll")}
           </Link>
         ) : onViewAll ? (
-          <button onClick={onViewAll} className={viewAllClass}>
+          <button onClick={onViewAll} data-nav-row-end className={viewAllClass}>
             {t("web.catalog.carousel.exploreAll")}
           </button>
         ) : null}
@@ -397,11 +412,18 @@ export default function MediaCarousel({
           className={`embla__viewport -mt-1 overflow-hidden pt-1${viewportPadX}`}
           tabIndex={0}
           aria-label={t("web.catalog.carousel.label")}
+          data-nav-group
           onKeyDown={(e) => {
+            // Only the row itself pages; with a card focused, the arrows move
+            // between cards (see spatialNavigation) and Embla follows focus.
+            // The arrow the row pages with is claimed, so focus stays put.
+            if (e.target !== e.currentTarget) return;
             const key = readingArrowKey(e);
             if (key === "ArrowLeft") {
+              e.preventDefault();
               scrollPrev();
             } else if (key === "ArrowRight") {
+              e.preventDefault();
               scrollNext();
             }
           }}

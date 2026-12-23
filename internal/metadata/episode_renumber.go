@@ -461,7 +461,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if s.dbPool == nil {
 		return nil
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	if err != nil {
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
@@ -608,8 +608,7 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 			return fmt.Errorf("renumber merge: delete duplicate %s: %w", merge.From, err)
 		}
 	}
-	// Deleting episodes can lower the series' last air date (see
-	// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm).
+	// Deleting episodes can lower the series' last air date.
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("renumber merge: %w", err)
 	}
@@ -765,7 +764,7 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("relink: list files of %s: %w", seriesID, err)
 	}
-	rootsByFolder, err := s.configuredNamingRootsForFiles(ctx, files)
+	rootsByFolder, err := namingRootsOfFiles(ctx, tx, files)
 	if err != nil {
 		return nil, err
 	}
@@ -935,7 +934,6 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 	if tag.RowsAffected() == 0 {
 		return nil
 	}
-	// Deleting episodes can lower the series' last air date (see
-	// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm).
+	// Deleting episodes can lower the series' last air date.
 	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{seriesID})
 }
