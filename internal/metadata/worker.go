@@ -456,6 +456,43 @@ func matchIdentityKey(title string, year int) string {
 	return title + "\x00" + strconv.Itoa(year)
 }
 
+// dueWorkChecker is a queue or file claimer that can say, without claiming,
+// whether its next claim could return anything.
+type dueWorkChecker interface {
+	HasDue(ctx context.Context) (bool, error)
+}
+
+var (
+	_ dueWorkChecker = (*MovieMatchQueueRepository)(nil)
+	_ dueWorkChecker = (*SeriesRootMatchQueueRepository)(nil)
+)
+
+type mixedFileChecker interface {
+	HasUnmatchedMixed(ctx context.Context) (bool, error)
+}
+
+// HasWork reports whether ProcessBatch could claim anything. A claimer that
+// cannot say counts as having work.
+func (w *MatchWorker) HasWork(ctx context.Context) (bool, error) {
+	if !w.enableTVSeriesRootQueue || w.seriesClaimer == nil || w.movieClaimer == nil {
+		return true, nil
+	}
+	for _, claimer := range []any{w.seriesClaimer, w.movieClaimer} {
+		checker, ok := claimer.(dueWorkChecker)
+		if !ok {
+			return true, nil
+		}
+		if due, err := checker.HasDue(ctx); due || err != nil {
+			return due, err
+		}
+	}
+	files, ok := w.fileLister.(mixedFileChecker)
+	if !ok {
+		return true, nil
+	}
+	return files.HasUnmatchedMixed(ctx)
+}
+
 // ProcessBatch fetches and processes one batch of unmatched files. Returns the
 // number of files processed.
 func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err error) {

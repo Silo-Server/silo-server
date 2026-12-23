@@ -2599,6 +2599,31 @@ func (r *FileRepository) ClaimUnmatchedNonSeries(ctx context.Context, limit int)
 	return scanMediaFiles(rows)
 }
 
+// unmatchedMixedCond selects the files ClaimUnmatchedMixed takes, from
+// media_files mf joined to media_folders folders.
+const unmatchedMixedCond = `(mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
+			  AND mf.missing_since IS NULL
+			  AND mf.match_suppressed_at IS NULL
+			  AND folders.enabled = true
+			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows', 'movie', 'movies')
+			  AND lower(trim(COALESCE(mf.base_type, ''))) NOT IN ('series', 'movie')`
+
+// HasUnmatchedMixed reports whether ClaimUnmatchedMixed could claim a file.
+func (r *FileRepository) HasUnmatchedMixed(ctx context.Context) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM media_files mf
+			JOIN media_folders folders ON folders.id = mf.media_folder_id
+			WHERE `+unmatchedMixedCond+`
+		)`).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for unmatched mixed files: %w", err)
+	}
+	return found, nil
+}
+
 // ClaimUnmatchedMixed atomically selects unmatched files for mixed libraries
 // only, excluding movie and TV libraries that are routed through dedicated
 // durable queues.
@@ -2612,12 +2637,7 @@ func (r *FileRepository) ClaimUnmatchedMixed(ctx context.Context, limit int) ([]
 			SELECT mf.id
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
-			WHERE (mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
-			  AND mf.missing_since IS NULL
-			  AND mf.match_suppressed_at IS NULL
-			  AND folders.enabled = true
-			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows', 'movie', 'movies')
-			  AND lower(trim(COALESCE(mf.base_type, ''))) NOT IN ('series', 'movie')
+			WHERE `+unmatchedMixedCond+`
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
