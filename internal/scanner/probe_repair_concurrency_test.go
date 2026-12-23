@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -126,15 +128,28 @@ func (r *probeRepairTestRepository) upserts() int {
 	return r.upsertCalls
 }
 
+// writeProbeRepairMedia writes a file with the size and modification time file
+// records, as a scan would have found it.
+func writeProbeRepairMedia(t *testing.T, file *models.MediaFile) {
+	t.Helper()
+	if err := os.WriteFile(file.FilePath, make([]byte, file.FileSize), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file.FilePath, *file.FileModifiedAt, *file.FileModifiedAt); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPlaybackProbeEnsurerCoalescesRepairWithoutLeaderCancellationPoison(t *testing.T) {
 	modified := time.Date(2026, time.August, 14, 12, 0, 0, 0, time.UTC)
 	stale := &models.MediaFile{
 		ID:             42,
-		FilePath:       "/library/movie.mkv",
+		FilePath:       filepath.Join(t.TempDir(), "movie.mkv"),
 		FileSize:       1_000_000,
 		FileModifiedAt: &modified,
 		FileHash:       "source-hash",
 	}
+	writeProbeRepairMedia(t, stale)
 	repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{stale.ID: stale}}
 	probeStarted := make(chan struct{})
 	releaseProbe := make(chan struct{})
@@ -381,6 +396,72 @@ func TestPlaybackProbeEnsurerBoundsDistinctRepairs(t *testing.T) {
 		if err := <-results; err != nil {
 			t.Fatalf("Ensure() error = %v", err)
 		}
+	}
+}
+
+// A file replaced since its scan plays from its own probe. The old file's frame
+// metadata must not reach it, and its probe must not reach the old file's row.
+func TestPlaybackProbeEnsurerKeepsReplacedFileOffTheRow(t *testing.T) {
+	modified := time.Date(2026, time.August, 14, 12, 0, 0, 0, time.UTC)
+	replace := func(t *testing.T, path string, size int, mtime time.Time) {
+		writeProbeRepairMedia(t, &models.MediaFile{FilePath: path, FileSize: int64(size), FileModifiedAt: &mtime})
+	}
+	tests := []struct {
+		name           string
+		before, during func(t *testing.T, path string)
+		wantCarried    bool
+	}{
+		{name: "unchanged", wantCarried: true},
+		{name: "unchanged with a finer mtime than the row stores", wantCarried: true,
+			before: func(t *testing.T, path string) { replace(t, path, 1000, modified.Add(123)) }},
+		{name: "replaced before the probe",
+			before: func(t *testing.T, path string) { replace(t, path, 2000, modified) }},
+		{name: "replaced by a file of the same size",
+			before: func(t *testing.T, path string) { replace(t, path, 1000, modified.Add(time.Minute)) }},
+		{name: "replaced during the probe",
+			during: func(t *testing.T, path string) { replace(t, path, 2000, modified.Add(time.Minute)) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probedAt := modified.Add(time.Hour)
+			row := &models.MediaFile{
+				ID: 42, FilePath: filepath.Join(t.TempDir(), "movie.mkv"), FileSize: 1000, FileModifiedAt: &modified,
+				ProbeSource: "local", ProbeUpdatedAt: &probedAt, Duration: 3600, Container: "mkv", CodecVideo: "hevc",
+				VideoTracks: []models.VideoTrack{{Codec: "hevc", HDR10Plus: true, FrameColorRange: "pc"}},
+				Chapters:    []models.MediaChapter{},
+			}
+			writeProbeRepairMedia(t, row)
+			if tt.before != nil {
+				tt.before(t, row.FilePath)
+			}
+			repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{row.ID: row}}
+			ensurer := &PlaybackProbeEnsurer{
+				fileRepo: repo, ffprobePath: "ffprobe", timeout: 5 * time.Second,
+				probeFile: func(context.Context, string, string) (*ProbeData, error) {
+					if tt.during != nil {
+						tt.during(t, row.FilePath)
+					}
+					probe := completeProbeRepairTestData()
+					probe.VideoTracks[0].HDR10PlusUnchecked = true
+					return probe, nil
+				},
+			}
+
+			got, err := ensurer.EnsureProbeOnly(t.Context(), row)
+			if err != nil {
+				t.Fatalf("EnsureProbeOnly: %v", err)
+			}
+			if NeedsCriticalProbeRepair(got) {
+				t.Fatalf("file on disk is not playable: %+v", got)
+			}
+			track := got.VideoTracks[0]
+			if track.HDR10Plus != tt.wantCarried || track.HDR10PlusUnchecked == tt.wantCarried || (track.FrameColorRange == "pc") != tt.wantCarried {
+				t.Errorf("frame metadata carried = %+v, want carried %v", track, tt.wantCarried)
+			}
+			if repaired := !NeedsCriticalProbeRepair(repo.files[row.ID]); repaired != tt.wantCarried {
+				t.Errorf("row repaired = %v, want %v", repaired, tt.wantCarried)
+			}
+		})
 	}
 }
 

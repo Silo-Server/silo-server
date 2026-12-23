@@ -152,6 +152,14 @@ func sameProbeFileRevision(a, b *models.MediaFile) bool {
 	return normalizeFileModifiedAt(*a.FileModifiedAt).Equal(normalizeFileModifiedAt(*b.FileModifiedAt))
 }
 
+// fileOnDiskMatchesRow reports whether the file on disk still has the size and
+// modification time its row was written from, which is how a scan recognizes an
+// unchanged file. A file that cannot be checked does not match.
+func fileOnDiskMatchesRow(ctx context.Context, file *models.MediaFile) bool {
+	info, err := probeFileInfo(ctx, file.FilePath)
+	return err == nil && sameFileOnDisk(file.FileSize, file.FileModifiedAt, info)
+}
+
 // videoTracksHaveLegacyDVProvenance reports whether a Dolby Vision track was
 // written by a probe generation that predates the DV provenance columns. Those
 // rows decode to explicit false, which is indistinguishable from a genuine
@@ -524,27 +532,44 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
+			if !fileOnDiskMatchesRow(sharedCtx, current) {
+				return nil, err
+			}
 			return e.recordProbeRejection(sharedCtx, current, err)
 		}
 		if err != nil || probe == nil {
 			return nil, err
 		}
+		// ffprobe read whatever is at the path now, and no scan may have seen
+		// a replacement yet. Checked after the probe, this covers a file
+		// replaced before it or during it. The replacement plays from its own
+		// probe, but only a scan may write that to the row.
+		matchesRow := fileOnDiskMatchesRow(sharedCtx, current)
+		var unsaved *models.MediaFile
 		// The probe may have used all of probeCtx, its end read included;
 		// the write it earned gets its own deadline. Reconcile against the
 		// locked latest row so concurrent backfill writes survive and a
 		// replaced file revision is never overwritten with a stale probe.
 		writeCtx, cancelWrite := context.WithTimeout(sharedCtx, lookupTimeout)
 		defer cancelWrite()
-		return e.fileRepo.SaveProbeRepair(writeCtx, current.ID, func(latest *models.MediaFile) (*models.MediaFile, bool) {
+		saved, err := e.fileRepo.SaveProbeRepair(writeCtx, current.ID, func(latest *models.MediaFile) (*models.MediaFile, bool) {
 			if latest == nil || !sameProbeFileRevision(current, latest) || !NeedsCriticalProbeRepair(latest) {
 				return nil, false
 			}
 			updated := *latest
 			applyProbeData(&updated, probe, "local")
-			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
 			carryUnprobedChapters(latest.Chapters, &updated)
+			if !matchesRow {
+				unsaved = &updated
+				return nil, false
+			}
+			carryCheckedHDR10Plus(latest.VideoTracks, updated.VideoTracks)
 			return &updated, true
 		})
+		if err == nil && unsaved != nil {
+			return unsaved, nil
+		}
+		return saved, err
 	})
 	select {
 	case <-ctx.Done():

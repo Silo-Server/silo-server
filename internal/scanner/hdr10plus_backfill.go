@@ -396,7 +396,7 @@ func onDiskOutcome(ctx context.Context, c hdr10PlusCandidate, info fs.FileInfo, 
 			"component", "scanner", "file_id", c.id, "path", c.path, "error", err)
 		return hdr10PlusOutcomeUnreadable, false
 	}
-	if info.Size() != c.size || (c.modifiedAt != nil && !sameFileModifiedAt(c.modifiedAt, info.ModTime())) {
+	if !sameFileOnDisk(c.size, c.modifiedAt, info) {
 		return hdr10PlusOutcomeChanged, false
 	}
 	return 0, true

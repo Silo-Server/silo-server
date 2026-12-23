@@ -310,7 +310,7 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	// A row stored without an mtime can only be checked on size. Nothing is
 	// recorded: the difference is what this read saw on disk, and the scan
 	// that rewrites the row settles it.
-	if info != nil && (info.Size() != c.size || (c.modifiedAt != nil && !sameFileModifiedAt(c.modifiedAt, info.ModTime()))) {
+	if info != nil && !sameFileOnDisk(c.size, c.modifiedAt, info) {
 		return matroskaTrackOutcomeChanged, nil
 	}
 	if err != nil {

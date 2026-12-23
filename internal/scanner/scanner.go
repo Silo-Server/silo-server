@@ -4286,6 +4286,12 @@ func sameFileModifiedAt(existing *time.Time, current time.Time) bool {
 	return normalizeFileModifiedAt(*existing).Equal(normalizeFileModifiedAt(current))
 }
 
+// sameFileOnDisk reports whether info is the file revision a row describes. A
+// row stored without an mtime can only be checked on size.
+func sameFileOnDisk(size int64, modifiedAt *time.Time, info os.FileInfo) bool {
+	return info.Size() == size && (modifiedAt == nil || sameFileModifiedAt(modifiedAt, info.ModTime()))
+}
+
 func normalizeFileModifiedAt(ts time.Time) time.Time {
 	return models.NormalizeFileModifiedAt(ts)
 }

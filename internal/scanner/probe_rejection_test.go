@@ -387,6 +387,26 @@ func TestPlaybackProbeEnsurerRecordsAndClearsProbeRejection(t *testing.T) {
 	}
 }
 
+// A replacement ffprobe rejects, such as one still being copied, must not mark
+// the row of the file it replaced as damaged.
+func TestPlaybackProbeEnsurerDoesNotMarkReplacedFile(t *testing.T) {
+	media := filepath.Join(t.TempDir(), "S01E04.mkv")
+	if err := os.WriteFile(media, []byte("partial copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := &models.MediaFile{ID: 10, FilePath: media, FileSize: 1000}
+	repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}}
+	ensurer := &PlaybackProbeEnsurer{fileRepo: repo, ffprobePath: writeRejectingFFprobe(t), timeout: 5 * time.Second}
+
+	got, err := ensurer.EnsureProbeOnly(t.Context(), file)
+	if err == nil {
+		t.Fatal("a rejected replacement should report the probe error")
+	}
+	if got.ProbeRejected() || repo.markCalls != 0 {
+		t.Fatalf("replaced file's row was marked as damaged (mark calls %d)", repo.markCalls)
+	}
+}
+
 func TestPlaybackProbeEnsurerKeepsProbedRowsOnRejection(t *testing.T) {
 	probedAt := time.Now().UTC()
 	// Probed once, but missing chapters, so it is due for a repair probe.
@@ -648,7 +668,8 @@ printf '%%s\n' '{"format":{"format_name":"%s","probe_score":100,"start_time":"%s
 // repaired despite such a read, as a library scan treats the file as whole.
 func TestPlaybackProbeEnsurerKeepsFileCutShortMarked(t *testing.T) {
 	media := filepath.Join(t.TempDir(), "Movie (2020).mp4")
-	if err := os.WriteFile(media, []byte("readable header bytes"), 0o600); err != nil {
+	content := []byte("readable header bytes")
+	if err := os.WriteFile(media, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -670,7 +691,7 @@ if [ "$1" = "-read_intervals" ]; then
 fi
 printf '%%s\n' '{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","probe_score":100,"start_time":"0.000000","duration":"60.000000"},"streams":[{"codec_type":"audio","codec_name":"aac","duration":"60.000000"}]}'
 `, tc.tail, tc.tailExit))
-		file := &models.MediaFile{ID: 10, FilePath: media}
+		file := &models.MediaFile{ID: 10, FilePath: media, FileSize: int64(len(content))}
 		if tc.marked {
 			markedAt := time.Now().UTC()
 			file.ProbeFailedAt = &markedAt
