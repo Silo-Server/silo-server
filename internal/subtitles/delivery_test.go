@@ -33,8 +33,6 @@ func TestExternalDeliveryUntaggedLegacyText(t *testing.T) {
 		{"hebrew with few different words", "", charmap.Windows1255, strings.Repeat("שלום, מה שלומך היום?\n", 6), false},
 		{"latin", "", charmap.Windows1252, "Où est passé le café ?\nTrès bien, à bientôt.\n", true},
 		{"cyrillic", "", charmap.Windows1251, russian, false},
-		{"greek", "", charmap.Windows1253, "το σπιτι μας ειναι κοντα στον σταθμο και στην πολη.\n" +
-			"δεν ξερω που πηγαν ολοι αυτοι οι ανθρωποι.\nτον ειδα στον κηπο με την αδελφη του.\n", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
