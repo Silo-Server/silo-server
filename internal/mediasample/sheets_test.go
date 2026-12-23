@@ -314,7 +314,8 @@ func TestRunSheetsFillsMissingSamples(t *testing.T) {
 }
 
 func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
-	listLog := ""
+	const droppedKeyframe = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
+	var listLog, windowLog string
 	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
 	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
 	window := &fakeSheets{
@@ -323,6 +324,7 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	}
 	runner := Runner{Exec: func(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
+			_, _ = io.WriteString(stderr, windowLog)
 			return window.exec(ctx, path, args, stdin, stdout, stderr)
 		}
 		if err := list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
@@ -364,7 +366,7 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 
 	// The hole itself can make the decoder log a dropped keyframe, which
 	// must not excuse the window from the check.
-	listLog = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
+	listLog = droppedKeyframe
 	_, err = runner.Run(t.Context(), req)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want recovery across a hole rejected after a logged drop", err)
@@ -382,8 +384,17 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want an MP4's lost keyframes noticed", err)
 	}
-	window.damagedKeys = nil
 	list.format = "matroska,webm"
+
+	// Some Matroska files flag ordinary pictures as keyframes. The parser
+	// clears those flags too, and the file is whole.
+	window.damagedKeys = []float64{12, 22}
+	window.keyPackets = []float64{0, 10, 20, 30}
+	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
+	if _, err = runner.Run(t.Context(), req); err != nil {
+		t.Fatalf("a whole file with too many keyframe flags: %v", err)
+	}
+	window.damagedKeys = nil
 
 	// A sample whose own keyframe precedes the hole is not stale, even when
 	// the hole starts right at it.
@@ -399,7 +410,9 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	}
 	window.packetGaps = nil
 
-	// A silent retry must not relax the normal fill limit on truncated input.
+	// The retry must not relax the normal fill limit on truncated input, even
+	// if it drops a keyframe: it skips no reference picture that would
+	// explain one in a whole file.
 	req = sheetsRequest(secondsFrom(5, 10, 80), 10, 8)
 	window.packetEnd = 700
 	window.keyPackets = secondsFrom(0, 10, 70)
@@ -410,6 +423,11 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	_, err = runner.Run(t.Context(), req)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want truncated recovery rejected", err)
+	}
+	windowLog = droppedKeyframe
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want truncated recovery rejected after a logged drop", err)
 	}
 }
 
