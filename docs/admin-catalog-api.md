@@ -170,9 +170,10 @@ when items carry the stored metadata above and the listing accepts
 that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
-`image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`, and
+`lock_changes`, true when metadata edits accept `lock_fields` and
+`unlock_fields`, `image_slot_locks`, true when `locked_fields` takes one lock
+per image and an image pick locks only that image, `episode_stills`, true when
+an episode's image list offers stills and an upload accepts `type: "still"`, and
 `custom_tags`, true when the metadata update accepts `custom_tags` and
 `GET /api/v2/catalog/custom-tags` is served.
 
@@ -572,7 +573,17 @@ locks, which cover its title, overview and air date; an episode also accepts
 those and the runtime lock. Any other number on those targets is dropped without an error:
 `10` locks on the parent series, and their numbers can't lock because
 refreshes find the rows by them. Each row's locks are its own, so clearing a
-series' locks leaves its seasons' and episodes' in place. A correction that
+series' locks leaves its seasons' and episodes' in place.
+
+Sending `locked_fields` replaces the whole list, so it drops a lock another
+editor set since the caller read the item. `lock_fields` and `unlock_fields` add
+and remove the locks they name and keep the rest, whatever the caller last read;
+a control that toggles one lock should use them. Null or an empty array changes
+nothing. A `422` answers either one sent with `locked_fields`, a lock named in
+both, and a number that is no `MetadataField`. The admin catalog capabilities
+report `lock_changes` where they are accepted.
+
+A correction that
 replaces the show, by an Identify or a corrected NFO, clears the season and
 episode locks, resets the values they held and empties the title details above;
 an Identify that confirms the same show keeps them. A locked title or overview
@@ -580,8 +591,7 @@ shows in every language unless a manual or AI translation of the overview exists
 
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
-replay. No additional optimistic concurrency or request replay receipt is
-introduced. Existing native viewers and Jellyfin reads remain separate from
+replay. The metadata edit has no `If-Match` and no request replay receipt. Existing native viewers and Jellyfin reads remain separate from
 these curation actions.
 
 ## Episode order

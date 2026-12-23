@@ -44,7 +44,7 @@ describe("EditMetadataPanel", () => {
     );
     expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
       overview: "New overview",
-      locked_fields: [1],
+      lock_fields: [1],
     });
   });
 });

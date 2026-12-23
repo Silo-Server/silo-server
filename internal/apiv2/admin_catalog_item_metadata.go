@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,7 +58,9 @@ type AdminItemMetadataUpdate struct {
 	TvdbID           *string   `json:"tvdb_id,omitempty" nullable:"true" doc:"TheTVDB ID, stored trimmed; an empty string clears it"`
 	SeasonNumber     *int      `json:"season_number,omitempty" nullable:"true"`
 	EpisodeNumber    *int      `json:"episode_number,omitempty" nullable:"true"`
-	LockedFields     *[]int    `json:"locked_fields,omitempty" nullable:"true"`
+	LockedFields     *[]int    `json:"locked_fields,omitempty" nullable:"true" doc:"Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks"`
+	LockFields       []int     `json:"lock_fields,omitempty" nullable:"true" maxItems:"50" doc:"Locks to add; every other stored lock stays. Null or an empty array adds none. Answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted"`
+	UnlockFields     []int     `json:"unlock_fields,omitempty" nullable:"true" maxItems:"50" doc:"Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored"`
 	CustomTags       *[]string `json:"custom_tags,omitempty" nullable:"true" maxItems:"50" doc:"Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted" example:"[\"gore\"]"`
 }
 type AdminItemMetadataUpdateInput struct {
@@ -237,6 +240,8 @@ const (
 // fail the write (release_date and air_date, a 500) or store the value as
 // given. Null decodes to nil and clears the date.
 //
+// It also refuses lock changes lockChangeErrors finds fault with.
+//
 // It first normalizes each provider ID in the body: trimmed, an IMDb ID in
 // lowercase, and a TMDB ID without the slug a TMDB URL carries. Lookups
 // compare these IDs exactly, so a padded or slugged value would miss the item,
@@ -284,10 +289,33 @@ func rejectMalformedMetadata(body *AdminItemMetadataUpdate) *Problem {
 			errs = append(errs, ProblemError{Location: locationBody + "." + id.member, Code: codeInvalid, Detail: id.detail})
 		}
 	}
+	errs = append(errs, lockChangeErrors(body)...)
 	if len(errs) == 0 {
 		return nil
 	}
 	return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+}
+
+// lockChangeErrors refuses lock changes that contradict each other or name no
+// field. metadata.FieldSeries is the last field.
+func lockChangeErrors(body *AdminItemMetadataUpdate) []ProblemError {
+	var errs []ProblemError
+	for _, change := range []struct {
+		member string
+		fields []int
+	}{{"lock_fields", body.LockFields}, {"unlock_fields", body.UnlockFields}} {
+		location := locationBody + "." + change.member
+		if len(change.fields) > 0 && body.LockedFields != nil {
+			errs = append(errs, ProblemError{Location: location, Code: codeInvalid, Detail: "cannot be combined with locked_fields"})
+		}
+		if slices.ContainsFunc(change.fields, func(f int) bool { return f < 0 || f > int(metadata.FieldSeries) }) {
+			errs = append(errs, ProblemError{Location: location, Code: codeInvalid, Detail: "expected metadata field numbers"})
+		}
+	}
+	if slices.ContainsFunc(body.UnlockFields, func(f int) bool { return slices.Contains(body.LockFields, f) }) {
+		errs = append(errs, ProblemError{Location: locationBody + ".unlock_fields", Code: codeInvalid, Detail: "names a lock lock_fields adds"})
+	}
+	return errs
 }
 
 // clearedItemMetadataFields lists the clearable members the body sets to

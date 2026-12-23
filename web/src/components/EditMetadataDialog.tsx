@@ -288,12 +288,13 @@ function EditMetadataForm({
       data.episode_number = form.episode_number;
 
     if (fieldLockMap && lockOverrides.size > 0) {
-      const originalLocked = new Set(item.locked_fields ?? []);
-      const currentLocked = Array.from(lockedFields).sort();
-      const originalSorted = Array.from(originalLocked).sort();
-      if (JSON.stringify(currentLocked) !== JSON.stringify(originalSorted)) {
-        data.locked_fields = currentLocked;
-      }
+      // Only the locks changed here, so one another editor set stays.
+      const stored = new Set(item.locked_fields ?? []);
+      const changed = [...lockOverrides].filter(([field, locked]) => locked !== stored.has(field));
+      const added = changed.filter(([, locked]) => locked).map(([field]) => field);
+      const removed = changed.filter(([, locked]) => !locked).map(([field]) => field);
+      if (added.length > 0) data.lock_fields = added;
+      if (removed.length > 0) data.unlock_fields = removed;
     }
     return data;
   }

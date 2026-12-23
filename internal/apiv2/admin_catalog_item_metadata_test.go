@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -42,5 +43,26 @@ func adminCatalogItemMetadataFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "admin_item_refresh_queued", operationID: "refreshAdminItemMetadata", method: "POST", path: Prefix + "/admin/items/item-1/refresh-metadata", body: `{"mode":"complete"}`, headers: bearer(memberToken), status: 202, schema: "#/components/schemas/AdminTaskJob", assertHeaders: []string{"Content-Type", "Location", "Retry-After"}, scenario: "A delegated curator receives a persisted refresh job without administrator-only payloads."},
 		{name: "admin_item_metadata_updated", operationID: "updateAdminItemMetadata", method: "PATCH", path: Prefix + "/admin/items/item-1/metadata", body: `{"title":"Updated"}`, headers: bearer(memberToken), status: 200, schema: "#/components/schemas/CatalogItemDetail", assertHeaders: []string{"Content-Type"}, scenario: "Successful curation returns canonical catalog detail after persistence."},
+	}
+}
+
+// Lock changes that contradict each other are refused, and one lock added while
+// another is removed is accepted.
+func TestLockChangesRejectContradictions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		body    AdminItemMetadataUpdate
+		refused bool
+	}{
+		{"add and remove", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{15}}, false},
+		{"with a replacement list", AdminItemMetadataUpdate{LockedFields: &[]int{}, LockFields: []int{14}}, true},
+		{"the same lock both ways", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{14}}, true},
+		{"no such field", AdminItemMetadataUpdate{UnlockFields: []int{1 << 40}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if problem := rejectMalformedMetadata(&tc.body); (problem != nil) != tc.refused {
+				t.Errorf("problem = %v, want refused %v", problem, tc.refused)
+			}
+		})
 	}
 }

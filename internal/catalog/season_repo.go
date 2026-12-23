@@ -532,10 +532,13 @@ func (r *SeasonRepository) UpdateMetadata(ctx context.Context, contentID string,
 	addString(childColumnImdbID, upd.ImdbID)
 	addString(childColumnTmdbID, upd.TmdbID)
 	addString(childColumnTvdbID, upd.TvdbID)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, seasonLockedColumns, seasonArtworkLocks))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, seasonLockedColumns, seasonArtworkLocks)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("season_number", upd.SeasonNumber)
 	addString("air_date", upd.AirDate)

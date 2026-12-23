@@ -19421,6 +19421,8 @@ export interface components {
       item_metadata_reset: boolean;
       /** @description listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server */
       item_posters: boolean;
+      /** @description updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this */
+      lock_changes?: boolean;
       /** @description listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork */
       metadata_listing: boolean;
       /** @description Opaque revision of this document */
@@ -24814,6 +24816,9 @@ export interface components {
       imdb_id?: string | null;
       /** @description Null clears the stored date */
       last_air_date?: string | null;
+      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. Answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
+      lock_fields?: number[] | null;
+      /** @description Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks */
       locked_fields?: number[] | null;
       networks?: string[] | null;
       original_title?: string | null;
@@ -24857,6 +24862,8 @@ export interface components {
       tmdb_id?: string | null;
       /** @description TheTVDB ID, stored trimmed; an empty string clears it */
       tvdb_id?: string | null;
+      /** @description Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored */
+      unlock_fields?: number[] | null;
       /** Format: int64 */
       year?: number | null;
     };

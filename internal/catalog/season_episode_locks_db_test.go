@@ -181,3 +181,56 @@ func TestSeasonEpisodeEditsKeepTitleDetailsDB(t *testing.T) {
 		}
 	}
 }
+
+// Two editors who read the same lock list each change one lock. The later write
+// waits for the earlier one and must keep its lock, on a series, a season and
+// an episode.
+func TestLockChangesKeepConcurrentLocksDB(t *testing.T) {
+	ctx := context.Background()
+	f := newArtworkLockFixture(t, "lock-changes")
+	for _, tc := range []struct {
+		name, table, id string
+		update          func(context.Context, string, *MetadataUpdate) error
+		stored          int // held before both edits
+		first, second   int // each editor's added lock
+	}{
+		{"series", "media_items", f.seriesID, f.details.UpdateMediaItemMetadata, fieldOverviewLocked, fieldPosterLocked, fieldBackdropLocked},
+		{"season", "seasons", f.season.ContentID, f.details.UpdateSeasonMetadata, fieldOverviewLocked, fieldPosterLocked, fieldBackdropLocked},
+		{"episode", "episodes", f.episode.ContentID, f.details.UpdateEpisodeMetadata, fieldOverviewLocked, fieldNameLocked, fieldStillLocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.update(ctx, tc.id, &MetadataUpdate{LockedFields: &[]int{tc.stored}}); err != nil {
+				t.Fatal(err)
+			}
+			// The first editor's write holds the row until the second waits on it.
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `UPDATE `+tc.table+` SET locked_fields = array_append(locked_fields, $2) WHERE content_id = $1`, tc.id, tc.first); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- tc.update(ctx, tc.id, &MetadataUpdate{LockFields: []int{tc.second}, UnlockFields: []int{tc.stored}})
+			}()
+			waitForLockWaiter(t, f.pool, tx.Conn().PgConn().PID())
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var got []int
+			if err := f.pool.QueryRow(ctx, `SELECT locked_fields FROM `+tc.table+` WHERE content_id = $1`, tc.id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			want := []int{tc.first, tc.second}
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("locked_fields = %v, want %v", got, want)
+			}
+		})
+	}
+}

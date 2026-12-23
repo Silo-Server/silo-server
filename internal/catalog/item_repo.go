@@ -3037,13 +3037,6 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 			argIdx++
 		}
 	}
-	addIntArray := func(col string, val *[]int) {
-		if val != nil {
-			setClauses = append(setClauses, fmt.Sprintf("%s = $%d", col, argIdx))
-			args = append(args, *val)
-			argIdx++
-		}
-	}
 
 	addString("title", upd.Title)
 	addString("sort_title", upd.SortTitle)
@@ -3088,7 +3081,12 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addString("imdb_id", upd.ImdbID)
 	addString("tmdb_id", upd.TmdbID)
 	addString("tvdb_id", upd.TvdbID)
-	addIntArray("locked_fields", upd.LockedFields)
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int { return append([]int{}, fields...) })
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
+	}
 	addString("poster_path", upd.PosterPath)
 	if upd.PosterPath != nil && upd.PosterSourcePath == nil {
 		// An explicit poster override invalidates the provider-origin source
@@ -3135,7 +3133,7 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	if tag.RowsAffected() == 0 {
 		return ErrItemNotFound
 	}
-	if upd.Runtime != nil || upd.LockedFields != nil {
+	if upd.Runtime != nil || upd.changesLocks() {
 		// Removing the runtime lock restores the file-derived value even
 		// when an unchanged audiobook will be skipped by the next scan.
 		if _, err := tx.Exec(ctx, `SELECT refresh_audiobook_runtime(ARRAY[$1]::text[])`, contentID); err != nil {

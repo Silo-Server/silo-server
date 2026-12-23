@@ -6351,6 +6351,10 @@
             "description": "listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server",
             "type": "boolean"
           },
+          "lock_changes": {
+            "description": "updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this",
+            "type": "boolean"
+          },
           "metadata_listing": {
             "description": "listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork",
             "type": "boolean"
@@ -19218,7 +19222,20 @@
               "null"
             ]
           },
+          "lock_fields": {
+            "description": "Locks to add; every other stored lock stays. Null or an empty array adds none. Answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "locked_fields": {
+            "description": "Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -19353,6 +19370,18 @@
             "description": "TheTVDB ID, stored trimmed; an empty string clears it",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "unlock_fields": {
+            "description": "Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
               "null"
             ]
           },

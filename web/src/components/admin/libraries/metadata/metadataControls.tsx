@@ -4,7 +4,7 @@ import { Lock, Unlock } from "lucide-react";
 import type { ItemDetail } from "@/api/types";
 import { useItemLockListWritePending, useUpdateItemMetadata } from "@/hooks/queries/items";
 import { useClampCut } from "@/hooks/useClampCut";
-import { toggleLockedField } from "@/components/EditMetadataDialog.form";
+import { lockChange } from "@/components/EditMetadataDialog.form";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -53,10 +53,7 @@ export function SlotLockToggle({
             ? lockedHint
             : unlockedHint
       }
-      onClick={() =>
-        owner &&
-        update.mutate({ locked_fields: toggleLockedField(owner.locked_fields, field, !ownLock) })
-      }
+      onClick={() => owner && update.mutate(lockChange(field, !ownLock))}
       className={cn(
         "focus-visible:ring-ring/50 inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1.5 text-[0.625rem] font-medium outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
         className,
