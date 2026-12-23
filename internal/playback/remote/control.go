@@ -766,8 +766,11 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 			return ErrInvalid
 		}
 		reason := resp.Result
-		if r.unsupported == cmd.ID {
+		switch {
+		case r.unsupported == cmd.ID:
 			reason = reasonUnsupported
+		case reason == resultDeclined && (r.Devices[who] == nil || r.Devices[who].isTV()):
+			reason = statusFailed // Nobody said no. A TV declines when it is busy.
 		}
 		switch resp.Result {
 		case statusFailed, resultDeclined:

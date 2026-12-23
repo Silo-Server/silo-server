@@ -143,7 +143,9 @@ A receiving device answers `respondRemotePlayback` with the exact
 the same response. Only the receiver can acknowledge its commands.
 
 1. For an `offer`, check eligibility. A phone needs consent unless its
-   viewer explicitly requested the pull. Report `ready` or `declined`.
+   viewer explicitly requested the pull. Report `ready` or `declined`. A
+   phone reports `declined` only when its viewer says no. When it is busy or
+   nobody answers in time, it reports `failed`.
 2. On `yield` or `stop`, close the matching player with the normal v3 stop
    and its final sample. Wait for the durable stop before reporting `ended`.
 3. On `start` or `restore`, use the command's new `playback_attempt_id`,
@@ -200,9 +202,11 @@ An `add` completes when at least one screen starts. `skipped` names the
 screens that declined, did not answer or failed. A `move` that does not
 reach its destination names it there too. When none starts, `reason`
 `version_unsupported` means a screen cannot play the version the source plays.
-All screens play the same version, so tell the viewer to pick another one. A
-shared control completes when at
-least one screen carries it out. A newer seek replaces an unanswered seek,
+All screens play the same version, so tell the viewer to pick another one.
+`declined` means the viewer of a phone said no. A TV that declines because it
+is busy counts as `failed`.
+
+A shared control completes when at least one screen carries it out. A newer seek replaces an unanswered seek,
 and a newer Play or Pause replaces an unanswered Play or Pause. The two
 kinds wait for each other, so a screen has one command at a time.
 

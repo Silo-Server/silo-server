@@ -381,3 +381,30 @@ func TestFirstFrameAfterSourceDepartureSettlesAsStandalone(t *testing.T) {
 		t.Fatal("late player still waiting for a group with no source")
 	}
 }
+
+// The sender reads "declined" only if a person said no, and not if a TV was busy.
+func TestOnlyAPersonDeclines(t *testing.T) {
+	for _, action := range []string{actionAdd, actionMove} {
+		for _, test := range []struct{ platform, result, want string }{
+			{"ios", resultDeclined, resultDeclined},
+			{"android", resultDeclined, resultDeclined},
+			{"ios", statusFailed, statusFailed},
+			{platformTVOS, resultDeclined, statusFailed},
+			{platformRoku, resultDeclined, statusFailed},
+		} {
+			r := roomForTest()
+			r.Devices["bed"].Platform = test.platform
+			ask := OperationRequest{ID: uuid.NewString(), Action: action, SourceID: "office", SessionID: "first", TargetIDs: []string{"bed"}}
+			if err := r.operate("phone", ask, 100); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.respond("bed", response(r.snapshot("bed", 100).Commands[0], test.result), "", 200); err != nil {
+				t.Fatal(err)
+			}
+			got := r.snapshot("phone", 200).Operations[0]
+			if got.Status != statusFailed || got.Reason != test.want || !slices.Equal(got.Skipped, []string{r.Devices["bed"].Name}) {
+				t.Errorf("%s: %s answers %s: %+v, want %s", action, test.platform, test.result, got, test.want)
+			}
+		}
+	}
+}
