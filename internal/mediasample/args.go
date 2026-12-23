@@ -222,8 +222,15 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 	// later, and the timing log has no packet time. genpts fills each
 	// missing PTS from the stream's later DTS before decoding; packets that
 	// carry one keep it.
+	demuxFlags := "+genpts"
+	if req.Window.verifyKeyframes {
+		// The parser clears the keyframe flag of a packet it cannot read, so
+		// a damaged MP4 keyframe would go missing from the timing log too.
+		// Without it the packets keep the flags the container gives them.
+		demuxFlags += "+noparse"
+	}
 	args = append(args,
-		"-fflags", "+genpts",
+		"-fflags", demuxFlags,
 		"-ss", formatSeconds(req.Window.StartSeconds),
 		"-t", formatSeconds(req.Window.DurationSeconds),
 		"-i", req.Input,

@@ -298,20 +298,23 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			var loggedDrop, illegalShortTerm bool
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop), watchIllegalShortTerm(&illegalShortTerm))
+			loggedDrop := false
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop))
 			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
 			// H.264 can lose open-GOP keyframes without a message (see
 			// above), and a keyframes-only window loses the same ones, so
-			// the window decodes the reference pictures and checks what it
-			// decoded against the packets it read (verifyKeyframes).
-			if !loggedDrop && header.info.VideoCodec != "h264" {
+			// the window decodes the reference pictures. Damage to the file
+			// empties a list too, with or without a message, so the window
+			// also checks what it decoded against the packets it read
+			// (verifyKeyframes).
+			h264 := header.info.VideoCodec == "h264"
+			if !loggedDrop && !h264 {
 				return result, failure
 			}
-			window.verifyKeyframes = !loggedDrop
-			window.referencePictures = illegalShortTerm || window.verifyKeyframes
+			window.verifyKeyframes = h264
+			window.referencePictures = h264
 			listFailure = failure
 		}
 	}
@@ -427,14 +430,6 @@ const illegalShortTermMessage = "illegal short term buffer state"
 // illegalShortTermMessage.
 func droppedKeyframe(line string) bool {
 	return strings.Contains(line, duplicatePOCMessage) || strings.Contains(line, illegalShortTermMessage)
-}
-
-// watchIllegalShortTerm returns a log handler that sets *seen once ffmpeg
-// logs illegalShortTermMessage.
-func watchIllegalShortTerm(seen *bool) func(string) {
-	return func(line string) {
-		*seen = *seen || strings.Contains(line, illegalShortTermMessage)
-	}
 }
 
 // watchDuplicatePOC returns a log handler that sets *seen once ffmpeg logs

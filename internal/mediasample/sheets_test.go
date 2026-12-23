@@ -304,6 +304,7 @@ func TestRunSheetsFillsMissingSamples(t *testing.T) {
 }
 
 func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
+	listLog := ""
 	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
 	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
 	window := &fakeSheets{
@@ -319,6 +320,8 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 		}
 		if slices.Contains(args, "copy") {
 			_, _ = io.WriteString(stderr, "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n")
+		} else {
+			_, _ = io.WriteString(stderr, listLog)
 		}
 		return nil
 	}}
@@ -348,6 +351,15 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want recovery across a hole rejected", err)
 	}
+
+	// The hole itself can make the decoder log a dropped keyframe, which
+	// must not excuse the window from the check.
+	listLog = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want recovery across a hole rejected after a logged drop", err)
+	}
+	listLog = ""
 
 	// A sample whose own keyframe precedes the hole is not stale, even when
 	// the hole starts right at it.

@@ -155,13 +155,13 @@ type sheetAssembler struct {
 	// goes on after its video ends, which a truncated file does not, so they
 	// show the last frame like a gap in the video does.
 	audioEnd float64
-	// A window whose decoder dropped keyframes (see droppedKeyframe), or
-	// that may have lost them without a message (verifyKeyframes, see
-	// Window), gives the samples after each lost keyframe an earlier one.
-	// The times of the frames decoded and of the keyframe packets read find
-	// those samples, which then count as filled. A keyframe packet without a
-	// time leaves them unknown (untimedKey). A verified window also counts
-	// the samples after a stretch without video packets (videoTimes, see
+	// A window whose decoder dropped keyframes (see droppedKeyframe), or that
+	// replaces an empty H.264 list (verifyKeyframes, see Window), gives the
+	// samples after each lost keyframe an earlier one. The times of the
+	// frames decoded and of the keyframe packets read find those samples,
+	// which then count as filled. A keyframe packet without a time leaves
+	// them unknown (untimedKey). A verified window also counts the samples
+	// after a stretch without video packets (videoTimes, see
 	// maxVideoGapSeconds).
 	verifyKeyframes  bool
 	droppedKeyframes bool

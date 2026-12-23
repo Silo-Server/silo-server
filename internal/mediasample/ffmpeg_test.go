@@ -127,6 +127,47 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 	}
 }
 
+// TestRunSheetsRejectsAnH264MP4WithZeroedData samples an H.264 MP4 whose
+// second half is zeroed, as an incomplete download leaves it. Its sample
+// table still times every packet, so the only sign of the lost keyframes is
+// that they do not decode. The read that replaces the empty list must not
+// pass off the last intact keyframe as theirs.
+func TestRunSheetsRejectsAnH264MP4WithZeroedData(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	clip := filepath.Join(t.TempDir(), "clip.mp4")
+	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=30",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-threads", "1",
+		"-x264-params", "keyint=30:min-keyint=30:scenecut=0:bframes=3", "-movflags", "+faststart", "-an", clip).CombinedOutput(); err != nil {
+		t.Skipf("cannot generate the clip: %v: %s", err, output)
+	}
+	req := Request{Input: clip, Samples: &Samples{Seconds: secondsFrom(5, 10, 10)},
+		Sheets: &SheetsOutput{TileWidth: 24, TileHeight: 16, Columns: 5, Rows: 2, Quality: 80}, Threads: 1}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := (Runner{FFmpegPath: ffmpeg}).Run(ctx, req); err != nil {
+		t.Fatalf("sampling the intact clip: %v", err)
+	}
+
+	data, err := os.ReadFile(clip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The index precedes the media data, so only pictures are lost.
+	media := bytes.Index(data, []byte("mdat"))
+	if media < 0 {
+		t.Fatal("the clip has no mdat box")
+	}
+	clear(data[media+(len(data)-media)/2:])
+	if err := os.WriteFile(clip, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := (Runner{FFmpegPath: ffmpeg}).Run(ctx, req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("frames %+v error %v, want the zeroed half rejected", result.SheetFrames, err)
+	}
+}
+
 // TestRunSheetsReadsAnMP4ThatReturnsToItsFirstSampleDescription samples an
 // H.264 MP4 whose track plays three sections under sample descriptions 1, 2
 // and 1 again, each holding its parameter sets as libx264 writes them for
