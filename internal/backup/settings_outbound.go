@@ -217,11 +217,19 @@ func (b outboundBundle) clear(ctx context.Context, tx pgx.Tx, cipher *secret.Cip
 // with a credential among liveOwn, the server-specific settings the live
 // server supplies afterwards, is the live server's, so it is reported as
 // kept; its other settings alone, such as a push relay's address while it
-// waits to be registered again, connect nowhere.
-func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, cipher *secret.Cipher, liveOwn []string, out io.Writer) error {
+// waits to be registered again, connect nowhere. A bundle with a credential
+// among lostOwn, which clearLostSettings already deleted, is reported as
+// cleared too.
+func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, cipher *secret.Cipher, liveOwn, lostOwn []string, out io.Writer) error {
 	carried, cleared, err := loader.CarryOutboundSettings(ctx, dbURL, liveURL, cipher)
 	if err != nil {
 		return fmt.Errorf("keeping the live server's connections to outside services: %w", err)
+	}
+	for _, b := range outboundBundles {
+		if slices.ContainsFunc(b.secrets, func(k string) bool { return slices.Contains(lostOwn, k) }) &&
+			!slices.Contains(carried, b.name) && !slices.Contains(cleared, b.name) {
+			cleared = append(cleared, b.name)
+		}
 	}
 	cleared = slices.DeleteFunc(cleared, func(name string) bool {
 		i := slices.IndexFunc(outboundBundles, func(b outboundBundle) bool { return b.name == name })

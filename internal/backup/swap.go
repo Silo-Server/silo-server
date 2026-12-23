@@ -215,7 +215,8 @@ func RestoreSwap(ctx context.Context, src *Source, loader DatabaseLoader, ctl Co
 	if err := post.step(stepSigningKeys, rotateSigningSecrets(ctx, loader, restoredURL, opts.Cipher, out)); err != nil {
 		return discard(err)
 	}
-	if err := post.step(stepLostSettings, clearLostSettings(ctx, loader, restoredURL, m, opts.Validate, opts.Cipher, true, out)); err != nil {
+	post.lostOwn, err = clearLostSettings(ctx, loader, restoredURL, m, opts.Validate, opts.Cipher, true, out)
+	if err := post.step(stepLostSettings, err); err != nil {
 		return discard(err)
 	}
 	if err := carryLiveState(ctx, ctl, live, loader, restoredURL, opts, dep, m.CreatedAt, post); err != nil {

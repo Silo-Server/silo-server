@@ -1938,8 +1938,9 @@ after verification such a restore deletes, in the restored database, every
 encrypted `server_settings` row this key cannot open and prints their key
 names (never values) for the admin to enter again, except, on a replace, the
 server-specific ones: the replace then gives them the live server's value or
-none (below), so there is nothing to enter again. Rows are only deleted,
-never renamed: a value is bound to its key name.
+none (below). Of those, it names only the outside services they belonged to,
+such as the search engine, as kept or for re-entry (below). Rows are only
+deleted, never renamed: a value is bound to its key name.
 
 ### Connections to outside services
 
