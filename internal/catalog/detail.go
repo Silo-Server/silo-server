@@ -1538,8 +1538,8 @@ func (s *DetailService) loadItemLocalizations(
 }
 
 // localizeItemModelWith applies a pre-resolved localization to item, returning a
-// clone when there is nothing to localize (no language, base language already
-// matches, no localization repo, or no localization row). Shared core of
+// clone when there is nothing to localize (no language, base text already in
+// it, no localization repo, or no localization row). Shared core of
 // LocalizeItemModel so the batch detail path produces identical models after a
 // single bulk localization lookup.
 func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language string, loc *models.MediaItemLocalization) *models.MediaItem {

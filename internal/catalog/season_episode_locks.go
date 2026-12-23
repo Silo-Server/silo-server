@@ -20,20 +20,21 @@ const (
 	seasonsTable  = "seasons"
 	episodesTable = "episodes"
 
-	childColumnTitle    = "title"
-	childColumnOverview = "overview"
-	// The language of the overview when it is not the row's; it locks,
-	// clears and resets with the overview.
+	childColumnTitle         = "title"
+	childColumnOverview      = "overview"
+	childColumnRuntime       = "runtime"
+	childColumnSortTitle     = "sort_title"
+	childColumnOriginalTitle = "original_title"
+	childColumnTagline       = "tagline"
+	childColumnImdbID        = "imdb_id"
+	childColumnTmdbID        = "tmdb_id"
+	childColumnTvdbID        = "tvdb_id"
+	sqlEmptyText             = "''"
+	sqlNull                  = "NULL"
+
+	// The language of the overview when it is not the row's; it locks, clears
+	// and resets with the overview.
 	childColumnOverviewLanguage = "overview_language"
-	childColumnRuntime          = "runtime"
-	childColumnSortTitle        = "sort_title"
-	childColumnOriginalTitle    = "original_title"
-	childColumnTagline          = "tagline"
-	childColumnImdbID           = "imdb_id"
-	childColumnTmdbID           = "tmdb_id"
-	childColumnTvdbID           = "tvdb_id"
-	sqlEmptyText                = "''"
-	sqlNull                     = "NULL"
 
 	// The titles metadata's fallbackSeasonTitle and fallbackEpisodeTitle give a
 	// row the provider has no title for. A cleared row the new show doesn't
@@ -91,9 +92,6 @@ func lockedAssignments(table string, columns []childLockedColumn) string {
 		return c.column + " = " + lockedExpression(table, c)
 	})
 }
-
-// columnTaglineLanguage is the item tagline's childColumnOverviewLanguage.
-const columnTaglineLanguage = "tagline_language"
 
 // keepTextLanguageSQL is the assignment an edit setting text to argument arg
 // gives its language column: a changed text is in the row's language.
@@ -259,7 +257,7 @@ func resetColumns(columns []childLockedColumn, keepText bool) []childLockedColum
 		return columns
 	}
 	return slices.DeleteFunc(slices.Clone(columns), func(c childLockedColumn) bool {
-		return c.column == childColumnTitle || c.column == childColumnOverview || c.column == childColumnOverviewLanguage
+		return c.field == fieldNameLocked || c.field == fieldOverviewLocked
 	})
 }
 

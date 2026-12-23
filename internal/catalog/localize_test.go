@@ -37,6 +37,7 @@ func TestApplyItemLocalizationKeepsManuallySelectedArtwork(t *testing.T) {
 			item := baseItem()
 			item.LockedFields = tc.locks
 			loc := &models.MediaItemLocalization{
+				Language:           "fr",
 				Title:              "Titre",
 				PosterPath:         "posters/fr.jpg",
 				BackdropPath:       "backdrops/fr.jpg",
@@ -77,7 +78,7 @@ func TestApplySeasonLocalizationKeepsManuallySelectedPoster(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			season := &models.Season{ContentID: "s1", Title: "Season 1", PosterPath: "manual.jpg", PosterSourcePath: "manual-source", PosterThumbhash: "manual-hash", LockedFields: tc.locks}
-			loc := &models.SeasonLocalization{Title: "Saison 1", PosterPath: "provider.jpg", PosterSourcePath: "provider-source", PosterThumbhash: "provider-hash"}
+			loc := &models.SeasonLocalization{Language: "fr", Title: "Saison 1", PosterPath: "provider.jpg", PosterSourcePath: "provider-source", PosterThumbhash: "provider-hash"}
 			got := applySeasonLocalization(season, loc, tc.seriesLocked)
 			if got.Title != "Saison 1" {
 				t.Errorf("localized title lost: %q", got.Title)
@@ -108,14 +109,14 @@ func TestSeasonEpisodeLocalizationRespectsLocks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			episode := applyEpisodeLocalization(
 				&models.Episode{Title: "Edited", Overview: "Edited overview", LockedFields: tc.locks},
-				&models.EpisodeLocalization{Title: "Titre", Overview: "Résumé", OverviewSource: tc.source},
+				&models.EpisodeLocalization{Language: "fr", Title: "Titre", Overview: "Résumé", OverviewSource: tc.source},
 			)
 			if episode.Title != tc.wantTitle || episode.Overview != tc.wantOverview {
 				t.Errorf("episode = %q, %q, want %q, %q", episode.Title, episode.Overview, tc.wantTitle, tc.wantOverview)
 			}
 			season := applySeasonLocalization(
 				&models.Season{Title: "Edited", Overview: "Edited overview", LockedFields: tc.locks},
-				&models.SeasonLocalization{Title: "Titre", Overview: "Résumé", OverviewSource: tc.source}, false,
+				&models.SeasonLocalization{Language: "fr", Title: "Titre", Overview: "Résumé", OverviewSource: tc.source}, false,
 			)
 			if season.Title != tc.wantTitle || season.Overview != tc.wantOverview {
 				t.Errorf("season = %q, %q, want %q, %q", season.Title, season.Overview, tc.wantTitle, tc.wantOverview)

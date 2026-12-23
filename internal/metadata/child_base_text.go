@@ -135,8 +135,9 @@ func keepsLentArtwork(canonicalLanguage, baseLanguage, storedPath, storedSource,
 // language, so text that is only standing in gives way under a fill-empty merge
 // too. It returns the language the merged text is in. keep saves stored text the
 // provider has no answer for to the stored language's localization row, and
-// reports whether that worked. Until it does, the row stays as it is. A field in
-// locks isn't written, so text for it is no answer and it keeps its value.
+// reports whether that worked. Until it does, the row stays as it is. Fallback
+// text that stays keeps its own overviewLanguage. A field in locks isn't written,
+// so text for it is no answer and it keeps its value.
 func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, locks []int, keep func(title, overview string) bool) string {
 	if !inOtherLanguage(storedLanguage, language) {
 		if provider.hasTitle() && !stored.hasTitle() {
@@ -158,8 +159,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		}
 		return storedLanguage
 	}
-	// Fallback text is not the stored language's: it stays on the row, under its
-	// own language, until the provider has a description.
+	// Fallback text is not the stored language's to save.
 	ownOverview := !isForeignText(*stored.overview, stored.overviewLanguage, storedLanguage)
 	if stored.hasText() {
 		// The provider may have nothing in language yet, or only a part. A
@@ -179,7 +179,8 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 			return storedLanguage
 		}
 	}
-	// The row holds one language, so later text finds nothing foreign to keep.
+	// The stored language's own text gives way. Fallback text stays until the
+	// provider has a description.
 	if !titleLocked {
 		*stored.title = ""
 	}

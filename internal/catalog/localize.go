@@ -42,7 +42,9 @@ const (
 )
 
 // applyItemLocalization merges a localization onto a clone of item. Only
-// non-empty localized fields override the base — localization rows are
+// non-empty localized fields override the base, the title and artwork only when
+// the row is in another language, and the overview and tagline as
+// localizedTextApplies decides — localization rows are
 // legitimately partial (an AI translation carries only overview/tagline; a
 // provider row may lack a tagline or logo), and an empty field must fall back
 // to the base value rather than blank it. Base artwork served from a cached
@@ -56,7 +58,7 @@ func applyItemLocalization(item *models.MediaItem, loc *models.MediaItemLocaliza
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	inRowLanguage := isLanguage(item.DefaultMetadataLanguage, loc.Language)
+	inRowLanguage := sameMetadataLanguage(item.DefaultMetadataLanguage, loc.Language)
 	if !inRowLanguage && loc.Title != "" {
 		localized.Title = loc.Title
 	}
@@ -114,7 +116,7 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	inRowLanguage := isLanguage(season.DefaultMetadataLanguage, loc.Language)
+	inRowLanguage := sameMetadataLanguage(season.DefaultMetadataLanguage, loc.Language)
 	if !inRowLanguage && loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
@@ -143,7 +145,7 @@ func applyEpisodeLocalization(episode *models.Episode, loc *models.EpisodeLocali
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" && !isLanguage(episode.DefaultMetadataLanguage, loc.Language) && !slices.Contains(episode.LockedFields, fieldNameLocked) {
+	if loc.Title != "" && !sameMetadataLanguage(episode.DefaultMetadataLanguage, loc.Language) && !slices.Contains(episode.LockedFields, fieldNameLocked) {
 		localized.Title = loc.Title
 	}
 	if loc.Overview != "" && childOverviewApplies(episode.LockedFields, loc.OverviewSource) &&
@@ -180,11 +182,6 @@ func baseEpisodeReads(episode *models.Episode, language string) bool {
 // localization's language only another language's row takes it, and never a
 // machine translation, which was made while the text was in another language.
 func localizedTextApplies(textLanguage, rowLanguage, language, source string) bool {
-	return !isLanguage(textLanguage, language) ||
-		(!isLanguage(rowLanguage, language) && source != models.LocalizationSourceAI)
-}
-
-// isLanguage reports whether a stored language is known to be language.
-func isLanguage(stored, language string) bool {
-	return strings.TrimSpace(stored) != "" && sameMetadataLanguage(stored, language)
+	return !sameMetadataLanguage(textLanguage, language) ||
+		(!sameMetadataLanguage(rowLanguage, language) && source != models.LocalizationSourceAI)
 }

@@ -752,7 +752,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if season == nil {
 			return nil, meta, fmt.Errorf("%w: season not found", ErrInvalidRequest)
 		}
-		meta, err = s.parentMeta(ctx, job, seriesID)
+		meta, err = s.parentMeta(ctx, seriesID)
 		if err != nil {
 			return nil, meta, err
 		}
@@ -779,7 +779,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 		if episode == nil {
 			return nil, meta, fmt.Errorf("%w: episode not found", ErrInvalidRequest)
 		}
-		meta, err = s.parentMeta(ctx, job, seriesID)
+		meta, err = s.parentMeta(ctx, seriesID)
 		if err != nil {
 			return nil, meta, err
 		}
@@ -792,7 +792,7 @@ func (s *Service) collectFields(ctx context.Context, job *Job) ([]field, jobMeta
 	}
 }
 
-func (s *Service) parentMeta(ctx context.Context, job *Job, seriesID string) (jobMeta, error) {
+func (s *Service) parentMeta(ctx context.Context, seriesID string) (jobMeta, error) {
 	var meta jobMeta
 	item, err := s.content.ItemText(ctx, seriesID)
 	if err != nil {
@@ -800,7 +800,6 @@ func (s *Service) parentMeta(ctx context.Context, job *Job, seriesID string) (jo
 	}
 	if item != nil {
 		meta = jobMeta{title: item.Title, year: item.Year, srcLanguage: item.DefaultLanguage}
-		job.SourceLanguage = item.DefaultLanguage
 	}
 	return meta, nil
 }
