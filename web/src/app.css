@@ -373,6 +373,9 @@ html[data-app-shell]::view-transition-new(root) {
 
 ::view-transition-new(main-content) {
   animation: 300ms cubic-bezier(0, 0, 0.2, 1) both slide-up;
+  /* Firefox would otherwise squash a page that grows while it loads. Set by
+     useLiveSnapshotRatio. */
+  aspect-ratio: var(--main-content-ratio, auto);
 }
 
 /* Nested detail navigation moves sideways instead, on the sidebar's own tokens,
