@@ -113,18 +113,18 @@ export class EngineClock {
     }
     if (this.history.length === 0) return this.origin;
     const audible = this.audibleTime(this.audible);
-    let base = this.history[0]!;
-    for (let i = this.history.length - 1; i >= 0; i--) {
-      if (this.history[i]!.contextTime <= audible) {
-        base = this.history[i]!;
-        break;
-      }
-    }
+    let index = this.history.length - 1;
+    while (index > 0 && this.history[index]!.contextTime > audible) index--;
+    const base = this.history[index]!;
+    const next = this.history[index + 1];
     if (!base.advancing) {
       this.lastReading = base.mediaTime;
       return base.mediaTime;
     }
-    const reading = base.mediaTime + (audible - base.contextTime) * (base.rate ?? this.rate);
+    let reading = base.mediaTime + (audible - base.contextTime) * (base.rate ?? this.rate);
+    // Chunk timestamps can be a little off the samples before them, so the
+    // audio may stop short of where the anchor before it points.
+    if (next && !next.advancing) reading = Math.min(reading, next.mediaTime);
     // Anchors arrive every few milliseconds with independent jitter; never
     // let the picture step backwards between them.
     this.lastReading = Math.max(this.lastReading, reading);
