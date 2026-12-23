@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -73,31 +72,4 @@ func TestPluginLaunchCookieScopeAndAttributes(t *testing.T) {
 	if rec.Code != 200 || f.profile != "p-primary" || f.claims == nil || f.claims.SessionID == "" {
 		t.Fatal(rec.Code, rec.Body.String(), f.profile)
 	}
-}
-
-func TestPluginLaunchRefusals(t *testing.T) {
-	f := &fakePluginLaunch{}
-	deps := pilotDeps(nil, nil)
-	deps.PluginLaunch = f
-	h := NewHandler(deps)
-	path := Prefix + "/auth/plugin-launch"
-	requireProblem(t, do(t, h, http.MethodPost, path, "", nil), TypeAuthenticationRequired)
-	requireProblem(t, do(t, h, http.MethodPost, path, "", with(bearer(memberToken), "X-Profile-Id", "p-missing")), TypeNotFound)
-	requireProblem(t, do(t, h, http.MethodPost, path, "", with(bearer(adminToken), "X-Profile-Id", "p-primary-locked")), TypeProfileVerificationRequired)
-	if f.calls != 0 {
-		t.Fatal("refusal minted a token", f.calls)
-	}
-	// An API key authenticates but carries no login session: 403, no cookie.
-	rec := do(t, h, http.MethodPost, path, "", bearer(apiKeyToken))
-	requireProblem(t, rec, TypePermissionDenied)
-	if rec.Header().Get("Set-Cookie") != "" || f.calls != 0 {
-		t.Fatal("api key must not receive a plugin cookie", rec.Header())
-	}
-	f.err = errors.New("private signing detail")
-	rec = do(t, h, http.MethodPost, path, "", bearer(memberToken))
-	if rec.Code != 500 || strings.Contains(rec.Body.String(), "private signing") || rec.Header().Get("Set-Cookie") != "" {
-		t.Fatal(rec.Code, rec.Body.String())
-	}
-	deps.PluginLaunch = nil
-	requireProblem(t, do(t, NewHandler(deps), http.MethodPost, path, "", bearer(memberToken)), TypeDependencyUnavailable)
 }

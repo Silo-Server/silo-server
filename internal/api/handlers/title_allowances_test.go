@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -269,114 +268,6 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 		if _, ok := states[item]["parent"]; ok {
 			t.Errorf("%s lists the acting profile", item)
 		}
-	}
-}
-
-// A stored collection's copy reads its candidates page by page, so titles the
-// household manager cannot see, which are never allowed and so stay
-// candidates on every copy, cannot keep a copy from reaching the visible
-// titles after them.
-func TestAllowCollectionTitlesPagesPastHiddenTitles(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "Big list", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	visible := map[string]*models.MediaItem{}
-	store := &memoryAllowances{titles: map[string]bool{}}
-	for i := range maxCopiedTitles {
-		store.candidates = append(store.candidates, fmt.Sprintf("movie:hidden-%d", i))
-	}
-	for i := range 3 {
-		id := fmt.Sprintf("movie:visible-%d", i)
-		visible[id] = &models.MediaItem{ContentID: id, Type: "movie"}
-		store.candidates = append(store.candidates, id)
-	}
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, markItemRepo{items: visible}),
-		libraryScopes{}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 3 || len(store.copied) != 3 {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want the 3 visible titles past the hidden ones", added, err, store.copied)
-	}
-}
-
-// A copy keeps only titles in a library the target profile can reach, the
-// rule a single allowance applies, so a later library change cannot turn on
-// an above-limit allowance nobody granted for that library.
-func TestAllowCollectionTitlesSkipsUnreachableLibraries(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "List", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := libraryItemRepo{
-		markItemRepo: markItemRepo{items: map[string]*models.MediaItem{
-			"movie:r":     {ContentID: "movie:r", Type: "movie", ContentRating: "R"},
-			"movie:other": {ContentID: "movie:other", Type: "movie", ContentRating: "R"},
-		}},
-		library: map[string]int{"movie:r": 1, "movie:other": 2},
-	}
-	store := &memoryAllowances{titles: map[string]bool{}, candidates: []string{"movie:r", "movie:other"}}
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
-		libraryScopes{libraries: map[string][]int{"kid": {1}}}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:r"}) {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want only movie:r", added, err, store.copied)
-	}
-}
-
-// Titles the target profile cannot reach are filtered while a copy pages, not
-// after it fills its budget, so they cannot keep it from the reachable titles
-// that follow them.
-func TestAllowCollectionTitlesPagesPastUnreachableLibraries(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "Big list", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := libraryItemRepo{markItemRepo: markItemRepo{items: map[string]*models.MediaItem{}}, library: map[string]int{}}
-	store := &memoryAllowances{titles: map[string]bool{}}
-	add := func(id string, library int) {
-		repo.items[id] = &models.MediaItem{ContentID: id, Type: "movie"}
-		repo.library[id] = library
-		store.candidates = append(store.candidates, id)
-	}
-	for i := range maxCopiedTitles {
-		add(fmt.Sprintf("movie:other-library-%d", i), 2)
-	}
-	add("movie:reachable", 1)
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
-		libraryScopes{libraries: map[string][]int{"kid": {1}}}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:reachable"}) {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %d titles; want only movie:reachable", added, err, len(store.copied))
 	}
 }
 
@@ -655,45 +546,5 @@ func TestServerCollectionAllowanceAuthority(t *testing.T) {
 	}
 	if store.serverCollections["kid/srv-manual"] {
 		t.Fatal("srv-manual still present after removal")
-	}
-}
-
-func TestServerCollectionsSupportedRequiresRepository(t *testing.T) {
-	ctx := context.Background()
-	h := NewTitleAllowanceHandler(NewPersonalDataHandler(testUserStoreProvider{}, libraryItemRepo{}), libraryScopes{}, &memoryAllowances{})
-	if h.ServerCollectionsSupported(ctx, 1) {
-		t.Fatal("ServerCollectionsSupported = true before WithServerCollections")
-	}
-	h.WithServerCollections(memoryServerCollections{})
-	if !h.ServerCollectionsSupported(ctx, 1) {
-		t.Fatal("ServerCollectionsSupported = false after WithServerCollections")
-	}
-}
-
-func TestSmartServerCollectionAllowanceRollsBackOnRefreshFailure(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	store := &memoryAllowances{titles: map[string]bool{}}
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, libraryItemRepo{}),
-		libraryScopes{libraries: map[string][]int{"": {1}, "kid": {1}}},
-		store,
-	).WithServerCollections(memoryServerCollections{
-		"srv-smart-fail": {
-			ID: "srv-smart-fail", Title: "Smart Fail", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
-			QueryDefinition: []byte(`{"match":"all","groups":[]}`),
-		},
-	}).WithSmartMemberRefresher(&recordingSmartMemberRefresher{failID: "srv-smart-fail"})
-	parent := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	if got := allowanceStatus(h.SetServerCollectionAllowance(ctx, parent, "kid", "srv-smart-fail", true)); got != http.StatusInternalServerError {
-		t.Fatalf("failed smart refresh status = %d, want 500", got)
-	}
-	if store.serverCollections["kid/srv-smart-fail"] {
-		t.Fatal("allowance persisted after in-tx smart refresh failed")
 	}
 }

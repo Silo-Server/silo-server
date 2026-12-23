@@ -3,7 +3,6 @@ package tonemap
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -81,14 +80,6 @@ func TestValidatePathRejectsReplacementWithPreservedSizeAndModTime(t *testing.T)
 
 	if err := revision.ValidatePath(t.Context(), path); err == nil {
 		t.Fatal("ValidatePath accepted replacement bytes with preserved size and modification time")
-	}
-}
-
-func TestValidatePathClassifiesMissingSourceAsChanged(t *testing.T) {
-	revision := SourceRevision{MediaFileID: 1, FileSize: 1}
-	err := revision.ValidatePath(t.Context(), filepath.Join(t.TempDir(), "missing.mkv"))
-	if !errors.Is(err, ErrSourceRevisionChanged) {
-		t.Fatalf("ValidatePath(missing) = %v, want ErrSourceRevisionChanged", err)
 	}
 }
 

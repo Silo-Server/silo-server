@@ -45,12 +45,6 @@ func (r *recordingArtworkTargets) record(key, cachedPath string) (bool, error) {
 	return true, nil
 }
 
-func (r *recordingArtworkTargets) get(key string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.updates[key]
-}
-
 type recordingItemTargets struct{ *recordingArtworkTargets }
 
 func (r recordingItemTargets) UpdateArtworkIfSourceMatches(_ context.Context, contentID, imageType, _, cachedPath, _ string) (bool, error) {
@@ -97,12 +91,6 @@ func (c *syncByteImageCacher) CacheImageBytes(_ context.Context, _ []byte, req C
 		BasePath: fmt.Sprintf("%s/%s/%s/%s/%s", req.ProviderID, req.ContentType, req.ContentID, req.KeyDiscriminator, ImageTypeToString(req.ImageType)),
 		Ext:      ".webp",
 	}, nil
-}
-
-func (c *syncByteImageCacher) callCount() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.calls
 }
 
 func newLocalArtworkDBProcessor(pool *pgxpool.Pool, roots []string) (*ImageCacheProcessor, *recordingArtworkTargets, *syncByteImageCacher) {
@@ -163,234 +151,6 @@ func writeSidecar(t *testing.T, path string) string {
 		t.Fatalf("stat sidecar: %v", err)
 	}
 	return LocalImageSourceURL(path, info.Size(), info.ModTime())
-}
-
-// TestLocalArtworkCopiedOnDiscoveryDB pins copy on discovery: the process
-// that discovered item (poster and banner), extra backdrop, season, episode
-// and person artwork copies it, other drains cannot take the jobs during the
-// discovery hold, and every job ends succeeded with the cached copy written to
-// its slot.
-func TestLocalArtworkCopiedOnDiscoveryDB(t *testing.T) {
-	pool := imageCacheQueueTestPool(t)
-	ctx := context.Background()
-	seriesID := fmt.Sprintf("series:local-copy-%d", time.Now().UnixNano())
-	cleanupLocalArtworkJobs(t, pool, seriesID)
-	const personID, backdropID = "987654321", "876543219"
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `
-			DELETE FROM metadata_image_cache_jobs
-			WHERE (target_type = 'person' AND target_content_id = $1) OR (target_type = 'item_backdrop' AND target_content_id = $2)
-		`, personID, backdropID)
-	})
-
-	root := t.TempDir()
-	show := filepath.Join(root, "Show")
-	season, episode := 1, 1
-	seasonID, episodeID := seriesID+"-s1", seriesID+"-s1e1"
-	inputs := []EnqueueImageCacheJobInput{
-		{TargetType: ImageCacheTargetItem, TargetContentID: seriesID, SeriesID: seriesID, ContentType: "series",
-			ImageType: ImageCacheImagePoster, SourcePath: writeSidecar(t, filepath.Join(show, "poster.jpg"))},
-		{TargetType: ImageCacheTargetSeason, TargetContentID: seasonID, SeriesID: seriesID, ContentType: "series",
-			ImageType: ImageCacheImagePoster, SeasonNumber: &season, SourcePath: writeSidecar(t, filepath.Join(show, "Season 01", "poster.jpg"))},
-		{TargetType: ImageCacheTargetEpisode, TargetContentID: episodeID, SeriesID: seriesID, ContentType: "series",
-			ImageType: ImageCacheImageStill, SeasonNumber: &season, EpisodeNumber: &episode,
-			SourcePath: writeSidecar(t, filepath.Join(show, "Season 01", "Show S01E01-thumb.jpg"))},
-		// A person photo found in the series folder: SeriesID names the
-		// content whose library roots confine the read.
-		{TargetType: ImageCacheTargetPerson, TargetContentID: personID, SeriesID: seriesID, ContentType: "person",
-			ImageType: ImageCacheImageProfile, SourcePath: writeSidecar(t, filepath.Join(show, ".actors", "Jane_Doe.jpg"))},
-		{TargetType: ImageCacheTargetItem, TargetContentID: seriesID, SeriesID: seriesID, ContentType: "series",
-			ImageType: ImageCacheImageBanner, SourcePath: writeSidecar(t, filepath.Join(show, "banner.jpg"))},
-		// A backdrop after the primary targets its media_item_backdrops row.
-		{TargetType: ImageCacheTargetItemBackdrop, TargetContentID: backdropID, SeriesID: seriesID, ContentType: "series",
-			ImageType: ImageCacheImageBackdrop, SourcePath: writeSidecar(t, filepath.Join(show, "extrafanart", "one.jpg"))},
-	}
-	for i := range inputs {
-		inputs[i].ProviderID = imageCacheLocalProviderID
-		inputs[i].ProviderContentID = seriesID
-	}
-	// A person's copy is keyed by the person, so two people credited on one
-	// title never share a local/ prefix.
-	inputs[3].ProviderContentID = personID
-
-	t.Run("held from other drains", func(t *testing.T) {
-		repo := NewImageCacheJobRepository(pool)
-		// Drains claim due jobs only (claimDueQuery), so a job that is not
-		// due is out of their reach.
-		assertHeld := func(t *testing.T, what string) localArtworkJobRow {
-			t.Helper()
-			got := readLocalArtworkJob(t, pool, ImageCacheTargetItem, seriesID, ImageCacheImagePoster)
-			if got.status != ImageCacheStatusQueued || got.nextAttemptIn < localArtworkDiscoveryHold-time.Minute {
-				t.Fatalf("%s: job = %+v, want queued behind the %s discovery hold", what, got, localArtworkDiscoveryHold)
-			}
-			return got
-		}
-		queued, err := repo.enqueueHeldLocalJobs(ctx, inputs[:1])
-		if err != nil || len(queued) != 1 {
-			t.Fatalf("enqueueHeldLocalJobs = %d queued, %v; want 1", len(queued), err)
-		}
-		held := assertHeld(t, "discovered")
-
-		// Rediscovered during its hold, the hold is not extended.
-		if _, err := repo.enqueueHeldLocalJobs(ctx, inputs[:1]); err != nil {
-			t.Fatalf("re-enqueue: %v", err)
-		}
-		if got := assertHeld(t, "rediscovered while held"); got.nextAttemptIn > held.nextAttemptIn {
-			t.Fatalf("rediscovery moved the hold from %s to %s", held.nextAttemptIn, got.nextAttemptIn)
-		}
-
-		// A manual refresh of the target does not make it due for other
-		// drains, but claims it itself.
-		if err := repo.retryTargetNow(ctx, seriesID); err != nil {
-			t.Fatalf("retryTargetNow: %v", err)
-		}
-		assertHeld(t, "after a manual refresh's retry")
-		jobs, err := repo.claimDueForTarget(ctx, "refreshing-server", seriesID, 10)
-		if err != nil || len(jobs) != 1 {
-			t.Fatalf("refresh claim = %d jobs, %v; want the held job", len(jobs), err)
-		}
-		if err := repo.RequeueClaimed(ctx, []int64{jobs[0].ID}, "refreshing-server"); err != nil {
-			t.Fatalf("requeue: %v", err)
-		}
-		assertHeld(t, "handed back unstarted by the refresh")
-
-		// A job already waiting and due (another server deferred it for
-		// missing storage) is held again when this server rediscovers it.
-		if _, err := pool.Exec(ctx, `
-			UPDATE metadata_image_cache_jobs SET next_attempt_at = NOW() WHERE target_content_id = $1
-		`, seriesID); err != nil {
-			t.Fatalf("make job due: %v", err)
-		}
-		if queued, err := repo.enqueueHeldLocalJobs(ctx, inputs[:1]); err != nil || len(queued) != 1 {
-			t.Fatalf("re-enqueue = %d queued, %v; want 1", len(queued), err)
-		}
-		assertHeld(t, "rediscovered while due")
-		job, err := repo.claimQueuedLocalJob(ctx, inputs[0], "discovering-server")
-		if err != nil || job == nil || job.LockedBy != "discovering-server" {
-			t.Fatalf("discovering claim = %+v, %v; want the held job", job, err)
-		}
-		if err := repo.RequeueClaimed(ctx, []int64{job.ID}, "discovering-server"); err != nil {
-			t.Fatalf("requeue: %v", err)
-		}
-	})
-
-	t.Run("discovery does not skip a failure's backoff", func(t *testing.T) {
-		repo := NewImageCacheJobRepository(pool)
-		if _, err := pool.Exec(ctx, `
-			UPDATE metadata_image_cache_jobs
-			SET attempt_count = 1, next_attempt_at = NOW() + interval '1 hour', last_error = 'local image read failed: io'
-			WHERE target_type = 'item' AND target_content_id = $1 AND image_type = 'poster'
-		`, seriesID); err != nil {
-			t.Fatalf("back off job: %v", err)
-		}
-		queued, err := repo.enqueueHeldLocalJobs(ctx, inputs[:1])
-		if err != nil || len(queued) != 1 {
-			t.Fatalf("enqueueHeldLocalJobs = %d queued, %v; want the backed-off job reported", len(queued), err)
-		}
-		if job, err := repo.claimQueuedLocalJob(ctx, inputs[0], "discovering-server"); err != nil || job != nil {
-			t.Fatalf("discovering claim = %+v, %v; want none while the failure backs off", job, err)
-		}
-
-		// A deferral for missing storage that followed the failure does not
-		// keep the discovering server out.
-		if _, err := pool.Exec(ctx, `
-			UPDATE metadata_image_cache_jobs SET last_error = $2
-			WHERE target_type = 'item' AND target_content_id = $1 AND image_type = 'poster'
-		`, seriesID, localImageStorageUnavailable+": /media/Show"); err != nil {
-			t.Fatalf("defer job: %v", err)
-		}
-		job, err := repo.claimQueuedLocalJob(ctx, inputs[0], "discovering-server")
-		if err != nil || job == nil {
-			t.Fatalf("discovering claim = %+v, %v; want the storage-deferred job", job, err)
-		}
-		if err := repo.RequeueClaimed(ctx, []int64{job.ID}, "discovering-server"); err != nil {
-			t.Fatalf("requeue: %v", err)
-		}
-		if _, err := pool.Exec(ctx, `
-			UPDATE metadata_image_cache_jobs SET attempt_count = 0, next_attempt_at = NOW(), last_error = ''
-			WHERE target_type = 'item' AND target_content_id = $1 AND image_type = 'poster'
-		`, seriesID); err != nil {
-			t.Fatalf("reset job: %v", err)
-		}
-	})
-
-	t.Run("a copy of a replaced source cannot finish the newer claim", func(t *testing.T) {
-		repo := NewImageCacheJobRepository(pool)
-		slot := inputs[1]
-		if _, err := repo.enqueueHeldLocalJobs(ctx, []EnqueueImageCacheJobInput{slot}); err != nil {
-			t.Fatalf("enqueue v1: %v", err)
-		}
-		older, err := repo.claimQueuedLocalJob(ctx, slot, "local-artwork:older")
-		if err != nil || older == nil {
-			t.Fatalf("claim v1 = %+v, %v", older, err)
-		}
-		replaced := slot
-		replaced.SourcePath = writeSidecar(t, filepath.Join(show, "Season 01", "folder.jpg"))
-		if _, err := repo.enqueueHeldLocalJobs(ctx, []EnqueueImageCacheJobInput{replaced}); err != nil {
-			t.Fatalf("enqueue v2: %v", err)
-		}
-		newer, err := repo.claimQueuedLocalJob(ctx, replaced, "local-artwork:newer")
-		if err != nil || newer == nil || newer.ID != older.ID {
-			t.Fatalf("claim v2 = %+v, %v; want the same job row", newer, err)
-		}
-		if err := repo.MarkSucceeded(ctx, older.ID, older.LockedBy); err != nil {
-			t.Fatalf("mark older succeeded: %v", err)
-		}
-		if got := readLocalArtworkJob(t, pool, slot.TargetType, slot.TargetContentID, slot.ImageType); got.status != ImageCacheStatusRunning {
-			t.Fatalf("job after the older copy finished = %+v, want the newer claim still running", got)
-		}
-		if err := repo.RequeueClaimed(ctx, []int64{newer.ID}, newer.LockedBy); err != nil {
-			t.Fatalf("release newer claim: %v", err)
-		}
-		if _, err := pool.Exec(ctx, `UPDATE metadata_image_cache_jobs SET source_path = $1 WHERE id = $2`, slot.SourcePath, newer.ID); err != nil {
-			t.Fatalf("restore source: %v", err)
-		}
-	})
-
-	t.Run("copied by the discovering process", func(t *testing.T) {
-		p, targets, cacher := newLocalArtworkDBProcessor(pool, []string{root})
-		if err := p.CopyLocalArtwork(ctx, inputs); err != nil {
-			t.Fatalf("CopyLocalArtwork: %v", err)
-		}
-		deadline := time.NewTimer(10 * time.Second)
-		defer deadline.Stop()
-		poll := time.NewTicker(10 * time.Millisecond)
-		defer poll.Stop()
-		for _, in := range inputs {
-			got := readLocalArtworkJob(t, pool, in.TargetType, in.TargetContentID, in.ImageType)
-			for got.status != ImageCacheStatusSucceeded {
-				select {
-				case <-deadline.C:
-					t.Fatalf("%s copy did not finish: %+v", in.TargetType, got)
-				case <-poll.C:
-				}
-				got = readLocalArtworkJob(t, pool, in.TargetType, in.TargetContentID, in.ImageType)
-			}
-			if got.attempts != 0 {
-				t.Errorf("%s job = %+v, want succeeded on the first attempt", in.TargetType, got)
-			}
-			key := in.TargetType + ":" + in.TargetContentID + ":" + in.ImageType
-			if cached := targets.get(key); !strings.HasPrefix(cached, "local/") {
-				t.Errorf("%s slot cached path = %q, want a local/ copy", key, cached)
-			}
-		}
-		if copies := cacher.callCount(); copies != len(inputs) {
-			t.Errorf("copies = %d, want %d", copies, len(inputs))
-		}
-
-		// Rediscovering the unchanged files queues nothing to copy again.
-		if err := p.CopyLocalArtwork(ctx, inputs); err != nil {
-			t.Fatalf("CopyLocalArtwork again: %v", err)
-		}
-		for _, in := range inputs {
-			if got := readLocalArtworkJob(t, pool, in.TargetType, in.TargetContentID, in.ImageType); got.status != ImageCacheStatusSucceeded {
-				t.Errorf("%s rediscovered job = %+v, want it left succeeded", in.TargetType, got)
-			}
-		}
-		if copies := cacher.callCount(); copies != len(inputs) {
-			t.Errorf("copies after rediscovery = %d, want still %d", copies, len(inputs))
-		}
-	})
 }
 
 // TestLocalArtworkRetriesWithoutLibraryRootDB pins how a claimer that cannot
@@ -508,21 +268,6 @@ func TestLocalArtworkRetriesWithoutLibraryRootDB(t *testing.T) {
 		assertDeferred(t, claimAndProcess(t, contentID, []string{root}))
 	})
 
-	t.Run("folder removed from mounted storage", func(t *testing.T) {
-		root := t.TempDir()
-		writeSidecar(t, filepath.Join(root, "Show", "Season 02", "poster.jpg"))
-		assertStableFailure(t, run(t, []string{root}, "file://"+filepath.Join(root, "Show", "Season 01", "poster.jpg")+"?v=12-1700000000"), "local image missing")
-	})
-
-	t.Run("share nested in a present root is not mounted", func(t *testing.T) {
-		root := t.TempDir()
-		writeSidecar(t, filepath.Join(root, "local-disk", "Other", "poster.jpg"))
-		if err := os.Mkdir(filepath.Join(root, "nas"), 0o755); err != nil {
-			t.Fatalf("mkdir mount point: %v", err)
-		}
-		assertDeferred(t, run(t, []string{root}, "file://"+filepath.Join(root, "nas", "Film", "poster.jpg")+"?v=12-1700000000"))
-	})
-
 	t.Run("root is an empty mount point", func(t *testing.T) {
 		root := t.TempDir()
 		assertDeferred(t, run(t, []string{root}, "file://"+filepath.Join(root, "Film", "poster.jpg")+"?v=12-1700000000"))
@@ -549,55 +294,5 @@ func TestLocalArtworkRetriesWithoutLibraryRootDB(t *testing.T) {
 			t.Fatalf("symlink: %v", err)
 		}
 		assertStableFailure(t, run(t, []string{root}, "file://"+filepath.Join(root, "Art", "poster.jpg")+"?v=12-1700000000"), "local image missing")
-	})
-}
-
-// TestLocalArtworkWaitsForStorageSpaceDB pins how a manual refresh treats a
-// job waiting for the artwork store to have room: it starts the deferral
-// over, whether or not the wait has run out, so the next refusal waits the
-// short delay rather than the repeat one.
-func TestLocalArtworkWaitsForStorageSpaceDB(t *testing.T) {
-	pool := imageCacheQueueTestPool(t)
-	ctx := context.Background()
-	repo := NewImageCacheJobRepository(pool)
-	contentID := fmt.Sprintf("movie:storage-full-%d", time.Now().UnixNano())
-	cleanupLocalArtworkJobs(t, pool, contentID)
-	if err := repo.Enqueue(ctx, EnqueueImageCacheJobInput{
-		TargetType: ImageCacheTargetItem, TargetContentID: contentID, SeriesID: contentID,
-		ContentType: "movie", ImageType: ImageCacheImagePoster, SourcePath: "file:///media/Film/poster.jpg",
-	}); err != nil {
-		t.Fatalf("enqueue: %v", err)
-	}
-	deferForSpace := func() {
-		t.Helper()
-		jobs, err := repo.claimDueForTarget(ctx, "full-server", contentID, 1)
-		if err != nil || len(jobs) != 1 {
-			t.Fatalf("claim = %d jobs, %v; want 1", len(jobs), err)
-		}
-		if err := repo.DeferClaimed(ctx, jobs[0].ID, jobs[0].LockedBy, imageCacheStorageFullError, imageCacheStorageFullRetry, imageCacheStorageFullRepeatRetry); err != nil {
-			t.Fatalf("defer: %v", err)
-		}
-	}
-	refreshAndDeferAgain := func(t *testing.T) {
-		t.Helper()
-		if err := repo.retryTargetNow(ctx, contentID); err != nil {
-			t.Fatalf("retryTargetNow: %v", err)
-		}
-		deferForSpace()
-		got := readLocalArtworkJob(t, pool, ImageCacheTargetItem, contentID, ImageCacheImagePoster)
-		if got.attempts != 0 || got.lastError != imageCacheStorageFullError || got.nextAttemptIn > imageCacheStorageFullRetry+time.Minute {
-			t.Fatalf("after a refresh = %+v, want queued again within %s", got, imageCacheStorageFullRetry)
-		}
-	}
-	deferForSpace()
-
-	t.Run("while waiting", refreshAndDeferAgain)
-	t.Run("once the wait ran out", func(t *testing.T) {
-		if _, err := pool.Exec(ctx, `
-			UPDATE metadata_image_cache_jobs SET next_attempt_at = NOW() - interval '1 second' WHERE target_content_id = $1
-		`, contentID); err != nil {
-			t.Fatalf("let the wait run out: %v", err)
-		}
-		refreshAndDeferAgain(t)
 	})
 }

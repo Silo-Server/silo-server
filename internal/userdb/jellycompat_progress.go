@@ -8,22 +8,23 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-func setJellycompatProgress(ctx context.Context, tx preferenceSettingsExecutor, profileID, itemID string, position, duration float64, completed bool, date, writtenAt time.Time) error {
+func setJellycompatProgress(ctx context.Context, tx preferenceSettingsExecutor, profileID string, edit userstore.JellycompatProgressEdit, writtenAt time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO watch_progress
  (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at)
  SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds,duration_seconds=excluded.duration_seconds,
  completed=excluded.completed,updated_at=excluded.updated_at,event_at=excluded.event_at`,
-		profileID, itemID, position, duration, completed, profileID, itemID, nil)
+		profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, profileID, edit.MediaItemID, nil)
 	if err != nil {
 		return err
 	}
 	// A played edit can also write history using this same timestamp. Set
 	// the ordering time after the updated_at trigger invalidates the old sample.
 	_, err = tx.ExecContext(ctx, `UPDATE watch_progress
-		SET event_at = ?, resume_at_ns = ?, resume_session_id = NULL
+		SET event_at = ?, resume_at_ns = ?, resume_session_id = NULL,
+		    last_file_id = COALESCE(?, last_file_id), last_file_position_seconds = ?
 		WHERE profile_id = ? AND media_item_id = ?`,
-		date.UTC().Format(time.RFC3339Nano), writtenAt.UnixNano(), profileID, itemID)
+		edit.EventAt.UTC().Format(time.RFC3339Nano), writtenAt.UnixNano(), edit.FileID, edit.FilePositionSeconds, profileID, edit.MediaItemID)
 	return err
 }
 
@@ -77,11 +78,11 @@ func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileI
 			entry := *edit.History
 			entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 			target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, nil); err != nil {
+			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, playbackOrder{}); err != nil {
 				return err
 			}
 		}
-		if err := setJellycompatProgress(ctx, tx, profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, edit.EventAt, writtenAt); err != nil {
+		if err := setJellycompatProgress(ctx, tx, profileID, edit, writtenAt); err != nil {
 			return err
 		}
 		if edit.IsFavorite != nil {
