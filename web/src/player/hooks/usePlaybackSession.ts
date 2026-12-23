@@ -1059,7 +1059,11 @@ export function usePlaybackSession(
       const sessionId = plan.session_id ?? decision.session_id ?? sessionIdRef.current;
       planAttemptIdRef.current = randomUUID();
       planRef.current = plan;
-      planCapabilitiesRef.current = requestedCapabilitiesRef.current;
+      // A seek keeps the recipe the plan already had, as does a plan taken on
+      // the playing stream, so neither counts as planned for a newer report.
+      if (!inPlace && requestedAppliesCapRef.current) {
+        planCapabilitiesRef.current = requestedCapabilitiesRef.current;
+      }
       sessionEndedRef.current = false;
       sessionIdRef.current = sessionId ?? null;
       if (!inPlace) planRevisionRef.current += 1;

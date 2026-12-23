@@ -867,7 +867,15 @@ describe("usePlaybackSession output capability changes", () => {
       unmount();
     });
 
-    it("replans an SDR plan requested before the new display was probed", async () => {
+    it.each<[string, (session: UsePlaybackSessionResult) => void, string[]]>([
+      [
+        "replans a quality change",
+        (session) => session.changeQuality("720p", 30),
+        ["quality_change", "output_change"],
+      ],
+      // The server answers a seek with the recipe it already had.
+      ["keeps a seek", (session) => void session.reanchorSeek(30), ["seek_reanchor"]],
+    ])("%s made on an SDR file before the new display was probed", async (_, request, expected) => {
       // Only the HDR10 probe proves this browser's HEVC support, so a report
       // sent while it runs again leaves HEVC out.
       let probing = Promise.resolve();
@@ -881,13 +889,14 @@ describe("usePlaybackSession output capability changes", () => {
       probing = new Promise((resolve) => (finishProbe = resolve));
 
       await moveTo(true);
-      act(() => result.current.changeQuality("720p", 30));
+      act(() => request(result.current));
       await waitFor(() => expect(result.current.planRevision).toBe(2));
-      act(() => finishProbe?.());
+      await act(async () => {
+        finishProbe?.();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
 
-      await waitFor(() =>
-        expect(replans.map((r) => r.operation)).toEqual(["quality_change", "output_change"]),
-      );
+      await waitFor(() => expect(replans.map((r) => r.operation)).toEqual(expected));
       unmount();
     });
 
