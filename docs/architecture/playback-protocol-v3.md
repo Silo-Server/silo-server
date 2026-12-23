@@ -728,9 +728,9 @@ within its budget and keeps a recorded status only when the reprobed stream
 is unchanged and the file on disk still has the size and modification time in
 its row. For a file replaced since its scan, the repair saves the new file's
 probe, size and hash and clears the row's modification time, so the next scan
-reads the file as changed. A probe of a file that is still changing is
-used for that request only. A failed read is never recorded as "not HDR10+", so a
-misbehaving ffprobe cannot mark the library that way. The
+reads the file as changed. A probe of a file that is still changing or cannot
+be hashed is used for that request only. A failed read is never recorded as
+"not HDR10+", so a misbehaving ffprobe cannot mark the library that way. The
 `backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
 unchecked files and sets `hdr10_plus`, for an HDR10+ file `video_range_type`,
 and `frame_color_range` (below), writing only while the file and the track

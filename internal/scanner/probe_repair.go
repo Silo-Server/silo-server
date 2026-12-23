@@ -568,10 +568,15 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			return nil, err
 		}
 		replacementHash := ""
-		if onDisk != nil && !matchesRow {
+		if onDisk != nil && !matchesRow && onDisk.Size() >= oshashMinFileSize {
 			hash, hashed, err := readBoundedProbeFile(sharedCtx, current.FilePath, osHash, true)
 			if err == nil && hashed.Size() == onDisk.Size() && hashed.ModTime().Equal(onDisk.ModTime()) {
 				replacementHash = hash
+			} else {
+				// The file changed again or cannot be read, so the probe is not
+				// saved. Losing the stored hash would hide the replacement from
+				// the subtitle timing reset when the sizes are equal.
+				onDisk = nil
 			}
 		}
 		var unsaved *models.MediaFile

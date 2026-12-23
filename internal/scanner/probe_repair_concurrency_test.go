@@ -411,15 +411,17 @@ func TestPlaybackProbeEnsurerRepairsReplacedFile(t *testing.T) {
 		onDisk           int64
 		onDiskModifiedAt time.Time
 		// replaceDuring grows the file during this many probes.
-		replaceDuring int
-		wantCarried   bool
-		wantSaved     bool
+		replaceDuring  int
+		hashUnreadable bool
+		wantCarried    bool
+		wantSaved      bool
 	}{
 		{name: "unchanged, with a finer mtime than the row stores", onDisk: scannedSize, onDiskModifiedAt: modified.Add(123), wantCarried: true, wantSaved: true},
 		{name: "row without an mtime", rowWithoutMtime: true, onDisk: scannedSize, onDiskModifiedAt: modified, wantSaved: true},
 		{name: "replaced before the probe", onDisk: replacedSize, onDiskModifiedAt: modified, wantSaved: true},
 		{name: "replaced by a file of the same size", onDisk: scannedSize, onDiskModifiedAt: modified.Add(time.Minute), wantSaved: true},
 		{name: "replaced during the probe", onDisk: scannedSize, onDiskModifiedAt: modified, replaceDuring: 1, wantSaved: true},
+		{name: "replaced by a file that cannot be hashed", onDisk: oshashMinFileSize, onDiskModifiedAt: modified, hashUnreadable: true},
 		{name: "still being written", onDisk: scannedSize, onDiskModifiedAt: modified, replaceDuring: 10},
 	}
 	for _, tt := range tests {
@@ -433,6 +435,11 @@ func TestPlaybackProbeEnsurerRepairsReplacedFile(t *testing.T) {
 			}
 			if tt.rowWithoutMtime {
 				row.FileModifiedAt = nil
+			}
+			if tt.hashUnreadable {
+				savedSlots := containerProbeReadSlots
+				containerProbeReadSlots = make(chan struct{})
+				t.Cleanup(func() { containerProbeReadSlots = savedSlots })
 			}
 			size := tt.onDisk
 			writeProbeRepairMedia(t, &models.MediaFile{FilePath: row.FilePath, FileSize: size, FileModifiedAt: &tt.onDiskModifiedAt})
