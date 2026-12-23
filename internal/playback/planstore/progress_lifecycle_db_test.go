@@ -2,6 +2,7 @@ package planstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
@@ -129,7 +130,7 @@ func TestLatePlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
 			}
 			written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: accepted.AcceptedAt},
 				attempt.ProfileID, mediaID, 600, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
-			if err != nil || written {
+			if !errors.Is(err, userstore.ErrPlaybackSampleNotLatest) || written {
 				t.Errorf("late report written = %t, %v, want it refused", written, err)
 			}
 			if saved, err := store.GetProgress(ctx, attempt.ProfileID, mediaID); err != nil || saved != nil {
@@ -193,18 +194,18 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat := func(wantWritten bool) {
+	writeHeartbeat := func(wantWritten bool, wantErr error) {
 		t.Helper()
 		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 2, AcceptedAt: receipt.AcceptedAt}, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
-		if err != nil || written != wantWritten {
-			t.Fatalf("heartbeat write = %v, %v, want %v", written, err, wantWritten)
+		if !errors.Is(err, wantErr) || written != wantWritten {
+			t.Fatalf("heartbeat write = %v, %v, want %v, %v", written, err, wantWritten, wantErr)
 		}
 	}
-	writeHeartbeat(true)
+	writeHeartbeat(true, nil)
 	assertPosition(600)
 	// The same sample now falls in the credits. A replay clears its own resume.
 	thresholds.CreditsStartSeconds = 590
-	writeHeartbeat(true)
+	writeHeartbeat(true, nil)
 	assertPosition(0)
 	thresholds.CreditsStartSeconds = 0
 
@@ -213,7 +214,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err := store.MarkWatched(ctx, attempt.ProfileID, mediaID, duration); err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat(false)
+	writeHeartbeat(false, nil)
 	assertPosition(0)
 
 	// Another replica wins the stop and stores its final position while
@@ -226,7 +227,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	if err := store.SetProgress(ctx, attempt.ProfileID, mediaID, final.Position, duration, thresholds); err != nil {
 		t.Fatal(err)
 	}
-	writeHeartbeat(false)
+	writeHeartbeat(false, userstore.ErrPlaybackSampleNotLatest)
 	assertPosition(900)
 }
 
@@ -446,6 +447,7 @@ func TestProgressAttemptMatchesTheFullReadDB(t *testing.T) {
 				WatchPartyPreparation: full.NormalizedRequest.WatchPartyPreparation,
 				ProgressPersistence:   full.NormalizedRequest.ProgressPersistence,
 				ClientFeatures:        got.NormalizedRequest.ClientFeatures,
+				MultipartStart:        full.NormalizedRequest.MultipartStart,
 			},
 			StoppedAt: full.StoppedAt, StopID: full.StopID, LoginSessionID: full.LoginSessionID,
 		}
@@ -457,7 +459,8 @@ func TestProgressAttemptMatchesTheFullReadDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET login_session_id = 'login-1',
 		current_plan = jsonb_set(current_plan, '{source,duration_seconds}', '1581.5'),
 		normalized_request = normalized_request || '{"progress_persistence":"client","client_features":["paused_timeout_v1"],
-			"watch_party_preparation":{"room_id":"room","transition_id":"move"}}'
+			"watch_party_preparation":{"room_id":"room","transition_id":"move"},
+			"multipart_start":{"part_index":2,"hold_until_seconds":155}}'
 		WHERE session_id = $1::uuid`, session); err != nil {
 		t.Fatal(err)
 	}
@@ -578,5 +581,140 @@ func TestMarkWatchedOrdersAfterBlockedBatchDB(t *testing.T) {
 		if got, err := store.GetProgress(ctx, profile, item); err != nil || got == nil || got.PositionSeconds != 0 || !got.Completed {
 			t.Fatalf("%s replay after batch = %+v, %v", item, got, err)
 		}
+	}
+}
+
+// A stop's receipt names when the session last played before the stop. That
+// orders its position against another device, on whichever server finishes it.
+func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
+	ctx, _, store, session := newLifecycleAttemptDB(t)
+	apply := func(sequence int64, position float64, paused bool) time.Time {
+		t.Helper()
+		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: sequence, Position: position, IsPaused: paused})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return receipt.AcceptedAt
+	}
+	playing := apply(1, 100, false)
+	paused := apply(2, 104, true)
+	if !paused.After(playing) {
+		t.Fatalf("pausing at a new position kept the time %v", paused)
+	}
+	if repeated := apply(3, 104, true); !repeated.Equal(paused) {
+		t.Fatalf("a repeated paused position moved the time from %v to %v", paused, repeated)
+	}
+	moved := apply(4, 200, true)
+	if !moved.After(paused) {
+		t.Fatal("a seek while paused kept the earlier time")
+	}
+	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 5, Position: 210})
+	if err != nil || !first || receipt.Accepted == nil || receipt.Accepted.Position != 210 {
+		t.Fatalf("stop = %+v first=%v err=%v", receipt, first, err)
+	}
+	if !receipt.PlayedAt.Equal(moved) {
+		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.PlayedAt, moved)
+	}
+
+	ctx, _, store, session = newLifecycleAttemptDB(t)
+	attempt, err := store.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, _, err = store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20})
+	if err != nil || !receipt.PlayedAt.Equal(attempt.CreatedAt) {
+		t.Fatalf("stop without a heartbeat is ordered at %v (%v), want the start at %v", receipt.PlayedAt, err, attempt.CreatedAt)
+	}
+}
+
+// An older server rewrites the request on a replan without the server's record
+// of the start, which has to outlast that.
+func TestOlderServersReplanKeepsTheMultipartStartDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	for _, statement := range []string{
+		`UPDATE playback_v3_attempts SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}') WHERE session_id = $1::uuid`,
+		`UPDATE playback_v3_attempts SET normalized_request = (normalized_request - 'multipart_start') || '{"quality_preference": "720p"}' WHERE session_id = $1::uuid`,
+	} {
+		if _, err := pool.Exec(ctx, statement, session); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.GetAttempt(ctx, session)
+	if err != nil || got.NormalizedRequest.QualityPreference != "720p" || got.NormalizedRequest.MultipartStart == nil ||
+		*got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2, HoldUntilSeconds: 155}) {
+		t.Fatalf("request = %+v, %v, want the start kept through the rewrite", got.NormalizedRequest, err)
+	}
+}
+
+// The sample that passes the point clears the hold with its own write, so a stop
+// that arrives right behind it can't see an old one.
+func TestPassingAMultipartHoldReleasesItDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}')
+		WHERE session_id = $1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	record, err := store.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, record.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		sequence       int64
+		position, hold float64
+	}{{1, 150, 155}, {2, 160, 0}} {
+		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: step.sequence, Position: step.position})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := userstore.WritePlaybackProgress(ctx, users, userstore.PlaybackSample{SessionID: session, Sequence: step.sequence, AcceptedAt: receipt.AcceptedAt, HoldUntil: 155},
+			record.ProfileID, "held-"+session, step.position, 240, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetAttempt(ctx, session)
+		if err != nil || got.NormalizedRequest.MultipartStart == nil || *got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2, HoldUntilSeconds: step.hold}) {
+			t.Fatalf("at %v the start is %+v, %v, want a hold of %v", step.position, got.NormalizedRequest.MultipartStart, err, step.hold)
+		}
+	}
+}
+
+// An attempt that passed the point it protected stays free of it, including
+// when a replan that began before then writes its older copy of the request.
+func TestReleasedMultipartHoldSurvivesAReplanDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}')
+		WHERE session_id = $1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	record, err := store.GetAttempt(ctx, session)
+	if err != nil || record.NormalizedRequest.MultipartStart == nil || record.NormalizedRequest.MultipartStart.HoldUntilSeconds != 155 {
+		t.Fatalf("attempt = %+v, %v, want a hold at 155", record, err)
+	}
+	lease, err := store.BeginReplan(ctx, session, "replan-hold", "digest", "", time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReleaseMultipartHold(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	replanned := *record
+	replanned.CurrentPlanID, replanned.CurrentReplanRequestID = "plan-2", "replan-hold"
+	replanned.CurrentPlan.PlanID = "plan-2"
+	response, err := json.Marshal(replanned.StartResponse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompleteReplan(ctx, session, "replan-hold", lease.LeaseToken, "", response, replanned); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetAttempt(ctx, session)
+	if err != nil || got.CurrentPlanID != "plan-2" || got.NormalizedRequest.MultipartStart == nil ||
+		*got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2}) {
+		t.Fatalf("after the replan = %+v, %v, want part 2 without a hold", got.NormalizedRequest.MultipartStart, err)
 	}
 }
