@@ -215,7 +215,10 @@ func (s *Sampler) readNVIDIA(ctx, queryCtx context.Context) ([]nvidiaGPU, error)
 	interval := s.sampleInterval()
 	restart := s.restartNVIDIA.Swap(false)
 	if restart {
-		s.nvidiaCompat = false
+		// Refresh the hardware listing using the working command.
+		// A retired or stalled reader still gets a clean retry.
+		loop := s.nvidiaLoop
+		s.nvidiaCompat = loop != nil && !loop.stopping && loop.compat
 	}
 	if loop := s.nvidiaLoop; loop != nil && (restart || loop.stopping || loop.interval != interval || statErr != nil) {
 		loop.stopping = true

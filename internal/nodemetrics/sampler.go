@@ -294,15 +294,19 @@ func (s *Sampler) Fresh(ctx context.Context) Snapshot {
 		if !snapshot.resting {
 			return snapshot
 		}
-		select {
-		case s.resume <- struct{}{}:
-		default: // Another reader has asked.
-		}
+		s.requestResume()
 		select {
 		case <-published:
 		case <-ctx.Done():
 			return s.Snapshot()
 		}
+	}
+}
+
+func (s *Sampler) requestResume() {
+	select {
+	case s.resume <- struct{}{}:
+	default: // Another reader has asked.
 	}
 }
 

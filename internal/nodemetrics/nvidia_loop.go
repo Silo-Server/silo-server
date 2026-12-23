@@ -99,10 +99,23 @@ func (loop *nvidiaLoop) accept(ctx context.Context, reading nvidiaReading) []nvi
 func (s *Sampler) readNVIDIALoop(ctx, queryCtx context.Context) ([]nvidiaGPU, error) {
 	loop := s.nvidiaLoop
 	waking := !s.rest && s.Snapshot().resting
+	var resume <-chan struct{}
+	if s.rest {
+		resume = s.resume
+	}
 	var partial nvidiaReading
 	var flush <-chan time.Time
 	for {
 		select {
+		case <-resume:
+			// Finish the idle pass early, leaving the wake queued for
+			// Start to rebaseline and take the requested active sample.
+			resume = nil
+			s.requestResume()
+			waking = true
+			if gpus := loop.accept(ctx, partial); gpus != nil {
+				return gpus, nil
+			}
 		case <-queryCtx.Done():
 			if gpus := loop.accept(ctx, partial); gpus != nil {
 				return gpus, nil
