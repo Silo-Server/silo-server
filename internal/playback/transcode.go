@@ -6220,7 +6220,7 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 // segment, so it keeps them (see cleanStaleOutputForRestart).
 //
 // The recipe is recorded before the replacement starts, so a restart that rolls
-// a failed switch back also removes what the failed run wrote.
+// a failed switch back removes any segment written for the new track meanwhile.
 func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
 	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
 	s.segmentAudioRecipe = current

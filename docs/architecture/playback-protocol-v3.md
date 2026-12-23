@@ -1279,8 +1279,7 @@ log `Error during demuxing` (FFmpeg exits 0 after a read fails mid-file, such
 as a relayed source that closes early, but logs that error first). A run whose
 own playlist lists a segment with media sets the end to the last such segment;
 the media then ends at the run's seek position plus the length of the segments it
-wrote, since a seek (an audio-track switch, for one) need not fall on a segment
-boundary.
+wrote, since a seek need not fall on a segment boundary.
 A run that wrote no media started past the end: FFmpeg then writes no playlist,
 or one listing a single empty segment (`EXTINF:0`, no bytes). The end lies
 before that run's first segment; such a run only ever lowers a known end, and
