@@ -1,7 +1,8 @@
 package migrations
 
 import (
-	"reflect"
+	"maps"
+	"strings"
 	"testing"
 )
 
@@ -9,9 +10,16 @@ import (
 // the range type a fresh scan stores for its base layer, and leaves every
 // other track as it is (#5244).
 func TestProfile10RangeTypeBackfillPostgres(t *testing.T) {
-	tx, schema := adminMigrationFixture(t)
-	migrationExec(t, tx, `
-CREATE TABLE media_files (id bigint PRIMARY KEY, video_tracks jsonb);
+	conn := migratedContentIDFamilyConn(t)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A temporary table hides the real one for this connection.
+	exec(`
+CREATE TEMP TABLE media_files (id bigint PRIMARY KEY, video_tracks jsonb);
 INSERT INTO media_files VALUES
     (1, '[{"dv_profile":10,"dv_bl_compat_id":1,"video_range_type":"DOVI"}]'),
     (2, '[{"dv_profile":10,"dv_bl_compat_id":1,"hdr10_plus":true,"video_range_type":"DOVI"}]'),
@@ -23,9 +31,14 @@ INSERT INTO media_files VALUES
     (8, '[{"dv_profile":10,"dv_bl_compat_id":2,"video_range_type":"DOVI","codec":"av1"},{"codec":"mjpeg","video_range_type":"SDR"}]'),
     (9, NULL);`)
 
-	migrationExec(t, tx, adminMigrationSQL(t, "20261127143000_profile10_range_type_backfill", schema, false))
+	migration, err := FS.ReadFile("sql/20261127143000_profile10_range_type_backfill.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(string(migration), "-- +goose Down")
+	exec(up)
 
-	rows, err := tx.Query(t.Context(), `
+	rows, err := conn.Query(t.Context(), `
 SELECT id, COALESCE((SELECT jsonb_agg(track ->> 'video_range_type' ORDER BY position)
                      FROM jsonb_array_elements(video_tracks) WITH ORDINALITY AS t(track, position))::text, '')
 FROM media_files ORDER BY id`)
@@ -53,7 +66,7 @@ FROM media_files ORDER BY id`)
 		8: `["DOVIWithSDR", "SDR"]`,
 		9: ``,
 	}
-	if !reflect.DeepEqual(got, want) {
+	if !maps.Equal(got, want) {
 		t.Fatalf("range types = %v, want %v", got, want)
 	}
 }
