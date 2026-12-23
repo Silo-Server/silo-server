@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,9 +88,7 @@ func TestRelayToTranscodeNodeAcknowledgesOnlyFullDownstreamResponse(t *testing.T
 			if got := rr.Header().Get(transcodeproxy.GenerationHeader); got != "" {
 				t.Fatalf("internal generation leaked downstream: %q", got)
 			}
-			if got := acknowledgements.Load(); got != tt.wantAck {
-				t.Fatalf("acknowledgements = %d, want %d", got, tt.wantAck)
-			}
+			waitForAcks(t, &acknowledgements, tt.wantAck)
 		})
 	}
 }
@@ -218,9 +217,7 @@ func TestRelayToTranscodeNodeDoesNotAcknowledgeFailedDownstreamWrite(t *testing.
 		_ = handler.relayToTranscodeNode(w, req, node.URL, "/transcode/remote/segment/seg_00007.ts")
 	}()
 
-	if got := acknowledgements.Load(); got != 0 {
-		t.Fatalf("failed downstream transfer produced %d acknowledgement(s)", got)
-	}
+	waitForAcks(t, &acknowledgements, 0)
 }
 
 // A player that seeks drops the segment request it had in flight. That is not
@@ -301,7 +298,8 @@ func TestRelayToTranscodeNodeReusesNodeConnections(t *testing.T) {
 	t.Run("sequential", func(t *testing.T) {
 		node := newConnCountingTranscodeNode(t, false)
 		for range concurrency {
-			relaySegment(t, handler, node.server.URL)
+			relaySegment(t, handler, node)
+			node.waitReturned(t, 2)
 		}
 		if got := node.acks.Load(); got != concurrency {
 			t.Fatalf("acknowledgements = %d, want %d", got, concurrency)
@@ -317,10 +315,11 @@ func TestRelayToTranscodeNodeReusesNodeConnections(t *testing.T) {
 		for range waves {
 			var wg sync.WaitGroup
 			for range concurrency {
-				wg.Go(func() { relaySegment(t, handler, node.server.URL) })
+				wg.Go(func() { relaySegment(t, handler, node) })
 			}
 			node.releaseWave(t, concurrency)
 			wg.Wait()
+			node.waitReturned(t, 2*concurrency)
 		}
 		if got := node.acks.Load(); got != concurrency*waves {
 			t.Fatalf("acknowledgements = %d, want %d", got, concurrency*waves)
@@ -332,15 +331,69 @@ func TestRelayToTranscodeNodeReusesNodeConnections(t *testing.T) {
 	})
 }
 
-func relaySegment(t *testing.T, handler *PlaybackHandler, nodeURL string) {
+// waitForAcks waits for the segment acknowledgements, which are sent after the
+// relay has answered its client.
+func waitForAcks(t *testing.T, acks *atomic.Int32, want int32) {
 	t.Helper()
+	if want == 0 {
+		time.Sleep(50 * time.Millisecond) //nolint:forbidigo // gives a wrongly sent acknowledgement time to arrive
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for acks.Load() < want && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond) //nolint:forbidigo // polls what a background acknowledgement changes
+	}
+	if got := acks.Load(); got != want {
+		t.Fatalf("acknowledgements = %d, want %d", got, want)
+	}
+}
+
+// A client's segment ends when the relay returns, so a node slow to take the
+// acknowledgement must not hold the segment open.
+func TestRelayToTranscodeNodeDoesNotWaitForTheAcknowledgement(t *testing.T) {
+	acked, release := make(chan struct{}), make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			close(acked)
+			<-release
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set(transcodeproxy.GenerationHeader, "7")
+		http.ServeContent(w, r, "seg_00007.ts", time.Time{}, strings.NewReader("segment bytes"))
+	}))
+	defer node.Close()
+	defer close(release)
+	handler := &PlaybackHandler{JWTSecret: "proxy-test-secret", NodeKeys: nodeauthtest.SameKey("proxy-test-secret")}
 	req := withPlaybackRouteParam(
 		httptest.NewRequest(http.MethodGet, "/playback/transcode/public/segment/seg_00007.ts", nil),
 		"session_id",
 		"public",
 	)
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		_ = handler.relayToTranscodeNode(httptest.NewRecorder(), req, node.URL, "/transcode/remote/segment/seg_00007.ts")
+	}()
+	<-acked
+	select {
+	case <-returned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the relay waited for the acknowledgement")
+	}
+}
+
+func relaySegment(t *testing.T, handler *PlaybackHandler, node *connCountingTranscodeNode) {
+	t.Helper()
+	ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+		PutIdleConn: func(error) { node.returned <- struct{}{} },
+	})
+	req := withPlaybackRouteParam(
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/playback/transcode/public/segment/seg_00007.ts", nil),
+		"session_id",
+		"public",
+	)
 	rr := httptest.NewRecorder()
-	if err := handler.relayToTranscodeNode(rr, req, nodeURL, "/transcode/remote/segment/seg_00007.ts"); err != nil {
+	if err := handler.relayToTranscodeNode(rr, req, node.server.URL, "/transcode/remote/segment/seg_00007.ts"); err != nil {
 		t.Errorf("relay error = %v", err)
 	}
 	if rr.Code != http.StatusOK {
@@ -357,11 +410,13 @@ type connCountingTranscodeNode struct {
 	acks    atomic.Int32
 	arrived chan struct{}
 	release chan struct{}
+	// returned gets a value each time the relay is done with a connection.
+	returned chan struct{}
 }
 
 func newConnCountingTranscodeNode(t *testing.T, gate bool) *connCountingTranscodeNode {
 	t.Helper()
-	node := &connCountingTranscodeNode{}
+	node := &connCountingTranscodeNode{returned: make(chan struct{}, 64)}
 	if gate {
 		node.arrived = make(chan struct{})
 		node.release = make(chan struct{})
@@ -397,6 +452,20 @@ func newConnCountingTranscodeNode(t *testing.T, gate bool) *connCountingTranscod
 	t.Cleanup(node.server.Close)
 	t.Cleanup(func() { close(done) })
 	return node
+}
+
+// waitReturned waits until the relay is done with count connections: a segment
+// uses one and its acknowledgement, sent after the relay has answered, another.
+func (n *connCountingTranscodeNode) waitReturned(t *testing.T, count int) {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for range count {
+		select {
+		case <-n.returned:
+		case <-timeout:
+			t.Fatal("the relay did not return its node connections")
+		}
+	}
 }
 
 // releaseWave waits until n segment requests are in flight, then lets them all

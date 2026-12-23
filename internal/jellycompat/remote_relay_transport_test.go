@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -129,6 +130,10 @@ func TestRemoteCompatRelayReusesNodeConnectionsAndRecordsDependencyMetrics(t *te
 
 	handler := &PlaybackHandler{JWTSecret: secret, NodeKeys: nodeauthtest.SameKey(secret)}
 	streamCallsBefore := nodeDependencyOperations(t, "stream")
+	returned := make(chan struct{}, 2*concurrency)
+	relayCtx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+		PutIdleConn: func(error) { returned <- struct{}{} },
+	})
 
 	if _, err := handler.fetchRemoteCompatManifest(t.Context(), node.URL, upstream); err != nil {
 		t.Fatalf("fetch remote manifest: %v", err)
@@ -137,7 +142,7 @@ func TestRemoteCompatRelayReusesNodeConnectionsAndRecordsDependencyMetrics(t *te
 		var wg sync.WaitGroup
 		for range concurrency {
 			wg.Go(func() {
-				req := httptest.NewRequest(http.MethodGet, "/videos/item/hls1/main/7.ts", nil)
+				req := httptest.NewRequestWithContext(relayCtx, http.MethodGet, "/videos/item/hls1/main/7.ts", nil)
 				rr := httptest.NewRecorder()
 				handler.proxyRemoteCompatSegment(rr, req, node.URL, upstream, "seg_00007.ts")
 				if rr.Code != http.StatusOK {
@@ -157,6 +162,15 @@ func TestRemoteCompatRelayReusesNodeConnectionsAndRecordsDependencyMetrics(t *te
 			release <- struct{}{}
 		}
 		wg.Wait()
+		// A segment uses one connection and its acknowledgement, sent after the
+		// relay has answered, another.
+		for range 2 * concurrency {
+			select {
+			case <-returned:
+			case <-timeout:
+				t.Fatal("the relay did not return its node connections")
+			}
+		}
 	}
 
 	if got := acks.Load(); got != concurrency*waves {
