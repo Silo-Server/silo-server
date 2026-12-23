@@ -65,28 +65,41 @@ it("reports a pause and a resume at once, once each, and keeps the interval", as
   expect(sentPauseStates()).toEqual([true, false, false]);
 });
 
-it("ends the session when a pause report learns it stayed paused too long", async () => {
-  const { video, fire } = loadedVideo();
+// A session that expired while the player could not reach the server answers
+// 404 once sign-in is renewed. The player starts over instead of reporting
+// into the dead session forever (#5570); it does not leave.
+it("asks for a new session when a report learns the server no longer has it", async () => {
+  const { video } = loadedVideo();
   mocks.send.mockRejectedValue(
-    new PlayerFetchError(410, "Gone", "playback_session_paused_timeout"),
+    new PlayerFetchError(
+      404,
+      "Not found",
+      undefined,
+      '{"type":"https://siloserver.org/docs/api/v2/problems/not_found","status":404}',
+    ),
   );
   const onSessionEnded = vi.fn();
-  renderHook(() => useWatchProgress("session", { current: video }, undefined, onSessionEnded), {
-    wrapper,
-  });
+  const onSessionLost = vi.fn();
+  renderHook(
+    () => useWatchProgress("session", { current: video }, undefined, onSessionEnded, onSessionLost),
+    { wrapper },
+  );
 
   await act(async () => {
-    fire("pause");
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(10_000);
   });
-  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("paused_timeout");
+  expect(onSessionLost).toHaveBeenCalledExactlyOnceWith("session");
+  expect(onSessionEnded).not.toHaveBeenCalled();
 });
 
 // Leaving flushes progress first; a flush the server refuses because it
 // already ended the session must say so, or a minimized player keeps it.
-it("ends the session when the leave's flush learns an administrator ended it", async () => {
+it.each([
+  ["an administrator ended it", "playback_session_ended", "ended"],
+  ["it stayed paused too long", "playback_session_paused_timeout", "paused_timeout"],
+])("ends the session when the leave's flush learns %s", async (_name, code, reason) => {
   const { video } = loadedVideo();
-  mocks.send.mockRejectedValue(new PlayerFetchError(410, "Gone", "playback_session_ended"));
+  mocks.send.mockRejectedValue(new PlayerFetchError(410, "Gone", code));
   const onSessionEnded = vi.fn();
   const { result } = renderHook(
     () => useWatchProgress("session", { current: video }, undefined, onSessionEnded),
@@ -96,5 +109,5 @@ it("ends the session when the leave's flush learns an administrator ended it", a
   await act(async () => {
     await result.current().catch(() => {});
   });
-  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("ended");
+  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith(reason);
 });

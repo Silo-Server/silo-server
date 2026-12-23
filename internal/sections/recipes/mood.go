@@ -74,14 +74,14 @@ func (moodRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("mood_collection: mood is required")
 	}
 	var p MoodCollectionParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("mood_collection", raw, &p); err != nil {
 		return err
 	}
 	if p.Mood == "" {
 		return errors.New("mood_collection: mood is required")
 	}
 	if _, ok := MoodByKey(p.Mood); !ok {
-		return fmt.Errorf("mood_collection: unknown mood %q", p.Mood)
+		return errors.New("mood_collection: unknown mood")
 	}
 	return nil
 }
@@ -127,7 +127,7 @@ func (shortWatchesRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p ShortWatchesParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("short_watches", raw, &p); err != nil {
 		return err
 	}
 	if p.MaxMinutes < 0 {

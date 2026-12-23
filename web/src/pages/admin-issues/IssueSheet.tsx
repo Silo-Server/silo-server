@@ -1,13 +1,8 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
 import { ExternalLink, Send } from "lucide-react";
 
-import type {
-  AdminIssueActivity,
-  AdminIssueDetail,
-  AdminIssuePlayback,
-  AdminIssueReport,
-} from "@/api/v2/adminIssues";
+import type { AdminIssueActivity, AdminIssueDetail, AdminIssueReport } from "@/api/v2/adminIssues";
 import { ISSUE_DESCRIPTION_MAX, type IssueStatus } from "@/api/v2/issues";
 import { isNotFoundProblem } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -45,11 +40,9 @@ import {
   useAdminIssueAction,
   useDeleteAdminIssue,
 } from "@/hooks/queries/admin/issues";
-import { numberText, useT, type Translate } from "@/i18n";
+import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
-import { formatSessionSubtitle } from "@/lib/mediaFormat";
 import {
-  formatIssuePosition,
   issueCategoryLabel,
   issueStatusChangeText,
   issueTargetDetail,
@@ -59,6 +52,14 @@ import {
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { safeExternalURL } from "@/lib/pluginPresentation";
 import { canForwardTracker, TRACKER_STATE_LABELS } from "./issueModel";
+import { IssueCategoryBadge, IssuePoster } from "./issueParts";
+import {
+  CopyActions,
+  FilesSection,
+  IssueSheetSection as Section,
+  ReportCard,
+} from "./IssueSheetTools";
+import { externalProviderLinks } from "./issueSummary";
 
 const REPLY_ALL = "all";
 
@@ -76,7 +77,7 @@ export function IssueSheet({
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
         {issue.data && issue.data.id === id ? (
           <IssueSheetBody issue={issue.data} onClose={() => onOpenChange(false)} />
@@ -114,17 +115,6 @@ export function IssueSheet({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 // A dialog acts on the issue as it was when it opened, by that version's
 // ETag: a report that joins meanwhile makes the action answer with the edit
 // conflict instead of going through unseen.
@@ -139,6 +129,15 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
   const [replyTo, setReplyTo] = useState<string>(REPLY_ALL);
   const detail = issueTargetDetail(issue.target);
   const hasVersions = issue.target.kind === "movie" || issue.target.kind === "episode";
+  const baseTitle = issueTargetTitle(issue.target);
+  const title =
+    issue.target.year != null && issue.target.year > 0
+      ? t("web.admin.issues.sheet.titleWithYear", {
+          title: baseTitle,
+          year: numberText(issue.target.year),
+        })
+      : baseTitle;
+  const providerLinks = externalProviderLinks(issue);
   const reporterName = (reportId?: string) =>
     issue.reports.find((report) => report.id === reportId)?.reporter_name;
   const busy = action.isPending || remove.isPending;
@@ -146,33 +145,114 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
   return (
     <>
       <SheetHeader className="border-border/70 border-b px-5 py-4">
-        <div className="min-w-0 space-y-1 pe-8">
-          <SheetTitle className="bidi-text truncate text-base font-bold" dir="auto">
-            {issue.target.content_id ? (
-              <Link
-                to={buildItemHref({ contentId: issue.target.content_id })}
-                className="hover:underline"
-              >
-                {issueTargetTitle(issue.target)}
-              </Link>
-            ) : (
-              issueTargetTitle(issue.target)
-            )}
-          </SheetTitle>
-          {/* The category badge below already names the category; without a
-              season or episode the description is for screen readers only. */}
-          <SheetDescription className={detail ? "truncate text-xs" : "sr-only"} dir="auto">
-            {detail ?? issueCategoryLabel(issue.category)}
-          </SheetDescription>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <IssueStatusBadge status={issue.status} />
-            <Badge variant="secondary">{issueCategoryLabel(issue.category)}</Badge>
+        <div className="flex items-start gap-3.5 pe-8">
+          <IssuePoster
+            posterUrl={issue.poster_url}
+            kind={issue.target.kind}
+            className="w-12 shadow-sm sm:w-14"
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <SheetTitle className="bidi-text truncate text-base font-bold" dir="auto">
+              {issue.target.content_id ? (
+                <Link
+                  to={buildItemHref({ contentId: issue.target.content_id })}
+                  className="group inline-flex max-w-full items-center gap-1.5 hover:underline"
+                >
+                  <span className="truncate">{title}</span>
+                  <ExternalLink
+                    className="text-muted-foreground size-3.5 shrink-0 opacity-60 transition-opacity group-hover:opacity-100"
+                    aria-hidden="true"
+                  />
+                </Link>
+              ) : (
+                title
+              )}
+            </SheetTitle>
+            {/* The category badge below already names the category; without a
+                season or episode the description is for screen readers only. */}
+            <SheetDescription className={detail ? "truncate text-xs" : "sr-only"} dir="auto">
+              {detail ?? issueCategoryLabel(issue.category)}
+            </SheetDescription>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <IssueStatusBadge status={issue.status} />
+              <IssueCategoryBadge category={issue.category} />
+              {providerLinks.map((link) => (
+                <a
+                  key={`${link.provider}-${link.id}`}
+                  href={link.href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  dir="ltr"
+                  aria-label={t("web.admin.issues.sheet.openExternal", {
+                    provider: link.provider,
+                    id: link.id,
+                  })}
+                  className="border-border/70 text-muted-foreground hover:bg-accent/50 hover:text-foreground inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[0.6875rem] transition-colors"
+                >
+                  <span>
+                    {link.provider} {link.id}
+                  </span>
+                  <ExternalLink className="size-2.5" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       </SheetHeader>
 
+      <div className="border-border/70 bg-muted/20 flex flex-wrap items-center gap-2 border-b px-5 py-2.5">
+        {issue.status === "open" ? (
+          <>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => setPrompt({ status: "resolved", etag: issue.etag })}
+            >
+              {t("web.admin.issues.sheet.resolve")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setPrompt({ status: "dismissed", etag: issue.etag })}
+            >
+              {t("web.admin.issues.sheet.dismiss")}
+            </Button>
+          </>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => action.mutate({ action: "status", status: "open", etag: issue.etag })}
+          >
+            {t("web.admin.issues.sheet.reopen")}
+          </Button>
+        )}
+        <CopyActions issue={issue} />
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-destructive hover:text-destructive ms-auto"
+          disabled={busy}
+          onClick={() => setDeleteEtag(issue.etag)}
+        >
+          {t("web.admin.issues.sheet.delete")}
+        </Button>
+      </div>
+
       <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
-        <dl className="grid grid-cols-2 gap-3">
+        <FilesSection issue={issue} />
+
+        <Section title={t("web.admin.issues.sheet.reportsHeading")}>
+          <ul className="space-y-3">
+            {issue.reports.map((report) => (
+              <ReportCard key={report.id} report={report} onReply={() => setReplyTo(report.id)} />
+            ))}
+          </ul>
+        </Section>
+
+        <dl className="border-border/60 bg-muted/25 grid grid-cols-2 gap-3 rounded-lg border p-3.5">
           {hasVersions ? (
             <IssueFact label={t("web.admin.issues.sheet.version")}>
               {issueVersionLabel(issue.version)}
@@ -188,54 +268,17 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
             {formatDateTime(issue.updated_at, { dateStyle: "medium", seconds: false })}
           </IssueFact>
         </dl>
+
         {issue.resolution_note ? (
-          <div className="bg-muted/50 rounded-md p-3">
-            <p className="text-muted-foreground text-xs">{t("web.admin.issues.sheet.note")}</p>
-            <p className="text-sm whitespace-pre-wrap" dir="auto">
+          <div className="border-border/60 bg-muted/40 rounded-lg border p-3.5">
+            <p className="text-muted-foreground text-xs font-medium">
+              {t("web.admin.issues.sheet.note")}
+            </p>
+            <p className="mt-1 text-sm whitespace-pre-wrap" dir="auto">
               {issue.resolution_note}
             </p>
           </div>
         ) : null}
-
-        <div className="flex flex-wrap gap-2">
-          {issue.status === "open" ? (
-            <>
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => setPrompt({ status: "resolved", etag: issue.etag })}
-              >
-                {t("web.admin.issues.sheet.resolve")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setPrompt({ status: "dismissed", etag: issue.etag })}
-              >
-                {t("web.admin.issues.sheet.dismiss")}
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => action.mutate({ action: "status", status: "open", etag: issue.etag })}
-            >
-              {t("web.admin.issues.sheet.reopen")}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive ms-auto"
-            disabled={busy}
-            onClick={() => setDeleteEtag(issue.etag)}
-          >
-            {t("web.admin.issues.sheet.delete")}
-          </Button>
-        </div>
 
         <TrackerSection
           issue={issue}
@@ -243,21 +286,13 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
           onForward={() => action.mutate({ action: "forward" })}
         />
 
-        <Section title={t("web.admin.issues.sheet.reportsHeading")}>
-          <ul className="space-y-3">
-            {issue.reports.map((report) => (
-              <ReportCard key={report.id} report={report} onReply={() => setReplyTo(report.id)} />
-            ))}
-          </ul>
-        </Section>
-
         <Section title={t("web.admin.issues.sheet.timeline")}>
           {issue.activity.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-xs">
               {t("web.admin.issues.sheet.noActivity")}
             </p>
           ) : (
-            <ol className="border-border space-y-4 border-s ps-4">
+            <ol className="border-border/80 relative space-y-4 border-s ps-4">
               {issue.activity.map((entry) => (
                 <ActivityItem key={entry.id} entry={entry} reporterName={reporterName} />
               ))}
@@ -381,134 +416,13 @@ function TrackerSection({
   );
 }
 
-function playbackFacts(t: Translate, playback: AdminIssuePlayback): [string, string][] {
-  const facts: [string, string | undefined][] = [
-    [t("web.admin.issues.playback.playMethod"), playback.play_method],
-    [
-      t("web.admin.issues.playback.client"),
-      [playback.client_name, playback.client_version].filter(Boolean).join(" ") || undefined,
-    ],
-    [t("web.admin.issues.playback.platform"), playback.device_platform],
-    [t("web.admin.issues.playback.videoDecision"), playback.video_decision],
-    [t("web.admin.issues.playback.audioDecision"), playback.audio_decision],
-    [t("web.admin.issues.playback.targetVideo"), playback.target_video_codec],
-    [t("web.admin.issues.playback.targetAudio"), playback.target_audio_codec],
-    [t("web.admin.issues.playback.targetResolution"), playback.target_resolution],
-    [
-      t("web.admin.issues.playback.targetBitrate"),
-      playback.target_bitrate_kbps
-        ? t("web.admin.issues.playback.kbps", { kbps: playback.target_bitrate_kbps })
-        : undefined,
-    ],
-    [t("web.admin.issues.playback.container"), playback.output_container],
-    [t("web.admin.issues.playback.protocol"), playback.output_protocol],
-    [t("web.admin.issues.playback.hardwareAccel"), playback.hardware_accel],
-    [t("web.admin.issues.playback.toneMap"), playback.tone_map_mode],
-    [
-      t("web.admin.history.detail.row.subtitles"),
-      playback.subtitle ? formatSessionSubtitle(playback.subtitle) || undefined : undefined,
-    ],
-    [
-      t("web.admin.issues.playback.audioTrack"),
-      playback.audio_track_index != null ? numberText(playback.audio_track_index) : undefined,
-    ],
-    [
-      t("web.admin.issues.playback.adaptation"),
-      playback.adaptation_reasons?.length ? playback.adaptation_reasons.join(", ") : undefined,
-    ],
-    [t("web.admin.issues.playback.endReason"), playback.end_reason],
-    [t("web.admin.issues.playback.planId"), playback.plan_id],
-    [t("web.admin.issues.playback.session"), playback.session_id],
-  ];
-  return facts.filter((fact): fact is [string, string] => Boolean(fact[1]));
-}
-
-function ReportCard({ report, onReply }: { report: AdminIssueReport; onReply: () => void }) {
-  const t = useT();
-  const observations = report.client_observations;
-  const observed: [string, string][] = observations
-    ? (
-        [
-          [
-            t("web.admin.issues.observations.subtitleDelay"),
-            observations.subtitle_delay_ms != null
-              ? t("web.admin.issues.observations.ms", { ms: observations.subtitle_delay_ms })
-              : undefined,
-          ],
-          [
-            t("web.admin.issues.observations.droppedFrames"),
-            observations.dropped_frames != null
-              ? numberText(observations.dropped_frames)
-              : undefined,
-          ],
-          [t("web.admin.issues.observations.decodeEngine"), observations.decode_engine],
-        ] as [string, string | undefined][]
-      ).filter((fact): fact is [string, string] => Boolean(fact[1]))
-    : [];
-  const playback = report.playback_context ? playbackFacts(t, report.playback_context) : [];
-  return (
-    <li className="border-border space-y-2 rounded-md border p-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium" dir="auto">
-            {report.reporter_name}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            {report.position_ms != null
-              ? t("web.admin.issues.sheet.reportedAtPosition", {
-                  date: formatDateTime(report.created_at, { dateStyle: "medium", seconds: false }),
-                  position: formatIssuePosition(report.position_ms),
-                })
-              : formatDateTime(report.created_at, { dateStyle: "medium", seconds: false })}
-          </p>
-        </div>
-        <Button size="sm" variant="ghost" className="shrink-0" onClick={onReply}>
-          {t("web.admin.issues.sheet.replyToReport")}
-        </Button>
-      </div>
-      {report.description ? (
-        <p className="text-sm whitespace-pre-wrap" dir="auto">
-          {report.description}
-        </p>
-      ) : (
-        <p className="text-muted-foreground text-sm italic">
-          {t("web.admin.issues.sheet.noDescription")}
-        </p>
-      )}
-      {playback.length > 0 ? (
-        <details className="text-sm">
-          <summary className="text-muted-foreground cursor-pointer text-xs font-medium">
-            {report.playback_context?.ended
-              ? t("web.admin.issues.sheet.playbackEnded")
-              : t("web.admin.issues.sheet.playback")}
-          </summary>
-          <dl className="mt-2 grid grid-cols-2 gap-2">
-            {playback.map(([label, value]) => (
-              <IssueFact key={label} label={label}>
-                <span dir="ltr">{value}</span>
-              </IssueFact>
-            ))}
-          </dl>
-        </details>
-      ) : null}
-      {observed.length > 0 ? (
-        <details className="text-sm">
-          <summary className="text-muted-foreground cursor-pointer text-xs font-medium">
-            {t("web.admin.issues.sheet.observations")}
-          </summary>
-          <dl className="mt-2 grid grid-cols-2 gap-2">
-            {observed.map(([label, value]) => (
-              <IssueFact key={label} label={label}>
-                {value}
-              </IssueFact>
-            ))}
-          </dl>
-        </details>
-      ) : null}
-    </li>
-  );
-}
-
+/** Whether a comment shared with the tracker reached it. */
+const RELAY_STATE_LABELS = {
+  pending: "web.admin.issues.relay.pending",
+  sent: "web.admin.issues.relay.sent",
+  failed: "web.admin.issues.relay.failed",
+  canceled: "web.admin.issues.relay.canceled",
+} as const satisfies Record<NonNullable<AdminIssueActivity["relay_state"]>, MessageKey>;
 function activityAuthor(
   t: Translate,
   entry: AdminIssueActivity,
@@ -524,7 +438,7 @@ function activityAuthor(
     case "admin":
       return entry.author_name || t("web.issues.activity.author.admin");
     case "tracker":
-      return t("web.admin.issues.activity.tracker");
+      return entry.author_name || t("web.admin.issues.activity.tracker");
     default:
       return t("web.issues.activity.author.system");
   }
@@ -556,7 +470,11 @@ function ActivityItem({
 }) {
   const t = useT();
   return (
-    <li className="space-y-1">
+    <li className="relative space-y-1">
+      <span
+        aria-hidden="true"
+        className="bg-border ring-background absolute -start-[21px] top-1.5 size-2 rounded-full ring-2"
+      />
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-muted-foreground text-xs">
           {t("web.issues.activity.byline", {
@@ -571,6 +489,11 @@ function ActivityItem({
         <Badge variant="outline" className="text-[0.625rem]">
           {audienceLabel(t, entry, reporterName)}
         </Badge>
+        {entry.relay_state ? (
+          <Badge variant="secondary" className="text-[0.625rem]">
+            {t(RELAY_STATE_LABELS[entry.relay_state])}
+          </Badge>
+        ) : null}
       </div>
       {entry.kind === "status" ? (
         <p className="text-sm font-medium">{issueStatusChangeText(entry.status_to)}</p>

@@ -51,11 +51,8 @@ type PlayableTargetInput struct {
 	PreferredContentID string
 }
 
-// Key identifies this card in the map Resolve returns. It includes the anchor
-// hint because two cards can legitimately display the SAME item and still want
-// different targets — recently-added TV keeps one card per arrival event, so a
-// series with two multi-episode arrivals appears twice with different anchors.
-// Callers look a response row up with the key built from the same three fields.
+// Key includes the anchor hint so callers can resolve different playback
+// targets for the same displayed item.
 func (in PlayableTargetInput) Key() string {
 	return strings.ToLower(strings.TrimSpace(in.Type)) + "\x00" +
 		strings.TrimSpace(in.ContentID) + "\x00" +

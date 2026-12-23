@@ -38,12 +38,20 @@ const minEncodedSecretLen = 8
 // assignments and URL userinfo are masked as everywhere else. Nil fields mask
 // every value.
 func RedactText(text string, f *Fields, settings ...Settings) string {
+	return RedactTextLimit(text, MaxTextRunes, f, settings...)
+}
+
+// RedactTextLimit is RedactText keeping up to limit runes, for longer text a
+// plugin relays, such as a tracker's message. The text is masked whole
+// before it is cut, so a cut never splits a secret into a part that escapes
+// the mask.
+func RedactTextLimit(text string, limit int, f *Fields, settings ...Settings) string {
 	text = StorableText(text)
 	if text == "" {
 		return text
 	}
 	text = maskAll(text, secretsIn(f, settings, minEncodedSecretLen))
-	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+	return truncateRunes(logredact.SanitizeText(text), limit)
 }
 
 // ContainsSecret reports whether text carries a value RedactText would mask,

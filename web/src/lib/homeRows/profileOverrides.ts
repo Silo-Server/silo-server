@@ -24,6 +24,13 @@ export interface SectionOverrideIds {
    * row counts as changed.
    */
   baseline?: SettingsSectionEntry[];
+  /**
+   * The ids of the rows this save lists (see `SaveOverridesRequest.listed_ids`).
+   * With it, a `removed` marker goes out only for a listed row: a saved marker
+   * for a row the editor never read stays as stored. Without it every removal
+   * the page holds is sent.
+   */
+  listed?: ReadonlySet<string>;
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -45,7 +52,7 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = !base || s.featured !== base.featured ? s.featured : saved?.featured;
+  const featured = storedHero(s, base, saved?.featured);
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
@@ -53,6 +60,24 @@ function serverRowFields(
     !base || stableJson(s.config) !== stableJson(base.config) ? s.config : saved?.config;
   if (config !== undefined) fields.config = config;
   return fields;
+}
+
+/**
+ * The hero choice a save stores for a row, or undefined to store none: the
+ * row's value when the profile changed it since `base` was read, else the
+ * saved choice stored again as the row shows it. A page has one hero banner,
+ * so a row that lost it to another stores false. A row hidden now or when the
+ * page was read is never shown as the hero, so it keeps its saved choice,
+ * also when this save shows it again.
+ */
+function storedHero(
+  s: SettingsSectionEntry,
+  base: SettingsSectionEntry | undefined,
+  saved: boolean | undefined,
+): boolean | undefined {
+  if (!base || s.featured !== base.featured) return s.featured;
+  if (saved === undefined) return undefined;
+  return s.hidden || base.hidden ? saved : s.featured;
 }
 
 /** The ids of `a` in order, keeping only the ids `b` also has. */
@@ -85,11 +110,15 @@ function movedNewRow(sections: SettingsSectionEntry[], baseline: SettingsSection
  * save stored), and positions only once the profile has ordered the page
  * itself. Admin sections it left alone get no override, so an admin's later
  * edit still reaches them. Rows the profile added always store every field.
+ *
+ * With `listed`, the save names the rows it covers and the server keeps every
+ * other saved override, so the set carries a removal marker only for a listed
+ * row.
  */
 export function buildSectionOverrides(
   sections: SettingsSectionEntry[],
   removedSystemSections: RemovedSystemOverride[] = [],
-  { savedOverrides = [], newId = () => randomUUID(), baseline }: SectionOverrideIds = {},
+  { savedOverrides = [], newId = () => randomUUID(), baseline, listed }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
   // without an ID still holds the profile's changes; it gets a new ID below.
@@ -109,13 +138,14 @@ export function buildSectionOverrides(
   const overrides: SectionOverride[] = [];
   for (const [listPosition, s] of sections.entries()) {
     if (s.is_custom) {
+      const savedOwn = savedOverrides.find((o) => !o.section_id && o.id === s.id);
       overrides.push({
         section_id: undefined,
         id: s.id,
         position: ordered ? listPosition : s.position,
         hidden: s.hidden,
         title: s.title,
-        featured: s.featured,
+        featured: storedHero(s, baseById.get(s.id), savedOwn?.featured) ?? s.featured,
         item_limit: s.item_limit,
         section_type: s.section_type,
         config: s.config,
@@ -149,6 +179,7 @@ export function buildSectionOverrides(
     });
   }
   for (const section of removedSystemSections) {
+    if (listed && !listed.has(section.id)) continue;
     overrides.push({
       section_id: section.id,
       id: savedId(section.id),

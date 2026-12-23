@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { RefreshCw, Search, X } from "lucide-react";
+import { ChevronRight, RefreshCw, Search, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { AdminIssue, AdminIssueCounts } from "@/api/v2/adminIssues";
 import { ISSUE_CATEGORIES, type IssueCategory, type IssueStatus } from "@/api/v2/issues";
-import { IssueStatusBadge } from "@/components/issues/IssueStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,8 +20,9 @@ import { useAdminIssueCounts, useAdminIssueQueue } from "@/hooks/queries/admin/i
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { adminKeys } from "@/hooks/queries/keys";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useT, type MessageKey } from "@/i18n";
+import { numberText, useT, type MessageKey } from "@/i18n";
 import { formatRelativeTime } from "@/lib/date";
+import { formatDateTime } from "@/lib/datetime";
 import {
   issueCategoryLabel,
   issueTargetDetail,
@@ -34,7 +34,7 @@ import {
 import { cn } from "@/lib/utils";
 import { EmptyPanel, RowsSkeleton } from "@/pages/admin-requests/queueParts";
 import { IssueSheet } from "./IssueSheet";
-import { TrackerStateBadge } from "./issueParts";
+import { IssueCategoryBadge, IssuePoster, TrackerStateBadge } from "./issueParts";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -68,11 +68,11 @@ export function IssueQueue() {
   const [searchParams, setSearchParams] = useSearchParams();
   const status = parseStatus(searchParams.get("status"));
   const contentId = searchParams.get("content_id") || undefined;
+  const openId = searchParams.get("issue") || null;
   const [category, setCategory] = useState<IssueCategory | "all">("all");
   const [search, setSearch] = useState("");
   const q = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
   const counts = useAdminIssueCounts();
-  const [openId, setOpenId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   function updateParams(change: (params: URLSearchParams) => void) {
@@ -193,13 +193,22 @@ export function IssueQueue() {
         queue={queue}
         emptyText={t(STATUS_TABS.find((tab) => tab.value === status)!.empty)}
         filtered={filtered}
-        onOpen={(issue) => setOpenId(issue.id)}
+        selectedId={openId}
+        onOpen={(issue) =>
+          updateParams((params) => {
+            params.set("issue", issue.id);
+          })
+        }
       />
 
       <IssueSheet
         id={openId}
         onOpenChange={(open) => {
-          if (!open) setOpenId(null);
+          if (!open) {
+            updateParams((params) => {
+              params.delete("issue");
+            });
+          }
         }}
       />
     </div>
@@ -265,11 +274,13 @@ function QueueList({
   queue,
   emptyText,
   filtered,
+  selectedId,
   onOpen,
 }: {
   queue: ReturnType<typeof useAdminIssueQueue>;
   emptyText: string;
   filtered: boolean;
+  selectedId: string | null;
   onOpen: (issue: AdminIssue) => void;
 }) {
   const t = useT();
@@ -309,7 +320,12 @@ function QueueList({
         )}
       >
         {rows.map((issue) => (
-          <QueueRow key={issue.id} issue={issue} onOpen={() => onOpen(issue)} />
+          <QueueRow
+            key={issue.id}
+            issue={issue}
+            selected={selectedId === issue.id}
+            onOpen={() => onOpen(issue)}
+          />
         ))}
       </ul>
       {queue.isError ? (
@@ -334,38 +350,73 @@ function QueueList({
   );
 }
 
-function QueueRow({ issue, onOpen }: { issue: AdminIssue; onOpen: () => void }) {
+function QueueRow({
+  issue,
+  selected,
+  onOpen,
+}: {
+  issue: AdminIssue;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   const t = useT();
   const detail = issueTargetDetail(issue.target);
   const hasVersions = issue.target.kind === "movie" || issue.target.kind === "episode";
+  const baseTitle = issueTargetTitle(issue.target);
+  const title =
+    issue.target.year != null && issue.target.year > 0
+      ? t("web.admin.issues.sheet.titleWithYear", {
+          title: baseTitle,
+          year: numberText(issue.target.year),
+        })
+      : baseTitle;
+  const preview = issue.latest_description?.trim();
+  const updatedTitle = formatDateTime(issue.updated_at, { dateStyle: "medium", seconds: false });
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className="hover:bg-accent/50 flex w-full items-center gap-3 px-4 py-3 text-start transition-colors"
+        aria-current={selected ? "true" : undefined}
+        className={cn(
+          "hover:bg-accent/50 group flex w-full items-center gap-3.5 px-4 py-3 text-start transition-colors",
+          selected && "bg-accent/60",
+        )}
       >
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="bidi-text truncate text-sm font-medium" dir="auto">
-            {issueTargetTitle(issue.target)}
-          </p>
-          {detail ? (
-            <p className="text-muted-foreground bidi-text truncate text-xs" dir="auto">
-              {detail}
+        <IssuePoster posterUrl={issue.poster_url} kind={issue.target.kind} className="w-10" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p className="bidi-text truncate text-sm font-semibold" dir="auto">
+              {title}
+            </p>
+            {detail ? (
+              <span className="text-muted-foreground bidi-text truncate text-xs" dir="auto">
+                {detail}
+              </span>
+            ) : null}
+          </div>
+          {preview ? (
+            <p className="text-muted-foreground line-clamp-1 text-xs" dir="auto">
+              {preview}
             </p>
           ) : null}
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span className="text-foreground font-medium">
-              {issueCategoryLabel(issue.category)}
-            </span>
+          <div className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+            <IssueCategoryBadge category={issue.category} className="sm:hidden" />
+            <TrackerStateBadge tracker={issue.tracker} className="sm:hidden" />
             {hasVersions ? <span>{issueVersionLabel(issue.version)}</span> : null}
             <span>{t("web.admin.issues.queue.reportCount", { count: issue.report_count })}</span>
-            <span>{formatRelativeTime(issue.updated_at)}</span>
+            <span title={updatedTitle}>{formatRelativeTime(issue.updated_at)}</span>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <IssueStatusBadge status={issue.status} />
-          <TrackerStateBadge tracker={issue.tracker} />
+        <div className="flex shrink-0 items-center gap-2.5">
+          <div className="hidden flex-col items-end gap-1 sm:flex">
+            <IssueCategoryBadge category={issue.category} />
+            <TrackerStateBadge tracker={issue.tracker} />
+          </div>
+          <ChevronRight
+            className="text-muted-foreground/60 group-hover:text-foreground size-4 shrink-0 transition-colors"
+            aria-hidden="true"
+          />
         </div>
       </button>
     </li>

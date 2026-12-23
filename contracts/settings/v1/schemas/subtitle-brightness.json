@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silo-server.dev/contracts/settings/v1/schemas/subtitle-brightness.json",
+  "title": "Subtitle brightness",
+  "description": "Per-dynamic-range subtitle luminance scaling (10-100%) for SDR, HDR (HDR10/HDR10+/HLG), and Dolby Vision playback. A stored value is a sparse override: every property is optional, and a consumer merges what is present over default_value, which is complete (100 for each range). Resolution across scopes is first-wins — a device override replaces the profile's object rather than merging with it.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "sdr": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100
+    },
+    "hdr": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100
+    },
+    "dolbyVision": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100
+    }
+  }
+}

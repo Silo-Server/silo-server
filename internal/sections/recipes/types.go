@@ -120,14 +120,25 @@ type ResolvedItems struct {
 }
 
 // oneOf validates an enum-style string param against its allowed values.
-// Shared by recipe validators so allowed-value checks read identically.
+// Shared by recipe validators so allowed-value checks read identically. The
+// error names the field and the allowed values but never the rejected value,
+// which an API response must not repeat.
 func oneOf(field, value string, allowed ...string) error {
 	for _, a := range allowed {
 		if value == a {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: invalid value %q (want one of %s)", field, value, strings.Join(allowed, "|"))
+	return fmt.Errorf("%s: invalid value (want one of %s)", field, strings.Join(allowed, "|"))
+}
+
+// decodeParams decodes a recipe's params into dst. A failure names the recipe
+// and, for a wrong-typed value, the config key, never the rejected input.
+func decodeParams(recipe string, raw json.RawMessage, dst any) error {
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("%s: %w", recipe, catalog.ConfigDecodeError(err, "config is not valid"))
+	}
+	return nil
 }
 
 // Recipe is the contract every section type implements.

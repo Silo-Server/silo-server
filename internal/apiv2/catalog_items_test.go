@@ -9,18 +9,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
 
 // fakeCatalog backs the catalog-items operations: it records the request
 // the seam received and answers a fixed page.
 type fakeCatalog struct {
-	sourceOrder        bool
-	unreadableEpisodes bool
-	err                error
-	lastReq            catalogpkg.CatalogRequest
-	lastViewer         handlers.ItemViewer
-	lastGroup          bool
-	lastGroups         catalogpkg.AudiobookGroupsQuery
+	err        error
+	lastReq    catalogpkg.CatalogRequest
+	lastViewer handlers.ItemViewer
+	lastGroup  bool
+	lastGroups catalogpkg.AudiobookGroupsQuery
 }
 
 func (f *fakeCatalog) ContextAccessFilter(ctx context.Context, opts handlers.AccessFilterOptions) (catalogpkg.AccessFilter, error) {
@@ -38,10 +37,6 @@ func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catal
 	f.lastReq, f.lastViewer, f.lastGroup = req, v, grouped
 	view := handlers.CatalogBrowseView{Total: 3, TotalExact: true, Snapshot: "2026-01-02T03:04:05.678Z",
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
-	if f.sourceOrder {
-		view.EffectiveSort = nil
-		view.ResolvedSort = new(catalogpkg.QuerySort)
-	}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}
 	for i := req.Offset; i < len(ids) && len(view.Items) < req.Limit; i++ {
 		view.Items = append(view.Items, fakeListingCard(ids[i]))
@@ -77,9 +72,6 @@ func (f *fakeCatalog) SearchFacet(_ context.Context, _ handlers.ItemViewer, req 
 			Values: []catalogpkg.FacetValue{{Value: "Frank Herbert", Count: 6}}, ValuesHasMore: limit == 1,
 		}, nil
 	}
-	if facet == "genre" && q == "" {
-		return handlers.CatalogFacetSearchView{Values: []catalogpkg.FacetValue{{Value: "Drama", Count: 9}}, ValuesHasMore: true}, nil
-	}
 	return handlers.CatalogFacetSearchView{}, nil
 }
 
@@ -102,9 +94,6 @@ func (f *fakeCatalog) AudiobookGroups(_ context.Context, v handlers.ItemViewer, 
 	}
 	f.lastGroups, f.lastViewer = q, v
 	offset := 0
-	if q.After != nil {
-		offset = 1
-	}
 	view := handlers.AudiobookGroupsView{Total: 2, TotalExact: q.IncludeTotal, HasMore: offset == 0 && q.Limit == 1}
 	names := []string{"Frank Herbert", "Ursula K. Le Guin"}
 	for i := offset; i < len(names) && len(view.Groups) < q.Limit; i++ {
@@ -140,9 +129,6 @@ func (f *fakeCatalog) ItemDetail(_ context.Context, v handlers.ItemViewer, id st
 		return nil, f.err
 	}
 	f.lastViewer = v
-	if id != "movie:heat-1995" {
-		return nil, notFoundItem()
-	}
 	fileID := 120
 	imdbVotes := int64(673852)
 	return &catalogpkg.ItemDetail{ContentID: id, Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Tagline: "A Los Angeles crime saga",
@@ -163,9 +149,6 @@ func (f *fakeCatalog) ItemVersions(_ context.Context, v handlers.ItemViewer, id 
 		return nil, f.err
 	}
 	f.lastViewer = v
-	if id != "movie:heat-1995" {
-		return nil, notFoundItem()
-	}
 	version := fakeHeatVersion(v)
 	version.FilePath = ""
 	return []catalogpkg.FileVersion{version}, nil
@@ -174,9 +157,6 @@ func (f *fakeCatalog) ItemVersions(_ context.Context, v handlers.ItemViewer, id 
 func (f *fakeCatalog) MangaFiles(_ context.Context, _ handlers.ItemViewer, id string) (*catalogpkg.MangaSeriesFiles, error) {
 	if f.err != nil {
 		return nil, f.err
-	}
-	if id != "series:berserk" {
-		return nil, notFoundItem()
 	}
 	return &catalogpkg.MangaSeriesFiles{FolderPaths: []string{"/media/manga/Berserk"}, Files: []catalogpkg.MangaChapterFile{{ContentID: "manga:berserk-c001", Title: "Chapter 1", FileName: "c001.cbz", FileSize: 42}}}, nil
 }
@@ -190,18 +170,35 @@ func fakeEpisode(n int) handlers.EpisodeView {
 	return ep
 }
 
+func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if id != "series:signal-harbor-S01" {
+		return nil, notFoundItem()
+	}
+	missing := handlers.EpisodeView{ContentID: "episode:signal-harbor-s01e08", SeasonNumber: 1, EpisodeNumber: 8, Title: "The Last Beacon", AirDate: "2022-03-25"}
+	upcoming := handlers.EpisodeView{ContentID: "episode:signal-harbor-s01e10", SeasonNumber: 1, EpisodeNumber: 10, Title: "Next Week", AirDate: "2099-01-07"}
+	return []handlers.EpisodeView{missing, upcoming}, nil
+}
+
+func (f *fakeCatalog) SeasonRequestTitle(_ context.Context, _ handlers.ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
+	if f.err != nil {
+		return mediarequests.SeasonRequestTitle{}, f.err
+	}
+	number := map[string]int{"series:signal-harbor-S01": 1, "series:signal-harbor-S02": 2}[id]
+	if number == 0 {
+		return mediarequests.SeasonRequestTitle{}, notFoundItem()
+	}
+	year, tvdb := 2022, 900000042
+	return mediarequests.SeasonRequestTitle{SeriesContentID: "series:signal-harbor", Season: number, TMDBID: 900000041, TVDBID: &tvdb, IMDbID: "tt900000043", Title: "Signal Harbor", Year: &year}, nil
+}
+
 func (f *fakeCatalog) ItemEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	if id != "series:severance-S01" {
-		return nil, notFoundItem()
-	}
 	episodes := []handlers.EpisodeView{fakeEpisode(1), fakeEpisode(2)}
-	if f.unreadableEpisodes {
-		episodes[0].Files[0].Unreadable = true
-		episodes[0].Files = append(episodes[0].Files, handlers.EpisodeFileView{FileID: 203, Resolution: "1080p"})
-	}
 	return episodes, nil
 }
 
@@ -213,9 +210,6 @@ func fakeSeason() handlers.SeasonView {
 func (f *fakeCatalog) SeriesSeasons(_ context.Context, _ handlers.ItemViewer, id string, includeArtwork bool) ([]handlers.SeasonView, error) {
 	if f.err != nil {
 		return nil, f.err
-	}
-	if id != "series:severance" {
-		return nil, notFoundItem()
 	}
 	season := fakeSeason()
 	if includeArtwork {
@@ -229,18 +223,12 @@ func (f *fakeCatalog) SeriesSeason(_ context.Context, _ handlers.ItemViewer, id 
 	if f.err != nil {
 		return handlers.SeasonView{}, f.err
 	}
-	if id != "series:severance" || num != 1 {
-		return handlers.SeasonView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Season not found"}
-	}
 	return fakeSeason(), nil
 }
 
 func (f *fakeCatalog) SeasonEpisodes(_ context.Context, _ handlers.ItemViewer, id string, num int) ([]handlers.EpisodeView, error) {
 	if f.err != nil {
 		return nil, f.err
-	}
-	if id != "series:severance" || num != 1 {
-		return nil, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Season not found"}
 	}
 	return []handlers.EpisodeView{fakeEpisode(1), fakeEpisode(2)}, nil
 }
@@ -253,7 +241,3 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
 }
-
-type fakeCatalogSettings map[string]string
-
-func (f fakeCatalogSettings) Get(_ context.Context, key string) (string, error) { return f[key], nil }

@@ -16,13 +16,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
-// TestPluginDisableAndUninstallRefusedBeforeStopDB: disable and uninstall
-// write first and stop the plugin only once the write has committed, so a
-// refused change (the last provider people can sign in with, while password
-// sign-in is off) never stops it, and a permitted one stops it with the row
-// already changed. Stopping first would leave the provider stopped, and
-// sign-in down for everyone, whenever the write is then refused.
-func TestPluginDisableAndUninstallRefusedBeforeStopDB(t *testing.T) {
+// lastSignInProviderFixture seeds an enabled sign-in provider installation
+// that is the only one, with password sign-in off, so removing it is refused.
+// set writes a server setting, restored when the test ends.
+func lastSignInProviderFixture(t *testing.T) (*pgxpool.Pool, int, func(key, value string)) {
+	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -75,6 +73,18 @@ func TestPluginDisableAndUninstallRefusedBeforeStopDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', true)`, id); err != nil {
 		t.Fatal(err)
 	}
+	return pool, id, set
+}
+
+// TestPluginDisableAndUninstallRefusedBeforeStopDB: disable and uninstall
+// write first and stop the plugin only once the write has committed, so a
+// refused change (the last provider people can sign in with, while password
+// sign-in is off) never stops it, and a permitted one stops it with the row
+// already changed. Stopping first would leave the provider stopped, and
+// sign-in down for everyone, whenever the write is then refused.
+func TestPluginDisableAndUninstallRefusedBeforeStopDB(t *testing.T) {
+	pool, id, set := lastSignInProviderFixture(t)
+	ctx := t.Context()
 
 	var stopped []int
 	// rowAtStop records whether the row was still there and enabled when the

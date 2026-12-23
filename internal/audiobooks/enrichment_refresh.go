@@ -280,7 +280,7 @@ func (e *Enricher) refreshMatched(ctx context.Context, item enrichmentItemRow) e
 	if err := e.persist(ctx, item, match.ids, match.metadata); err != nil {
 		return fmt.Errorf("persisting refreshed audiobook %s: %w", item.ContentID, err)
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, match.metadata)
+	audiobookKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, match.metadata)
 	slog.InfoContext(ctx, "audiobook enrichment: refreshed matched record", "component", "audiobooks",
 		"content_id", item.ContentID)
 	return nil
@@ -288,7 +288,8 @@ func (e *Enricher) refreshMatched(ctx context.Context, item enrichmentItemRow) e
 
 // ResetMatchTx clears an audiobook's provider match for Reset to Provider, in
 // tx, under the claim token from ClaimRefresh: its provider IDs and work ids, the fields
-// and credits a match owns, artwork a provider supplied, and its field locks.
+// and credits a match owns, artwork a provider supplied, its field locks, and
+// an admin's chapter list.
 // Tag-owned fields are cleared too, so the tags applied next in the same
 // transaction are written as on an unmatched book, and the enrichment state
 // returns to untried while the claim stays held. Clearing a cached poster
@@ -335,6 +336,11 @@ func (e *Enricher) ResetMatchTx(ctx context.Context, tx pgx.Tx, contentID, token
 		WHERE content_id = $1
 	`, contentID); err != nil {
 		return fmt.Errorf("clearing audiobook match fields: %w", err)
+	}
+	// An admin's chapter list goes with the locks; the files' chapters show
+	// again.
+	if err := catalog.ClearAudiobookChapterOverride(ctx, tx, contentID); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE audiobook_enrichment_state SET `+requeueStateSet+`

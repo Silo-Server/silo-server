@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
@@ -28,6 +29,80 @@ func (s *DetailService) GetItemCardsByIDs(ctx context.Context, contentIDs []stri
 	if err != nil {
 		return nil, err
 	}
+	if len(items) == len(contentIDs) || s.episodeRepo == nil {
+		return s.mediaItemCards(ctx, items, filter)
+	}
+	// Episode cards have their own row and inherit series artwork. Only the
+	// shared history picker needs the mixed path. Resolve the entire page in
+	// batches and keep the existing movie/series path for other pickers.
+	known := make(map[string]bool, len(items))
+	for _, item := range items {
+		known[item.ContentID] = true
+	}
+	var missing []string
+	for _, id := range contentIDs {
+		if !known[id] {
+			missing = append(missing, id)
+		}
+	}
+	visible, err := s.itemRepo.FilterAccessibleSearchIDs(ctx, missing, filter)
+	if err != nil {
+		return nil, err
+	}
+	episodes, err := s.episodeRepo.GetByIDs(ctx, missing)
+	if err != nil {
+		return nil, err
+	}
+	var parents []string
+	allowed := episodes[:0]
+	for _, ep := range episodes {
+		if !visible[ep.ContentID] {
+			continue
+		}
+		allowed = append(allowed, ep)
+		if !known[ep.SeriesID] {
+			parents = append(parents, ep.SeriesID)
+			known[ep.SeriesID] = true
+		}
+	}
+	parentsByID, err := s.itemRepo.GetByIDs(ctx, parents)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := s.mediaItemCards(ctx, append(items, parentsByID...), filter)
+	if err != nil {
+		return nil, err
+	}
+	localized, err := s.LocalizeEpisodeModels(ctx, allowed, filter)
+	if err != nil {
+		return nil, err
+	}
+	for _, ep := range localized {
+		parent := cards[ep.SeriesID]
+		if parent == nil {
+			continue
+		}
+		card := &ItemDetail{
+			ContentID: ep.ContentID, Type: detailTypeEpisode, Title: ep.DisplayTitle(), Runtime: ep.Runtime,
+			SeriesID: ep.SeriesID, SeriesTitle: parent.Title, SeasonNumber: &ep.SeasonNumber,
+			EpisodeNumber: &ep.EpisodeNumber, EpisodeLabels: parent.EpisodeLabels,
+			SeriesPosterURL: parent.PosterURL, SeriesPosterThumbhash: parent.PosterThumbhash,
+			SeriesBackdropURL: parent.BackdropURL, SeriesBackdropThumbhash: parent.BackdropThumbhash,
+			BackdropURL: parent.BackdropURL, BackdropThumbhash: parent.BackdropThumbhash,
+		}
+		if ep.AirDate != nil {
+			card.AirDate = new(ep.AirDate.Format(time.DateOnly))
+		}
+		cards[ep.ContentID] = card
+	}
+	for _, parent := range parents {
+		delete(cards, parent)
+	}
+	return cards, nil
+}
+
+func (s *DetailService) mediaItemCards(ctx context.Context, items []*models.MediaItem, filter AccessFilter) (map[string]*ItemDetail, error) {
+	result := make(map[string]*ItemDetail, len(items))
 	if len(items) == 0 {
 		return result, nil
 	}
@@ -89,7 +164,6 @@ func (s *DetailService) GetItemCardsByIDs(ctx context.Context, contentIDs []stri
 		}
 	}
 	urls := batch.Resolve(ctx, s, sizeToVariant(string(filter.ImageSize)))
-
 	for _, item := range visible {
 		id := item.ContentID
 		localized := s.localizeItemModelWith(item, targetByID[id], locByID[id])

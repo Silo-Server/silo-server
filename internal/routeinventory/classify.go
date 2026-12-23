@@ -46,9 +46,12 @@ const (
 	authOptional      = "optional_auth"
 	authAuthenticated = "authenticated"
 	authNodeBearer    = "node_bearer"
-	// authNodeSigned admits only a transcode node signing with its own key
-	// (nodecontrol.RequireNode). node_bearer is the other direction: a node's
-	// listener admitting API servers and proxies.
+	// authNodeSigned admits only a node signing with its own key
+	// (nodecontrol.RequireNode): a transcode node, or a proxy that has been
+	// issued a key. Which of the two a route is for is a trait
+	// (traitTranscodeNodeOnly, traitProxyNodeOnly); see nodeKindProblem.
+	// node_bearer is the other direction: a node's listener admitting API
+	// servers and proxies.
 	authNodeSigned      = "node_signed"
 	authProfileScoped   = "profile_scoped"
 	authPermissionGated = "permission_gated"
@@ -796,9 +799,72 @@ var authRules = []authRule{
 	{marker: "OptionalAuth", class: authOptional, trait: "optional_auth", rank: 20},
 }
 
+// Traits of the nodecontrol.RequireNodeType guard: the one kind of node a
+// node_signed route admits.
+const (
+	traitTranscodeNodeOnly = "transcode_node_only"
+	traitProxyNodeOnly     = "proxy_node_only"
+)
+
+// traitRelayPermit marks a node_bearer route of a transcode node that also
+// admits a relay permit (nodeauth.VerifyRelay).
+const traitRelayPermit = "relay_permit"
+
+// nodeRoutesForBothKinds are the node_signed routes a transcode node and a
+// keyed proxy may both call. Every other node_signed route must carry a
+// RequireNodeType guard. Adding a path here opens it to a proxy's key: do it
+// only for a handler that works on the calling node's own row and nothing
+// else.
+var nodeRoutesForBothKinds = map[string]bool{
+	"/api/internal/nodes/self/config":       true,
+	"/api/internal/nodes/self/registration": true,
+	"/api/internal/nodes/self/report":       true,
+	"/api/internal/nodes/self/logs":         true,
+}
+
+// nodeKindProblem says what is wrong with the node kinds a node_signed route
+// admits, or "" when nothing is. nodecontrol.RequireNode authenticates a node
+// by its key and says nothing about its kind, so a route behind it alone is
+// open to a proxy's key and a transcode node's alike. That is right only for
+// the routes named in nodeRoutesForBothKinds; every other one must name the
+// single kind it is for, so a route added later cannot be opened to the other
+// kind by leaving the guard out.
+func nodeKindProblem(route Route) string {
+	if route.AuthClass != authNodeSigned {
+		return ""
+	}
+	transcodeOnly := slices.Contains(route.AuthTraits, traitTranscodeNodeOnly)
+	proxyOnly := slices.Contains(route.AuthTraits, traitProxyNodeOnly)
+	switch {
+	case nodeRoutesForBothKinds[route.Path]:
+		if transcodeOnly || proxyOnly {
+			return "is listed as open to both kinds of node but sits behind nodecontrol.RequireNodeType; drop it from nodeRoutesForBothKinds"
+		}
+	case transcodeOnly && proxyOnly:
+		return "sits behind nodecontrol.RequireNodeType for both kinds of node, which admits neither"
+	case !transcodeOnly && !proxyOnly:
+		return "is open to a proxy's key and a transcode node's alike; put it behind " +
+			"nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode) or (…, nodepool.NodeTypeProxy), " +
+			"or list it in nodeRoutesForBothKinds"
+	}
+	return ""
+}
+
 // traitOnlyRules are middleware that qualify a route without setting its auth
 // class.
 var traitOnlyRules = []authRule{
+	// nodecontrol.RequireNodeType narrows a node_signed route to one kind of
+	// node. The marker is the whole call, so a guard spelled another way (a
+	// variable, another registry) adds no trait and nodeKindProblem refuses
+	// the route.
+	{marker: "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)", trait: traitTranscodeNodeOnly},
+	{marker: "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)", trait: traitProxyNodeOnly},
+	// transcodenode's requireBearerOrRelayPermit guards the routes a proxy
+	// relays from. They are node_bearer like the node's other routes (the
+	// requireBearer rule matches inside the name) and also take a relay
+	// permit, the credential of a proxy that holds no node key. The trait
+	// marks every route a permit can reach.
+	{marker: "requireBearerOrRelayPermit", trait: traitRelayPermit},
 	{marker: "RateLimitMW", trait: traitRateLimited},
 	{marker: "AuthEndpointHandler", trait: traitRateLimited},
 	// The per-node budgets on the node control routes (LimitNode and
@@ -848,6 +914,9 @@ var infrastructureMiddleware = []string{
 	// token on every listener; it records the access path and never grants
 	// or changes authorization.
 	"netaccess.Middleware",
+	// profileedits.Middleware gives a request the holder that attributes
+	// edits to profiles from a profile set; it admits and refuses nothing.
+	"profileedits.Middleware",
 	// apimw.ProvideActingAdmin only makes the acting-admin decision available
 	// to handlers (apimw.ActingAdmin); it admits and refuses nothing itself.
 	"apimw.ProvideActingAdmin",

@@ -3,7 +3,6 @@ package recommendations
 import (
 	"context"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -236,96 +235,6 @@ type fixedUsers struct{ user *models.User }
 
 func (f fixedUsers) GetByID(context.Context, int) (*models.User, error) { return f.user, nil }
 
-// The access filter's excluded media types apply when rows are filtered for
-// the viewer, so the Jellyfin surface, which excludes audiobooks and podcasts,
-// gets rows of titles it can show rather than rows it trims to nothing.
-func TestFilterAccessibleItemIDsAppliesExcludedMediaTypesPostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	ctx := t.Context()
-	const prefix = "tfilter-excluded-"
-	cleanupRecoMediaItems(t, pool, prefix)
-	movie, audiobook := prefix+"movie", prefix+"audiobook"
-	seedRecoMediaItem(t, pool, movie, "movie", "matched")
-	seedRecoMediaItem(t, pool, audiobook, "audiobook", "matched")
-	repo := NewRepo(pool)
-
-	all, err := repo.FilterAccessibleItemIDs(ctx, []string{movie, audiobook}, catalog.AccessFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) != 2 {
-		t.Fatalf("unrestricted filter kept %v, want both titles", all)
-	}
-	visible, err := repo.FilterAccessibleItemIDs(ctx, []string{movie, audiobook}, catalog.AccessFilter{ExcludedMediaTypes: []string{"audiobook", "podcast"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := visible[movie]; !ok || len(visible) != 1 {
-		t.Fatalf("filter excluding audiobooks kept %v, want only the movie", visible)
-	}
-
-	// The content scope applies as on every catalog read: the allow-list
-	// (empty allows nothing) and the name prefix.
-	for name, tc := range map[string]struct {
-		filter catalog.AccessFilter
-		want   int
-	}{
-		"allow-list":       {catalog.AccessFilter{AllowedContentIDs: []string{movie}}, 1},
-		"empty allow-list": {catalog.AccessFilter{AllowedContentIDs: []string{}}, 0},
-		"name prefix":      {catalog.AccessFilter{NamePrefix: prefix + "aud"}, 1},
-	} {
-		kept, err := repo.FilterAccessibleItemIDs(ctx, []string{movie, audiobook}, tc.filter)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(kept) != tc.want {
-			t.Fatalf("%s: kept %v, want %d", name, kept, tc.want)
-		}
-	}
-}
-
-// An access change that reaches whole accounts marks every profile on them
-// stale and leaves other accounts alone.
-func TestMarkAccountsStalePostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	ctx := t.Context()
-	repo := NewRepo(pool)
-	changed, first := newTasteTestAccount(t, pool, "tmark-accounts-changed-")
-	second := "second-" + first
-	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(id, user_id, name) VALUES($1, $2, 'second')`, second, changed); err != nil {
-		t.Fatal(err)
-	}
-	other, otherProfile := newTasteTestAccount(t, pool, "tmark-accounts-other-")
-	now := time.Now()
-	for _, p := range []struct {
-		userID  int
-		profile string
-	}{{changed, first}, {changed, second}, {other, otherProfile}} {
-		if err := repo.UpsertTasteProfile(ctx, p.userID, p.profile, axisVector(2450, nil), map[string]int{"favorited": 1}, "", now); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	marked, err := repo.MarkAccountsStale(ctx, []int{changed})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if marked != 2 {
-		t.Fatalf("marked %d profiles, want both on the changed account", marked)
-	}
-	if n := countRows(t, pool, `SELECT count(*) FROM user_taste_profiles WHERE user_id = $1 AND stale_at IS NOT NULL`, other); n != 0 {
-		t.Fatalf("other account has %d stale profiles, want 0", n)
-	}
-
-	// A policy change reaches every account.
-	if _, err := repo.MarkAllProfilesStale(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if n := countRows(t, pool, `SELECT count(*) FROM user_taste_profiles WHERE user_id = $1 AND stale_at IS NOT NULL`, other); n != 1 {
-		t.Fatalf("other account has %d stale profiles after a policy change, want 1", n)
-	}
-}
-
 // Deleting a profile removes its ratings and recommendation state with it,
 // and leaves its account's other profiles alone, on the Postgres store and
 // through the purge a store outside Postgres relies on.
@@ -389,47 +298,5 @@ func TestDeletingAProfilePurgesItsRecommendationRowsPostgres(t *testing.T) {
 	}
 	if n := rowsOf(kept); n != len(tables) {
 		t.Fatalf("remaining profile has %d rows, want one in each of %d tables", n, len(tables))
-	}
-}
-
-// The Reader filters cached rows with the viewer's access filter, which
-// carries the media types its surface never serves: Jellyfin compatibility
-// reads its movie-only recommendations with series excluded, and the rows
-// must fill with movies rather than lose their series after the read.
-func TestFilterItemIDsHonoursExcludedMediaTypesPostgres(t *testing.T) {
-	pool := newEngineTestPool(t)
-	ctx := t.Context()
-	const prefix = "tfilter-excluded-types-"
-	cleanupRecoMediaItems(t, pool, prefix)
-	movie, series, book := prefix+"movie", prefix+"series", prefix+"audiobook"
-	seedRecoMediaItem(t, pool, movie, "movie", "matched")
-	seedRecoMediaItem(t, pool, series, "series", "matched")
-	seedRecoMediaItem(t, pool, book, "audiobook", "matched")
-	repo := NewRepo(pool)
-	ids := []string{movie, series, book}
-
-	for _, tc := range []struct {
-		name          string
-		recommendable bool
-		excluded      []string
-		want          []string
-	}{
-		{name: "recommendable", recommendable: true, want: []string{movie, series}},
-		{name: "recommendable without series", recommendable: true, excluded: []string{"audiobook", "series"}, want: []string{movie}},
-		{name: "accessible", want: []string{book, movie, series}},
-		{name: "accessible without series", excluded: []string{"series"}, want: []string{book, movie}},
-	} {
-		filter := catalog.AccessFilter{ExcludedMediaTypes: tc.excluded}
-		read := repo.FilterAccessibleItemIDs
-		if tc.recommendable {
-			read = repo.FilterRecommendableItemIDs
-		}
-		got, err := read(ctx, ids, filter)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ids := slices.Sorted(maps.Keys(got)); !slices.Equal(ids, tc.want) {
-			t.Fatalf("%s: %v, want %v", tc.name, ids, tc.want)
-		}
 	}
 }

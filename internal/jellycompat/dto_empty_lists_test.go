@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // TestItemListFieldsSendEmptyArraysWhenFilled covers the rest of #1097.
@@ -59,6 +62,28 @@ func TestItemListFieldsSendEmptyArraysWhenFilled(t *testing.T) {
 		if !strings.Contains(full, want) {
 			t.Errorf("full detail missing %s: %s", want, full)
 		}
+	}
+}
+
+// richTestDetail is a movie or episode detail with every optional field and
+// one version with a video, audio and subtitle stream and a chapter.
+func richTestDetail(contentID, itemType, title string) upstreamItemDetail {
+	airDate := "2025-05-01"
+	added := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	return upstreamItemDetail{
+		ContentID: contentID, Type: itemType, Title: title, OriginalTitle: title + " Original", SortTitle: strings.ToLower(title),
+		Year: 2025, Runtime: 95, AirDate: &airDate, Overview: "An overview.", Tagline: "A tagline.",
+		Genres: []string{"Drama"}, Studios: []string{"A Studio"}, Countries: []string{"United States of America"},
+		ImdbID: "tt1234567", TmdbID: "12345", UpdatedAt: added,
+		Cast:   []catalog.CastCredit{{PersonID: "42", Name: "Lead Actor", Character: "Hero"}},
+		Videos: []catalog.ItemVideoInfo{{Kind: "trailer", Site: "YouTube", SiteKey: "abc123", Name: "Trailer"}},
+		Versions: []catalog.FileVersion{{
+			FileID: 77, FilePath: "/media/" + contentID + ".mkv", Container: "mkv", Duration: 5700, AddedAt: added,
+			VideoTracks:    []models.VideoTrack{{Codec: "hevc", Width: 3840, Height: 2160}},
+			AudioTracks:    []models.AudioTrack{{Codec: "eac3", Language: "eng", Channels: 6, Default: true}},
+			SubtitleTracks: []catalog.VersionSubtitleTrack{{Index: 0, Codec: "subrip", Language: "eng"}},
+			Chapters:       []catalog.VersionChapter{{Index: 0, Title: "Opening", EndSeconds: 300}},
+		}},
 	}
 }
 

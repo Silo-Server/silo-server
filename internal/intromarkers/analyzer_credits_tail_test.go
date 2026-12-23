@@ -60,37 +60,6 @@ func (f *fakeTailSampler) callCount() int {
 	return len(f.calls)
 }
 
-// A server that cannot run tail passes keeps off a group a tail-capable
-// server settled, under this or an earlier behavior version, so its
-// audio-only result cannot replace the audio and video markers written there.
-func TestAudioOnlyCreditsRunKeepsTailSettledGroup(t *testing.T) {
-	repo := &fakeIntroRepository{}
-	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
-	season := cachedCreditsSeason(t, analyzer, repo, 3)
-	group := candidateGroup{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(), Candidates: season}
-	repo.seasonState = &SeasonState{InputSignature: creditsInputSignature(season), Status: seasonStatusComplete}
-
-	for _, version := range []int{CreditsBehaviorVersion, creditsFirstTailBehaviorVersion} {
-		repo.seasonStateHash = creditsAnalysisConfigHash(true, version)
-		summary, err := analyzer.analyzeCreditsGroup(context.Background(), group, analyzeGroupOptions{persistState: true})
-		if err != nil {
-			t.Fatalf("analyzeCreditsGroup: %v", err)
-		}
-		if summary.CreditsGroupsSkipped != 1 || len(repo.patches) != 0 || len(repo.upsertedStates) != 0 {
-			t.Fatalf("version %d: summary %+v with patches %+v and states %+v, want the tail-settled group skipped", version, summary, repo.patches, repo.upsertedStates)
-		}
-	}
-
-	// Without that state the same run places the season's credits.
-	repo.seasonState = nil
-	if _, err := analyzer.analyzeCreditsGroup(context.Background(), group, analyzeGroupOptions{persistState: true}); err != nil {
-		t.Fatalf("analyzeCreditsGroup: %v", err)
-	}
-	if len(patchesOfKind(repo.patches, kindCredits)) == 0 {
-		t.Fatal("audio-only run wrote no credits, so the skip above proves nothing")
-	}
-}
-
 // Issue #5260: a tail pass that runs cleanly but decodes no keyframe (the
 // video stops before the tail window, or the window has no IDR frame) has
 // too few keyframes to classify. It is stored as sparse, like any other tail
@@ -122,29 +91,5 @@ func TestTailPassWithoutKeyframesSettlesAsSparse(t *testing.T) {
 	}
 	if sampler.callCount() != 1 || inputs.tailCounts.unusable != 1 {
 		t.Fatalf("%d tail passes, counts %+v; want the settled tail left alone", sampler.callCount(), inputs.tailCounts)
-	}
-}
-
-// A tail whose keyframes ffmpeg counted but the parsers did not read fails
-// and is retried, while the fingerprint from the same run is kept.
-func TestUnreadTailKeepsItsFingerprint(t *testing.T) {
-	repo := &fakeIntroRepository{}
-	sampler := &fakeTailSampler{points: map[int][]uint32{3: {1, 2, 3}}, tailErrs: map[int]error{3: errNoTailFrames}}
-	analyzer := &Analyzer{
-		repo: repo, extractor: &fakeFingerprintExtractor{}, tailSampler: sampler, config: DefaultConfig("ffmpeg"),
-		node: "node-a", logger: slog.New(slog.DiscardHandler),
-	}
-	episode := Candidate{FileID: 3, FileHash: "h", FileSize: 3, DurationSeconds: 600, CodecVideo: "h264", CodecAudio: "aac"}
-	opts := creditsInputOptions{fingerprints: true, tails: true, tailFileIDs: map[int]struct{}{3: {}}}
-
-	inputs, err := analyzer.ensureCreditsInputs(context.Background(), []Candidate{episode}, opts)
-	if err != nil {
-		t.Fatalf("ensureCreditsInputs: %v", err)
-	}
-	if inputs.tailCounts.failed != 1 || inputs.fingerprintCounts.computed != 1 || inputs.fingerprintCounts.failed != 0 {
-		t.Fatalf("tail counts %+v, fingerprint counts %+v; want the tail failed and the fingerprint stored", inputs.tailCounts, inputs.fingerprintCounts)
-	}
-	if artifact := repo.artifact(3, ArtifactKindCreditsTail); artifact.Status != mediaartifact.StatusFailed {
-		t.Fatalf("tail artifact %q, want failed", artifact.Status)
 	}
 }

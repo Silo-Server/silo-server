@@ -70,6 +70,11 @@ const (
 var excludedUserTables = map[string]string{
 	// Sessions, credentials, devices, and links to outside accounts.
 	"auth_sessions":                    "login sessions",
+	"auth_person_keys":                 "app keys: a full restore carries them; an account restored from a restore set enrolls again",
+	"auth_device_keys":                 "app keys: a full restore carries them; an account restored from a restore set enrolls again",
+	"auth_grant_uses":                  "IDs of grants another app redeemed, kept until each grant expires",
+	"auth_app_codes":                   "one-time app codes, which live ten minutes",
+	"auth_sign_in_links":               "one-time sign-in links, which live a day",
 	tableAPIKeys:                       "API keys",
 	"oauth_completions":                excludedSignIn,
 	"oauth_link_tickets":               excludedSignIn,
@@ -82,6 +87,7 @@ var excludedUserTables = map[string]string{
 	"apple_push_installations":         excludedPush,
 	"android_push_installations":       excludedPush,
 	"web_push_subscriptions":           excludedPush,
+	"push_profile_set_wakes":           "when the account was last sent a profile set wake, a one-minute limit",
 	"watch_provider_connections":       "watch-provider credentials",
 	"watch_provider_auth_sessions":     "watch-provider credentials",
 	"history_import_connect_sessions":  excludedHistoryImport,
@@ -100,8 +106,9 @@ var excludedUserTables = map[string]string{
 	// grants them again rather than a single-account restore or a profile
 	// import bringing them in. A full restore carries them, checked by
 	// profileLimits.looserThan.
-	"profile_title_allowances":      excludedAllowances,
-	"profile_collection_allowances": excludedAllowances,
+	"profile_title_allowances":             excludedAllowances,
+	"profile_collection_allowances":        excludedAllowances,
+	"profile_server_collection_allowances": excludedAllowances,
 	// Downloads, playback, and logs.
 	tableDownloads:                       excludedDownloads,
 	"user_downloads":                     excludedDownloads,
@@ -109,10 +116,12 @@ var excludedUserTables = map[string]string{
 	"download_change_events":             excludedDownloads,
 	"download_storage_events":            excludedDownloads,
 	"playback_connections":               excludedPlayback,
+	"playback_plan_outcomes":             excludedPlaybackLogs,
 	"playback_route_events":              excludedPlaybackLogs,
 	"playback_session_lifecycle":         excludedPlaybackLogs,
 	"playback_sessions_sync":             excludedPlayback,
 	"playback_shuffles":                  excludedPlayback,
+	"playback_start_refusals":            excludedPlaybackLogs,
 	"playback_stop_commits":              excludedPlaybackLogs,
 	"playback_v3_attempts":               excludedPlaybackLogs,
 	"jellycompat_playback_sessions":      excludedPlayback,
@@ -128,6 +137,11 @@ var excludedUserTables = map[string]string{
 	"notification_inbox_clocks":          "notification delivery state",
 	"watchlist_title_promotions":         "notification delivery state: recent watchlist promotions",
 	"watch_together_suggestion_receipts": "watch-together receipts",
+	// Full backups preserve these records and the identities they refer to.
+	// A single profile moving to a new household must choose its controls again.
+	"watch_party_host_options":  "the host grants control to guests on this server",
+	"watch_together_dismissals": "picker dismissals reference this server's catalog",
+	"watch_together_history":    "group bookmarks bind the original profile group and file timeline",
 	// Derived state rebuilt from the data that is carried.
 	"user_aggregates":                          "derived; rebuilt by the reconciler",
 	"user_last_activity":                       "derived from activity",
@@ -137,6 +151,8 @@ var excludedUserTables = map[string]string{
 	"user_taste_clusters":                      excludedRecommendation,
 	"user_taste_profiles":                      excludedRecommendation,
 	"profile_series_interest":                  "derived from watch progress and history",
+	"profile_set_detached_overrides":           "retained owner edits follow the local profile on full restore, and restore sets carry no sync IDs",
+	"profile_set_edits":                        "edits to profiles from a profile set; a full restore carries them, and a restore set carries no sync IDs",
 	"user_personal_collection_poster_variants": excludedCollage,
 	"user_personal_collection_smart_collages":  excludedCollage,
 	"user_collection_revisions":                excludedRevision,
@@ -148,10 +164,14 @@ var excludedUserTables = map[string]string{
 	"user_profile_onboarding":          "a restored profile repeats onboarding tours",
 	"media_request_follows":            "media requests are not restored",
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
+	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",
 	"request_user_limits":              "request limits are administered per server",
 	"admin_dashboard_layouts":          excludedDashboard,
 	"admin_dashboard_layout_revisions": excludedDashboard,
 	"abs_bookmarks":                    excludedBooks,
+	"abs_ereader_devices":              excludedBooks,
+	"abs_media_item_shares":            excludedBooks,
+	"abs_hidden_continue_series":       excludedBooks,
 	"abs_playback_sessions":            excludedBooks,
 	"abs_rss_feeds":                    excludedBooks,
 	"abs_sessions":                     excludedBooks,

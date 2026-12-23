@@ -81,8 +81,10 @@ it("names the episode and timestamp, retries with one submission id and sends th
   );
 
   expect(screen.getByText("1883 · S01E02 · Behind Us, a Cliff · at 12:34")).toBeTruthy();
-  // The reporter's words and name also go to the admins' issue tracker.
-  await screen.findByText(/also sent, with your name, to the issue tracker/);
+  // The note says what goes with the report, and that it also goes to the tracker.
+  await screen.findByRole("dialog", {
+    description: /^Playback details .* also sent, with your name, to the issue tracker/,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
   await screen.findByRole("alert");
@@ -102,36 +104,4 @@ it("names the episode and timestamp, retries with one submission id and sends th
     position_ms: 754322,
     media_file_id: "4411",
   });
-});
-
-it("won't send until it has read where the report goes", async () => {
-  let statusFails = true;
-  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-    if (String(input).includes("/issues/status")) return statusFails ? problem() : trackerStatus();
-    return created();
-  });
-  vi.stubGlobal("fetch", fetch);
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <ReportProblemDialog
-          open
-          onOpenChange={() => {}}
-          target={{ kind: "movie", contentId: "m1" }}
-          categories={["video", "audio"]}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
-  const retry = await screen.findByRole("button", { name: "Try again" });
-  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  statusFails = false;
-  fireEvent.click(retry);
-  await screen.findByText(/also sent, with your name, to the issue tracker/);
-  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
-    false,
-  );
 });

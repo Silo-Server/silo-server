@@ -91,8 +91,8 @@ func (r *CatalogResolver) resolveLibraryCollectionCursor(ctx context.Context, re
 	if err != nil || !CanAccessLibraryCollection(collection, access) {
 		return nil, ErrCatalogSourceNotFound
 	}
-	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig, func(effective CatalogRequest) (*CatalogResult, error) {
-		membership, err := catalogLibraryCollectionMembership(collection, access)
+	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig, collectionOwnSort(collection.CollectionType, collection.QueryDefinition), func(effective CatalogRequest) (*CatalogResult, error) {
+		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
 		if err != nil {
 			return nil, err
 		}
@@ -100,6 +100,12 @@ func (r *CatalogResolver) resolveLibraryCollectionCursor(ctx context.Context, re
 			return &CatalogResult{Items: []*models.MediaItem{}, TotalExact: true}, nil
 		}
 		if membership.Live {
+			if len(effective.Query.LibraryIDs) == 0 && r.isHiddenOwnFallback(ctx, collection, effective.Query.Sort) {
+				// The fallback keeps the libraries the query names, so date
+				// added reads the date each title entered them, as the query's
+				// own listing does. A sort someone chose reads the catalog dates.
+				effective.Query.LibraryIDs = membership.Query.LibraryIDs
+			}
 			return r.resolveSmartCollectionCursor(ctx, effective, access, membership.Query)
 		}
 		return r.resolveLibraryMembershipQueryCursor(ctx, effective, access)
@@ -128,7 +134,7 @@ func (r *CatalogResolver) resolveUserCollectionCursor(ctx context.Context, req C
 	if err != nil {
 		return nil, err
 	}
-	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindUser, collection.ID, []byte(collection.SortConfig), func(effective CatalogRequest) (*CatalogResult, error) {
+	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindUser, collection.ID, []byte(collection.SortConfig), collectionOwnSort(collection.CollectionType, []byte(collection.QueryDefinition)), func(effective CatalogRequest) (*CatalogResult, error) {
 		sqlState := userstore.HasCatalogSQLState(store)
 		if !sqlState {
 			if effective.GroupByWork {

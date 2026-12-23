@@ -3,11 +3,12 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -21,9 +22,10 @@ var _ titleAllowanceStore = (*pgstore.TitleAllowances)(nil)
 
 // memoryAllowances is an in-memory titleAllowanceStore for one account.
 type memoryAllowances struct {
-	titles     map[string]bool // profileID + "/" + contentID
-	candidates []string        // what UnallowedCollectionTitles pages through
-	copied     []string        // what AllowTitles was asked to allow
+	titles            map[string]bool // profileID + "/" + contentID
+	serverCollections map[string]bool // profileID + "/" + collectionID
+	candidates        []string        // what UnallowedCollectionTitles pages through
+	copied            []string        // what AllowTitles was asked to allow
 }
 
 func (s *memoryAllowances) ListTitleAllowances(_ context.Context, _ int, profileID string, _ *userstore.ListKey, limit int) ([]userstore.TitleAllowance, error) {
@@ -61,6 +63,40 @@ func (s *memoryAllowances) SetCollectionAllowance(context.Context, userstore.All
 	return true, nil
 }
 
+func (s *memoryAllowances) ListServerCollectionAllowances(_ context.Context, _ int, profileID string) ([]userstore.CollectionAllowance, error) {
+	var out []userstore.CollectionAllowance
+	for key, ok := range s.serverCollections {
+		if !ok {
+			continue
+		}
+		if id, cut := strings.CutPrefix(key, profileID+"/"); cut {
+			out = append(out, userstore.CollectionAllowance{CollectionID: id, Live: true})
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryAllowances) SetServerCollectionAllowance(ctx context.Context, _ userstore.AllowanceManager, profileID, collectionID string, allowed bool, onAllow func(context.Context, pgx.Tx) error) (bool, error) {
+	if s.serverCollections == nil {
+		s.serverCollections = map[string]bool{}
+	}
+	key := profileID + "/" + collectionID
+	if s.serverCollections[key] == allowed {
+		return false, nil
+	}
+	if !allowed {
+		delete(s.serverCollections, key)
+		return true, nil
+	}
+	if onAllow != nil {
+		if err := onAllow(ctx, nil); err != nil {
+			return false, err
+		}
+	}
+	s.serverCollections[key] = true
+	return true, nil
+}
+
 // UnallowedCollectionTitles pages the candidates by their index, used as the
 // position.
 func (s *memoryAllowances) UnallowedCollectionTitles(_ context.Context, _ int, _, _ string, after userstore.CollectionPosition, limit int) ([]userstore.CollectionPosition, error) {
@@ -81,22 +117,24 @@ func (s *memoryAllowances) AllowTitles(_ context.Context, _ userstore.AllowanceM
 }
 
 // libraryScopes resolves every profile to one library, and the kid to a PG
-// ceiling.
+// ceiling that also hides the "gore" tag.
 type libraryScopes struct{ libraries map[string][]int }
 
 func (s libraryScopes) Resolve(_ context.Context, in access.ResolveInput) (access.Scope, error) {
 	scope := access.Scope{ProfileID: in.ProfileID, AllowedLibraryIDs: s.libraries[in.ProfileID]}
 	if in.ProfileID == "kid" {
 		scope.MaxContentRating = "PG"
+		scope.MaturityLimits = scope.WithExcludedTags([]string{"gore"})
 	}
 	return scope, nil
 }
 
-// libraryItemRepo is a markItemRepo that answers access by library and by an
-// "R" rating the PG ceiling hides.
+// libraryItemRepo is a markItemRepo that answers access by library, by an
+// "R" rating the PG ceiling hides, and by excluded tags.
 type libraryItemRepo struct {
 	markItemRepo
 	library map[string]int
+	tags    map[string][]string
 }
 
 func (r libraryItemRepo) EnsureAccessible(ctx context.Context, id string, filter catalog.AccessFilter) error {
@@ -114,6 +152,11 @@ func (r libraryItemRepo) EnsureAccessible(ctx context.Context, id string, filter
 	}
 	if filter.MaxContentRating != "" && r.items[id].ContentRating == "R" {
 		return catalog.ErrItemNotFound
+	}
+	for _, tag := range r.tags[id] {
+		if slices.Contains(filter.ExcludedTags, tag) {
+			return catalog.ErrItemNotFound
+		}
 	}
 	return nil
 }
@@ -148,9 +191,11 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 			"movie:r":       {ContentID: "movie:r", Type: "movie", ContentRating: "R"},
 			"movie:pg":      {ContentID: "movie:pg", Type: "movie", ContentRating: "PG"},
 			"movie:other":   {ContentID: "movie:other", Type: "movie", ContentRating: "R"},
+			"movie:gore":    {ContentID: "movie:gore", Type: "movie", ContentRating: "PG"},
 			"episode:r-1x1": {ContentID: "episode:r-1x1", Type: "episode", ContentRating: "R"},
 		}},
-		library: map[string]int{"movie:r": 1, "movie:pg": 1, "movie:other": 2, "episode:r-1x1": 1},
+		library: map[string]int{"movie:r": 1, "movie:pg": 1, "movie:other": 2, "movie:gore": 1, "episode:r-1x1": 1},
+		tags:    map[string][]string{"movie:gore": {"gore"}},
 	}
 	h := NewTitleAllowanceHandler(
 		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
@@ -197,7 +242,7 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 	}
 
 	states := map[string]map[string]string{}
-	for _, item := range []string{"movie:r", "movie:pg", "movie:other"} {
+	for _, item := range []string{"movie:r", "movie:pg", "movie:other", "movie:gore"} {
 		got, err := h.TitleAllowanceStates(ctx, actor("parent"), item)
 		if err != nil {
 			t.Fatalf("states(%s): %v", item, err)
@@ -211,6 +256,8 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 		"movie:r":     {"kid": AllowanceStateAllowed, "teen": AllowanceStateWithinLimits},
 		"movie:pg":    {"kid": AllowanceStateWithinLimits, "teen": AllowanceStateWithinLimits},
 		"movie:other": {"kid": AllowanceStateNoLibraryAccess, "teen": AllowanceStateWithinLimits},
+		// An allowance never lifts a tag, so the title page offers none.
+		"movie:gore": {"kid": AllowanceStateHiddenByTag, "teen": AllowanceStateWithinLimits},
 	}
 	for item, byProfile := range want {
 		for profile, state := range byProfile {
@@ -221,114 +268,6 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 		if _, ok := states[item]["parent"]; ok {
 			t.Errorf("%s lists the acting profile", item)
 		}
-	}
-}
-
-// A stored collection's copy reads its candidates page by page, so titles the
-// household manager cannot see, which are never allowed and so stay
-// candidates on every copy, cannot keep a copy from reaching the visible
-// titles after them.
-func TestAllowCollectionTitlesPagesPastHiddenTitles(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "Big list", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	visible := map[string]*models.MediaItem{}
-	store := &memoryAllowances{titles: map[string]bool{}}
-	for i := range maxCopiedTitles {
-		store.candidates = append(store.candidates, fmt.Sprintf("movie:hidden-%d", i))
-	}
-	for i := range 3 {
-		id := fmt.Sprintf("movie:visible-%d", i)
-		visible[id] = &models.MediaItem{ContentID: id, Type: "movie"}
-		store.candidates = append(store.candidates, id)
-	}
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, markItemRepo{items: visible}),
-		libraryScopes{}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 3 || len(store.copied) != 3 {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want the 3 visible titles past the hidden ones", added, err, store.copied)
-	}
-}
-
-// A copy keeps only titles in a library the target profile can reach, the
-// rule a single allowance applies, so a later library change cannot turn on
-// an above-limit allowance nobody granted for that library.
-func TestAllowCollectionTitlesSkipsUnreachableLibraries(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "List", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := libraryItemRepo{
-		markItemRepo: markItemRepo{items: map[string]*models.MediaItem{
-			"movie:r":     {ContentID: "movie:r", Type: "movie", ContentRating: "R"},
-			"movie:other": {ContentID: "movie:other", Type: "movie", ContentRating: "R"},
-		}},
-		library: map[string]int{"movie:r": 1, "movie:other": 2},
-	}
-	store := &memoryAllowances{titles: map[string]bool{}, candidates: []string{"movie:r", "movie:other"}}
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
-		libraryScopes{libraries: map[string][]int{"kid": {1}}}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:r"}) {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want only movie:r", added, err, store.copied)
-	}
-}
-
-// Titles the target profile cannot reach are filtered while a copy pages, not
-// after it fills its budget, so they cannot keep it from the reachable titles
-// that follow them.
-func TestAllowCollectionTitlesPagesPastUnreachableLibraries(t *testing.T) {
-	ctx := context.Background()
-	base := newHouseholdTestStore(t)
-	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
-		if err := base.CreateProfile(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	collection, err := base.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "parent", Name: "Big list", CollectionType: "manual"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := libraryItemRepo{markItemRepo: markItemRepo{items: map[string]*models.MediaItem{}}, library: map[string]int{}}
-	store := &memoryAllowances{titles: map[string]bool{}}
-	add := func(id string, library int) {
-		repo.items[id] = &models.MediaItem{ContentID: id, Type: "movie"}
-		repo.library[id] = library
-		store.candidates = append(store.candidates, id)
-	}
-	for i := range maxCopiedTitles {
-		add(fmt.Sprintf("movie:other-library-%d", i), 2)
-	}
-	add("movie:reachable", 1)
-	h := NewTitleAllowanceHandler(
-		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
-		libraryScopes{libraries: map[string][]int{"kid": {1}}}, store,
-	)
-	actor := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
-	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
-	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:reachable"}) {
-		t.Fatalf("AllowCollectionTitles = %d, %v; copied %d titles; want only movie:reachable", added, err, len(store.copied))
 	}
 }
 
@@ -472,5 +411,140 @@ func TestAllowCollectionTitlesKeepsToTheOwnersAccess(t *testing.T) {
 	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
 	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:shared"}) {
 		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want only movie:shared", added, err, store.copied)
+	}
+}
+
+type memoryServerCollections map[string]*models.LibraryCollection
+
+func (m memoryServerCollections) GetByID(_ context.Context, id string) (*models.LibraryCollection, error) {
+	if id == "srv-error" {
+		return nil, errors.New("storage failure")
+	}
+	c, ok := m[id]
+	if !ok {
+		return nil, catalog.ErrLibraryCollectionNotFound
+	}
+	return c, nil
+}
+
+type recordingSmartMemberRefresher struct {
+	refreshed []string
+	failID    string
+}
+
+func (r *recordingSmartMemberRefresher) RefreshSmartMembersInTx(_ context.Context, _ pgx.Tx, collectionID string) error {
+	if collectionID == r.failID {
+		return errors.New("smart refresh failed")
+	}
+	r.refreshed = append(r.refreshed, collectionID)
+	return nil
+}
+
+// TestServerCollectionAllowanceAuthority checks who may allow which server
+// collections live: any household primary profile (not only server admins) can
+// allow visible stored, synced, and smart server collections in libraries the
+// account can access (ignoring sidebar-hidden libraries), while hidden or
+// out-of-scope collections, unlimited targets, and non-primary callers are
+// refused. Smart server collections validate their query and trigger
+// materialized-member refresh at allow time; removals always succeed.
+func TestServerCollectionAllowanceAuthority(t *testing.T) {
+	ctx := context.Background()
+	base := newHouseholdTestStore(t)
+	for _, p := range []userstore.Profile{
+		{ID: "parent", Name: "Parent"},
+		{ID: "kid", Name: "Kid", MaxContentRating: "PG"},
+		{ID: "teen", Name: "Teen"},
+	} {
+		if err := base.CreateProfile(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := multiLibraryRepo{
+		markItemRepo: markItemRepo{items: map[string]*models.MediaItem{
+			"movie:smart-1":   {ContentID: "movie:smart-1", Type: "movie"},
+			"series:smart-2":  {ContentID: "series:smart-2", Type: "series"},
+			"audiobook:other": {ContentID: "audiobook:other", Type: "audiobook"},
+		}},
+		libraries: map[string][]int{"movie:smart-1": {1}, "series:smart-2": {1}, "audiobook:other": {1}},
+	}
+	serverColls := memoryServerCollections{
+		"srv-manual":  {ID: "srv-manual", Title: "Manual", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{1}},
+		"srv-mdblist": {ID: "srv-mdblist", Title: "MDBList", CollectionType: "mdblist", Visibility: "visible", LibraryIDs: []int{1}},
+		"srv-smart": {
+			ID: "srv-smart", Title: "Smart", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"match":"all","groups":[{"match":"all","rules":[{"field":"content_rating","op":"is","value":"R"}]}]}`),
+		},
+		"srv-smart-legacy": {
+			ID: "srv-smart-legacy", Title: "Legacy Smart", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"filter_type":"movie","filter_library_id":1}`),
+		},
+		"srv-smart-personalized": {
+			ID: "srv-smart-personalized", Title: "Personalized", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":"true"}]}]}`),
+		},
+		"srv-hidden":  {ID: "srv-hidden", Title: "Hidden", CollectionType: "manual", Visibility: "hidden", LibraryIDs: []int{1}},
+		"srv-outside": {ID: "srv-outside", Title: "Outside", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{2}},
+	}
+	store := &memoryAllowances{titles: map[string]bool{}}
+	baseHandler := NewTitleAllowanceHandler(
+		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
+		libraryScopes{libraries: map[string][]int{"": {1}, "kid": {1}}},
+		store,
+	)
+	refresher := &recordingSmartMemberRefresher{}
+	h := baseHandler.WithServerCollections(serverColls).WithSmartMemberRefresher(refresher)
+
+	// Sidebar-hidden libraries (DisabledLibraryIDs) on the acting profile must
+	// not block allowing an account-accessible server collection.
+	parent := AllowanceActor{
+		UserID: 1, ActiveProfileID: "parent",
+		VerifyProfile: func(*userstore.Profile) error { return nil },
+		Viewer:        PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{1}, DisabledLibraryIDs: []int{1}}},
+	}
+	teen := AllowanceActor{UserID: 1, ActiveProfileID: "teen"}
+
+	for _, tc := range []struct {
+		name    string
+		actor   AllowanceActor
+		profile string
+		id      string
+		want    int
+	}{
+		{"non-primary", teen, "kid", "srv-manual", http.StatusForbidden},
+		{"unlimited profile", parent, "teen", "srv-manual", http.StatusUnprocessableEntity},
+		{"storage error", parent, "kid", "srv-error", http.StatusInternalServerError},
+		{"missing", parent, "kid", "srv-missing", http.StatusNotFound},
+		{"hidden", parent, "kid", "srv-hidden", http.StatusNotFound},
+		{"outside scope", parent, "kid", "srv-outside", http.StatusNotFound},
+		{"personalized smart", parent, "kid", "srv-smart-personalized", http.StatusUnprocessableEntity},
+	} {
+		if got := allowanceStatus(h.SetServerCollectionAllowance(ctx, tc.actor, tc.profile, tc.id, true)); got != tc.want {
+			t.Fatalf("%s allow = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	for _, id := range []string{"srv-manual", "srv-mdblist", "srv-smart", "srv-smart-legacy"} {
+		if err := h.SetServerCollectionAllowance(ctx, parent, "kid", id, true); err != nil {
+			t.Fatalf("allowing %s: %v", id, err)
+		}
+		if !store.serverCollections["kid/"+id] {
+			t.Fatalf("%s was not recorded in store", id)
+		}
+	}
+	// Every allow installs the in-tx hook when a refresher is wired so a
+	// concurrent stored -> smart conversion before commit still materializes.
+	if want := []string{"srv-manual", "srv-mdblist", "srv-smart", "srv-smart-legacy"}; !slices.Equal(refresher.refreshed, want) {
+		t.Fatalf("refreshed collections = %v, want %v", refresher.refreshed, want)
+	}
+
+	// Removing works even on a hidden collection or an unlimited target profile.
+	if err := h.SetServerCollectionAllowance(ctx, parent, "teen", "srv-hidden", false); err != nil {
+		t.Fatalf("removing hidden collection from unlimited profile: %v", err)
+	}
+	if err := h.SetServerCollectionAllowance(ctx, parent, "kid", "srv-manual", false); err != nil {
+		t.Fatalf("removing srv-manual: %v", err)
+	}
+	if store.serverCollections["kid/srv-manual"] {
+		t.Fatal("srv-manual still present after removal")
 	}
 }

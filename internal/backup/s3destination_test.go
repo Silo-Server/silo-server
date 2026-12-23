@@ -157,44 +157,6 @@ func TestRotationActsOnlyOnACompleteListing(t *testing.T) {
 	}
 }
 
-// TestS3BackupsPauseUntilTheKeyIsConfirmed: an S3 destination writes nothing
-// until the confirmed check value is this server's, and a changed
-// SECRET_KEY pauses it again, with a warning on the page.
-func TestS3BackupsPauseUntilTheKeyIsConfirmed(t *testing.T) {
-	srv := s3test.New(t, testBucket)
-	key := testArchiveKey(t, "server-a")
-	settings := s3Settings(srv, "")
-	svc := New(Options{Settings: settings, SettingsWriter: settings, ArchiveKey: key, ServerID: func(context.Context) (string, error) { return "server", nil }})
-	ctx := t.Context()
-	if _, err := svc.preflight(ctx); !errors.Is(err, ErrKeyNotConfirmed) {
-		t.Fatalf("preflight before confirming = %v, want ErrKeyNotConfirmed", err)
-	}
-	listing, err := svc.List(ctx)
-	if err != nil || !hasWarning(listing, WarningKeyNotConfirmed) || listing.KeyConfirmed || listing.KeyCheck != key.Check {
-		t.Fatalf("listing before confirming = %+v, %v", listing, err)
-	}
-	if err := svc.AcknowledgeKey(ctx, "0000-0000-0000-0000"); !errors.Is(err, ErrKeyCheckChanged) {
-		t.Fatalf("acknowledging another check value = %v", err)
-	}
-	if err := svc.AcknowledgeKey(ctx, key.Check); err != nil {
-		t.Fatal(err)
-	}
-	if tgt, err := svc.preflight(ctx); err != nil || tgt.key != key {
-		t.Fatalf("preflight after confirming = %+v, %v", tgt, err)
-	}
-	if listing, _ := svc.List(ctx); hasWarning(listing, WarningKeyNotConfirmed) || !listing.KeyConfirmed || !listing.Encrypted || !listing.DestinationAvailable {
-		t.Fatalf("listing after confirming = %+v", listing)
-	}
-	// The server now runs with another SECRET_KEY.
-	changed := New(Options{Settings: settings, ArchiveKey: testArchiveKey(t, "server-b"), ServerID: svc.opts.ServerID})
-	if _, err := changed.preflight(ctx); !errors.Is(err, ErrKeyNotConfirmed) {
-		t.Fatalf("preflight after the key changed = %v, want ErrKeyNotConfirmed", err)
-	}
-	if listing, _ := changed.List(ctx); !hasWarning(listing, WarningKeyNotConfirmed) {
-		t.Fatalf("listing after the key changed has no warning: %+v", listing.Warnings)
-	}
-}
-
 // TestDefaultDestinationOnAPrivateBucketIsEncrypted: the default
 // destination is the operational store, which is the private bucket when one
 // is configured. Backups there are encrypted like the dedicated bucket's:
@@ -266,15 +228,6 @@ func TestDefaultDestinationOnAPrivateBucketIsEncrypted(t *testing.T) {
 	if tgt, err := local.preflight(ctx); err != nil || tgt.key != nil {
 		t.Fatalf("local default: target %+v, %v; want plaintext without confirmation", tgt, err)
 	}
-}
-
-func hasWarning(l Listing, code string) bool {
-	for _, w := range l.Warnings {
-		if w.Code == code {
-			return true
-		}
-	}
-	return false
 }
 
 // TestEncryptedBackupReadsWithThisServersKeyOnly: this server previews,

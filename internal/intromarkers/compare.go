@@ -109,8 +109,8 @@ type matchProfile struct {
 	// EOFSnapSeconds moves an adjusted end this close to the end of the file
 	// to the end of the file. Zero disables the snap.
 	EOFSnapSeconds float64
-	// SnapToChapters moves adjusted boundaries onto nearby chapter
-	// boundaries.
+	// SnapToChapters moves adjusted boundaries onto the nearest chapter edge
+	// within snapChapterSeconds. Chapter titles are not read.
 	SnapToChapters bool
 	// RefinedMatch enables exact Chromaprint hop timing, single-point shift
 	// refinement, Kadane multi-run matching, tight edge clustering with logo
@@ -847,11 +847,7 @@ func adjustSegment(segment Segment, input fingerprintInput, profile matchProfile
 		segment.End = candidate.DurationSeconds
 	}
 	if profile.SnapToChapters {
-		for _, chapter := range candidate.Chapters {
-			segment.Start = snapBoundary(segment.Start, chapter.StartSeconds)
-			segment.End = snapBoundary(segment.End, chapter.StartSeconds)
-			segment.End = snapBoundary(segment.End, chapter.EndSeconds)
-		}
+		segment = snapIntroToChapter(segment, candidate.Chapters, profile)
 	}
 	if segment.Start < 0 {
 		segment.Start = 0
@@ -860,14 +856,6 @@ func adjustSegment(segment Segment, input fingerprintInput, profile matchProfile
 		segment.End = candidate.DurationSeconds
 	}
 	return segment
-}
-
-func snapBoundary(value, boundary float64) float64 {
-	delta := boundary - value
-	if delta >= -5 && delta <= 2 {
-		return boundary
-	}
-	return value
 }
 
 func validAdjustedSegment(segment Segment, profile matchProfile) bool {
