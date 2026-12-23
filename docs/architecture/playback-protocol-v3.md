@@ -1247,7 +1247,9 @@ form. Without it a long title's playlist exceeds 4 MiB, which some players
 `client_playback_context.deliveries.hls.features`. Without the feature every
 playlist stays literal, for players without `EXT-X-DEFINE` support: clients
 that parse playlists themselves, and native TV players such as webOS's and
-Tizen AVPlay.
+Tizen AVPlay. A transcode node older than its API server can still substitute
+without the feature (see [playlist variable
+substitution](../transcode-node-api.md#playlist-variable-substitution)).
 
 - The playlists the server builds itself (the synthetic VOD playlist of an
   encoded transcode and the complete keyframe playlist of a copy remux) use
