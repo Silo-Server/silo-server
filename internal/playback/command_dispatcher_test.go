@@ -25,14 +25,6 @@ func (c *dispatchTestConn) WriteJSON(v any) error {
 	return nil
 }
 
-// sent is the safe reader for tests where a command is dispatched from a
-// background goroutine rather than inline.
-func (c *dispatchTestConn) sent() []any {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]any(nil), c.messages...)
-}
-
 // startPlaybackTestSession starts a session and fails the test on error.
 func startPlaybackTestSession(t *testing.T, sessions *SessionManager, userID int, profileID string, fileID int, method PlayMethod) *Session {
 	t.Helper()

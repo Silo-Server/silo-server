@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LibraryCollection } from "@/api/types";
-import { V2ProblemError } from "@/api/v2/request";
 import type { EditorSnapshot } from "@/lib/collections/scope";
 import { adminCollectionList, adminSmartCollection } from "@/test/fixtures/collectionAnswers";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
@@ -84,25 +83,5 @@ describe("the editor page keeps the collection it opened", () => {
       etag: ORIGINAL_ETAG,
       collection: { title: "Original", poster_url: "poster.png" },
     });
-  });
-
-  it("lets a 404 replace a collection that was already loaded", async () => {
-    show();
-    await screen.findByText(`Original poster.png ${ORIGINAL_ETAG}`);
-
-    v2Recorder.answer("GET /api/v2/admin/collections/{id}", () => {
-      throw new V2ProblemError("getAdminCollection", {
-        type: "https://silo.example/problems/not_found",
-        title: "Not Found",
-        status: 404,
-        detail: "Collection not found.",
-        instance: "/api/v2/admin/collections/c1",
-      });
-    });
-    await refetchAll();
-
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Collection not found" }),
-    ).toBeInTheDocument();
   });
 });

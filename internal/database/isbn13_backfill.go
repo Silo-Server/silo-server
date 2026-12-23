@@ -28,11 +28,6 @@ const isbn13BackfillBatchSize = 1000
 // when a writer stores a competing ISBN-13 between its ranking and its write.
 const isbn13BackfillBatchAttempts = 3
 
-// isbn13BackfillAfterDelete, when set, runs inside each provider-ID batch
-// between its DELETE and its UPDATE. Tests use it to commit a competing row
-// at that point; it is nil in production.
-var isbn13BackfillAfterDelete func(ctx context.Context, attempt int) error
-
 // ebookISBNGroupKeyPrefix is the content_group_key prefix the ebook scanner
 // gives a file grouped by its ISBN.
 const ebookISBNGroupKeyPrefix = "ebook:isbn:"
@@ -206,12 +201,6 @@ DELETE FROM public.media_item_provider_ids p
 	deleted, err := res.RowsAffected()
 	if err != nil {
 		return 0, 0, fmt.Errorf("ISBN-13 backfill: deleting duplicate ISBN rows: %w", err)
-	}
-
-	if isbn13BackfillAfterDelete != nil {
-		if err := isbn13BackfillAfterDelete(ctx, attempt); err != nil {
-			return 0, 0, fmt.Errorf("ISBN-13 backfill: test hook: %w", err)
-		}
 	}
 
 	// Every spelling left is the only one of its ISBN for its provider key and

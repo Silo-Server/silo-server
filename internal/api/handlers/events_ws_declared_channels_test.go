@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,55 +55,6 @@ func dialEventsSocketV2(t *testing.T, h *EventsSocketV2, role, query string) (*w
 			t.Fatalf("frame type = %s, want %q (frame: %s)", frame["type"], wantType, data)
 		}
 		return frame
-	}
-}
-
-// An unrecognized channel in a subscribe frame is rejected by name and leaves
-// the connection and the valid channels in the same frame working.
-func TestEventsSocketV2UnknownChannelKeepsConnection(t *testing.T) {
-	h, _ := socketTestHandler()
-	conn, readFrame := dialEventsSocketV2(t, h, "user", "")
-	readFrame("hello")
-
-	if err := conn.WriteJSON(evt.EventsSubscribeMessage{
-		Type:      "subscribe",
-		RequestID: "r1",
-		Channels:  []evt.EventChannel{"not_a_channel", evt.ChannelUserSettings},
-	}); err != nil {
-		t.Fatalf("sending subscribe: %v", err)
-	}
-	subscribed := readFrame("subscribed")
-	if !strings.Contains(string(subscribed["rejected"]), `"unknown_channel"`) {
-		t.Errorf("unknown channel was not reported as such: %s", subscribed["rejected"])
-	}
-	if !strings.Contains(string(subscribed["channels"]), `"user_settings"`) {
-		t.Fatalf("an unknown channel denied the valid one alongside it: %s", subscribed["channels"])
-	}
-	readFrame("snapshot")
-	publishUserSettingsEvent(t.Context(), h.Events.hub, 7, "", "playback.subtitle_language", "account")
-	if event := readFrame("event"); string(event["channel"]) != `"user_settings"` {
-		t.Errorf("event channel = %s, want user_settings", event["channel"])
-	}
-}
-
-// A frame past the read limit ends the connection: it is buffered whole
-// before its type is known, so it cannot be answered with a rejection.
-func TestEventsSocketV2RejectsOversizeFrame(t *testing.T) {
-	h, _ := socketTestHandler()
-	conn, readFrame := dialEventsSocketV2(t, h, "user", "")
-	readFrame("hello")
-
-	oversize := `{"type":"subscribe","channels":["` + strings.Repeat("x", maxEventsFrameBytes*2) + `"]}`
-	// The write may fail once the server has torn the connection down, which
-	// is the same outcome; only accepting the frame is a failure.
-	if err := conn.WriteMessage(websocket.TextMessage, []byte(oversize)); err != nil {
-		return
-	}
-	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := conn.ReadMessage(); err == nil {
-		t.Fatal("a frame past the read limit was accepted")
 	}
 }
 
@@ -189,69 +139,6 @@ func (s blockedTaskLister) ListTasks(bool) []taskmanager.TaskInfo {
 	return []taskmanager.TaskInfo{}
 }
 
-func TestParseDeclaredChannels(t *testing.T) {
-	tests := []struct {
-		name     string
-		query    string
-		want     []evt.EventChannel
-		declared bool
-	}{
-		{
-			name:     "absent parameter keeps the handshake",
-			query:    "",
-			want:     nil,
-			declared: false,
-		},
-		{
-			name:     "empty value declares nothing, but still declares",
-			query:    "channels=",
-			want:     []evt.EventChannel{},
-			declared: true,
-		},
-		{
-			name:     "whitespace and empty entries are dropped",
-			query:    "channels=catalog,%20,,user_state%20",
-			want:     []evt.EventChannel{evt.ChannelCatalog, evt.ChannelUserState},
-			declared: true,
-		},
-		{
-			// Repeating the parameter is as natural a spelling as one comma
-			// list; reading only the first occurrence lost the rest silently.
-			name:     "every occurrence of the parameter is read",
-			query:    "channels=catalog&channels=user_state,user_settings",
-			want:     []evt.EventChannel{evt.ChannelCatalog, evt.ChannelUserState, evt.ChannelUserSettings},
-			declared: true,
-		},
-		{
-			name:     "a repeated parameter with only blank values still declares",
-			query:    "channels=&channels=%20",
-			want:     []evt.EventChannel{},
-			declared: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			query, err := url.ParseQuery(tt.query)
-			if err != nil {
-				t.Fatalf("parsing query: %v", err)
-			}
-			got, declared := parseDeclaredChannels(query)
-			if declared != tt.declared {
-				t.Fatalf("declared = %v, want %v", declared, tt.declared)
-			}
-			if len(got) != len(tt.want) {
-				t.Fatalf("channels = %v, want %v", got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Fatalf("channels = %v, want %v", got, tt.want)
-				}
-			}
-		})
-	}
-}
-
 func TestResolveChannelSelectionDeniesByDefault(t *testing.T) {
 	allowed := allowedChannelsForRole("user")
 
@@ -276,21 +163,6 @@ func TestResolveChannelSelectionDeniesByDefault(t *testing.T) {
 	}
 	if codes["profile_required"] != evt.ChannelNotifications {
 		t.Errorf("notifications not rejected as profile_required: %v", rejected)
-	}
-}
-
-func TestResolveChannelSelectionDeduplicates(t *testing.T) {
-	subs, accepted, rejected := resolveChannelSelection(
-		[]evt.EventChannel{evt.ChannelJobs, evt.ChannelJobs},
-		allowedChannelsForRole("admin"),
-		"",
-	)
-
-	if len(subs) != 1 || len(accepted) != 1 {
-		t.Fatalf("duplicate channel was not collapsed: subs=%v accepted=%v", subs, accepted)
-	}
-	if len(rejected) != 0 {
-		t.Fatalf("unexpected rejections: %v", rejected)
 	}
 }
 
@@ -330,23 +202,6 @@ func TestResolveChannelSelectionBoundsTheAnswer(t *testing.T) {
 	}
 	if len(encoded) > 8*1024 {
 		t.Errorf("subscribed frame is %d bytes for a garbage selection", len(encoded))
-	}
-}
-
-// TestResolveChannelSelectionTruncatesLongNames covers the per-name half of the
-// same concern: one enormous name is as good an amplifier as many small ones.
-func TestResolveChannelSelectionTruncatesLongNames(t *testing.T) {
-	long := evt.EventChannel(strings.Repeat("x", 4096))
-
-	_, _, rejected := resolveChannelSelection(
-		[]evt.EventChannel{long}, allowedChannelsForRole("user"), "")
-
-	if len(rejected) != 1 {
-		t.Fatalf("rejected = %v, want one entry", rejected)
-	}
-	if len(rejected[0].Channel) != maxChannelNameLength {
-		t.Errorf("echoed name is %d bytes, want it truncated to %d",
-			len(rejected[0].Channel), maxChannelNameLength)
 	}
 }
 

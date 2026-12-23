@@ -98,6 +98,9 @@ func (h *AuthHandler) PollDeviceLogin(ctx context.Context, deviceCode, bindingSe
 		if errors.Is(err, auth.ErrDeviceLoginBindingMismatch) {
 			return nil, apiError(http.StatusForbidden, DeviceBindingMismatchCode, "The binding secret does not match the binding this request was started with")
 		}
+		if e := devicePollError(err); e != nil {
+			return nil, e
+		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to poll device login")
 	}
 	view := &DeviceLoginPollView{Status: result.Status, PollAfter: result.PollAfter, Opened: result.Opened, ExpiresAt: result.ExpiresAt}
@@ -140,6 +143,18 @@ func (h *AuthHandler) CancelDeviceLogin(ctx context.Context, deviceCode string) 
 type DeviceLoginDecision struct {
 	Status string
 }
+
+// SessionNotAllowedDetail answers a caller auth.ErrSessionNotAllowed
+// refuses: a session a device sign-in or another app opened, one with no
+// record of how it was opened, an API key or a remote-playback session.
+// Each of them can do the change from one of the person's own apps or from
+// another sign-in of the account; the detail names no method, since an
+// account may have neither a password nor a sign-in provider.
+const SessionNotAllowedDetail = "This sign-in can't do that: use one of your own Silo apps, or sign in again another way."
+
+// ActingAsAccountDetail answers an administrator acting as the account
+// (auth.ErrActingAsAccount), who cannot sign in again as it.
+const ActingAsAccountDetail = "An administrator acting as this account can't do that; only the account's own sign-in can."
 
 // deviceDecisionSessionError refuses a device decision that does not come
 // from a login session. An approval gives the device a login session of
@@ -247,6 +262,10 @@ func deviceDecisionError(err error) *APIError {
 		out = apiError(http.StatusForbidden, "user_disabled", "User account is disabled")
 	case errors.Is(err, auth.ErrSessionRevoked):
 		out = apiError(http.StatusUnauthorized, "unauthorized", "Login session is no longer valid")
+	case errors.Is(err, auth.ErrActingAsAccount):
+		out = apiError(http.StatusForbidden, "forbidden", ActingAsAccountDetail)
+	case errors.Is(err, auth.ErrSessionNotAllowed):
+		out = apiError(http.StatusForbidden, "forbidden", SessionNotAllowedDetail)
 	case errors.Is(err, auth.ErrDeviceLoginPurpose):
 		out = apiError(http.StatusConflict, "purpose_mismatch", "Device login purpose does not match this approval route")
 	case errors.Is(err, auth.ErrDeviceLoginConflict):

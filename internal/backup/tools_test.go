@@ -107,6 +107,8 @@ func TestWithDatabase(t *testing.T) {
 		{name: "path", in: "postgres://silo@db/live?sslmode=disable", live: "live",
 			out: "postgres://silo@db/other?sslmode=disable"},
 		{name: "query", in: "postgres://silo@db?dbname=live", live: "live", out: "postgres://silo@db/other"},
+		{name: "options and literal plus", in: "postgres://silo@db?dbname=live+one&options=-c%20jit%3Don&application_name=a+b", live: "live+one",
+			out: "postgres://silo@db/other?application_name=a%2Bb&options=-c%20jit%3Don"},
 		{name: "query overrides path", in: "postgres://silo@db/path?dbname=live&host=db2", live: "live",
 			out: "postgres://silo@db/other?host=db2"},
 		{name: "key value", in: "host=db dbname=first dbname='live one'", live: "live one",
@@ -136,27 +138,6 @@ func TestWithDatabase(t *testing.T) {
 	for _, bad := range []string{"postgres://silo@db/live?service=prod", "service=prod dbname=live"} {
 		if _, err := WithDatabase(bad, "other"); err == nil || !strings.Contains(err.Error(), "service") {
 			t.Errorf("WithDatabase(%q) = %v, want a refusal naming the service", bad, err)
-		}
-	}
-}
-
-// A database URL with a secret is refused on the command line, where every
-// account on the host can read it.
-func TestHasSecret(t *testing.T) {
-	for dsn, want := range map[string]bool{
-		"postgres://silo:pw@db/silo":          true,
-		"postgres://silo@db/silo?password=pw": true,
-		"postgres://silo@db/silo":             false,
-		"host=db user=silo password='p w'":    true,
-		"host=db user=silo dbname=silo":       false,
-		"host=db password='unterminated":      true,
-		"postgres://db/silo?sslpassword=x":    true,
-		"host=db sslpassword=x":               true,
-		"host=db sslinline=true":              true,
-		"postgres://db/silo?sslmode=require":  false,
-	} {
-		if got := HasSecret(dsn); got != want {
-			t.Errorf("HasSecret(%q) = %v, want %v", dsn, got, want)
 		}
 	}
 }

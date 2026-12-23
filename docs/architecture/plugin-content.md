@@ -35,6 +35,15 @@ reuses the separate existing session/launch-cookie resolver; asset mounts accept
 GET and do not gain API-key access. Static responses retain ServeFile conditions
 and ranges. Unsupported mount methods return 405 with Allow.
 
+On the page mount, the listener can compress WebAssembly, JavaScript and CSS
+when the file extension and media type agree. For GET and HEAD, the proxy
+keeps the plugin's opaque ETag value and marks it weak so the same tag can
+revalidate every encoding. Plugins should use weak comparison for
+`If-None-Match` (RFC 9110 13.1.2). If a 304 omits the media type, a matching
+weak tag in the request lets the proxy repeat the weak ETag and
+`Vary: Accept-Encoding`. Range requests, partial responses and `no-transform`
+retain the plugin's strong validator.
+
 Both mounts, and the v1 ones, resolve the caller in `internal/api/plugin_access.go`
 by the rules the viewer and admin gates apply elsewhere:
 

@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 32,
+  "revision": 38,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -410,11 +410,11 @@
       "default_value": null,
       "category": "playback",
       "label": "Preferred audio language",
-      "description": "Choose which spoken language Silo should prefer first.",
+      "description": "Choose which spoken language Silo plays first. Original language picks the language each title was made in.",
       "recommended_control": "select",
       "suggested_options": "playback_audio_languages",
-      "unset_label": "No preference",
-      "notes": "Migrates user_profiles.language as the roaming fallback. Existing user_device_settings values become real overrides, and the per-series value comes from AudioPreference.audio_language. AudioPreference.audio_track_index and track_signature stay specialized: they identify a concrete track, not a default. The legacy string-only endpoint has no way to send null, so it spells \"no preference\" as the empty string and both Android and web send that to clear the choice; its validator accepts \"\" and otherwise requires a well-formed tag via settingscontract.NormalizeLanguageTag. Migration maps \"\" to no stored row, the same way playback.subtitle_mode handles it. From revision 9, the private-use tag x-silo-original means play each item in its original language: the server resolves it against the item's original_language (falling back to the profile choice when that is unknown), as it already did for the legacy \"original\" value. It is a valid value of the existing language_tag schema, so this is additive; clients that do not recognize it should label it \"Original language\" rather than as a language. The Jellyfin-compatible API maps Jellyfin's AudioLanguagePreference \"OriginalLanguage\" to it."
+      "unset_label": "Original language",
+      "notes": "Migrates user_profiles.language as the roaming fallback. Existing user_device_settings values become real overrides, and the per-series value comes from AudioPreference.audio_language. AudioPreference.audio_track_index and track_signature stay specialized: they identify a concrete track, not a default. The legacy string-only endpoint has no way to send null, so it spells \"no preference\" as the empty string and both Android and web send that to clear the choice; its validator accepts \"\" and otherwise requires a well-formed tag via settingscontract.NormalizeLanguageTag. Migration maps \"\" to no stored row, the same way playback.subtitle_mode handles it. From revision 9, the private-use tag x-silo-original means play each item in its original language: the server resolves it against the item's original_language, as it already did for the legacy \"original\" value. It is a valid value of the existing language_tag schema, so this is additive; clients that do not recognize it should label it \"Original language\" rather than as a language. The Jellyfin-compatible API maps Jellyfin's AudioLanguagePreference \"OriginalLanguage\" to it. From revision 35, unset (null) means the same thing, so unset_label reads \"Original language\" and clients need no separate x-silo-original row: with no saved track for the title, playback picks the track in the item's original_language (a movie's own, or an episode's series'), then the track the file flags as default, then the first track. A specific language falls back to the default-flagged track and then the first, never to the original language. x-silo-original, legacy \"original\" and Jellyfin's \"OriginalLanguage\" remain accepted aliases; clients should show a stored alias as the unset row. At profile_library, profile_device and profile_series an explicit \"Original language\" stores null (or an alias), which overrides a wider scope; removing the row inherits."
     },
     {
       "key": "playback.subtitle_language",
@@ -758,6 +758,20 @@
       "notes": "Android currently writes player.next_up_prompt_seconds. That alias is migrated to this key and removed from production writes."
     },
     {
+      "key": "playback.next_up_enabled",
+      "introduced_in": 33,
+      "persistence": "remote",
+      "allowed_scopes": ["profile", "profile_device"],
+      "resolution_order": ["profile_device", "profile", "default"],
+      "value_schema": { "type": "boolean" },
+      "default_value": true,
+      "category": "playback",
+      "label": "Show Next Up",
+      "description": "Show the Next Up card near the end of an episode.",
+      "recommended_control": "switch",
+      "notes": "When false, a regular episode plays to the end without a Next Up card, countdown or automatic advance, regardless of playback.auto_play_next. The player closes as its Close action does. On Web, minimized and picture-in-picture players stay open. Shuffle keeps its own queue and can still advance. playback.next_up_prompt_seconds only applies while this is true. Clients may show the two as one picker with an Off choice. A client that predates this key keeps showing Next Up."
+    },
+    {
       "key": "catalog.metadata_language",
       "introduced_in": 1,
       "persistence": "remote",
@@ -767,7 +781,7 @@
       "default_value": null,
       "category": "catalog",
       "label": "Metadata language",
-      "description": "Fallback language Silo prefers for titles, descriptions, and artwork.",
+      "description": "Preferred language for titles, descriptions, and artwork when available.",
       "recommended_control": "select",
       "suggested_options": "catalog_metadata_languages",
       "unset_label": "Library default",
@@ -800,7 +814,7 @@
       "default_value": false,
       "category": "catalog",
       "label": "Show advisory age",
-      "description": "Show a recommended minimum viewer age from an advisory service, such as Common Sense Media, on item detail.",
+      "description": "Show suggested viewer ages on title pages. Doesn't restrict playback.",
       "recommended_control": "switch",
       "notes": "Profile scope because the reader is a household parent deciding what a child may watch, and they browse on their own profile. Default false: the advisory is extra chrome most viewers do not want, and only the profiles that ask for it should carry it. This setting only controls whether the badge is shown: turning it on or off never changes what a profile is allowed to watch. Restricting a profile by advisory age is a separate access field, the profile's max_advisory_age, which a household manager sets on the profile itself. Coverage is partial by nature: the provider that supplies the advisory is rate limited per day, so on a large library some titles carry one and others do not."
     },
@@ -815,7 +829,7 @@
       "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
       "category": "catalog",
       "label": "Blur unwatched episode images",
-      "description": "Blur an episode's thumbnail until you start watching it, so the image does not give away the story.",
+      "description": "Blur an episode's thumbnail until you start watching it.",
       "recommended_control": "switch",
       "notes": "Clients apply this; the server never changes catalog responses, so cached catalog data stays shared across profiles. An episode counts as unwatched while it is neither played nor in progress (user_data.played is false and it has no saved position). Covers episode stills wherever a client shows one for a specific episode: season episode lists, other-episodes rows, Next Up and Continue Watching cards, and the next-episode screen in the player. Series and season artwork is not affected. Profile scope so the choice follows the viewer across devices; default false because most viewers expect to see episode stills."
     },
@@ -1269,6 +1283,7 @@
       "category": "appearance",
       "label": "Poster badges",
       "description": "Which badges appear on poster cards, and where.",
+      "server_local": true,
       "notes": "Registered from the legacy unprefixed key card_overlays, which reached the server only through the unknown-key extension bag — stored as an arbitrary string with no validation. null means the user has expressed no preference, which is what lets the server-wide admin default in the overlay-config endpoint apply; writing a resolved-but-unchosen value would silently pin them. The server-wide default configuration stays in server_settings and is not a user setting. This key describes which badges to show, not whether to show them — that is ui.card_overlays_enabled. Revision 13 adds the advisory_age overlay id; a server below revision 13 rejects a value that contains it, so a client offers that badge only when manifest_revision is at least 13. Revision 15 adds the request_status overlay id (a watchlist title's request status on its poster) under the same rule: a client offers it only when manifest_revision is at least 15. Revision 25 reserves the top-right corner for the watch-status indicator, which every client always draws and no setting controls, and adds the left-edge and right-edge positions, the plate and band presets, style, and the per-badge image and valueImages references to uploaded images; a server below revision 25 rejects a value that uses any of them, so a client writes them only when manifest_revision is at least 25. top-right stays valid so stored values keep validating, but from revision 25 a client draws a badge stored there on the right edge and writes right-edge instead. Revision 26 adds the resolution_hdr_audio overlay id (one badge combining resolution, dynamic range and audio codec); a server below revision 26 rejects a value that contains it, so a client offers that badge only when manifest_revision is at least 26. Revision 29 adds the availability overlay id (complete seasons on a series poster, episodes in the library on a season poster) under the same rule: a client offers it only when manifest_revision is at least 29."
     },
     {
@@ -1285,6 +1300,40 @@
       "description": "Show overlay badges on media cards.",
       "recommended_control": "switch",
       "notes": "null means the profile has not chosen whether overlay badges are enabled, so the server-wide default from the overlay-config endpoint applies. An explicit profile choice overrides the server-wide default in either direction."
+    },
+    {
+      "key": "ui.card_unstarted_episode_counts",
+      "introduced_in": 34,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": { "type": "boolean" },
+      "default_value": false,
+      "platforms": ["web"],
+      "category": "appearance",
+      "label": "Episode counts on unstarted shows",
+      "description": "Show how many episodes a series or season has on its poster before you start watching it.",
+      "recommended_control": "switch",
+      "notes": "Off: a poster's top-right corner shows the episodes left only once the profile has watched an episode of that series or season. On: a series or season the profile has not started shows its episode count there too, from the same unplayed_count the card carries. The watched check and badges are unaffected. Default false because a count on every new show is clutter most viewers do not want."
+    },
+    {
+      "key": "ui.custom_card_overlays",
+      "introduced_in": 38,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "object",
+        "schema_ref": "custom-card-overlays.json",
+        "nullable": true
+      },
+      "default_value": null,
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "appearance",
+      "label": "Custom poster badges",
+      "description": "Per-profile overrides for server-defined custom poster badges.",
+      "server_local": true,
+      "notes": "Sparse overrides keyed by custom:<slug>. Kept separate from ui.card_overlays so older clients saving built-in badge settings never drop custom overlay overrides. null or an absent custom id inherits the server definition returned by getOverlayConfig. Introduced in revision 38; clients write it only when supports_custom_overlays is advertised and manifest_revision is at least 38."
     },
     {
       "key": "ui.card_quick_actions",
@@ -1443,6 +1492,7 @@
       "category": "navigation",
       "label": "Navigation shortcuts",
       "description": "Libraries, sections, and collections pinned for use across navigation surfaces.",
+      "server_local": true,
       "notes": "Profile-wide catalog; individual client families decide which shortcuts to place in their primary menu. Semantic destination identities are unique even when labels differ. The profile_client migration keeps ui.sidebar_pins unchanged and seeds this key from convertible legacy web pins only when this key has no authored row."
     },
     {
@@ -1479,6 +1529,7 @@
       "category": "navigation",
       "label": "Pinned sidebar items",
       "description": "Sections and collections pinned into the sidebar.",
+      "server_local": true,
       "notes": "Registered from the legacy unprefixed key sidebar_pins. Navigation state rather than an authored preference, so it has no control; it is written by the pin affordances themselves."
     },
     {
@@ -1496,6 +1547,7 @@
       "category": "navigation",
       "label": "Hidden libraries",
       "description": "Libraries you have hidden from your own browsing.",
+      "server_local": true,
       "notes": "Registered from the legacy unprefixed key disabled_library_ids. This is the user hiding a library from themselves — it is not an access control. Library visibility enforcement lives in internal/access and internal/policy, and nothing here may be read as a permission. Profile scope rather than profile_device because hiding a library is a statement about what you want to see, not about one screen."
     },
     {
@@ -1513,6 +1565,7 @@
       "category": "navigation",
       "label": "Library order",
       "description": "The order your libraries appear in.",
+      "server_local": true,
       "notes": "Registered from the legacy unprefixed key library_order. Shares library-id-list.json with ui.disabled_library_ids: both are normalized by the same normalizeLibraryIDs in web/src/hooks/queries/libraries.ts, which drops non-integers and duplicates. A library id absent from the list sorts after the ones present, so a stale id for a deleted library is inert and needs no cleanup hook."
     },
     {
@@ -1640,13 +1693,13 @@
       "allowed_scopes": ["client_local"],
       "resolution_order": ["client_local", "default"],
       "value_schema": { "type": "boolean" },
-      "default_value": false,
+      "default_value": true,
       "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "nav",
       "label": "Show audiobooks",
-      "description": "Show the Audiobooks section in navigation.",
+      "description": "Show audiobook libraries in navigation.",
       "recommended_control": "switch",
-      "notes": "Contract-known local: an opt-in navigation surface, hidden by default, with existing Apple (AppNavPreferences.showAudiobooks) and Android parity. Android stores it locally at nav.show_audiobooks.local."
+      "notes": "Contract-known local: controls whether audiobook libraries appear in navigation on Apple (AppNavPreferences.showAudiobooks) and Android (stored locally at nav.show_audiobooks.local). Revision 37 changed default_value from false to true as Audiobooks moved out of Experimental into General > Features; navigation still hides Audiobooks when the server has no audiobook libraries."
     },
     {
       "key": "requests.watchlist_auto_request",
@@ -1696,7 +1749,7 @@
       "label": "Watch Party playback controls",
       "description": "Who can play and pause in Watch Parties you host. Changing it in a party saves it for your next one.",
       "recommended_control": "select",
-      "notes": "The server reads it when the profile creates a Watch Party room and starts the room with this guest_control_policy instead of always host_only. The server also writes it at profile scope whenever the host changes a room's policy (updateWatchTogetherRoomPolicy), so the choice made in any client's party options carries to the next party on every client without each client storing or sending it. Profile scope because each household member hosts with their own choice. The enum members are the room's guest_control_policy values."
+      "notes": "The server reads it when the profile creates a Watch Party room and starts the room with this guest_control_policy instead of always host_only. The server also writes it at profile scope whenever the host changes a room's policy (updateWatchTogetherRoomPolicy), so the choice made in any client's party options carries to the next party on every client without each client storing or sending it. Profile scope because each household member hosts with their own choice. The enum members are the room's guest_control_policy values. The guest_play_pause value grants play and pause only. The party_options room message saves a separate explicit seek grant and the host's auto_advance choice in watch_party_host_options. A legacy policy write clears the seek grant. Party autoplay is independent of solo Next Up."
     },
     {
       "key": "playback.connection_path",
@@ -1713,7 +1766,7 @@
         ]
       },
       "default_value": "automatic",
-      "platforms": ["ios", "macos", "android", "android_tv"],
+      "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "playback",
       "label": "Connection path",
       "description": "Direct only still uses the local network connection when one is available.",

@@ -20,6 +20,7 @@ type CatalogSearchCapabilities struct {
 	LetterIndex           bool   `json:"letter_index,omitzero" doc:"queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter's first title sits, for an alphabetical jump bar"`
 	BoxSets               bool   `json:"box_sets,omitzero" doc:"searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on"`
 	ItemCollections       bool   `json:"item_collections,omitzero" doc:"listCatalogItemCollections answers the collections a title's page lists under \"Also in\""`
+	ItemsBatch            bool   `json:"items_batch,omitzero" doc:"getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request"`
 	Provider              string `json:"provider,omitempty" enum:"postgres,meilisearch"`
 	ResultWindowLimit     int    `json:"result_window_limit,omitzero" doc:"Maximum candidates in a Meilisearch ranked window; absent for PostgreSQL live queries"`
 	SessionTTLSeconds     int    `json:"session_ttl_seconds,omitzero" doc:"Fixed Meilisearch ranking-session lifetime; requests do not extend it"`
@@ -37,7 +38,7 @@ func registerCatalogSearchCapabilities(reg *Registry) {
 	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/catalog/search/capabilities", "getCatalogSearchCapabilities", "catalog", "Search continuation provider, result window, and session lifetime."), Class: ClassProfileScoped, ServiceBacked: true}
 	// A search index result window this build cannot page is 501 capability_unsupported.
 	op.Errors = append(op.Errors, http.StatusNotImplemented)
-	Register(reg, op,
+	Register(reg, withOrigins(op, grantedCapability),
 		func(ctx context.Context, _ *CapabilityInput) (*CatalogSearchCapabilitiesOutput, error) {
 			service, ok := reg.deps.CatalogBrowse.(interface {
 				SearchContinuationCapabilities(context.Context) (catalogpkg.SearchContinuationCapabilities, error)
@@ -63,6 +64,7 @@ func registerCatalogSearchCapabilities(reg *Registry) {
 				LetterIndex:        true,
 				BoxSets:            reg.deps.BoxSets != nil,
 				ItemCollections:    reg.deps.ItemCollections != nil && reg.deps.CatalogAccess != nil,
+				ItemsBatch:         reg.deps.CatalogItems != nil,
 				ResultWindowLimit:  result.ResultWindowLimit, SessionTTLSeconds: result.SessionTTLSeconds, MaxSessionsPerAccount: result.MaxSessionsPerAccount,
 			}}, nil
 		})

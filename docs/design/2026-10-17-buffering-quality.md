@@ -90,6 +90,13 @@ differ:
 | How does playback show the link recovered? | Its `plan_summary` carries `clean_played_ms`, the playing time since the plan's last stall, pause, resume or outage, and `headroom_kbps`, the link rate measured over the same window (see *Telemetry*). |
 | Does the next start see that evidence? | Yes. A client sends the ending plan's summary before the next start, and waits up to one second for its summaries in flight before any start or connection read. |
 
+Settled on 2026-12-17, for Auto over a direct connection (#6390). This
+replaces the earlier answer where it differs:
+
+| Question | Decision |
+| --- | --- |
+| What does a start without an estimate plan with over a direct connection? | The direct connection's reading only when it holds a current probe, raised by a higher playback sample. A sample alone gives no estimate. Clients store a probe there only from a test the viewer starts, never from the automatic test, so a sample is usually alone. It is a lower bound, and the rate one title's player read at would otherwise cap Auto at 80% of it: a 5 Mbps title's sample left a 38.6 Mbps title transcoded to 10 Mbps. A regular connection keeps the higher of the two. |
+
 ## Motivation
 
 On 2026-10-17 an onn 4K Pro (Android TV) buffered all the way through a
@@ -846,6 +853,19 @@ sends `ignore` and no estimate, and the sender's reading is not the receiver's
 link. Clients run no tests on a metered link, so the server usually holds no
 reading there; a playback sample from that link still applies.
 
+A start or replan over a direct connection reads that connection's reading,
+never the regular one, and takes it only when it holds a current probe: the
+probe, or a higher playback sample. A sample alone gives no estimate there, so
+Auto plans as it does without a reading, under a learned limit if one is
+stored. Clients never copy the regular reading into a direct start and never
+run the automatic test over the direct path, so a probe reaches a direct
+connection only from a test the viewer starts, and a sample is usually alone. A sample is a lower bound, and it reads
+low when the player stops reading a progressive body once its buffer is full,
+so capping Auto at 80% of it would let one play of a low-bitrate title lower
+every later title on that path. A link that really is slow stalls, and the
+lowering's `observed_rebuffer` estimate records a learned limit under the direct
+connection, as on any other.
+
 ### Media path and limits
 
 The probe measures the path the media takes. Media served from a remote node
@@ -915,7 +935,8 @@ The server keeps one sample per device and connection as `playback_sample`. A
 new sample replaces it when it is higher, or when the kept one is older than the
 reading lifetime. Like a quick test that reached its target, it is a lower
 bound. A **Test speed** result clears it (see *Probe results*); an automatic
-test does not.
+test does not. On a direct connection a sample only raises a probe beside it
+and plans nothing alone (see *When to test*).
 
 ## Reporting and display
 

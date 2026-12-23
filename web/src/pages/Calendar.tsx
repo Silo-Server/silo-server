@@ -13,6 +13,7 @@ import MediaCarousel from "@/components/MediaCarousel";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useCalendarWeek } from "@/hooks/queries/calendar";
 import { useUserLibraries } from "@/hooks/queries/libraries";
+import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import WeekNavigator from "@/components/calendar/WeekNavigator";
 import DayGroup from "@/components/calendar/DayGroup";
 import { useAppLanguage, useT, type MessageKey } from "@/i18n";
@@ -127,14 +128,11 @@ export default function Calendar() {
     !!activeSelectedDay && !datesWithEvents.has(activeSelectedDay) && !currentQuery.isLoading;
 
   return (
-    <div className="space-y-2 py-4 pb-10 lg:py-8">
-      {/* Same horizontal rhythm as Recommendations: one page gutter; MediaCarousel row padding aligns with it */}
-      <div className="px-4 pt-4 pb-4 sm:px-6 sm:pt-6 lg:px-10 xl:px-12">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {t("web.calendar.title")}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2 pb-10">
+      <FullBleedPageHeader
+        title={t("web.calendar.title")}
+        actions={
+          <>
             {/* Preset pills (desktop) */}
             <div
               role="group"
@@ -190,9 +188,9 @@ export default function Calendar() {
                 </SelectContent>
               </Select>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Sticky week navigator — anchors to the page-level container so the
           containing block spans every DayGroup, keeping it pinned through
