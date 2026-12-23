@@ -260,8 +260,7 @@ drops title matches with a typo and an exact title match drops scattered name
 matches. Words compare as missed words because a quoted phrase need not count
 as many words as the same words unquoted. Each list is cut at its first hit
 that fails, which is correct only because the index's `rankingRules` begin
-with `words`, `typo`, `proximity`; `TestMeilisearchRankingRulesLeadWithWordsTypoProximity`
-fails if they stop doing so. A paged keyword search without a people query
+with `words`, `typo`, `proximity`. Keep them first. A paged keyword search without a people query
 compares later pages with the first page's first hit, and a cut page ends the
 ranking.
 
@@ -314,9 +313,7 @@ episode, 0 for every other type. The `type_rank:asc` rule sits after
 The ordering happens inside Meilisearch, before the hit limit, so it costs no
 extra query. A custom rule does not change `_rankingScore`. Hybrid search
 already searches media and episodes separately and merges them by that score,
-so the rule does not change hybrid ranking.
-`TestMeilisearchRankingRulesRankEpisodesAfterMediaInOneAttribute` fails if the
-rule moves out of that position.
+so the rule does not change hybrid ranking. Keep the rule in that position.
 
 ## Searches while settings are pending
 

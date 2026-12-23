@@ -67,7 +67,7 @@ function preferenceWriteOwnerKey(
  * null/undefined (the contract default), and always lands on a usable
  * preference.
  */
-export function parseLibraryPageStatePreference(raw: unknown): LibraryPageStatePreference {
+function parseLibraryPageStatePreference(raw: unknown): LibraryPageStatePreference {
   if (raw == null) {
     return createEmptyLibraryPageStatePreference();
   }

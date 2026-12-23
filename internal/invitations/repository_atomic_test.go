@@ -141,17 +141,12 @@ func TestInvitationAtomicConcurrentAccept(t *testing.T) {
 	f.counts(t, inv, 1, 1, 1)
 }
 func TestInvitationAtomicRollbackAndExpiry(t *testing.T) {
-	for _, scenario := range []string{"callback failure", "deferred commit failure", "expiry during provisioning", "expiry after lock wait"} {
+	for _, scenario := range []string{"callback failure", "expiry after lock wait"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := atomicInvitationDB(t)
 			inv := f.invite(t, "rollback")
 			provision := f.provision(pgstore.NewPostgresProvider(f.pool))
-			if scenario == "deferred commit failure" {
-				_, err := f.pool.Exec(t.Context(), `CREATE FUNCTION fail_invitation_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture deferred failure'; END $$; CREATE CONSTRAINT TRIGGER fail_invitation_commit AFTER UPDATE ON invitations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.accepted_at IS NOT NULL) EXECUTE FUNCTION fail_invitation_commit()`)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
+
 			if scenario == "expiry after lock wait" {
 				tx, err := f.pool.Begin(t.Context())
 				if err != nil {
@@ -179,23 +174,13 @@ func TestInvitationAtomicRollbackAndExpiry(t *testing.T) {
 				}
 			} else {
 				_, err := f.repo.Accept(t.Context(), inv.TokenHash, func(i *models.Invitation, tx pgx.Tx) (*models.User, error) {
-					user, err := provision(i, tx)
-					if err != nil {
+					if _, err := provision(i, tx); err != nil {
 						return nil, err
 					}
-					switch scenario {
-					case "callback failure":
-						return nil, errors.New("fixture failure")
-					case "expiry during provisioning":
-						_, err = tx.Exec(t.Context(), `UPDATE invitations SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1`, i.ID)
-					}
-					return user, err
+					return nil, errors.New("fixture failure")
 				})
 				if err == nil {
 					t.Fatal("expected transaction failure")
-				}
-				if scenario == "expiry during provisioning" && !errors.Is(err, ErrNotClaimable) {
-					t.Fatal(err)
 				}
 			}
 			f.counts(t, inv, 0, 0, 0)

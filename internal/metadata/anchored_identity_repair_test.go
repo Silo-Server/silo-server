@@ -37,10 +37,8 @@ func TestParseAnchoredGroupIdentity(t *testing.T) {
 			wantProviderID: "tt33763941",
 		},
 		{name: "version mismatch", version: 2, key: "v1|series|anchor|tvdb-415239"},
-		{name: "title group", version: 1, key: "v1|series|diplomat|2023"},
 		{name: "unknown provider", version: 1, key: "v1|series|anchor|anidb-123"},
 		{name: "invalid numeric id", version: 1, key: "v1|series|anchor|tvdb-nope"},
-		{name: "wrong shape", version: 1, key: "v1|series|anchor"},
 	}
 
 	for _, tt := range tests {

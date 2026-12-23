@@ -210,7 +210,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		return realtimeStopOutcome{}
 	}
 	markerWithoutHistory := receipt.Finalized && receipt.HistoryID == "" && receipt.StopID == adminStopID(session.ID)
-	notify := false
+	var committed *watchstate.PlaybackStopResult
 	if !receipt.Finalized {
 		// recordRealtimeStoppedSession tells providers once the history is
 		// written, from the confirmed snapshot; the finalizer must not too.
@@ -220,7 +220,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		// from the attempt row; the copy's measurement goes with it.
 		finalizeCtx = withEndWatch(finalizeCtx, session)
 		receipt = h.finalizeRealtimeStop(finalizeCtx, store, record, session.ID, receipt, stopFinalizationLease)
-		notify = notice.left
+		committed = notice.result
 	}
 	// Finalization may have spent the first context's whole budget.
 	ctx, cancelResult := context.WithTimeout(parent, stopFinalizationLease)
@@ -229,8 +229,14 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		session.Position = receipt.Accepted.Position
 		session.IsPaused = receipt.Accepted.IsPaused
 	}
+	reason := endReasonForStop(session.ID, receipt.StopID)
+	if committed != nil {
+		// Use the exact position and completion that reached history, even
+		// if the catalog changes or is unavailable after the write.
+		return realtimeStopOutcome{result: *committed, reason: reason, notify: true}
+	}
 	if markerWithoutHistory {
-		receipt.HistoryID = h.persistStopAndHistory(ctx, session).HistoryID
+		receipt.HistoryID = h.persistStopAndHistory(h.withNativeStop(ctx, record, session.ID, receipt), session).HistoryID
 		if receipt.HistoryID != "" {
 			if err := store.RecordStopReceipt(ctx, session.ID, receipt); err != nil {
 				slog.WarnContext(ctx, "failed to record realtime stop history receipt", "session", session.ID, "error", err)
@@ -242,10 +248,27 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	if err == nil && file != nil {
 		result.MediaItemID = playbackProgressTarget(file)
 		result.DurationSeconds = float64(file.Duration)
-		result.Completed = result.HistoryID != "" && !session.DisableProgressPersistence &&
-			h.playbackThresholdsForFile(ctx, session, file, result.DurationSeconds).Watched(session.Position, result.DurationSeconds)
+		var frame progressFrame
+		ok := false
+		if result.HistoryID != "" && !session.DisableProgressPersistence {
+			var frameErr error
+			frame, frameErr = h.sessionProgressFrame(ctx, session, file, session.Position)
+			ok = frameErr == nil
+		}
+		switch {
+		case ok:
+			// A part of a multipart presentation reports its position on
+			// the item's whole timeline, as its progress was saved.
+			result.FinalPositionSeconds, result.DurationSeconds = frame.position, frame.duration
+		case file.PresentationPartTotal > 1:
+			// Without its place on the timeline a part's position is local
+			// to it; leaving the item out makes the watch-provider event
+			// place it again, or skip it, instead of sending that.
+			result.MediaItemID = ""
+		}
+		result.Completed = ok && frame.thresholds.Watched(frame.position, frame.duration)
 	}
-	return realtimeStopOutcome{result: result, reason: endReasonForStop(session.ID, receipt.StopID), notify: notify}
+	return realtimeStopOutcome{result: result, reason: reason}
 }
 
 // finalizeRealtimeStop runs stop finalization for the one queued realtime

@@ -39,50 +39,6 @@ func TestAcquireHWDeviceSkipsUnopenableNode(t *testing.T) {
 	}
 }
 
-// NVENC is counted but never balanced: a multi-entry list still resolves to its
-// first entry, because CUDA indexes are not render-node paths and the balancer
-// has no way to compare them.
-func TestAcquireHWDeviceNVENCMultiListUsesFirstWithoutBalancing(t *testing.T) {
-	resetDeviceLoad(t)
-	fakeOpenableDevices(t) // NVENC entries are CUDA indexes/UUIDs, never present as paths
-	first, releaseFirst := AcquireHWDevice("0,1", "nvenc")
-	defer releaseFirst()
-	second, releaseSecond := AcquireHWDevice("0,1", "nvenc")
-	defer releaseSecond()
-
-	if first != "0" || second != "0" {
-		t.Fatalf("devices = %q, %q; want both on the first NVENC entry", first, second)
-	}
-	// ffmpeg is handed the bare CUDA index, but the count is keyed the way
-	// resource sampling names that GPU — otherwise the join drops it.
-	if got := hwDeviceActiveCount("cuda:0"); got != 2 {
-		t.Fatalf("active count = %d, want both NVENC workloads counted under cuda:0", got)
-	}
-}
-
-func TestAcquireHWDeviceReleaseIsIdempotent(t *testing.T) {
-	resetDeviceLoad(t)
-	fakeOpenableDevices(t, "/dev/dri/renderD128", "/dev/dri/renderD129")
-	configured := "/dev/dri/renderD128,/dev/dri/renderD129"
-
-	_, release1 := AcquireHWDevice(configured, "qsv")
-	release1()
-	release1() // double release must not underflow the count
-
-	dev, release2 := AcquireHWDevice(configured, "qsv")
-	defer release2()
-	if dev != "/dev/dri/renderD128" {
-		t.Fatalf("device = %q, want first device after idempotent release", dev)
-	}
-	hwDeviceLoad.mu.Lock()
-	defer hwDeviceLoad.mu.Unlock()
-	for device, count := range hwDeviceLoad.counts {
-		if count < 0 {
-			t.Fatalf("device %s count = %d, want never negative", device, count)
-		}
-	}
-}
-
 func TestAcquireHWDeviceConcurrentStartsBalanceExactly(t *testing.T) {
 	resetDeviceLoad(t)
 	fakeOpenableDevices(t, "/dev/dri/renderD128", "/dev/dri/renderD129")

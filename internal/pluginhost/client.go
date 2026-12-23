@@ -32,8 +32,6 @@ type Client struct {
 	unhealthy bool
 }
 
-func (c *Client) StartSeq() uint64 { return c.startSeq }
-
 type MetadataProviderClient struct {
 	client pluginv1.MetadataProviderClient
 	// orders serves ListEpisodeOrders; nil when the capability does not
@@ -125,12 +123,6 @@ type NetworkAccessProviderClient struct {
 type ConfigurationChecksClient struct {
 	client  pluginv1.ConfigurationChecksClient
 	timeout time.Duration
-}
-
-// NewConfigurationChecksClient wraps a configuration checks connection with
-// the default timeout for tests outside pluginhost.
-func NewConfigurationChecksClient(client pluginv1.ConfigurationChecksClient) *ConfigurationChecksClient {
-	return &ConfigurationChecksClient{client: client, timeout: DefaultConfigurationCheckTimeout}
 }
 
 // IngressToken identifies the process that answers these provider RPCs.

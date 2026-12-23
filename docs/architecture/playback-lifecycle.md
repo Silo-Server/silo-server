@@ -363,7 +363,8 @@ read that position before another device finishes the item and save the attempt
 afterward. Attempt creation therefore cannot date the position.
 
 The attempt store stamps each accepted sample with `accepted_at` after locking
-the attempt. Replays return the original stamp. A replan does not change it.
+the attempt. Replays return the original stamp. A replan does not change it, and
+a paused client that repeats its position keeps the earlier stamp.
 The stop receipt copies the stamp to `accepted_sample_at` so another server can
 finish an interrupted expiry. A sample from before stamping began
 can fill a missing position. It cannot replace an existing position because
@@ -383,8 +384,10 @@ whose `updated_at` was ahead of the clock. Otherwise such a row would refuse
 every new sample until the clock passed its date.
 
 A delayed heartbeat or expiry that reaches the watched threshold still marks
-the item watched. A start position alone never signals completion. Explicit
-stops, resume clears and watched marks use the attempt database clock for
+the item watched. A start position alone never signals completion. An explicit
+stop counts from the last time its session played, which its receipt carries as
+`played_at` ([order between sessions](multipart-progress.md#order-between-sessions)).
+Resume clears and watched marks use the attempt database clock for
 ordering, including when SQLite stores the profile. SQLite reads that
 clock before reserving the writer. If another connection committed during
 the lookup or the wait for the writer, SQLite releases the writer and
@@ -407,10 +410,9 @@ If the server cannot confirm that expiry committed,
 it leaves the write to a retry or the lifecycle sweep. Writing the local
 copy as a fresh stop could otherwise prevent recovery of a newer seek.
 If it cannot read the attempt at all, nothing was stopped, and it records
-the expiry from the local copy without the sample-time check. A play
-without a lifecycle row has no other end, so this keeps its history. Here
-the local position can replace a newer seek, as it can for a Jellyfin copy
-or a copy whose attempt has already expired.
+the expiry from the local copy. A play without a lifecycle row has no other
+end, so this keeps its history. The local position is dated to the start of
+the play, so it never replaces anything saved since.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
@@ -512,4 +514,3 @@ and `sessions.replaced` frames carry no rows; monitors re-read this list, as
 
 `worker.SessionSyncRowJSON` renders a session exactly as a sync stores its row, so a
 start event and the start row read through `jsonb_populate_record` match the live list.
-`TestSessionSyncRowJSONMatchesTheSyncedRowDB` pins that.
