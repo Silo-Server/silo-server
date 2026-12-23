@@ -117,6 +117,7 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	ctx := context.Background()
 	store := seriesViewedAtStore{UserStore: newProfileTestStore(t), viewedAt: map[string]string{
 		"series-watched": "2026-05-28T10:00:00Z",
+		"season-watched": "2026-05-27T10:00:00Z",
 	}, plays: map[string]int{"series-watched": 3}, counts: map[string]userstore.SeriesWatchCounts{
 		"series-watched":  {TotalEpisodes: 4, WatchedCount: 1, InProgressCount: 1},
 		"series-started":  {TotalEpisodes: 4, InProgressCount: 1},
@@ -128,6 +129,7 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 		{ContentID: "series-started", Type: "series", Title: "Started"},
 		{ContentID: "series-finished", Type: "series", Title: "Finished"},
 		{ContentID: "series-unseen", Type: "series", Title: "Unseen"},
+		{ContentID: "season-watched", Type: "season", Title: "Season 1"},
 	}
 
 	metrics := (&ItemsHandler{}).listSortMetrics(ctx, items, "date_viewed", catalog.AccessFilter{}, nil, store, 0, "profile-1")
@@ -136,6 +138,9 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	}
 	if got := metrics["series-unseen"]; got != nil {
 		t.Fatalf("unwatched series was dated: %#v", got)
+	}
+	if got := metrics["season-watched"]; got == nil || got.ViewedAt != "2026-05-27T10:00:00Z" {
+		t.Fatalf("season-watched viewed metrics = %#v", got)
 	}
 
 	metrics = (&ItemsHandler{}).listSortMetrics(ctx, items, "plays", catalog.AccessFilter{}, nil, store, 0, "profile-1")
@@ -157,8 +162,8 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	}
 }
 
-// seriesViewedAtStore adds a fixed series rollup to a user store; only
-// SeriesLatestViewedAt, SeriesPlayCounts and SeriesEpisodeWatchCounts answer.
+// seriesViewedAtStore adds a fixed series and season rollup to a user store;
+// only the reads the sort metrics use answer.
 type seriesViewedAtStore struct {
 	userstore.UserStore
 	userstore.SeriesEpisodeRollupStore
@@ -175,6 +180,14 @@ func (s seriesViewedAtStore) SeriesPlayCounts(context.Context, string, []string)
 	return s.plays, nil
 }
 
+func (s seriesViewedAtStore) SeasonEpisodeWatchCounts(context.Context, string, []string) (map[string]userstore.SeriesWatchCounts, error) {
+	return nil, nil
+}
+
+func (s seriesViewedAtStore) SeasonPlayCounts(context.Context, string, []string) (map[string]int, error) {
+	return nil, nil
+}
+
 func (s seriesViewedAtStore) SeriesLatestViewedAt(_ context.Context, _ string, seriesIDs []string) (map[string]string, error) {
 	result := make(map[string]string, len(seriesIDs))
 	for _, id := range seriesIDs {
@@ -183,6 +196,10 @@ func (s seriesViewedAtStore) SeriesLatestViewedAt(_ context.Context, _ string, s
 		}
 	}
 	return result, nil
+}
+
+func (s seriesViewedAtStore) SeasonLatestViewedAt(ctx context.Context, profileID string, seasonIDs []string) (map[string]string, error) {
+	return s.SeriesLatestViewedAt(ctx, profileID, seasonIDs)
 }
 
 type fakeEbookReaderProgressLister struct {

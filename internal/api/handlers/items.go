@@ -1440,12 +1440,12 @@ func (h *ItemsHandler) listUserSortMetrics(
 
 	switch sortField {
 	case "progress":
-		seriesProgress := listSeriesProgress(ctx, items, store, profileID)
+		episodeProgress := listEpisodeProgress(ctx, items, store, profileID)
 		for _, item := range items {
 			if item == nil || item.ContentID == "" {
 				continue
 			}
-			if ratio, ok := seriesProgress[item.ContentID]; ok {
+			if ratio, ok := episodeProgress[item.ContentID]; ok {
 				metrics[item.ContentID] = &sortMetricsResponse{ProgressRatio: &ratio}
 				continue
 			}
@@ -1476,12 +1476,12 @@ func (h *ItemsHandler) listUserSortMetrics(
 			}
 			historyCounts[entry.MediaItemID]++
 		}
-		seriesPlays := listSeriesPlayCounts(ctx, items, store, profileID)
+		episodePlays := listEpisodePlayCounts(ctx, items, store, profileID)
 		for _, item := range items {
 			if item == nil || item.ContentID == "" {
 				continue
 			}
-			playCount := max(historyCounts[item.ContentID], seriesPlays[item.ContentID])
+			playCount := max(historyCounts[item.ContentID], episodePlays[item.ContentID])
 			if progress, ok := progressMap[item.ContentID]; ok && progress.Completed && playCount < 1 {
 				playCount = 1
 			}
@@ -1496,60 +1496,77 @@ func (h *ItemsHandler) listUserSortMetrics(
 	}
 }
 
-// listSeriesViewedAt returns when the profile last finished an episode of
-// each series in items. Without the store's rollup, or when it fails, series
-// go undated but other titles still are.
-func listSeriesViewedAt(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]string {
-	seriesIDs := seriesItemIDs(items)
-	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
-	if len(seriesIDs) == 0 || !ok {
-		return nil
+// mergeEpisodeRollups reads a series rollup and its season counterpart into
+// one map, since plays are recorded against episodes. A read that fails leaves
+// its own items out but not the other's. Only a stored collection lists
+// seasons, so other pages skip the season query.
+func mergeEpisodeRollups[T any](
+	ctx context.Context,
+	what, profileID string,
+	items []*models.MediaItem,
+	series, seasons func(ctx context.Context, profileID string, ids []string) (map[string]T, error),
+) map[string]T {
+	seriesIDs, seasonIDs := itemIDsOfType(items, itemTypeSeries), itemIDsOfType(items, itemTypeSeason)
+	merged := make(map[string]T, len(seriesIDs)+len(seasonIDs))
+	for _, read := range []struct {
+		kind string
+		ids  []string
+		load func(ctx context.Context, profileID string, ids []string) (map[string]T, error)
+	}{{itemTypeSeries, seriesIDs, series}, {itemTypeSeason, seasonIDs, seasons}} {
+		if len(read.ids) == 0 {
+			continue
+		}
+		values, err := read.load(ctx, profileID, read.ids)
+		if err != nil {
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "reading episode rollup failed", "component", "api", "rollup", what, "kind", read.kind, "error", err)
+			continue
+		}
+		maps.Copy(merged, values)
 	}
-	viewed, err := rollup.SeriesLatestViewedAt(ctx, profileID, seriesIDs)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing series viewed times", "component", "api", "error", err)
-		return nil
-	}
-	return viewed
+	return merged
 }
 
-// listSeriesProgress returns the watched share of each series in items that
-// the profile is part way through, from the same episode counts as the card's
-// watched_count and unplayed_count. Without the store's rollup, or when it
-// fails, series get no share but other titles still do.
-func listSeriesProgress(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]float64 {
+// listEpisodeViewedAt dates series and seasons by their latest finished
+// episode.
+func listEpisodeViewedAt(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]string {
+	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
+	if !ok {
+		return nil
+	}
+	return mergeEpisodeRollups(ctx, "viewed_at", profileID, items, rollup.SeriesLatestViewedAt, rollup.SeasonLatestViewedAt)
+}
+
+// listEpisodeProgress returns the watched share of each series and season in
+// items that the profile is part way through, from the same episode counts as
+// the card's watched_count and unplayed_count. Without the store's rollup, or
+// when it fails, they get no share but other titles still do.
+func listEpisodeProgress(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]float64 {
 	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
 	if !ok {
 		return nil
 	}
 	shares := make(map[string]float64)
-	for seriesID, counts := range loadEpisodeCounts(ctx, "series", rollup.SeriesEpisodeWatchCounts, profileID, seriesItemIDs(items)) {
+	for id, counts := range mergeEpisodeRollups(ctx, "watch_counts", profileID, items, rollup.SeriesEpisodeWatchCounts, rollup.SeasonEpisodeWatchCounts) {
 		if share, started := counts.ProgressRatio(); started {
-			shares[seriesID] = share
+			shares[id] = share
 		}
 	}
 	return shares
 }
 
-// listSeriesPlayCounts returns the finished plays of each series in items,
-// added up over its episodes as the plays sort does. Without the store's
-// rollup, or when it fails, series go uncounted but other titles still are.
-func listSeriesPlayCounts(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]int {
-	seriesIDs := seriesItemIDs(items)
+// listEpisodePlayCounts returns the finished plays of each series and season in
+// items, added up over its episodes as the plays sort does. Without the store's
+// rollup, or when it fails, they go uncounted but other titles still are.
+func listEpisodePlayCounts(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]int {
 	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
-	if len(seriesIDs) == 0 || !ok {
+	if !ok {
 		return nil
 	}
-	plays, err := rollup.SeriesPlayCounts(ctx, profileID, seriesIDs)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "counting series plays", "component", "api", "error", err)
-		return nil
-	}
-	return plays
+	return mergeEpisodeRollups(ctx, "plays", profileID, items, rollup.SeriesPlayCounts, rollup.SeasonPlayCounts)
 }
 
 // listViewedAtSortMetrics sets each item's latest finished play for a date
-// viewed sort. Plays are recorded against episodes, so a series takes the
+// viewed sort. Plays are recorded against episodes, so a series or season takes the
 // latest of its episodes' plays, as the sort does (#4638).
 func (h *ItemsHandler) listViewedAtSortMetrics(
 	ctx context.Context,
@@ -1561,7 +1578,7 @@ func (h *ItemsHandler) listViewedAtSortMetrics(
 	ebookProgressMap map[string]EbookReaderProgress,
 	metrics map[string]*sortMetricsResponse,
 ) {
-	seriesViewedAt := listSeriesViewedAt(ctx, items, store, profileID)
+	episodeViewedAt := listEpisodeViewedAt(ctx, items, store, profileID)
 	// One grouped read gives each item's latest visible play.
 	history, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{
 		ProfileID:    profileID,
@@ -1582,8 +1599,8 @@ func (h *ItemsHandler) listViewedAtSortMetrics(
 		if progress, ok := progressMap[item.ContentID]; ok && progress.Completed && progress.UpdatedAt > latest {
 			latest = progress.UpdatedAt
 		}
-		if seriesLatest := seriesViewedAt[item.ContentID]; seriesLatest > latest {
-			latest = seriesLatest
+		if episodeLatest := episodeViewedAt[item.ContentID]; episodeLatest > latest {
+			latest = episodeLatest
 		}
 		if progress, ok := ebookProgressMap[item.ContentID]; ok && progress.Progress >= models.EbookFinishedProgressThreshold {
 			if ebookViewedAt := progress.UpdatedAt.UTC().Format(time.RFC3339); ebookViewedAt > latest {

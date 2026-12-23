@@ -12,6 +12,7 @@
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog TestListByProviderNumbersDB
 ./internal/catalog TestListFilelessBySeasonIDDB
 ./internal/catalog TestRenumbersSeasonsFollowsLibraryNumberingDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
@@ -35,9 +36,30 @@
 ./internal/catalog TestLibraryCollectionSyncCountsDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
+./internal/catalog TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB
+./internal/catalog TestPreviousReleaseCollectionWritesStillWorkDB
+./internal/catalog TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB
+./internal/catalog TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB
+./internal/catalog TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB
+./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB
+./internal/catalog TestCollectionCollageSkipsMembersWithoutPostersDB
+./migrations TestLibraryCollectionMembersMigrationPostgres
+./internal/catalog/reattribute TestWholeItemMovesCollectionSeasonsDB
+./internal/catalog TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
+./internal/api/handlers TestLibraryCollectionCreditsEpisodePlaysToSeasonMembersDB
+./internal/catalog TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB
+./internal/shuffle TestShuffleSpannedCollectionMembersDB
+./internal/shuffle TestShuffleSeriesMemberBesideASeasonDB
+./internal/catalog TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB
+./internal/catalog TestLocalizeSectionItemsLocalizesSeasonCardsDB
+./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
+./internal/jellycompat TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB
+./internal/sections TestLibraryCollectionRailShowsEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionNamesDB
 ./internal/catalog TestLibraryCollectionNameRacesDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
+./internal/catalog TestCollectionMemberLibraryAddedAtDB
 ./internal/catalog TestListAdminMetadataItemsDB
 ./internal/catalog TestMixedCatalogMangaCounts
 ./internal/catalog TestContentRatingCeilingAcrossSystemsDB
@@ -1141,6 +1163,7 @@
 ./internal/metadata TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres
 ./internal/catalog/reattribute TestMovePairsMovesNotificationMutesDB
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
+./internal/catalog/reattribute TestMovePairsCollectionEpisodeMembersDB
 ./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
@@ -1860,6 +1883,8 @@
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
 ./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
+./internal/api/handlers TestLibraryCollectionPageShowsEpisodeAndSeasonMembersDB
+./internal/api/handlers TestSectionSeasonCardNamesItsSeriesDB
 ./internal/api/handlers TestCollectionPagesContinueFromShownMembersDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 
@@ -2143,6 +2168,7 @@
 # a restored library whose setup partly failed, or whose provider placement
 # could not be read, reports it so it is retried without a fallback chain.
 ./internal/backup TestBackupRestoreRoundTripDB
+./internal/backup TestManagedSectionRestoresEpisodeAndSeasonMembersDB
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestFullRestoreOntoAnotherServerDB
 ./internal/backup TestFullRestoreOntoTheSameServerDB
@@ -2165,6 +2191,7 @@
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
 ./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
 ./internal/backup TestServerCollectionAuthorityDB
+./internal/backup TestServerCollectionAuthorityReadsEpisodeMembersDB
 ./internal/backup TestCarrySmartRulesOnASchemaWithoutRuleFunctionsDB
 ./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
@@ -2190,6 +2217,7 @@
 ./internal/backup TestRestoredLibrarySectionsWaitForTheRestoreDB
 ./internal/backup TestManagedSectionPointedElsewhereIsRestoredDB
 ./internal/backup TestRowOfCollectionsIsRestoredDB
+./internal/backup TestCollectionPlanFindsEpisodeAndSeasonMembersDB
 ./internal/backup TestSelectiveRestoreOnOneConnectionDB
 ./internal/backup TestRestoredCollectionImagesAreReservedBeforeTheyAreCopiedDB
 ./internal/backup TestUnverifiedRestoreLeavesCostlyWorkOffDB
@@ -2814,6 +2842,7 @@
 # Native /api/v2 batch and bulk endpoints: atomic updates, concurrency locking,
 # authorization, library scoping, and watcher/notification side effects.
 ./internal/api/handlers TestAdminCollectionBatchServiceValidationAndSyncDB
+./internal/api/handlers TestAdminCollectionManualEditsKeepEpisodeAndSeasonMembersDB
 ./internal/api/handlers TestPatchFavoritesDB
 ./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
 ./internal/api/handlers TestPatchNotInterestedDB
@@ -2822,6 +2851,7 @@
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB
 ./internal/catalog TestLibraryCollectionManualBatchOpsDB
+./internal/catalog TestLibraryCollectionManualBatchRemovesEpisodesAndSeasonsDB
 ./internal/catalog TestRatingsRepoPatchBatchDB
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
 ./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB

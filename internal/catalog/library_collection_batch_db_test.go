@@ -149,3 +149,46 @@ func TestLibraryCollectionManualBatchOpsDB(t *testing.T) {
 		t.Fatalf("clear result = %+v err=%v", cleared, err)
 	}
 }
+
+// A synced list converted to manual keeps its episodes and seasons, which the
+// bulk edits remove as they do titles.
+func TestLibraryCollectionManualBatchRemovesEpisodesAndSeasonsDB(t *testing.T) {
+	f := newManualBatchTestFixture(t)
+	ctx := context.Background()
+	series, season, episode := f.id("series"), f.id("s1"), f.id("e1")
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Show')`, []any{series}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 1)`, []any{season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, []any{episode, series, season}},
+	} {
+		if _, err := f.pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed season: %v", err)
+		}
+	}
+	if err := f.repo.ReplaceItems(ctx, f.colID, []LibraryCollectionItemInput{
+		{MediaItemID: episode, Kind: CollectionMemberEpisode},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+	}); err != nil {
+		t.Fatalf("seed members: %v", err)
+	}
+
+	patch, err := f.repo.PatchManualItems(ctx, f.colID, func(ManualItemLookup) ([]string, []string, error) {
+		return nil, []string{episode}, nil
+	})
+	if err != nil || patch.Removed != 1 || patch.ItemCount != 1 {
+		t.Errorf("patch removing the episode = %+v err=%v, want 1 removed and 1 left", patch, err)
+	}
+	wildcard := int64(-1)
+	replaced, err := f.repo.ReplaceManualItems(ctx, f.colID, &wildcard, func(ManualItemLookup) ([]string, error) {
+		return []string{f.id("a")}, nil
+	})
+	if err != nil || replaced.Matched != 1 || replaced.ItemCount != 1 {
+		t.Errorf("replace = %+v err=%v, want the title alone", replaced, err)
+	}
+}

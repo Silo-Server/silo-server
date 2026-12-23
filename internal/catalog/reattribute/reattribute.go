@@ -26,6 +26,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // HistoryMode selects how user_watch_history rows without decisive per-file
@@ -129,6 +131,11 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 		if err := movePairs(ctx, tx, []IDPair{{From: opts.FromContentID, To: opts.ToContentID}}, report); err != nil {
 			return nil, err
 		}
+		moved, err := moveCollectionSeasons(ctx, tx, opts.FromContentID, opts.ToContentID)
+		if err != nil {
+			return nil, err
+		}
+		report.IntentMoved += moved
 	} else {
 		if err := moveFileSubset(ctx, tx, opts, report); err != nil {
 			return nil, err
@@ -152,6 +159,27 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 	return report, nil
 }
 
+// A whole-series rebind can delete the source series and its seasons.
+// Move selected seasons to existing counterparts before the cascade. A
+// file split or an individual episode move leaves the season in place.
+func moveCollectionSeasons(ctx context.Context, tx pgx.Tx, from, to string) (int, error) {
+	var fromIDs, toIDs []string
+	err := tx.QueryRow(ctx, `SELECT array_agg(src.content_id ORDER BY src.season_number),
+			array_agg(dest.content_id ORDER BY src.season_number)
+		FROM seasons src
+		JOIN seasons dest ON dest.series_id = $2 AND dest.season_number = src.season_number
+		WHERE src.series_id = $1 AND EXISTS (
+			SELECT 1 FROM library_collection_items i WHERE i.season_id = src.content_id
+		)`, from, to).Scan(&fromIDs, &toIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reattribute: matching collection seasons: %w", err)
+	}
+	if len(fromIDs) == 0 {
+		return 0, nil
+	}
+	return moveIntentPairs(ctx, tx, collectionItemsTable, "season_id", []string{colCollectionID}, fromIDs, toIDs)
+}
+
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
 const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS to_id) p`
 
@@ -162,10 +190,13 @@ const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS t
 // series merge/split carries audio/subtitle/quality preferences with it
 // (mirrors the provider-merge remap in internal/metadata/provider_id_integrity.go).
 const (
-	colMediaItemID = "media_item_id"
-	colSeriesID    = "series_id"
-	colUserID      = "user_id"
-	colProfileID   = "profile_id"
+	collectionItemsTable = "library_collection_items"
+	colCollectionID      = "collection_id"
+	colMediaItemID       = "media_item_id"
+	colSeriesID          = "series_id"
+	colEpisodeID         = "episode_id"
+	colUserID            = "user_id"
+	colProfileID         = "profile_id"
 )
 
 var intentTables = []struct {
@@ -178,8 +209,11 @@ var intentTables = []struct {
 	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}},
 	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
-	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
-	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
+	{"user_personal_collection_items", colMediaItemID, []string{colUserID, colCollectionID, "sub_item_id"}},
+	{collectionItemsTable, colMediaItemID, []string{colCollectionID}},
+	// An MDBList collection can hold episodes, so an episode merge moves
+	// them too.
+	{collectionItemsTable, colEpisodeID, []string{colCollectionID}},
 	{"custom_overlay_items", "content_id", []string{"overlay_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
@@ -195,7 +229,7 @@ var itemStateColumns = [][2]string{
 	{"admin_playback_history", colMediaItemID},
 	{"user_downloads", colMediaItemID},
 	{"downloads", "content_id"},
-	{"downloads", "episode_id"},
+	{"downloads", colEpisodeID},
 	{"user_watch_history", colMediaItemID},
 	{"user_watch_progress", colMediaItemID},
 	{"watch_provider_rating_items", colMediaItemID},
@@ -209,7 +243,9 @@ var itemStateColumns = [][2]string{
 func HasUserStateSQL(idExpr string) string {
 	refs := slices.Clone(itemStateColumns)
 	for _, intent := range intentTables {
-		if intent.idColumn != colSeriesID {
+		// A library collection's members are foreign keys that cascade, and
+		// a synced list rebuilds them, so they hold no row in place.
+		if intent.idColumn != colSeriesID && intent.table != collectionItemsTable {
 			refs = append(refs, [2]string{intent.table, intent.idColumn})
 		}
 	}
@@ -471,9 +507,22 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 			return 0, err
 		}
 	}
+	if table == collectionItemsTable {
+		if err := catalog.AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
 	join := ""
 	for _, col := range keyCols {
 		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
+	}
+	// A collection's episode member references a real episode, so a pair
+	// onto an ID the target series has not created yet leaves the member
+	// where it is: it goes with the source episode, and the list's next sync
+	// adds the target's episode once it exists.
+	existingTarget := ""
+	if table == collectionItemsTable && idColumn == colEpisodeID {
+		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM `+table+` src
@@ -485,7 +534,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE `+table+` t SET `+idColumn+` = p.to_id
-		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
+		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id`+existingTarget+`
 	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: %s move: %w", table, err)

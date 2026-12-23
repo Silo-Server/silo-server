@@ -343,7 +343,15 @@ func (s *seriesRollupCountingStore) SeriesLatestViewedAt(context.Context, string
 	return map[string]string{}, nil
 }
 
+func (s *seriesRollupCountingStore) SeasonLatestViewedAt(context.Context, string, []string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
 func (s *seriesRollupCountingStore) SeriesPlayCounts(context.Context, string, []string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
+
+func (s *seriesRollupCountingStore) SeasonPlayCounts(context.Context, string, []string) (map[string]int, error) {
 	return map[string]int{}, nil
 }
 

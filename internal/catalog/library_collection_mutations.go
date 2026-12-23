@@ -199,7 +199,10 @@ func (r *LibraryCollectionRepository) deleteCollection(ctx context.Context, id s
 
 // AddItemIfAbsent is the native add operation. Existing membership retains its
 // position and timestamp; the legacy AddItem method keeps its upsert behavior.
-func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, collectionID, mediaItemID string, position int) error {
+// itemID can also name an episode or season, which must have a file in the
+// collection's libraries, as GetItemsInFolders asks of a synced one: the editor
+// of a synced list converted to manual puts back a member it removed.
+func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, collectionID, itemID string, position int) error {
 	return (libraryCollectionMutation{pool: r.pool, collectionID: collectionID}).run(ctx, nil, func(tx pgx.Tx) error {
 		legacyLibraryID, err := lockManualLibraryCollection(ctx, tx, collectionID)
 		if err != nil {
@@ -209,21 +212,34 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
 		// collection type and scopes from definition changes until this commits.
 		// Admin edits deliberately include hidden libraries and collections.
 		var eligible bool
-		err = tx.QueryRow(ctx, `WITH eligible AS MATERIALIZED (
-   SELECT $2::text AS media_item_id
+		err = tx.QueryRow(ctx, `WITH scope AS MATERIALIZED (
+   SELECT library_id FROM library_collection_libraries WHERE collection_id=$1
+   UNION ALL
+   SELECT $4 WHERE NOT EXISTS(SELECT 1 FROM library_collection_libraries WHERE collection_id=$1)
+  ), eligible AS MATERIALIZED (
+   SELECT $2::text AS media_item_id, NULL::text AS episode_id, NULL::text AS season_id
    WHERE EXISTS (
     SELECT 1 FROM media_item_libraries mil JOIN media_items mi ON mi.content_id=mil.content_id
-    WHERE mil.content_id=$2 AND (
-     EXISTS(SELECT 1 FROM library_collection_libraries l WHERE l.collection_id=$1 AND l.library_id=mil.media_folder_id)
-     OR (NOT EXISTS(SELECT 1 FROM library_collection_libraries l WHERE l.collection_id=$1) AND mil.media_folder_id=$4)
-    )
+    WHERE mil.content_id=$2 AND mil.media_folder_id IN (SELECT library_id FROM scope)
+   )
+   UNION ALL
+   SELECT NULL, $2, NULL
+   WHERE EXISTS (
+    SELECT 1 FROM episodes e JOIN episode_libraries el ON el.episode_id=e.content_id
+    WHERE e.content_id=$2 AND el.media_folder_id IN (SELECT library_id FROM scope)
+   )
+   UNION ALL
+   SELECT NULL, NULL, $2
+   WHERE EXISTS (
+    SELECT 1 FROM episodes e JOIN episode_libraries el ON el.episode_id=e.content_id
+    WHERE e.season_id=$2 AND el.media_folder_id IN (SELECT library_id FROM scope)
    )
   ), inserted AS (
-   INSERT INTO library_collection_items(collection_id,media_item_id,position,source_rank)
-   SELECT $1,media_item_id,$3,0 FROM eligible
-   ON CONFLICT(collection_id,media_item_id) DO NOTHING
+   INSERT INTO library_collection_items(collection_id,media_item_id,episode_id,season_id,position,source_rank)
+   SELECT $1,media_item_id,episode_id,season_id,$3,0 FROM eligible
+   ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
    RETURNING 1
-  ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, mediaItemID, position, legacyLibraryID).Scan(&eligible)
+  ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, itemID, position, legacyLibraryID).Scan(&eligible)
 		if err != nil {
 			return err
 		}
@@ -323,7 +339,10 @@ func (r *LibraryCollectionRepository) RemoveManualItem(ctx context.Context, coll
 		if _, err := lockManualLibraryCollection(ctx, tx, collectionID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, mediaItemID)
+		if err := AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND member_id=$2`, collectionID, mediaItemID)
 		return err
 	})
 }

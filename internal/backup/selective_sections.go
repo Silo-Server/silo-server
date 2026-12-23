@@ -332,7 +332,7 @@ func (p *planner) sectionChanges(ctx context.Context, plan sectionPlan, libMap m
 // managedItemsMissing counts the carried collection's items, in this
 // catalog, that the section's collection here lacks.
 func (p *planner) managedItemsMissing(ctx context.Context, c *SectionCollectionEntry, localID string) (int, error) {
-	known, err := existingItems(ctx, p.q, c.Items)
+	known, err := existingCollectionMembers(ctx, p.q, c.Items)
 	if err != nil {
 		return 0, err
 	}
@@ -596,7 +596,7 @@ func freeSectionID(ctx context.Context, tx pgx.Tx, id string) (string, error) {
 func (a *applier) restoreManagedCollection(ctx context.Context, tx pgx.Tx, e HomeSectionEntry, plan sectionPlan, sectionID string, libMap map[int]int,
 	notes *[]string) (string, error) {
 	c := e.Collection
-	known, err := existingItems(ctx, tx, c.Items)
+	known, err := existingCollectionMembers(ctx, tx, c.Items)
 	if err != nil {
 		return "", err
 	}

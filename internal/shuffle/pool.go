@@ -26,10 +26,11 @@ type pool struct {
 	seriesID     string
 	seasonNumber int
 	hasSeason    bool
-	// Collection members: movies play as themselves, a series plays its
-	// episodes, an episode plays itself.
+	// Collection members: movies play as themselves, a series or season
+	// plays its episodes, an episode plays itself.
 	movieIDs   []string
 	seriesIDs  []string
+	seasonIDs  []string
 	episodeIDs []string
 }
 
@@ -172,12 +173,14 @@ func (s *Service) resolveCollection(ctx context.Context, scope Scope, access cat
 			p.movieIDs = append(p.movieIDs, item.ContentID)
 		case itemTypeSeries:
 			p.seriesIDs = append(p.seriesIDs, item.ContentID)
+		case itemTypeSeason:
+			p.seasonIDs = append(p.seasonIDs, item.ContentID)
 		case itemTypeEpisode:
 			p.episodeIDs = append(p.episodeIDs, item.ContentID)
 		}
 	}
 	p.movies = len(p.movieIDs) > 0
-	p.episodes = len(p.seriesIDs) > 0 || len(p.episodeIDs) > 0
+	p.episodes = len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0
 	return scopeInfo{pool: p, title: title}, nil
 }
 
@@ -338,6 +341,7 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 	if sampled {
 		conditions = append(conditions, "e.content_id IN (SELECT content_id FROM shuffle_sample)")
 	}
+	var listed []string
 	switch {
 	case p.hasSeason:
 		conditions = append(conditions,
@@ -345,18 +349,42 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 			fmt.Sprintf("e.season_number = %s", bind(args, p.seasonNumber)))
 	case p.seriesID != "":
 		conditions = append(conditions, fmt.Sprintf("e.series_id = %s", bind(args, p.seriesID)))
-	case len(p.seriesIDs) > 0 || len(p.episodeIDs) > 0:
-		var members []string
-		if len(p.seriesIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
+	case len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0:
+		if len(p.seasonIDs) > 0 {
+			season := fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs))
+			// CollectionMembers checks the season as a whole. Its episodes
+			// can each belong to other libraries, including hidden ones.
+			// Episodes of series and episode members keep their own rules.
+			argIdx := len(*args) + 1
+			if visible := catalog.EpisodeFileLibraryAccessSQL("el", access, args, &argIdx); visible != "" {
+				season = "(" + season + " AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id AND " + visible + "))"
+			}
+			listed = append(listed, season)
 		}
 		if len(p.episodeIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
+			listed = append(listed, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
+		}
+		members := listed
+		if len(p.seriesIDs) > 0 {
+			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
 		}
 		conditions = append(conditions, "("+strings.Join(members, " OR ")+")")
 	}
 	conditions = appendItemAccess("si", "e.series_id", access, conditions, args)
-	conditions = append(conditions, playableFile("e.content_id", "mf.episode_id", p.libraryID, sampled, access, args))
+	playable := playableFile("e.content_id", "mf.episode_id", p.libraryID, sampled, access, args)
+	// A collection can name a later episode without including the one
+	// the file links to. Keep series-only picks at one per linked file.
+	if len(listed) > 0 {
+		fileAccess, bound := catalog.MediaFileAccessSQL("mf", access, *args)
+		*args = bound
+		fileAccess = append(fileAccess, "EXISTS (SELECT 1 FROM media_folders pf WHERE pf.id = mf.media_folder_id AND pf.enabled)")
+		span := catalog.SpanningEpisodeFileExistsSQL("e.content_id", strings.Join(fileAccess, " AND "))
+		if len(p.seriesIDs) > 0 {
+			span = "(" + strings.Join(listed, " OR ") + ") AND " + span
+		}
+		playable = "(" + playable + " OR " + span + ")"
+	}
+	conditions = append(conditions, playable)
 	return `SELECT e.content_id FROM episodes e JOIN media_items si ON si.content_id = e.series_id AND si.type = 'series' WHERE ` +
 		strings.Join(conditions, " AND ")
 }
@@ -365,6 +393,7 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 const (
 	itemTypeMovie   = "movie"
 	itemTypeSeries  = "series"
+	itemTypeSeason  = "season"
 	itemTypeEpisode = "episode"
 )
 

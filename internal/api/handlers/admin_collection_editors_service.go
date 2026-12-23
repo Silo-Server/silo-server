@@ -234,6 +234,17 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsOrder(ctx context.Context
 func (h *LibraryCollectionHandler) AdminCollectionFeatures(context.Context) userstore.CollectionFeatures {
 	return userstore.CollectionFeatures{Groups: h.GroupRepo != nil, Imports: h.service != nil, Artwork: h.ArtworkStore != nil, ItemReorder: h.repo != nil}
 }
+
+var errCollectionImportsUnconfigured = errors.New("collection imports are not configured")
+
+// CheckAdminMDBListLink reports whether a server collection following link
+// syncs only with an MDBList API key the server lacks.
+func (h *LibraryCollectionHandler) CheckAdminMDBListLink(ctx context.Context, link string) (bool, error) {
+	if h.service == nil {
+		return false, errCollectionImportsUnconfigured
+	}
+	return h.service.MDBListLinkNeedsKey(ctx, link)
+}
 func (h *LibraryCollectionHandler) AdminCollectionTemplateCatalog(context.Context) templates.Catalog {
 	return h.templateRegistry().Catalog()
 }

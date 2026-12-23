@@ -2504,6 +2504,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			sectionHandler.StoreProvider = deps.UserStoreProvider
 		}
 		sectionHandler.EpisodeRepo = episodeRepo
+		sectionHandler.SeasonRepo = seasonRepo
 		sectionHandler.DetailSvc = detailSvc
 		if ebookProgressStore != nil {
 			sectionHandler.EbookProgress = ebookProgressStore
@@ -2584,6 +2585,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
 		libraryCollectionHandler.EpisodeRepo = episodeRepo
+		libraryCollectionHandler.SeasonRepo = seasonRepo
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners

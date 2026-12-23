@@ -791,20 +791,8 @@ func (h *LibraryCollectionHandler) adminManualCollection(ctx context.Context, id
 	return c, nil
 }
 func (h *LibraryCollectionHandler) AddAdminCollectionItem(ctx context.Context, id, itemID string, position int) error {
-	c, err := h.adminManualCollection(ctx, id)
-	if err != nil {
+	if _, err := h.adminManualCollection(ctx, id); err != nil {
 		return err
-	}
-	ids := c.LibraryIDs
-	if len(ids) == 0 {
-		ids = []int{c.LibraryID}
-	}
-	items, err := h.itemRepo.GetByIDsWithAccess(ctx, []string{itemID}, catalog.AccessFilter{AllowedLibraryIDs: ids})
-	if err != nil {
-		return err
-	}
-	if len(items) == 0 {
-		return apiError(404, "not_found", "Item not found in collection libraries")
 	}
 	return h.repo.AddItemIfAbsent(ctx, id, itemID, position)
 }

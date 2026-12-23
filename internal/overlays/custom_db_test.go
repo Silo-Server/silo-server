@@ -281,6 +281,27 @@ func TestCustomOverlayCollectionSourceDB(t *testing.T) {
 		t.Fatalf("create collection overlay: %v", err)
 	}
 
+	// Badges go to titles, so an episode member is left out of the count.
+	series, episode := "ov-show-"+suffix, "ov-show-e1-"+suffix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id, type, title) VALUES ($1, 'series', 'Show')`, []any{series}},
+		{`INSERT INTO episodes(content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'One')`, []any{episode, series}},
+		{`INSERT INTO library_collection_items(collection_id, episode_id, position, source_rank) VALUES ($1, $2, 1, 8)`, []any{colID, episode}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if counted, err := store.GetBySlug(ctx, colSlug); err != nil || counted.ItemCount != 1 {
+		t.Fatalf("overlay item count = %+v err=%v, want the title alone", counted, err)
+	}
+
 	// Members read live, ranked by the collection's source rank; a viewer
 	// whose libraries exclude the collection's placement gets no badge.
 	all, err := store.ListBadgesForItems(ctx, []string{mInCol, mOther}, overlays.AccessScope{})

@@ -67,8 +67,13 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		}
 		executor.SourceWhere, executor.SourceArgs = predicate, args
 	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
+		executor.SourceWhere = libraryMembershipSourceWhere
 		executor.SourceArgs = []any{c.ID}
+		var err error
+		def, access, err = readLibraryCollectionMembers(ctx, r.itemRepo.pool, executor, c.ID, def, access)
+		if err != nil {
+			return nil, 0, err
+		}
 	}
 
 	tx, err := r.itemRepo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})

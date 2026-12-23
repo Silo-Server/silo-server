@@ -746,7 +746,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (10: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
@@ -756,8 +756,10 @@ libraries; version 6 a home section's `title_key` and `title_args`; version 7
 a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
 library's `episode_order_provider`, and an episode reference's `season` and
 `episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows), the source
-server id and name, Silo version, creation time, `SECRET_KEY` check value, and
+than the numbers a series shown in another order shows. Version 9 added a
+library's `trickplay_generate`. In version 10 a collection can include
+episode and season IDs, which older readers would drop as unknown titles),
+the source server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
 digests are computed in the snapshot (`sha256(archive_bytes)`), so the index
@@ -765,6 +767,13 @@ is written before the archives; blob digests are not indexed, because blobs
 are copied after the snapshot closes. The manifest's checksum of the whole
 `restore-set.tar` is the restore set's digest, which a preview returns and a
 restore request must carry.
+
+During a rolling upgrade, upgrade every process that can write a restore
+set before allowing syncs to store episode or season members. The previous
+writer reads each collection member as a required title ID. A non-template
+collection with even one episode or season gives it a null title ID and
+fails the whole backup before it publishes the manifest. The format version
+can protect readers only after a writer finishes the backup.
 
 Sections are registered in one table in `internal/backup/restoreset.go`, in
 the order a restore applies them: libraries, plugins, settings, collections,
@@ -779,15 +788,17 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
-`web_only` reads it as false, the column's default. A set without `title_key`
+version 7, or a library's `trickplay_generate` in version 8) is refused.
+A set without `trickplay_generate` defaults to generating previews. A set
+without `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
 section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
+reports a section that differs only by its key as changed. Silo reads
+versions 1 to 10 and always writes version 10.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|

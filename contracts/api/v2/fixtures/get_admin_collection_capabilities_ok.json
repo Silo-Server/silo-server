@@ -1,5 +1,5 @@
 {
-  "revision": "6f7ff0b9428afc0e90b17f12bd09887284f942d188523fccb3729eb1adecd909",
+  "revision": "df4aca1e26730ed97a05605ffea55b6e518e56af15f50d3d30c675f66027c34f",
   "state": "available",
   "allowed": true,
   "groups": true,
@@ -16,6 +16,7 @@
   "max_items_per_patch": 0,
   "template_summaries": true,
   "mdblist_search": true,
+  "mdblist_link_check": false,
   "mdblist_account_lists": false,
   "schedule_time_zone": {
     "utc_offset": "-05:00",
