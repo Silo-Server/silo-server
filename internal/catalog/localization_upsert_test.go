@@ -90,6 +90,7 @@ func TestUpsertTitlesForIdentityDB(t *testing.T) {
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `
 		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING DEFAULTS);
+		CREATE TEMP TABLE media_item_aliases (LIKE public.media_item_aliases INCLUDING ALL);
 		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
 		INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id, locked_fields)
 		VALUES ('open', 'movie', 'The Godfather', 'matched', '{}', '238', '{}'),
@@ -138,6 +139,24 @@ func TestUpsertTitlesForIdentityDB(t *testing.T) {
 		if !maps.Equal(got, step.want) {
 			t.Errorf("%s: titles = %v, want %v", step.name, got, step.want)
 		}
+	}
+
+	// A refresh that no longer sends the titles, as with the setting off, drops
+	// the search aliases but not one of a title viewers still see.
+	aliases := NewItemAliasRepository(pool)
+	for _, sent := range [][]models.MediaItemAlias{
+		{{Title: "Le Parrain", Language: "fr", Kind: "localized"}, {Title: "Ristiisä", Language: "fi", Kind: "localized"}}, nil,
+	} {
+		if err := aliases.RefreshProviderLanguage(ctx, "open", "tmdb", "en", sent, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := aliases.ListByContentIDs(ctx, []string{"open"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left["open"]) != 1 || left["open"][0].Title != "Le Parrain" {
+		t.Errorf("search aliases = %+v, want only the shown French title", left["open"])
 	}
 
 	german, err := repo.Get(ctx, "open", "de")

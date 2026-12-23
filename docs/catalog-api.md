@@ -1156,8 +1156,13 @@ such as a digit, a symbol, or another script.
 
 Recently added TV matches either the series sort key or the episode title.
 For example, `name_prefix=#` can return the episode "Alpha" from the series
-"1923". PostgreSQL cursor searches with `q` and no rule groups currently
-ignore `name_prefix` for every prefix, including `#`.
+"1923".
+
+With `q`, the search finds the same titles as without `name_prefix` and keeps
+only those that match the prefix. This holds whether PostgreSQL or Meilisearch
+serves the search. As in browse, `query_limit` and `group=work` apply after the
+prefix, so `group=work` can choose a different edition for a work than in the
+unprefixed search, one that matches the prefix.
 
 Jellyfin item and episode browses also treat `NameStartsWith=#` as the
 `#` group. An Episode browse matches the episode's own title. Genre,
@@ -2202,10 +2207,13 @@ route or V1 item-detail shape changes.
 
 ## Localized titles
 
-A refresh of a movie or series stores the title its providers supply for every
-language, so a profile whose metadata language differs from the library's gets
-the title in its own language. Titles are never translated by AI. The localized
-title arrives in the ordinary `title` field wherever that field is localized.
+When `metadata.localized_titles` (default `false`) is on, a refresh of a movie
+or series stores the title its providers supply for every language, so a
+profile whose metadata language differs from the library's gets the title in
+its own language. When it is off, libraries store titles only in their own
+language, and any titles already stored stay visible and searchable. Titles
+are never translated by AI. The localized title arrives in the ordinary
+`title` field wherever that field is localized.
 
 - A regional language a profile can pick, such as `pt-BR` or `fr-CA`, uses its
   own title, or falls back to the base language's when it has none. Traditional
@@ -2214,11 +2222,11 @@ title arrives in the ordinary `title` field wherever that field is localized.
   localized one.
 - If there is no title for the profile's language, or an administrator locked
   the item's title, `title` is the item's own title.
-- An item refreshed before this release gains its titles on its next refresh. A
-  scheduled refresh fills missing titles. A manual refresh also replaces
-  existing titles, except in a language used by another library holding the
-  item: that library's own refresh sets the title there. A title the providers
-  no longer send is kept.
+- An item refreshed before the setting is turned on gains its titles on its
+  next refresh. A scheduled refresh fills missing titles. A manual refresh also
+  replaces existing titles, except in a language used by another library
+  holding the item: that library's own refresh sets the title there. A title
+  the providers no longer send is kept.
 
 Seasons and episodes have titles only in the languages of their libraries.
 

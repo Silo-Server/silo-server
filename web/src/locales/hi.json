@@ -141017,6 +141017,18 @@
       "value": "रिमोट"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "मीडिया, डिवाइस और इस सर्वर के बीच सीधे कनेक्शन से जाता है।"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

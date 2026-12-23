@@ -649,6 +649,7 @@ type MetadataService struct {
 	localImageProvider ImageProvider
 	autoCacheImages    atomic.Bool  // hot-reloaded from metadata.cache_images
 	fallbackLanguage   atomic.Value // string; hot-reloaded from metadata.fallback_language
+	localizedTitles    atomic.Bool  // hot-reloaded from metadata.localized_titles
 	imageResolver      interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
@@ -3139,6 +3140,9 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 	// A viewer searches for the title they see. Search matches the text alone,
 	// so a title that several languages share is listed once.
 	for _, localized := range result.LocalizedTitles {
+		if !s.localizedTitles.Load() {
+			break
+		}
 		if slices.ContainsFunc(byProvider[localized.Provider], func(listed models.MediaItemAlias) bool {
 			return strings.EqualFold(listed.Title, localized.Title)
 		}) {
@@ -3506,6 +3510,9 @@ func (s *MetadataService) mergeAndPersist(
 	// The original title is its language's, for want of a localized one.
 	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
 		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
+	if !s.localizedTitles.Load() {
+		providerTitles = nil
+	}
 	// The merge below replaces accumulator with the stored item, whose text is
 	// in the canonical language; a non-canonical write keeps the text it
 	// fetched in req.Language for the localization row.

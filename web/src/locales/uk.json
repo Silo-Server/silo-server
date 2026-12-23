@@ -166098,6 +166098,18 @@
       "value": "Віддалений"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Медіа передаються через пряме з’єднання між пристроєм і цим сервером."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

@@ -2912,6 +2912,9 @@ export interface AdminSession {
    * executor). */
   /** Empty means default network; absent means unknown (older session). */
   routing_network_provider?: string;
+  /** Path the current plan's media uses: `direct` is Silo Direct, not direct
+   * play. Absent when unknown. */
+  media_transport?: "regular" | "direct";
   routing_workload?: string;
   routing_execution?: string;
   routing_execution_node_id?: number;
@@ -3491,6 +3494,8 @@ export interface AdminPlaybackHistoryItem {
   adaptation_reasons?: string[];
   reporting_node?: string | null;
   stream_location?: "local" | "remote" | null;
+  /** `direct` is Silo Direct, not direct play. Absent when unknown. */
+  media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
   routing_execution?: string | null;

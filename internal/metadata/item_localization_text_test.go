@@ -221,6 +221,11 @@ func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
 		}
 	}
 	refresh(ModeManualRefresh, "en", "The Show")
+	if len(locs.rows) != 0 {
+		t.Fatalf("rows with metadata.localized_titles off = %v, want none", locs.rows)
+	}
+	h.service.SetLocalizedTitles(true)
+	refresh(ModeManualRefresh, "en", "The Show")
 	check("English refresh", map[string]string{"fr": "La Série", "zh-Hans": "劇集", "zh-Hant": "劇集"})
 	refresh(ModeInitialMatch, "fr", "Titre NFO")
 	check("French library's match", map[string]string{"fr": "Titre NFO"})

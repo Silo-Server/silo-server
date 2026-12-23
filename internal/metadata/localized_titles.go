@@ -31,6 +31,12 @@ var regionalTitleLanguages = map[string][]string{
 	"zh-Hant": {"zh-Hant", "zh-TW", "zh-HK"},
 }
 
+// SetLocalizedTitles turns storing the providers' titles in every language on
+// or off. Off, titles already stored stay.
+func (s *MetadataService) SetLocalizedTitles(on bool) {
+	s.localizedTitles.Store(on)
+}
+
 // localizedTitles picks an item's title in every language the providers sent
 // one for. sent is in provider order, and the first title for a language wins.
 //

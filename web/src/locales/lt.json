@@ -167906,6 +167906,18 @@
       "value": "Nuotolinis"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Medija perduodama tiesioginiu ryšiu tarp įrenginio ir šio serverio."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
