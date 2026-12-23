@@ -142,6 +142,33 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - *ci-tools
+      # First, before anything the branch controls can run.
+      - name: Check action SHA pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidates=$(git grep -nE "(^|[[:space:]{,]|\\[)[\"']?uses[\"']?[[:space:]]*:" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' '.github/actions/*.yml' '.github/actions/*.yaml') || [[ $? == 1 ]]
+          unsupported=$(grep -vE '^[^:]+:[0-9]+:[[:space:]]*(-[[:space:]]*)?uses:' <<< "$candidates") || [[ $? == 1 ]]
+          [[ -z "$unsupported" ]] || { printf 'Action references must use plain block form:\n%s\n' "$unsupported" >&2; exit 1; }
+          references=$(git grep -nE '^[[:space:]]*(-[[:space:]]*)?uses:' -- .github/workflows .github/actions) || {
+            status=$?
+            [[ "$status" == 1 ]] || exit "$status"
+          }
+          [[ -n "$references" ]] || { echo 'No action references could be checked' >&2; exit 1; }
+          failed=0
+          while IFS= read -r line; do
+            read -r reference _ <<< "${line#*uses:}"
+            case "$reference" in
+              \"*\"|\'*\') reference=${reference:1:${#reference}-2} ;;
+            esac
+            if [[ "$reference" == ./* || "$reference" =~ ^Silo-Server/silo-server/\.github/workflows/[^/@]+@main$ || "$reference" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./-]+@[a-fA-F0-9]{40}$ ]]; then
+              continue
+            fi
+            echo "Mutable or malformed action reference: $line" >&2
+            failed=1
+          done <<< "$references"
+          exit "$failed"
+
       - name: Check paths and text
         shell: bash
         run: |
@@ -171,31 +198,6 @@ jobs:
           changed scripts .github .githooks scripts omnibus Makefile '*.sh' '*.bash'
           changed observability deploy/observability Makefile
           changed omnibus omnibus
-      - name: Check action SHA pins
-        shell: bash
-        run: |
-          set -euo pipefail
-          candidates=$(git grep -nE "(^|[[:space:]{,]|\\[)[\"']?uses[\"']?[[:space:]]*:" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' '.github/actions/*.yml' '.github/actions/*.yaml') || [[ $? == 1 ]]
-          unsupported=$(grep -vE '^[^:]+:[0-9]+:[[:space:]]*(-[[:space:]]*)?uses:' <<< "$candidates") || [[ $? == 1 ]]
-          [[ -z "$unsupported" ]] || { printf 'Action references must use plain block form:\n%s\n' "$unsupported" >&2; exit 1; }
-          references=$(git grep -nE '^[[:space:]]*(-[[:space:]]*)?uses:' -- .github/workflows .github/actions) || {
-            status=$?
-            [[ "$status" == 1 ]] || exit "$status"
-          }
-          [[ -n "$references" ]] || { echo 'No action references could be checked' >&2; exit 1; }
-          failed=0
-          while IFS= read -r line; do
-            read -r reference _ <<< "${line#*uses:}"
-            case "$reference" in
-              \"*\"|\'*\') reference=${reference:1:${#reference}-2} ;;
-            esac
-            if [[ "$reference" == ./* || "$reference" =~ ^Silo-Server/silo-server/\.github/workflows/[^/@]+@main$ || "$reference" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./-]+@[a-fA-F0-9]{40}$ ]]; then
-              continue
-            fi
-            echo "Mutable or malformed action reference: $line" >&2
-            failed=1
-          done <<< "$references"
-          exit "$failed"
       - name: Lint workflows and shell scripts, and test the CI tools
         if: steps.changed.outputs.scripts == 'true'
         shell: bash
