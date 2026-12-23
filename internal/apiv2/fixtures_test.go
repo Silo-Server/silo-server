@@ -1820,6 +1820,14 @@ func fixtureCases() []fixtureCase {
 		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
+	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
+	cases = append(cases, subtitleFontFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "put_passkey_approval_secondary_profile", operationID: "putPasskeyApproval",
+		scenario: "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+		method:   http.MethodPut, path: "/api/v2/auth/keys/passkey-approval", body: putApprovalBody,
+		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
+		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
+	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	return cases
 }
 
@@ -2641,7 +2649,7 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 type fakeCatalogCustomTags struct{}
 
 func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.FacetValue, error) {
-	return nil, nil
+	panic("unused")
 }
 
 // devicePreapprovalFixtureCases are the shapes the phone and TV apps decode

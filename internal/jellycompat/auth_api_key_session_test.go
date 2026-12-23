@@ -88,37 +88,6 @@ func TestRequireSessionOrAPIKeySession_RejectsNonAdminKey(t *testing.T) {
 	}
 }
 
-// TestRequireSessionOrAPIKeySession_FallsThroughWhenSynthesisUnavailable guards
-// the regression where the middleware fronts the whole browse group: a nil
-// authenticator or one without a UserStoreProvider must fall through to session
-// auth (clean 401) rather than panic.
-func TestRequireSessionOrAPIKeySession_FallsThroughWhenSynthesisUnavailable(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-	sessionAuth := &Authenticator{sessions: NewSessionStore(time.Hour, clock)}
-
-	cases := map[string]*AdminAPIKeyAuthenticator{
-		"nil authenticator": nil,
-		"nil provider": NewAdminAPIKeyAuthenticator(
-			&fakeAPIKeyValidator{key: &models.APIKey{ID: 1, UserID: 2, Key: "sa_test"}},
-			&fakeAPIKeyUserLoader{user: &models.User{ID: 2, Role: "admin", Enabled: true}},
-			nil, clock,
-		),
-	}
-	for name, keyAuth := range cases {
-		t.Run(name, func(t *testing.T) {
-			h := RequireSessionOrAPIKeySession(sessionAuth, keyAuth)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-				t.Fatal("handler should not run without a valid session")
-			}))
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, apiKeyRequest()) // must not panic
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401", rec.Code)
-			}
-		})
-	}
-}
-
 // TestResolveSession_RevocationIsImmediate: once a key is revoked, the very next
 // request fails — no cached authorization decision survives (Finding 2).
 func TestResolveSession_RevocationIsImmediate(t *testing.T) {

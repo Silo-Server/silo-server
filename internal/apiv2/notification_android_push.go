@@ -53,11 +53,27 @@ type AndroidPushRetirementReceipt struct {
 	Removed    bool `json:"removed" doc:"Always true: the server delivers nothing to this installation until it registers again with a higher generation."`
 }
 type AndroidPushRetirementOutput struct{ Body AndroidPushRetirementReceipt }
+
+// AndroidPushResetService clears an Android installation for the account that
+// owns it, so a reinstalled app with a new installation key can register.
+type AndroidPushResetService interface {
+	AndroidPushResetAvailable() bool
+	ResetAndroidPushInstallation(context.Context, notifications.AndroidPushReset) (bool, error)
+}
+type AndroidPushResetInput struct {
+	InstallationKey string `header:"X-Push-Installation-Key" required:"true" minLength:"43" maxLength:"43" doc:"The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it."`
+	DeviceID        string `path:"device_id" minLength:"1" maxLength:"128"`
+}
+type AndroidPushResetReceipt struct {
+	Reset bool `json:"reset" doc:"True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations."`
+}
+type AndroidPushResetOutput struct{ Body AndroidPushResetReceipt }
 type AndroidPushRegistrationCapability struct {
 	Capability
-	RegistrationAvailable bool     `json:"registration_available" doc:"Local ordered registration storage is configured; does not assert provider delivery availability."`
-	Platforms             []string `json:"platforms"`
-	BindsLoginSession     bool     `json:"binds_login_session" doc:"A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation."`
+	RegistrationAvailable      bool     `json:"registration_available" doc:"Local ordered registration storage is configured; does not assert provider delivery availability."`
+	Platforms                  []string `json:"platforms"`
+	BindsLoginSession          bool     `json:"binds_login_session" doc:"A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation."`
+	InstallationResetAvailable bool     `json:"installation_reset_available,omitempty" doc:"resetPushDeviceInstallation is served: after a push_installation_key_mismatch refusal the app can reset its own installation and register again. Absent means false."`
 }
 type AndroidPushRegistrationCapabilityOutput struct {
 	Status       int
@@ -68,9 +84,9 @@ type AndroidPushRegistrationCapabilityOutput struct {
 
 // nativePushOtherAppRule describes the native push writes for a session
 // another app opened. A registration that has no ordered record yet (a legacy
-// Android one, or an Apple installation after a reset) is bound only to the
-// account and device id, and an Apple reset needs no installation key, so such
-// a session could remove or take over the person's other devices'
+// Android one, or an installation after a reset) is bound only to the account
+// and device id, and a reset needs no proof of the stored installation key, so
+// such a session could remove or take over the person's other devices'
 // registrations. Its own app can receive nothing through them: the Apple topic
 // and the Android relay are the first-party apps'.
 const nativePushOtherAppRule = "A login session opened by another app the person allowed (its app key was enrolled through a grant) " +
@@ -80,6 +96,8 @@ const nativePushOtherAppRule = "A login session opened by another app the person
 
 func orderedPushProblem(err error) error {
 	switch {
+	case errors.Is(err, notifications.ErrPushInstallationKeyMismatch):
+		return NewProblem(TypePushInstallationKeyMismatch, "This device's push installation is bound to another installation key.")
 	case errors.Is(err, notifications.ErrPushGenerationConflict), errors.Is(err, notifications.ErrPushLegacyWriter):
 		return NewProblem(TypeConflict, "The installation generation, current owner, or bootstrap ownership conflicts. Do not rebase an uncertain command.")
 	case errors.Is(err, notifications.ErrPushInstallationProof):
@@ -110,7 +128,7 @@ func registerOrderedAndroidPush(reg *Registry) {
 	capOp := notificationOperation(http.MethodGet, "/push/devices/capabilities", "getPushRegistrationCapabilities")
 	capOp.Summary = "Describe ordered registration support separately from push delivery availability."
 	Register(reg, withOrigins(capOp, grantedCapability), func(context.Context, *CapabilityInput) (*AndroidPushRegistrationCapabilityOutput, error) {
-		return &AndroidPushRegistrationCapabilityOutput{Body: AndroidPushRegistrationCapability{RegistrationAvailable: reg.deps.OrderedAndroidPush != nil && reg.deps.OrderedAndroidPush.OrderedAndroidPushAvailable(), Platforms: []string{notifications.PushPlatformAndroid}, BindsLoginSession: true}}, nil
+		return &AndroidPushRegistrationCapabilityOutput{Body: AndroidPushRegistrationCapability{RegistrationAvailable: reg.deps.OrderedAndroidPush != nil && reg.deps.OrderedAndroidPush.OrderedAndroidPushAvailable(), Platforms: []string{notifications.PushPlatformAndroid}, BindsLoginSession: true, InstallationResetAvailable: reg.deps.AndroidPushReset != nil && reg.deps.AndroidPushReset.AndroidPushResetAvailable()}}, nil
 	})
 	op := notificationOperation(http.MethodPost, "/push/devices", "registerPushDevice")
 	op.Summary = "Apply one ordered Android installation registration intent. Replay only the exact persisted generation, credential and payload; never advance a generation to retry uncertainty."
@@ -162,6 +180,25 @@ func registerOrderedAndroidPush(reg *Registry) {
 			return nil, orderedPushProblem(err)
 		}
 		return &AndroidPushRetirementOutput{Body: AndroidPushRetirementReceipt{Generation: ID(strconv.FormatInt(receipt.Generation, 10)), Removed: receipt.Removed}}, nil
+	})
+	reset := notificationOperation(http.MethodPost, "/push/devices/{device_id}/reset", "resetPushDeviceInstallation")
+	reset.Summary = "Clear this account's Android installation for a device_id so an app that lost its installation key, as after a reinstall or cleared storage, can register again from any generation."
+	reset.RetrySafety = RetrySafetyDomainIdentity
+	reset.Errors = []int{http.StatusForbidden}
+	reset.Description = nativePushOtherAppRule
+	Register(reg, withOrigins(reset, grantedRefusedOtherDevice), func(ctx context.Context, in *AndroidPushResetInput) (*AndroidPushResetOutput, error) {
+		if reg.deps.AndroidPushReset == nil || !reg.deps.AndroidPushReset.AndroidPushResetAvailable() {
+			return nil, unavailable("Android push installation reset")
+		}
+		claims, p := currentLoginSession(ctx)
+		if p != nil {
+			return nil, p
+		}
+		done, err := reg.deps.AndroidPushReset.ResetAndroidPushInstallation(ctx, notifications.AndroidPushReset{UserID: claims.UserID, DeviceID: in.DeviceID, InstallationKey: in.InstallationKey})
+		if err != nil {
+			return nil, orderedPushProblem(err)
+		}
+		return &AndroidPushResetOutput{Body: AndroidPushResetReceipt{Reset: done}}, nil
 	})
 }
 

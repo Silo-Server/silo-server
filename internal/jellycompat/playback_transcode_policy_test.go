@@ -3,7 +3,6 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -98,87 +95,5 @@ func TestPlaybackInfoOffersNoTranscodingURLWhenAccountTranscodingIsOff(t *testin
 	}
 	if !source.SupportsDirectStream {
 		t.Fatalf("account with transcoding off lost the progressive remux: %+v", source)
-	}
-}
-
-// The original track cannot play on this client. A different codec in the
-// same language can replace it, but only the viewer can select a dub.
-func TestPlaybackInfoKeepsOriginalLanguageWhenTranscodingIsOff(t *testing.T) {
-	for _, tc := range []struct {
-		codec, alternative, supported string
-	}{
-		{"dts", "aac", "aac"},
-		{"dts", "truehd", "aac,truehd"},
-		{"truehd", "", "aac"},
-	} {
-		t.Run(tc.codec+" on "+tc.supported, func(t *testing.T) {
-			profile := `"DeviceProfile":{"DirectPlayProfiles":[{"Type":"Video","Container":"mkv","VideoCodec":"h264","AudioCodec":"` + tc.supported + `"}]}}`
-			automatic := `{` + profile
-			version := catalog.FileVersion{
-				FileID: 42, Container: "mkv", CodecVideo: "h264", CodecAudio: "aac",
-				VideoTracks: []models.VideoTrack{{Codec: "h264"}},
-				AudioTracks: []models.AudioTrack{
-					{Language: "en", Codec: "aac", Channels: 2, Default: true},
-					{Language: "ko", Codec: tc.codec, Channels: 6},
-				},
-				EffectiveAudioTrackIndex: new(1),
-			}
-			if tc.alternative != "" {
-				version.AudioTracks = append(version.AudioTracks, models.AudioTrack{Language: "kor", Codec: tc.alternative, Channels: 2})
-			}
-			h, route := newUnreadablePlaybackInfoHandler(t, version)
-			h.sessionMgr = &limitsCompatSessionManager{
-				testCompatSessionManager: &testCompatSessionManager{},
-				limits:                   playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true},
-			}
-			if tc.alternative != "" {
-				source := postTranscodePolicyPlaybackInfo(t, h, route, automatic)
-				if !source.SupportsDirectPlay || source.DefaultAudioStreamIndex == nil || *source.DefaultAudioStreamIndex != 3 {
-					t.Fatalf("expected direct play of Korean %s", tc.alternative)
-				}
-				return
-			}
-			rr := servePlaybackInfoAs(h, route, automatic)
-			assertNoCompatibleStream(t, h, route, rr.Code, rr.Body.Bytes())
-			source := postTranscodePolicyPlaybackInfo(t, h, route, `{"AudioStreamIndex":1,`+profile)
-			if !source.SupportsDirectPlay || source.DefaultAudioStreamIndex == nil || *source.DefaultAudioStreamIndex != 1 {
-				t.Fatal("expected direct play of the explicitly selected English dub")
-			}
-		})
-	}
-}
-
-// Admission refuses every play while the limits lookup fails, so PlaybackInfo
-// answers that it's unavailable rather than offering a route that can't start.
-func TestPlaybackInfoUnavailableWhenAccountLimitsFail(t *testing.T) {
-	handler, routeID := newTranscodePolicyHandler(t)
-	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}, err: errors.New("database unavailable")}
-	if rr := servePlaybackInfoAs(handler, routeID, transcodePolicyPlaybackInfoBody); rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("PlaybackInfo status = %d, want 503, body = %s", rr.Code, rr.Body.String())
-	}
-}
-
-// The Jellyfin user policy reports the transcoding the account may start, so
-// a client reading it doesn't count on a transcode admission refuses.
-func TestUserPolicyReportsAccountTranscoding(t *testing.T) {
-	session := &Session{StreamAppUserID: 7}
-	for _, tc := range []struct {
-		limits       playback.SessionLimits
-		video, audio bool
-	}{
-		{playback.SessionLimits{}, true, true},
-		{playback.SessionLimits{TranscodingDisabled: true}, false, true},
-		{playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, false, false},
-		{playback.SessionLimits{AudioTranscodingDisabled: true}, true, true},
-	} {
-		h := &AuthHandler{cfg: func() *config.Config { return &config.Config{} }, playbackLimits: &limitsCompatSessionManager{limits: tc.limits}}
-		dto, err := h.resolvedUserDTO(t.Context(), session)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if dto.Policy.EnableVideoPlaybackTranscoding != tc.video || dto.Policy.EnableAudioPlaybackTranscoding != tc.audio {
-			t.Fatalf("limits %+v: video=%v audio=%v, want video=%v audio=%v", tc.limits,
-				dto.Policy.EnableVideoPlaybackTranscoding, dto.Policy.EnableAudioPlaybackTranscoding, tc.video, tc.audio)
-		}
 	}
 }

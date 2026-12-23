@@ -23,6 +23,20 @@ import (
 // that the sampling itself is not the load.
 const DefaultInterval = 5 * time.Second
 
+// A pass costs a query for the library roots, a few hundred procfs reads and,
+// on an NVIDIA host, an nvidia-smi process, which is most of what an idle
+// server would do. So with Options.RestUnread sampling slows to idleInterval
+// once nothing has read a sample for demandWindow, which covers any usual
+// Prometheus scrape interval. The next reader waits for a new sample (Fresh):
+// freshWindow to measure rates over, plus the pass, and no longer than
+// freshTimeout.
+const (
+	idleInterval = time.Minute
+	demandWindow = 5 * time.Minute
+	freshWindow  = 500 * time.Millisecond
+	freshTimeout = 2 * time.Second
+)
+
 // Options configures a Sampler. Every provider is optional: a nil provider
 // means that dimension simply is not reported, which is the correct behavior
 // for a proxy node with no scratch dir or a host with no GPU.
@@ -62,6 +76,9 @@ type Options struct {
 	DeviceIdentities func() []DeviceIdentity
 	// Interval overrides DefaultInterval.
 	Interval time.Duration
+	// RestUnread slows sampling to once a minute while nothing reads the
+	// samples through Fresh. For a process whose readers can wait a moment.
+	RestUnread bool
 	// Now overrides the clock. Tests inject one instead of sleeping.
 	Now func() time.Time
 }
@@ -73,7 +90,16 @@ type Options struct {
 // either atomic (the published snapshot) or explicitly guarded (the disk
 // entries, which detached probe goroutines also write).
 type Sampler struct {
-	interval            time.Duration
+	interval time.Duration
+	// restUnread is Options.RestUnread, and rest whether the loop waits
+	// idleInterval after the pass in flight. readAt is when Fresh was last
+	// called, in Unix nanoseconds; resume ends a rest.
+	restUnread bool
+	rest       bool
+	readAt     atomic.Int64
+	resume     chan struct{}
+	// published holds a channel that closes when the next sample is out.
+	published           atomic.Pointer[chan struct{}]
 	instanceID          string
 	cpuSource           ResourceSource
 	memorySource        ResourceSource
@@ -185,6 +211,8 @@ func NewSampler(opts Options) *Sampler {
 	}
 	s := &Sampler{
 		interval:     interval,
+		restUnread:   opts.RestUnread,
+		resume:       make(chan struct{}, 1),
 		instanceID:   uuid.NewString(),
 		now:          now,
 		goos:         runtime.GOOS,
@@ -210,6 +238,7 @@ func NewSampler(opts Options) *Sampler {
 		nvidiaBreaker:     &sourceBreaker{name: "nvidia-smi"},
 	}
 	s.snapshot.Store(&Snapshot{})
+	s.published.Store(new(make(chan struct{})))
 	return s
 }
 
@@ -227,7 +256,8 @@ func NewFixedSamplerForTest(snapshot Snapshot) *Sampler {
 
 // Snapshot returns the most recent sample. It never blocks, never fails, and
 // never does I/O — it is safe to call from an HTTP handler on the request path,
-// which is the whole reason the sampling loop exists.
+// which is the whole reason the sampling loop exists. A sampler that rests
+// while unread can answer with a sample idleInterval old; see Fresh.
 func (s *Sampler) Snapshot() Snapshot {
 	if s == nil {
 		return Snapshot{}
@@ -236,6 +266,37 @@ func (s *Sampler) Snapshot() Snapshot {
 		return *snapshot
 	}
 	return Snapshot{}
+}
+
+// Fresh returns the most recent sample, except that the first reader after a
+// quiet spell waits for a new one, up to freshTimeout. Readers that arrive
+// together share it. On a timeout, or once ctx ends, they get the old sample
+// with the time it was taken. It never does I/O itself and otherwise does not
+// block.
+func (s *Sampler) Fresh(ctx context.Context) Snapshot {
+	if s == nil {
+		return Snapshot{}
+	}
+	s.readAt.Store(time.Now().UnixNano())
+	ctx, cancel := context.WithTimeout(ctx, freshTimeout)
+	defer cancel()
+	for {
+		// Read before the snapshot, so a sample that replaces it is not missed.
+		published := *s.published.Load()
+		snapshot := s.Snapshot()
+		if !snapshot.resting {
+			return snapshot
+		}
+		select {
+		case s.resume <- struct{}{}:
+		default: // Another reader has asked.
+		}
+		select {
+		case <-published:
+		case <-ctx.Done():
+			return s.Snapshot()
+		}
+	}
 }
 
 // Start samples in the background until ctx is canceled. It returns
@@ -249,23 +310,59 @@ func (s *Sampler) Start(ctx context.Context) {
 		return
 	}
 	registerCollector(s)
+	s.readAt.Store(time.Now().UnixNano()) // A start counts as a read.
 	go func() {
-		ticker := time.NewTicker(s.interval)
-		defer ticker.Stop()
 		s.sample(ctx)
+		// The second sample always follows the first at the normal interval:
+		// CPU and network rates need two.
+		timer := time.NewTimer(s.interval)
+		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				s.sample(ctx)
+			case <-timer.C:
+			case <-s.resume:
+				if !s.Snapshot().resting {
+					continue // The sample asked for is already out.
+				}
+			}
+			rested := s.rest
+			s.rest = s.restUnread && time.Since(time.Unix(0, s.readAt.Load())) >= demandWindow
+			if rested && !s.rest {
+				// Also when the timer fired first, at the moment of the read.
+				s.rebaseline(ctx)
+			}
+			s.sample(ctx)
+			if s.rest {
+				timer.Reset(max(s.interval, idleInterval))
+			} else {
+				timer.Reset(s.interval)
 			}
 		}
 	}()
 }
 
+// rebaseline starts the window the next sample's rates cover. CPU, network and
+// GPU engine use are measured since the previous reading, so without this the
+// first sample after a rest would average over the whole rest. It also starts
+// the disk probes, whose results a sample reports from the pass before.
+func (s *Sampler) rebaseline(ctx context.Context) {
+	if s.goos != "linux" {
+		return
+	}
+	s.sampleSystem(ctx, s.now())
+	s.sampleAttribution()
+	s.fdinfoDeltas()
+	select {
+	case <-ctx.Done():
+	case <-time.After(freshWindow):
+	}
+}
+
 // sample takes one reading and publishes it.
 func (s *Sampler) sample(ctx context.Context) {
+	defer func() { close(*s.published.Swap(new(make(chan struct{})))) }()
 	if s.goos != "linux" {
 		s.snapshot.Store(&Snapshot{})
 		return
@@ -284,6 +381,7 @@ func (s *Sampler) sample(ctx context.Context) {
 		System:      system,
 		GPU:         s.sampleGPU(ctx),
 		Attribution: attribution,
+		resting:     s.rest,
 	}
 	snapshot.Attribution.SampleDurationSeconds = time.Since(started).Seconds()
 	s.snapshot.Store(&snapshot)

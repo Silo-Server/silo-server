@@ -87,6 +87,23 @@ packet that started earlier than any packet read can still be missed. The
 frames of a laced block are kept or dropped together, since FFmpeg converts
 each frame with the ones after it in view.
 
+A PGS display set can place objects that an earlier set of its epoch defined.
+When a PGS window opens on such a set, the read goes on backwards to the last
+epoch start or acquisition point, where a decoder can start, and returns the
+packets from there. This lead-in is bounded to 10 minutes, 3 seconds of
+reading (or half of what is left before the caller's deadline) and the read's
+own memory and I/O budgets. When one of them, or a damaged block, comes before
+the set a decoder can start from, the window is returned without a lead-in. So
+it is when a read is still stalled once the time is up, wherever its block lies,
+or when a cluster without block positions in its cues holds both that set and a
+damaged block. A stalled read finishes in the background and keeps its
+packet-read slot. A window cut from the cached `.sup` starts at the same
+kind of set, within 10 minutes and 16 MiB. Finding it reads the file once up
+to the window, as FFmpeg's seek does, and is given up after 3 seconds, when
+the request ends, or at once when 16 such searches are already running. One
+stuck on stalled storage counts until its read returns. A window FFmpeg
+demuxes from the source starts where it was asked to, with no lead-in.
+
 ## Use
 
 An `Index` is immutable and safe for concurrent use; `Cache` keeps them by
@@ -151,6 +168,7 @@ or, for an on-demand segment, with an empty segment.
 | One read's source I/O | `min(4*MaxBytes, MaxBytes+128 MiB)` cumulative raw bytes read from storage, clamped to `[1 MiB, 384 MiB]` (64 MiB for a 16 MiB window or kept text track, 192 MiB for a 64 MiB burn-in track, 256 MiB for a 128 MiB kept PGS track, 384 MiB at default `MaxBytes`). Within that limit, one cluster walk for cues without `CueRelativePosition` reads at most 32 MiB. A cue whose block another cue in the same read already resolved to is reported as damage before the full block is read; a cluster walk discards duplicate blocks after reading them so they are not emitted twice. A cue pointing at another track's `SimpleBlock` (or a `BlockGroup` whose `Block` child starts within the initial probe window) is rejected before reading the rest of the block; other `BlockGroup` layouts remain capped by the cumulative source I/O limit. The first fatal job error cancels remaining jobs so the read releases its slot promptly |
 | Blocks and samples | 16 MiB each, compressed or not |
 | On-demand segments | eight conversion slots, each holding one read, so 128 MiB of read budget at once; 256 window reads running or queued; eight start-time probes |
+| Decoder reset searches in a cached track | 16 at once per process; more fall back to the requested start |
 
 Packet-read callers return promptly on cancellation. The operation keeps its
 descriptor, budget and key until all its workers exit, so retries cannot start

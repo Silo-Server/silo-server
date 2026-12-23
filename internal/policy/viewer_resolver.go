@@ -350,9 +350,8 @@ func (r *ViewerResolver) ResolveFacts(ctx context.Context, input access.ResolveI
 	}
 	if input.EffectivePolicyOut != nil {
 		*input.EffectivePolicyOut = access.ResolvedUserPolicy{
-			UserID:   user.ID,
-			Policy:   effective,
-			Resolved: true,
+			UserID: user.ID, Policy: effective, Resolved: true,
+			Enabled: user.Enabled, Permissions: user.Permissions,
 		}
 	}
 	return access.Scope{
