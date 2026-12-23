@@ -106,29 +106,6 @@ func (d *ScanSourceDescriptor) markDeclared(field string) {
 	d.declared[field] = true
 }
 
-// SupportsDeliveryMode reports whether the descriptor allows the given mode.
-func (d ScanSourceDescriptor) SupportsDeliveryMode(mode string) bool {
-	for _, m := range d.DeliveryModes {
-		if m == mode {
-			return true
-		}
-	}
-	return false
-}
-
-// DefaultDeliveryMode returns the mode a new source should use when the
-// operator is not asked to choose. Poll wins when available because it is the
-// historical default; a webhook-only source resolves to webhook.
-func (d ScanSourceDescriptor) DefaultDeliveryMode() string {
-	if d.SupportsDeliveryMode(DeliveryModePoll) {
-		return DeliveryModePoll
-	}
-	if len(d.DeliveryModes) > 0 {
-		return d.DeliveryModes[0]
-	}
-	return DeliveryModePoll
-}
-
 // DefaultScanSourceDescriptor is what a capability that declares no scan-source
 // metadata resolves to: host-polled, connection allowed but not demanded, and
 // path rewrites still offered. This is exactly how every source behaved before

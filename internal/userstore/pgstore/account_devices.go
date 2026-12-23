@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -33,23 +34,13 @@ func NewAccountDevices(pool *pgxpool.Pool) *AccountDevices {
 type DeviceInventory struct {
 	// Settings are the account's saved per-device settings.
 	Settings []userstore.DeviceSettingEntry
-	// Values are every explicit setting value the account has stored.
+	// Values are the account's device-level setting values: the identity and
+	// update time of each profile_device row, without the stored value.
 	Values []userstore.SettingValue
 	// Devices are the account's registered devices.
 	Devices []userstore.DeviceEntry
 	// ProfileNames maps a profile ID to its trimmed name.
 	ProfileNames map[string]string
-}
-
-// ownedRow scans a row that starts with an owner column the per-store
-// projection does not have, so scanSettingValue serves both.
-type ownedRow struct {
-	rows  pgx.Rows
-	owner *int
-}
-
-func (r ownedRow) Scan(dest ...any) error {
-	return r.rows.Scan(append([]any{r.owner}, dest...)...)
 }
 
 // ReadInventories reads the inventory of every account in userIDs with one
@@ -58,8 +49,8 @@ func (r ownedRow) Scan(dest ...any) error {
 // none has no entry, and an empty ID list sends nothing. Each statement is the
 // per-store one with user_id = ANY($1) in place of user_id = $1, and a leading
 // user_id in its ordering, so each account's rows come in the order its own
-// store returns them. Profiles are read as ID and name, the only columns an
-// inventory uses.
+// store returns them. Setting values and profiles are narrowed to the rows and
+// columns an inventory uses.
 func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (map[int]*DeviceInventory, error) {
 	inventories := make(map[int]*DeviceInventory, len(userIDs))
 	if len(userIDs) == 0 {
@@ -83,15 +74,14 @@ func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (ma
 		userIDs,
 	)
 	batch.Queue(`
-		SELECT user_id, `+settingValueColumns+`
+		SELECT user_id, key, profile_id, device_id, updated_at
 		FROM user_setting_values
-		WHERE user_id = ANY($1::bigint[])
-		ORDER BY user_id, key, scope, COALESCE(profile_id, ''), COALESCE(client_family, ''), COALESCE(device_id, ''),
-		         COALESCE(library_id, 0), COALESCE(series_id, '')`,
+		WHERE user_id = ANY($1::bigint[]) AND scope = 'profile_device'
+		ORDER BY user_id, key, profile_id, device_id`,
 		userIDs,
 	)
 	batch.Queue(
-		`SELECT user_id, profile_id, device_id, device_name, device_platform, last_seen_at
+		`SELECT user_id, profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at
 		 FROM user_devices
 		 WHERE user_id = ANY($1::bigint[])
 		 ORDER BY user_id, last_seen_at DESC, profile_id ASC, device_name ASC, device_id ASC`,
@@ -119,10 +109,12 @@ func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (ma
 	}
 	if err := readBatchRows(results, "setting values", func(rows pgx.Rows) error {
 		var userID int
-		value, err := scanSettingValue(ownedRow{rows: rows, owner: &userID})
-		if err != nil {
+		var updatedAt time.Time
+		value := userstore.SettingValue{SettingIdentity: userstore.SettingIdentity{Scope: settingscontract.ScopeProfileDevice}}
+		if err := rows.Scan(&userID, &value.Key, &value.ProfileID, &value.DeviceID, &updatedAt); err != nil {
 			return fmt.Errorf("scanning setting value: %w", err)
 		}
+		value.UpdatedAt = timeToString(updatedAt)
 		inventory := inventoryOf(userID)
 		inventory.Values = append(inventory.Values, value)
 		return nil
@@ -134,7 +126,7 @@ func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (ma
 		var entry userstore.DeviceEntry
 		// LastSeenAt is RFC3339 across every store; see ListDevices.
 		var lastSeen time.Time
-		if err := rows.Scan(&userID, &entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &lastSeen); err != nil {
+		if err := rows.Scan(&userID, &entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &entry.ClientVersion, &entry.ClientBuild, &lastSeen); err != nil {
 			return fmt.Errorf("scanning device: %w", err)
 		}
 		entry.LastSeenAt = lastSeen.UTC().Format(time.RFC3339Nano)

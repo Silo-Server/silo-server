@@ -1,5 +1,6 @@
 import AdminCatalogMaintenance from "@/components/AdminCatalogMaintenance";
 import AdminJobHistory from "@/components/AdminJobHistory";
+import { RestartServerButton } from "@/components/admin/RestartServerButton";
 import { PageHeader } from "@/components/page/PageHeader";
 import { useT } from "@/i18n";
 
@@ -10,6 +11,7 @@ export default function AdminMaintenance() {
       <PageHeader
         title={t("web.admin.maintenance.page.title")}
         subtitle={t("web.admin.maintenance.page.subtitle")}
+        actions={<RestartServerButton />}
       />
 
       <AdminCatalogMaintenance />

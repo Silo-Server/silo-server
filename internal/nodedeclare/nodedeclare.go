@@ -75,11 +75,10 @@ func byteBudget(in *nodepool.UpdateNodeInput, value string) error {
 	return nil
 }
 
-// The variables each node type reads. SILO_NODE_GROUP means the same on both.
+// The variables each node type reads. A proxy's public URL and group are the
+// administrator's alone, so a proxy reads neither.
 var (
 	proxyVariables = []Variable{
-		{Name: "SILO_NODE_PUBLIC_URL", Field: nodepool.FieldPublicURL, set: text(nodepool.FieldPublicURL)},
-		{Name: "SILO_NODE_GROUP", Field: nodepool.FieldGroup, set: text(nodepool.FieldGroup)},
 		{Name: "SILO_NODE_MAX_STREAMS", Field: nodepool.FieldMaxJobs, set: count(nodepool.FieldMaxJobs)},
 		{Name: "SILO_NODE_MAX_BANDWIDTH_KBPS", Field: nodepool.FieldMaxBandwidthKbps, set: count(nodepool.FieldMaxBandwidthKbps)},
 	}

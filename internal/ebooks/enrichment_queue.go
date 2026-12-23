@@ -50,6 +50,20 @@ const (
 
 var ErrEnrichmentLeaseLost = errors.New("ebook enrichment lease lost")
 
+// errEnrichmentItemNotInLibrary reports a claimed ebook that is in no library:
+// one the file removal grace holds, or one indexed before its membership was
+// written. The worker hands its job back with Release, which leaves the lane
+// and retry state as they were, and the claim queries skip it until it is in
+// a library again.
+var errEnrichmentItemNotInLibrary = errors.New("ebook is in no library")
+
+// enrichmentJobInLibrary is the membership predicate the ready, count and
+// claim queries apply to a state row, so a held ebook is not counted, claimed
+// or re-queued.
+func enrichmentJobInLibrary(alias string) string {
+	return catalog.InSomeLibraryWhere(alias + ".content_id")
+}
+
 type EnrichmentScope string
 
 const (
@@ -375,6 +389,7 @@ const claimEnrichmentJobsQueryTemplate = `
 		WHERE next_attempt_at <= now()
 		  AND (status = 'pending' OR (status = 'running' AND lease_until < now()))
 		  AND {{lane_predicate}}
+		  AND {{in_library}}
 		ORDER BY priority DESC, next_attempt_at, updated_at
 		LIMIT $3
 	),
@@ -384,6 +399,7 @@ const claimEnrichmentJobsQueryTemplate = `
 		WHERE next_attempt_at <= now()
 		  AND (status = 'pending' OR (status = 'running' AND lease_until < now()))
 		  AND {{lane_predicate}}
+		  AND {{in_library}}
 		ORDER BY next_attempt_at, updated_at, priority DESC
 		LIMIT $3
 	),
@@ -408,6 +424,7 @@ const claimEnrichmentJobsQueryTemplate = `
 		WHERE state.next_attempt_at <= now()
 		  AND (state.status = 'pending' OR (state.status = 'running' AND state.lease_until < now()))
 		  AND {{state_lane_predicate}}
+		  AND {{state_in_library}}
 		ORDER BY
 			ranked.effective_priority DESC,
 			ranked.priority DESC,
@@ -434,8 +451,12 @@ var (
 )
 
 func buildClaimEnrichmentJobsQuery(lanePredicate, stateLanePredicate string) string {
-	query := strings.ReplaceAll(claimEnrichmentJobsQueryTemplate, "{{lane_predicate}}", lanePredicate)
-	return strings.ReplaceAll(query, "{{state_lane_predicate}}", stateLanePredicate)
+	return strings.NewReplacer(
+		"{{lane_predicate}}", lanePredicate,
+		"{{state_lane_predicate}}", stateLanePredicate,
+		"{{in_library}}", enrichmentJobInLibrary("ebook_enrichment_state"),
+		"{{state_in_library}}", enrichmentJobInLibrary("state"),
+	).Replace(claimEnrichmentJobsQueryTemplate)
 }
 
 func claimEnrichmentJobsQueryForScope(scope EnrichmentScope) string {
@@ -491,12 +512,13 @@ func (q *EnrichmentQueue) ClaimBatch(
 	return jobs, nil
 }
 
-const countReadyEnrichmentJobsQueryTemplate = `
+var countReadyEnrichmentJobsQueryTemplate = `
 	SELECT COUNT(*)
 	FROM ebook_enrichment_state
 	WHERE next_attempt_at <= now()
 	  AND (status = 'pending' OR (status = 'running' AND lease_until < now()))
 	  AND {{lane_predicate}}
+	  AND ` + enrichmentJobInLibrary("ebook_enrichment_state") + `
 `
 
 var (
@@ -512,13 +534,14 @@ var (
 	)
 )
 
-const hasReadyEnrichmentJobsQueryTemplate = `
+var hasReadyEnrichmentJobsQueryTemplate = `
 	SELECT COALESCE((
 		SELECT true
 		FROM ebook_enrichment_state
 		WHERE next_attempt_at <= now()
 		  AND (status = 'pending' OR (status = 'running' AND lease_until < now()))
 		  AND {{lane_predicate}}
+		  AND ` + enrichmentJobInLibrary("ebook_enrichment_state") + `
 		ORDER BY next_attempt_at, updated_at, priority DESC
 		LIMIT 1
 	), false)
@@ -587,9 +610,13 @@ var checkEnrichmentClaimQuery = `
 		  AND status = 'running'
 		  AND claim_token = $2
 		  AND lease_until > now()
-	)
+	), ` + catalog.InSomeLibraryWhere("$1::text") + `
 `
 
+// CheckClaim fences a write for a claimed job: it fails with
+// ErrEnrichmentLeaseLost when the claim is no longer this worker's, and with
+// errEnrichmentItemNotInLibrary when the ebook left every library since it
+// was claimed, so nothing is written for a held ebook.
 func (q *EnrichmentQueue) CheckClaim(ctx context.Context, job EnrichmentJob) error {
 	if q == nil || q.pool == nil {
 		return errors.New("ebook enrichment queue is not configured")
@@ -597,12 +624,15 @@ func (q *EnrichmentQueue) CheckClaim(ctx context.Context, job EnrichmentJob) err
 	if job.ContentID == "" || job.Token == "" {
 		return ErrEnrichmentLeaseLost
 	}
-	var owned bool
-	if err := q.pool.QueryRow(ctx, checkEnrichmentClaimQuery, job.ContentID, job.Token).Scan(&owned); err != nil {
+	var owned, inLibrary bool
+	if err := q.pool.QueryRow(ctx, checkEnrichmentClaimQuery, job.ContentID, job.Token).Scan(&owned, &inLibrary); err != nil {
 		return err
 	}
 	if !owned {
 		return ErrEnrichmentLeaseLost
+	}
+	if !inLibrary {
+		return errEnrichmentItemNotInLibrary
 	}
 	return nil
 }

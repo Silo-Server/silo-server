@@ -22,7 +22,11 @@ season TVDB splits in two can stay one long season on TMDB, so TVDB's S2E10 is
 TMDB's S1E35, and merging by number stores both. Such a series still lists
 only the numbering of the provider that numbers it: the first remote episode
 provider of its Episodes chain, a plugin included, taken from the combined
-chain of its enabled libraries (`seriesDefaultStructureProvider`). After a
+chain of its enabled libraries (`seriesDefaultStructureChain`). A plugin that
+answered a full refresh with nothing but artwork (no seasons or episodes, or
+only numbers with posters and stills) numbers nothing, so the canonical write
+follows the next provider (`fallbackProvider`). A scoped refresh or a
+localization write never makes that switch. After a
 canonical write, `reconcileDefaultOrderListing` marks the rows that provider
 doesn't list `unlisted`, in each season it returned episodes for and, when its
 seasons call answered, in each season it doesn't have; a season refresh marks
@@ -61,12 +65,19 @@ episodes and keeps them apart until the structure is chosen
 3. Other providers only fill empty fields of the structure's episodes, through
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
-   day, then the gaps between matched neighbours, and last the same numbers
-   on air dates a day apart. That last pass compares the structure episode's
-   default-order numbers and pairs only in a regular season where both
-   providers list the same episode numbers, each once, and no stronger match
-   pairs different numbers. A bridged episode keeps the structure provider's
-   season and number.
+   day, then the gaps between matched neighbours, and last the same numbers on
+   air dates a day apart. Every pass after the first reads a structure
+   episode's numbers and order as its place in its provider's default order,
+   which the other provider numbers by, since a chosen order can swap
+   episodes. A response with no default numbers at all is read by its own
+   numbers. In one that has them, an episode without them has no such place,
+   and a place two episodes share names neither; those pair only by ID or as a
+   date's only episode, and while any episode lacks a place of its own, the
+   gap and day-apart passes don't run, since they count positions it would
+   hold. The last pass pairs only in a regular season where both providers
+   list the same episode numbers, each once, and no stronger match pairs
+   different numbers. A bridged episode keeps the structure provider's season
+   and number.
 4. Local NFO data describes the library's files, so it is numbered in the
    series' file order. It merges into the episode whose file numbers match
    (`mergeLocalEpisodes`, after `assignFileNumbers`), in chain order, and the

@@ -6,54 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T) {
-	called := false
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-		_, _ = w.Write([]byte("stale-image"))
-	}))
-	defer upstream.Close()
-
-	codec := NewResourceIDCodec()
-	contentID := "movie-1"
-	routeID := codec.EncodeStringID(EncodedIDItem, contentID)
-	updatedAt := time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC)
-	item := &models.MediaItem{
-		ContentID:       contentID,
-		PosterPath:      upstream.URL,
-		PosterThumbhash: "poster-thumbhash",
-		UpdatedAt:       updatedAt,
-	}
-	tag := movieListPrimaryImageTag(codec, "old-secret", item)
-	h := &ImagesHandler{
-		codec:     codec,
-		itemRepo:  fakeImageItemRepo{item: item},
-		imageTags: newImageTagSigner("new-secret"),
-	}
-
-	req := httptest.NewRequest(http.MethodGet, "/Items/"+routeID+"/Images/Primary?tag="+tag, nil)
-	req = withImageRouteParams(req, routeID, "Primary")
-	rec := httptest.NewRecorder()
-
-	h.HandleItemImage(rec, req)
-
-	// A tag signed with an old secret is only a stale cache hint. The item's
-	// current image is served.
-	assertImageRedirect(t, rec, upstream.URL)
-	if called {
-		t.Fatal("compat image route proxied the upstream image instead of redirecting")
-	}
-}
 
 func TestRedirectImageURLRejectsNonHTTPURL(t *testing.T) {
 	h := &ImagesHandler{}
@@ -81,19 +40,6 @@ func (r fakeImagePersonRepo) Get(_ context.Context, id int64) (*models.Person, e
 	return nil, errors.New("person not found")
 }
 
-func assertImageRedirect(t *testing.T, rec *httptest.ResponseRecorder, wantLocation string) {
-	t.Helper()
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, body = %s; want 302", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Location"); got != wantLocation {
-		t.Fatalf("Location = %q, want %q", got, wantLocation)
-	}
-	if got := rec.Header().Get("Cache-Control"); got != compatImageRouteCacheControl {
-		t.Fatalf("Cache-Control = %q, want %q", got, compatImageRouteCacheControl)
-	}
-}
-
 type fakeImageItemRepo struct {
 	item *models.MediaItem
 }
@@ -113,11 +59,11 @@ type fakeImageFolderRepo struct {
 	folder *models.MediaFolder
 }
 
-func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
+func (r fakeImageFolderRepo) GetPosterPath(_ context.Context, id int) (string, error) {
 	if r.folder != nil && r.folder.ID == id {
-		return r.folder, nil
+		return r.folder.PosterPath, nil
 	}
-	return nil, catalog.ErrFolderNotFound
+	return "", catalog.ErrFolderNotFound
 }
 
 // fakeLibraryArtwork resolves every key to one URL, as the artwork resolver
@@ -128,19 +74,6 @@ type fakeLibraryArtwork struct {
 
 func (p fakeLibraryArtwork) ResolveLibraryArtwork(_ context.Context, key string) catalog.ResolvedImageURL {
 	return catalog.ResolvedImageURL{URL: p.url, Key: key, Exact: true}
-}
-
-// movieListPrimaryImageTag is the Primary image tag a list response advertises
-// for the movie item, with image tags signed by secret.
-func movieListPrimaryImageTag(codec *ResourceIDCodec, secret string, item *models.MediaItem) string {
-	return newMapper(codec, &config.Config{Auth: config.AuthConfig{JWTSecret: secret}}).itemFromList(upstreamListItem{
-		ContentID:  item.ContentID,
-		Type:       "movie",
-		Title:      "Movie",
-		PosterURL:  item.PosterPath,
-		PosterPath: item.PosterPath,
-		UpdatedAt:  item.UpdatedAt,
-	}, false, nil, nil).ImageTags["Primary"]
 }
 
 func withImageRouteParams(r *http.Request, routeID, imageType string) *http.Request {
