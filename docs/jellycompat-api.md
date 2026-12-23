@@ -824,8 +824,8 @@ valid. Anyone sharing that address (household or carrier NAT, a VPN exit, a
 proxy that collapses clients to one address) who knows the item and source IDs
 can then stream the file or read its subtitles. Each request that reaches this
 grant reads the setting from the database, so a change applies on every API
-server without a restart, and requests that carry a credential never read it.
-An unreadable setting refuses the grant. Each grant is logged as
+server without a restart. Requests that carry a token, or that a
+`PlaySessionId` or `tag` grants, never read it. An unreadable setting refuses the grant. Each grant is logged as
 `jellycompat stream granted without credentials` with the negotiating client's
 name and version.
 

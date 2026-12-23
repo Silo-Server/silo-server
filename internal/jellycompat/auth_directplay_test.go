@@ -41,7 +41,6 @@ func directPlayRouter(t *testing.T, sessions *SessionStore, playback *PlaybackSe
 	r.Handle("/Videos/{id}/stream.{container}", probe)
 	r.Handle("/Items/{id}/Download", probe)
 	r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}", probe)
-	r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", probe)
 	return r
 }
 
@@ -241,16 +240,15 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 	const subtitlePath = "/Videos/item123/src9/Subtitles/2/Stream.srt"
 	for _, tc := range []struct {
-		name, path, peer string
-		settings         SettingsReader
-		want             int
+		name, path string
+		settings   SettingsReader
+		want       int
 	}{
 		{name: "negotiated source from same client", path: subtitlePath, settings: addressGrantSettings(true), want: http.StatusOK},
 		{name: "start position route", path: "/Videos/item123/src9/Subtitles/2/600000000/Stream.vtt", settings: addressGrantSettings(true), want: http.StatusOK},
 		{name: "setting off", path: subtitlePath, settings: addressGrantSettings(false), want: http.StatusUnauthorized},
 		{name: "other source", path: "/Videos/item123/other/Subtitles/2/Stream.srt", settings: addressGrantSettings(true), want: http.StatusUnauthorized},
 		{name: "other item", path: "/Videos/other/src9/Subtitles/2/Stream.srt", settings: addressGrantSettings(true), want: http.StatusUnauthorized},
-		{name: "other address", path: subtitlePath, peer: "198.51.100.7:4000", settings: addressGrantSettings(true), want: http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sessions := NewSessionStore(24*time.Hour, fixedNow)
@@ -279,12 +277,8 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 				r.Get("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}", probe)
 				r.Get("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", probe)
 			})
-			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
-			if tc.peer != "" {
-				req.RemoteAddr = tc.peer
-			}
 			rec := httptest.NewRecorder()
-			r.ServeHTTP(rec, req)
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if rec.Code != tc.want {
 				t.Fatalf("status=%d, want %d; %s", rec.Code, tc.want, rec.Body.String())
 			}

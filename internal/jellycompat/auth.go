@@ -447,7 +447,8 @@ func addressStreamGrantEnabled(ctx context.Context, settings SettingsReader) boo
 // or source id is never a credential on its own. Of several such negotiations,
 // the most recent one whose caller is still signed in grants it. The setting is
 // read only here, and only for a request FindStreamGrants could match, so
-// requests that carry a credential or name no source never pay for it.
+// requests that carry a token, that a PlaySessionId or tag grants, or that name
+// no source never pay for it.
 func serveAddressGrant(
 	next http.Handler, w http.ResponseWriter, r *http.Request,
 	sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator,
@@ -774,7 +775,8 @@ func playbackGrantCovers(session *PlaybackSession, routeItemID, sourceID string)
 }
 
 // playbackGrantFromContext returns the negotiation that authorized the request
-// (see compatPlaybackGrantKey), or nil when a token did.
+// (see compatPlaybackGrantKey), or nil when a token or a static stream's
+// address-only grant did.
 func playbackGrantFromContext(ctx context.Context) *PlaybackSession {
 	grant, _ := ctx.Value(compatPlaybackGrantKey).(*PlaybackSession)
 	return grant
