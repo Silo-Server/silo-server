@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"testing"
@@ -88,11 +89,11 @@ type recordedEnd struct{ reason, cause, note string }
 // unknown cause or note must be NULL, not empty.
 func (f *endCauseFixture) wantEnd(t *testing.T, session string, want recordedEnd) {
 	t.Helper()
+	want.cause, want.note = cmp.Or(want.cause, "NULL"), cmp.Or(want.note, "NULL")
 	for _, table := range []string{"admin_playback_history", "playback_session_lifecycle"} {
 		var got recordedEnd
-		if err := f.pool.QueryRow(t.Context(), `SELECT end_reason, COALESCE(NULLIF(end_cause, ''), CASE WHEN end_cause IS NULL THEN '' ELSE 'empty' END),
-			COALESCE(NULLIF(end_note, ''), CASE WHEN end_note IS NULL THEN '' ELSE 'empty' END) FROM `+table+` WHERE session_id = $1`, session).
-			Scan(&got.reason, &got.cause, &got.note); err != nil {
+		if err := f.pool.QueryRow(t.Context(), `SELECT end_reason, COALESCE(end_cause, 'NULL'), COALESCE(end_note, 'NULL') FROM `+table+` WHERE session_id = $1`,
+			session).Scan(&got.reason, &got.cause, &got.note); err != nil {
 			t.Fatalf("%s: %v", table, err)
 		}
 		if got != want {
