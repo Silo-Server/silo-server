@@ -7,15 +7,17 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 )
 
-// The model drops line 57 unless it is asked for that line alone. The job must
-// still finish, with every cue in place and each batch published once.
+// The model drops line 57 until it is asked for that line alone, twice. The job
+// must still finish, with every cue in place and each batch published once.
 func TestLLMTranslatorRecoversOmittedCue(t *testing.T) {
+	var askedAlone atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Messages []llm.Message }
 		var batch map[string]string
@@ -23,7 +25,7 @@ func TestLLMTranslatorRecoversOmittedCue(t *testing.T) {
 		user := req.Messages[1].Content
 		_ = json.Unmarshal([]byte(user[strings.LastIndexByte(user, '\n')+1:]), &batch)
 		for key, source := range batch {
-			if source == "Line 57" && len(batch) > 1 {
+			if source == "Line 57" && (len(batch) > 1 || askedAlone.Add(1) == 1) {
 				delete(batch, key)
 				continue
 			}

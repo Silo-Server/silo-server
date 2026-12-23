@@ -35,35 +35,39 @@ func TestTranslateRetriesOmittedKeysThenFails(t *testing.T) {
 	}
 }
 
-// A model that drops something from every reply must not cost a request per
-// segment, and canceling must stop the halving at once.
+// A model that drops something from every reply must not multiply what the
+// provider bills, and canceling must stop the halving at once.
 func TestTranslateSplitStops(t *testing.T) {
+	const total = 1000
 	for _, tt := range []struct {
-		name      string
-		cancelAt  int
-		wantCalls int
-		wantErr   error
+		name     string
+		cancelAt int
+		maxSent  int
+		wantErr  error
 	}{
-		// 25 batches of 3 attempts, plus 2 requests for each of 6 halvings.
-		{name: "request cap", wantCalls: 87, wantErr: ErrInvalidModelResponse},
-		{name: "canceled", cancelAt: 5, wantCalls: 5, wantErr: context.Canceled},
+		{name: "send cap", maxSent: 3*total + 10, wantErr: ErrInvalidModelResponse},
+		{name: "canceled", cancelAt: 2, maxSent: 40 + 20, wantErr: context.Canceled},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			calls := 0
+			calls, sent := 0, 0
 			_, err := Translate(ctx, func(_ context.Context, _, user string) (string, error) {
-				calls++
-				if calls == tt.cancelAt {
+				var n int
+				if _, err := fmt.Sscanf(user, "Translate these %d", &n); err != nil {
+					t.Fatal(err)
+				}
+				sent += n
+				if calls++; calls == tt.cancelAt {
 					cancel()
 				}
-				if strings.Contains(user, "Translate these 1 ") {
+				if n == 1 {
 					return `{"1":"ok"}`, nil
 				}
 				return `{}`, nil
-			}, Request{Segments: segments(1000), BatchSize: 40, SplitOnOmission: true}, nil)
-			if !errors.Is(err, tt.wantErr) || calls != tt.wantCalls {
-				t.Errorf("err = %v after %d calls, want %v after %d", err, calls, tt.wantErr, tt.wantCalls)
+			}, Request{Segments: segments(total), BatchSize: 40, SplitOnOmission: true}, nil)
+			if !errors.Is(err, tt.wantErr) || sent > tt.maxSent {
+				t.Errorf("err = %v after sending %d segments, want %v and at most %d", err, sent, tt.wantErr, tt.maxSent)
 			}
 		})
 	}

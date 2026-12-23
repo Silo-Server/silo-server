@@ -45,7 +45,6 @@ type Request struct {
 	ContextNeighbors int
 	// SplitOnOmission answers valid JSON with missing segment keys by asking
 	// for each half of the range instead of repeating it, down to one segment.
-	// It also caps the requests a run can send; see maxRequests.
 	SplitOnOmission bool
 }
 
@@ -81,13 +80,16 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 		noun = "entries"
 	}
 
-	if req.SplitOnOmission {
-		chat = limitRequests(chat, noun, maxRequests(total, req.BatchSize))
-	}
-
 	// Preserve IDs by copying input segments and only replacing Text.
 	out := make([]Segment, total)
 	copy(out, req.Segments)
+
+	// budget caps the segments a run may send, repeats included. Three times
+	// the input is all that retries alone can use. The few extra let a batch be
+	// halved, with rounding, down to one segment that needs every attempt.
+	// Without a cap, a model that omits something from every reply would double
+	// that and send about two requests per segment.
+	budget := (maxFormatRetries+1)*total + bits.Len(uint(req.BatchSize))
 
 	for start := 0; start < total; start += req.BatchSize {
 		if err := ctx.Err(); err != nil {
@@ -95,7 +97,7 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 		}
 		end := min(start+req.BatchSize, total)
 
-		if err := translateRange(ctx, chat, req, noun, out, start, end); err != nil {
+		if err := translateRange(ctx, chat, req, noun, &budget, out, start, end); err != nil {
 			return nil, err
 		}
 		if onBatch != nil {
@@ -106,31 +108,9 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 	return out, nil
 }
 
-// maxRequests caps a run that splits. It allows every batch its full set of
-// format attempts, which is the most a run without splitting can send, plus
-// enough to narrow one batch down to a single segment (two requests per
-// halving). Without a cap, a model that omits something from every reply would
-// cost about two requests per segment.
-func maxRequests(total, batchSize int) int {
-	batches := (total + batchSize - 1) / batchSize
-	return (maxFormatRetries+1)*batches + 2*bits.Len(uint(min(batchSize, total)))
-}
-
-// limitRequests fails the run once chat has been called limit times.
-func limitRequests(chat ChatFn, noun string, limit int) ChatFn {
-	sent := 0
-	return func(ctx context.Context, system, user string) (string, error) {
-		if sent == limit {
-			return "", fmt.Errorf("%w: model kept omitting %s, stopped after %d requests", ErrInvalidModelResponse, noun, limit)
-		}
-		sent++
-		return chat(ctx, system, user)
-	}
-}
-
-func translateRange(ctx context.Context, chat ChatFn, req Request, noun string, out []Segment, start, end int) error {
+func translateRange(ctx context.Context, chat ChatFn, req Request, noun string, budget *int, out []Segment, start, end int) error {
 	contextStart := max(0, start-req.ContextNeighbors)
-	translated, err := translateBatch(ctx, chat, req, noun, req.Segments[contextStart:start], req.Segments[start:end])
+	translated, err := translateBatch(ctx, chat, req, noun, budget, req.Segments[contextStart:start], req.Segments[start:end])
 	if err == nil {
 		for i, text := range translated {
 			out[start+i].Text = text
@@ -144,13 +124,13 @@ func translateRange(ctx context.Context, chat ChatFn, req Request, noun string, 
 	// The caller publishes only once both halves pass validation. Each half
 	// uses its own preceding source context.
 	mid := start + (end-start)/2
-	if err := translateRange(ctx, chat, req, noun, out, start, mid); err != nil {
+	if err := translateRange(ctx, chat, req, noun, budget, out, start, mid); err != nil {
 		return err
 	}
-	return translateRange(ctx, chat, req, noun, out, mid, end)
+	return translateRange(ctx, chat, req, noun, budget, out, mid, end)
 }
 
-func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, contextSegs, batch []Segment) ([]string, error) {
+func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, budget *int, contextSegs, batch []Segment) ([]string, error) {
 	texts := make([]string, len(batch))
 	for i, s := range batch {
 		texts[i] = s.Text
@@ -180,6 +160,10 @@ func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if *budget < len(batch) {
+			return nil, fmt.Errorf("%w: too many retries for the number of %s", ErrInvalidModelResponse, noun)
+		}
+		*budget -= len(batch)
 		content, err := chat(ctx, req.SystemPrompt, user.String())
 		if err != nil {
 			return nil, err // transport/API errors are already retried inside the client
