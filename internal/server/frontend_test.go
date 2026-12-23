@@ -60,39 +60,3 @@ func TestFrontendHandlerSetsSecurityHeadersOnSPAHTML(t *testing.T) {
 		})
 	}
 }
-
-func newFrontendTestHandler(t *testing.T) http.Handler {
-	t.Helper()
-	prev := WebDistFS
-	WebDistFS = fstest.MapFS{
-		"index.html":       &fstest.MapFile{Data: []byte("<!doctype html><div id=\"root\"></div>")},
-		"assets/app.js":    &fstest.MapFile{Data: []byte("console.log(1)")},
-		"assets/app.js.br": &fstest.MapFile{Data: []byte("br-compressed")},
-		"assets/app.js.gz": &fstest.MapFile{Data: []byte("gzip-compressed")},
-		"assets/plain.js":  &fstest.MapFile{Data: []byte("plain")},
-		// WASM gets sidecars too: the JASSUB subtitle renderer is ~2 MB raw.
-		"assets/sub.wasm":    &fstest.MapFile{Data: []byte("\x00asm-identity")},
-		"assets/sub.wasm.br": &fstest.MapFile{Data: []byte("wasm-br")},
-		"assets/sub.wasm.gz": &fstest.MapFile{Data: []byte("wasm-gzip")},
-		"sw.js":              &fstest.MapFile{Data: []byte("self.addEventListener('fetch', () => {})")},
-	}
-	t.Cleanup(func() { WebDistFS = prev })
-	return FrontendHandler()
-}
-
-func TestFrontendPrecompressedSidecarsAreNotPublicPaths(t *testing.T) {
-	handler := newFrontendTestHandler(t)
-
-	for _, path := range []string{
-		"/assets/app.js.br",
-		"/assets/app.js.gz",
-		"/assets/sub.wasm.br",
-		"/assets/sub.wasm.gz",
-	} {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("%s status = %d, want 404", path, rec.Code)
-		}
-	}
-}

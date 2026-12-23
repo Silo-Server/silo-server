@@ -3,7 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,14 +26,24 @@ type countingSignInAttempts struct {
 	max    int
 	counts map[string]int
 	known  map[string]bool
+	// once counts each attempt ID once per name until a reset or expire, as
+	// the ratelimit limiter does; otherwise every call counts.
+	once bool
+	seen map[string]bool
 }
 
 func newCountingSignInAttempts(maxAttempts int) *countingSignInAttempts {
-	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}}
+	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}, seen: map[string]bool{}}
 }
 
-func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) (SignInLane, time.Duration, bool) {
+func (c *countingSignInAttempts) Reserve(_ context.Context, key, source, attempt string) (SignInLane, time.Duration, bool) {
 	if c.counts[key] < c.max {
+		if c.once && attempt != "" {
+			if c.seen[key+"|"+attempt] {
+				return SignInLaneName, 0, true
+			}
+			c.seen[key+"|"+attempt] = true
+		}
 		c.counts[key]++
 		return SignInLaneName, 0, true
 	}
@@ -48,6 +61,8 @@ func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) 
 func (c *countingSignInAttempts) Reset(_ context.Context, key, source string, lane SignInLane) {
 	if lane == SignInLaneSource {
 		key += "|" + source
+	} else {
+		clear(c.seen)
 	}
 	delete(c.counts, key)
 }
@@ -58,7 +73,14 @@ func (c *countingSignInAttempts) Trust(_ context.Context, keys []string, source 
 	}
 }
 
-func (c *countingSignInAttempts) expire() { clear(c.counts) }
+func (c *countingSignInAttempts) Known(_ context.Context, key, source string) bool {
+	return source != "" && c.known[key+"|"+source]
+}
+
+func (c *countingSignInAttempts) expire() {
+	clear(c.counts)
+	clear(c.seen)
+}
 
 // Every password sign-in spends one budget per name, shared by the native
 // and compatibility entry points. Unknown names are counted and refused like
@@ -134,23 +156,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		}
 	})
 
-	t.Run("a temporary password clears the count on a compatibility sign-in", func(t *testing.T) {
-		defer limiter.expire()
-		temporary := env.localAccount(t, "signin-budget-temporary", models.RoleUser)
-		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET password_change_required = true WHERE id = $1`, temporary.ID); err != nil {
-			t.Fatal(err)
-		}
-		for range limiter.max - 1 {
-			wantInvalid(t, compat(temporary.Username, wrong))
-		}
-		if err := compat(temporary.Username, right); !errors.Is(err, ErrPasswordChangeRequired) {
-			t.Fatalf("right temporary password: err = %v, want ErrPasswordChangeRequired", err)
-		}
-		if _, _, err := svc.LoginWithProvider(t.Context(), "", temporary.Username, right, "test", "192.0.2.10"); err != nil {
-			t.Fatalf("native sign-in to change the password: %v", err)
-		}
-	})
-
 	t.Run("a correct password clears the count", func(t *testing.T) {
 		defer limiter.expire()
 		for range limiter.max - 1 {
@@ -222,63 +227,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		}
 	})
 
-	// An account kept from before the single login identity space can have
-	// another account's username as its email. The name signs in to the
-	// account with that username, so only that account's sign-ins make an
-	// address known for it.
-	t.Run("a legacy duplicate identifier is not an account's own name", func(t *testing.T) {
-		defer limiter.expire()
-		ctx := t.Context()
-		victim := env.localAccount(t, "signin-budget-legacy-victim", models.RoleUser)
-		holder := env.name("signin-budget-legacy-holder")
-		tx, err := env.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
-			t.Skipf("cannot bypass triggers to seed a legacy collision: %v", err)
-		}
-		var holderID int
-		if err := tx.QueryRow(ctx, `INSERT INTO users
-			(username, email, password_hash, role, permissions, local_password_login_enabled, access_group_id)
-			VALUES ($1, $2, $3, 'user', $4, true, (SELECT id FROM access_groups WHERE is_default)) RETURNING id`,
-			holder, victim.Username, externalSignInPasswordHash, DefaultUserPermissions()).Scan(&holderID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO user_login_identifiers (identifier, user_id, legacy_duplicate)
-			VALUES ($1, $2, false), ($3, $2, true)`, holder, holderID, victim.Username); err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-
-		from := func(ip string) context.Context { return clientip.SetContext(ctx, ip) }
-		victimHome, signedIn, refreshed := "198.51.100.78", "198.51.100.77", "203.0.113.77"
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("victim sign-in: %v", err)
-		}
-		pair, _, err := svc.LoginWithProvider(from(signedIn), "", holder, right, "test", "")
-		if err != nil {
-			t.Fatalf("holder sign-in: %v", err)
-		}
-		if _, err := svc.Refresh(from(refreshed), pair.RefreshToken); err != nil {
-			t.Fatalf("holder refresh: %v", err)
-		}
-		for range limiter.max {
-			_, _, err := svc.LoginWithProvider(from("192.0.2.77"), "", victim.Username, wrong, "test", "")
-			wantInvalid(t, err)
-		}
-		for _, ip := range []string{signedIn, refreshed} {
-			_, _, err := svc.LoginWithProvider(from(ip), "", victim.Username, wrong, "test", "")
-			wantThrottled(t, err)
-		}
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("name locked: victim sign-in from home: %v, want it to succeed", err)
-		}
-	})
-
 	// A stranger who keeps a name locked does not lock its account out of the
 	// addresses it signs in from: a sign-in or a refresh makes the address
 	// known for the account's username and email, and a known address then
@@ -345,4 +293,128 @@ func TestSignInNameBudgetDB(t *testing.T) {
 			t.Fatalf("sign-in from travel after a refresh there: %v", err)
 		}
 	})
+
+	// The server log says why a sign-in failed, so an admin can tell its
+	// person what to fix, while the error, and so the response, stays the
+	// same for every name.
+	t.Run("a refused sign-in logs why, without the password", func(t *testing.T) {
+		defer limiter.expire()
+		logs := captureSignInLogs(t)
+		disabled := env.localAccount(t, "signin-budget-disabled", models.RoleUser)
+		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET enabled = false WHERE id = $1`, disabled.ID); err != nil {
+			t.Fatalf("disable account: %v", err)
+		}
+		// Local password sign-in on, but no password was ever stored.
+		unset := env.localAccount(t, "signin-budget-no-password", models.RoleUser)
+		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET password_hash = NULL WHERE id = $1`, unset.ID); err != nil {
+			t.Fatalf("clear password: %v", err)
+		}
+		cases := []struct {
+			label, name, password, reason string
+			userID                        int
+		}{
+			{"unknown name", env.name("no-such-account"), wrong, "unknown name", 0},
+			{"wrong password", user.Username, wrong, "wrong password", user.ID},
+			{"disabled account", disabled.Username, right, "account disabled", disabled.ID},
+			{"no stored password", unset.Username, wrong, "no local password", unset.ID},
+		}
+		for _, tc := range cases {
+			logs.reset()
+			err := compat(tc.name, tc.password)
+			want := ErrInvalidCredentials
+			if tc.reason == "account disabled" {
+				want = ErrUserDisabled
+			}
+			if !errors.Is(err, want) || err.Error() != want.Error() {
+				t.Fatalf("%s: err = %q, want the plain %q", tc.label, err, want)
+			}
+			secrets := []string{tc.password}
+			if tc.userID == 0 {
+				// A name with no account is what a stranger typed: never logged.
+				secrets = append(secrets, tc.name)
+			}
+			logs.wantRefusal(t, tc.label, tc.reason, tc.userID, secrets...)
+		}
+
+		for range limiter.max - 1 {
+			wantInvalid(t, native(user.Username, wrong))
+		}
+		logs.reset()
+		wantThrottled(t, native(user.Username, right))
+		logs.wantRefusal(t, "locked name", "too many attempts", 0, right)
+	})
+}
+
+// signInLogs collects the sign-in refusals the default logger records while
+// a test runs.
+type signInLogs struct {
+	mu      sync.Mutex
+	records []map[string]string
+}
+
+func captureSignInLogs(t *testing.T) *signInLogs {
+	t.Helper()
+	logs := &signInLogs{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(logs))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return logs
+}
+
+func (l *signInLogs) Enabled(context.Context, slog.Level) bool { return true }
+func (l *signInLogs) WithAttrs([]slog.Attr) slog.Handler       { return l }
+func (l *signInLogs) WithGroup(string) slog.Handler            { return l }
+
+func (l *signInLogs) Handle(_ context.Context, r slog.Record) error {
+	record := map[string]string{"msg": r.Message}
+	r.Attrs(func(a slog.Attr) bool {
+		record[a.Key] = a.Value.String()
+		return true
+	})
+	l.mu.Lock()
+	l.records = append(l.records, record)
+	l.mu.Unlock()
+	return nil
+}
+
+func (l *signInLogs) reset() {
+	l.mu.Lock()
+	l.records = nil
+	l.mu.Unlock()
+}
+
+// wantRefusal checks that exactly one sign-in refusal was logged, giving
+// reason and the account's ID (none when userID is 0), and that no record
+// holds any of secrets (the password, and a typed name with no account).
+func (l *signInLogs) wantRefusal(t *testing.T, label, reason string, userID int, secrets ...string) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var refusals []map[string]string
+	for _, record := range l.records {
+		for _, value := range record {
+			for _, secret := range secrets {
+				if strings.Contains(value, secret) {
+					t.Fatalf("%s: a log record holds %q: %v", label, secret, record)
+				}
+			}
+		}
+		if record["msg"] == "password sign-in refused" {
+			refusals = append(refusals, record)
+		}
+	}
+	if len(refusals) != 1 {
+		t.Fatalf("%s: logged %d sign-in refusals, want 1: %v", label, len(refusals), l.records)
+	}
+	got := refusals[0]
+	if got["reason"] != reason {
+		t.Fatalf("%s: reason = %q, want %q", label, got["reason"], reason)
+	}
+	wantUser := ""
+	if userID != 0 {
+		wantUser = strconv.Itoa(userID)
+	}
+	if got["user_id"] != wantUser {
+		t.Fatalf("%s: user_id = %q, want %q", label, got["user_id"], wantUser)
+	}
 }

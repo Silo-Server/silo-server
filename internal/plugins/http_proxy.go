@@ -8,13 +8,18 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 
+	"golang.org/x/net/http/httpguts"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
@@ -95,6 +100,9 @@ func (p *HTTPProxy) PublicGETRoute(ctx context.Context, installationID int, rout
 	if err != nil {
 		return false, err
 	}
+	if !isCleanPluginPath(routePath) {
+		return false, nil
+	}
 	descriptor := matchRouteDescriptor(descriptors, http.MethodGet, routePath)
 	return descriptor != nil && descriptor.GetAccess() == publicAccess, nil
 }
@@ -104,6 +112,11 @@ func (p *HTTPProxy) PublicGETRoute(ctx context.Context, installationID int, rout
 // client following it would carry the credentials it attached for this server
 // to that origin.
 func (p *HTTPProxy) serveRoute(w http.ResponseWriter, r *http.Request, installationID int, authenticated bool, admin bool) {
+	routePath, ok := validatedPluginRoutePath(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	descriptors, err := p.service.RouteDescriptors(r.Context(), installationID)
 	if err != nil {
 		if errors.Is(err, ErrInstallationDisabled) || errors.Is(err, ErrInstallationNotFound) {
@@ -114,7 +127,6 @@ func (p *HTTPProxy) serveRoute(w http.ResponseWriter, r *http.Request, installat
 		return
 	}
 
-	routePath := requestPluginSubpath(r.URL.Path)
 	descriptor := matchRouteDescriptor(descriptors, r.Method, routePath)
 	if descriptor == nil {
 		http.NotFound(w, r)
@@ -213,11 +225,58 @@ func writePluginRouteResponse(w http.ResponseWriter, r *http.Request, installati
 	for key, value := range headers {
 		w.Header().Set(key, value)
 	}
+	setWebAssetValidator(w.Header(), r, status)
 	// A plugin answers with its own Content-Type; the browser must not
 	// reinterpret the body as something else (script, HTML) on Silo's origin.
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_, _ = w.Write(response.GetBody())
+}
+
+// A plugin's strong tag names its original bytes. Keep the opaque value for
+// If-None-Match, but let the listener negotiate a coding under a weak tag.
+// A 304 can omit Content-Type and needs the same Vary as the negotiated 200.
+func setWebAssetValidator(h http.Header, r *http.Request, status int) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead ||
+		status != http.StatusOK && status != http.StatusNotModified ||
+		r.Header.Get("Range") != "" || r.Header.Get("If-Range") != "" ||
+		httpguts.HeaderValuesContainsToken(h.Values("Cache-Control"), "no-transform") ||
+		httpguts.HeaderValuesContainsToken(r.Header.Values("Cache-Control"), "no-transform") {
+		return
+	}
+	media, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	media = strings.ToLower(strings.TrimSpace(media))
+	if !matchesWebAsset(path.Ext(r.URL.Path), media, status) {
+		return
+	}
+	if tag, err := httpetag.Parse(strings.TrimSpace(h.Get("ETag"))); err == nil && !tag.Weak {
+		tag.Weak = true
+		// A route ending in .js can also return JSON. Without a media
+		// type, only weaken a tag the client already received as weak.
+		if media == "" {
+			tags, _, _ := httpetag.ParseList(r.Header.Get("If-None-Match"))
+			if !slices.Contains(tags, tag) {
+				return
+			}
+		}
+		h.Set("ETag", tag.String())
+	}
+	if status == http.StatusNotModified {
+		httpstream.AddVary(h, "Accept-Encoding")
+	}
+}
+
+func matchesWebAsset(ext, media string, status int) bool {
+	omitted := status == http.StatusNotModified && media == ""
+	switch strings.ToLower(ext) {
+	case ".wasm":
+		return omitted || media == "application/wasm"
+	case ".js", ".mjs":
+		return omitted || media == "text/javascript" || media == "application/javascript" || media == "application/x-javascript"
+	case ".css":
+		return omitted || media == "text/css"
+	}
+	return false
 }
 
 // pluginRPCMaxMessageBytes is the gRPC default receive limit (4 MiB). The
@@ -252,6 +311,11 @@ func readPluginRouteBody(w http.ResponseWriter, r *http.Request) ([]byte, int) {
 }
 
 func (p *HTTPProxy) ServeAsset(w http.ResponseWriter, r *http.Request, installationID int, assetPath string) {
+	routePath, ok := validatedPluginAssetPath(r, assetPath)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	descriptors, err := p.service.RouteDescriptors(r.Context(), installationID)
 	if err != nil {
 		if errors.Is(err, ErrInstallationDisabled) || errors.Is(err, ErrInstallationNotFound) {
@@ -261,7 +325,6 @@ func (p *HTTPProxy) ServeAsset(w http.ResponseWriter, r *http.Request, installat
 		http.Error(w, "plugin routes unavailable", http.StatusBadGateway)
 		return
 	}
-	routePath := "/" + strings.TrimPrefix(assetPath, "/")
 	descriptor := matchRouteDescriptor(descriptors, http.MethodGet, routePath)
 	if descriptor == nil || !descriptor.GetStaticAsset() {
 		http.NotFound(w, r)
@@ -276,6 +339,10 @@ func (p *HTTPProxy) ServeAsset(w http.ResponseWriter, r *http.Request, installat
 }
 
 func (p *HTTPProxy) serveResolvedAsset(w http.ResponseWriter, r *http.Request, installationID int, assetPath string) {
+	if assetPath == "" {
+		http.NotFound(w, r)
+		return
+	}
 	resolvedPath, err := p.service.ResolveAssetPath(r.Context(), installationID, assetPath)
 	if err != nil {
 		if errors.Is(err, ErrInstallationDisabled) || errors.Is(err, ErrInstallationNotFound) {
@@ -302,14 +369,148 @@ func (p *HTTPProxy) resolveHTTPRoutesCapability(ctx context.Context, installatio
 	return "", fmt.Errorf("http_routes.v1 capability not found")
 }
 
-func requestPluginSubpath(path string) string {
-	if idx := strings.Index(path, "/plugins/"); idx >= 0 {
-		path = path[idx+len("/plugins/"):]
-		if slash := strings.Index(path, "/"); slash >= 0 {
-			return path[slash:]
+// validatedPluginRoutePath extracts the plugin-relative route path from r and
+// rejects any request whose raw, escaped, or decoded path contains dot
+// segments, empty segments (including a non-root trailing slash), backslashes,
+// control bytes, malformed percent-escapes, or encoded dots, slashes,
+// backslashes, or control bytes. The returned string is identical to what
+// matchRouteDescriptor evaluates and what the proxy forwards to the plugin.
+func validatedPluginRoutePath(r *http.Request) (string, bool) {
+	if r == nil || r.URL == nil || !validRawURLPath(r.URL) {
+		return "", false
+	}
+	prefix, routePath, ok := splitPluginRequestPath(r.URL.Path)
+	if !ok {
+		return "", false
+	}
+	if prefix != "" && !isCleanPluginPath(prefix) {
+		return "", false
+	}
+	if !isCleanPluginPath(routePath) {
+		return "", false
+	}
+	return routePath, true
+}
+
+// validatedPluginAssetPath validates both the incoming request URL and the
+// asset subpath before static-asset route matching and file resolution.
+func validatedPluginAssetPath(r *http.Request, assetPath string) (string, bool) {
+	if r == nil || r.URL == nil || !validRawURLPath(r.URL) || !isCleanPluginPath(r.URL.Path) {
+		return "", false
+	}
+	if assetPath == "" {
+		return "", false
+	}
+	routePath := "/" + strings.TrimPrefix(assetPath, "/")
+	if routePath == "/" || !isCleanPluginPath(routePath) {
+		return "", false
+	}
+	return routePath, true
+}
+
+func splitPluginRequestPath(p string) (prefix, routePath string, ok bool) {
+	if p == "" || p[0] != '/' {
+		return "", "", false
+	}
+	if idx := strings.Index(p, "/plugins/"); idx >= 0 {
+		afterPlugins := idx + len("/plugins/")
+		slash := strings.IndexByte(p[afterPlugins:], '/')
+		if slash < 0 {
+			return "", "", false
+		}
+		splitAt := afterPlugins + slash
+		return p[:splitAt], p[splitAt:], true
+	}
+	return "", p, true
+}
+
+func validRawURLPath(u *url.URL) bool {
+	if u == nil || u.Path == "" || u.Path[0] != '/' || hasDisallowedPathChars(u.Path) {
+		return false
+	}
+	if u.RawPath != "" {
+		if hasDisallowedPathChars(u.RawPath) || hasDisallowedEscape(u.RawPath, true) {
+			return false
+		}
+		unescaped, err := url.PathUnescape(u.RawPath)
+		if err != nil || unescaped != u.Path {
+			return false
 		}
 	}
-	return path
+	return true
+}
+
+func isCleanPluginRoutePattern(pattern string) bool {
+	if pattern == "/*" {
+		return true
+	}
+	if strings.HasSuffix(pattern, "/*") {
+		base := strings.TrimSuffix(pattern, "/*")
+		return base != "/" && isCleanPluginPath(base)
+	}
+	return isCleanPluginPath(pattern)
+}
+
+func isCleanPluginPath(p string) bool {
+	if p == "" || p[0] != '/' || hasDisallowedPathChars(p) || hasDisallowedEscape(p, false) {
+		return false
+	}
+	return path.Clean(p) == p
+}
+
+func hasDisallowedPathChars(p string) bool {
+	for i := 0; i < len(p); i++ {
+		if p[i] == '\\' || p[i] < 0x20 || p[i] == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+// hasDisallowedEscape reports whether s contains a percent-escape for a dot
+// (%2e), slash (%2f), backslash (%5c), or control byte (%00-%1f, %7f). When
+// strict is true (raw/escaped URL paths), malformed or truncated % sequences
+// are also rejected; when false (already-decoded paths), literal % signs that
+// do not form valid hex escapes are ignored.
+func hasDisallowedEscape(s string, strict bool) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '%' {
+			continue
+		}
+		if i+2 >= len(s) {
+			return strict
+		}
+		hi, ok1 := unhexByte(s[i+1])
+		lo, ok2 := unhexByte(s[i+2])
+		if !ok1 || !ok2 {
+			if strict {
+				return true
+			}
+			continue
+		}
+		if isDisallowedEscapedByte(hi<<4 | lo) {
+			return true
+		}
+		i += 2
+	}
+	return false
+}
+
+func isDisallowedEscapedByte(b byte) bool {
+	return b == '.' || b == '/' || b == '\\' || b < 0x20 || b == 0x7f
+}
+
+func unhexByte(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
+	}
 }
 
 func matchRouteDescriptor(

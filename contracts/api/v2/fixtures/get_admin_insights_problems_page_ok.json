@@ -1,0 +1,167 @@
+{
+  "from": "2025-12-04T00:00:00.000Z",
+  "to": "2026-01-02T03:04:05.678Z",
+  "tz": "UTC",
+  "coverage": {
+    "sessions": 2,
+    "reporting_sessions": 2,
+    "pictured_sessions": 1,
+    "unreported_sessions": 0,
+    "unverified_web_sessions": 0,
+    "reports_since": "2025-12-13T03:04:05.678Z",
+    "refusals_since": "2025-10-04T03:04:05.678Z"
+  },
+  "totals": {
+    "problems": 2,
+    "failed_starts": 1,
+    "refused_starts": {
+      "fault": 0,
+      "not_supported": 14,
+      "policy": 0
+    },
+    "heavy_buffering": 1,
+    "ended_before_picture": 0
+  },
+  "not_supported_reasons": [
+    {
+      "reason": "client_hls_unsupported",
+      "count": 14,
+      "clients": [
+        "Silo Roku"
+      ]
+    }
+  ],
+  "group_by": "client",
+  "as_of": "2026-01-02T03:04:05.678Z",
+  "timeline": [
+    {
+      "date": "2026-01-01",
+      "failed_starts": 0,
+      "heavy_buffering": 0,
+      "ended_before_picture": 0,
+      "fault": 0,
+      "not_supported": 14,
+      "policy": 0
+    },
+    {
+      "date": "2026-01-02",
+      "failed_starts": 1,
+      "heavy_buffering": 1,
+      "ended_before_picture": 0,
+      "fault": 0,
+      "not_supported": 0,
+      "policy": 0
+    }
+  ],
+  "groups": [
+    {
+      "key": "Silo Android",
+      "sessions": 1,
+      "pictured_sessions": 1,
+      "failed_starts": 0,
+      "ended_before_picture": 0,
+      "heavy_buffering": 1,
+      "unverified_web_sessions": 0,
+      "refused_starts": 0
+    },
+    {
+      "key": "Silo Web",
+      "sessions": 1,
+      "pictured_sessions": 0,
+      "failed_starts": 1,
+      "ended_before_picture": 0,
+      "heavy_buffering": 0,
+      "unverified_web_sessions": 0,
+      "refused_starts": 0
+    }
+  ],
+  "groups_page": {
+    "has_more": false
+  },
+  "groups_total": 2,
+  "groups_before": 0,
+  "problems": [
+    {
+      "kind": "heavy_buffering",
+      "session_id": "sess-1",
+      "started_at": "2026-01-02T02:55:05.678Z",
+      "ended_at": "2026-01-02T03:03:05.678Z",
+      "media_item_id": "ep-1",
+      "media_type": "episode",
+      "title": "Good News About Hell",
+      "series_title": "Severance",
+      "season_number": 1,
+      "episode_number": 2,
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Android",
+      "device_platform": "android",
+      "device_model": "Pixel 9",
+      "play_method": "direct",
+      "adaptation_reasons": [],
+      "end_reason": "stopped",
+      "played_ms": 410000,
+      "stall_total_ms": 52000,
+      "stall_count": 3,
+      "failure_classification": null
+    },
+    {
+      "kind": "failed_start",
+      "session_id": "sess-2",
+      "started_at": "2026-01-02T00:04:05.678Z",
+      "ended_at": "2026-01-02T00:04:05.678Z",
+      "media_item_id": "movie-1",
+      "media_type": "movie",
+      "title": "Dune",
+      "series_title": "",
+      "season_number": null,
+      "episode_number": null,
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Web",
+      "device_platform": "web",
+      "device_model": "",
+      "play_method": "transcode",
+      "adaptation_reasons": [
+        "bandwidth_limit"
+      ],
+      "end_reason": "stopped",
+      "played_ms": 0,
+      "stall_total_ms": 0,
+      "stall_count": 0,
+      "failure_classification": "decode_error"
+    }
+  ],
+  "problems_page": {
+    "has_more": false
+  },
+  "problems_total": 2,
+  "problems_before": 0,
+  "refusals": [
+    {
+      "reason": "client_hls_unsupported",
+      "kind": "not_supported",
+      "count": 14,
+      "last_at": "2026-01-01T23:04:05.678Z",
+      "media_item_id": "movie-1",
+      "media_type": "movie",
+      "title": "Dune",
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Roku",
+      "device_platform": "roku",
+      "device_model": "Ultra"
+    }
+  ],
+  "refusals_page": {
+    "has_more": false
+  },
+  "refusals_total": 1,
+  "refusals_before": 0
+}

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -582,7 +583,7 @@ func (p *AdminInsightsProvider) People(ctx context.Context, q AdminInsightsPeopl
 	// Cache the full sorted snapshot (independent of limit/offset) so paging
 	// past the first page reads from the same snapshot without skipping or
 	// duplicating accounts across concurrent plays.
-	key := fmt.Sprintf("%speople:r=%s:tz=%s:lib=%d:s=%s:d=%s", adminInsightsCacheKeyPrefix, normalizeInsightsRange(q.Range), normalizeInsightsTZ(q.TZ), q.LibraryID, strings.TrimSpace(q.Sort), strings.TrimSpace(q.Dir))
+	key := fmt.Sprintf("%speople:external=%t:r=%s:tz=%s:lib=%d:s=%s:d=%s", adminInsightsCacheKeyPrefix, q.profilesOutsidePostgres, normalizeInsightsRange(q.Range), normalizeInsightsTZ(q.TZ), q.LibraryID, strings.TrimSpace(q.Sort), strings.TrimSpace(q.Dir))
 	full, err := cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsPeople, error) {
 		return queryAdminInsightsPeopleSnapshot(ctx, p.pool, q)
 	})
@@ -629,6 +630,44 @@ func (p *AdminInsightsProvider) Titles(ctx context.Context, q AdminInsightsTitle
 	return cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsTitles, error) {
 		return queryAdminInsightsTitles(ctx, p.pool, q)
 	})
+}
+
+func insightsProblemsCacheKey(q AdminInsightsProblemsQuery, groupBy string) string {
+	return fmt.Sprintf("%sproblems:v3:external=%t:%s:g=%s:legacy=%t", adminInsightsCacheKeyPrefix,
+		q.profilesOutsidePostgres, insightsScopeKey(q.AdminInsightsWindowQuery), groupBy, q.Legacy)
+}
+
+// Problems shares one bounded first page across all combinations of list sizes.
+// The original report has different cutoff semantics, so it gets its own entry.
+func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error) {
+	if p == nil || p.pool == nil {
+		return nil, ErrAdminDashboardUnavailable
+	}
+	if !insightsWindowCacheable(q.Range) || insightsProblemsFiltered(q) {
+		return queryAdminInsightsProblems(ctx, p.pool, q)
+	}
+	groupBy, err := normalizeInsightsProblemsGroupBy(q.GroupBy)
+	if err != nil {
+		return nil, err
+	}
+	q.normalizeLimits()
+	key := insightsProblemsCacheKey(q, groupBy)
+	full, err := cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {
+		fill := q
+		fill.GroupsLimit, fill.ProblemsLimit, fill.RefusalsLimit = insightsProblemsMaxGroups, insightsProblemsMaxProblems, insightsProblemsMaxRefusals
+		return queryAdminInsightsProblems(ctx, p.pool, fill)
+	})
+	if err != nil {
+		return nil, err
+	}
+	page := *full
+	page.Groups = slices.Clone(full.Groups[:min(len(full.Groups), q.GroupsLimit)])
+	page.Problems = slices.Clone(full.Problems[:min(len(full.Problems), q.ProblemsLimit)])
+	page.Refusals = slices.Clone(full.Refusals[:min(len(full.Refusals), q.RefusalsLimit)])
+	page.GroupsTruncated = int64(len(page.Groups)) < page.GroupsTotal
+	page.ProblemsTruncated = int64(len(page.Problems)) < page.ProblemsTotal
+	page.RefusalsTruncated = int64(len(page.Refusals)) < page.RefusalsTotal
+	return &page, nil
 }
 
 func (p *AdminInsightsProvider) Library(ctx context.Context, q AdminInsightsWindowQuery) (*AdminInsightsLibrary, error) {

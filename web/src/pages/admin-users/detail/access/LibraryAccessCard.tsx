@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
+import { AccessGroupManagement } from "./AccessGroupManagement";
 import { KeyValueRow } from "../ui";
 import { EditableCard, type AccessCardProps } from "./EditableCard";
 import { PolicyValueRow } from "./PolicyRow";
@@ -453,6 +454,7 @@ export function LibraryAccessCard({
               ? t("web.admin.users.detail.access.library.noGroup")
               : accessGroupName(user.access_group_id, groups)
           }
+          below={<AccessGroupManagement userId={user.id} groups={groups} manageable={manageable} />}
         />
       ) : null}
       <PolicyValueRow

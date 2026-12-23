@@ -12,27 +12,26 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// The panic log names the request path with any {token} or {secret}
-// parameter redacted, so a crash on a credential-bearing route doesn't write
-// the credential to the server log.
-func TestRecovererRedactsSecretPathParams(t *testing.T) {
+// A listener whose paths carry another credential redacts it too, after the
+// {token} and {secret} parameters.
+func TestRecovererRedactingPathAppliesTheListenersRedaction(t *testing.T) {
 	var logs bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	const token = "s3cr3t-stream-token"
+	const token, play = "s3cr3t-stream-token", "s3cr3t-play-session"
 	router := chi.NewRouter()
-	router.Use(Recoverer)
-	router.Get("/stream/{token}", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	router.Use(RecovererRedactingPath(func(path string) string { return strings.ReplaceAll(path, play, "[play]") }))
+	router.Get("/stream/{token}/{play}", func(http.ResponseWriter, *http.Request) { panic("boom") })
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stream/"+token, nil))
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stream/"+token+"/"+play, nil))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
-	if strings.Contains(logs.String(), token) || !strings.Contains(logs.String(), "/stream/[redacted]") {
-		t.Fatalf("panic log = %q, want the path with its token redacted", logs.String())
+	if strings.Contains(logs.String(), token) || strings.Contains(logs.String(), play) || !strings.Contains(logs.String(), "/stream/[redacted]/[play]") {
+		t.Fatalf("panic log = %q, want both credentials redacted", logs.String())
 	}
 }
 

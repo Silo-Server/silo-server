@@ -44,12 +44,6 @@ func (f *fakeHistory) HistoryPage(_ context.Context, _ int, profileID string, af
 	})
 	var rows []userstore.WatchHistoryEntry
 	for _, e := range sorted {
-		if e.ProfileID != profileID {
-			continue
-		}
-		if after != nil && (e.WatchedAt > after.WatchedAt || (e.WatchedAt == after.WatchedAt && e.ID >= after.ID)) {
-			continue
-		}
 		rows = append(rows, e)
 		if len(rows) == limit {
 			break
@@ -98,22 +92,4 @@ func newFakeHistory() *fakeHistory {
 			"movie:heat-1995":     {ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Status: "matched"},
 		},
 	}
-}
-
-type historyPage struct {
-	Items []struct {
-		ContentID string `json:"content_id"`
-		Type      string `json:"type"`
-		Watch     struct {
-			MediaItemID string  `json:"media_item_id"`
-			WatchedAt   string  `json:"watched_at"`
-			Duration    float64 `json:"duration_seconds"`
-			Completed   bool    `json:"completed"`
-			Source      string  `json:"source"`
-		} `json:"watch"`
-	} `json:"items"`
-	Page struct {
-		NextCursor string `json:"next_cursor"`
-		HasMore    bool   `json:"has_more"`
-	} `json:"page"`
 }

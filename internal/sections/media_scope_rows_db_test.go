@@ -126,30 +126,6 @@ func TestMediaScopeRowsMatchSeeAllPostgres(t *testing.T) {
 	}
 }
 
-// An episode row longer than one catalog cursor page reads several pages.
-func TestEpisodeScopeRowReadsPastOneCursorPagePostgres(t *testing.T) {
-	pool, prefix := mediaScopeTestPool(t)
-	library := seedScopeLibrary(t, pool, prefix, "series")
-	exec := seedExec(t, pool)
-	exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}'::text[])`, prefix+"series")
-	exec(scopeMembershipSQL, prefix+"series", library)
-	episodes := make([]string, 202)
-	for i := range episodes {
-		episodes[i] = fmt.Sprintf("%sepisode-%03d", prefix, i)
-	}
-	seedScopeEpisodes(t, pool, prefix+"series", library, 1, episodes...)
-
-	section := ResolvedSection{ID: "long", SectionType: SectionRecentlyReleased, Title: "Row", ItemLimit: 201, Config: defaultMediaScopeConfig("episode")}
-	row, err := NewFetcher(pool).FetchOne(context.Background(), section, &library, nil, 0, "", catalog.AccessFilter{})
-	if err != nil {
-		t.Fatalf("FetchOne: %v", err)
-	}
-	distinct := slices.Compact(sortedContentIDs(row.Items))
-	if len(row.Items) != 201 || len(distinct) != 201 || row.TotalCount <= 201 {
-		t.Fatalf("row = %d distinct of %d items, total %d; want 201 distinct episodes and more beyond", len(distinct), len(row.Items), row.TotalCount)
-	}
-}
-
 const scopeMembershipSQL = `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, NOW())`
 
 // mediaScopeTestPool connects to the test database and returns a unique

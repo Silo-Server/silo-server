@@ -170,7 +170,7 @@ func placeMovieCredits(candidate Candidate, keyframes []creditsKeyframe, silence
 	limits := creditsLimitsFor(true)
 	evidence := creditsEvidence{Keyframes: keyframes}
 	windowStart := limits.WindowStart(candidate.DurationSeconds)
-	draft, ok := placeVideoCredits(buildRuns(keyframes), keyframes, nil, windowStart, candidate.DurationSeconds, limits)
+	draft, ok := placeVideoCredits(buildRuns(keyframes, limits.episode), keyframes, nil, windowStart, candidate.DurationSeconds, limits)
 	if !ok || silences == nil {
 		segment, ok := combineCredits(candidate, evidence, limits)
 		return segment, ok, nil

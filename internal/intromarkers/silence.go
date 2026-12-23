@@ -45,6 +45,7 @@ func (r *SilenceBoundaryRefiner) RefineChapterEnd(ctx context.Context, candidate
 			NoiseDB:    *cfg.SilenceNoiseThresholdDB,
 			MinSeconds: cfg.SilenceMinimumDurationSeconds,
 		}},
+		Threads:    1,
 		Background: backgroundAnalysis(ctx),
 	})
 	if err != nil {

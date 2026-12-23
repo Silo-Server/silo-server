@@ -36,8 +36,8 @@ var ErrInstallationChanged = errors.New("plugin installation changed since it wa
 var ErrPluginAlreadyInstalled = errors.New("plugin is already installed")
 
 // ErrNoUpdateAvailable refuses to apply a recorded update when the
-// installation records none, or records a version that isn't newer than the
-// installed one.
+// installation records none, records a version that isn't newer than the
+// installed one, or has no repository left to install it from.
 var ErrNoUpdateAvailable = errors.New("no update available for plugin")
 
 // ErrBuiltinInstallationImmutable is returned when a caller tries to mutate
@@ -606,6 +606,12 @@ func updateInstallationRow(ctx context.Context, tx pgx.Tx, id int, input UpdateI
 	query := fmt.Sprintf("UPDATE plugin_installations SET %s WHERE %s", strings.Join(setClauses, ", "), where)
 	tag, err := tx.Exec(ctx, query, args...)
 	if err != nil {
+		// A repository deleted after the caller resolved it, as while an
+		// update downloaded its package, can't be set on the row.
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" &&
+			pgErr.ConstraintName == "plugin_installations_repository_id_fkey" {
+			return ErrRepositoryNotFound
+		}
 		return fmt.Errorf("updating plugin installation: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
@@ -793,8 +799,9 @@ func (s *InstallationStore) DeleteThen(ctx context.Context, id int, afterCommit 
 var errDeleteThenInTx = errors.New("plugins: DeleteThen with an after-commit callback needs a pool-backed store")
 
 // ErrInstallationBusy answers an uninstall that found the plugin's sign-in
-// identities held by another change on every bounded attempt: nothing was
-// changed, and repeating it in a moment succeeds.
+// identities held by another change on every bounded attempt, or its group
+// rules turned on after the caller released them: nothing was changed, and
+// repeating it in a moment succeeds.
 var ErrInstallationBusy = errors.New("the plugin's sign-in identities are being changed; try again")
 
 // sqlStateLockNotAvailable is Postgres's lock_not_available, what NOWAIT
@@ -865,6 +872,19 @@ func (s *InstallationStore) deleteOnce(ctx context.Context, id int) (*Installati
 		}
 		if ownership.Managed {
 			return &ManagedByEnvironmentError{Field: managedInstallationField}
+		}
+		// The caller released the provider's group rules first. A save
+		// that turned them on since would leave its accounts in their tiers
+		// once the cascade drops the mapping and identities. The save reads
+		// the installation row FOR SHARE, so the lock above orders it
+		// before or after this read.
+		var rulesInUse bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_group_mappings
+			WHERE plugin_installation_id = $1 AND state IN ('on', 'releasing'))`, id).Scan(&rulesInUse); err != nil {
+			return fmt.Errorf("reading the plugin's group rules: %w", err)
+		}
+		if rulesInUse {
+			return ErrInstallationBusy
 		}
 		guard, err := beginSignInGuard(ctx, tx)
 		if err != nil {

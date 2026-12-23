@@ -229,7 +229,7 @@ func (a *Analyzer) analyzeMovie(ctx context.Context, candidate Candidate, tailRe
 			return a.movieSampler.SampleMovieSilences(ctx, candidate, window)
 		}
 	}
-	segment, ok, silenceErr := placeMovieCredits(candidate, classifyKeyframes(tail.Frames), silences)
+	segment, ok, silenceErr := placeMovieCredits(candidate, classifyKeyframes(tail.Frames, false), silences)
 	if silenceErr != nil {
 		a.logger.WarnContext(ctx, "movie credits silence detection failed; keeping the video start", "file_id", candidate.FileID, "path", candidate.FilePath, "error", silenceErr)
 	}

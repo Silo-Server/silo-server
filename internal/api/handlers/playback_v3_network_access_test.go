@@ -11,12 +11,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 const (
@@ -116,87 +114,6 @@ func TestPrepareTransportV3ProviderPathNeverReceivesALANOrigin(t *testing.T) {
 	}
 }
 
-// Once the proxy reports a connected origin on the client's provider, that
-// origin — and only that origin — is what the client is handed.
-func TestPrepareTransportV3ProviderPathUsesTheProviderOrigin(t *testing.T) {
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	planner, _ := lanOnlyProxyPlanner(true)
-	handler.NodePlanner = planner
-	handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
-
-	for _, mode := range []struct {
-		name string
-		mode mediaAuthModeV3
-		want string
-	}{
-		{"token mode", mediaAuthModeV3{}, testTailnetOrigin + "/stream/direct/"},
-		{"authorized origins", authorizedOriginsModeV3(), testTailnetOrigin + "/stream/v3/session-tailnet-"},
-	} {
-		t.Run(mode.name, func(t *testing.T) {
-			transport, transportErr := handler.prepareTransportV3(
-				tailnetRequest(t),
-				&playback.Session{ID: "session-tailnet-" + strings.ReplaceAll(mode.name, " ", "-"), UserID: 7, ProfileID: "profile-1"},
-				v3HandlerFixtureFile(t),
-				playback.PlannerResultV3{Plan: identityProxyPlanV3(playback.DeliveryOriginalHTTPV3), PlayMethod: playback.PlayDirect},
-				mode.mode)
-			if transportErr != nil {
-				t.Fatalf("prepare identity transport: %v", transportErr)
-			}
-			defer transport.rollback()
-			if !strings.HasPrefix(transport.url, mode.want) || strings.Contains(transport.url, "10.0.0.9") {
-				t.Fatalf("url = %q, want prefix %q and no LAN address", transport.url, mode.want)
-			}
-			var provider *string
-			if mode.mode.headerAuth {
-				for _, card := range handler.ProxyGrantStore.(*recordingRecipeCardStoreV3).cards {
-					provider = card.RoutingNetworkProvider
-				}
-			} else {
-				parsed, err := url.Parse(transport.url)
-				if err != nil {
-					t.Fatal(err)
-				}
-				claims, err := streamtoken.Verify(strings.TrimPrefix(parsed.Path, "/stream/direct/"), handler.JWTSecret)
-				if err != nil {
-					t.Fatal(err)
-				}
-				provider = claims.RoutingNetworkProvider
-			}
-			if provider == nil || *provider != testTailnetProvider {
-				t.Fatalf("prepared recipe provider = %v", provider)
-			}
-			if transport.routingEgress != noderouting.EgressProxy || transport.routingEgressID != 41 {
-				t.Fatalf("egress = %q on node %d, want proxy 41", transport.routingEgress, transport.routingEgressID)
-			}
-		})
-	}
-}
-
-// proxy_only is a hard policy. A provider-path client with no reachable proxy
-// gets the existing capacity-unavailable refusal rather than a LAN URL it
-// cannot open or an API fallback the operator forbade.
-func TestPrepareTransportV3ProviderPathProxyOnlyRefusesWithoutAReachableProxy(t *testing.T) {
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	planner, _ := lanOnlyProxyPlanner(false)
-	handler.NodePlanner = planner
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.DirectPlayEgress = config.PlaybackEgressProxyOnly
-
-	_, transportErr := handler.prepareTransportWithPolicyV3(
-		tailnetRequest(t),
-		&playback.Session{ID: "session-tailnet-proxy-only", UserID: 7, ProfileID: "profile-1"},
-		v3HandlerFixtureFile(t),
-		playback.PlannerResultV3{Plan: identityProxyPlanV3(playback.DeliveryOriginalHTTPV3), PlayMethod: playback.PlayDirect},
-		mediaAuthModeV3{}, policy)
-	if transportErr == nil || transportErr.reason != string(noderouting.OutcomeCapacityUnavailable) {
-		t.Fatalf("transport error = %+v, want %s", transportErr, noderouting.OutcomeCapacityUnavailable)
-	}
-}
-
 // The URL builders are the last line: even a caller that forgot the predicate
 // cannot mint a LAN URL for a provider-path client.
 func TestProxyURLBuildersRefuseALANOnlyProxyOnAProviderPath(t *testing.T) {
@@ -210,28 +127,33 @@ func TestProxyURLBuildersRefuseALANOnlyProxyOnAProviderPath(t *testing.T) {
 	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, "", playback.TranscodeOpts{SessionID: session.ID, InputPath: file.FilePath})
 	handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
 
-	if got, byProxy := handler.identityStreamURLV3(session, file, lanOnly, tailnet); byProxy || got != handler.playbackStreamURL(session) {
+	if got, byProxy := handler.identityStreamURLV3(session, file, lanOnly, tailnet, nodepool.DirectMedia{}); byProxy || got != handler.playbackStreamURL(session) {
 		t.Fatalf("identityStreamURLV3 = %q (proxy %v), want the API-local route", got, byProxy)
 	}
-	if got, byProxy, _ := handler.identityGrantStreamURLV3(context.Background(), session, file, lanOnly, tailnet); byProxy || got != handler.playbackStreamURL(session) {
+	if got, byProxy, _ := handler.identityGrantStreamURLV3(context.Background(), session, file, lanOnly, tailnet, nodepool.DirectMedia{}); byProxy || got != handler.playbackStreamURL(session) {
 		t.Fatalf("identityGrantStreamURLV3 = %q (proxy %v), want the API-local route", got, byProxy)
 	}
-	if got := handler.buildProxyManifestURL(card, lanOnly, false, tailnet); !strings.HasPrefix(got, "/playback/transcode/session-builders/master.m3u8") {
+	if got := handler.buildProxyManifestURL(card, lanOnly, false, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/st/") {
 		t.Fatalf("buildProxyManifestURL = %q, want the API-local manifest", got)
 	}
-	if got, byProxy, _ := handler.grantManifestURLV3(context.Background(), card, lanOnly, tailnet); byProxy || got != "/playback/transcode/session-builders/master.m3u8" {
+	substituting := card
+	substituting.HLSVariableSubstitution = true
+	if got := handler.buildProxyManifestURL(substituting, lanOnly, false, true, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/master.m3u8?st=") {
+		t.Fatalf("buildProxyManifestURL with variable substitution = %q, want the ?st= manifest", got)
+	}
+	if got, byProxy, _ := handler.grantManifestURLV3(context.Background(), card, lanOnly, tailnet, nodepool.DirectMedia{}); byProxy || got != "/playback/transcode/session-builders/master.m3u8" {
 		t.Fatalf("grantManifestURLV3 = %q (proxy %v), want the API-local manifest", got, byProxy)
 	}
 
 	connected := &nodepool.Node{ID: 41, URL: testLANProxyURL, NetworkAccess: netaccess.NodeNetworkAccess{testTailnetProvider: {State: netaccess.StateConnected, Origin: testTailnetOrigin}}}
-	if got, byProxy := handler.identityStreamURLV3(session, file, connected, tailnet); !byProxy || !strings.HasPrefix(got, testTailnetOrigin+"/stream/direct/") {
+	if got, byProxy := handler.identityStreamURLV3(session, file, connected, tailnet, nodepool.DirectMedia{}); !byProxy || !strings.HasPrefix(got, testTailnetOrigin+"/stream/direct/") {
 		t.Fatalf("identityStreamURLV3 on a connected proxy = %q (proxy %v)", got, byProxy)
 	}
-	if got := handler.buildProxyManifestURL(card, connected, false, tailnet); !strings.HasPrefix(got, testTailnetOrigin+"/stream/transcode/") {
+	if got := handler.buildProxyManifestURL(card, connected, false, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, testTailnetOrigin+"/stream/transcode/") {
 		t.Fatalf("buildProxyManifestURL on a connected proxy = %q", got)
 	}
 	// The default path is unchanged by the report: LAN clients keep the LAN URL.
-	if got, byProxy := handler.identityStreamURLV3(session, file, connected, netaccess.Path{}); !byProxy || !strings.HasPrefix(got, testLANProxyURL+"/stream/direct/") {
+	if got, byProxy := handler.identityStreamURLV3(session, file, connected, netaccess.Path{}, nodepool.DirectMedia{}); !byProxy || !strings.HasPrefix(got, testLANProxyURL+"/stream/direct/") {
 		t.Fatalf("identityStreamURLV3 on the default path = %q (proxy %v)", got, byProxy)
 	}
 }

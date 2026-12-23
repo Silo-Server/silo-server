@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/markers"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -19,23 +21,32 @@ import (
 // or re-analysis cannot overwrite markers the old version wrote.
 const (
 	AlgorithmVersion            = 1
-	AnalysisBehaviorVersion     = 6
+	AnalysisBehaviorVersion     = 9
 	ChapterAlgorithm            = "chapter:v1"
 	ChapterSilenceAlgorithm     = "chapter:silence:v2"
 	EpisodeVersionCopyAlgorithm = "episode-version-copy:v1"
-	ChromaprintAlgorithm        = "chromaprint:v4"
+	ChromaprintAlgorithm        = "chromaprint:v5"
 	ChromaprintFormat           = "chromaprint:raw:uint32le"
 	DefaultPointHopSeconds      = 0.123
+
+	// ChromaprintAnchorAlgorithm marks an intro placed from another episode's
+	// known intro (anchor.go). The marker writer treats it and
+	// ChromaprintAlgorithm as one detector version, so each replaces the other
+	// when a season's anchors come or go.
+	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
+
+	// This season match disproved the file's own chapter and outranks it.
+	ChromaprintRecapAlgorithm = markers.ChromaprintRecapAlgorithm
 
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
 	// over cached credits fingerprints.
-	CreditsBehaviorVersion      = 3
+	CreditsBehaviorVersion      = 5
 	CreditsChapterAlgorithm     = "credits-chapter:v1"
 	CreditsVersionCopyAlgorithm = "credits-version-copy:v1"
-	CreditsAudioAlgorithm       = "credits-audio:v1"
-	CreditsAudioVideoAlgorithm  = "credits-audio:video:v1"
-	CreditsVideoAlgorithm       = "credits-video:v1"
+	CreditsAudioAlgorithm       = "credits-audio:v2" //nolint:gosec // G101: a detector identifier, not a credential.
+	CreditsAudioVideoAlgorithm  = "credits-audio:video:v2"
+	CreditsVideoAlgorithm       = "credits-video:v2"
 
 	// chromaprintAlgorithmFamily prefixes every Chromaprint intro identifier
 	// local analysis has stored, current and superseded, including the
@@ -75,12 +86,16 @@ type Config struct {
 	attemptTimeout time.Duration
 }
 
-// Intro duration bounds for a Chromaprint match. Twelve seconds keeps most
-// short title cards: in replay against authored chapters, lowering the bound
-// further mostly added matches in the wrong place. Three minutes covers long
-// drama openings, inside TheIntroDB's limit.
+// Intro duration bounds for a Chromaprint match. A match usually comes out a
+// few seconds shorter than the intro, so a floor of twelve seconds missed
+// most intros under fifteen. In replay against authored chapters, eight
+// instead of twelve found about one more intro in twenty, nearly all of them
+// under twenty seconds long, for about seven more matches in the wrong place
+// per thousand; going below eight found no more. A match under
+// shortIntroSeconds still needs two partner episodes. Three minutes covers
+// long drama openings, inside TheIntroDB's limit.
 const (
-	defaultMinimumIntroDurationSeconds = 12
+	defaultMinimumIntroDurationSeconds = 8
 	defaultMaximumIntroDurationSeconds = 180
 )
 
@@ -245,19 +260,26 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth          int
-	PresentationGroupKey   string
-	EditionKey             string
-	AudioLanguage          string
-	Chapters               []models.MediaChapter
-	ChaptersHash           string
-	SubtitleTracks         []models.SubtitleTrack
-	ExternalSubtitles      []models.ExternalSubtitle
+	VideoBitDepth        int
+	PresentationGroupKey string
+	EditionKey           string
+	AudioLanguage        string
+	Chapters             []models.MediaChapter
+	ChaptersHash         string
+	// SubtitleInventory lists the file's subtitles for InputSignature
+	// (subtitleInventory).
+	SubtitleInventory      string
 	IntroStart             *float64
 	IntroEnd               *float64
 	IntroMarkersSource     *string
 	IntroMarkersConfidence *float64
 	IntroMarkersAlgorithm  *string
+	IntroMarkersDetectedAt *time.Time
+	// Used to check a chapter against a pair and admit the file to comparison.
+	// Provider times never place or anchor a local marker.
+	ProviderIntros []models.MarkerSegment
+	// The season group sets this hint before the fingerprint cache lookup.
+	recap recapChapter
 	// Credits fields let each marker kind be judged on its own; see
 	// Candidate.marker.
 	CreditsStart             *float64
@@ -271,8 +293,8 @@ type Candidate struct {
 	MarkersSource *string
 }
 
-// expectedFile preserves the identity loaded with the candidate so a completed
-// analysis cannot write markers onto a replacement file.
+// expectedFile preserves the file identity, intro and chapter evidence an
+// analysis read before a concurrent scan or probe can change them.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -285,6 +307,13 @@ func (c Candidate) expectedFile() *models.MediaFile {
 		FileSize:       c.FileSize,
 		FileModifiedAt: c.FileModifiedAt,
 		Duration:       int(c.DurationSeconds),
+		Chapters:       c.Chapters,
+
+		IntroStart:             c.IntroStart,
+		IntroEnd:               c.IntroEnd,
+		IntroMarkersAlgorithm:  c.IntroMarkersAlgorithm,
+		IntroMarkersConfidence: c.IntroMarkersConfidence,
+		IntroMarkersDetectedAt: c.IntroMarkersDetectedAt,
 	}
 }
 
@@ -301,7 +330,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return strings.Join([]string{group, edition, audio}, "|")
+	return group + "|" + edition + "|" + audio
 }
 
 type Segment struct {
@@ -322,6 +351,9 @@ type MarkerPatch struct {
 	Confidence   float64
 	Algorithm    string
 	DetectedAt   time.Time
+
+	ReplaceScannerIntro bool
+	IntroCopySource     *models.MediaFile
 }
 
 // MarkerWithdrawal takes back a file's marker of one kind that local analysis
@@ -345,6 +377,9 @@ type Fingerprint struct {
 	FingerprintFormat     string
 	SampleDurationSeconds float64
 	Points                []uint32
+	// Silences are the silences of an intro fingerprint's window, in media
+	// seconds, when FingerprintFormat is chromaprintSilenceFormat.
+	Silences []mediasample.Interval
 }
 
 type SeasonState struct {
@@ -385,6 +420,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	}
 }
 
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
+}
+
 const (
 	silenceAttemptNoImprovement = "no_improvement"
 	silenceAttemptFailed        = "failed"
@@ -421,6 +462,9 @@ func (a SilenceRefinementAttempt) sameInputs(other SilenceRefinementAttempt) boo
 }
 
 type RunSummary struct {
+	// failedSeasons are the seasons of the files addFileError noted.
+	failedSeasons map[string]struct{}
+
 	LibrariesScanned            int      `json:"libraries_scanned"`
 	FilesConsidered             int      `json:"files_considered"`
 	SeasonGroupsConsidered      int      `json:"season_groups_considered"`
@@ -441,6 +485,13 @@ type RunSummary struct {
 	SilenceRefinementErrors     int      `json:"silence_refinement_errors"`
 	EpisodeVersionMarkersCopied int      `json:"episode_version_markers_copied"`
 	SilenceBackfillConsidered   int      `json:"silence_backfill_considered"`
+	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
+	// placed from an anchor episode.
+	AnchorMarkersWritten int `json:"anchor_markers_written"`
+	// DisplacedChapterIntrosWithdrawn counts chapter intros cleared because the
+	// season's own comparison found that block at a different placement in the
+	// same file: the chapter list was authored for another cut of the episode.
+	DisplacedChapterIntrosWithdrawn int `json:"displaced_chapter_intros_withdrawn"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`
@@ -475,4 +526,14 @@ type RunSummary struct {
 	// leave the movies their share of the run's time limit; the rest wait
 	// for the next run.
 	EpisodeBudgetExhausted bool `json:"episode_budget_exhausted"`
+}
+
+// addFileError records an error that left work on c's file undone, so its
+// season has to be checked again by the next run.
+func (s *RunSummary) addFileError(c Candidate, err error) {
+	s.Errors = append(s.Errors, fmt.Sprintf("file %d: %v", c.FileID, err))
+	if s.failedSeasons == nil {
+		s.failedSeasons = map[string]struct{}{}
+	}
+	s.failedSeasons[c.SeasonID] = struct{}{}
 }

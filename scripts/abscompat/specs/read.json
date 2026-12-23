@@ -1,0 +1,460 @@
+{
+ "items": {
+  "bk1": "Arthur Conan Doyle/Sherlock Holmes/1 - The Adventures of Sherlock Holmes",
+  "bk2": "Arthur Conan Doyle/Sherlock Holmes/2 - The Memoirs of Sherlock Holmes",
+  "alice": "Lewis Carroll/Alice's Adventures in Wonderland",
+  "tm": "H. G. Wells/The Time Machine",
+  "flac": "Lab Anthology/The FLAC Book",
+  "loose": "Format Lab Loose Book.mp3"
+ },
+ "calls": [
+  {
+   "name": "GET /ping",
+   "method": "GET",
+   "path": "/ping"
+  },
+  {
+   "name": "GET /healthcheck",
+   "method": "GET",
+   "path": "/healthcheck"
+  },
+  {
+   "name": "GET /status",
+   "method": "GET",
+   "path": "/status"
+  },
+  {
+   "name": "POST /api/authorize",
+   "method": "POST",
+   "path": "/api/authorize"
+  },
+  {
+   "name": "GET /api/me",
+   "method": "GET",
+   "path": "/api/me"
+  },
+  {
+   "name": "GET /api/me/items-in-progress",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "GET /api/me/listening-sessions",
+   "method": "GET",
+   "path": "/api/me/listening-sessions"
+  },
+  {
+   "name": "GET /api/me/listening-stats",
+   "method": "GET",
+   "path": "/api/me/listening-stats"
+  },
+  {
+   "name": "GET /api/me/sessions",
+   "method": "GET",
+   "path": "/api/me/sessions"
+  },
+  {
+   "name": "GET /api/me/sessions page",
+   "method": "GET",
+   "path": "/api/me/sessions?page=1&itemsPerPage=1"
+  },
+  {
+   "name": "DELETE /api/me/sessions bad id",
+   "method": "DELETE",
+   "path": "/api/me/sessions/not-an-id"
+  },
+  {
+   "name": "GET /api/me/stats/year",
+   "method": "GET",
+   "path": "/api/me/stats/year/{year}"
+  },
+  {
+   "name": "GET /api/me/progress/bk1 (none)",
+   "method": "GET",
+   "path": "/api/me/progress/{bk1}"
+  },
+  {
+   "name": "GET /api/libraries",
+   "method": "GET",
+   "path": "/api/libraries"
+  },
+  {
+   "name": "GET /api/libraries/{id}",
+   "method": "GET",
+   "path": "/api/libraries/{lib}"
+  },
+  {
+   "name": "GET /api/libraries/{id}?include=filterdata",
+   "method": "GET",
+   "path": "/api/libraries/{lib}?include=filterdata"
+  },
+  {
+   "name": "GET /api/libraries/{id}/filterdata",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/filterdata"
+  },
+  {
+   "name": "GET /api/libraries/{id}/stats",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/stats"
+  },
+  {
+   "name": "GET items default",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items"
+  },
+  {
+   "name": "GET items limit=5 page=0",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=5&page=0"
+  },
+  {
+   "name": "GET items limit=5 page=1",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=5&page=1"
+  },
+  {
+   "name": "GET items minified",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?minified=1&limit=50"
+  },
+  {
+   "name": "GET items sort=title",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?sort=media.metadata.title&limit=50&minified=1"
+  },
+  {
+   "name": "GET items sort=title desc",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?sort=media.metadata.title&desc=1&limit=50&minified=1"
+  },
+  {
+   "name": "GET items sort=authorName",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?sort=media.metadata.authorName&limit=50&minified=1"
+  },
+  {
+   "name": "GET items sort=addedAt desc",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?sort=addedAt&desc=1&limit=50&minified=1"
+  },
+  {
+   "name": "GET items sort=duration",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?sort=media.duration&limit=50&minified=1"
+  },
+  {
+   "name": "GET items collapseseries",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?collapseseries=1&limit=50&minified=1"
+  },
+  {
+   "name": "GET items filter series",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter={bk1_series_f}&limit=50&minified=1"
+  },
+  {
+   "name": "GET items filter author",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter={bk1_author_f}&limit=50&minified=1"
+  },
+  {
+   "name": "GET items filter progress.finished",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter=progress.ZmluaXNoZWQ%3D&limit=50&minified=1"
+  },
+  {
+   "name": "GET items include=rssfeed,numEpisodesIncomplete",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?include=rssfeed,numEpisodesIncomplete&limit=5"
+  },
+  {
+   "name": "GET /api/libraries/{id}/personalized",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/personalized"
+  },
+  {
+   "name": "GET /api/libraries/{id}/series",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/series"
+  },
+  {
+   "name": "GET /api/libraries/{id}/series minified",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/series?minified=1&limit=20&page=0"
+  },
+  {
+   "name": "GET /api/libraries/{id}/series/{sid}",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/series/{bk1_series}"
+  },
+  {
+   "name": "GET /api/libraries/{id}/authors",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/authors"
+  },
+  {
+   "name": "GET /api/libraries/{id}/narrators",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/narrators"
+  },
+  {
+   "name": "GET /api/libraries/{id}/collections",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/collections"
+  },
+  {
+   "name": "GET /api/libraries/{id}/playlists",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/playlists"
+  },
+  {
+   "name": "GET /api/libraries/{id}/search holmes",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=holmes"
+  },
+  {
+   "name": "GET /api/libraries/{id}/search wells",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=wells"
+  },
+  {
+   "name": "GET /api/libraries/{id}/search empty",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=zzzzqqq"
+  },
+  {
+   "name": "GET /api/libraries/{id}/recent-episodes",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/recent-episodes"
+  },
+  {
+   "name": "GET /api/libraries/{id}/episode-downloads",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/episode-downloads"
+  },
+  {
+   "name": "GET item bk1",
+   "method": "GET",
+   "path": "/api/items/{bk1}"
+  },
+  {
+   "name": "GET item bk1 expanded",
+   "method": "GET",
+   "path": "/api/items/{bk1}?expanded=1"
+  },
+  {
+   "name": "GET item bk1 expanded include=progress,rssfeed,authors,downloads,share",
+   "method": "GET",
+   "path": "/api/items/{bk1}?expanded=1&include=progress,rssfeed,authors,downloads,share"
+  },
+  {
+   "name": "GET item bk2 (m4b) expanded",
+   "method": "GET",
+   "path": "/api/items/{bk2}?expanded=1"
+  },
+  {
+   "name": "GET item alice (m4b) expanded",
+   "method": "GET",
+   "path": "/api/items/{alice}?expanded=1"
+  },
+  {
+   "name": "GET item flac expanded",
+   "method": "GET",
+   "path": "/api/items/{flac}?expanded=1"
+  },
+  {
+   "name": "GET item loose file expanded",
+   "method": "GET",
+   "path": "/api/items/{loose}?expanded=1"
+  },
+  {
+   "name": "GET item missing id",
+   "method": "GET",
+   "path": "/api/items/does-not-exist"
+  },
+  {
+   "name": "GET item cover bk1",
+   "method": "GET",
+   "path": "/api/items/{bk1}/cover",
+   "raw": true
+  },
+  {
+   "name": "GET item cover bk1 w=400",
+   "method": "GET",
+   "path": "/api/items/{bk1}/cover?width=400&format=webp",
+   "raw": true
+  },
+  {
+   "name": "GET item cover none (loose)",
+   "method": "GET",
+   "path": "/api/items/{loose}/cover",
+   "raw": true
+  },
+  {
+   "name": "GET item file bk1 first",
+   "method": "GET",
+   "path": "/api/items/{bk1}/file/{bk1_ino}",
+   "raw": true
+  },
+  {
+   "name": "GET item file bk1 download",
+   "method": "GET",
+   "path": "/api/items/{bk1}/file/{bk1_ino}/download",
+   "raw": true
+  },
+  {
+   "name": "GET item download zip bk1",
+   "method": "GET",
+   "path": "/api/items/{bk1}/download",
+   "raw": true
+  },
+  {
+   "name": "GET item similar",
+   "method": "GET",
+   "path": "/api/items/{bk1}/similar"
+  },
+  {
+   "name": "GET author",
+   "method": "GET",
+   "path": "/api/authors/{bk1_author}"
+  },
+  {
+   "name": "GET author include=items,series",
+   "method": "GET",
+   "path": "/api/authors/{bk1_author}?include=items,series"
+  },
+  {
+   "name": "GET author image",
+   "method": "GET",
+   "path": "/api/authors/{bk1_author}/image",
+   "raw": true
+  },
+  {
+   "name": "GET series",
+   "method": "GET",
+   "path": "/api/series/{bk1_series}"
+  },
+  {
+   "name": "GET series include=progress,rssfeed",
+   "method": "GET",
+   "path": "/api/series/{bk1_series}?include=progress,rssfeed"
+  },
+  {
+   "name": "GET /api/collections",
+   "method": "GET",
+   "path": "/api/collections"
+  },
+  {
+   "name": "GET /api/playlists",
+   "method": "GET",
+   "path": "/api/playlists"
+  },
+  {
+   "name": "GET /api/feeds",
+   "method": "GET",
+   "path": "/api/feeds"
+  },
+  {
+   "name": "GET /api/me/ereader-devices",
+   "method": "GET",
+   "path": "/api/me/ereader-devices"
+  },
+  {
+   "name": "POST /api/items/batch/get",
+   "method": "POST",
+   "path": "/api/items/batch/get",
+   "body": {
+    "libraryItemIds": [
+     "{bk1}",
+     "{alice}"
+    ]
+   }
+  },
+  {
+   "name": "GET /api/tags",
+   "method": "GET",
+   "path": "/api/tags"
+  },
+  {
+   "name": "GET /api/genres",
+   "method": "GET",
+   "path": "/api/genres"
+  },
+  {
+   "name": "GET /api/sessions (admin)",
+   "method": "GET",
+   "path": "/api/sessions"
+  },
+  {
+   "name": "GET /api/users (admin)",
+   "method": "GET",
+   "path": "/api/users"
+  },
+  {
+   "name": "GET /api/users/online",
+   "method": "GET",
+   "path": "/api/users/online"
+  },
+  {
+   "name": "GET /api/stats/server (admin)",
+   "method": "GET",
+   "path": "/api/stats/server"
+  },
+  {
+   "name": "GET /api/auth-settings",
+   "method": "GET",
+   "path": "/api/auth-settings"
+  },
+  {
+   "name": "GET /api/notifications (admin)",
+   "method": "GET",
+   "path": "/api/notifications"
+  },
+  {
+   "name": "GET /api/backups (admin)",
+   "method": "GET",
+   "path": "/api/backups"
+  },
+  {
+   "name": "GET /api/api-keys (admin)",
+   "method": "GET",
+   "path": "/api/api-keys"
+  },
+  {
+   "name": "GET /api/filesystem (admin)",
+   "method": "GET",
+   "path": "/api/filesystem"
+  },
+  {
+   "name": "GET /api/tasks",
+   "method": "GET",
+   "path": "/api/tasks"
+  },
+  {
+   "name": "GET /api/search/covers",
+   "method": "GET",
+   "path": "/api/search/covers?title=Alice&author=Carroll"
+  },
+  {
+   "name": "GET /api/search/providers",
+   "method": "GET",
+   "path": "/api/search/providers"
+  },
+  {
+   "name": "GET /api/custom-metadata-providers",
+   "method": "GET",
+   "path": "/api/custom-metadata-providers"
+  },
+  {
+   "name": "GET unknown /api route",
+   "method": "GET",
+   "path": "/api/definitely-not-a-route"
+  },
+  {
+   "name": "GET /api/me bad token",
+   "method": "GET",
+   "path": "/api/me?token=bad"
+  }
+ ]
+}

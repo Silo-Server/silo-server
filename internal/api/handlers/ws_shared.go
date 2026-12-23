@@ -3,10 +3,11 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/Silo-Server/silo-server/internal/wsconn"
 )
 
 const (
@@ -23,17 +24,6 @@ const (
 	// read and closes the connection with 1009 (message too big).
 	wsMaxClientMessageBytes = 64 * 1024
 )
-
-// wsOverlayOrigins feeds the shared v1 upgrader the overlay origins connected
-// network access providers report. The upgrader is package state, so its
-// source is too; SetWebSocketOverlayOrigins is called once at router build.
-var wsOverlayOrigins atomic.Pointer[OverlayOriginSource]
-
-// SetWebSocketOverlayOrigins installs the overlay origin source consulted by
-// the shared v1 WebSocket upgrader.
-func SetWebSocketOverlayOrigins(source OverlayOriginSource) {
-	wsOverlayOrigins.Store(&source)
-}
 
 func configureWebSocket(conn *websocket.Conn) {
 	if conn == nil {
@@ -73,7 +63,7 @@ func writeWebSocketError(conn *websocket.Conn, code, message string) {
 	if conn == nil {
 		return
 	}
-	_ = conn.WriteJSON(map[string]string{
+	_ = wsconn.WriteJSON(conn, map[string]string{
 		"type":    "error",
 		"code":    code,
 		"message": message,
@@ -88,7 +78,7 @@ func writeWebSocketJSON(conn *websocket.Conn, value any) error {
 		return err
 	}
 	defer conn.SetWriteDeadline(time.Time{})
-	return conn.WriteJSON(value)
+	return wsconn.WriteJSON(conn, value)
 }
 
 func writeWebSocketControl(conn *websocket.Conn, messageType int, data []byte) error {

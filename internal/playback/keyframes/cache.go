@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"sync"
 	"time"
 
@@ -16,12 +17,24 @@ import (
 // kilobytes to a few hundred, one float per keyframe.
 const maxCachedFiles = 256
 
-// Version identifies the file an index was read from: its path, size and
-// modification time. A file replaced at the same path is another version.
+// Version identifies the source of an index. A local revision distinguishes
+// replacements even when a library preserves size and modification time.
+// Relayed reads use the revision granted by the core.
 type Version struct {
-	Path    string
-	Size    int64
-	ModTime time.Time
+	Path     string
+	Size     int64
+	ModTime  time.Time
+	Revision string
+	Stamp    fspath.FileStamp
+}
+
+// SourceVersion uses the open file whose bytes supplied the index.
+func SourceVersion(path string, reader fspath.Reader, info fs.FileInfo) Version {
+	v := Version{Path: path, Size: info.Size(), ModTime: info.ModTime()}
+	if f, ok := reader.(*os.File); ok && info.Mode().IsRegular() {
+		v.Revision, v.Stamp, _ = fspath.FileRevision(f, info)
+	}
+	return v
 }
 
 type cacheEntry struct {
@@ -36,9 +49,8 @@ const maxRejectedFiles = 4096
 
 // indexCache holds read results, including files without a usable index, so
 // a later playback, a rebuilt session or a second viewer doesn't read the
-// file again. An entry is keyed by the file's size and modification time, so
-// a replaced file is read afresh. Rejections (Reject) are kept apart from the
-// results, so evicting results never forgets one.
+// file again. A replacement has a new source version. Rejections (Reject)
+// are kept apart from the results, so evicting results never forgets one.
 var indexCache = struct {
 	sync.Mutex
 	order    *list.List
@@ -66,12 +78,12 @@ func Load(ctx context.Context, path string) (Index, error) {
 	if err != nil {
 		return Index{}, err
 	}
-	key := Version{Path: path, Size: info.Size(), ModTime: info.ModTime()}
+	key := SourceVersion(path, f, info)
 	if idx, err, ok := cached(key); ok {
 		return idx, err
 	}
 
-	idx, err := readPlanIndex(f, info.Size())
+	idx, err := readPlanIndex(ctx, f, info.Size())
 	if err != nil && transient(err) {
 		return Index{}, err
 	}
@@ -104,10 +116,13 @@ func Reject(file Version) {
 	indexCache.rejected[file] = struct{}{}
 }
 
-// transient reports an error reading the file, which says nothing lasting
-// about it: a later playback tries again. Anything else describes the file.
+// transient reports a failed or canceled read, which says nothing lasting
+// about the file: a later playback tries again. Anything else describes the
+// file.
 func transient(err error) bool {
-	return errors.As(err, new(*fs.PathError))
+	return errors.As(err, new(*fs.PathError)) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 // settle turns a lasting failure into ErrNoIndex: the file isn't Matroska, is

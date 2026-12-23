@@ -189,24 +189,22 @@ func (r *responder) handle(packet []byte, ifIndex int, src *net.UDPAddr, viaIPv6
 	// Most mDNS traffic on a busy link is about other services; settle that
 	// before looking up the interface.
 	probeRelevant := probes != nil && probing.mentions(&msg)
+	var asks bool
 	var relevant bool
 	if msg.Response {
 		relevant = probeRelevant || (multicast && active && svc.mentions(&msg))
-	} else {
-		relevant = multicast && msg.Opcode == dns.OpcodeQuery && (probeRelevant || (active && svc.asksAbout(&msg)))
+	} else if multicast && msg.Opcode == dns.OpcodeQuery {
+		asks = active && svc.asksAbout(&msg)
+		relevant = probeRelevant || asks
 	}
 	if !relevant {
 		return
 	}
-	iface, err := net.InterfaceByIndex(ifIndex)
-	if err != nil {
-		return
-	}
-	addrs, err := iface.Addrs()
-	if err != nil {
-		return
-	}
 	if !multicast {
+		_, addrs, ok := interfaceAddrsByIndex(ifIndex)
+		if !ok {
+			return
+		}
 		from, ok := netip.AddrFromSlice(src.IP)
 		if !ok || !onLink(from, addrs) {
 			return
@@ -223,7 +221,10 @@ func (r *responder) handle(packet []byte, ifIndex int, src *net.UDPAddr, viaIPv6
 	if msg.Response {
 		// After the probe, a response that claims an active name with other
 		// data means another responder has it: start over (RFC 6762 §9).
-		if inst, host := svc.conflicts(&msg, isLocalAddress); active && (inst || host) {
+		if !active {
+			return
+		}
+		if inst, host := svc.conflicts(&msg, localAddressChecker()); inst || host {
 			select {
 			case r.conflict <- struct{}{}:
 			default:
@@ -231,7 +232,11 @@ func (r *responder) handle(packet []byte, ifIndex int, src *net.UDPAddr, viaIPv6
 		}
 		return
 	}
-	if !active || !svc.asksAbout(&msg) {
+	if !asks {
+		return
+	}
+	iface, addrs, ok := interfaceAddrsByIndex(ifIndex)
+	if !ok {
 		return
 	}
 	resp := svc.answer(&msg, ipsOf(addrs))
@@ -242,6 +247,18 @@ func (r *responder) handle(packet []byte, ifIndex int, src *net.UDPAddr, viaIPv6
 		return
 	}
 	r.send(*iface, resp, !viaIPv6, viaIPv6)
+}
+
+func interfaceAddrsByIndex(ifIndex int) (*net.Interface, []net.Addr, bool) {
+	iface, err := net.InterfaceByIndex(ifIndex)
+	if err != nil {
+		return nil, nil, false
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return nil, nil, false
+	}
+	return iface, addrs, true
 }
 
 // conflicts signals that another responder claimed an active name.
@@ -279,21 +296,40 @@ func (r *responder) allow(ifIndex int, viaIPv6 bool, answers []dns.RR) []dns.RR 
 	return out
 }
 
-// isLocalAddress reports whether ip belongs to this machine, so our own
-// address records, looped back or heard on a second interface, are not
-// mistaken for another host's. It lists addresses only when a response
-// carries an address record for our host name.
-func isLocalAddress(ip net.IP) bool {
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return true // cannot tell; do not start a rename on a guess
-	}
-	for _, ip2 := range ipsOf(addrs) {
-		if ip2.Equal(ip) {
-			return true
+// interfaceAddrs lists this machine's addresses; tests replace it.
+var interfaceAddrs = net.InterfaceAddrs
+
+// localAddressChecker returns a predicate reporting whether ip belongs to this
+// machine, so our own address records, looped back or heard on a second
+// interface, are not mistaken for another host's. Use one checker per message:
+// it lists addresses at most once, on the first call, so a message carrying
+// many address records for our host name does not list them per record.
+func localAddressChecker() func(net.IP) bool {
+	local := sync.OnceValue(func() map[netip.Addr]struct{} {
+		addrs, err := interfaceAddrs()
+		if err != nil {
+			return nil
 		}
+		set := make(map[netip.Addr]struct{}, len(addrs))
+		for _, ip := range ipsOf(addrs) {
+			if addr, ok := netip.AddrFromSlice(ip); ok {
+				set[addr.Unmap()] = struct{}{}
+			}
+		}
+		return set
+	})
+	return func(ip net.IP) bool {
+		set := local()
+		if set == nil {
+			return true // cannot tell; do not start a rename on a guess
+		}
+		addr, ok := netip.AddrFromSlice(ip)
+		if !ok {
+			return false
+		}
+		_, ok = set[addr.Unmap()]
+		return ok
 	}
-	return false
 }
 
 // send multicasts msg on one interface over the requested families.
@@ -552,7 +588,7 @@ func (r *responder) probe(ctx context.Context, svc service) (probeResult, error)
 				timer.Stop()
 				return probeResult{}, ctx.Err()
 			case msg := <-responses:
-				inst, host := svc.conflicts(msg, isLocalAddress)
+				inst, host := svc.conflicts(msg, localAddressChecker())
 				if msg.Response {
 					result.instanceTaken = result.instanceTaken || inst
 				} else {

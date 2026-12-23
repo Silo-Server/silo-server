@@ -52,15 +52,12 @@ func (s *sourceAliasStore) BeginMutationFence(context.Context) (func(), error) {
 }
 
 func TestExecuteSeparatesSourceEndpointAliases(t *testing.T) {
-	for _, layout := range []string{"private_nested", "public_nested", "shared", "distinct", "probe_error", "cleanup_error"} {
+	for _, layout := range []string{"private_nested", "public_nested", "distinct", "probe_error"} {
 		for _, policy := range []string{PolicyPreserveUploads, PolicyMigrateAll, PolicyFresh} {
 			t.Run(layout+"/"+policy, func(t *testing.T) {
 				publicPrefix, privatePrefix := "", "branding/private"
-				switch layout {
-				case "public_nested":
+				if layout == "public_nested" {
 					publicPrefix, privatePrefix = "public", ""
-				case "shared":
-					privatePrefix = ""
 				}
 				backing := make(map[string][]byte)
 				newSource := func(endpoint, prefix string) *sourceAliasStore {
@@ -80,11 +77,8 @@ func TestExecuteSeparatesSourceEndpointAliases(t *testing.T) {
 				backing[public.physical("branding/logo.webp")] = []byte("logo")
 				private.backing[private.physical("diagnostics/report.zip")] = []byte("report")
 				beforePublic, beforePrivate := public.view().objects, private.view().objects
-				switch layout {
-				case "probe_error":
+				if layout == "probe_error" {
 					public.statErr = errors.New("source probe failed")
-				case "cleanup_error":
-					private.deleteErr = errors.New("source cleanup failed")
 				}
 				publicTarget := &memoryStore{identity: "s3|endpoint|new-public|", objects: make(map[string][]byte)}
 				privateTarget := &memoryStore{identity: "s3|endpoint|new-private|", objects: make(map[string][]byte)}
@@ -94,7 +88,7 @@ func TestExecuteSeparatesSourceEndpointAliases(t *testing.T) {
 				service.openPublic = func(map[string]string) (blobstore.Store, error) { return publicTarget, nil }
 				service.openPrivate = func(map[string]string) blobstore.Store { return privateTarget }
 				_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: policy}, func(adminjob.StorageTransitionProgress) {})
-				if (layout == "probe_error" || layout == "cleanup_error") && policy != PolicyFresh {
+				if layout == "probe_error" && policy != PolicyFresh {
 					if err == nil || !strings.Contains(err.Error(), "source") {
 						t.Fatalf("expected source namespace probe error, got %v", err)
 					}

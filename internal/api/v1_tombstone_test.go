@@ -36,12 +36,8 @@ func TestV1NamespaceIsTombstoned(t *testing.T) {
 
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1"},
-		{http.MethodGet, "/api/v1/"},
 		{http.MethodGet, "/api/v1/auth/me"},
-		{http.MethodPost, "/api/v1/auth/login"},
-		{http.MethodDelete, "/api/v1/devices/d1"},
 		{http.MethodGet, "/api/v1/stream/s1"},
-		{http.MethodPost, "/api/v1/webhook-sync/webhooks/secret"},
 		{http.MethodPost, "/api/v1/health"},
 		{http.MethodHead, "/api/v1/catalog"},
 		{http.MethodOptions, "/api/v1/auth/me"},

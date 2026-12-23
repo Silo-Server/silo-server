@@ -2,7 +2,6 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,41 +42,6 @@ func twoLibraryStore(known ...string) *scopedLibraryStore {
 			{ID: 1, Name: "Adults", Type: "audiobooks"},
 			{ID: 2, Name: "Kids", Type: "audiobooks"},
 		},
-	}
-}
-
-// A profile limited to the server's second audiobook library sees that
-// library's ID on every collection entry, hydrated or stub, not the server's
-// first library.
-func TestCollectionBooks_CarryTheProfileLibrary(t *testing.T) {
-	ctx := context.Background()
-	store := newMemCollectionStore()
-	_ = store.CreateCollection(ctx, Collection{ID: "c1", UserID: "1", ProfileID: "kids", Name: "Bedtime"})
-	_ = store.AddCollectionItem(ctx, "c1", "book-known")
-	_ = store.AddCollectionItem(ctx, "c1", "book-missing")
-	h := New(Dependencies{
-		MediaStore:      twoLibraryStore("book-known"),
-		CollectionStore: store,
-		AccessResolver:  newFakeOwnerResolver().set("1", "kids", catalog.AccessFilter{AllowedLibraryIDs: []int{2}}),
-	})
-
-	rec := dispatchABSWithParams(http.MethodGet, "/api/collections/c1", map[string]string{"id": "c1"}, nil, "1", "kids", h.handleGetCollection)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
-	}
-	var got struct {
-		Books []map[string]any `json:"books"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(got.Books) != 2 {
-		t.Fatalf("books = %d, want 2; body=%s", len(got.Books), rec.Body.String())
-	}
-	for _, b := range got.Books {
-		if b["libraryId"] != "2" {
-			t.Errorf("book %v libraryId = %v, want the profile's library 2", b["id"], b["libraryId"])
-		}
 	}
 }
 
@@ -147,6 +111,13 @@ type resetProgressStore struct {
 	deletes int
 }
 
+func (s *resetProgressStore) GetProgress(_ context.Context, userID, profileID, contentID string) (*ProgressRow, error) {
+	if contentID != "book" || s.deletes > 0 {
+		return nil, nil
+	}
+	return &ProgressRow{UserID: userID, ProfileID: profileID, ContentID: contentID, CurrentSeconds: 30}, nil
+}
+
 func (s *resetProgressStore) DeleteProgress(context.Context, string, string, string) error {
 	s.deletes++
 	return nil
@@ -159,7 +130,7 @@ func TestResetProgressRequiresAccessibleAudiobook(t *testing.T) {
 		libs []int
 		want int
 	}{
-		{"accessible book", "book", []int{1}, http.StatusNoContent},
+		{"accessible book", "book", []int{1}, http.StatusOK},
 		{"unknown identifier", "unknown", []int{1}, http.StatusNotFound},
 		{"denied book", "book", []int{2}, http.StatusNotFound},
 	} {
@@ -173,11 +144,12 @@ func TestResetProgressRequiresAccessibleAudiobook(t *testing.T) {
 				ProgressStore:  progress,
 				AccessResolver: newFakeOwnerResolver().set("1", "p1", catalog.AccessFilter{AllowedLibraryIDs: tc.libs}),
 			})
-			for range 2 {
+			// As in ABS, a second reset finds no progress.
+			for i, want := range []int{tc.want, http.StatusNotFound} {
 				rec := dispatchABSWithParams(http.MethodDelete, "/api/me/progress/"+tc.id,
 					map[string]string{"libraryItemId": tc.id}, nil, "1", "p1", h.handleDeleteItemProgress)
-				if rec.Code != tc.want {
-					t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.want, rec.Body.String())
+				if rec.Code != want {
+					t.Fatalf("reset %d status = %d, want %d; body=%s", i+1, rec.Code, want, rec.Body.String())
 				}
 			}
 			if tc.want == http.StatusNotFound && progress.deletes != 0 {

@@ -13,7 +13,7 @@ import (
 type AdminHistoryImportListInput struct {
 	LimitParam
 	Cursor   string `query:"cursor"`
-	SourceID ID     `query:"source_id" pattern:"^[1-9][0-9]*$"`
+	SourceID ID     `query:"source_id" pattern:"^[1-9][0-9]*$" doc:"Lists only this history import source's rows; absent, the list is not filtered by source"`
 }
 type AdminHistoryImportSourceCollectionOutput struct {
 	Body Collection[AdminHistoryImportSource]
@@ -91,7 +91,7 @@ func registerAdminHistoryImportLists(reg *Registry, op func(string, string, stri
 		if p != nil {
 			return nil, p
 		}
-		source, p := adminHistoryID(in.SourceID)
+		source, p := adminHistoryOptionalID(in.SourceID)
 		if p != nil {
 			return nil, p
 		}
@@ -105,7 +105,7 @@ func registerAdminHistoryImportLists(reg *Registry, op func(string, string, stri
 		}
 		items := make([]AdminHistoryImportMapping, 0, len(page.Items))
 		for i := range page.Items {
-			items = append(items, adminHistoryMappingOf(&page.Items[i]))
+			items = append(items, adminHistoryMappingOf(ctx, &page.Items[i]))
 		}
 		return &AdminHistoryImportMappingCollectionOutput{Body: Collection[AdminHistoryImportMapping]{Items: items, Page: page.Page}}, nil
 	})

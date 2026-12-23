@@ -112,16 +112,16 @@ func (n *MarkerUpdateNotifier) MarkersUpdated(ctx context.Context, file *models.
 }
 
 func (n *MarkerUpdateNotifier) dispatch(ctx context.Context, snapshot markerUpdateSnapshot) {
-	firstRange := func(kind string) *TimeRangePayload {
-		for _, segment := range snapshot.Segments {
-			if segment.Kind == kind {
-				return &TimeRangePayload{Start: segment.StartSeconds, End: segment.EndSeconds}
-			}
+	// Segments are in EffectiveMarkerSegments order, so the singular fields
+	// match what the watch and markers reads project.
+	singular := func(kind string) *TimeRangePayload {
+		if segment := models.SingularMarkerSegment(kind, snapshot.Segments); segment != nil {
+			return &TimeRangePayload{Start: segment.StartSeconds, End: segment.EndSeconds}
 		}
 		return nil
 	}
-	intro, credits := firstRange("intro"), firstRange("credits")
-	recap, preview := firstRange("recap"), firstRange("preview")
+	intro, credits := singular(models.MarkerSegmentIntro), singular(models.MarkerSegmentCredits)
+	recap, preview := singular(models.MarkerSegmentRecap), singular(models.MarkerSegmentPreview)
 	for _, session := range n.sessions.GetSessionsByMediaFileID(snapshot.FileID) {
 		if ctx.Err() != nil {
 			return

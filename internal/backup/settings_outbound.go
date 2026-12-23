@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
 
@@ -43,6 +44,11 @@ type outboundBundle struct {
 	// off are the values a cleared bundle is left with: its switch turned
 	// off, or an AI provider registry with no providers.
 	off map[string]string
+	// resetIfConverted clears the bundle also when none of its secrets is
+	// left but the next start would build an AI provider from what remains
+	// (convertsAIProviders), as after a restore with another key deleted the
+	// registry, every key and every binding.
+	resetIfConverted bool
 }
 
 // outboundBundles are the settings a full restore never takes from the
@@ -63,7 +69,8 @@ var outboundBundles = func() []outboundBundle {
 	out := []outboundBundle{
 		{name: "mail (SMTP)", keys: mail.SMTPSettingKeys(), secrets: []string{settingSMTPPassword}, off: map[string]string{settingEmailEnabled: settingOff}},
 		{name: "AI providers", keys: ai, secrets: aiSecrets,
-			off: map[string]string{config.AIProvidersSettingKey: noProviders[config.AIProvidersSettingKey]}},
+			off:              map[string]string{config.AIProvidersSettingKey: noProviders[config.AIProvidersSettingKey]},
+			resetIfConverted: true},
 	}
 	whole := func(keys ...string) outboundBundle { return outboundBundle{name: keys[0], keys: keys, secrets: keys} }
 	out = append(out,
@@ -126,7 +133,16 @@ func (l PGLoader) CarryOutboundSettings(ctx context.Context, dbURL, liveURL stri
 				continue
 			}
 			if !slices.ContainsFunc(b.secrets, func(k string) bool { return restored[k] != "" }) {
-				continue
+				if !b.resetIfConverted {
+					continue
+				}
+				converts, err := convertsAIProviders(ctx, tx)
+				if err != nil {
+					return err
+				}
+				if !converts {
+					continue
+				}
 			}
 			if err := b.clear(ctx, tx, cipher); err != nil {
 				return err
@@ -136,6 +152,26 @@ func (l PGLoader) CarryOutboundSettings(ctx context.Context, dbURL, liveURL stri
 		return nil
 	})
 	return carried, cleared, err
+}
+
+// convertsAIProviders reports whether the next start would build an AI
+// provider from the settings in tx: with no converted registry stored,
+// config.PlanAIProviderConversion adopts a legacy endpoint, such as a
+// leftover ai.base_url, or the Ollama default for recommendations. A
+// registry that is already converted, or settings that configure nothing,
+// build none.
+func convertsAIProviders(ctx context.Context, tx pgx.Tx) (bool, error) {
+	settings, err := allSettings(ctx, tx, func(string) bool { return true })
+	if err != nil {
+		return false, err
+	}
+	writes, _, err := config.PlanAIProviderConversion(settings)
+	if err != nil || writes == nil {
+		// A registry the start cannot parse is reported there, not here.
+		return false, nil //nolint:nilerr // an unreadable registry converts nothing
+	}
+	registry, err := config.ParseAIProviderRegistry(writes[config.AIProvidersSettingKey])
+	return err == nil && len(registry.Providers) > 0, nil
 }
 
 // takeLive replaces the bundle's settings in tx with the live ones.
@@ -211,9 +247,17 @@ func carryOutboundSettings(ctx context.Context, loader DatabaseLoader, dbURL, li
 // so its default applies: they describe this server, whichever deployment
 // the backup came from, as a selective restore never writes them. Signing
 // keys a restore rotates (rotatedSettings) and the plugin provisioning hold
-// keep their new values. It returns how many settings it changed.
-func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string) (int, error) {
-	live, err := allSettingsAt(ctx, liveURL, carriedServerSpecific)
+// keep their new values, and so does the server identity with
+// keepBackupIdentity (deployment.takesBackupIdentity). It returns how many
+// settings it changed.
+func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string, keepBackupIdentity bool) (int, error) {
+	// One rule for both reads: a setting left out of the live read and kept
+	// in the restored one would be deleted below as one the live server
+	// does not have.
+	carried := func(key string) bool {
+		return carriedServerSpecific(key) && (!keepBackupIdentity || key != serveridentity.Key)
+	}
+	live, err := allSettingsAt(ctx, liveURL, carried)
 	if err != nil {
 		return 0, fmt.Errorf("reading the live server's settings: %w", err)
 	}
@@ -224,7 +268,7 @@ func (l PGLoader) CarryServerSpecificSettings(ctx context.Context, dbURL, liveUR
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	changed := 0
 	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		restored, err := allSettings(ctx, tx, carriedServerSpecific)
+		restored, err := allSettings(ctx, tx, carried)
 		if err != nil {
 			return err
 		}
@@ -263,7 +307,11 @@ func carriedServerSpecific(key string) bool {
 // ServerSpecificSettingKeys lists, sorted, the server-specific settings
 // liveURL holds that CarryServerSpecificSettings gives a restored database
 // and that supply a connection there (suppliesConnection). cipher (nil for
-// none) opens the encrypted ones.
+// none) opens the encrypted ones. The list is only used to leave settings
+// the live server supplies out of the reports of what a restore lost, so it
+// does not follow CarryServerSpecificSettings's keepBackupIdentity: it names
+// the server identity even where the restore keeps the backup's, which no
+// report lists.
 func (l PGLoader) ServerSpecificSettingKeys(ctx context.Context, liveURL string, cipher *secret.Cipher) ([]string, error) {
 	live, err := allSettingsAt(ctx, liveURL, carriedServerSpecific)
 	if err != nil {
@@ -333,14 +381,26 @@ func allSettings(ctx context.Context, q queryer, keep func(string) bool) (map[st
 }
 
 // carryServerSpecificSettings gives the restored database the live
-// server's own settings and says how many changed.
-func carryServerSpecificSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, out io.Writer) error {
-	changed, err := loader.CarryServerSpecificSettings(ctx, dbURL, liveURL)
+// server's own settings, less the server identity where dep takes the
+// backup's, and says how many changed and whose identity the restored
+// server answers with. keysKept says whether the restore kept app keys, the
+// only reason a device signs in by key after taking the backup's identity.
+func carryServerSpecificSettings(ctx context.Context, loader DatabaseLoader, dbURL, liveURL string, dep deployment, keysKept bool, out io.Writer) error {
+	changed, err := loader.CarryServerSpecificSettings(ctx, dbURL, liveURL, dep.takesBackupIdentity)
 	if err != nil {
 		return fmt.Errorf("keeping this server's own settings: %w", err)
 	}
 	if changed > 0 {
 		_, _ = fmt.Fprintf(out, "Kept this server's own settings (its address, storage, keys, and infrastructure) in place of the backup's: %d changed.\n", changed)
+	}
+	switch {
+	case dep.same:
+	case dep.takesBackupIdentity && keysKept:
+		_, _ = fmt.Fprintln(out, identityTaken)
+	case dep.takesBackupIdentity:
+		_, _ = fmt.Fprintln(out, identityTakenNoKeys)
+	default:
+		_, _ = fmt.Fprintln(out, identityKept)
 	}
 	return nil
 }

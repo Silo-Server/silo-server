@@ -161,33 +161,6 @@ export interface JellyfinCompatOperationStatus {
   error?: string;
 }
 
-/** Account-facing compat connection details from GET /compat/connect-info. */
-export interface CompatConnectInfo {
-  jellyfin: {
-    /** Whether a listener is accepting connections now, not what is configured. */
-    enabled: boolean;
-    /** An admin changed the enabled setting; it applies on the next restart. */
-    pending_restart: boolean;
-    public_url: string;
-    server_name: string;
-  };
-  account: {
-    /**
-     * False when the account's own Silo password can't sign in: SSO/plugin-provisioned
-     * accounts, accounts that aren't break-glass while the server turns
-     * password sign-in off, and accounts a network provider refuses.
-     */
-    password_login_available: boolean;
-    /**
-     * True when a password sign-in without a provider (a Jellyfin app's) goes
-     * to the server's directory (LDAP) for this account. Absent on older servers.
-     */
-    directory_login_available?: boolean;
-    /** The account's username at that directory, when one is linked. */
-    directory_username?: string;
-  };
-}
-
 export interface JellyfinCompatStatus {
   enabled: boolean;
   api_state: "disabled" | "enabled" | "error";
@@ -234,6 +207,7 @@ export interface JellyfinCompatWebInstallRequest {
 // Profiles
 export interface Profile {
   id: string;
+  sync_id?: string | null;
   name: string;
   avatar: string;
   avatar_url?: string;
@@ -257,6 +231,11 @@ export interface Profile {
    * server that predates the switch, which allows every profile.
    */
   requests_allowed?: boolean;
+  /**
+   * Custom tags whose titles the profile cannot see. Absent on a server that
+   * predates custom tags.
+   */
+  excluded_tags?: string[];
   quality_preference: string;
   language: string;
   preferred_metadata_language?: string;
@@ -444,6 +423,7 @@ export interface HistoryImportRun {
   history_created: number;
   watchlist_added: number;
   favorites_imported: number;
+  ratings_imported: number;
   skipped: number;
   warnings: string[];
   unmatched_samples: HistoryImportUnmatchedSample[];
@@ -559,6 +539,7 @@ export interface CreateHistoryImportMappingRequest {
 }
 
 export interface UpdateHistoryImportMappingRequest {
+  expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
 }
@@ -858,10 +839,16 @@ export interface BoxSetSummary {
   last_year?: number;
 }
 
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga";
+  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -902,6 +889,7 @@ export interface BrowseItem {
   last_air_date?: string | null;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   sort_metrics?: BrowseItemSortMetrics | null;
   user_state?: MediaItemUserState;
   /** Audiobook and ebook browse cards: up to three author names in credit order. */
@@ -1159,7 +1147,7 @@ export interface MarkerSegment {
 
 /** Response shape from GET/PUT /markers/{items,files}/{id}. */
 export interface FileMarkersResponse {
-  file_id: number;
+  file_id: string;
   intro: MarkerSegment;
   credits: MarkerSegment;
   recap: MarkerSegment;
@@ -1292,6 +1280,8 @@ export interface ItemDetail {
   studios: string[];
   networks: string[];
   countries: string[];
+  /** A movie's or series' custom tags; sent only to metadata curators. */
+  custom_tags?: string[];
   locked_fields?: number[];
   release_date: string | null;
   first_air_date: string | null;
@@ -1437,6 +1427,20 @@ export interface EpisodeListItem {
   machine_translated_fields?: string[];
   /** This profile's language when the episode's description is not in it yet. */
   pending_translation_language?: string;
+  /** The last episode number a multi-episode file's row plays (S01E02-E03 gives 3). */
+  episode_number_end?: number;
+  /** The later episodes a multi-episode row plays, listed here instead of as rows. */
+  spanned_episodes?: SpannedEpisode[];
+}
+
+/** An episode a multi-episode row plays after its first one. */
+export interface SpannedEpisode {
+  content_id: string;
+  episode_number: number;
+  title: string;
+  overview?: string;
+  /** Fields of this episode machine-translated by AI, labeled in its tab. */
+  machine_translated_fields?: string[];
 }
 
 export interface EpisodesResponse {
@@ -1670,6 +1674,8 @@ export interface LibraryCollection {
   sort_order: number;
   group_id?: string | null;
   featured: boolean;
+  /** Each profile sees the collection without the titles it has watched. */
+  hide_watched?: boolean;
   poster_url: string;
   backdrop_url: string;
   poster_thumbhash?: string;
@@ -1740,6 +1746,8 @@ export interface CreateLibraryCollectionRequest {
   sort_order?: number;
   group_id?: string | null;
   featured?: boolean;
+  /** Each profile sees the collection without the titles it has watched (/api/v2 only). */
+  hide_watched?: boolean;
   poster_url?: string;
   backdrop_url?: string;
   poster_source_url?: string;
@@ -2190,6 +2198,7 @@ export interface MediaRequest {
   state?: RequestUserState;
   /** Why the request was declined or cancelled, when a reason was given. */
   outcome_reason?: string;
+  requested_by_app?: string;
   requested_by_user_id?: number;
   requested_by_profile_id?: string;
   is_anime?: boolean;
@@ -2705,6 +2714,11 @@ export interface AdminUser {
    * it off (auth.local_password_login).
    */
   break_glass: boolean;
+  /**
+   * The server lets the account sign in with a local password now, by password
+   * sign-in's server-and-account-state rule: a sign-in link can be made for it.
+   */
+  local_password_allowed: boolean;
   effective_policy: AdminUserEffectivePolicy;
   created_at: string;
   updated_at: string;
@@ -2836,6 +2850,8 @@ export interface AdminSession {
   started_at: string;
   updated_at: string;
   position_seconds: number;
+  /** When position_seconds was observed; absent when the server does not know. */
+  position_updated_at?: string;
   is_paused: boolean;
   /** Number of the session's last lifecycle transition; absent before lifecycle numbers existed. */
   lifecycle_seq?: number | null;
@@ -3131,6 +3147,18 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // issue.resolved / issue.dismissed / issue.reply: the report it is about.
+  // title, the season and episode, and note are present only while the
+  // recipient can still open the title.
+  activity_id?: string;
+  issue_id?: string;
+  report_id?: string;
+  category?: string;
+  target_kind?: string;
+  season_number?: number;
+  episode_number?: number;
+  episode_title?: string;
+  note?: string;
 }
 
 export interface AppNotification {
@@ -3443,6 +3471,7 @@ export interface AdminPlaybackHistoryItem {
   device_platform?: string | null;
   client_name?: string | null;
   client_version?: string | null;
+  client_build?: string | null;
   video_decision?: "direct" | "remux" | "transcode" | null;
   audio_decision?: "direct" | "remux" | "transcode" | null;
   end_reason?: "stopped" | "terminated" | "expired" | "aborted" | "replaced" | null;
@@ -3528,6 +3557,8 @@ export interface AdminDeviceSummary {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3542,6 +3573,8 @@ export interface AdminDeviceDetail {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3581,6 +3614,8 @@ export interface Library {
   intro_detection_enabled: boolean;
   /** Generate seek-bar previews for the library's video files. Absent from servers without seek previews. */
   trickplay_enabled?: boolean;
+  /** Make previews with FFmpeg for files without a usable sidecar; false imports sidecars only. Absent from servers without sidecar import. */
+  trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
@@ -3596,6 +3631,8 @@ export interface Library {
    * the server-wide scanner.realtime_monitoring setting is on.
    */
   realtime_monitoring: boolean;
+  /** tvdb, tmdb, or "" to follow the library's provider order for episodes. */
+  episode_order_provider?: string;
   sort_order: number;
   poster_url?: string;
   last_scanned_at: string | null;
@@ -3730,6 +3767,7 @@ export interface StaleMediaID {
 }
 
 export interface CreateLibraryRequest {
+  providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
   name: string;
@@ -3740,6 +3778,8 @@ export interface CreateLibraryRequest {
   intro_detection_enabled?: boolean;
   /** Sent only when it changes, so a server without seek previews never sees it. */
   trickplay_enabled?: boolean;
+  /** Sent only when it changes, so a server without sidecar import never sees it. */
+  trickplay_generate?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;
@@ -3747,6 +3787,8 @@ export interface CreateLibraryRequest {
   trailer_kinds?: string[];
   /** Omitted on create means on. */
   realtime_monitoring?: boolean;
+  /** Update only, and sent only when it changes: tvdb, tmdb, or "" for the provider order. */
+  episode_order_provider?: string;
 }
 
 /**
@@ -4419,8 +4461,10 @@ export interface HostGPUStats {
 
 /**
  * A node's most recent resource sample, written by the same health check that
- * writes `active_jobs` — so it is exactly as old as `last_health_check` and
- * never fresher. Absent on a node that reports none, and on every server
+ * writes `active_jobs`, from the answer to the check `last_health_check`
+ * records. That field is when the check was sent, so the sample can be up to
+ * the check's five-second timeout newer than it. Absent on a node that reports
+ * none, and on every server
  * predating resource sampling.
  */
 export interface NodeLastStats {
@@ -4433,6 +4477,31 @@ export interface NodeLastStats {
    * shape as the API's own build info. Absent on a node predating the field.
    */
   build?: NodeBuildInfo | null;
+  /**
+   * The node's last look at the folders its path mappings name. Absent
+   * without mappings, with source access through the API servers, and on a
+   * node predating the field.
+   */
+  path_mappings?: NodePathMappingsCheck | null;
+}
+
+/** How many path mappings a node reads with, and which folders it could not open. */
+export interface NodePathMappingsCheck {
+  count: number;
+  /** Positions in the node's path_mappings of folders that are absent or did not answer. */
+  missing?: number[];
+  /** Positions of folders the node sees but may not read. */
+  denied?: number[];
+  /** Names the list the node checked, without its paths. */
+  fingerprint?: string;
+}
+
+/** Where a transcode node reads a folder of the library. */
+export interface NodePathMapping {
+  /** The folder as the server's library paths name it. */
+  server_path: string;
+  /** The same folder on the node. */
+  node_path: string;
 }
 
 /** A node's build identity as reported on its health response. */
@@ -4578,6 +4647,12 @@ export interface StreamNode {
    */
   source_access?: NodeSourceAccess;
   /**
+   * Where this transcode node reads library folders that it mounts at other
+   * paths than the server. Absent when it has none, on proxies and on older
+   * servers.
+   */
+  path_mappings?: NodePathMapping[];
+  /**
    * Update-body field names the node declares from its own environment. The
    * server refuses a change to any of them, so the editor shows them
    * read-only. Absent on servers that predate node declarations.
@@ -4599,6 +4674,8 @@ export interface CreateNodeRequest {
   max_bandwidth_kbps?: number;
   // Transcode nodes only, with the source_access node capability; absent is local.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only, with the path_mappings node capability.
+  path_mappings?: NodePathMapping[];
 }
 
 export interface UpdateNodeRequest {
@@ -4622,6 +4699,8 @@ export interface UpdateNodeRequest {
   download_artifact_max_bytes_override?: number | null;
   // Transcode nodes only; applies to jobs the node starts after the change.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only; replaces the list, and null or [] removes it.
+  path_mappings?: NodePathMapping[] | null;
 }
 
 export interface CheckNodeResponse {
@@ -4719,6 +4798,7 @@ export interface SectionItem {
   logo_url: string;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   badges?: string[];
   user_state?: MediaItemUserState;
   upcoming_event?: SectionItemUpcomingEvent | null;
@@ -4771,6 +4851,11 @@ export interface ResolvedSection extends SectionTitleKey {
    * (see homeRowLimit). Absent when false.
    */
   has_more?: boolean;
+  /**
+   * The one library the row's filter names. Home opens the row's cards in it,
+   * so their detail pages honor the "versions from all libraries" setting.
+   */
+  library_id?: number;
 }
 
 export interface SectionsResponse {

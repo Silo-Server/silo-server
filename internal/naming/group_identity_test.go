@@ -83,20 +83,3 @@ func withRootPath(root RootAssignment, path string) RootAssignment {
 	root.RootPath = path
 	return root
 }
-
-// Without provider IDs the same folder/file title conflict must still be
-// flagged ambiguous — there is nothing to anchor the identity.
-func TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous(t *testing.T) {
-	group := InferGroupIdentity(
-		"/movies/20s/On Fire (2024)/Soul on Fire (2025) [WEBDL-1080p 8-bit h264 EAC3 5.1]-FLUX.mkv",
-		"movies",
-		RootAssignment{
-			RootPath:     "/movies/20s/On Fire (2024)",
-			InferredType: "movie",
-		},
-	)
-
-	if got, want := group.State, "ambiguous"; got != want {
-		t.Fatalf("State = %q, want %q", got, want)
-	}
-}

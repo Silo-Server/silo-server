@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,10 @@ import (
 )
 
 const DefaultSiloAPIVersion = "v1"
+
+// ErrNonCanonicalPluginRoute identifies routes that older hosts accepted
+// but that the HTTP proxy cannot serve.
+var ErrNonCanonicalPluginRoute = errors.New("must be a clean canonical path")
 
 func ValidateManifest(manifest *pluginv1.PluginManifest) error {
 	if err := validateManifestShared(manifest); err != nil {
@@ -122,6 +127,9 @@ func validateManifestShared(manifest *pluginv1.PluginManifest) error {
 		}
 		if !strings.HasPrefix(route.GetPath(), "/") {
 			return fmt.Errorf("plugin route %q must start with /", route.GetPath())
+		}
+		if !isCleanPluginRoutePattern(route.GetPath()) {
+			return fmt.Errorf("plugin route %q %w", route.GetPath(), ErrNonCanonicalPluginRoute)
 		}
 		if route.GetStaticAsset() && route.GetMethod() != "GET" {
 			return fmt.Errorf("plugin static asset route %q must use GET", route.GetPath())

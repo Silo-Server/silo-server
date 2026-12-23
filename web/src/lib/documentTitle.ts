@@ -92,6 +92,7 @@ const ADMIN_TITLES: Record<string, AdminTitle> = {
   history: adminPage("history"),
   "history-import": adminPage("historyImport"),
   insights: adminPage("insights"),
+  issues: adminPage("issues"),
   "marker-history": adminPage("markerHistory"),
   libraries: adminPage("libraries"),
   logs: adminPage("logs"),

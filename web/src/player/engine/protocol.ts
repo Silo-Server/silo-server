@@ -1,5 +1,5 @@
 import type { PictureColor } from "./pictureColor";
-import type { EngineSourceSpec } from "./source";
+import type { EngineSourceSpec, EngineTransfer } from "./source";
 
 /**
  * Classification of a read that failed after retries. Once the stream has
@@ -39,6 +39,8 @@ export interface EngineMediaInfo {
     flip: boolean;
     /** How the HDR presenter reads the stream's samples. */
     color: PictureColor;
+    /** Transfer resolved before the worker rewrites decoder color tags. */
+    transfer?: EngineTransfer;
   };
   audio: { sampleRate: number; channels: number } | null;
 }
@@ -49,6 +51,8 @@ export interface EnginePlaneFrame {
   duration: number;
   /** Bits per sample: 8, 10 or 12. */
   bitDepth: number;
+  /** The decoder explicitly signalled full-range YUV. Otherwise use video range. */
+  fullRange?: boolean;
   width: number;
   height: number;
   chromaWidth: number;

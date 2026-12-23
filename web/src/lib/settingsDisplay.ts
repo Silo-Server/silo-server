@@ -4,7 +4,7 @@ import {
   type SettingKey,
 } from "@/lib/settingsContract";
 import { formatBitrateKbps } from "@/lib/bitrateOptions";
-import { languageOptionsFor, type SettingOption } from "@/lib/languageOptions";
+import { languageOptionsFor, languagePickerValue, type SettingOption } from "@/lib/languageOptions";
 import { t } from "@/i18n";
 import { settingOptionLabel, settingUnsetLabel } from "@/lib/settingsText";
 
@@ -98,6 +98,7 @@ export function formatSettingValue(key: string, value: string | null | undefined
     return value === "true" ? t("web.settings.value.enabled") : t("web.settings.value.disabled");
   }
   if (definition.type === "language_tag") {
+    value = languagePickerValue(definition.key, value);
     const match = languageOptionsFor(definition.key, value).find(
       (option) => option.value === (value ?? ""),
     );
@@ -180,6 +181,7 @@ export function deviceSettingKeysForRevision(revision: number | undefined): Sett
     const definition = SETTING_DEFINITIONS[key];
     const scopeIndex = definition.scopes.indexOf("profile_device");
     return (
+      revision >= definition.introducedIn &&
       scopeIndex >= 0 &&
       (definition.scopeIntroducedIn[scopeIndex] ?? Number.POSITIVE_INFINITY) <= revision
     );

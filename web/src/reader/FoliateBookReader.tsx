@@ -90,7 +90,7 @@ export type ReaderSettings = {
   readingRulerTop: number;
 };
 
-export type ReaderReadyState = {
+type ReaderReadyState = {
   toc: TOCItem[];
 };
 
