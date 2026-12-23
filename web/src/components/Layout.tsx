@@ -51,6 +51,7 @@ import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/start
 import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
+import { ShellGlow } from "@/components/ShellGlow";
 import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
 
@@ -434,7 +435,7 @@ export default function Layout({ children }: LayoutProps) {
           {t("web.shell.layout.skipToContent")}
         </a>
         <GlobalSearch />
-        <div className="from-primary/8 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+        <ShellGlow className="from-primary/8" />
         {/* Desktop sidebar — hidden below lg. Its box stays 260px wide in both
           states; `collapsed` only drives the moving frame that hides everything
           past the 64px rail, so entering a detail page never resizes it. */}

@@ -5,6 +5,7 @@ import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialo
 import ServerActivity from "@/components/ServerActivity";
 import { RestartBanner } from "@/components/admin/RestartBanner";
 import { PageFrame } from "@/components/page/PageHeader";
+import { ShellGlow } from "@/components/ShellGlow";
 import { publishActivityButton } from "@/lib/activityButton";
 import { RouteLoading } from "@/components/RouteLoading";
 import {
@@ -114,7 +115,7 @@ function AdminLayoutContent() {
       >
         {t("web.admin.shell.skipToContent")}
       </a>
-      <div className="from-primary/6 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+      <ShellGlow className="from-primary/6" />
       {/* Desktop sidebar, with the admin search at its top */}
       <div className="hidden lg:block">
         <AdminSidebar onSearch={() => setCommandOpen(true)} />
