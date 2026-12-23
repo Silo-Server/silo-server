@@ -885,9 +885,7 @@ export function useAudiobookPlayback({
       const audio = audioRef.current;
       // A source still loading has paused the element but may be due to play.
       const shouldContinuePlaying =
-        playAfterSourceSwitchRef.current ||
-        autoPlayPendingRef.current ||
-        (audio ? !audio.paused : playing);
+        playAfterSourceSwitchRef.current || (audio ? !audio.paused : playing);
       const local = localTimeForPart(nextPart, target);
 
       if (nextIndex !== activeFileIndex) {
@@ -946,15 +944,22 @@ export function useAudiobookPlayback({
     return audio.play();
   }, [activeFileIndex, duration, parts, seekTo, smartRewindEnabled]);
 
+  // Pausing also cancels the play a loading source is due.
+  const pausePlayback = useCallback(() => {
+    playAfterSourceSwitchRef.current = false;
+    autoPlayPendingRef.current = false;
+    audioRef.current?.pause();
+  }, []);
+
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
       resumePlayback().catch((err) => console.error("audiobook play failed", err));
     } else {
-      audio.pause();
+      pausePlayback();
     }
-  }, [resumePlayback]);
+  }, [pausePlayback, resumePlayback]);
 
   const skip = useCallback(
     (delta: number) => {
@@ -996,7 +1001,7 @@ export function useAudiobookPlayback({
 
       switch (command.name) {
         case "pause":
-          audio?.pause();
+          pausePlayback();
           return;
         case "unpause":
           if (!audio) return;
@@ -1007,7 +1012,7 @@ export function useAudiobookPlayback({
           if (audio.paused) {
             await resumePlayback();
           } else {
-            audio.pause();
+            pausePlayback();
           }
           return;
         case "seek": {
@@ -1062,7 +1067,7 @@ export function useAudiobookPlayback({
           throw new Error("unsupported");
       }
     },
-    [onStopRequested, resumePlayback, seekTo, setMuted, setVolume],
+    [onStopRequested, pausePlayback, resumePlayback, seekTo, setMuted, setVolume],
   );
 
   usePlaybackRealtime({
@@ -1130,19 +1135,19 @@ export function useAudiobookPlayback({
     if (sleepTargetMs == null) return;
     if (sleepNowMs < sleepTargetMs) return;
     const audio = audioRef.current;
-    if (audio && !audio.paused) audio.pause();
+    if (audio && !audio.paused) pausePlayback();
     setSleepSetting({ kind: "off" });
     setSleepTargetMs(null);
-  }, [sleepNowMs, sleepTargetMs]);
+  }, [pausePlayback, sleepNowMs, sleepTargetMs]);
 
   useEffect(() => {
     if (sleepSetting.kind !== "end-of-chapter" || sleepChapterEndSeconds == null) return;
     if (currentTime < sleepChapterEndSeconds) return;
     const audio = audioRef.current;
-    if (audio && !audio.paused) audio.pause();
+    if (audio && !audio.paused) pausePlayback();
     setSleepSetting({ kind: "off" });
     setSleepChapterEndSeconds(null);
-  }, [sleepSetting, sleepChapterEndSeconds, currentTime]);
+  }, [pausePlayback, sleepSetting, sleepChapterEndSeconds, currentTime]);
 
   const setSleep = useCallback((next: SleepSetting) => setSleepSetting(next), []);
   const sleepRemainingMs = sleepTargetMs == null ? null : Math.max(0, sleepTargetMs - sleepNowMs);

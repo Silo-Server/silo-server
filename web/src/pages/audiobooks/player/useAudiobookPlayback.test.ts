@@ -402,6 +402,18 @@ describe("useAudiobookPlayback", () => {
     fireEvent.loadedMetadata(audio);
     expect(play).toHaveBeenCalledOnce();
 
+    // A pause between two skips holds.
+    vi.spyOn(audio, "pause").mockImplementation(() => {});
+    const playingStill = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
+    act(() => onPlayback.mock.lastCall?.[0].seekTo(230));
+    act(() => onPlayback.mock.lastCall?.[0].togglePlay());
+    playingStill.mockRestore();
+    act(() => onPlayback.mock.lastCall?.[0].seekTo(260));
+    await flushAsyncWork();
+    play.mockClear();
+    fireEvent.loadedMetadata(audio);
+    expect(play).not.toHaveBeenCalled();
+
     // Smart rewind on resume: the stream it starts must play.
     fireEvent.pause(audio);
     vi.advanceTimersByTime(60_000);
