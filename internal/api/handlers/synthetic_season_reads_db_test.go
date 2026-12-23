@@ -237,6 +237,13 @@ func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
 					if err != nil || describe(one) != describe(season) {
 						t.Errorf("ceiling %q: single season = %s (%v), want %s as listed", tc.ceiling, describe(one), err, describe(season))
 					}
+					detail, err := h.ItemDetail(ctx, viewer, season.ContentID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := describe(SeasonView{SeasonNumber: *detail.SeasonNumber, EpisodeCount: *detail.EpisodeCount, UserData: detail.SeasonUserData}); got != describe(season) {
+						t.Errorf("ceiling %q: season detail = %s, want %s as listed", tc.ceiling, got, describe(season))
+					}
 				}
 				if strings.Join(got, ", ") != tc.want {
 					t.Errorf("ceiling %q: seasons = %v, want %s", tc.ceiling, got, tc.want)

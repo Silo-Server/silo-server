@@ -147,7 +147,9 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	state, batched := h.batchedViewerState(ctx, v, detail)
 	switch detail.Type {
 	case "season":
-		if h.items.episodeRepo != nil {
+		// A synthetic season arrives with its watch state. Its ID links no
+		// episodes, so reading them again by it would drop that state.
+		if h.items.episodeRepo != nil && detail.SeasonUserData == nil {
 			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
 				detail.SeasonUserData = userData
 			} else if episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, detail.ContentID); err == nil {
