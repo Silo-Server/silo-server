@@ -80,6 +80,13 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		return nil, err
 	}
 
+	userData := h.items.getAggregateUserData(ctx, v, episodes)
+	if len(episodes) == 0 {
+		// Every episode is above the ceiling: nothing is watched, which is
+		// not the same as progress that could not be read (nil).
+		userData = &catalog.SeasonUserData{}
+	}
+
 	season := &models.Season{
 		ContentID:    seasonID,
 		SeriesID:     seriesID,
@@ -96,7 +103,7 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		seriesID,
 		season,
 		episodes,
-		h.items.getAggregateUserData(ctx, v, episodes),
+		userData,
 		filter.ImageSizeFor(imagesize.SlotPoster),
 	)
 	return &catalog.ItemDetail{

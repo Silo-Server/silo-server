@@ -245,6 +245,11 @@ func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
 						t.Errorf("ceiling %q: season detail = %s, want %s as listed", tc.ceiling, got, describe(season))
 					}
 				}
+				// A season above the ceiling must not fail the cards requested with it.
+				batch, err := h.ItemCardsBatch(ctx, viewer, []string{series + "-S01", series + "-S02", series + "-S03"})
+				if err != nil || len(batch.Items) != 3 {
+					t.Errorf("ceiling %q: season cards = %d (%v), want 3", tc.ceiling, len(batch.Items), err)
+				}
 				if strings.Join(got, ", ") != tc.want {
 					t.Errorf("ceiling %q: seasons = %v, want %s", tc.ceiling, got, tc.want)
 				}
