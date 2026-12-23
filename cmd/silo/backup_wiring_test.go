@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -289,6 +290,11 @@ func TestEnvBackupSettingsOverlayStored(t *testing.T) {
 	}
 }
 
+// savedBackupTime is backup.time as another server may change it.
+type savedBackupTime struct{ atomic.Value }
+
+func (s *savedBackupTime) Get(context.Context, string) (string, error) { return s.Load().(string), nil }
+
 // taskSchedule is a backup.ScheduleManager that counts trigger updates.
 type taskSchedule struct {
 	triggers []taskmanager.TriggerConfig
@@ -309,9 +315,10 @@ func (s *taskSchedule) UpdateTriggers(_ string, triggers []taskmanager.TriggerCo
 // replacing it as it fires would drop that night's backup.
 func TestSyncBackupScheduleCatchesUpAfterAMissedEvent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		settings := storedBackupSettings{config.BackupTimeSettingKey: "22:00"}
+		saved := &savedBackupTime{}
+		saved.Store("22:00")
 		schedule := &taskSchedule{}
-		syncBackupSchedule(t.Context(), backup.New(backup.Options{Settings: settings}), schedule, nil, nil)
+		syncBackupSchedule(t.Context(), backup.New(backup.Options{Settings: saved}), schedule, nil, nil)
 		resync := func(want string, updates int) {
 			t.Helper()
 			time.Sleep(10 * time.Minute) //nolint:forbidigo // synctest's fake clock
@@ -321,7 +328,7 @@ func TestSyncBackupScheduleCatchesUpAfterAMissedEvent(t *testing.T) {
 			}
 		}
 		resync("22:00", 1)
-		settings[config.BackupTimeSettingKey] = "23:00"
+		saved.Store("23:00")
 		resync("23:00", 2)
 	})
 }
