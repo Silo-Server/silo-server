@@ -385,8 +385,6 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 	if delivered.Media.After(idleBefore) {
 		return
 	}
-	// As for a native play, one whose client went quiet too is an ordinary
-	// idle expiry, whatever its progress.
 	inContact := c.activity.After(idleBefore) || delivered.Contact.After(idleBefore)
 	if inContact && !c.stalled {
 		return
@@ -397,24 +395,37 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 	if !ok {
 		return
 	}
-	claimed, configured, err := claimer.ClaimCompatExpiry(ctx, []playback.SessionExpiryCandidate{{
-		Session:        playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID},
-		InactiveBefore: idleBefore,
-		ByProgress:     c.stalled,
-	}})
+	claim := func(byProgress bool) (bool, error) {
+		claimed, configured, err := claimer.ClaimCompatExpiry(ctx, []playback.SessionExpiryCandidate{{
+			Session:        playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID},
+			InactiveBefore: idleBefore,
+			ByProgress:     byProgress,
+		}})
+		return !configured || claimed[c.sessionID], err
+	}
+	// As for a native play, one whose client went quiet too is an ordinary
+	// idle expiry, whatever its progress. A client's pings reach only the
+	// play's own row, so the claim decides whether it went quiet. One still
+	// in contact can end for its missing progress.
+	end := playbackEnd{Reason: PlaybackEndExpired}
+	var claimed bool
+	var err error
+	if !inContact {
+		claimed, err = claim(false)
+	}
+	if err == nil && !claimed && c.stalled {
+		end.Cause = playback.EndCauseNoProgress
+		claimed, err = claim(true)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "lifecycle sweep could not claim a Jellyfin expiry", "component", "api", "session", c.sessionID, "error", err)
 		return
 	}
-	if configured && !claimed[c.sessionID] {
+	if !claimed {
 		// Media or a report arrived, and the play goes on. It is not recorded
 		// here: activity_at is the play's progress, which a report alone may
 		// not show, and the server that saw any progress saves it.
 		return
-	}
-	end := playbackEnd{Reason: PlaybackEndExpired}
-	if inContact {
-		end.Cause = playback.EndCauseNoProgress
 	}
 	h.endLifecycleFromFacts(ctx, pool, c.sessionID, end, now)
 }

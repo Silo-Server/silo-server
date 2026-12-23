@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
@@ -175,6 +176,25 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 		f.wantEnd(t, idle, recordedEnd{reason: "expired"})
 		f.wantEnd(t, stalledJellyfin.ID, noProgress)
 		f.wantEnd(t, idleJellyfin.ID, recordedEnd{reason: "expired"})
+	})
+	t.Run("Jellyfin expiry judged by the play's own contact", func(t *testing.T) {
+		// The client's pings reach only the play's own row, which the claim reads.
+		pinging, abandoned := f.jellyfinPlay(t, time.Hour), f.jellyfinPlay(t, time.Hour)
+		clock := time.Now()
+		plays := jellycompat.NewDurableCompatPlaybackStore(f.pool, 6*time.Hour, func() time.Time { return clock })
+		put := func(play playback.Session, contact time.Time) {
+			clock = contact
+			plays.Put(jellycompat.PlaybackSession{ID: play.ID, CompatToken: play.ID, UpstreamSessionID: play.ID, UpstreamPlayMethod: "transcode",
+				UserID: jellycompat.PseudoUserID(play.UserID, play.ProfileID).String()})
+			t.Cleanup(func() { plays.Delete(play.ID) })
+		}
+		put(abandoned, clock.Add(-time.Hour))
+		put(pinging, time.Now())
+		h := f.server()
+		h.sessionMgr.(*playback.SessionManager).SetCompatExpiryClaimer(plays.ClaimNativeSessionExpiry)
+		h.sweepLifecycle(t.Context(), f.pool, time.Now())
+		f.wantEnd(t, pinging.ID, recordedEnd{reason: "expired", cause: playback.EndCauseNoProgress})
+		f.wantEnd(t, abandoned.ID, recordedEnd{reason: "expired"})
 	})
 	t.Run("a later end without a lifecycle clears the cause", func(t *testing.T) {
 		store := NewPGPlaybackAdminStore(f.pool, nil)
