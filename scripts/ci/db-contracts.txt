@@ -127,10 +127,6 @@
 ./internal/catalog TestSearchRelevancePostgres
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 
-# name_prefix narrows the matches of every text search, relevance and sorted,
-# without changing which matches the search finds, Meilisearch's included.
-./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
-
 # Narrowed reads match the full reads they replace: the id-only ranking window
 # matches PreviewCursorPage, and the media_files columns behind batched item
 # details build the same details as the full row and keep unprobed files

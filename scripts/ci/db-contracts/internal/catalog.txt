@@ -1,0 +1,3 @@
+# A letter jump inside a search lists titles filed under other letters, or
+# titles the search without the letter never finds.
+./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
