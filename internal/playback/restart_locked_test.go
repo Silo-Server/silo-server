@@ -271,7 +271,7 @@ func TestLocalExitMonitorRestartsFilterReinitFailureOnCPUDecode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetDeviceLoad(t)
-			fakeDeviceStat(t, qsvPairDevA)
+			fakeOpenableDevices(t, qsvPairDevA)
 			synctest.Test(t, func(t *testing.T) {
 				const sessionID = "reinit-local"
 				dir := t.TempDir()
@@ -448,7 +448,7 @@ func TestLocalExitMonitorRestartsFailedGPUCompositeOnCPUComposite(t *testing.T) 
 		if strings.Contains(restart, "overlay_cuda") {
 			t.Fatalf("the restart repeated the overlay_cuda graph that had just failed:\n%s", restart)
 		}
-		for _, want := range []string{"\n-hwaccel\ncuda\n", "hwdownload", "hwupload_cuda", "\nh264_nvenc\n"} {
+		for _, want := range []string{"\n-hwaccel\ncuda\n", "hwdownload", "\n-filter_hw_device\ncu\n", "format=nv12,hwupload[vout]", "\nh264_nvenc\n"} {
 			if !strings.Contains(restart, want) {
 				t.Fatalf("the restart is missing %q; it should keep GPU decode and NVENC:\n%s", want, restart)
 			}

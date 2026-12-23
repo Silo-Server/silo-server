@@ -284,9 +284,11 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   policy (`internal/contractspec`): pre-lock, a breaking change against the merge base needs
   an exact entry — operation id, rule id, fingerprint — in
   `contracts/api/v2/breaking-approvals.json`; once `contracts/api/v2/LOCKED` exists no entry
-  applies. A new value on a response enum is additive under the enum rules below, so the policy
-  reports oasdiff's `response-property-enum-value-added` as information that needs no entry,
-  before and after the lock. Two cases stay breaking: an addition paired with a removal on the
+  applies. Adding an optional property to a response object or a new value to a response enum
+  is additive under the lenient-decoding and enum rules below, so the policy reports oasdiff's
+  `response-optional-property-added` and `response-property-enum-value-added` as information
+  that needs no entry, before and after the lock (while adding a required response property
+  remains breaking). Two enum cases stay breaking: an addition paired with a removal on the
   same response property, which is a rename, and a value removed from a request enum, which
   stays closed. The spec lint also requires the variants
   of a `oneOf` to keep a shared required tag (such as `kind`) disjoint, so a new tag value can't make a
@@ -2735,17 +2737,25 @@ administrator section operations after a conflict or a partial multi-request flo
 `web_only` keeps a featured row (a hero banner) on the web app alone. Create and PATCH accept it
 once the capabilities report `web_only`, and every definition answers it. Only a featured row
 keeps it: a save that leaves the row not featured stores `false`, and so does another row taking
-the page's hero spot (`ClearFeaturedForSurface`). A PATCH that makes a row featured stores `false`
+the page's hero spot. A PATCH that makes a row featured stores `false`
 unless it sends `web_only`, so a value an older server left on a demoted row never returns. The
-web shows a page's first featured section as its banner and any later one as a regular row, so
-`web_only` applies to that first featured section only. The viewer section reads (`getHomeLayout`,
-`listHomeSections`, `getHomeSectionItems`, and the three library page equivalents) answer it
-only to a caller whose `X-Silo-Client-Family` is `web`. Any other caller, including one that sends
-no family, never gets it: layouts and lists leave it out and its single-section read answers
+viewer section reads (`getHomeLayout`, `listHomeSections`, `getHomeSectionItems`, and the three
+library page equivalents) answer the page's web-only hero only to a caller whose
+`X-Silo-Client-Family` is `web`. Any other caller, including one that sends no family, never gets
+it: layouts and lists leave it out and its single-section read answers
 `404`. The rule is a positive match because some native callers, such as the tvOS Top Shelf
 extension, send no client headers at all. A profile that turns the row's hero banner off gets a
 regular row, which every client receives. The profile layout editor reads and the catalog browse
 of a section (`source=section`) are not filtered, so the web's See all keeps working.
+
+A page has one hero banner. A create, bulk create, or PATCH that makes a row featured takes the
+hero from every other row on its page in the same transaction; a save of a row that already was
+featured leaves the other rows alone. Administrator definitions saved before this rule can still
+hold several featured rows until an administrator picks a hero, and the administrator section
+reads answer the stored flags. The viewer section reads and the profile section settings resolve
+at most one featured row per page: the first row in display order that the profile made the hero
+itself, else the first featured administrator row. A hidden row or a row of collections is never
+the hero, and every other row answers `featured: false`.
 
 ### Administrator policy document storage
 

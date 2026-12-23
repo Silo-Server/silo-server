@@ -13,9 +13,47 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
+
+// A job that makes a dependency call per item must keep its trace small enough
+// for the backend to keep the work span (#6354), and say how much it left out.
+func TestStartCapsDependencySpansInTheWorkTrace(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { otel.SetTracerProvider(previous); _ = provider.Shutdown(context.Background()) })
+
+	const calls = 1500 // more than dependencySpanLimit
+	ctx, run := Start(t.Context(), "scan", time.Time{})
+	for range calls {
+		_, finish := telemetry.StartDependency(ctx, "postgres", "worker", "select")
+		finish(nil)
+	}
+	run.Finish("success")
+
+	dependencies, unrecorded := 0, int64(0)
+	for _, span := range exporter.GetSpans() {
+		if span.Name != "work.scan" {
+			dependencies++
+			continue
+		}
+		for _, attr := range span.Attributes {
+			if attr.Key == "silo.work.unrecorded_dependency_spans" {
+				unrecorded = attr.Value.AsInt64()
+			}
+		}
+	}
+	if dependencies >= calls || int64(dependencies)+unrecorded != calls {
+		t.Fatalf("work trace recorded %d dependency spans and reported %d unrecorded, want fewer than %d spans with the rest reported", dependencies, unrecorded, calls)
+	}
+}
 
 func TestStartDetachesRequestAttribution(t *testing.T) {
 	t.Setenv("SILO_QUERY_ATTRIBUTION_ENABLED", "true")

@@ -791,7 +791,7 @@ func TestEpisodePatternAgreesAcrossClassifiers(t *testing.T) {
 		"/mixed/Some Movie (2019)/Some Movie (2019).mkv",
 	}
 
-	_, assignments := InferRootAssignments(paths, "mixed", 1, nil)
+	assignments := inferTestRoots(paths, "mixed")
 	for _, filePath := range paths {
 		assignment, ok := assignments[filePath]
 		if !ok {
@@ -820,7 +820,7 @@ func TestMixedLibraryTVDBTaggedShowFolderIsSeries(t *testing.T) {
 		"/mixed/Show (2024) {tvdb-12345}/Show S01E03.mkv",
 		"/mixed/Show (2024) {tvdb-12345}/Show S01E04.mkv",
 	}
-	_, assignments := InferRootAssignments(paths, "mixed", 1, nil)
+	assignments := inferTestRoots(paths, "mixed")
 	keys := map[string]bool{}
 	for _, filePath := range paths {
 		assignment, ok := assignments[filepath.Clean(filePath)]
@@ -839,4 +839,13 @@ func TestMixedLibraryTVDBTaggedShowFolderIsSeries(t *testing.T) {
 	if len(keys) != 1 {
 		t.Fatalf("episodes landed in %d groups %v, want one series group", len(keys), keys)
 	}
+}
+
+func inferTestRoots(paths []string, libraryType string, libraryRoots ...string) map[string]RootAssignment {
+	assignments := make(map[string]RootAssignment, len(paths))
+	inference := NewRootInference(libraryType, libraryRoots...)
+	for _, path := range paths {
+		assignments[path] = inference.Add(path)
+	}
+	return assignments
 }

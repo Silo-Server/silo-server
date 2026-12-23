@@ -78,6 +78,15 @@ function hasText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+// The signed picture. A server without image_url has only the public path, and
+// any other address is ignored so a response cannot name another origin.
+function pictureURL(preset: components["schemas"]["AvatarPreset"]) {
+  const signed = preset.image_url;
+  return hasText(signed) && signed.startsWith(`/api/v2/profile-avatars/${preset.id}.`)
+    ? signed
+    : preset.url;
+}
+
 // Keep the fallback atomic. A malformed response must not send the browser
 // to a different origin or leave a half-working picker.
 export function avatarCategories(catalog: components["schemas"]["AvatarCatalog"]) {
@@ -107,5 +116,8 @@ export function avatarCategories(catalog: components["schemas"]["AvatarCatalog"]
       presetIDs.add(preset.id);
     }
   }
-  return categories;
+  return categories.map((category) => ({
+    ...category,
+    presets: category.presets.map((preset) => ({ ...preset, url: pictureURL(preset) })),
+  }));
 }

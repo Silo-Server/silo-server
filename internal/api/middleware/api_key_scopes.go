@@ -53,6 +53,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|audiobook-groups|people(/[^/]+)?|works/[^/]+|box-sets(/[^/]+)?|items/[^/]+(/(episodes|versions|box-set))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/catalog/(query|letters)$`)},
+		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/catalog/items/batch$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/images/capabilities$`)},
 	),
 	auth.ScopeWatchRead: userEventScope(
@@ -66,6 +67,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/profile/export$`)},
 	),
 	auth.ScopeWatchWrite: userScope(
+		scopeRoute{http.MethodPatch, regexp.MustCompile(`^/api/v2/watched$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/watched/[^/]+$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/watched/[^/]+$`)},
 		// POST /profile/import stays out: it also overwrites the profile's
@@ -75,12 +77,16 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/progress/[^/]+/position$`)},
 		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/(favorites|ratings|watchlist|not-interested)/[^/]+$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/(favorites|ratings|watchlist|not-interested)/[^/]+$`)},
+		scopeRoute{http.MethodPatch, regexp.MustCompile(`^/api/v2/favorites$`)},
+		scopeRoute{http.MethodPatch, regexp.MustCompile(`^/api/v2/watchlist$`)},
+		scopeRoute{http.MethodPatch, regexp.MustCompile(`^/api/v2/ratings$`)},
+		scopeRoute{http.MethodPatch, regexp.MustCompile(`^/api/v2/not-interested$`)},
 	),
 	// The inbox only. One notification is not read by ID: its path would
 	// also match the delivery-settings reads beside it.
 	auth.ScopeNotifications: userEventScope(
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/notifications(/(sync|unread-count|capabilities))?$`)},
-		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/notifications/(read-all|[^/]+/read)$`)},
+		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/notifications/(read|read-all|[^/]+/read)$`)},
 	),
 	auth.ScopeRequests: userScope(
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/(mine|status|search|[0-9]+)$`)},
@@ -136,6 +142,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/capabilities$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/[^/]+$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/(capabilities|activity|people|devices|bandwidth|titles|library|problems|ai)$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/problems/page$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/titles/[^/]+$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/stats/(timeseries|playback-activity|top-activity|downloads)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/users$`)},
@@ -152,6 +159,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/nodes/capabilities$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/server/status$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/catalog/(items|capabilities)$`)},
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/catalog/items/lookup$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/(counts|capabilities)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/[^/]+/(events|poster)$`)},
@@ -163,6 +171,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 	// only to unscoped callers and keys holding this scope.
 	auth.ScopeAdminCatalogPaths: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/catalog/(items|capabilities)$`)},
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/catalog/items/lookup$`)},
 	},
 	auth.ScopeAdminSessionsControl: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions/command-capabilities$`)},
@@ -171,6 +180,21 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 	auth.ScopeAdminAccessGroupsRead: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/access-groups$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/access-groups/[0-9]+$`)},
+	},
+	auth.ScopeAdminOverlays: {
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlays/capabilities$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlays$`)},
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/overlays$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}$`)},
+		{http.MethodPut, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}$`)},
+		{http.MethodPatch, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}$`)},
+		{http.MethodDelete, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
+		{http.MethodPut, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
+		{http.MethodPatch, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlay-images$`)},
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/overlay-images$`)},
+		{http.MethodDelete, regexp.MustCompile(`^/api/v2/admin/overlay-images/[0-9a-f]{64}\.webp$`)},
 	},
 }
 

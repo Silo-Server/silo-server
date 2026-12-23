@@ -150,17 +150,13 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
 `TestStaleFlatSeriesQueueWithAnonymousSiblingRequiresRescan`, and
 `TestConsistentSeriesQueueDoesNotRequireRescan` (`internal/metadata/flat_series_queue_test.go`).
 
-## Ambiguous roots and overrides
+## Ambiguous groups and overrides
 
-- `InferRootAssignments` (`internal/naming/root_inference.go`) marks a root `ambiguous` when its
-  type votes conflict with both episode and movie evidence, when it has no provider tag and
-  either low type confidence or an inferred series type with no title, or when a single-file
-  root contradicts its folder. `InferGroupIdentity` also marks a group ambiguous when folder and
-  file titles disagree and no provider ID settles them. `createOrFindSkeleton`
+- `InferGroupIdentity` marks a group `ambiguous` when folder and file titles disagree and no
+  provider ID settles them. `createOrFindSkeleton`
   (`internal/metadata/service.go`) gives an ambiguous group's item `ItemStatus` `ambiguous`; a
   movie can leave that state when `resolveMovieTitleAmbiguity` confirms its provider IDs.
-  Tests: `TestCollectScannedRoots_ContradictorySingleMovieFileBecomesAmbiguous`,
-  `TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous`.
+  Test: `TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous`.
 - A folder and a file name can carry different IDs from one provider. The folder's ID wins, and
   the file name fills only providers the folder leaves out. The scanner stores a group's IDs this
   way (`naming.GroupProviderIDs`), and the matcher reads path IDs in the same order
@@ -173,9 +169,6 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
   `TestQueuedMovieRerunKeepsMatchedItemProviderIDs`,
   `TestCreateOrFindSkeletonForcedIDBeatsHeuristicFolderID`.
 - Manual overrides win over inference:
-  - A root override makes the deepest overridden ancestor the file's root
-    (`deepestOverrideAncestor`) and replaces the inferred type, title, year, and provider IDs.
-    The root becomes `resolved` with override source `manual`.
   - A group override, which the admin **Override** action on an ambiguous root writes
     (`LibraryHandler.SetRootOverride`), is keyed by the root's content group and does not record
     the root. The scanner applies it to the scanned group and location snapshots
@@ -207,6 +200,9 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
       unmatched. When another writer matched or removed the item first, the queue row records
       an error and the retry reads the item as it now is.
   - A file identity override beats a root override.
+  - A file an admin split off to another title still has its old title's tags in its path. The
+    group stores them only if they anchor the group the file moved to
+    (`naming.CorrectedProviderIDs`). Test: `TestScanIgnoresTagsAFileWasCorrectedAwayFromDB`.
   - A location that identity overrides split across groups is not flagged ambiguous
     (`aggregateLocationState`).
 - Saving an override does not start a scan; the scanner applies it on the next one, and later

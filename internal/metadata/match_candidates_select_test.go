@@ -84,9 +84,8 @@ type loneNoYearTestProvider struct {
 	details *MetadataResult
 }
 
-func (p *loneNoYearTestProvider) Slug() string       { return p.slug }
-func (p *loneNoYearTestProvider) Name() string       { return p.slug }
-func (p *loneNoYearTestProvider) ForTypes() []string { return []string{anchoredItemTypeMovie} }
+func (p *loneNoYearTestProvider) Slug() string { return p.slug }
+func (p *loneNoYearTestProvider) Name() string { return p.slug }
 func (p *loneNoYearTestProvider) Search(_ context.Context, q SearchQuery) ([]SearchResult, error) {
 	return p.search(q)
 }

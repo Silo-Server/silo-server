@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -161,7 +162,7 @@ func TestEnrichWithProvidersRejectsLostLeaseBeforePersistence(t *testing.T) {
 	}
 }
 
-func TestCollectEbookMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
+func TestFindEbookRejectsEachProviderAuthorBeforeMerging(t *testing.T) {
 	providers := []metadata.Provider{
 		&fakeEbookMetadataProvider{
 			slug:    "wrong",
@@ -186,15 +187,15 @@ func TestCollectEbookMetadataRejectsEachProviderAuthorBeforeMerging(t *testing.T
 		},
 	}
 
-	accumulator, _, _, authorMismatch := collectEbookMetadata(context.Background(), enrichmentItemRow{
+	found := findEbook(context.Background(), enrichmentItemRow{
 		ContentID: "shared", Title: "Shared Title", Author: "Right Author",
 	}, providers, nil)
 
-	if !authorMismatch {
+	if !found.AuthorMismatch {
 		t.Fatal("a provider with a contradictory author did not fail the item closed")
 	}
-	if accumulator.Overview != "" || accumulator.HasMetadata {
-		t.Fatalf("contradictory provider metadata was merged before validation: %+v", accumulator)
+	if found.Metadata.Overview != "" || found.Metadata.HasMetadata {
+		t.Fatalf("contradictory provider metadata was merged before validation: %+v", found.Metadata)
 	}
 }
 
@@ -223,7 +224,7 @@ func TestEnrichWithProvidersRetriesProviderErrorBeforeAuthorMismatch(t *testing.
 	}
 }
 
-func TestMergeEbookAuthorCreditsPreservesOtherPeopleKinds(t *testing.T) {
+func TestMergeAuthorsPreservesOtherPeopleKinds(t *testing.T) {
 	existing := []models.ItemPerson{
 		{Person: models.Person{ID: 10, Name: "Old Author"}, Kind: models.PersonKindAuthor, SortOrder: 0},
 		{Person: models.Person{ID: 20, Name: "Manual Writer"}, Kind: models.PersonKindWriter, SortOrder: 1, Character: "essay"},
@@ -233,7 +234,7 @@ func TestMergeEbookAuthorCreditsPreservesOtherPeopleKinds(t *testing.T) {
 		{Person: models.Person{ID: 40, Name: "Provider Author"}, Kind: models.PersonKindAuthor},
 	}
 
-	got := mergeEbookAuthorCredits(existing, authors)
+	got := bookenrich.MergeAuthors(existing, authors)
 
 	if len(got) != 2 {
 		t.Fatalf("merged people len = %d, want 2: %+v", len(got), got)
@@ -539,7 +540,8 @@ func TestPersistReturnsProviderIDFailure(t *testing.T) {
 	e := &Enricher{providerIDs: &fakeEbookProviderIDRepository{replaceErr: replaceErr}}
 	ctx := withEnrichmentClaimCheck(context.Background(), func(context.Context) error { return nil })
 
-	err := e.persist(ctx, "ebook-1", map[string]string{"isbn": "9780306406157"}, &metadata.MetadataResult{
+	err := e.persist(ctx, "ebook-1", &metadata.MetadataResult{
+		ProviderIDs: map[string]string{"isbn": "9780306406157"},
 		HasMetadata: true,
 		Overview:    "remote overview",
 	})
@@ -584,9 +586,8 @@ type fakeEbookMetadataProvider struct {
 	result    *metadata.MetadataResult
 }
 
-func (f *fakeEbookMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) Name() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) ForTypes() []string { return []string{"ebook"} }
+func (f *fakeEbookMetadataProvider) Slug() string { return f.slug }
+func (f *fakeEbookMetadataProvider) Name() string { return f.slug }
 func (f *fakeEbookMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }
@@ -721,10 +722,10 @@ func TestEbookWithoutAnAuthorNeedsTheWholeTitle(t *testing.T) {
 				results: []metadata.SearchResult{{Name: tc.candidate, ProviderIDs: map[string]string{"openlibrary": "1"}}},
 			}}
 			// The admitted provider IDs are what GetMetadata fetches by.
-			_, ids, _, _ := collectEbookMetadata(context.Background(), enrichmentItemRow{
+			found := findEbook(context.Background(), enrichmentItemRow{
 				ContentID: "c1", Title: "Raw Stream", Author: tc.author,
 			}, providers, nil)
-			if matched := ids["openlibrary"] == "1"; matched != tc.matched {
+			if matched := found.Metadata.ProviderIDs["openlibrary"] == "1"; matched != tc.matched {
 				t.Fatalf("%q for \"Raw Stream\" (author %q): matched = %v, want %v", tc.candidate, tc.author, matched, tc.matched)
 			}
 		})
@@ -747,8 +748,8 @@ func TestEbookWithoutAnAuthorMatchesTheSearchedTitle(t *testing.T) {
 				slug:    "openlibrary",
 				results: []metadata.SearchResult{{Name: tc.candidate, ProviderIDs: map[string]string{"openlibrary": "1"}}},
 			}}
-			_, ids, _, _ := collectEbookMetadata(context.Background(), enrichmentItemRow{ContentID: "c1", Title: "Dune (2019)"}, providers, nil)
-			if matched := ids["openlibrary"] == "1"; matched != tc.matched {
+			found := findEbook(context.Background(), enrichmentItemRow{ContentID: "c1", Title: "Dune (2019)"}, providers, nil)
+			if matched := found.Metadata.ProviderIDs["openlibrary"] == "1"; matched != tc.matched {
 				t.Fatalf("%q for \"Dune (2019)\": matched = %v, want %v", tc.candidate, matched, tc.matched)
 			}
 		})
@@ -817,5 +818,90 @@ func TestEbookEnrichmentStoresWorkClaimsDB(t *testing.T) {
 		if want := []string{"id:isbn=" + isbn, "work:openlibrary_work=" + work + "/isbn/books-metadata"}; !slices.Equal(got, want) {
 			t.Fatalf("edition %d rows = %q, want %q", i, got, want)
 		}
+	}
+}
+
+// lockingEbookProvider runs edit before it answers, as an admin's edit saved
+// during the provider call would.
+type lockingEbookProvider struct {
+	*fakeEbookMetadataProvider
+	edit func()
+}
+
+func (p *lockingEbookProvider) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	p.edit()
+	return p.fakeEbookMetadataProvider.GetMetadata(ctx, req)
+}
+
+// An edit an admin saves and locks while the providers answer survives the
+// enrichment write; fields left unlocked still take the provider's values.
+func TestEbookEnrichmentKeepsFieldsLockedDuringProviderCallsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	items, people := catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool)
+	e := &Enricher{pool: pool, itemRepo: items, personRepo: people}
+
+	contentID := "ebook-lock-" + uuid.NewString()
+	adminAuthor, providerAuthor := "Admin "+contentID, "Provider "+contentID
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'ebook', 'Book', 'pending', '{}'::text[])`, contentID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE name = ANY($1)`, []string{adminAuthor, providerAuthor})
+	})
+
+	provider := &lockingEbookProvider{
+		fakeEbookMetadataProvider: &fakeEbookMetadataProvider{slug: "books", result: &metadata.MetadataResult{
+			HasMetadata: true, Overview: "Provider overview", Tagline: "Provider tagline",
+			Year: 1999, ReleaseDate: "1999-01-02",
+			Genres: []string{"Provider Genre"}, Studios: []string{"Provider Press"},
+			PosterPath: "https://example.test/provider.jpg",
+			People:     []models.ItemPerson{{Person: models.Person{Name: providerAuthor}, Kind: models.PersonKindAuthor}},
+		}},
+		edit: func() {
+			if err := items.UpdateMetadata(ctx, contentID, &catalog.MetadataUpdate{
+				Overview: new("Admin overview"), Tagline: new("Admin tagline"), Year: new(2020),
+				Genres: new([]string{"Admin Genre"}), PosterPath: new("https://example.test/admin.jpg"),
+				LockedFields: new([]int{
+					int(metadata.FieldOverview), int(metadata.FieldReleaseDates), int(metadata.FieldGenres),
+					int(metadata.FieldPoster), int(metadata.FieldCrew),
+				}),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			id, err := people.FindOrCreate(ctx, models.Person{Name: adminAuthor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := items.ReplacePeople(ctx, contentID, []models.ItemPerson{{Person: models.Person{ID: id}, Kind: models.PersonKindAuthor}}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	outcome, err := e.enrichWithProvidersOutcome(ctx, enrichmentItemRow{ContentID: contentID, Title: "Book"}, []metadata.Provider{provider})
+	if err != nil || outcome != EnrichmentOutcomeSuccess {
+		t.Fatalf("enrich = %q, %v", outcome, err)
+	}
+
+	var got string
+	if err := pool.QueryRow(ctx, `
+		SELECT concat_ws('|', overview, tagline, year, COALESCE(release_date::text, 'no date'), genres::text, studios::text, poster_path,
+			(SELECT string_agg(p.name, ',') FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = mi.content_id))
+		FROM media_items mi WHERE content_id = $1`, contentID).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	want := `Admin overview|Admin tagline|2020|no date|{"Admin Genre"}|{"Provider Press"}|https://example.test/admin.jpg|` + adminAuthor
+	if got != want {
+		t.Fatalf("after enrichment:\n got %s\nwant %s", got, want)
 	}
 }

@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,6 +15,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -420,9 +422,16 @@ export default function ActionBar({
   const playbackController = useWatchPlaybackController();
   const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const suspended = useContext(DialogPortalsSuspended);
+  const [overflowRequested, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageRequested, setManageOpen] = useState(false);
+  if (suspended && (overflowRequested || manageRequested)) {
+    setOverflowOpen(false);
+    setManageOpen(false);
+  }
+  const overflowOpen = !suspended && overflowRequested;
+  const manageOpen = overflowOpen && manageRequested;
   const [managePosition, setManagePosition] = useState<{ left: number; top: number } | null>(null);
   const manageMenuId = useId();
   const manageTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1163,7 +1172,13 @@ export default function ActionBar({
   return (
     <div className="detail-action-bar space-y-2.5" data-compact-mobile={compactMobile || undefined}>
       {/* ── Primary actions ──────────────────────────────────── */}
-      <div className="detail-primary-actions flex flex-wrap items-center gap-3">
+      {/* A remote arriving on the page starts on Play, not on Back, and coming
+          back up to this row returns to the button it left. */}
+      <div
+        data-nav-default
+        data-nav-group
+        className="detail-primary-actions flex flex-wrap items-center gap-3"
+      >
         {/* ── Play button ────────────────────────────────────── */}
         {primaryAction ? (
           <PrimaryActionButton action={primaryAction} />
@@ -1481,7 +1496,10 @@ export default function ActionBar({
           three nowrap trigger buttons) inflates the auto-sized hero column
           past narrow viewports, clipping the whole info column. */}
       {hasStreamControls && (
-        <div className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          data-nav-group
+          className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2"
+        >
           {versions && hasMultipleVersions && selectedVersion && onSelectVersion && (
             <VersionDropdown
               versions={versions}

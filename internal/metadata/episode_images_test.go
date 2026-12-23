@@ -13,9 +13,8 @@ type stillProvider struct {
 	episodes []EpisodeResult
 }
 
-func (p *stillProvider) Slug() string       { return p.slug }
-func (p *stillProvider) Name() string       { return p.slug }
-func (p *stillProvider) ForTypes() []string { return []string{"series"} }
+func (p *stillProvider) Slug() string { return p.slug }
+func (p *stillProvider) Name() string { return p.slug }
 func (p *stillProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return nil, nil
 }

@@ -1,7 +1,9 @@
 import { useCreateHistoryImportRun, useHistoryImportRun } from "@/hooks/queries/history-import";
+import { tasteSeedItemsKey } from "@/hooks/queries/tasteSeed";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
+import { adminStatsKey } from "@/hooks/queries/admin/stats";
 import { adminDownloadPreparationsKey } from "@/api/v2/adminDownloadPreparations";
 import { makePreparation, makePreparationList } from "@/test/downloadPreparations";
 import {
@@ -34,6 +36,7 @@ import {
 import type { ItemDetail, TaskInfo } from "@/api/types";
 import { invalidateCatalogState } from "./realtimeCatalogInvalidation";
 import {
+  ADMIN_STATS_REFRESH_GAP_MS,
   buildEventsUrl,
   EVENTS_ACCESS_CHANGED_CLOSE_CODE,
   EVENTS_AUTHORITY_UNAVAILABLE_CLOSE_CODE,
@@ -701,6 +704,109 @@ describe("RealtimeEventsProvider", () => {
     expect(load).toHaveBeenCalledTimes(3);
   });
 
+  // Reading the stats recounts the whole library, which takes seconds on a
+  // large one, and both events repeat for as long as something plays.
+  it("does not re-read the admin stats on playback events, only on a sessions snapshot", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    mockState.pathname = "/admin";
+    const queryClient = new QueryClient();
+    const authority = captureProfileRequestContext()!;
+    const sessionsKey = adminSessionsKey(authority);
+    const statsKey = adminStatsKey(authority);
+    const loadSessions = vi.fn(async () => []);
+    const loadStats = vi.fn(async () => ({ total_files: 2 }));
+    queryClient.setQueryData(sessionsKey, []);
+    queryClient.setQueryData(statsKey, { total_files: 1 });
+    await renderProvider(
+      queryClient,
+      <>
+        <Observe queryKey={sessionsKey} queryFn={loadSessions} />
+        <Observe queryKey={statsKey} queryFn={loadStats} />
+      </>,
+    );
+    const socket = FakeWebSocket.instances[0]!;
+
+    await act(async () => {
+      socket.emitMessage({
+        type: "event",
+        channel: "sessions",
+        event: "sessions.replaced",
+        data: null,
+      });
+    });
+    await act(async () => {
+      socket.emitMessage({
+        type: "event",
+        channel: "user_state",
+        event: "user_state.changed",
+        data: { profile_id: "primary", content_id: "movie-1", change: "progress" },
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(loadSessions).toHaveBeenCalledTimes(1);
+    expect(loadStats).not.toHaveBeenCalled();
+
+    // A (re)subscription may follow missed catalog events.
+    await act(async () => {
+      socket.emitMessage({ type: "snapshot", channel: "sessions", data: null });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(loadSessions).toHaveBeenCalledTimes(2);
+    expect(loadStats).toHaveBeenCalledTimes(1);
+  });
+
+  // A scan or metadata refresh sends catalog events for as long as it runs. A
+  // read per sweep would start recounts faster than a large library answers.
+  it("spaces the admin stats reads of a catalog event stream, but not a library deletion's", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    mockState.pathname = "/admin";
+    const queryClient = new QueryClient();
+    const statsKey = adminStatsKey(captureProfileRequestContext()!);
+    const reads: number[] = [];
+    const loadStats = async () => {
+      reads.push(Date.now());
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return { total_files: reads.length };
+    };
+    queryClient.setQueryData(statsKey, { total_files: 0 });
+    await renderProvider(queryClient, <Observe queryKey={statsKey} queryFn={loadStats} />);
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const emit = (channel: string, event: string, data: unknown) =>
+      act(async () =>
+        FakeWebSocket.instances[0]!.emitMessage({ type: "event", channel, event, data }),
+      );
+    const catalogEvent = () =>
+      emit("catalog", "catalog.item.changed", { library_id: 3, content_id: "movie-1" });
+
+    let lastEventAt = 0;
+    for (let sent = 0; sent < 20; sent += 1) {
+      lastEventAt = Date.now();
+      await catalogEvent();
+      await advance(2_000);
+    }
+    await advance(40_000);
+    // At once, once more while the events continue, and after the last one.
+    expect(reads).toHaveLength(3);
+    expect(reads[1]! - reads[0]!).toBeGreaterThanOrEqual(ADMIN_STATS_REFRESH_GAP_MS);
+    expect(reads[2]!).toBeGreaterThan(lastEventAt);
+
+    await catalogEvent();
+    expect(reads).toHaveLength(3);
+    await emit("jobs", "job.completed", {
+      id: "delete-1",
+      job_type: "delete_library",
+      status: "completed",
+      requested_at: "2026-01-01T00:00:00Z",
+    });
+    expect(reads).toHaveLength(4);
+  });
+
   it("patches preparation progress in place and re-reads the list on other changes", async () => {
     setProfileId("primary");
     mockState.profile = { id: "primary", has_pin: false };
@@ -1135,6 +1241,8 @@ describe("RealtimeEventsProvider", () => {
     const homeRow = sectionKeys.homeItems("continue-watching");
     const refreshSignal = mediaSurfaceKeys.refreshSignal();
     queryClient.setQueryData(homeRow, { items: [] });
+    const picker = tasteSeedItemsKey(captureProfileRequestContext());
+    queryClient.setQueryData(picker, { pages: [] });
     render(
       <QueryClientProvider client={queryClient}>
         <RealtimeEventsProvider>
@@ -1163,6 +1271,8 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+    // A playback tick must not restart every page of the favorites picker.
+    expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
   it.each([
@@ -2114,15 +2224,18 @@ describe("RealtimeEventsProvider", () => {
       expect(FakeWebSocket.instances).toHaveLength(2);
     });
 
-    it("keeps cached data and the usual backoff on an ordinary close", async () => {
+    it("drops offscreen picker cards across a socket gap and keeps the usual backoff", async () => {
       // No jitter taken off: the first reconnect waits the whole second.
       const random = vi.spyOn(Math, "random").mockReturnValue(0);
       onTestFinished(() => random.mockRestore());
       const queryClient = await renderWithAccessData();
+      const picker = tasteSeedItemsKey(captureProfileRequestContext());
+      queryClient.setQueryData(picker, { pages: ["before the drop"] });
 
       await act(async () => {
         FakeWebSocket.instances[0]!.emitClose();
       });
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
       expect(invalidated(queryClient)).toEqual([false, false, false, false]);
       expect(mockState.refreshAccount).not.toHaveBeenCalled();
 
@@ -2134,6 +2247,9 @@ describe("RealtimeEventsProvider", () => {
         vi.advanceTimersByTime(1);
       });
       expect(FakeWebSocket.instances).toHaveLength(2);
+      queryClient.setQueryData(picker, { pages: ["during the gap"] });
+      await act(async () => FakeWebSocket.instances[1]!.onopen?.());
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
     });
 
     it.each([

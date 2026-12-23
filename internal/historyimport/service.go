@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
@@ -64,7 +65,7 @@ type Service struct {
 	// seriesDrops and nextUp run the pass hiding the shows a source hid from
 	// its Continue Watching (see SetContinueWatchingStores).
 	seriesDrops SeriesDropStore
-	nextUp      NextUpLister
+	nextUp      NextUpEligibility
 	// now dates the drops that pass writes; nil means time.Now.
 	now func() time.Time
 
@@ -97,8 +98,8 @@ func NewService(bgContext context.Context, repo *Repository, storeProvider users
 
 // StartBackgroundWork activates recovery and dispatch after the resolver and
 // observers have been configured. Construction must not consume persisted jobs.
-func (s *Service) StartBackgroundWork() {
-	s.backgroundOnce.Do(func() { s.startStaleRunMonitor(); s.startImportQueue() })
+func (s *Service) StartBackgroundWork(queues *workpoll.Poller) {
+	s.backgroundOnce.Do(func() { s.startStaleRunMonitor(queues); s.startImportQueue(queues) })
 }
 
 // SetLocalNetworkAccess installs the policy for server addresses users supply.

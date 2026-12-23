@@ -240,10 +240,6 @@ func (p *searchThen404MetadataProvider) Slug() string { return p.slug }
 
 func (p *searchThen404MetadataProvider) Name() string { return p.slug }
 
-func (p *searchThen404MetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
-
 func (p *searchThen404MetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
 	return append([]SearchResult(nil), p.searchResults...), nil
 }
@@ -255,10 +251,6 @@ func (p *searchThen404MetadataProvider) GetMetadata(_ context.Context, _ Metadat
 func (p *capturingEpisodeBootstrapProvider) Slug() string { return contentid.ProviderTVDB }
 
 func (p *capturingEpisodeBootstrapProvider) Name() string { return "TVDB episodes" }
-
-func (p *capturingEpisodeBootstrapProvider) ForTypes() []string {
-	return []string{anchoredItemTypeSeries}
-}
 
 func (p *capturingEpisodeBootstrapProvider) GetSeasons(_ context.Context, req SeasonsRequest) ([]SeasonResult, error) {
 	p.providerIDs = copyMap(req.ProviderIDs)
@@ -272,10 +264,6 @@ func (p *capturingEpisodeBootstrapProvider) GetEpisodes(context.Context, Episode
 func (p *searchMetadataProvider) Slug() string { return p.slug }
 
 func (p *searchMetadataProvider) Name() string { return p.slug }
-
-func (p *searchMetadataProvider) ForTypes() []string {
-	return []string{anchoredItemTypeMovie, anchoredItemTypeSeries}
-}
 
 func (p *searchMetadataProvider) Search(_ context.Context, _ SearchQuery) ([]SearchResult, error) {
 	results := make([]SearchResult, len(p.searchResults))
@@ -299,8 +287,6 @@ func (p *searchMetadataProvider) GetMetadata(_ context.Context, _ MetadataReques
 func (p *capturingMetadataProvider) Slug() string { return "capture" }
 
 func (p *capturingMetadataProvider) Name() string { return "capture" }
-
-func (p *capturingMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
 
 func (p *capturingMetadataProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()

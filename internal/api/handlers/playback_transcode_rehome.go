@@ -124,25 +124,6 @@ func isTerminalMoveError(err error) bool {
 		errors.Is(err, errPlaybackSessionEnded)
 }
 
-// moveDeniedV3 reports whether the deny marker ended the playback session or
-// the transport a move rebuilds. The relay checked both before it found the
-// node dead, but a move can run for many seconds, and the relays, not the
-// nodes, are where the marker is enforced.
-func (h *PlaybackHandler) moveDeniedV3(ctx context.Context, sessionID, transportID string) bool {
-	return h.StreamDeny.Denied(ctx, sessionID) || (transportID != sessionID && h.StreamDeny.Denied(ctx, transportID))
-}
-
-// writeMoveDenied answers a move the deny marker stopped: as a denied session
-// when the playback session's own marker is set, and with transportDenied's
-// 410 when only the transport it rebuilds is denied.
-func (h *PlaybackHandler) writeMoveDenied(w http.ResponseWriter, r *http.Request, sessionID string) {
-	if h.StreamDeny.Denied(r.Context(), sessionID) {
-		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
-		return
-	}
-	writePlaybackSessionEnded(w)
-}
-
 // remoteTransportDenied answers 410 when the deny marker revokes the remote
 // transport a relay is about to sign a node request for. The serve lookup
 // already checked the playback session id; a plan-scoped transport has an id
@@ -285,7 +266,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
+		card, _ = h.verifiedStreamCard(streamTokenFromRequest(r), session.ID)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
@@ -631,7 +612,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	hwAccel := node.EffectiveHWAccel(h.playbackConfig().HWAccel)
 	toneMapFilter := ""
 	if card.ToneMapMode != "" {
-		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false)
+		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, card.ToneMapMode, card.ToneMapSourceKind)
 		if err != nil {
 			return err
 		}
@@ -904,7 +885,9 @@ func (h *PlaybackHandler) releaseMovedTransportV3(ctx context.Context, transport
 // replica writes the shared deny marker before it deletes the recipe, so the
 // marker is read before the write and again after it: either that stop's
 // delete lands after the write, or the second read sees the marker and the
-// write is undone.
+// write is undone. While Redis stalls, a stop can delete the recipe before its
+// marker lands (streamDenyWriteWait). A recipe left that way serves nothing,
+// because the marker denies the session once it lands.
 // route.TransportID is the resolved transport id, the store key, never the
 // empty route field of a legacy session.
 func (h *PlaybackHandler) putNodeRecipeIfRouteV3(ctx context.Context, sessionID string, route playback.TranscodeRoute, card playback.RecipeCard) {

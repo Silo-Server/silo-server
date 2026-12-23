@@ -178,6 +178,29 @@ func TestManagerSearchWarningsOmitProviderErrorText(t *testing.T) {
 	}
 }
 
+func TestScoreResultMatchesPunctuatedTitles(t *testing.T) {
+	tests := []struct {
+		name    string
+		title   string
+		release string
+		match   bool
+	}{
+		{"colon", "Die Nibelungen: Siegfried", "Die.Nibelungen.Siegfried.1924.1080p.BluRay.x264-GROUP", true},
+		{"apostrophe", "A Dog's Life", "A.Dogs.Life.1918.1080p.BluRay.x264-GROUP", true},
+		{"different film", "Die Nibelungen: Siegfried", "Die.Nibelungen.Kriemhilds.Revenge.1924.1080p.BluRay.x264-GROUP", false},
+		{"only punctuation", "!!!", "A.Dogs.Life.1918.1080p.BluRay.x264-GROUP", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The request has no year or media info, so only the title can score.
+			score := ScoreResult(SubtitleResult{ReleaseName: tt.release}, SearchRequest{Title: tt.title})
+			if got := score > 0; got != tt.match {
+				t.Errorf("title matched = %v (score %.1f), want %v", got, score, tt.match)
+			}
+		})
+	}
+}
+
 func TestManagerDownloadRejectsOversizedProviderResult(t *testing.T) {
 	repo := newMockSubtitleRepo()
 	blobs := newMockBlobStore()

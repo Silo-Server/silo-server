@@ -117,6 +117,38 @@ func TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres(t *testi
 	}
 }
 
+// A play still waiting to be sent to a watch provider follows its title through
+// a merge, and another title's play stays where it is.
+func TestCanonicalizeMediaItemReferencesMovesHistoryExportsPostgres(t *testing.T) {
+	tx, source, canonical := beginMergeTestTx(t)
+	if _, err := tx.Exec(t.Context(), `
+		WITH u AS (INSERT INTO users(username,role) VALUES($1,'user') RETURNING id),
+		p AS (INSERT INTO user_profiles(user_id,id,name) SELECT id, $1, 'Merge test' FROM u RETURNING user_id, id),
+		c AS (INSERT INTO watch_provider_connections(provider,user_id,profile_id) SELECT 'trakt', user_id, id FROM p RETURNING id)
+		INSERT INTO watch_provider_history_exports(connection_id,history_id,media_item_id,watched_at,provider_item_key,status)
+		SELECT c.id, $1 || e.id, e.item, now(), 'tmdb:1', 'pending' FROM c, (VALUES ('-1', $2), ('-2', $2), ('-3', 'other')) e(id, item)`,
+		source, source); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := canonicalizeMediaItemReferencesTx(t.Context(), tx, source, canonical); err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+
+	rows, err := tx.Query(t.Context(), `SELECT media_item_id FROM watch_provider_history_exports
+		WHERE history_id LIKE $1 || '-%' ORDER BY history_id`, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{canonical, canonical, "other"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("exports after merge = %v, want %v", got, want)
+	}
+}
+
 // A drift repair of an item waits for an admin's ID edit holding that item,
 // rather than deleting the item's provider rows first and deadlocking with
 // the edit's own delete of one of them, and then leaves the edited ID alone

@@ -56,12 +56,15 @@ func (s *S3) PutStream(ctx context.Context, key string, r io.Reader, contentType
 }
 
 // PutStreamParts streams an object as a multipart upload of partSize-byte
-// parts, for objects too large for the default part size's part count.
-func (s *S3) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error {
+// parts, for objects too large for the default part size's part count,
+// sending up to concurrency parts at once (see s3client.PutOptions).
+func (s *S3) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error {
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, partSize, putOptionsFor(key))
+	opts := putOptionsFor(key)
+	opts.Concurrency = concurrency
+	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, partSize, opts)
 }
 func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {

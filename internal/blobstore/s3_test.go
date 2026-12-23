@@ -249,7 +249,7 @@ func TestS3WritesCacheControlByKey(t *testing.T) {
 			return s.PutStream(t.Context(), key, bytes.NewReader(large), "")
 		}},
 		{"PutStreamParts multipart", "CreateMultipartUpload", func(s *S3, key string) error {
-			return s.PutStreamParts(t.Context(), key, bytes.NewReader(large), "", 0)
+			return s.PutStreamParts(t.Context(), key, bytes.NewReader(large), "", 0, 1)
 		}},
 		{"CreateExclusive", "PutObject", func(s *S3, key string) error {
 			return s.CreateExclusive(t.Context(), key, strings.NewReader("image"), "")

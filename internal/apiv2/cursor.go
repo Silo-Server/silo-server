@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,6 +111,10 @@ func scopeDigest(scope access.Scope) string {
 	// within it, and a profile can change it without a policy revision.
 	if quality := access.NormalizePlaybackQuality(scope.MaxPlaybackQuality); quality != "" {
 		parts = append(parts, "quality="+quality)
+	}
+	// Same rule: excluding a tag changes which rows a page holds.
+	if len(scope.ExcludedTags) > 0 {
+		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", scope.ExcludedTags))
 	}
 	canonical := strings.Join(parts, "\x00")
 	sum := sha256.Sum256([]byte(canonical))

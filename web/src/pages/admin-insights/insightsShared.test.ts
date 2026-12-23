@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildProblemTimeline } from "./problemTimeline";
 
 import { buildAdminPlaybackHistoryQuery } from "@/hooks/queries/admin/history";
 import {
@@ -162,4 +163,53 @@ describe("buildActivityBucketGrid & formatActivityBucketLabel", () => {
     const monthLabel = formatActivityBucketLabel(Date.parse("2026-11-01T00:00:00Z"), "month");
     expect(monthLabel).toContain("2026");
   });
+});
+
+it("keeps quiet local days across DST and counts attempts separately from sessions", () => {
+  const { buckets } = buildProblemTimeline(
+    {
+      from: "2026-03-28T23:00:00Z",
+      to: "2026-03-31T22:00:00Z",
+      tz: "Europe/Copenhagen",
+      timeline: [
+        {
+          date: "2026-03-31",
+          failed_starts: 3,
+          heavy_buffering: 0,
+          ended_before_picture: 1,
+          fault: 0,
+          not_supported: 1,
+          policy: 8,
+        },
+      ],
+    },
+    ["fault", "not_supported", "policy"],
+  );
+  expect(buckets.map((b) => b.segments)).toEqual([
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 1, 8],
+  ]);
+});
+it("combines busy days and includes the final partial bucket over a long range", () => {
+  const row = {
+    failed_starts: 3,
+    heavy_buffering: 1,
+    ended_before_picture: 0,
+    fault: 1,
+    not_supported: 0,
+    policy: 4,
+  };
+  const { buckets } = buildProblemTimeline(
+    {
+      from: "2026-01-01T00:00:00Z",
+      to: "2026-02-01T00:00:00Z",
+      tz: "UTC",
+      timeline: ["2026-01-01", "2026-01-02", "2026-01-31"].map((date) => ({ ...row, date })),
+    },
+    ["failed_starts", "heavy_buffering", "ended_before_picture"],
+  );
+  expect(buckets).toHaveLength(16);
+  expect(buckets[0]?.segments).toEqual([6, 2, 0]);
+  expect(buckets.at(-1)).toMatchObject({ end: Date.parse("2026-01-31"), segments: [3, 1, 0] });
 });

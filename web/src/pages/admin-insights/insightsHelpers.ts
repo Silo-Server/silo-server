@@ -262,7 +262,7 @@ export function buildDailyUtcGrid(firstDate: string, lastDate: string): string[]
   return days;
 }
 
-function isoCalendarDateInTz(iso: string, tz: string): string | null {
+export function isoCalendarDateInTz(iso: string, tz: string): string | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   try {

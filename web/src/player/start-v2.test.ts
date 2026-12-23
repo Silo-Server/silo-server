@@ -9,7 +9,12 @@ import {
 } from "./protocol-v3.fixtures";
 import { PLAN_SUMMARY_WAIT_MS, reportRouteEventV2 } from "./route-events-v2";
 import { resetSessionMutations, sessionInstallation } from "./session-mutations";
-import { playbackCapabilitiesV2, resetPlaybackCapabilitiesV2, startPlaybackV2 } from "./start-v2";
+import {
+  bufferingQualityWire,
+  playbackCapabilitiesV2,
+  resetPlaybackCapabilitiesV2,
+  startPlaybackV2,
+} from "./start-v2";
 
 const startEnded = vi.hoisted(() => vi.fn());
 vi.mock("./bandwidth-probe", async (importOriginal) => ({
@@ -77,6 +82,25 @@ afterEach(() => {
 });
 
 describe("startPlaybackV2", () => {
+  it("keeps native High 10 playback on older servers when only MSE rejects it", () => {
+    const body = fixtureStartRequestV3();
+    body.client_capabilities.video_decode = [
+      { codec: "h264", bit_depths: [8, 10], hardware: false },
+    ];
+    body.client_playback_context.deliveries.hls!.features.push("h264_8bit_only_v1");
+    const legacy = bufferingQualityWire(body, []);
+    expect(legacy.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8]);
+    body.client_playback_context.deliveries.progressive = {
+      ...body.client_playback_context.deliveries.hls!,
+      features: [],
+    };
+    const native = bufferingQualityWire(body, []);
+    expect(native.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8, 10]);
+    body.client_playback_context.deliveries.progressive.features.push("h264_8bit_only_v1");
+    const current = bufferingQualityWire(body, ["h264_8bit_only_v1"]);
+    expect(current.client_capabilities.video_decode?.[0]?.bit_depths).toEqual([8, 10]);
+  });
+
   // A start's hold on speed tests ends when it loads nothing.
   it("ends the hold on speed tests when the start is refused", async () => {
     vi.stubGlobal(

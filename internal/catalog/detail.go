@@ -247,13 +247,17 @@ type ItemDetail struct {
 	Studios          []string     `json:"studios"`
 	Networks         []string     `json:"networks"`
 	Countries        []string     `json:"countries,omitempty"`
-	LockedFields     []int        `json:"locked_fields,omitempty"`
-	FirstAirDate     *string      `json:"first_air_date,omitempty"`
-	LastAirDate      *string      `json:"last_air_date,omitempty"`
-	ReleaseDate      *string      `json:"release_date,omitempty"`
-	AirTime          *string      `json:"air_time,omitempty"`
-	AirTimezone      *string      `json:"air_timezone,omitempty"`
-	ShowStatus       string       `json:"show_status,omitempty"`
+	// CustomTags are the movie's or series' custom tags, non-nil once
+	// AttachCustomTags loaded them for a viewer who curates the item's
+	// metadata and nil otherwise. /api/v1 never carries them (json:"-").
+	CustomTags   []string `json:"-"`
+	LockedFields []int    `json:"locked_fields,omitempty"`
+	FirstAirDate *string  `json:"first_air_date,omitempty"`
+	LastAirDate  *string  `json:"last_air_date,omitempty"`
+	ReleaseDate  *string  `json:"release_date,omitempty"`
+	AirTime      *string  `json:"air_time,omitempty"`
+	AirTimezone  *string  `json:"air_timezone,omitempty"`
+	ShowStatus   string   `json:"show_status,omitempty"`
 
 	// Presigned image URLs.
 	PosterURL         string `json:"poster_url,omitempty"`
@@ -805,6 +809,19 @@ type WatchDetail struct {
 	PosterThumbhash   string `json:"-"`
 	BackdropURL       string `json:"-"`
 	BackdropThumbhash string `json:"-"`
+	// files are the rows Versions was built from.
+	files []*models.MediaFile
+}
+
+// File returns the media file behind one of the detail's versions as the
+// detail read it, or nil when it read none with that ID.
+func (d *WatchDetail) File(id int) *models.MediaFile {
+	for _, file := range d.files {
+		if file != nil && file.ID == id {
+			return file
+		}
+	}
+	return nil
 }
 
 func (d ItemDetail) MarshalJSON() ([]byte, error) {
@@ -1913,7 +1930,7 @@ func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID strin
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -3857,7 +3874,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -4106,6 +4123,7 @@ func (s *DetailService) newWatchDetail(
 		Credits:          credits,
 		Recap:            recap,
 		Preview:          preview,
+		files:            files,
 	}
 }
 
@@ -5667,4 +5685,18 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		return nil
 	}
 	return &o
+}
+
+// AttachCustomTags loads a movie's or series' custom tags into detail, for a
+// viewer who curates its metadata. Other item types carry none.
+func (s *DetailService) AttachCustomTags(ctx context.Context, detail *ItemDetail) error {
+	if s == nil || s.itemRepo == nil || detail == nil || (detail.Type != AdminCatalogTypeMovie && detail.Type != AdminCatalogTypeSeries) {
+		return nil
+	}
+	tags, err := s.itemRepo.CustomTags(ctx, detail.ContentID)
+	if err != nil {
+		return err
+	}
+	detail.CustomTags = nonNilStringSlice(tags)
+	return nil
 }

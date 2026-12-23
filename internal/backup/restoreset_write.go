@@ -2,11 +2,13 @@ package backup
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,11 +34,15 @@ type restoreSetBuild struct {
 	collections []collectionRow
 	// indexSHA256 is the written index's digest, for the manifest.
 	indexSHA256 string
+	spool       documentSpool
 }
 
+// builtDocument is one document waiting to be written: in the build's spool,
+// or in data when the spool could not take it.
 type builtDocument struct {
-	path string
-	data []byte
+	file   FileDigest
+	offset int64
+	data   []byte
 }
 
 type builtPlugin struct {
@@ -55,12 +61,17 @@ type restoreSetMeta struct {
 
 // buildRestoreSet reads every section from the snapshot transaction that
 // exported the dump's snapshot, so the restore set and the dump describe the
-// same database state.
-func buildRestoreSet(ctx context.Context, tx pgx.Tx, meta restoreSetMeta) (*restoreSetBuild, error) {
+// same database state. The caller closes the build's spool.
+func buildRestoreSet(ctx context.Context, tx pgx.Tx, meta restoreSetMeta) (_ *restoreSetBuild, err error) {
 	b := &restoreSetBuild{index: RestoreSetIndex{
 		Format: restoreSetFormat, Version: restoreSetVersion,
 		ServerID: meta.serverID, SiloVersion: meta.version, CreatedAt: meta.createdAt.UTC(), KeyCheck: meta.keyCheck,
 	}}
+	defer func() {
+		if err != nil {
+			b.spool.close()
+		}
+	}()
 	settings, err := readSettingRows(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -114,8 +125,9 @@ func (b *restoreSetBuild) addDocument(spec sectionSpec, name string, doc any, co
 // addFile queues a document for the archive and returns its index entry.
 func (b *restoreSetBuild) addFile(path string, data []byte) FileDigest {
 	sum := sha256.Sum256(data)
-	b.docs = append(b.docs, builtDocument{path: path, data: data})
-	return FileDigest{Path: path, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+	file := FileDigest{Path: path, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+	b.docs = append(b.docs, b.spool.add(file, data))
+	return file
 }
 
 // appendSectionBlobs lists each blob once, keeping only keys the section may
@@ -651,8 +663,9 @@ func readItemArtwork(ctx context.Context, tx pgx.Tx) ([]ItemArtworkEntry, error)
 }
 
 // writeSnapshotPart writes the index, the documents, and each plugin archive
-// read from the snapshot. A stored archive that no longer matches the digest
-// the index recorded fails the backup.
+// read from the snapshot. A document or a stored archive that no longer
+// matches the digest the index recorded fails the backup: a restore would
+// refuse the whole set.
 func (b *restoreSetBuild) writeSnapshotPart(ctx context.Context, tw *tar.Writer, tx pgx.Tx) error {
 	sort.SliceStable(b.index.Sections, func(i, j int) bool {
 		return sectionOrder(b.index.Sections[i].ID) < sectionOrder(b.index.Sections[j].ID)
@@ -667,8 +680,12 @@ func (b *restoreSetBuild) writeSnapshotPart(ctx context.Context, tw *tar.Writer,
 		return err
 	}
 	for _, d := range b.docs {
-		if err := writeTarFile(tw, d.path, d.data, b.index.CreatedAt); err != nil {
+		sum := sha256.New()
+		if err := writeTarStream(tw, d.file.Path, io.TeeReader(b.spool.open(d), sum), d.file.Size, b.index.CreatedAt); err != nil {
 			return err
+		}
+		if hex.EncodeToString(sum.Sum(nil)) != d.file.SHA256 {
+			return fmt.Errorf("the restore set document %s changed in the temporary directory before it was written", d.file.Path)
 		}
 	}
 	for _, p := range b.plugins {
@@ -699,42 +716,29 @@ func sectionOrder(id string) int {
 }
 
 func writeTarFile(tw *tar.Writer, name string, data []byte, at time.Time) error {
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), ModTime: at, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
+	return writeTarStream(tw, name, bytes.NewReader(data), int64(len(data)), at)
+}
+
+func writeTarStream(tw *tar.Writer, name string, r io.Reader, size int64, at time.Time) error {
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: size, ModTime: at, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
 		return err
 	}
-	_, err := tw.Write(data)
+	n, err := io.Copy(tw, r)
+	if err == nil && n != size {
+		err = fmt.Errorf("%s: read %d of %d bytes: %w", name, n, size, io.ErrUnexpectedEOF)
+	}
 	return err
 }
 
 // writeBlobPart copies the section blobs after the snapshot closed. A key
 // gone by then is left out; the reader reports it as missing.
 func (b *restoreSetBuild) writeBlobPart(ctx context.Context, tw *tar.Writer, stores blobStores) error {
-	written := map[string]bool{}
-	var result blobCopyResult
+	copies := make([]blobCopy, 0, len(b.blobs))
 	for _, ref := range b.blobs {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		store := stores[ref.store]
-		if store == nil {
-			continue
-		}
-		found, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+ref.key, ref.key, written, &result)
-		if err != nil {
-			return err
-		}
-		if !found || !ref.ladder {
-			continue
-		}
-		siblings, err := ladderSiblings(ctx, store, ref.key)
-		if err != nil {
-			return err
-		}
-		for _, key := range siblings {
-			if _, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+key, key, written, &result); err != nil {
-				return err
-			}
+		if store := stores[ref.store]; store != nil {
+			copies = append(copies, blobCopy{ref: ref, store: store, dir: restoreSetBlobDir})
 		}
 	}
-	return nil
+	var result blobCopyResult
+	return copyBlobs(ctx, tw, copies, blobReadAheadBytes, &result, func(blobRef) {})
 }

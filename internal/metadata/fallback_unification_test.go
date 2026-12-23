@@ -90,10 +90,8 @@ type stubPersonProvider struct {
 	detail *PersonDetailResult
 }
 
-func (p stubPersonProvider) Slug() string       { return p.slug }
-func (p stubPersonProvider) Name() string       { return p.slug }
-func (p stubPersonProvider) ForTypes() []string { return []string{"person"} }
-
+func (p stubPersonProvider) Slug() string { return p.slug }
+func (p stubPersonProvider) Name() string { return p.slug }
 func (p stubPersonProvider) GetPersonDetail(context.Context, PersonDetailRequest) (*PersonDetailResult, error) {
 	return p.detail, nil
 }

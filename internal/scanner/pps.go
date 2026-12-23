@@ -127,47 +127,7 @@ func nextStartCode(data []byte, from int) int {
 // before it and the raw payload can be read directly. Returns false when the
 // payload is too short or malformed.
 func ppsParameterSetID(rbsp []byte) (uint, bool) {
-	br := bitReader{data: rbsp}
-	return br.readUE()
-}
-
-type bitReader struct {
-	data []byte
-	pos  int // bit position
-}
-
-func (b *bitReader) readBit() (uint, bool) {
-	if b.pos/8 >= len(b.data) {
-		return 0, false
-	}
-	bit := (b.data[b.pos/8] >> (7 - uint(b.pos%8))) & 1
-	b.pos++
-	return uint(bit), true
-}
-
-// readUE decodes an unsigned Exp-Golomb value.
-func (b *bitReader) readUE() (uint, bool) {
-	zeros := 0
-	for {
-		bit, ok := b.readBit()
-		if !ok {
-			return 0, false
-		}
-		if bit == 1 {
-			break
-		}
-		zeros++
-		if zeros > 31 {
-			return 0, false
-		}
-	}
-	val := uint(0)
-	for i := 0; i < zeros; i++ {
-		bit, ok := b.readBit()
-		if !ok {
-			return 0, false
-		}
-		val = (val << 1) | bit
-	}
-	return (1 << uint(zeros)) - 1 + val, true
+	r := bitReader{data: rbsp}
+	id := r.ue()
+	return uint(id), r.err == nil
 }

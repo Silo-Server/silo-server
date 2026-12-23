@@ -80,22 +80,57 @@ watched_activity AS (
 
 // recentCompletedItemIDsQuery lists a profile's most recently completed
 // titles that are still in the catalog and of the media types bound at $4
-// (recommendableMediaTypes). Progress outlives a deleted item, and an episode
+// (recommendableMediaTypes), as found in its latest $5 completions, or in all
+// of them when $5 is NULL. Progress outlives a deleted item, and an episode
 // of a deleted series no longer rolls up to it, so a dead ID would otherwise
-// take an anchor's place; a finished book is passed over the same way.
-var recentCompletedItemIDsQuery = fmt.Sprintf(`
-	WITH %s
-	SELECT item_id
-	FROM   watched_activity
-	WHERE  user_id = $1 AND profile_id = $2 AND completed = true
-	  AND  EXISTS (
-		SELECT 1 FROM media_items mi
-		WHERE  mi.content_id = watched_activity.item_id AND mi.type = ANY($4)
-	  )
-	GROUP  BY item_id
-	ORDER  BY MAX(updated_at) DESC, item_id ASC
-	LIMIT  $3
-`, watchedActivityCTE)
+// take an anchor's place. Finished books are of no such type and not read.
+//
+// Each row also tells whether these were all the completions, and whether the
+// title was completed after the oldest of them, which fixes its place whatever
+// the older ones hold. A profile with no such title gets one row without one.
+const recentCompletedItemIDsQuery = `
+	WITH recent AS MATERIALIZED (
+		SELECT media_item_id, updated_at
+		FROM   user_watch_progress
+		WHERE  user_id = $1 AND profile_id = $2 AND completed = true
+		ORDER  BY updated_at DESC, media_item_id DESC
+		LIMIT  $5
+	), titles AS (
+		SELECT COALESCE(e.series_id, recent.media_item_id) AS item_id,
+		       MAX(recent.updated_at) AS completed_at
+		FROM   recent
+		LEFT JOIN episodes e ON e.content_id = recent.media_item_id
+		WHERE  NOT EXISTS (
+			SELECT 1
+			FROM   user_history_hidden_items hhi
+			WHERE  hhi.user_id = $1
+			  AND  hhi.profile_id = $2
+			  AND  hhi.media_item_id = recent.media_item_id
+			  AND  recent.updated_at <= hhi.hidden_before
+		)
+		GROUP  BY 1
+	)
+	SELECT latest.item_id,
+	       COALESCE(span.completions < $5, true),
+	       COALESCE(latest.completed_at > span.oldest, false)
+	FROM   (SELECT COUNT(*) AS completions, MIN(updated_at) AS oldest FROM recent) span
+	LEFT JOIN LATERAL (
+		SELECT item_id, completed_at
+		FROM   titles
+		WHERE  EXISTS (
+			SELECT 1 FROM media_items mi
+			WHERE  mi.content_id = titles.item_id AND mi.type = ANY($4)
+		)
+		ORDER  BY completed_at DESC, item_id ASC
+		LIMIT  $3
+	) latest ON true
+	ORDER  BY latest.completed_at DESC, latest.item_id ASC
+`
+
+// recentCompletionsPerTitle is how many of a profile's latest completions
+// GetRecentCompletedItemIDs reads for each title it wants before it reads all
+// of them: a series is one title however many of its episodes were watched.
+const recentCompletionsPerTitle = 50
 
 // recommendableMediaTypes are the media types every recommendation row
 // offers: the personal rows (For You, the cluster rows and type supplements,
@@ -152,79 +187,21 @@ const (
 	catalogRatingOrderSQL = notableSQL + ` DESC, ` + ratingTierSQL + ` DESC, ` + guardedIMDbRatingSQL + ` DESC NULLS LAST, ` + guardedTMDBRatingSQL + ` DESC NULLS LAST`
 )
 
-// tasteSeedGenreRoundRobinBase is how many of the picker's best candidates
-// are interleaved by genre, so its first pages show every genre's leader
-// rather than the server's most-watched genres only.
-const tasteSeedGenreRoundRobinBase = 600
-
-// tasteSeedCandidateQuery builds the taste-seed picker query, which answers
-// each candidate's content ID and first genre in rank order: server
-// engagement, then rating reliability and rating, then recency. conditions
-// are the caller's predicates; limit and offset bind at limitArg and
-// limitArg+1.
-func tasteSeedCandidateQuery(conditions []string, limitArg int) string {
-	conditions = append([]string{
-		recommendationItemEligibilityWhereClause("mi"),
-		"mi.poster_path IS NOT NULL",
-		"mi.poster_path <> ''",
-	}, conditions...)
-	return fmt.Sprintf(`
-			WITH %s,
-			watched_counts AS (
-				SELECT item_id, COUNT(DISTINCT watcher_id) AS watch_count
-				FROM   watched_activity
-				WHERE  updated_at > NOW() - INTERVAL '180 days'
-				GROUP  BY item_id
-			)
-			SELECT mi.content_id, COALESCE(mi.genres[1], '')
-			FROM   media_items mi
-			LEFT JOIN watched_counts wc ON wc.item_id = mi.content_id
-			WHERE  %s
-			ORDER  BY COALESCE(wc.watch_count, 0) DESC,
-			          %s,
-			          mi.year DESC NULLS LAST,
-			          mi.content_id ASC
-			LIMIT  $%d OFFSET $%d`, watchedActivityCTE, strings.Join(conditions, " AND "), catalogRatingOrderSQL, limitArg, limitArg+1)
-}
-
-// tasteSeedCandidate is a picker candidate and its first genre: the first
-// genre its provider lists, not a true primary genre.
-type tasteSeedCandidate struct {
-	id, firstGenre string
-}
-
-// interleaveByGenre reorders ranked candidates genre by genre: every first
-// genre's best candidate, then every genre's second, and so on, each round
-// in rank order.
-func interleaveByGenre(ranked []tasteSeedCandidate) []string {
-	rounds := make([]int, len(ranked))
-	seen := map[string]int{}
-	for i, c := range ranked {
-		rounds[i] = seen[c.firstGenre]
-		seen[c.firstGenre]++
-	}
-	order := make([]int, len(ranked))
-	for i := range order {
-		order[i] = i
-	}
-	sort.SliceStable(order, func(a, b int) bool { return rounds[order[a]] < rounds[order[b]] })
-	ids := make([]string, len(order))
-	for i, idx := range order {
-		ids[i] = ranked[idx].id
-	}
-	return ids
-}
-
 // Repo provides database operations for the recommendation system.
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
 	topGenre    topGenreCache
+	tasteSeed   *catalog.IDListCache
 }
 
 // NewRepo creates a new Repo with the given connection pool.
 func NewRepo(pool *pgxpool.Pool) *Repo {
-	return &Repo{pool: pool, titleCounts: newTitleCountCache()}
+	return &Repo{
+		pool:        pool,
+		titleCounts: newTitleCountCache(),
+		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
+	}
 }
 
 func (r *Repo) withHNSWCandidateScan(ctx context.Context, fn func(pgx.Tx) error) error {
@@ -1302,6 +1279,17 @@ const getRecommendationCacheQuery = `
 		  AND  expires_at     > NOW()
 		  AND  `
 
+// listRecommendationCacheQuery is getRecommendationCacheQuery for several rec
+// types at once.
+const listRecommendationCacheQuery = `
+		SELECT rec_type, items
+		FROM   recommendation_cache
+		WHERE  profile_id     = $1
+		  AND  rec_type       = ANY($2)
+		  AND  source_item_id = ''
+		  AND  expires_at     > NOW()
+		  AND  `
+
 // recommendationCacheLookup builds the read for one cache row. Global rows are
 // matched with user_id IS NULL and account rows with user_id = $4; both keep
 // the identity index usable, which IS NOT DISTINCT FROM would not.
@@ -1404,6 +1392,43 @@ func (r *Repo) GetRecommendationCache(ctx context.Context, userID int, profileID
 		return nil, fmt.Errorf("unmarshaling cached items: %w", err)
 	}
 	return items, nil
+}
+
+// ListRecommendationCache retrieves a profile's cached rows of recTypes that
+// have no source item, or the global ones when userID is GlobalCacheUserID,
+// keyed by rec type. A row that was never cached, or has expired, is missing
+// from the map; one cached empty holds an empty list.
+func (r *Repo) ListRecommendationCache(ctx context.Context, userID int, profileID string, recTypes []string) (map[string][]ScoredItem, error) {
+	query, args := listRecommendationCacheQuery, []any{profileID, recTypes}
+	if userID == GlobalCacheUserID {
+		query += "user_id IS NULL"
+	} else {
+		query += "user_id = $3"
+		args = append(args, userID)
+	}
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list recommendation cache: %w", err)
+	}
+	defer rows.Close()
+
+	cached := make(map[string][]ScoredItem, len(recTypes))
+	for rows.Next() {
+		var recType string
+		var itemsJSON []byte
+		if err := rows.Scan(&recType, &itemsJSON); err != nil {
+			return nil, fmt.Errorf("scan recommendation cache: %w", err)
+		}
+		var items []ScoredItem
+		if err := json.Unmarshal(itemsJSON, &items); err != nil {
+			return nil, fmt.Errorf("unmarshaling cached items: %w", err)
+		}
+		cached[recType] = items
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recommendation cache: %w", err)
+	}
+	return cached, nil
 }
 
 // listCachedGenreSamplersQuery reads the global (user_id NULL) genre samplers.
@@ -1955,41 +1980,65 @@ func (r *Repo) ResolveCanonicalContentRefs(ctx context.Context, contentIDs []str
 	return result, rows.Err()
 }
 
-// GetWatchProgressForUser returns all watch progress entries for a user/profile.
-func (r *Repo) GetWatchProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
-		FROM   user_watch_progress
-		WHERE  user_id = $1 AND profile_id = $2
-		  AND  NOT EXISTS (
-			SELECT 1
-			FROM   user_history_hidden_items hhi
-			WHERE  hhi.user_id = user_watch_progress.user_id
-			  AND  hhi.profile_id = user_watch_progress.profile_id
-			  AND  hhi.media_item_id = user_watch_progress.media_item_id
-			  AND  user_watch_progress.updated_at <= hhi.hidden_before
-		  )`,
-		userID, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("get watch progress: %w", err)
-	}
-	defer rows.Close()
-
-	var result []WatchProgressRow
-	for rows.Next() {
-		var wp WatchProgressRow
-		if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan watch progress: %w", err)
+// EachWatchProgressPage calls page with every watch progress entry of a
+// user/profile, in media item ID order, up to watchProgressPageSize at a time:
+// an imported history can hold hundreds of thousands. page must not keep the
+// slice, which the next page reuses.
+func (r *Repo) EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error {
+	var buf []WatchProgressRow
+	after := ""
+	for {
+		rows, err := r.pool.Query(ctx, `
+			SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
+			FROM   user_watch_progress
+			WHERE  user_id = $1 AND profile_id = $2 AND media_item_id > $3
+			  AND  NOT EXISTS (
+				SELECT 1
+				FROM   user_history_hidden_items hhi
+				WHERE  hhi.user_id = user_watch_progress.user_id
+				  AND  hhi.profile_id = user_watch_progress.profile_id
+				  AND  hhi.media_item_id = user_watch_progress.media_item_id
+				  AND  user_watch_progress.updated_at <= hhi.hidden_before
+			  )
+			ORDER  BY media_item_id
+			LIMIT  $4`,
+			userID, profileID, after, watchProgressPageSize)
+		if err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
 		}
-		result = append(result, wp)
+		buf = buf[:0]
+		for rows.Next() {
+			var wp WatchProgressRow
+			if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan watch progress: %w", err)
+			}
+			buf = append(buf, wp)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
+		}
+		if len(buf) > 0 {
+			if err := page(buf); err != nil {
+				return err
+			}
+			after = buf[len(buf)-1].MediaItemID
+		}
+		if len(buf) < watchProgressPageSize {
+			return nil
+		}
 	}
-	return result, rows.Err()
 }
+
+// watchProgressPageSize is the most progress rows EachWatchProgressPage reads
+// at once. A variable so a test can lower it.
+var watchProgressPageSize = 5000
 
 // ebookReaderProgressForUserQuery maps ebook reader progress onto the
 // WatchProgressRow shape (progress as position with duration 1). Rows hidden
 // via user_history_hidden_items are excluded with the same semantics as
-// GetWatchProgressForUser: hidden when updated_at <= hidden_before, visible
+// EachWatchProgressPage: hidden when updated_at <= hidden_before, visible
 // again once new reading activity lands after hidden_before.
 var ebookReaderProgressForUserQuery = fmt.Sprintf(`
 	SELECT content_id,
@@ -2382,74 +2431,6 @@ func (r *Repo) countTitlesByType(ctx context.Context, filter catalog.AccessFilte
 		counts[i] = byType[mediaType]
 	}
 	return counts, nil
-}
-
-// GetTasteSeedCandidates returns a page of content IDs of
-// recommendableMediaTypes for the taste-seeding picker. Candidates rank by
-// server engagement (most-watched in the last 180 days), then rating
-// reliability and rating score, then recency. This keeps fresh servers from
-// front-loading single-vote TMDB 10.0 obscurities while established servers
-// prioritize what users actually watch. The best
-// tasteSeedGenreRoundRobinBase candidates come first, interleaved by genre
-// (see interleaveByGenre); the rest follow in rank order, so paging continues
-// through the whole catalog. Episodes are resolved to their parent series.
-// Items without a poster are excluded, and so are those filter does not
-// admit, so a restricted profile gets full pages of titles it can pick.
-func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]string, error) {
-	if limit <= 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
-		return []string{}, nil
-	}
-	offset = max(offset, 0)
-	ids := make([]string, 0, limit)
-	if offset < tasteSeedGenreRoundRobinBase {
-		base, err := r.tasteSeedCandidates(ctx, filter, tasteSeedGenreRoundRobinBase, 0)
-		if err != nil {
-			return nil, err
-		}
-		interleaved := interleaveByGenre(base)
-		ids = append(ids, interleaved[min(offset, len(interleaved)):min(offset+limit, len(interleaved))]...)
-		if len(base) < tasteSeedGenreRoundRobinBase {
-			return ids, nil
-		}
-	}
-	// Past the base, positions match rank order.
-	if from := max(offset, tasteSeedGenreRoundRobinBase); offset+limit > from {
-		rest, err := r.tasteSeedCandidates(ctx, filter, offset+limit-from, from)
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range rest {
-			ids = append(ids, c.id)
-		}
-	}
-	return ids, nil
-}
-
-// tasteSeedCandidates reads limit picker candidates in rank order from offset.
-func (r *Repo) tasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]tasteSeedCandidate, error) {
-	conditions := []string{"mi.type = ANY($1)"}
-	args := []any{recommendableMediaTypes}
-	argIdx := 2
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
-	args = append(args, limit, offset)
-
-	rows, err := r.pool.Query(ctx, tasteSeedCandidateQuery(conditions, argIdx), args...)
-	if err != nil {
-		return nil, fmt.Errorf("get taste seed candidates: %w", err)
-	}
-	defer rows.Close()
-
-	candidates := make([]tasteSeedCandidate, 0, limit)
-	for rows.Next() {
-		var c tasteSeedCandidate
-		if err := rows.Scan(&c.id, &c.firstGenre); err != nil {
-			return nil, fmt.Errorf("scan taste seed candidate: %w", err)
-		}
-		candidates = append(candidates, c)
-	}
-	return candidates, rows.Err()
 }
 
 // TopGenre returns GetTopGenres' first genre, or "" when there is none.
@@ -2847,30 +2828,46 @@ func (r *Repo) GetNotInterestedMarks(ctx context.Context, userID int, profileID 
 }
 
 // GetRecentCompletedItemIDs returns the most recently completed canonical item
-// IDs of recommendableMediaTypes for a profile.
+// IDs of recommendableMediaTypes for a profile. The latest completions nearly
+// always hold them, so it reads the whole history only when they do not.
 func (r *Repo) GetRecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error) {
 	if limit <= 0 {
 		return []string{}, nil
 	}
+	ids, settled, err := r.recentCompletedItemIDs(ctx, userID, profileID, limit, new(limit*recentCompletionsPerTitle))
+	if err != nil || settled {
+		return ids, err
+	}
+	ids, _, err = r.recentCompletedItemIDs(ctx, userID, profileID, limit, nil)
+	return ids, err
+}
 
-	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes)
+// recentCompletedItemIDs runs recentCompletedItemIDsQuery over the latest
+// completions, or over all of them when completions is nil. settled reports
+// that reading more would not change the result.
+func (r *Repo) recentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int, completions *int) (ids []string, settled bool, err error) {
+	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes, completions)
 	if err != nil {
-		return nil, fmt.Errorf("get recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("get recent completed item IDs: %w", err)
 	}
 	defer rows.Close()
 
-	ids := make([]string, 0, limit)
+	ids = make([]string, 0, limit)
+	var readAll, placed bool
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan recent completed item ID: %w", err)
+		var id *string
+		if err := rows.Scan(&id, &readAll, &placed); err != nil {
+			return nil, false, fmt.Errorf("scan recent completed item ID: %w", err)
 		}
-		ids = append(ids, id)
+		if id != nil {
+			ids = append(ids, *id)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("iterate recent completed item IDs: %w", err)
 	}
-	return ids, nil
+	// The last title is the oldest, so the others are placed when it is.
+	return ids, readAll || (placed && len(ids) == limit), nil
 }
 
 func scoredItemIDSet(ids []string) map[string]struct{} {
