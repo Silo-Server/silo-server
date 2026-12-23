@@ -1,0 +1,2 @@
+# A scan deletes every book, which has no file of its own, with its favorites.
+./internal/scanner TestBookOutlivesScansUntilItsLastEditionDB

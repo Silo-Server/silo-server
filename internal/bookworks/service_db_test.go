@@ -2,6 +2,7 @@ package bookworks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -469,6 +470,40 @@ func TestEnsureWorkConvergesAcrossServersDB(t *testing.T) {
 	}
 }
 
+// A writer that deletes or edits an edition goes from the edition to its work;
+// EnsureWork goes the other way. It must give way, not deadlock with it: here
+// the writer would be the one PostgreSQL stops.
+func TestEnsureWorkGivesWayToEditionWritersDB(t *testing.T) {
+	s := newShelf(t)
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	second := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	s.ensure(first)
+	workID := s.ensure(second)
+	ctx := t.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, first); err != nil {
+		t.Fatal(err)
+	}
+	waiting, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, err := s.service.ensureOnce(waiting, second); !errors.Is(err, errBooksChanged) {
+		t.Fatalf("EnsureWork beside a writer = %v, want it to start over", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ensure(second); got != workID {
+		t.Fatalf("work = %s after its other edition was deleted, want %s", got, workID)
+	}
+}
+
 // What other writers change on editions reaches the work at once: libraries,
 // the cover, and the end of its last edition.
 func TestWorkFollowsItsEditionsDB(t *testing.T) {
@@ -478,7 +513,7 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	s.ensure(first)
 	workID := s.ensure(second)
 	libraries := func() []string {
-		return s.strings(`SELECT media_folder_id::text FROM media_item_libraries WHERE content_id = $1 ORDER BY media_folder_id`, workID)
+		return s.strings(`SELECT mil.media_folder_id::text FROM media_item_libraries mil WHERE content_id = $1 ORDER BY mil.media_folder_id`, workID)
 	}
 	want := func(ids ...int) {
 		t.Helper()

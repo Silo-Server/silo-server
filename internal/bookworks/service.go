@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 )
 
 const (
@@ -107,6 +108,12 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	// The second read must see what other transactions committed while this
 	// one waited for its locks.
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		// Every statement here probes indexes by ID, so one cached plan fits all
+		// values. Left to choose, PostgreSQL plans each of them again on every
+		// call, which takes three times as long as running them.
+		if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
+			return fmt.Errorf("choosing cached plans: %w", err)
+		}
 		before, err := load(ctx, tx, editionID)
 		if err != nil || before == nil {
 			return err
@@ -131,14 +138,12 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	return workID, err
 }
 
-// unlinked returns the editions without a work, in ID order. Locking them
-// decides which of two servers creates their work. A linked edition is covered
-// by the lock on its work, without which its link cannot change; leaving its
-// own row unlocked lets the triggers go from an edition to its work.
-func (st *state) unlinked() []string {
+// editionIDs returns the editions that have a work, or those without one, in ID
+// order.
+func (st *state) editionIDs(linked bool) []string {
 	var ids []string
 	for id, e := range st.editions {
-		if e.workID == "" {
+		if (e.workID != "") == linked {
 			ids = append(ids, id)
 		}
 	}
@@ -146,6 +151,15 @@ func (st *state) unlinked() []string {
 	return ids
 }
 
+// lock takes the works, then the editions.
+//
+// The lock on an unlinked edition decides which of two servers creates its
+// work. The link of any other edition cannot change without the lock on its
+// work, so for those a key-share lock is enough: it keeps the edition from
+// being deleted under a reference to it. A writer that deletes or edits an
+// edition holds it and may wait for its work, in the trigger that keeps the
+// work in step, so waiting for that writer here would deadlock. EnsureWork
+// gives way and starts over instead.
 func (st *state) lock(ctx context.Context, tx pgx.Tx) error {
 	works := make([]string, 0, len(st.works))
 	for id := range st.works {
@@ -158,11 +172,22 @@ func (st *state) lock(ctx context.Context, tx pgx.Tx) error {
 			return fmt.Errorf("locking works: %w", err)
 		}
 	}
-	if editions := st.unlinked(); len(editions) > 0 {
+	if editions := st.editionIDs(true); len(editions) > 0 {
+		tag, err := tx.Exec(ctx, `
+			SELECT 1 FROM media_items WHERE content_id = ANY($1::text[])
+			ORDER BY content_id FOR KEY SHARE SKIP LOCKED`, editions)
+		if err != nil {
+			return fmt.Errorf("locking linked editions: %w", err)
+		}
+		if tag.RowsAffected() < int64(len(editions)) {
+			return errBooksChanged
+		}
+	}
+	if editions := st.editionIDs(false); len(editions) > 0 {
 		if _, err := tx.Exec(ctx, `
 			SELECT 1 FROM media_items WHERE content_id = ANY($1::text[])
 			ORDER BY content_id FOR NO KEY UPDATE`, editions); err != nil {
-			return fmt.Errorf("locking editions: %w", err)
+			return fmt.Errorf("locking unlinked editions: %w", err)
 		}
 	}
 	return nil
@@ -175,7 +200,7 @@ func (st *state) locked(after *state) bool {
 			return false
 		}
 	}
-	for _, id := range after.unlinked() {
+	for _, id := range after.editionIDs(false) {
 		if e := st.editions[id]; e == nil || e.workID != "" {
 			return false
 		}

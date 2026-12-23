@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -21,6 +20,21 @@ const matchedEditionSQL = `(e.status = 'matched'
 	OR EXISTS (SELECT 1 FROM audiobook_enrichment_state a WHERE a.content_id = e.content_id AND a.outcome = 'success')
 	OR EXISTS (SELECT 1 FROM ebook_enrichment_state b WHERE b.content_id = e.content_id AND b.outcome = 'success'))`
 
+// The field locks of metadata.MetadataField a work can carry. That package
+// imports the scanner, whose tests import this one, so the values are repeated
+// here, as the scanner and the catalog repeat theirs.
+const (
+	fieldName         = 0
+	fieldOverview     = 1
+	fieldGenres       = 2
+	fieldCast         = 4
+	fieldCrew         = 5
+	fieldImages       = 10
+	fieldReleaseDates = 13
+	fieldPoster       = 14
+	fieldSeries       = 18
+)
+
 // workColumns are the media_items columns a work takes from its source
 // edition, and the locks that keep each as an admin set it.
 //
@@ -29,18 +43,18 @@ const matchedEditionSQL = `(e.status = 'matched'
 // all of them. Publisher, language and runtime belong to an edition.
 var workColumns = []struct {
 	name  string
-	locks []metadata.MetadataField
+	locks []int
 }{
-	{"title", []metadata.MetadataField{metadata.FieldName}},
-	{"sort_title", []metadata.MetadataField{metadata.FieldName}},
-	{"original_title", []metadata.MetadataField{metadata.FieldName}},
-	{"overview", []metadata.MetadataField{metadata.FieldOverview}},
-	{"tagline", []metadata.MetadataField{metadata.FieldOverview}},
-	{"genres", []metadata.MetadataField{metadata.FieldGenres}},
-	{"year", []metadata.MetadataField{metadata.FieldReleaseDates}},
-	{"release_date", []metadata.MetadataField{metadata.FieldReleaseDates}},
-	{"poster_path", []metadata.MetadataField{metadata.FieldImages, metadata.FieldPoster}},
-	{"poster_thumbhash", []metadata.MetadataField{metadata.FieldImages, metadata.FieldPoster}},
+	{"title", []int{fieldName}},
+	{"sort_title", []int{fieldName}},
+	{"original_title", []int{fieldName}},
+	{"overview", []int{fieldOverview}},
+	{"tagline", []int{fieldOverview}},
+	{"genres", []int{fieldGenres}},
+	{"year", []int{fieldReleaseDates}},
+	{"release_date", []int{fieldReleaseDates}},
+	{"poster_path", []int{fieldImages, fieldPoster}},
+	{"poster_thumbhash", []int{fieldImages, fieldPoster}},
 	{"default_metadata_language", nil},
 }
 
@@ -104,8 +118,8 @@ func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) err
 	if err != nil {
 		return fmt.Errorf("choosing the source edition of work %s: %w", workID, err)
 	}
-	locked := func(fields ...metadata.MetadataField) bool {
-		return slices.ContainsFunc(fields, func(field metadata.MetadataField) bool { return slices.Contains(locks, int(field)) })
+	locked := func(fields ...int) bool {
+		return slices.ContainsFunc(fields, func(field int) bool { return slices.Contains(locks, field) })
 	}
 
 	tag, err := tx.Exec(ctx, refreshWorkSQL, workID, sourceID)
@@ -139,13 +153,13 @@ func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) err
 		WHERE book_works.source_edition_id IS DISTINCT FROM EXCLUDED.source_edition_id`, workID, sourceID); err != nil {
 		return fmt.Errorf("recording the source edition of work %s: %w", workID, err)
 	}
-	if !locked(metadata.FieldSeries) {
+	if !locked(fieldSeries) {
 		if err := refreshSeries(ctx, tx, workID, sourceID, seriesTable); err != nil {
 			return err
 		}
 	}
 	// The cast and crew locks both cover a book's credits, as on an edition.
-	if locked(metadata.FieldCast, metadata.FieldCrew) {
+	if locked(fieldCast, fieldCrew) {
 		return nil
 	}
 	return s.refreshPeople(ctx, tx, workID, sourceID)
