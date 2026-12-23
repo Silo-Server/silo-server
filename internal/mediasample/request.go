@@ -82,11 +82,12 @@ type Window struct {
 	// the sample, counts as filled. It is set only by the samples fallback,
 	// never sent to another node.
 	verifyKeyframes bool
-	// containerKeyframes keeps the keyframe flags of an MP4's sample table
-	// in a verified window's packet log. FFmpeg's parser otherwise clears
-	// the flag of a packet it cannot read, and a damaged keyframe leaves no
-	// trace. Matroska drops damaged blocks, and some files flag ordinary
-	// pictures as keyframes, which the parser corrects.
+	// containerKeyframes keeps the container's keyframe flags in a verified
+	// window's packet log. FFmpeg's parser otherwise clears the flag of a
+	// packet it cannot read, or does not take for a keyframe, and a lost
+	// keyframe leaves no trace. It also corrects a whole file that flags
+	// ordinary pictures as keyframes, so it stays on when the list only
+	// logged dropped keyframes.
 	containerKeyframes bool
 }
 

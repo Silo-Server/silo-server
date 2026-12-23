@@ -125,9 +125,9 @@ type fakeSheets struct {
 	// has, except inside packetGaps.
 	packetStep float64
 	packetGaps [][2]float64
-	// damagedKeys are keyframe packets of an MP4 whose data is lost. The
-	// sample table still flags them, but ffmpeg's parser clears the flag.
-	damagedKeys []float64
+	// unparsedKeys are packets the container flags as keyframes and ffmpeg's
+	// parser does not, such as keyframes whose data is lost.
+	unparsedKeys []float64
 	// listStart is the start time a list run's input header reports, and
 	// lists the ffconcat lists the runs read.
 	listStart float64
@@ -169,7 +169,7 @@ func (f *fakeSheets) exec(_ context.Context, _ string, args []string, stdin io.R
 				at := int64(math.Round(key * 1000))
 				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
 			}
-			for _, key := range f.damagedKeys {
+			for _, key := range f.unparsedKeys {
 				at, flags := int64(math.Round(key*1000)), ", F=0x0"
 				if slices.Contains(args, "+genpts+noparse") {
 					flags = ""
@@ -313,30 +313,46 @@ func TestRunSheetsFillsMissingSamples(t *testing.T) {
 	}
 }
 
-func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
-	const droppedKeyframe = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
-	var listLog, windowLog string
-	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
-	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
-	window := &fakeSheets{
-		frames:    []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")},
-		packetEnd: 36, keyPackets: []float64{0, 10, 20, 30}, packetStep: 0.5,
+// h264DroppedKeyframe is ffmpeg's log of an H.264 decoder dropping a keyframe.
+const h264DroppedKeyframe = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
+
+// h264Retry fakes an H.264 file whose list decodes only its first sample, and
+// the window that is read instead, which starts out whole.
+type h264Retry struct {
+	list, window       *fakeSheets
+	listLog, windowLog string
+}
+
+func newH264Retry() *h264Retry {
+	return &h264Retry{
+		list: &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}},
+		window: &fakeSheets{
+			frames:    []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")},
+			packetEnd: 36, keyPackets: []float64{0, 10, 20, 30}, packetStep: 0.5,
+		},
 	}
-	runner := Runner{Exec: func(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-		if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
-			_, _ = io.WriteString(stderr, windowLog)
-			return window.exec(ctx, path, args, stdin, stdout, stderr)
-		}
-		if err := list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
-			return err
-		}
-		if slices.Contains(args, "copy") {
-			_, _ = io.WriteString(stderr, "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n")
-		} else {
-			_, _ = io.WriteString(stderr, listLog)
-		}
-		return nil
-	}}
+}
+
+func (f *h264Retry) exec(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
+		_, _ = io.WriteString(stderr, f.windowLog)
+		return f.window.exec(ctx, path, args, stdin, stdout, stderr)
+	}
+	if err := f.list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
+		return err
+	}
+	log := f.listLog
+	if slices.Contains(args, "copy") {
+		log = "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n"
+	}
+	_, _ = io.WriteString(stderr, log)
+	return nil
+}
+
+func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
+	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+	file := newH264Retry()
+	window, runner := file.window, Runner{Exec: file.exec}
 	result, err := runner.Run(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -366,35 +382,12 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 
 	// The hole itself can make the decoder log a dropped keyframe, which
 	// must not excuse the window from the check.
-	listLog = droppedKeyframe
+	file.listLog = h264DroppedKeyframe
 	_, err = runner.Run(t.Context(), req)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want recovery across a hole rejected after a logged drop", err)
 	}
-	listLog = ""
-
-	// An MP4 still lists the packets of the hole, so only their flags show
-	// the lost keyframes.
-	window.keyPackets = []float64{0}
-	window.damagedKeys = []float64{10, 20, 30}
-	list.format = "mov,mp4,m4a,3gp,3g2,mj2"
-	window.packetGaps = nil
-	window.frames = []fakeSheetFrame{timed(10, "0")}
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want an MP4's lost keyframes noticed", err)
-	}
-	list.format = "matroska,webm"
-
-	// Some Matroska files flag ordinary pictures as keyframes. The parser
-	// clears those flags too, and the file is whole.
-	window.damagedKeys = []float64{12, 22}
-	window.keyPackets = []float64{0, 10, 20, 30}
-	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
-	if _, err = runner.Run(t.Context(), req); err != nil {
-		t.Fatalf("a whole file with too many keyframe flags: %v", err)
-	}
-	window.damagedKeys = nil
+	file.listLog = ""
 
 	// A sample whose own keyframe precedes the hole is not stale, even when
 	// the hole starts right at it.
@@ -424,10 +417,39 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want truncated recovery rejected", err)
 	}
-	windowLog = droppedKeyframe
+	file.windowLog = h264DroppedKeyframe
 	_, err = runner.Run(t.Context(), req)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want truncated recovery rejected after a logged drop", err)
+	}
+}
+
+// TestRunSheetsH264RetryReadsKeyframeFlags covers packets that the container
+// flags as keyframes and ffmpeg's parser does not.
+func TestRunSheetsH264RetryReadsKeyframeFlags(t *testing.T) {
+	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+
+	// Damage can leave the packets of lost keyframes listed, so only the
+	// container's flags show them, whatever the list logged.
+	for _, listLog := range []string{"", h264DroppedKeyframe + "[in#0/concat @ 0x55d0] Error during demuxing: Invalid data found when processing input\n"} {
+		file := newH264Retry()
+		file.listLog = listLog
+		file.window.frames = file.window.frames[:1]
+		file.window.keyPackets = []float64{0}
+		file.window.unparsedKeys = []float64{10, 20, 30}
+		_, err := (Runner{Exec: file.exec}).Run(t.Context(), req)
+		if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+			t.Errorf("list log %q: error %v, want lost keyframes noticed", listLog, err)
+		}
+	}
+
+	// Some whole files flag ordinary pictures as keyframes, which the parser
+	// corrects. A list that only dropped keyframes shows the file is whole.
+	file := newH264Retry()
+	file.listLog = h264DroppedKeyframe
+	file.window.unparsedKeys = []float64{12, 22}
+	if _, err := (Runner{Exec: file.exec}).Run(t.Context(), req); err != nil {
+		t.Errorf("a whole file with too many keyframe flags: %v", err)
 	}
 }
 

@@ -574,17 +574,20 @@ must use the returned height and reject chunks whose geometry differs.
   packets starts before the sample (the demuxer skipping a zeroed region of
   a damaged file, which may hide the sample's own keyframe), counts as
   filled, against the normal 10 % limit. A keyframe packet without a time
-  fails the window, since it leaves those samples unknown. For an MP4 that
-  window also demuxes with `+noparse`: FFmpeg's parser clears the keyframe
-  flag of a packet it cannot read, so damaged keyframes, which the sample
-  table still times, would otherwise not count as lost. Matroska keeps the
-  parser, which corrects files that flag ordinary pictures as keyframes.
-  Damage that failed a file before the retry mostly still fails it, after
-  one extra read of the failing chunk's span. It can publish when it fits
-  within the fill limit, or when a gap of under 2 seconds swallows a
-  Matroska keyframe whole: the check cannot see that one, and its samples
-  show the keyframe before their own. Direct window reads and other codecs
-  still need a dropped-keyframe message for an extra read.
+  fails the window, since it leaves those samples unknown. The check goes by
+  the container's keyframe flags, so that window demuxes with `+noparse`:
+  FFmpeg's parser clears the flag of a packet it cannot read, or does not
+  take for a keyframe, and those samples would otherwise not count as lost.
+  A list that logged a dropped keyframe and no "Invalid data found when
+  processing input" is the exception. Such a file is whole, and the parser
+  corrects it if it flags ordinary pictures as keyframes. A file with such
+  flags that lost its keyframes without a message still fails. Damage that
+  failed a file before the retry mostly still fails it, after one extra read
+  of the failing chunk's span. It can publish when it fits within the fill
+  limit, or when a gap of under 2 seconds swallows a Matroska keyframe
+  whole: the check cannot see that one, and its samples show the keyframe
+  before their own. Direct window reads and other codecs still need a
+  dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists

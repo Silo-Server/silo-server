@@ -298,8 +298,8 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			loggedDrop := false
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop))
+			var loggedDrop, damaged bool
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop), watchInvalidData(&damaged))
 			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
@@ -308,14 +308,16 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			// the window decodes the reference pictures. Damage to the file
 			// empties a list too, with or without a message, so the window
 			// also checks what it decoded against the packets it read
-			// (verifyKeyframes).
+			// (verifyKeyframes). It goes by the container's keyframe flags,
+			// except when only a dropped keyframe explains the empty list:
+			// then the file is whole, even if its flags are wrong.
 			h264 := header.info.VideoCodec == "h264"
 			if !loggedDrop && !h264 {
 				return result, failure
 			}
 			window.verifyKeyframes = h264
 			window.referencePictures = h264
-			window.containerKeyframes = h264 && header.info.isMP4()
+			window.containerKeyframes = h264 && (!loggedDrop || damaged)
 			listFailure = failure
 		}
 	}
@@ -431,6 +433,19 @@ const illegalShortTermMessage = "illegal short term buffer state"
 // illegalShortTermMessage.
 func droppedKeyframe(line string) bool {
 	return strings.Contains(line, duplicatePOCMessage) || strings.Contains(line, illegalShortTermMessage)
+}
+
+// invalidDataMessage is what ffmpeg logs when a demuxer or decoder refuses a
+// packet, such as a keyframe whose data was lost. An intact file's dropped
+// keyframe (see droppedKeyframe) comes without it.
+const invalidDataMessage = "Invalid data found when processing input"
+
+// watchInvalidData returns a log handler that sets *seen once ffmpeg logs
+// invalidDataMessage.
+func watchInvalidData(seen *bool) func(string) {
+	return func(line string) {
+		*seen = *seen || strings.Contains(line, invalidDataMessage)
+	}
 }
 
 // watchDuplicatePOC returns a log handler that sets *seen once ffmpeg logs
