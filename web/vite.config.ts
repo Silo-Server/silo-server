@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
-import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { brotliCompress, constants, gzip } from "node:zlib";
+import { brotliCompress, brotliDecompress, constants, gunzip, gzip } from "node:zlib";
 import { defineConfig, loadEnv, transformWithEsbuild, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -64,7 +65,9 @@ function vendorChunk(id: string): string | undefined {
 }
 
 const brotliCompressAsync = promisify(brotliCompress);
+const brotliDecompressAsync = promisify(brotliDecompress);
 const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
 
 // Formats that are not compressed already. WASM compresses well (the JASSUB
 // subtitle renderer shrinks from 2.1 MB to 0.7 MB with brotli), and so do the
@@ -83,10 +86,36 @@ const PRECOMPRESSIBLE = /\.(?:css|ico|js|json|mjs|otf|svg|ttf|txt|wasm|webmanife
  * An output directory reused from an earlier build may still hold that
  * build's sidecars, which the server would serve for the new file, so every
  * sidecar of a compressible file is rewritten or removed.
+ *
+ * Compressing takes longer than the rest of the build, and most files are the
+ * same from one commit to the next. With cacheDir set, the build reuses the
+ * compressed copies an earlier build left there, named by the file's hash, and
+ * keeps only the ones it used. A copy counts only if it decompresses to the
+ * file.
  */
 // Exported for vite.config.test.ts.
-export function precompressStaticAssets(): Plugin {
+export function precompressStaticAssets(cacheDir?: string): Plugin {
   let outDir = "";
+
+  async function reuseOrCompress(
+    bytes: Buffer,
+    cacheName: string,
+    compress: () => Promise<Buffer>,
+    decompress: (encoded: Buffer) => Promise<Buffer>,
+  ): Promise<Buffer> {
+    if (!cacheDir) return compress();
+    const cachePath = path.join(cacheDir, cacheName);
+    try {
+      const encoded = await readFile(cachePath);
+      if (bytes.equals(await decompress(encoded))) return encoded;
+    } catch {
+      // Not cached, or damaged: compress it again.
+    }
+    const encoded = await compress();
+    await writeFile(cachePath, encoded);
+    return encoded;
+  }
+
   return {
     name: "precompress-static-assets",
     apply: "build",
@@ -99,6 +128,8 @@ export function precompressStaticAssets(): Plugin {
     async closeBundle(error) {
       if (error) return;
       const entries = await readdir(outDir, { recursive: true, withFileTypes: true });
+      const cached = new Set<string>();
+      if (cacheDir) await mkdir(cacheDir, { recursive: true });
 
       // The async zlib calls run on the libuv thread pool, so files compress
       // in parallel. Brotli-11 on the two 2 MB JASSUB WASM files alone takes
@@ -131,15 +162,28 @@ export function precompressStaticAssets(): Plugin {
           }
 
           const quality = brotliQualityForAsset(entry.name, bytes.byteLength);
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          const brName = `${hash}.${quality}.br`;
+          const gzName = `${hash}.gz`;
+          cached.add(brName).add(gzName);
           const [br, gz] = await Promise.all([
-            brotliCompressAsync(bytes, {
-              params: { [constants.BROTLI_PARAM_QUALITY]: quality },
-            }),
-            gzipAsync(bytes, { level: 9 }),
+            reuseOrCompress(
+              bytes,
+              brName,
+              () =>
+                brotliCompressAsync(bytes, {
+                  params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+                }),
+              brotliDecompressAsync,
+            ),
+            reuseOrCompress(bytes, gzName, () => gzipAsync(bytes, { level: 9 }), gunzipAsync),
           ]);
           await Promise.all([replaceSidecar(".br", br), replaceSidecar(".gz", gz)]);
         }),
       );
+      if (!cacheDir) return;
+      const unused = (await readdir(cacheDir)).filter((name) => !cached.has(name));
+      await Promise.all(unused.map((name) => rm(path.join(cacheDir, name), { force: true })));
     },
   };
 }
@@ -506,7 +550,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       themeBootScript(),
-      ...(skipPrecompress ? [] : [precompressStaticAssets()]),
+      ...(skipPrecompress ? [] : [precompressStaticAssets(env.SILO_PRECOMPRESS_CACHE)]),
       moveManifestOutOfDist(),
     ],
     json: {

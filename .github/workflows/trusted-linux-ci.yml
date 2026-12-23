@@ -48,11 +48,12 @@ jobs:
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
             map(select(.ref == $ref)) |
             # Retire the caches of jobs that no longer exist.
-            (.[] | select(.key | test("^go-(vet-darwin|integration)-Linux-|^golangci-(lint-[345]-cache|lint-cache|router-cache)-Linux-|^workflow-tool-archives-")) | .id),
+            (.[] | select(.key | test("^darwin-node-go-|^go-(vet-darwin|integration)-Linux-|^golangci-(lint-[345]-cache|lint-cache|router-cache)-Linux-|^workflow-tool-archives-")) | .id),
             (map(. + {prefix: (.key | capture(
               "^(?<prefix>go-(test|test-apiv2|mod)-Linux-|" +
               "go-toolchain-Linux-|libvips-overlay-|web-locales-|" +
-              "golangci-(lint-binary|lint-[0-9]+-cache)-Linux-|web-checks-Linux-|darwin-node-go-)"
+              "golangci-(lint-binary|lint-[0-9]+-cache)-Linux-|web-checks-Linux-|web-precompress-|" +
+              "go-release-(linux-amd64|linux-arm64|darwin-arm64)-)"
             ).prefix)})
             | group_by(.prefix)[]
             | sort_by(.createdAt, .id) | reverse
@@ -657,8 +658,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Only the release bundle on pushes needs public/images. Locales come
-          # from the cache below by their exact git tree hash.
+          # Locales come from the cache below by their exact git tree hash.
           filter: blob:none
           sparse-checkout: |
             /Makefile
@@ -673,7 +673,7 @@ jobs:
             /web/
             !/web/assets-source/
             !/web/src/locales/
-            ${{ github.event_name != 'push' && '!/web/public/images/' || '' }}
+            !/web/public/images/
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -747,9 +747,8 @@ jobs:
           PRETTIER_CACHE_ID: ${{ hashFiles('web/pnpm-lock.yaml', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}
           CHECK_APIV2_TYPES: ${{ (needs.select.result != 'success' || needs.select.outputs.web_apiv2_types != 'false') && '1' || '0' }}
           CHECK_SETTINGS_BINDING: ${{ (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') && '1' || '0' }}
-          # Pull-request builds never upload web/dist, so skip writing .br/.gz
-          # sidecars there.
-          SILO_SKIP_PRECOMPRESS: ${{ github.event_name != 'push' && '1' || '' }}
+          # This bundle is only checked, so skip writing .br/.gz sidecars.
+          SILO_SKIP_PRECOMPRESS: '1'
         run: |
           cache_dir="$RUNNER_TEMP/silo-web"
           logs="$RUNNER_TEMP/web-logs"
@@ -797,15 +796,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/silo-web
           key: *web-cache-key
-
-      - name: Upload frontend bundle for image builds
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: frontend-dist-${{ github.sha }}
-          path: web/dist
-          if-no-files-found: error
-          retention-days: 1
 
   web-test:
     name: Web test
