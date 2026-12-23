@@ -218,9 +218,10 @@ published by a third party and chooses the package and checksum addresses.
 The client uses a netguard transport, keeping its per-phase timeouts (dial,
 TLS handshake, response headers, and the body read-idle timeout) and no
 whole-request deadline. A body over its limit is refused: 4 MiB for a catalog
-index, 1 MiB for a checksum file and 256 MiB for a plugin package. Requests are
-trusted with the local network so LAN-hosted repositories keep working. A
-blocked address, reached directly or by redirect, fails as a permanent
+index, 1 MiB for a checksum file (64 KiB when provisioning resolves an official
+release) and 256 MiB for a plugin package. Requests are trusted with the local
+network so LAN-hosted repositories keep working. A blocked address, reached
+directly or by redirect, fails as a permanent
 `PackageError`, not a transient one, because a retry cannot change it. A
 release's Sigstore bundle (`bundle_url`) comes the same way, capped at 256 KiB.
 
