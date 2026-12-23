@@ -32,9 +32,10 @@ func TestScanStateCarriesProbeRejectionDB(t *testing.T) {
 	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
 	rejectedAt := modifiedAt.Add(time.Minute)
 	repo := NewFileRepository(pool)
+	filePath := fmt.Sprintf("/tmp/probe-rejection-%d.mkv", suffix)
 	if _, err := repo.Upsert(ctx, models.MediaFile{
 		MediaFolderID:  folderID,
-		FilePath:       fmt.Sprintf("/tmp/probe-rejection-%d.mkv", suffix),
+		FilePath:       filePath,
 		FileSize:       1_000,
 		FileModifiedAt: &modifiedAt,
 		ProbeFailedAt:  &rejectedAt,
@@ -42,9 +43,9 @@ func TestScanStateCarriesProbeRejectionDB(t *testing.T) {
 		t.Fatalf("seed rejected file: %v", err)
 	}
 
-	states, err := repo.GetScanStateByFolder(ctx, folderID)
+	states, err := repo.GetScanStateByFolderAndPaths(ctx, folderID, []string{filePath})
 	if err != nil {
-		t.Fatalf("GetScanStateByFolder: %v", err)
+		t.Fatalf("GetScanStateByFolderAndPaths: %v", err)
 	}
 	if len(states) != 1 {
 		t.Fatalf("scan state rows = %d, want 1", len(states))

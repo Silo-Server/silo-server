@@ -281,10 +281,6 @@ func (s *Service) CancelByLibrary(ctx context.Context, libraryID int) (int, erro
 	return cancelled, nil
 }
 
-func (s *Service) ListActive(ctx context.Context) ([]evt.ScanRun, error) {
-	return s.listActive(ctx, 0)
-}
-
 func (s *Service) ListActiveSnapshot(ctx context.Context, limit int) ([]evt.ScanRun, error) {
 	return s.listActive(ctx, limit)
 }

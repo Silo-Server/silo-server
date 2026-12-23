@@ -24,10 +24,8 @@ type localHintStubProvider struct {
 	metadataCalls int
 }
 
-func (p *localHintStubProvider) Slug() string       { return "nfo" }
-func (p *localHintStubProvider) Name() string       { return "NFO Files" }
-func (p *localHintStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *localHintStubProvider) Slug() string { return "nfo" }
+func (p *localHintStubProvider) Name() string { return "NFO Files" }
 func (p *localHintStubProvider) IdentityHints(_ context.Context, _ SearchQuery) map[string]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -68,10 +66,8 @@ type remoteStubProvider struct {
 	metadataCalls int
 }
 
-func (p *remoteStubProvider) Slug() string       { return p.slug }
-func (p *remoteStubProvider) Name() string       { return p.slug }
-func (p *remoteStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *remoteStubProvider) Slug() string { return p.slug }
+func (p *remoteStubProvider) Name() string { return p.slug }
 func (p *remoteStubProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

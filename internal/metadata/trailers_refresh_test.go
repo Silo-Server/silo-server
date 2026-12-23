@@ -420,7 +420,7 @@ func TestRefreshScheduledTargetReleasesInheritedTrailerClaimOnFailure(t *testing
 	h := newScheduledTrailersHarness(t, RefreshDebtReasonTrailersRequested)
 	failTrailersRefresh(h)
 
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetItem, "movie-1"); err == nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetItem, "movie-1", 0, ""); err == nil {
 		t.Fatal("the recovery refresh was expected to fail")
 	}
 	if stored := h.itemRepo.trailersStoredAt("movie-1"); stored != nil {
@@ -446,7 +446,7 @@ func TestRefreshScheduledTargetReleasesInheritedClaimWhenVideoPersistFails(t *te
 	}
 
 	// The refresh itself succeeded, so the queue must still see a success.
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetItem, "movie-1"); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetItem, "movie-1", 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget: %v", err)
 	}
 	if stored := h.itemRepo.trailersStoredAt("movie-1"); stored != nil {
@@ -462,7 +462,7 @@ func TestRefreshScheduledTargetLeavesUnrelatedTrailerClaimsAlone(t *testing.T) {
 	h := newScheduledTrailersHarness(t, RefreshDebtReasonCoreMetadataIncomplete)
 	failTrailersRefresh(h)
 
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetItem, "movie-1"); err == nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetItem, "movie-1", 0, ""); err == nil {
 		t.Fatal("the scheduled refresh was expected to fail")
 	}
 	if h.itemRepo.trailersStoredAt("movie-1") == nil {

@@ -89,8 +89,6 @@ type SeriesRootClaimer interface {
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
 	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
-	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error)
-	CountByFolder(ctx context.Context, folderID int) (int, error)
 }
 
 // NewMatchWorker creates a new background match worker.
@@ -224,23 +222,6 @@ func (w *MatchWorker) processBackgroundMovieQueue(ctx context.Context) {
 			return
 		}
 	}
-}
-
-func (w *MatchWorker) processFile(ctx context.Context, file *models.MediaFile) {
-	if w.fileLister != nil {
-		defer func() {
-			stampCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-
-			if err := w.fileLister.MarkMatchAttempted(stampCtx, file.ID); err != nil {
-				slog.WarnContext(ctx, "metadata: failed to record match attempt", "component", "metadata",
-					"file_id", file.ID,
-					"path", file.FilePath,
-					"error", err)
-			}
-		}()
-	}
-	w.processFileWithFolderCache(ctx, file, nil, nil)
 }
 
 func (w *MatchWorker) processFileWithFolderCache(ctx context.Context, file *models.MediaFile, folderEnabledCache *sync.Map, deferredSeriesLinks *sync.Map) {
@@ -473,31 +454,6 @@ func matchIdentityKey(title string, year int) string {
 		return ""
 	}
 	return title + "\x00" + strconv.Itoa(year)
-}
-
-func compactUniquePaths(paths []string) []string {
-	if len(paths) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(paths))
-	out := make([]string, 0, len(paths))
-	for _, path := range paths {
-		clean := filepath.Clean(path)
-		if clean == "." || clean == "" {
-			continue
-		}
-		if _, ok := seen[clean]; ok {
-			continue
-		}
-		seen[clean] = struct{}{}
-		out = append(out, clean)
-	}
-	return out
-}
-
-// ProcessFile applies the normal unmatched-file pipeline to a single file.
-func (w *MatchWorker) ProcessFile(ctx context.Context, file *models.MediaFile) {
-	w.processFile(ctx, file)
 }
 
 // dueWorkChecker is a queue or file claimer that can say, without claiming,

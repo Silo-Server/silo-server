@@ -1505,54 +1505,6 @@ func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, con
 	return s.itemRepo.UpsertTx(ctx, tx, item)
 }
 
-func resolveAudiobookMediaItem(
-	ctx context.Context,
-	rootFinder filesystemRootContentFinder,
-	itemWriter filesystemMediaItemWriter,
-	folderID int,
-	folderPath string,
-	book *parsedAudiobook,
-) (string, error) {
-	if rootFinder == nil {
-		return "", fmt.Errorf("root content finder not configured")
-	}
-	if itemWriter == nil {
-		return "", fmt.Errorf("media item writer not configured")
-	}
-	existingID, err := rootFinder.FindContentIDByRootPath(ctx, folderID, folderPath, "audiobook")
-	if err != nil {
-		return "", fmt.Errorf("find audiobook by root path: %w", err)
-	}
-	if existingID != "" {
-		return existingID, nil
-	}
-
-	cleanTitle := stripNarratorSuffix(book.Title)
-	if cleanTitle == "" {
-		cleanTitle = book.Title
-	}
-	return createAudiobookMediaItem(ctx, itemWriter, book, cleanTitle)
-}
-
-func createAudiobookMediaItem(ctx context.Context, itemWriter filesystemMediaItemWriter, book *parsedAudiobook, cleanTitle string) (string, error) {
-	id, err := idgen.NextID()
-	if err != nil {
-		return "", fmt.Errorf("generate content_id: %w", err)
-	}
-	item := &models.MediaItem{
-		ContentID: id,
-		Type:      "audiobook",
-		Title:     cleanTitle,
-		SortTitle: titleutil.DeriveDefaultSortTitle(cleanTitle),
-		Year:      book.Year,
-	}
-	applyBookToMediaItem(item, book, false)
-	if err := itemWriter.Upsert(ctx, item); err != nil {
-		return "", err
-	}
-	return id, nil
-}
-
 // findAudiobookDuplicate returns an existing audiobook media_items row that
 // matches the parsed book on (author, narrator, year, duration ±0.5%/±10s,
 // punctuation-normalized title) and that this folder replaces. Used after the

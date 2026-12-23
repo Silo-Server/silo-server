@@ -1062,26 +1062,6 @@ func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalP
 	w.mu.Unlock()
 }
 
-// collectLogicalFilePaths walks the given roots and returns the media files
-// found, plus how many entries the walk could not read or resolve.
-//
-// walkLogicalTree deliberately swallows per-entry Lstat/ReadDir failures so one
-// bad file cannot abort a scan of a million. That makes the returned list
-// non-authoritative wherever a failure occurred: a mount that dies partway
-// through traversal yields a short list that looks exactly like a large
-// deletion.
-//
-// The second return value is the logical path of every entry the walk could
-// not read or resolve. Callers must treat those paths as unreconcilable —
-// anything cataloged at or under one of them may exist without having been
-// seen. Scoping the protection to those paths rather than to the whole root
-// matters: a dangling symlink is permanent, and protecting its entire library
-// root would suppress missing-file reconciliation there on every future scan.
-func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, error) {
-	filePaths, walkFailures, _, err := collectLogicalFilePathsAndSidecars(ctx, walkRoots, libraryType, libraryRoots)
-	return filePaths, walkFailures, err
-}
-
 // collectLogicalFilePathsAndSidecars is collectLogicalFilePaths that also
 // returns the sidecars in every directory a video walk read (nil for other
 // library types).
@@ -4333,73 +4313,6 @@ func shouldSkipStableConfirmedScanState(
 	return true
 }
 
-func scannerUpdateReasons(
-	existing *models.MediaFile,
-	fileSize int64,
-	fileModifiedAt time.Time,
-	assignment fileRootAssignment,
-	groupAssignment fileGroupAssignment,
-	libraryType string,
-	canRepairProbe bool,
-) []string {
-	if existing == nil {
-		return nil
-	}
-
-	reasons := make([]string, 0, 6)
-	if existing.FileSize != fileSize {
-		reasons = append(reasons, "size_changed")
-	}
-	if !sameFileModifiedAt(existing.FileModifiedAt, fileModifiedAt) {
-		reasons = append(reasons, "mtime_changed")
-	}
-	if existing.MissingSince != nil {
-		reasons = append(reasons, "was_missing")
-	}
-	if canRepairProbe && NeedsCriticalProbeRepair(existing) {
-		reasons = append(reasons, "probe_repair")
-	}
-	if rootAssignmentChanged(existing, assignment, libraryType) {
-		reasons = append(reasons, "root_assignment_changed")
-	}
-	if groupAssignmentChanged(existing, groupAssignment) {
-		reasons = append(reasons, "group_assignment_changed")
-	}
-	return reasons
-}
-
-func shouldSkipStableConfirmedFile(
-	existing *models.MediaFile,
-	itemStatus string,
-	fileSize int64,
-	fileModifiedAt time.Time,
-	updateReasons []string,
-	canRepairProbe bool,
-) bool {
-	if existing == nil || existing.ContentID == "" {
-		return false
-	}
-	if !strings.EqualFold(strings.TrimSpace(itemStatus), "matched") {
-		return false
-	}
-	if existing.FileSize != fileSize {
-		return false
-	}
-	if !sameFileModifiedAt(existing.FileModifiedAt, fileModifiedAt) {
-		return false
-	}
-	if existing.MissingSince != nil {
-		return false
-	}
-	if canRepairProbe && NeedsCriticalProbeRepair(existing) {
-		return false
-	}
-	if len(updateReasons) > 0 {
-		return false
-	}
-	return true
-}
-
 func sameFileModifiedAt(existing *time.Time, current time.Time) bool {
 	if existing == nil {
 		return false
@@ -4773,75 +4686,6 @@ func scanStateRootAssignmentChanged(existing *scanStateFile, identity scanFileId
 }
 
 func scanStateGroupAssignmentChanged(existing *scanStateFile, assignment fileGroupAssignment) bool {
-	if existing == nil {
-		return true
-	}
-	if filepath.Clean(existing.ObservedRootPath) != filepath.Clean(assignment.ObservedRootPath) {
-		return true
-	}
-	if existing.ContentGroupKey != assignment.ContentGroupKey ||
-		existing.GroupKeyVersion != assignment.GroupKeyVersion ||
-		existing.BaseTitle != assignment.BaseTitle ||
-		existing.BaseYear != assignment.BaseYear ||
-		existing.BaseType != assignment.BaseType ||
-		existing.IdentityConfidence != assignment.Confidence {
-		return true
-	}
-	return !identityEvidenceEqual(existing.IdentityJSON, assignment.EvidenceJSON)
-}
-
-func rootAssignmentChanged(existing *models.MediaFile, assignment fileRootAssignment, libraryType string) bool {
-	if existing == nil {
-		return true
-	}
-	expectedRoot := assignment.RootPath
-	if expectedRoot == "" {
-		if root, ok := naming.DetectCanonicalRoot(existing.FilePath, libraryType, assignment.LibraryRootPath); ok {
-			expectedRoot = filepath.Clean(root.RootPath)
-		}
-	}
-	if filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(expectedRoot) {
-		return true
-	}
-
-	hints := naming.ParseVariantHints(existing.FilePath, libraryType, assignment.LibraryRootPath)
-	if existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		hints = &naming.VariantHints{
-			EditionRaw:            existing.EditionRaw,
-			EditionKey:            existing.EditionKey,
-			EditionSource:         existing.EditionSource,
-			EditionConfidence:     existing.EditionConfidence,
-			PresentationKind:      existing.PresentationKind,
-			PresentationGroupKey:  existing.PresentationGroupKey,
-			PresentationPartIndex: existing.PresentationPartIndex,
-			MultiEpisodeStart:     existing.MultiEpisodeStart,
-			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
-		}
-	}
-	if hints == nil {
-		hints = &naming.VariantHints{}
-	}
-	if existing.EditionRaw != hints.EditionRaw ||
-		existing.EditionKey != hints.EditionKey ||
-		existing.EditionSource != hints.EditionSource ||
-		existing.PresentationKind != hints.PresentationKind ||
-		existing.PresentationGroupKey != hints.PresentationGroupKey ||
-		existing.PresentationPartIndex != hints.PresentationPartIndex ||
-		existing.MultiEpisodeStart != hints.MultiEpisodeStart ||
-		existing.MultiEpisodeEnd != hints.MultiEpisodeEnd {
-		return true
-	}
-	switch {
-	case existing.EditionConfidence == nil && hints.EditionConfidence == nil:
-		return false
-	case existing.EditionConfidence == nil || hints.EditionConfidence == nil:
-		return true
-	default:
-		return *existing.EditionConfidence != *hints.EditionConfidence
-	}
-}
-
-func groupAssignmentChanged(existing *models.MediaFile, assignment fileGroupAssignment) bool {
 	if existing == nil {
 		return true
 	}

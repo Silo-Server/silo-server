@@ -27,7 +27,7 @@ func TestImageCacheProcessorRequeuesClaimedJobsWhenCachingTurnsOff(t *testing.T)
 	p.SetLibraryRootResolver(&fakeLibraryRootResolver{roots: []string{root}})
 	p.SetEnabled(false)
 
-	stats := p.processClaimedJobs(context.Background(), "w1", []*models.MetadataImageCacheJob{remote, local}, 1, time.Now())
+	stats := p.runClaimedJobs(context.Background(), "w1", []*models.MetadataImageCacheJob{remote, local}, 1, time.Now(), false)
 	if stats.Succeeded != 0 || jobs.succeededID != 0 {
 		t.Fatalf("stats=%+v succeeded=%d, want nothing processed", stats, jobs.succeededID)
 	}
@@ -115,7 +115,7 @@ func (s *recordingLocalArtworkStore) claimQueuedLocalJob(_ context.Context, _ En
 // write must not match the newer claim of the same job row.
 func TestDiscoveryClaimsUseDistinctLeaseTokens(t *testing.T) {
 	store := &recordingLocalArtworkStore{}
-	p := NewImageCacheProcessor(&fakeImageCacheJobs{}, &fakeImageCacher{}, nil, nil, nil)
+	p := newTestImageCacheProcessor(&fakeImageCacheJobs{}, &fakeImageCacher{}, nil, nil, nil)
 	in := EnqueueImageCacheJobInput{TargetType: ImageCacheTargetItem, TargetContentID: "movie-1", ImageType: ImageCacheImagePoster, SourcePath: "file:///media/Film/poster.jpg"}
 	p.copyDiscoveredLocalArtwork(store, in)
 	p.copyDiscoveredLocalArtwork(store, in)
@@ -148,7 +148,7 @@ func TestImageCacheProcessorWaitsForWorkerBudget(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	stats := p.processClaimedJobs(ctx, "w1", claimed, 3, time.Now())
+	stats := p.runClaimedJobs(ctx, "w1", claimed, 3, time.Now(), false)
 	if len(cacher.byteReqs) != 0 || stats.Succeeded != 0 {
 		t.Fatalf("copies = %d, stats = %+v; want none while the budget is taken", len(cacher.byteReqs), stats)
 	}
@@ -206,8 +206,8 @@ func TestClaimedJobsPastTheirStartDeadlineGoBackToTheQueue(t *testing.T) {
 
 	// A claim that began a full start window ago: the window ran out while
 	// the claim and the page waited.
-	stats := p.processClaimedJobs(context.Background(), "w1", claimed, 3,
-		time.Now().Add(-(ImageCacheLeaseDuration-ImageCacheJobTimeout)-time.Second))
+	stats := p.runClaimedJobs(context.Background(), "w1", claimed, 3,
+		time.Now().Add(-(ImageCacheLeaseDuration-ImageCacheJobTimeout)-time.Second), false)
 	if len(cacher.byteReqs) != 0 || stats.Succeeded != 0 {
 		t.Fatalf("copies = %d, stats = %+v; want none past the start deadline", len(cacher.byteReqs), stats)
 	}
@@ -353,7 +353,7 @@ func TestImageWorkBudgetServesInteractiveCallersFirst(t *testing.T) {
 func TestCacheTargetArtworkReturnsCancellation(t *testing.T) {
 	page := []*models.MetadataImageCacheJob{localArtworkJob("file:///media/Film/poster.jpg?v=1-1")}
 	jobs := &targetImageCacheJobs{targetClaims: [][]*models.MetadataImageCacheJob{page}}
-	p := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	p := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := p.CacheTargetArtwork(ctx, "movie-1"); !errors.Is(err, context.Canceled) {
@@ -383,7 +383,7 @@ func TestCacheTargetArtworkStopsWhenAPageMakesNoProgress(t *testing.T) {
 	}
 	page := []*models.MetadataImageCacheJob{remote}
 	jobs := &disablingTargetImageCacheJobs{targetImageCacheJobs: targetImageCacheJobs{targetClaims: [][]*models.MetadataImageCacheJob{page, page, page}}}
-	p := NewImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
+	p := newTestImageCacheProcessor(jobs, &fakeImageCacher{}, &fakeImageResolver{}, nil, nil)
 	// Caching goes off once the page is claimed, so no job starts and the
 	// page goes back.
 	jobs.afterClaim = func() { p.SetEnabled(false) }
@@ -618,7 +618,7 @@ func (s *claimingLocalArtworkStore) claimQueuedLocalJob(context.Context, Enqueue
 func TestDiscoveredArtworkWaitsWhileStorageIsFull(t *testing.T) {
 	jobs := &deferringImageCacheJobs{}
 	cacher := &fakeImageCacher{}
-	p := NewImageCacheProcessor(jobs, cacher, nil, nil, nil)
+	p := newTestImageCacheProcessor(jobs, cacher, nil, nil, nil)
 	now := time.Now()
 	p.storageFullAt.Store(&now)
 	in := EnqueueImageCacheJobInput{TargetType: ImageCacheTargetItem, TargetContentID: "movie-1", ImageType: ImageCacheImagePoster, SourcePath: "file:///media/Film/poster.jpg"}

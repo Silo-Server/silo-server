@@ -584,9 +584,8 @@ type fakeEbookMetadataProvider struct {
 	result    *metadata.MetadataResult
 }
 
-func (f *fakeEbookMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) Name() string       { return f.slug }
-func (f *fakeEbookMetadataProvider) ForTypes() []string { return []string{"ebook"} }
+func (f *fakeEbookMetadataProvider) Slug() string { return f.slug }
+func (f *fakeEbookMetadataProvider) Name() string { return f.slug }
 func (f *fakeEbookMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }
