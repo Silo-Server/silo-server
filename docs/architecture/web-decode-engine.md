@@ -3,7 +3,7 @@
 The web player can decode an original file itself when the browser's media
 element cannot: Dolby TrueHD, DTS (including DTS-HD MA), AC-3 and E-AC-3 audio,
 HDR10, HLG and compatible Dolby Vision base layers, Matroska in Firefox, and
-a non-default audio track. The server then sends the untouched file
+a non-default or non-first audio track. The server then sends the untouched file
 (`original_http`) instead of converting it. Paths are repository-relative.
 
 The engine is a per-browser beta setting (Settings → Playback → This browser),
