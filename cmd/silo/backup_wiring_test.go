@@ -275,26 +275,30 @@ func (s storedBackupSettings) Get(_ context.Context, key string) (string, error)
 // SILO_BACKUP_* variables wait for startup: a lower keep must not rotate
 // copies away before the migrations succeed.
 func TestEnvBackupSettingsOverlayStored(t *testing.T) {
-	stored := storedBackupSettings{"backup.enabled": "true", "backup.before_upgrade": "false", "backup.keep": "9"}
 	cases := map[string]struct {
-		env  map[string]string
-		want map[string]string
+		stored string // backup.before_upgrade
+		env    map[string]string
+		want   map[string]string
 	}{
 		"both, with keep": {
-			env:  map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "false", "SILO_BACKUP_KEEP": "1"},
-			want: map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false", "backup.keep": "9"},
+			stored: "true",
+			env:    map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "false", "SILO_BACKUP_KEEP": "1"},
+			want:   map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false", "backup.keep": "9"},
 		},
 		"before upgrade alone, on over a stored off": {
-			env:  map[string]string{"SILO_BACKUP_BEFORE_UPGRADE": "true"},
-			want: map[string]string{"backup.enabled": "true", "backup.before_upgrade": "true"},
+			stored: "false",
+			env:    map[string]string{"SILO_BACKUP_BEFORE_UPGRADE": "true"},
+			want:   map[string]string{"backup.enabled": "true", "backup.before_upgrade": "true"},
 		},
 		"an invalid one keeps the other": {
-			env:  map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "maybe"},
-			want: map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false"},
+			stored: "false",
+			env:    map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "maybe"},
+			want:   map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false"},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			stored := storedBackupSettings{"backup.enabled": "true", "backup.before_upgrade": tc.stored, "backup.keep": "9"}
 			env := readBeforeMigrateEnv(func(name string) string { return tc.env[name] })
 			settings := withEnvBackupSettings(stored, env)
 			for key, want := range tc.want {
