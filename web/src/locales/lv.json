@@ -2690,6 +2690,18 @@
       "value": "Apstiprināt pieprasījumus"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Šeit iestatiet multivides veidu tikai tad, ja tas atšķiras no vispārīgajiem pieprasījumu iestatījumiem. Veidam ar savu ierobežojumu pieprasījumi tiek skaitīti atsevišķi."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pieprasīt vienumus"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -41146,10 +41158,58 @@
       "value": " d."
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konts"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Ierīce"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Ierīces"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Pēdējā aktivitāte"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Pārrakstījumi"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Lietotājs"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Atrodiet jebkuru ierīci, kas ir izmantojusi šo serveri, un mainiet tās atskaņošanas iestatījumus katram profilam."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomālija"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Ierīces"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -41162,6 +41222,16 @@
     {
       "type": 0,
       "value": "Atlasiet ierīci"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Pēdējā aktivitāte: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -41206,6 +41276,12 @@
       "value": "Atvērt lietotāju"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Ierīces iestatījumi"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -41246,6 +41322,82 @@
       "value": "Neviena ierīce neatbilst jūsu filtriem"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Jebkurā laikā"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Pēdējās 24 stundas"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējās "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " diena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējās "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Visi veidi"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -41276,6 +41428,70 @@
       "value": "Daudz pielāgojumu"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Ierīces veids"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -41292,6 +41508,22 @@
     {
       "type": 0,
       "value": "nav"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Jebkurš skaits"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " vai vairāk"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -41448,6 +41680,52 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konts"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -41580,6 +41858,76 @@
             {
               "type": 0,
               "value": " ierīcēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt ierīces"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt vairāk ierīču"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt vairāk lietotāju"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šī lietotāja ierīces"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " lietotāji"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " lietotājs"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " lietotāji"
             }
           ]
         }
@@ -41754,6 +42102,66 @@
     {
       "type": 0,
       "value": "Anomālija: pārrakstījumu modelis atšķiras no citām tās pašas platformas ierīcēm, vai ierīce ir neaktīva"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + vēl "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -42022,6 +42430,24 @@
     {
       "type": 0,
       "value": "Ierīce bez nosaukuma"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Visas ierīces"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Skats"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Pēc lietotāja"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -68236,6 +68662,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Pievienot"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Pievienot iestatījumam „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -68252,6 +68698,50 @@
     {
       "type": 0,
       "value": "Paturēt saglabāto noslēpumu"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Jauns ieraksts"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nav pievienotu ierakstu"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nav iestatīts"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Noņemt"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Spraudnis neizmantos šos iestatījumus, līdz tos atkal ievadīsiet."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Vai noņemt savienojumu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -75764,6 +76254,12 @@
       "value": "Kārtula izdzēsta"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt kārtulu"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -78633,7 +79129,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Lietotnēm, piemēram, Findroid, kas atver tiešās atskaņošanas un lejupielādes saites bez pierakstīšanās. Atļauj piekļuvi 2 stundas pēc tam, kad lietotne ar aktīvu pierakstīšanos no tās pašas IP adreses pieprasa šī faila atskaņošanu. Ikviens, kas koplieto šo IP adresi (tas pats mājas tīkls, mobilo sakaru operators vai VPN), arī var to atskaņot – ieslēdziet to tikai tad, ja izmantojat kādu no šīm lietotnēm."
+      "value": "Lietotnēm, piemēram, Findroid, kas atver tiešās atskaņošanas un lejupielādes saites bez pierakstīšanās, un vecākām Rivulet versijām, kas šādā veidā ielādē subtitrus. Atļauj piekļuvi 2 stundas pēc tam, kad lietotne ar aktīvu pierakstīšanos no tās pašas IP adreses pieprasa šī faila atskaņošanu. Ikviens, kas koplieto šo IP adresi (tas pats mājas tīkls, mobilo sakaru operators vai VPN), arī var to atskaņot – ieslēdziet to tikai tad, ja izmantojat kādu no šīm lietotnēm."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -88911,6 +89407,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Ja vienums "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -89549,6 +90055,12 @@
     {
       "type": 0,
       "value": "Administratori vienmēr var apstiprināt pieprasījumus."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Izmantot vispārīgos iestatījumus"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -90499,6 +91011,170 @@
     {
       "type": 0,
       "value": "Kur tie tiek nosūtīti"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Ko tā iestata"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Pieprasījumiem, kuriem tā atbilst, tiks piemērotas citas jūsu kārtulas un augstāk esošie iestatījumi."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Kārtulas tiek izpildītas no augšas uz leju. Opciju nosaka pirmā atbilstošā kārtula, kas to iestata, un visam, ko neiestata neviena kārtula, tiek piemēroti augstāk esošie iestatījumi. Izmaiņas tiek saglabātas automātiski."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kuriem pieprasījumiem šī kārtula atbilst un ko tā iestata."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visām filmām tiek piemēroti augstāk esošie iestatījumi. Pievienojiet kārtulu, ja dažām filmām ir nepieciešami citi iestatījumi, piemēram, anime vai bērniem paredzētām filmām."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visiem seriāliem tiek piemēroti augstāk esošie iestatījumi. Pievienojiet kārtulu, ja dažiem seriāliem ir nepieciešami citi iestatījumi, piemēram, anime vai bērniem paredzētiem seriāliem."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visiem pieprasījumiem tiek piemēroti augstāk esošie iestatījumi. Pievienojiet kārtulu, ja dažiem ir nepieciešami citi iestatījumi."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Šī kārtula izmanto opciju, ko šī Silo versija vēl neatbalsta, tāpēc to šeit nevar saglabāt."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Spraudnis „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "” neatbildēja, tāpēc nevar parādīt, ko šī kārtula iestata."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Kārtulas"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt kārtulas."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Spraudnis "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " pašlaik neapstrādā šāda veida pieprasījumus. Šie noteikumi netiks izmantoti, kamēr tas sāks tos apstrādāt."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Kārtulas: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Spraudnis „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "” neatbildēja, tāpēc šī vienuma rezultātu nevar parādīt."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – atbilst"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Pārbaudiet, kurām saglabātajām kārtulām vienums atbilst un kā tā pieprasījums tiktu apstrādāts."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Spraudnis „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "” neatbildēja. Tiek rādīts tikai tas, kam šīs kārtulas atbilst."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
