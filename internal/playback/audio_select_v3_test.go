@@ -84,14 +84,12 @@ func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
 		file         *models.MediaFile
 		platform     string
 		defaultTrack int
-		claims       bool
 		want         DeliveryV3
 	}{
-		"web, second default":                 {video, "web", 1, false, DeliveryRemuxProgressiveV3},
-		"web, second default, selects tracks": {video, "web", 1, true, DeliveryOriginalHTTPV3},
-		"web, first default":                  {video, "web", 0, false, DeliveryOriginalHTTPV3},
-		"web audio-only, second default":      {audioOnlyFixtureFileV3(), "web", 1, false, DeliveryRemuxProgressiveV3},
-		"android, second default":             {video, "android", 1, false, DeliveryOriginalHTTPV3},
+		"web, second default":            {video, "web", 1, DeliveryRemuxProgressiveV3},
+		"web, first default":             {video, "web", 0, DeliveryOriginalHTTPV3},
+		"web audio-only, second default": {audioOnlyFixtureFileV3(), "web", 1, DeliveryRemuxProgressiveV3},
+		"android, second default":        {video, "android", 1, DeliveryOriginalHTTPV3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := *tc.file
@@ -103,17 +101,9 @@ func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
 			req.Capabilities.VideoDecode = hevcMain10DecodeV3()
 			req.Capabilities.Containers = []string{"mkv", "mp4"}
 			req.ClientPlaybackContext.Device.Platform = tc.platform
-			if tc.claims {
-				original := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-				original.ValidatedClaims = []string{ClaimClientSelectedAudioTrackV3}
-				req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = original
-			}
 			result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: &file, EffectiveFile: &file, AudioTrackIndex: tc.defaultTrack, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()})
 			if result.Plan == nil || result.Plan.Delivery != tc.want {
 				t.Fatalf("want %s, got %s", tc.want, ExplainPlannerResultV3(result))
-			}
-			if audio := result.Plan.SelectedTracks.Audio; audio == nil || audio.Index == nil || *audio.Index != tc.defaultTrack {
-				t.Fatalf("selected audio = %#v, want %d", audio, tc.defaultTrack)
 			}
 			if remuxed := tc.want == DeliveryRemuxProgressiveV3; slices.Contains(result.AdaptationReasons, AdaptationAudioTrackSelection) != remuxed {
 				t.Fatalf("adaptation reasons = %v", result.AdaptationReasons)

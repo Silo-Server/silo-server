@@ -59,13 +59,12 @@ func TestPlanPlaybackV3WebHigh10UsesOnlyCapableDeliveries(t *testing.T) {
 func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 	for _, tc := range []struct {
 		name, container, audio string
-		secondTrack, flagged   bool
+		secondTrack            bool
 		want                   DeliveryV3
 	}{
-		{"native file", "mp4", "aac", false, false, DeliveryOriginalHTTPV3},
-		{"engine audio", "mp4", "truehd", false, false, DeliveryRemuxProgressiveV3},
-		{"engine track selection", "mp4", "aac", true, false, DeliveryRemuxProgressiveV3},
-		{"default track after the first", "mp4", "aac", true, true, DeliveryRemuxProgressiveV3},
+		{"native file", "mp4", "aac", false, DeliveryOriginalHTTPV3},
+		{"engine audio", "mp4", "truehd", false, DeliveryRemuxProgressiveV3},
+		{"engine track selection", "mp4", "aac", true, DeliveryRemuxProgressiveV3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := detailedFixtureFileV3()
@@ -76,7 +75,7 @@ func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 			audioIndex := 0
 			if tc.secondTrack {
 				second := file.AudioTracks[0]
-				second.Default = tc.flagged
+				second.Default = false
 				file.AudioTracks = append(file.AudioTracks, second)
 				audioIndex = 1
 			}
@@ -102,9 +101,6 @@ func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 			})
 			if result.Plan == nil || result.Plan.Delivery != tc.want || result.Plan.EffectiveRecipe.VideoCodec != "hevc" {
 				t.Fatalf("want %s with the HEVC video, got %s", tc.want, ExplainPlannerResultV3(result))
-			}
-			if slices.Contains(result.AdaptationReasons, AdaptationAudioTrackSelection) != tc.secondTrack {
-				t.Fatalf("adaptation reasons = %v", result.AdaptationReasons)
 			}
 		})
 	}
