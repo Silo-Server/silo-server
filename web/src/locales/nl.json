@@ -60815,6 +60815,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Toevoegen"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Toevoegen aan "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60831,6 +60847,18 @@
     {
       "type": 0,
       "value": "Opgeslagen geheim behouden"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Nieuw"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Niets toegevoegd"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -67502,6 +67530,12 @@
     {
       "type": 0,
       "value": "Regel verwijderd"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Kan de regel niet opslaan"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80282,6 +80316,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Wanneer een titel "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -81852,6 +81896,144 @@
     {
       "type": 0,
       "value": "Waar ze naartoe gaan"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Wat de regel instelt"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Aanvragen die aan deze regel voldoen, volgen je andere regels en de instellingen hierboven."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Regels worden van boven naar beneden uitgevoerd. De eerste overeenkomende regel die een optie instelt, bepaalt die optie, en alles wat geen enkele regel instelt, volgt de instellingen hierboven. Wijzigingen worden automatisch opgeslagen."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Kies op welke aanvragen deze regel van toepassing is en wat de regel instelt."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Elke film volgt de instellingen hierboven. Voeg een regel toe als sommige films andere instellingen nodig hebben, zoals anime of kindertitels."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Elke serie volgt de instellingen hierboven. Voeg een regel toe als sommige series andere instellingen nodig hebben, zoals anime of kindertitels."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Elke aanvraag volgt de instellingen hierboven. Voeg een regel toe als sommige aanvragen andere instellingen nodig hebben."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Deze regel gebruikt een optie die deze versie van Silo nog niet ondersteunt, dus de regel kan hier niet worden opgeslagen."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " heeft niet gereageerd, dus wat deze regel instelt kan niet worden weergegeven."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regels"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de regels niet laden."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regels voor "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " heeft niet gereageerd, dus het resultaat voor deze titel kan niet worden weergegeven."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — komt overeen"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Test met welke opgeslagen regels een titel overeenkomt en hoe een aanvraag ervoor zou worden afgehandeld."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " heeft niet gereageerd. Alleen waarop deze regels van toepassing zijn, wordt weergegeven."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

@@ -8,6 +8,7 @@ import type {
   RequestRouteFacts,
   RequestRouteMediaType,
   RequestRoutePreviewRule,
+  RequestRouteTitle,
 } from "@/api/v2/adminRequests";
 import { evaluateShowWhen } from "@/components/admin/plugins/schemaFormUtils";
 import { numberText, t, type MessageKey, type TextValues } from "@/i18n";
@@ -335,12 +336,8 @@ function yearRangeLabel(from?: number, to?: number, tx: Text = t): string {
   return "";
 }
 
-function genreNames(
-  ids: readonly number[],
-  mediaType: RequestRouteMediaType,
-  tx: Text = t,
-): string[] {
-  return ids.map((id) => tmdbGenreName(id, mediaType, tx));
+function genreNames(ids: readonly number[], mediaType: string, tx: Text = t): string[] {
+  return ids.map((id) => tmdbGenreName(id, mediaType === "series" ? "series" : "movie", tx));
 }
 
 /** The name of a brand with no known name, in a sentence or (`title`) a rule name. */
@@ -449,7 +446,7 @@ function lowerStatusNames(values: readonly string[]): string[] {
 /** The clauses of a rule's conditions, in reading order: "is anime", "is rated PG or lower". */
 function conditionClauses(
   conditions: RequestRouteConditions,
-  mediaType: RequestRouteMediaType,
+  mediaType: string,
   names: RoutingNames = {},
 ): string[] {
   const c = conditions;
@@ -573,13 +570,21 @@ function conditionClauses(
   return out;
 }
 
-/** "When a series is Family or Kids and is rated PG or lower". */
+/**
+ * "When a series is Family or Kids and is rated PG or lower". A request plugin
+ * can name media types of its own; their rules read "When a title …".
+ */
 export function ruleSentence(
   conditions: RequestRouteConditions,
-  mediaType: RequestRouteMediaType,
+  mediaType: string,
   names: RoutingNames = {},
 ): string {
   const clauses = conditionClauses(conditions, mediaType, names);
+  if (mediaType !== "movie" && mediaType !== "series") {
+    return t("web.admin.settings.requests.model.ruleSentenceTitle", {
+      conditions: andList(clauses),
+    });
+  }
   if (clauses.length === 0)
     return t("web.admin.settings.requests.model.ruleSentenceEvery", { media_type: mediaType });
   return t("web.admin.settings.requests.model.ruleSentenceWhen", {
@@ -594,7 +599,7 @@ export function ruleSentence(
  */
 export function autoRuleName(
   conditions: RequestRouteConditions,
-  mediaType: RequestRouteMediaType,
+  mediaType: string,
   names: RoutingNames = {},
   tx: Text = t,
 ): string {
@@ -1000,6 +1005,16 @@ export function factsSentence(facts: RequestRouteFacts, mediaType: RequestRouteM
     .join(" · ");
 }
 
+/** "Spirited Away (2001)". */
+export function triedTitleText(title: RequestRouteTitle): string {
+  return title.year
+    ? t("web.admin.settings.requests.preview.pickedTitle", {
+        title: title.title,
+        year: title.year,
+      })
+    : title.title;
+}
+
 export interface TraceContext {
   facts: RequestRouteFacts;
   mediaType: RequestRouteMediaType;
@@ -1157,7 +1172,7 @@ function traceMissSentence(
 }
 
 /** Every miss of a rule, year bounds once. */
-function traceMisses(
+export function traceMisses(
   unmet: readonly string[],
   conditions: RequestRouteConditions,
   ctx: TraceContext,

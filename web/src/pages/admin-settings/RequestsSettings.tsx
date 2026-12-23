@@ -30,6 +30,7 @@ import { RequestRoutingGroup } from "./RequestRouting";
 import { RequestServersGroup } from "./RequestServers";
 import { requestRouterInstallations } from "./requestServerModel";
 import { RequestSystemGroup } from "./RequestSystemGroup";
+import { RequestSystemRulesGroup } from "./RequestSystemRules";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { useStagedDraft } from "./useStagedDraft";
 
@@ -101,8 +102,8 @@ function PageSkeleton() {
 /**
  * Settings → Requests: whether and how people request titles, the servers
  * requests go to, and the rules that pick a server for each title. While a
- * plugin runs requests, its settings and permissions take the place of servers
- * and rules.
+ * plugin runs requests, its settings, the rules it takes and its permissions
+ * take the place of those.
  */
 export default function RequestsSettings() {
   const t = useT();
@@ -139,6 +140,12 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     [installationsQuery.data],
   );
 
+  const pluginName = plugin
+    ? (system?.available.find(
+        (option) =>
+          option.plugin_id === plugin.plugin_id && option.capability_id === plugin.capability_id,
+      )?.name ?? plugin.plugin_id)
+    : "";
   const pluginInstallation = plugin
     ? installationsQuery.data?.find(
         (installation) =>
@@ -291,6 +298,14 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
           <RequestPluginSettingsGroup
             key={pluginInstallation.id}
             installation={pluginInstallation}
+          />
+        ) : null}
+        {plugin ? (
+          <RequestSystemRulesGroup
+            key={`${plugin.plugin_id}/${plugin.capability_id}`}
+            system={plugin}
+            plugin={pluginName}
+            requestsEnabled={general.base?.requests_enabled}
           />
         ) : null}
         {/* Locked while the save bar is saving: a save adopts what the server

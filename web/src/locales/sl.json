@@ -74184,6 +74184,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Dodaj v nastavitev "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -74200,6 +74216,18 @@
     {
       "type": 0,
       "value": "Obdrži shranjeno skrivnost"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Nov vnos"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nič ni dodano"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -82405,6 +82433,12 @@
     {
       "type": 0,
       "value": "Pravilo je izbrisano"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Pravila ni bilo mogoče shraniti"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -95799,6 +95833,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Ko naslov "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -97421,6 +97465,156 @@
     {
       "type": 0,
       "value": "Kam gredo"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Kaj nastavi"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Za zahteve, s katerimi se ujema, bodo veljala vaša druga pravila in zgornje nastavitve."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Pravila se izvajajo od zgoraj navzdol. O možnosti odloča prvo ujemajoče se pravilo, ki jo nastavi, za vse, česar ne nastavi nobeno pravilo, pa veljajo zgornje nastavitve. Spremembe se shranijo samodejno."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Izberite, s katerimi zahtevami se to pravilo ujema in kaj nastavi."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za vsak film veljajo zgornje nastavitve. Dodajte pravilo, če nekateri filmi potrebujejo drugačne nastavitve, na primer anime ali vsebine za otroke."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za vsako serijo veljajo zgornje nastavitve. Dodajte pravilo, če nekatere serije potrebujejo drugačne nastavitve, na primer anime ali vsebine za otroke."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za vsako zahtevo veljajo zgornje nastavitve. Dodajte pravilo, če nekatere potrebujejo drugačne nastavitve."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "To pravilo uporablja možnost, ki je ta različica aplikacije Silo še ne podpira, zato ga tukaj ni mogoče shraniti."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Vtičnik "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " se ni odzval, zato ni mogoče prikazati, kaj nastavi to pravilo."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Pravila"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Pravil ni bilo mogoče naložiti."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Pravila za vrsto "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Vtičnik "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " se ni odzval, zato rezultata za ta naslov ni mogoče prikazati."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – se ujema"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Preizkusite, s katerimi shranjenimi pravili se naslov ujema in kako bi bila obravnavana zahteva zanj."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Vtičnik "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " se ni odzval. Prikazano je samo, s čim se ta pravila ujemajo."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

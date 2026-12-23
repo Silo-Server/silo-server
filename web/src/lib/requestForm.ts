@@ -35,20 +35,28 @@ export function needsPerson(form: RequestSystemForm): boolean {
   return visibleFields(form).length > 0 || hasUnknownRequiredField(form);
 }
 
-function selectable(field: RequestInputField, value: string): boolean {
+function selectable(field: RequestInputField, value: string, saved: unknown): boolean {
+  const isSaved = Array.isArray(saved) ? saved.includes(value) : saved === value;
   return (field.options ?? []).some(
-    (option) => option.value === value && !option.disabled_reason && option.value !== "",
+    (option) =>
+      option.value === value && (!option.disabled_reason || isSaved) && option.value !== "",
   );
 }
 
 /** The value when the field still takes it, else undefined. */
-function accepted(field: RequestInputField, value: unknown): RequestFieldValue | undefined {
+function accepted(
+  field: RequestInputField,
+  value: unknown,
+  saved?: unknown,
+): RequestFieldValue | undefined {
   switch (field.type) {
     case "select":
-      return typeof value === "string" && selectable(field, value) ? value : undefined;
+      return typeof value === "string" && selectable(field, value, saved) ? value : undefined;
     case "multiselect":
       return Array.isArray(value)
-        ? value.filter((one): one is string => typeof one === "string" && selectable(field, one))
+        ? value.filter(
+            (one): one is string => typeof one === "string" && selectable(field, one, saved),
+          )
         : undefined;
     case "toggle":
       return typeof value === "boolean" ? value : undefined;
@@ -59,16 +67,19 @@ function accepted(field: RequestInputField, value: unknown): RequestFieldValue |
 
 /**
  * The values a form starts from: what the person already set, where the form
- * still offers it, then the plugin's defaults.
+ * still offers it, then the plugin's defaults. A choice in `saved` stays while
+ * it is listed, also when nobody could choose it now.
  */
 export function initialValues(
   form: RequestSystemForm,
   previous: RequestFormValues = {},
+  saved: RequestFormValues = {},
 ): RequestFormValues {
   const values: RequestFormValues = {};
   for (const field of form.fields) {
     if (!isInputField(field)) continue;
-    const value = accepted(field, previous[field.id]) ?? accepted(field, field.default);
+    const value =
+      accepted(field, previous[field.id], saved[field.id]) ?? accepted(field, field.default);
     if (value !== undefined) values[field.id] = value;
     // A switch always shows on or off, so it always has a value to send.
     else if (field.type === "toggle") values[field.id] = false;
@@ -107,4 +118,11 @@ export function missingFields(
   return form.fields
     .filter(isInputField)
     .filter((field) => field.required && isEmpty(values[field.id]));
+}
+
+/** Whether two readings of a form ask the same, whatever they suggest as answers. */
+export function sameQuestions(before: RequestSystemForm, after: RequestSystemForm): boolean {
+  const questions = (form: RequestSystemForm) =>
+    JSON.stringify(form.fields.map(({ default: _suggested, ...question }) => question));
+  return questions(before) === questions(after);
 }

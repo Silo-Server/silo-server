@@ -67657,6 +67657,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Adăugați"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Adăugați la setarea "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -67673,6 +67689,18 @@
     {
       "type": 0,
       "value": "Păstrați secretul salvat"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Intrare nouă"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nu s-a adăugat nimic"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -75111,6 +75139,12 @@
     {
       "type": 0,
       "value": "Regula a fost ștearsă"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut salva regula"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -88232,6 +88266,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Când un titlu "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -89826,6 +89870,156 @@
     {
       "type": 0,
       "value": "Unde ajung"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Ce setează"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Cererile care corespund acestei reguli vor urma celelalte reguli ale dvs. și setările de mai sus."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Regulile se aplică de sus în jos. Prima regulă care corespunde și setează o opțiune decide valoarea acesteia, iar orice opțiune pe care nu o setează nicio regulă urmează setările de mai sus. Modificările se salvează automat."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Alegeți ce cereri corespund acestei reguli și ce setează aceasta."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fiecare film urmează setările de mai sus. Adăugați o regulă dacă unele filme au nevoie de setări diferite, cum ar fi anime sau titluri pentru copii."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fiecare serial urmează setările de mai sus. Adăugați o regulă dacă unele seriale au nevoie de setări diferite, cum ar fi anime sau titluri pentru copii."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fiecare cerere urmează setările de mai sus. Adăugați o regulă dacă unele cereri au nevoie de setări diferite."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Această regulă folosește o opțiune pe care această versiune de Silo nu o acceptă încă, așa că nu poate fi salvată aici."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nu a răspuns, așa că nu se poate afișa ce setează această regulă."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Reguli"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca regulile."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Reguli pentru "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nu a răspuns, așa că rezultatul pentru acest titlu nu poate fi afișat."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — corespunde"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testați căror reguli salvate le corespunde un titlu și cum ar fi gestionată o cerere pentru acesta."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nu a răspuns. Se afișează doar ce vizează aceste reguli."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

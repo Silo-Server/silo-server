@@ -19,8 +19,7 @@ import {
 } from "@/lib/requestForm";
 import { cn } from "@/lib/utils";
 
-/** Marks a field's box, to find its first control when it has an error. */
-export const REQUEST_FIELD_ATTRIBUTE = "data-request-field";
+import { REQUEST_FIELD_ATTRIBUTE } from "./focusRequestField";
 
 interface RequestFormFieldsProps {
   /** Unique on the page; the fields' DOM ids start with it. */

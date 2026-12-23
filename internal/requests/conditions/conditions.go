@@ -120,6 +120,12 @@ func (c Conditions) Matches(facts Facts, requester int) bool {
 	return len(c.Unmet(facts, requester)) == 0
 }
 
+// MatchesRequester reports whether the conditions about who asks are met. The
+// title is not needed for these.
+func (c Conditions) MatchesRequester(requester int) bool {
+	return Conditions{RequesterUserIDs: c.RequesterUserIDs, ExcludeRequesterUserIDs: c.ExcludeRequesterUserIDs}.Matches(Facts{}, requester)
+}
+
 // Unmet lists the set conditions a request fails, by key, in a fixed order.
 // Routing and the admin preview's explanation share it.
 func (c Conditions) Unmet(f Facts, requester int) []string {

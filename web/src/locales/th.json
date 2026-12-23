@@ -55670,6 +55670,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "เพิ่ม"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "เพิ่มลงใน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -55686,6 +55702,18 @@
     {
       "type": 0,
       "value": "เก็บข้อมูลลับที่บันทึกไว้"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "ใหม่"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้เพิ่ม"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -61718,6 +61746,12 @@
     {
       "type": 0,
       "value": "ลบกฎแล้ว"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกกฎไม่ได้"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -74281,6 +74315,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "เมื่อรายการ "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -75819,6 +75863,156 @@
     {
       "type": 0,
       "value": "ปลายทาง"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "สิ่งที่กฎกำหนด"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "คำขอที่ตรงกับกฎนี้จะเป็นไปตามกฎอื่นและการตั้งค่าด้านบน"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "กฎจะทำงานจากบนลงล่าง กฎแรกที่ตรงกันและกำหนดตัวเลือกใดจะเป็นตัวตัดสินตัวเลือกนั้น และสิ่งที่ไม่มีกฎใดกำหนดจะเป็นไปตามการตั้งค่าด้านบน ระบบจะบันทึกการเปลี่ยนแปลงโดยอัตโนมัติ"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "เลือกคำขอที่กฎนี้ตรงกันและสิ่งที่กฎนี้กำหนด"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ภาพยนตร์ทุกเรื่องเป็นไปตามการตั้งค่าด้านบน เพิ่มกฎหากภาพยนตร์บางเรื่องต้องใช้การตั้งค่าที่ต่างออกไป เช่น อนิเมะหรือรายการสำหรับเด็ก"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ซีรีส์ทุกเรื่องเป็นไปตามการตั้งค่าด้านบน เพิ่มกฎหากซีรีส์บางเรื่องต้องใช้การตั้งค่าที่ต่างออกไป เช่น อนิเมะหรือรายการสำหรับเด็ก"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คำขอทุกรายการเป็นไปตามการตั้งค่าด้านบน เพิ่มกฎหากคำขอบางรายการต้องใช้การตั้งค่าที่ต่างออกไป"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "กฎนี้ใช้ตัวเลือกที่ Silo เวอร์ชันนี้ยังไม่รองรับ จึงบันทึกที่นี่ไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ตอบสนอง จึงแสดงสิ่งที่กฎนี้กำหนดไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "กฎ"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดกฎไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "กฎสำหรับ "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ตอบสนอง จึงแสดงผลลัพธ์สำหรับรายการนี้ไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — ตรงกัน"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "ทดสอบว่ารายการตรงกับกฎที่บันทึกไว้ข้อใดบ้าง และจะจัดการคำขอสำหรับรายการนั้นอย่างไร"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ตอบสนอง แสดงเพียงสิ่งที่กฎเหล่านี้ตรงกันเท่านั้น"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

@@ -47,7 +47,6 @@ export function AddRuleFlow({
   /** Called after an add (with the new rule's ID) and on cancel. */
   onDone: (addedId?: string) => void;
 }) {
-  const t = useT();
   const [picked, setPicked] = useState<RulePresetId | null>(null);
   if (picked) {
     return (
@@ -61,7 +60,31 @@ export function AddRuleFlow({
       />
     );
   }
-  const inUse = presetsInUse(scope.rules, scope.mediaType, scope.language);
+  return (
+    <RulePresetPicker
+      presets={RULE_PRESET_IDS.map((id) => rulePreset(id, scope.mediaType, scope.language))}
+      inUse={presetsInUse(scope.rules, scope.mediaType, scope.language)}
+      onPick={(preset) => (preset ? setPicked(preset.id) : onCustom())}
+      onCancel={() => onDone()}
+    />
+  );
+}
+
+/** The common rules to start from, and one to build from scratch. */
+export function RulePresetPicker({
+  presets,
+  inUse,
+  onPick,
+  onCancel,
+}: {
+  presets: readonly RulePreset[];
+  /** Presets there is a rule for already. */
+  inUse: ReadonlySet<RulePresetId>;
+  /** null picks a custom rule. */
+  onPick: (preset: RulePreset | null) => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
   return (
     <>
       <DialogHeader>
@@ -71,30 +94,29 @@ export function AddRuleFlow({
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2 sm:grid-cols-2">
-        {RULE_PRESET_IDS.map((id) => {
-          const preset = rulePreset(id, scope.mediaType, scope.language);
-          return (
-            <ChoiceCard
-              key={id}
-              title={preset.name}
-              description={preset.description}
-              badge={
-                inUse.has(id) ? t("web.admin.settings.requests.presets.alreadyAdded") : undefined
-              }
-              selected={false}
-              onSelect={() => setPicked(id)}
-            />
-          );
-        })}
+        {presets.map((preset) => (
+          <ChoiceCard
+            key={preset.id}
+            title={preset.name}
+            description={preset.description}
+            badge={
+              inUse.has(preset.id)
+                ? t("web.admin.settings.requests.presets.alreadyAdded")
+                : undefined
+            }
+            selected={false}
+            onSelect={() => onPick(preset)}
+          />
+        ))}
         <ChoiceCard
           title={t("web.admin.settings.requests.presets.custom")}
           description={t("web.admin.settings.requests.presets.customDescription")}
           selected={false}
-          onSelect={onCustom}
+          onSelect={() => onPick(null)}
         />
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onDone()}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
       </DialogFooter>

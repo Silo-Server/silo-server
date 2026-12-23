@@ -1,8 +1,12 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import type { PluginConfigSchema, PluginInstallation } from "@/api/types";
-import { configTitle, isConfigured } from "@/components/admin/plugins/configSchemaAdminForm";
+import {
+  configTitle,
+  isConfigured,
+  repeatedEntries,
+} from "@/components/admin/plugins/configSchemaAdminForm";
+import { PluginConfigEntries } from "@/components/admin/plugins/PluginConfigEntries";
 import { PluginConfigEntry } from "@/components/admin/plugins/PluginConfigEntry";
 import {
   Accordion,
@@ -10,9 +14,9 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { adminKeys, requestKeys } from "@/hooks/queries/keys";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 import { FieldGroup } from "./FieldGroup";
 
 /**
@@ -21,33 +25,27 @@ import { FieldGroup } from "./FieldGroup";
  */
 export function RequestPluginSettingsGroup({ installation }: { installation: PluginInstallation }) {
   const t = useT();
-  const queryClient = useQueryClient();
   const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set());
   useReportUnsavedChanges(dirty.size > 0);
   const entries = installation.global_config_schema;
   // With nothing set up yet, the first entry is where to start.
   const [open, setOpen] = useState<string[]>(() => {
     const first = entries[0];
-    return first && !entries.some((entry) => isConfigured(installation, entry.key))
-      ? [first.key]
-      : [];
+    const isSetUp = (entry: PluginConfigSchema) =>
+      isConfigured(installation, entry.key) || repeatedEntries(installation, entry).length > 0;
+    return first && !entries.some(isSetUp) ? [first.key] : [];
   });
   // An entry stays in place once opened, so closing it drops no edits.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set(open));
 
-  function track(entry: PluginConfigSchema, changed: boolean) {
+  function track(key: string, changed: boolean) {
     setDirty((current) => {
-      if (current.has(entry.key) === changed) return current;
+      if (current.has(key) === changed) return current;
       const next = new Set(current);
-      if (changed) next.add(entry.key);
-      else next.delete(entry.key);
+      if (changed) next.add(key);
+      else next.delete(key);
       return next;
     });
-    if (changed) return;
-    // What can be requested, and which permissions there are, follow the settings.
-    void queryClient.invalidateQueries({ queryKey: adminKeys.requestSystem() });
-    void queryClient.invalidateQueries({ queryKey: requestKeys.all });
-    void queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
   }
 
   return (
@@ -66,9 +64,13 @@ export function RequestPluginSettingsGroup({ installation }: { installation: Plu
               <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <span>{configTitle(entry)}</span>
                 <span className="text-muted-foreground text-xs font-normal">
-                  {isConfigured(installation, entry.key)
-                    ? entry.description
-                    : t("web.admin.plugins.configForm.notSetUp")}
+                  {entry.repeatable ? (
+                    <EntryNames installation={installation} schema={entry} />
+                  ) : isConfigured(installation, entry.key) ? (
+                    entry.description
+                  ) : (
+                    t("web.admin.plugins.configForm.notSetUp")
+                  )}
                 </span>
               </span>
             </AccordionTrigger>
@@ -76,15 +78,41 @@ export function RequestPluginSettingsGroup({ installation }: { installation: Plu
               forceMount={opened.has(entry.key) ? true : undefined}
               hidden={!open.includes(entry.key)}
             >
-              <PluginConfigEntry
-                installation={installation}
-                schema={entry}
-                onDirtyChange={(changed) => track(entry, changed)}
-              />
+              {entry.repeatable ? (
+                <div className="space-y-2">
+                  {entry.description ? (
+                    <p className="text-muted-foreground text-xs">{entry.description}</p>
+                  ) : null}
+                  <PluginConfigEntries
+                    installation={installation}
+                    schema={entry}
+                    onDirtyChange={track}
+                  />
+                </div>
+              ) : (
+                <PluginConfigEntry
+                  installation={installation}
+                  schema={entry}
+                  onDirtyChange={(changed) => track(entry.key, changed)}
+                />
+              )}
             </AccordionContent>
           </AccordionItem>
         ))}
       </Accordion>
     </FieldGroup>
   );
+}
+
+/** Which of a setting there can be several of there are, while it is closed. */
+function EntryNames({
+  installation,
+  schema,
+}: {
+  installation: PluginInstallation;
+  schema: PluginConfigSchema;
+}) {
+  const t = useT();
+  const names = repeatedEntries(installation, schema).map((entry) => entry.name);
+  return names.length > 0 ? joinList(names) : t("web.admin.plugins.configForm.noEntries");
 }

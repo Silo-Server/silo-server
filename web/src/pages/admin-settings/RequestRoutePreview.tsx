@@ -6,23 +6,10 @@ import type {
   RequestRoute,
   RequestRoutePreview as RoutePreview,
   RequestRoutePreviewTier,
-  RequestRouteTitle,
 } from "@/api/v2/adminRequests";
-import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useDebounce } from "@/hooks/useDebounce";
 import {
   useAdminRequestRoutePreview,
   useRequestIntegrationOptions,
-  useRequestRouteTitles,
 } from "@/hooks/queries/admin/requests";
 import { useT, type Translate } from "@/i18n";
 
@@ -33,12 +20,11 @@ import {
   SERVER_NAMED_OVERRIDES,
   serverOverrideFields,
   traceLine,
+  triedTitleText,
   type RoutingNames,
 } from "./requestRoutingModel";
 import type { RequestRouterInstallation } from "./requestServerModel";
-
-const MAX_RESULTS = 6;
-const ANYONE = "__anyone__";
+import { TriedResult, TryTitle, type TriedTitle } from "./RequestTryTitle";
 
 /**
  * Standard routing's route: the server makes one per media type for the
@@ -242,153 +228,44 @@ export function RoutePreviewResult({
 }
 
 /**
- * Try a title: search TMDB, pick who asks, and see which rule a request
- * would match and where each copy would go, with the rules as saved. Works
- * whether or not requests are turned on.
+ * Try a title: see which rule a request would match and where each copy would
+ * go, with the rules as saved.
  */
 export function RequestRoutePreview({ scope }: { scope: RoutingScope }) {
   const t = useT();
-  const { mediaType } = scope;
-  const requesterId = useId();
-  const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<RequestRouteTitle | null>(null);
-  const [requester, setRequester] = useState(ANYONE);
-  const debounced = useDebounce(query, 300);
-  const search = useRequestRouteTitles(mediaType, debounced, { enabled: picked === null });
-  const requesterUserId = requester === ANYONE ? undefined : Number(requester);
-  const preview = useAdminRequestRoutePreview(
-    picked ? { mediaType, tmdbId: picked.tmdb_id, requesterUserId } : null,
-  );
-  const results = (search.data ?? []).slice(0, MAX_RESULTS);
-  const searching = picked === null && debounced.trim().length > 1;
-  const routes = [...scope.rules, ...(scope.fallback ? [scope.fallback] : [])];
-
   return (
-    <div className="pb-3.5">
-      <SettingsSubheading caption={t("web.admin.settings.requests.preview.caption")}>
-        {t("web.admin.settings.requests.preview.heading")}
-      </SettingsSubheading>
-      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-start">
-        <Input
-          type="search"
-          aria-label={t("web.admin.settings.requests.preview.search", { media_type: mediaType })}
-          placeholder={t("web.admin.settings.requests.preview.search", { media_type: mediaType })}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPicked(null);
-          }}
-          className="sm:flex-1"
+    <TryTitle
+      mediaType={scope.mediaType}
+      users={scope.lookups.users}
+      caption={t("web.admin.settings.requests.preview.caption")}
+    >
+      {(tried) => <TriedRoute scope={scope} tried={tried} />}
+    </TryTitle>
+  );
+}
+
+function TriedRoute({ scope, tried }: { scope: RoutingScope; tried: TriedTitle }) {
+  const { mediaType } = scope;
+  const { title, requesterUserId } = tried;
+  const preview = useAdminRequestRoutePreview({
+    mediaType,
+    tmdbId: title.tmdb_id,
+    requesterUserId,
+  });
+  return (
+    <TriedResult query={preview}>
+      {(data) => (
+        <RoutePreviewResult
+          preview={data}
+          title={triedTitleText(title)}
+          mediaType={mediaType}
+          servers={scope.allServers}
+          installations={scope.installations}
+          routes={[...scope.rules, ...(scope.fallback ? [scope.fallback] : [])]}
+          names={scope.names}
+          requesterUserId={requesterUserId}
         />
-        <div className="flex shrink-0 flex-col gap-1">
-          <div className="flex items-center gap-2 sm:justify-end">
-            <label htmlFor={requesterId} className="text-muted-foreground shrink-0 text-xs">
-              {t("web.admin.settings.requests.preview.requestedBy")}
-            </label>
-            <Select value={requester} onValueChange={setRequester}>
-              <SelectTrigger id={requesterId} className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANYONE}>
-                  {t("web.admin.settings.requests.preview.anyone")}
-                </SelectItem>
-                {scope.lookups.users.map((user) => (
-                  <SelectItem key={user.id} value={String(user.id)}>
-                    {user.username}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <p className="text-muted-foreground text-xs">
-            {t("web.admin.settings.requests.preview.requesterHint")}
-          </p>
-        </div>
-      </div>
-
-      {searching ? (
-        search.isLoading ? (
-          <p className="text-muted-foreground pt-2 text-xs">
-            {t("web.admin.settings.requests.preview.searching")}
-          </p>
-        ) : search.isError ? (
-          <p className="text-destructive pt-2 text-xs">
-            {search.error instanceof Error
-              ? search.error.message
-              : t("web.admin.settings.requests.preview.searchFailed")}
-          </p>
-        ) : results.length === 0 ? (
-          <p className="text-muted-foreground pt-2 text-xs">
-            {t("web.admin.settings.requests.preview.noMatches")}
-          </p>
-        ) : (
-          <ul
-            aria-label={t("web.admin.settings.requests.preview.results")}
-            className="flex list-none flex-col items-start gap-0.5 pt-2"
-          >
-            {results.map((result) => (
-              <li key={result.tmdb_id}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setQuery(result.title);
-                    setPicked(result);
-                  }}
-                >
-                  {result.title}
-                  {result.year ? (
-                    <span className="text-muted-foreground">
-                      {t("web.admin.settings.requests.preview.resultYear", {
-                        year: result.year,
-                      })}
-                    </span>
-                  ) : null}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )
-      ) : null}
-
-      {picked ? (
-        <div
-          aria-live="polite"
-          className="border-border/70 bg-foreground/[0.02] mt-3 space-y-2 rounded-xl border p-3 text-sm"
-        >
-          {preview.isPending ? (
-            <p className="text-muted-foreground text-xs">
-              {t("web.admin.settings.requests.preview.checking")}
-            </p>
-          ) : preview.isError ? (
-            <p className="text-destructive text-xs">
-              {preview.error instanceof Error
-                ? preview.error.message
-                : t("web.admin.settings.requests.preview.failed")}
-            </p>
-          ) : (
-            <RoutePreviewResult
-              preview={preview.data}
-              title={
-                picked.year
-                  ? t("web.admin.settings.requests.preview.pickedTitle", {
-                      title: picked.title,
-                      year: picked.year,
-                    })
-                  : picked.title
-              }
-              mediaType={mediaType}
-              servers={scope.allServers}
-              installations={scope.installations}
-              routes={routes}
-              names={scope.names}
-              requesterUserId={requesterUserId}
-            />
-          )}
-        </div>
-      ) : null}
-    </div>
+      )}
+    </TriedResult>
   );
 }

@@ -66838,6 +66838,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "הוספה"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "הוספה להגדרה "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -66854,6 +66870,18 @@
     {
       "type": 0,
       "value": "שמירה על הסוד השמור"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "רשומה חדשה"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "לא נוספו רשומות"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -74243,6 +74271,12 @@
     {
       "type": 0,
       "value": "הכלל נמחק"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "שמירת הכלל נכשלה"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -87385,6 +87419,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "כאשר פריט "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -88971,6 +89015,156 @@
     {
       "type": 0,
       "value": "לאן הן נשלחות"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "מה הכלל מגדיר"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "בקשות שהכלל תואם להן יפעלו לפי הכללים האחרים שלך ולפי ההגדרות שלמעלה."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "הכללים פועלים מלמעלה למטה. הכלל התואם הראשון שמגדיר אפשרות קובע אותה, וכל מה שאף כלל לא מגדיר פועל לפי ההגדרות שלמעלה. השינויים נשמרים אוטומטית."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "יש לבחור לאילו בקשות הכלל הזה תואם ומה הוא מגדיר."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל סרט פועל לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהסרטים צריכים הגדרות שונות, כמו אנימה או תוכן לילדים."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל סדרה פועלת לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהסדרות צריכות הגדרות שונות, כמו אנימה או תוכן לילדים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל בקשה פועלת לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהבקשות צריכות הגדרות שונות."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "הכלל הזה משתמש באפשרות שהגרסה הזו של Silo עדיין לא תומכת בה, ולכן אי אפשר לשמור אותו כאן."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב, ולכן אי אפשר להציג מה הכלל הזה מגדיר."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "כללים"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הכללים."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "כללים לסוג "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב, ולכן אי אפשר להציג את התוצאה עבור הפריט הזה."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – תואם"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "אפשר לבדוק לאילו כללים שמורים פריט תואם ואיך תטופל בקשה עבורו."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב. מוצג רק מה שהכללים האלה תואמים."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

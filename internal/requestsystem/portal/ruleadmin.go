@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +29,10 @@ const (
 	// describeRulesTimeout bounds asking what the rules do: the list is shown
 	// without it.
 	describeRulesTimeout = 5 * time.Second
-	maxRuleName          = 100
+	// ruleFormTimeout bounds asking what a rule can set. It is longer than a
+	// plugin waits for its own services, so the form can say which one hangs.
+	ruleFormTimeout = 30 * time.Second
+	maxRuleName     = 100
 )
 
 // RulePlugin is the part of a running request system that knows rules.
@@ -196,7 +200,7 @@ func (a *RuleAdmin) Create(ctx context.Context, rule rules.Rule, locale string) 
 	if err != nil {
 		return nil, err
 	}
-	if err := a.check(ctx, system, &rule, locale); err != nil {
+	if err := a.check(ctx, system, &rule, nil, locale); err != nil {
 		return nil, err
 	}
 	return a.store.Create(ctx, system.Owner, rule)
@@ -214,7 +218,7 @@ func (a *RuleAdmin) Update(ctx context.Context, rule rules.Rule, expected int64,
 		return nil, err
 	}
 	rule.MediaType = current.MediaType
-	if err := a.check(ctx, system, &rule, locale); err != nil {
+	if err := a.check(ctx, system, &rule, current.Values, locale); err != nil {
 		return nil, err
 	}
 	return a.store.Update(ctx, system.Owner, rule, expected)
@@ -260,7 +264,7 @@ func (a *RuleAdmin) form(ctx context.Context, system *System, req *pluginv1.Requ
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, requestsystem.ActTimeout)
+	ctx, cancel := context.WithTimeout(ctx, ruleFormTimeout)
 	defer cancel()
 	response, err := plugin.RuleForm(ctx, req)
 	if err == nil {
@@ -273,8 +277,10 @@ func (a *RuleAdmin) form(ctx context.Context, system *System, req *pluginv1.Requ
 }
 
 // check tidies a rule and answers a requests.ValidationError when it cannot be
-// saved. The plugin has the last word on what it sets.
-func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule, locale string) error {
+// saved. The plugin has the last word on what it sets, but is not asked again
+// about the saved values: a rule can be renamed or turned off while a server it
+// names is down or gone.
+func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string) error {
 	fields := map[string]string{}
 	rule.Name = strings.TrimSpace(rule.Name)
 	if rule.Name == "" {
@@ -282,16 +288,12 @@ func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule,
 	} else if utf8.RuneCountInString(rule.Name) > maxRuleName {
 		fields["name"] = fmt.Sprintf("Keep the name to %d characters.", maxRuleName)
 	}
-	if !slices.Contains(system.MediaTypes, rule.MediaType) {
-		fields["media_type"] = "The request system does not take this kind of title."
-		return &mediarequests.ValidationError{FieldErrors: fields}
-	}
 	rule.Conditions = rule.Conditions.Normalized()
 	rule.Conditions.Validate(rule.MediaType, fields)
 	if rule.Conditions.Empty() {
 		fields["conditions"] = "Add at least one condition."
 	}
-	if err := a.checkValues(ctx, system, rule, locale, fields); err != nil {
+	if err := a.checkValues(ctx, system, rule, saved, locale, fields); err != nil {
 		return err
 	}
 	if len(fields) > 0 {
@@ -300,7 +302,7 @@ func (a *RuleAdmin) check(ctx context.Context, system *System, rule *rules.Rule,
 	return nil
 }
 
-func (a *RuleAdmin) checkValues(ctx context.Context, system *System, rule *rules.Rule, locale string, fields map[string]string) error {
+func (a *RuleAdmin) checkValues(ctx context.Context, system *System, rule *rules.Rule, saved map[string]any, locale string, fields map[string]string) error {
 	const values = "values"
 	kept := map[string]any{}
 	for id, value := range rule.Values {
@@ -311,6 +313,13 @@ func (a *RuleAdmin) checkValues(ctx context.Context, system *System, rule *rules
 	rule.Values = kept
 	if len(kept) == 0 {
 		fields[values] = "Choose what the rule does."
+		return nil
+	}
+	if reflect.DeepEqual(kept, saved) {
+		return nil
+	}
+	if !slices.Contains(system.MediaTypes, rule.MediaType) {
+		fields["media_type"] = "The request system does not take this kind of title."
 		return nil
 	}
 	sent, problem := formValues(kept)

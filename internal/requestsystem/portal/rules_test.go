@@ -92,6 +92,11 @@ func TestActionsCarryTheMatchingRules(t *testing.T) {
 	if err := act(s, approver, decide); err != nil || !slices.Equal(ruleIDs(d.acted[0].GetRules()), []string{"mine", "new"}) || d.factsRead != 0 {
 		t.Errorf("approval = %v, %v, %d lookups", d.acted, err, d.factsRead)
 	}
+	d, s = start(movieRule("theirs", conditions.Conditions{Anime: new(true), RequesterUserIDs: []int{approver}}))
+	d.facts = nil
+	if err := act(s, approver, decide); err != nil || len(d.acted[0].GetRules()) != 0 {
+		t.Errorf("approval with an anime rule for another account = %v, %v", d.acted, err)
+	}
 	d, s = start(anime)
 	d.system.SupportsRules = false
 	if err := act(s, approver, decide); err != nil || len(d.acted[0].GetRules()) != 0 {
@@ -242,6 +247,30 @@ func TestRulesAreCheckedBeforeTheyAreSaved(t *testing.T) {
 	o.down = portal.ErrUnavailable
 	if _, err := admin.Create(t.Context(), good(), ""); !errors.Is(err, portal.ErrUnavailable) || len(o.saved) != 0 {
 		t.Errorf("without the plugin: %v, saved %v", err, o.saved)
+	}
+}
+
+// A rule can be renamed or turned off while the server it names is down: its
+// saved values are not put to the plugin again.
+func TestUnchangedValuesAreNotCheckedAgain(t *testing.T) {
+	o, admin := newOffice()
+	o.answer.FieldErrors = map[string]string{"server": "It does not answer."}
+	rule := rules.Rule{ID: "r", MediaType: "movie", Name: "Anime", Enabled: true, Conditions: conditions.Conditions{Anime: new(true)}, Values: map[string]any{"server": "a", "tags": []any{"1"}}}
+	o.rules = []rules.Rule{rule}
+
+	off := rule
+	off.Enabled, off.Values = false, map[string]any{"server": "a", "tags": []any{"1"}, "folder": ""}
+	if _, err := admin.Update(t.Context(), off, 1, ""); err != nil || len(o.saved) != 1 || o.saved[0].Enabled || o.checked != nil {
+		t.Fatalf("turned off: %v, saved %v, asked %v", err, o.saved, o.checked)
+	}
+	o.system.MediaTypes = []string{"music"} // the last server for movies is gone
+	if _, err := admin.Update(t.Context(), off, 1, ""); err != nil || len(o.saved) != 2 {
+		t.Fatalf("turned off without its media type: %v", err)
+	}
+	changed := rule
+	changed.Values = map[string]any{"server": "a"}
+	if _, err := admin.Update(t.Context(), changed, 1, ""); err == nil || len(o.saved) != 2 {
+		t.Fatalf("new values were saved unchecked: %v", err)
 	}
 }
 

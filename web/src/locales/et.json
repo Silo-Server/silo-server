@@ -61607,6 +61607,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lisa"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lisa seadistusse "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -61623,6 +61639,18 @@
     {
       "type": 0,
       "value": "Säilita salvestatud saladus"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Uus"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Pole lisatud"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -68338,6 +68366,12 @@
     {
       "type": 0,
       "value": "Reegel kustutatud"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Reegli salvestamine ebaõnnestus"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -81230,6 +81264,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kui pealkiri "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -82796,6 +82840,156 @@
     {
       "type": 0,
       "value": "Kuhu need lähevad"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mida see määrab"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Taotlused, millele see vastab, järgivad teie teisi reegleid ja ülaltoodud seadeid."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Reegleid rakendatakse ülevalt alla. Valiku otsustab esimene sobiv reegel, mis selle määrab, ja kõik, mida ükski reegel ei määra, järgib ülaltoodud seadeid. Muudatused salvestatakse automaatselt."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Valige, millistele taotlustele see reegel vastab ja mida see määrab."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga film järgib ülaltoodud seadeid. Lisage reegel, kui mõni film vajab teistsuguseid seadeid, näiteks anime või lastele mõeldud pealkirjad."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga sari järgib ülaltoodud seadeid. Lisage reegel, kui mõni sari vajab teistsuguseid seadeid, näiteks anime või lastele mõeldud pealkirjad."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga taotlus järgib ülaltoodud seadeid. Lisage reegel, kui mõni neist vajab teistsuguseid seadeid."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "See reegel kasutab valikut, mida see Silo versioon veel ei toeta, seega ei saa seda siin salvestada."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud, seega ei saa näidata, mida see reegel määrab."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Reeglid"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Reeglite laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Reeglid: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud, seega ei saa selle pealkirja tulemust näidata."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – vastab"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testige, millistele salvestatud reeglitele pealkiri vastab ja kuidas selle taotlust käsitletaks."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud. Näidatakse ainult seda, millele need reeglid vastavad."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

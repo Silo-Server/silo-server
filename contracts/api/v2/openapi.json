@@ -29644,7 +29644,7 @@
             "type": "array"
           },
           "supported": {
-            "description": "False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409",
+            "description": "False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409 or, for such a plugin, 501",
             "type": "boolean"
           }
         },

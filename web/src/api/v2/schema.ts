@@ -29340,7 +29340,7 @@ export interface components {
       media_types: components["schemas"]["AdminRequestRuleMediaType"][];
       /** @description By media type. Within one, the first rule that sets something wins */
       rules: components["schemas"]["AdminRequestRuleListing"][];
-      /** @description False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409 */
+      /** @description False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409 or, for such a plugin, 501 */
       supported: boolean;
     };
     AdminRequestRuleListing: {

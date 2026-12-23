@@ -52,7 +52,10 @@ func (s *Service) matchingRules(ctx context.Context, system *System, about subje
 	if err != nil {
 		return nil, err
 	}
-	if !about.complete && slices.ContainsFunc(all, func(rule rules.Rule) bool { return rule.Enabled && rule.Conditions.NeedsLookup() }) {
+	undecided := func(rule rules.Rule) bool {
+		return rule.Enabled && rule.Conditions.MatchesRequester(about.requester) && rule.Conditions.NeedsLookup()
+	}
+	if !about.complete && slices.ContainsFunc(all, undecided) {
 		key := titleKey(about.title)
 		if about.facts, err = s.access.TitleFacts(ctx, key.MediaType, key.TMDBID); err != nil {
 			return nil, err

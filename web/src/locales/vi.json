@@ -61251,6 +61251,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Thêm"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Thêm vào "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -61267,6 +61283,18 @@
     {
       "type": 0,
       "value": "Giữ giá trị bí mật đã lưu"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Mới"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Chưa thêm mục nào"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -68002,6 +68030,12 @@
     {
       "type": 0,
       "value": "Đã xóa quy tắc"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể lưu quy tắc"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -80878,6 +80912,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Khi một nội dung "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -82452,6 +82496,144 @@
     {
       "type": 0,
       "value": "Nơi gửi đến"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Quy tắc thiết lập gì"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Các yêu cầu khớp với quy tắc này sẽ theo các quy tắc khác của bạn và các cài đặt ở trên."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Quy tắc chạy từ trên xuống dưới. Quy tắc khớp đầu tiên thiết lập một tùy chọn sẽ quyết định tùy chọn đó, và mọi tùy chọn không có quy tắc nào thiết lập sẽ theo các cài đặt ở trên. Thay đổi được lưu tự động."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Chọn những yêu cầu mà quy tắc này khớp và những gì quy tắc thiết lập."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mọi phim đều theo các cài đặt ở trên. Thêm quy tắc nếu một số phim cần cài đặt khác, như anime hoặc nội dung cho trẻ em."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mọi phim bộ đều theo các cài đặt ở trên. Thêm quy tắc nếu một số phim bộ cần cài đặt khác, như anime hoặc nội dung cho trẻ em."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mọi yêu cầu đều theo các cài đặt ở trên. Thêm quy tắc nếu một số yêu cầu cần cài đặt khác."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Quy tắc này dùng một tùy chọn mà phiên bản Silo này chưa hỗ trợ, nên không thể lưu tại đây."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " không phản hồi, nên không thể hiển thị những gì quy tắc này thiết lập."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Quy tắc"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải quy tắc."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Quy tắc cho "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " không phản hồi, nên không thể hiển thị kết quả cho nội dung này."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — khớp"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Kiểm tra xem một nội dung khớp với những quy tắc đã lưu nào và yêu cầu cho nội dung đó sẽ được xử lý thế nào."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " không phản hồi. Chỉ hiển thị những gì các quy tắc này khớp."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [

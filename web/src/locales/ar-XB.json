@@ -64635,6 +64635,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -64651,6 +64667,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EKeep saved secret\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone added\u202C"
     }
   ],
   "web.admin.plugins.configForm.notSetUp": [
@@ -71654,6 +71682,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERule deleted\u202C"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to save rule\u202C"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -84834,6 +84868,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen a title \u202C"
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 0,
@@ -86504,6 +86548,164 @@
     {
       "type": 0,
       "value": "\u200F\u202EWhere they go\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat it sets\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests it matches will follow your other rules and the settings above.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERules run from top to bottom. The first matching rule that sets an option decides it, and anything no rule sets follows the settings above. Changes save automatically.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which requests this rule matches and what it sets.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EEvery movie follows the settings above. Add a rule if some movies need different settings, like anime or kids' titles.\u202C"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EEvery series follows the settings above. Add a rule if some series need different settings, like anime or kids' titles.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EEvery request follows the settings above. Add a rule if some need different settings.\u202C"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis rule uses an option this version of Silo doesn't support yet, so it can't be saved here.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E didn't respond, so what this rule sets can't be shown.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERules\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERules could not be loaded.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERules for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E didn't respond, so the result for this title can't be shown.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. \u202C"
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": "\u202E — matches\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest which saved rules a title matches and how a request for it would be handled.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E didn't respond. Only what these rules match is shown.\u202C"
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
