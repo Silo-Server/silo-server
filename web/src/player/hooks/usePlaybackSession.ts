@@ -2397,12 +2397,14 @@ export function usePlaybackSession(
         failureClassification: failure.classification,
         ...(failure.message ? { diagnostics: { message: failure.message } } : {}),
       });
-      void replan(
+      // Through the ref: the player reopens its stream when this callback
+      // changes, and `replan` changes with every capability report.
+      void issueReplanRef.current(
         { operation: "failure_recovery", positionSeconds: currentPosition, failure },
         failurePolicy,
       );
     },
-    [replan, reportEvent],
+    [reportEvent],
   );
 
   // -- Mid-stream reconnect --
