@@ -28,6 +28,13 @@ macos-node:
 	$(MAKE) -f Makefile verify-darwin-node
 
 # Shard 1 tests internal/apiv2 and the packages that import it, so only one
-# runner compiles it. The other shards split the rest.
+# runner compiles it. The other shards split the rest. A pull request onto a
+# branch from before December 2026 has a Makefile without test-shard: it gets
+# the older targets, which run the same tests more slowly.
 tests-shard:
-	$(MAKE) -f Makefile test-shard TEST_SHARD="$${TEST_SHARD:?}"
+	@if grep -q '^test-shard:' Makefile; then \
+		$(MAKE) -f Makefile test-shard TEST_SHARD="$${TEST_SHARD:?}"; \
+	else \
+		{ [ "$${TEST_SHARD%/*}" != 1 ] || env -u SILO_TEST_DATABASE_URL $(MAKE) -f Makefile test-go; } && \
+		$(MAKE) -f Makefile test-db-pins CI_DB_PINS_SHARD="$${TEST_SHARD:?}"; \
+	fi

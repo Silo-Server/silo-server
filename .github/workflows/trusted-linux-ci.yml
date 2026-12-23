@@ -584,6 +584,12 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
 
+      # Go contracts reads types from source, which needs cgo's output for every
+      # package. Tests don't read it, so the save below would drop it.
+      - name: Keep the cgo output that Go contracts reads
+        if: matrix.shard == 1 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request'
+        run: go list -deps -compiled ./... > /dev/null
+
       - name: Save the Go cache
         if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' }}
         uses: ./.github/actions/save-go-cache

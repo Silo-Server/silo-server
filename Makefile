@@ -335,7 +335,7 @@ ifneq ($(CONTRACT_GO_TESTS),0)
 endif
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 		base=$$(git merge-base $(BASE_REF) HEAD) && \
-		if git diff --quiet "$$base" -- $(APIV2_OPENAPI) contracts/api/v2/breaking-approvals.json; then \
+		if git diff --quiet "$$base" -- $(APIV2_OPENAPI) 'contracts/api/v2/breaking-approvals*'; then \
 			echo "$(APIV2_OPENAPI) is unchanged; nothing to compare"; exit 0; \
 		fi && \
 		base_entry=$$(git ls-tree --name-only "$$base" -- "$(APIV2_OPENAPI)") && \

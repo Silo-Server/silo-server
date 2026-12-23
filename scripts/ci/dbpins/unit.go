@@ -10,13 +10,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // With -unit, a shard also runs its packages' tests without a database, as
 // make test-go does. A package's unit and database tests then share one
 // compiled binary, and compiling is most of what a CI shard does.
 
-// testPackage is a package directory that has tests.
+// testPackage is a package directory and its number of test files. One without
+// tests still counts: go test builds and vets it.
 type testPackage struct {
 	dir   string
 	files int
@@ -27,9 +29,9 @@ type testPackage struct {
 
 var startsTools = regexp.MustCompile(`(exec\.Command(Context)?\(([^,\n]+, )?"(go|git|node)"|LookPath\("(go|git|node)"\))`)
 
-func listTestPackages(ctx context.Context, module string) ([]testPackage, error) {
+func listPackages(ctx context.Context, module string) ([]testPackage, error) {
 	cmd := exec.CommandContext(ctx, "go", "list", "-f",
-		`{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{range .TestGoFiles}} {{.}}{{end}}{{range .XTestGoFiles}} {{.}}{{end}}{{end}}`, "./...")
+		`{{.ImportPath}}{{range .TestGoFiles}} {{.}}{{end}}{{range .XTestGoFiles}} {{.}}{{end}}`, "./...")
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	if err != nil {
@@ -38,9 +40,6 @@ func listTestPackages(ctx context.Context, module string) ([]testPackage, error)
 	var packages []testPackage
 	for line := range strings.Lines(string(out)) {
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
 		p := testPackage{dir: "." + strings.TrimPrefix(fields[0], module), files: len(fields) - 1}
 		for _, name := range fields[1:] {
 			src, err := os.ReadFile(p.dir + "/" + name) //nolint:gosec // go list names the repository's own test files
@@ -103,7 +102,7 @@ type unitTests struct {
 
 // runUnlisted tests the shard's packages that have no listed database test.
 func (u *unitTests) runUnlisted(ctx context.Context, module string, pins []pin, shard string) error {
-	packages, err := listTestPackages(ctx, module)
+	packages, err := listPackages(ctx, module)
 	if err != nil {
 		return err
 	}
@@ -122,10 +121,9 @@ func (u *unitTests) compile(ctx context.Context, binDir string, dirs []string) e
 }
 
 // run tests the packages and, when binDir is set, keeps their binaries there.
-// Lint runs vet, so go test does not repeat it.
 func (u *unitTests) run(ctx context.Context, packages []testPackage, binDir string) error {
 	for _, uncached := range []bool{false, true} {
-		args := []string{"test", "-vet=off"}
+		args := []string{"test"}
 		if uncached {
 			args = append(args, "-count=1")
 		}
@@ -145,7 +143,14 @@ func (u *unitTests) run(ctx context.Context, packages []testPackage, binDir stri
 		cmd.Env = withoutDatabase(os.Environ())
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		configureProcessGroup(cmd)
+		cmd.WaitDelay = 5 * time.Second
+		err := cmd.Run()
+		if ctx.Err() != nil {
+			killProcessGroup(cmd)
+			return ctx.Err()
+		}
+		if err != nil {
 			var exitErr *exec.ExitError
 			if !errors.As(err, &exitErr) || exitErr.ExitCode() < 0 {
 				return fmt.Errorf("go test: %w", err)

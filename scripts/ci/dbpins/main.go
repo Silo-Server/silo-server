@@ -352,10 +352,10 @@ type pkgChunk struct {
 
 // Spread packages across runners after validating both complete lists. When 3+
 // shards run and apiv2-importing packages are present alongside others, shard 1
-// runs those packages alone so it restores the dedicated go-test-apiv2 cache
-// while shards 2..N never compile internal/apiv2. Remaining packages only split
-// when a single package exceeds the per-shard target weight, avoiding redundant
-// compilation of moderate packages across every runner.
+// runs those packages alone, so shards 2..N never compile internal/apiv2.
+// Remaining packages only split when a single package exceeds the per-shard
+// target weight, avoiding redundant compilation of moderate packages across
+// every runner.
 func selectShard(pins []pin, shard string) ([]pin, error) {
 	if shard == "all" {
 		return pins, nil

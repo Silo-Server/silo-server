@@ -48,8 +48,8 @@ func TestCommittedListsAndShards(t *testing.T) {
 	}
 }
 
-// Every package with tests must run on exactly one shard. A package that no
-// shard picks would silently stop being tested.
+// Every package must run on exactly one shard. A package that no shard picks
+// would silently stop being tested.
 func TestEveryPackageRunsOnOneShard(t *testing.T) {
 	pins := []pin{{"./internal/a", "TestOne"}, {"./internal/b", "TestTwo"}, {apiv2Package, "TestThree"}}
 	packages := []testPackage{

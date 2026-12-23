@@ -281,7 +281,7 @@ inputs change.
   and the rest split three ways. Each shard compiles its packages once, runs all
   their tests without a database, then runs the listed tests that need Postgres.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
-  with changed Go files. It includes `go vet`, so `Go test` runs with `-vet=off`.
+  with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
   module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to
   avoid repeating the suite's assertions. It also type-checks the macOS node, which
@@ -305,13 +305,15 @@ running tests. The image build still optimizes the binary it ships.
 `make test-go` has no database, so every DB-backed test in it skips. The `Go test`
 jobs also run the tests listed in [query budgets](scripts/ci/db-pins.txt) and
 [database contracts](scripts/ci/db-contracts.txt), each package against its own
-copy of the migrated database. Run `make test-db-pins` for both lists locally, or
-`make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to reproduce one CI
-job. A missing, skipped or failing test in either list fails the job. A test that pins a statement count or query plan
-belongs in the budget list, added in the same change. Run this target when you
-change database or query code or add a pin. It needs a disposable, migrated
-database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`
-runs against it directly instead); with the PostgreSQL service from
+copy of the migrated database. A missing, skipped or failing test in either list
+fails the job. A test that pins a statement count or query plan belongs in the
+budget list, added in the same change.
+
+Run `make test-db-pins` for both lists when you change database or query code or
+add a pin, or `make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to
+reproduce one CI job. Both need a disposable, migrated database that nothing else
+is connected to (`go run ./scripts/ci/dbpins -shared` runs the lists against it
+directly instead). With the PostgreSQL service from
 [DEVELOPMENT.md](DEVELOPMENT.md#local-development)
 running under the Compose defaults:
 
@@ -327,9 +329,8 @@ When retiring a duplicate test, name the surviving test that exercises the
 production behavior. Preserve unique assertions there before deleting the
 duplicate. If that keeper needs Postgres, it must run in CI: query budgets
 belong in `scripts/ci/db-pins.txt`; other database contracts belong in
-`scripts/ci/db-contracts.txt`. `make test-db-pins` is the CI entry point for both
-lists. To run only the database contracts, use `make test-db-contracts` against
-the same disposable, migrated database.
+`scripts/ci/db-contracts.txt`. To run only the database contracts, use
+`make test-db-contracts` against the same disposable, migrated database.
 
 `make lint` runs `golangci-lint` over the whole tree and reports inherited
 findings the repository does not pass yet; CI only gates the lines your branch
