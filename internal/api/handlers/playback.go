@@ -251,7 +251,8 @@ type PlaybackHandler struct {
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
 	WatchPartyRooms        partyRoomReader
-	partyPreparations      sync.Map // local session IDs, until the first advancing frame or stop
+	partyPreparations      sync.Map      // local session IDs, until the first advancing frame or stop
+	partyPrepared          chan struct{} // tells the preparation sweep that partyPreparations gained one
 	// progressSideEffectLocks serializes v2 progress side effects per session
 	// (see persistProgressV2).
 	progressSideEffectLocks sync.Map
@@ -411,6 +412,7 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	h := &PlaybackHandler{
 		sessionMgr:       sessionMgr,
 		realtimeCommands: make(map[string]playbackCommandRecord),
+		partyPrepared:    make(chan struct{}, 1),
 		tm:               playback.NewTranscodeManager(),
 		PlanStoreV3:      playback.NewMemoryPlanStoreV3(),
 	}
@@ -1102,32 +1104,34 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
-// Errors are logged but do not fail the HTTP request.
-func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) {
+// Errors are logged but do not fail the HTTP request. It reports whether the
+// store wrote the position and checked, as it did, that sample was still its
+// attempt's latest.
+func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) bool {
 	if h.StoreProvider == nil || h.fileResolver == nil {
-		return
+		return false
 	}
 	if session == nil || session.DisableProgressPersistence {
-		return
+		return false
 	}
 	// Position 0 carries no resume information (mirrors persistStopAndHistory
 	// and the jellycompat report path). Progress is last-write-wins, so an
 	// early zero heartbeat — e.g. before a client finishes seeking to its
 	// resume point — must not wipe the stored resume position.
 	if sample.Position <= 0 {
-		return
+		return false
 	}
 
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
 	targetID := playbackProgressTarget(file)
 	if err != nil || targetID == "" {
-		return // file not found or not yet matched to a media item
+		return false // file not found or not yet matched to a media item
 	}
 
 	store, err := h.StoreProvider.ForUser(ctx, session.UserID)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to get user store", "component", "api", "user_id", session.UserID, "error", err)
-		return
+		return false
 	}
 
 	duration := float64(file.Duration)
@@ -1140,7 +1144,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		EditionKey: file.EditionKey,
 	}
 	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt}
-	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
+	written, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
@@ -1156,6 +1160,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
 	}
+	return written && userstore.OrdersPlaybackSamples(store)
 }
 
 type nativeStopKey struct{}
@@ -1449,6 +1454,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		DevicePlatform:         session.DevicePlatform,
 		ClientName:             session.ClientName,
 		ClientVersion:          session.ClientVersion,
+		ClientBuild:            session.ClientBuild,
 		Subtitle:               session.Subtitle,
 		TargetVideoCodec:       session.TargetVideoCodec,
 		TargetResolution:       session.TargetResolution,

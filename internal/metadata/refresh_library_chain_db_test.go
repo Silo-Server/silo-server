@@ -36,10 +36,8 @@ type chainSimProvider struct {
 	calls       atomic.Int64
 }
 
-func (p *chainSimProvider) Slug() string       { return p.slug }
-func (p *chainSimProvider) Name() string       { return p.label }
-func (p *chainSimProvider) ForTypes() []string { return []string{"series"} }
-
+func (p *chainSimProvider) Slug() string { return p.slug }
+func (p *chainSimProvider) Name() string { return p.label }
 func (p *chainSimProvider) knows(ids map[string]string) bool {
 	p.calls.Add(1)
 	return ids[p.idKey] == p.id
@@ -307,7 +305,7 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 		{metadata.RefreshTargetItem, sim.seriesID},
 		{metadata.RefreshTargetEpisode, episodeID},
 	} {
-		if err := sim.service.RefreshScheduledTarget(ctx, target.targetType, target.contentID); err != nil {
+		if err := sim.service.RefreshScheduledTargetForLibrary(ctx, target.targetType, target.contentID, 0, ""); err != nil {
 			t.Fatalf("scheduled %s refresh of %s: %v", target.targetType, target.contentID, err)
 		}
 	}
@@ -440,7 +438,7 @@ func (sim *chainSim) checkDisabledMatchAfterFailure(t *testing.T, artwork bool) 
 		t.Fatal(err)
 	}
 	if artwork {
-		if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+		if err := debts.UpsertTargetDebt(ctx, metadata.RefreshTargetItem, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

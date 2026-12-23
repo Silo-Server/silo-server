@@ -444,10 +444,8 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 // healthy connection can still fulfill it, and an unauthenticated request is
 // never sent to a plugin that needs a key. So is one whose plugin's
 // declaration cannot be read; that error is returned only when no connection
-// is left.
-func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillContext, mediaType MediaType) ([]ResolvedRouterConnection, int, string, error) {
-	var conns []ResolvedRouterConnection
-	installationID, capabilityID := 0, ""
+// is left, and unread reports it otherwise.
+func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillContext, mediaType MediaType) (conns []ResolvedRouterConnection, installationID int, capabilityID string, unread bool, err error) {
 	chosen := false
 	var readErr error
 	for _, in := range fc.integrations {
@@ -478,9 +476,9 @@ func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillConte
 		conns = append(conns, ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
 	}
 	if len(conns) == 0 && readErr != nil {
-		return nil, 0, "", readErr
+		return nil, 0, "", true, readErr
 	}
-	return conns, installationID, capabilityID, nil
+	return conns, installationID, capabilityID, readErr != nil, nil
 }
 
 // missingAPIKey reports whether a connection has no API key although its
@@ -566,7 +564,9 @@ func routerConfiguredFor(fc *fulfillContext, mediaType MediaType) bool {
 
 // skippedRouterConnection reports whether resolveRouterConnections leaves out
 // a connection that would otherwise serve the media type, because it has no
-// API key and its plugin needs one.
+// API key and its plugin needs one. A declaration that failed to read during
+// the resolve can succeed here and hide that skip, so callers also check the
+// resolve's unread.
 func (s *Service) skippedRouterConnection(ctx context.Context, fc *fulfillContext, mediaType MediaType) bool {
 	for _, in := range fc.integrations {
 		if !eligibleRouterConnection(in, mediaType) {
@@ -2397,7 +2397,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
 	}
-	conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+	conns, installationID, capabilityID, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil {
 		return nil, err
 	}
@@ -2420,11 +2420,8 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 			return nil, errMissingSeasonsUnsupported("The request backend")
 		}
 	}
-	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
-	if !fc.settings.ForceDualQuality {
-		allowed = filterUnconfiguredOptionalQualities(allowed, conns)
-	}
-	plan, done, err := s.planSubmission(ctx, req, actor, allowed, resolved && !s.skippedRouterConnection(ctx, fc, req.MediaType))
+	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
+	plan, done, err := s.planSubmission(ctx, req, actor, wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType))
 	if done != nil || err != nil {
 		return done, err
 	}
@@ -2442,16 +2439,26 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	return s.recordTargets(ctx, req, actor, plan, targets, connectionKindByID(conns), nil, nil)
 }
 
-// submitRouted sends each wanted tier to the server the routing rules chose
-// for it, one plugin call per tier with only that server, so the plugin
-// cannot pick another.
-func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, routes []Route, missingSeasons bool) (*Request, error) {
-	if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
-		return nil, err
+// unroutedQualities returns the qualities a request should have when the
+// plugin picks the server among conns. resolved is false when the requester's
+// entitlement could not be looked up. The set is also smaller than it should
+// be when conns lacks a connection (see skippedRouterConnection).
+func (s *Service) unroutedQualities(ctx context.Context, req Request, fc *fulfillContext, conns []ResolvedRouterConnection) (wanted []Quality, resolved bool) {
+	wanted, resolved = s.allowedQualities(ctx, req, fc.settings)
+	if !fc.settings.ForceDualQuality {
+		wanted = filterUnconfiguredOptionalQualities(wanted, conns)
 	}
-	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
-	decisions := decideRoutes(routes, req, allowed)
-	allowed = slices.DeleteFunc(allowed, func(q Quality) bool {
+	return wanted, resolved
+}
+
+// routedQualities returns the qualities a request should have when the routing
+// rules pick the server, with the rules' decisions. The request's routing
+// facts must be current (ensureRoutingFacts). certain is false when the
+// requester's entitlement could not be looked up.
+func (s *Service) routedQualities(ctx context.Context, req Request, fc *fulfillContext, routes []Route) (wanted []Quality, decisions map[Quality]RouteDecision, certain bool) {
+	wanted, certain = s.allowedQualities(ctx, req, fc.settings)
+	decisions = decideRoutes(routes, req, wanted)
+	wanted = slices.DeleteFunc(wanted, func(q Quality) bool {
 		decision, routed := decisions[q]
 		switch {
 		case routed && decision.Skip:
@@ -2464,7 +2471,18 @@ func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, f
 		}
 		return false
 	})
-	plan, done, err := s.planSubmission(ctx, req, actor, allowed, resolved)
+	return wanted, decisions, certain
+}
+
+// submitRouted sends each wanted tier to the server the routing rules chose
+// for it, one plugin call per tier with only that server, so the plugin
+// cannot pick another.
+func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, routes []Route, missingSeasons bool) (*Request, error) {
+	if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
+		return nil, err
+	}
+	wanted, decisions, certain := s.routedQualities(ctx, req, fc, routes)
+	plan, done, err := s.planSubmission(ctx, req, actor, wanted, certain)
 	if done != nil || err != nil {
 		return done, err
 	}
@@ -3027,6 +3045,23 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 // reconcileRequest moves one in-flight request forward. present reports
 // whether its title is already in the library.
 func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
+	// An approved request whose title is not in the library goes straight to
+	// submission, which reads its own targets.
+	var targets []Target
+	if present || req.Status != StatusApproved {
+		var err error
+		if targets, err = s.store.ListTargets(ctx, req.ID); err != nil {
+			return reconcileUnchanged, err
+		}
+	}
+	if req.Status == StatusQueued || req.Status == StatusDownloading {
+		// Before anything below completes a target: an unwanted failed tier
+		// would then fail the request. The dropped ones stay in targets, where
+		// nothing below acts on a failed target.
+		if err := s.dropUnwantedTargets(ctx, req, targets, fc); err != nil {
+			return reconcileUnchanged, err
+		}
+	}
 	if present {
 		// The presence check is quality-agnostic (TMDB id only), so it must not
 		// force-complete a request whose targets are still in flight — that would
@@ -3034,15 +3069,11 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 		// no live target (pending, failed, waiting for the library without a
 		// router, or legacy); otherwise let per-target reconcile + aggregate drive
 		// completion.
-		targets, err := s.store.ListTargets(ctx, req.ID)
-		if err != nil {
-			return reconcileUnchanged, err
-		}
 		if !slices.ContainsFunc(targets, isLiveTarget) {
 			if req.Status == StatusCompleted {
 				return reconcileUnchanged, nil
 			}
-			_, err = s.store.MarkAvailable(ctx, req.ID, Viewer{})
+			_, err := s.store.MarkAvailable(ctx, req.ID, Viewer{})
 			switch {
 			case err == nil:
 				return reconcileCompleted, nil
@@ -3066,6 +3097,11 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 			if retired && updated != nil && updated.Status == StatusCompleted {
 				return reconcileCompleted, nil
 			}
+			if retired {
+				if targets, err = s.store.ListTargets(ctx, req.ID); err != nil {
+					return reconcileUnchanged, err
+				}
+			}
 		}
 	}
 
@@ -3088,10 +3124,6 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 		}
 	}
 
-	targets, err := s.store.ListTargets(ctx, req.ID)
-	if err != nil {
-		return reconcileUnchanged, err
-	}
 	if s.router == nil {
 		return reconcileUnchanged, nil
 	}
@@ -3101,6 +3133,98 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 		return reconcileUnchanged, errors.Join(err, checkErr)
 	}
 	return change, checkErr
+}
+
+// dropUnwantedTargets deletes the failed targets of an active queued or
+// downloading request for qualities it no longer wants, as a submission does
+// (see planSubmission), so they do not fail it once its other targets finish.
+// The failed targets stay when the wanted qualities cannot be worked out for
+// certain; a later pass tries again.
+//
+// fc is as old as the pass, so before anything is deleted the settings, servers
+// and routes are read again: an admin may have turned 4K back on since. Only
+// the targets read here are deleted, never one a Retry recorded meanwhile.
+func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) error {
+	unwanted := s.unwantedTargets(ctx, req, targets, fc)
+	if len(unwanted) == 0 {
+		return nil
+	}
+	current, err := s.newFulfillContext(ctx)
+	if err != nil {
+		return err
+	}
+	if unwanted = s.unwantedTargets(ctx, req, targets, current); len(unwanted) == 0 {
+		return nil
+	}
+	slog.InfoContext(ctx, "requests: dropping failed targets for qualities no longer wanted", "component", "requests",
+		"request_id", req.ID, "target_ids", unwanted)
+	return s.store.DeleteUnwantedTargets(ctx, req.ID, unwanted)
+}
+
+// unwantedTargets returns the ids of the failed targets for qualities the
+// request certainly no longer wants. Two kinds are kept for a Retry even then:
+// one that failed because its server was deleted, since the delete promises it
+// can be retried, and one whose quality has an idle server (see idleServer).
+func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) []int64 {
+	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Status == StatusFailed }) {
+		return nil
+	}
+	wanted, certain, err := s.wantedQualities(ctx, req, fc)
+	if err != nil {
+		slog.WarnContext(ctx, "requests: keeping failed targets; wanted qualities unknown", "component", "requests",
+			"request_id", req.ID, "err", err)
+		return nil
+	}
+	if !certain {
+		return nil
+	}
+	var ids []int64
+	for _, t := range targets {
+		if t.Status == StatusFailed && !slices.Contains(wanted, t.Quality) &&
+			t.LastError != msgServerDeleted && !idleServer(fc, req.MediaType, t.Quality) {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
+// wantedQualities returns the qualities a submission of the request would
+// want now. certain is false when the set may be smaller than it should be: the
+// requester's entitlement could not be looked up, or, when the plugin picks the
+// server, a connection was skipped or none is usable.
+func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillContext) (wanted []Quality, certain bool, err error) {
+	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
+			return nil, false, err
+		}
+		wanted, _, certain = s.routedQualities(ctx, req, fc, routes)
+		return wanted, certain, nil
+	}
+	conns, _, _, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+	if err != nil || len(conns) == 0 {
+		return nil, false, err
+	}
+	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
+	return wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType), nil
+}
+
+// idleServer reports whether a server for the quality exists but takes no
+// requests for now, because it is disabled or bound to no plugin. Standard and
+// a plugin that picks the server leave such a server out, as if the quality
+// were turned off. Advanced routes name their servers, so there it never is.
+func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
+	if routes := fc.routesFor(mediaType); len(routes) > 0 && !isStandardRouting(routes, mediaType) {
+		return false
+	}
+	return slices.ContainsFunc(fc.integrations, func(in Integration) bool {
+		if (in.Enabled && in.InstallationID != nil) || !serverServes(in, mediaType) {
+			return false
+		}
+		if q == Quality2160p {
+			return is4KServer(in) || boolConfig(in.PluginConfig, configSupports4K)
+		}
+		return !is4KServer(in)
+	})
 }
 
 // applyTargetStatuses writes the statuses a router reported for the given
@@ -3227,7 +3351,7 @@ func (s *Service) checkTargetStatuses(ctx context.Context, req Request, targets 
 		}
 		ref := RouterTargetRef{Quality: t.Quality, ConnectionID: t.IntegrationID, ExternalID: t.ExternalID}
 		if t.IntegrationID == "" {
-			conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+			conns, installationID, capabilityID, _, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 			if err != nil || len(conns) == 0 {
 				continue
 			}

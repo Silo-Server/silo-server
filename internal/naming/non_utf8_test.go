@@ -21,7 +21,7 @@ func TestParseFilenameReadsLatin1MovieName(t *testing.T) {
 		t.Fatalf("ParseFilename = %q (%d), want %q (2020)", hints.Title, hints.Year, "Bård")
 	}
 
-	_, assignments := InferRootAssignments([]string{path}, "movies", 1, nil, root)
+	assignments := inferTestRoots([]string{path}, "movies", root)
 	assignment, ok := assignments[path]
 	if !ok {
 		t.Fatalf("no root assignment for %q: %+v", path, assignments)
@@ -45,7 +45,7 @@ func TestParseFilenameReadsLatin1MovieName(t *testing.T) {
 	}
 	// The Latin-1 name and its UTF-8 spelling are the same title.
 	utf8Path := root + "/Bård (2020)/Bård (2020) [WEBDL-1080p].mkv"
-	_, utf8Assignments := InferRootAssignments([]string{utf8Path}, "movies", 1, nil, root)
+	utf8Assignments := inferTestRoots([]string{utf8Path}, "movies", root)
 	if other := InferGroupIdentity(utf8Path, "movies", utf8Assignments[utf8Path]); other.ContentGroupKey != group.ContentGroupKey {
 		t.Fatalf("group keys differ: %q vs %q", group.ContentGroupKey, other.ContentGroupKey)
 	}
@@ -99,8 +99,8 @@ func TestLatin1NameClassifiesLikeUTF8(t *testing.T) {
 			t.Fatalf("%q: root = %q, want the encoded form of %q", utf8Path, got.RootPath, want.RootPath)
 		}
 
-		_, gotAssignments := InferRootAssignments([]string{encoded}, "mixed", 1, nil, root)
-		_, wantAssignments := InferRootAssignments([]string{utf8Path}, "mixed", 1, nil, root)
+		gotAssignments := inferTestRoots([]string{encoded}, "mixed", root)
+		wantAssignments := inferTestRoots([]string{utf8Path}, "mixed", root)
 		gotAssignment, wantAssignment := gotAssignments[encoded], wantAssignments[utf8Path]
 		if gotAssignment.InferredType != wantAssignment.InferredType || gotAssignment.Title != wantAssignment.Title {
 			t.Fatalf("%q: assignment = %s/%q, UTF-8 spelling gives %s/%q",

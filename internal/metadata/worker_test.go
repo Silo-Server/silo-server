@@ -142,38 +142,6 @@ func (r *fakeSeriesQueueRepo) ReleaseLease(_ context.Context, leaseToken string)
 	return 1, nil
 }
 
-func (r *fakeSeriesQueueRepo) ListByFolder(_ context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error) {
-	out := make([]models.SeriesRootMatchQueueEntry, 0)
-	for _, job := range r.jobs {
-		if job.MediaFolderID != folderID {
-			continue
-		}
-		out = append(out, models.SeriesRootMatchQueueEntry{
-			MediaFolderID:    job.MediaFolderID,
-			ObservedRootPath: job.ObservedRootPath,
-		})
-	}
-	total := len(out)
-	if offset > len(out) {
-		return nil, total, nil
-	}
-	out = out[offset:]
-	if limit > 0 && limit < len(out) {
-		out = out[:limit]
-	}
-	return out, total, nil
-}
-
-func (r *fakeSeriesQueueRepo) CountByFolder(_ context.Context, folderID int) (int, error) {
-	count := 0
-	for _, job := range r.jobs {
-		if job.MediaFolderID == folderID {
-			count++
-		}
-	}
-	return count, nil
-}
-
 type fakeMovieQueueRepo struct {
 	files            []*models.MediaFile
 	errors           map[int]string

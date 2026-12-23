@@ -9,6 +9,9 @@ import (
 // ArtifactProcessor drains the durable download-artifact encode queue (recover
 // stranded jobs + encode pending ones) and evicts old artifacts.
 type ArtifactProcessor interface {
+	// HasWork reports whether RunOnce or Cleanup has anything to do now,
+	// periodic maintenance included.
+	HasWork(ctx context.Context) (bool, error)
 	RunOnce(ctx context.Context) error
 	Cleanup(ctx context.Context) error
 }
@@ -41,6 +44,11 @@ func (t *EncodeDownloadArtifactsTask) DefaultTriggers() []taskmanager.TriggerCon
 		{Type: taskmanager.TriggerTypeStartup},
 		{Type: taskmanager.TriggerTypeInterval, IntervalMs: 30000},
 	}
+}
+
+// ShouldRun keeps an empty queue from recording a run every 30 seconds.
+func (t *EncodeDownloadArtifactsTask) ShouldRun(ctx context.Context) (bool, error) {
+	return t.proc.HasWork(ctx)
 }
 
 func (t *EncodeDownloadArtifactsTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {

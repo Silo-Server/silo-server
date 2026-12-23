@@ -338,6 +338,9 @@ func TestProgressReadsMatchStoreWalkPostgres(t *testing.T) {
 	pool := newEngineTestPool(t)
 	ctx := t.Context()
 	userID, profile, want, wantProgress := seedProgressAcrossPages(t, pool)
+	pageSize := watchProgressPageSize
+	watchProgressPageSize = 100
+	t.Cleanup(func() { watchProgressPageSize = pageSize })
 	type progressRow struct {
 		id                 string
 		position, duration float64
@@ -358,10 +361,7 @@ func TestProgressReadsMatchStoreWalkPostgres(t *testing.T) {
 			t.Fatalf("%s: watched set has %d items, want %d; extra %v, missing %v", name, len(got), len(want), setDifference(got, want), setDifference(want, got))
 		}
 
-		progress, err := reader.WatchProgressForUser(ctx, userID, profile)
-		if err != nil {
-			t.Fatal(err)
-		}
+		progress := allWatchProgress(t, reader, userID, profile)
 		ids := make(map[string]struct{}, len(progress))
 		for _, wp := range progress {
 			ids[wp.MediaItemID] = struct{}{}

@@ -350,6 +350,9 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 	if version != "" {
 		attrs = append(attrs, "client_version", version)
 	}
+	if build := clampLabel(r.Header.Get("X-Silo-Client-Build"), maxClientVersionLen); build != "" {
+		attrs = append(attrs, "client_build", build)
+	}
 	if o.userID != nil {
 		attrs = append(attrs, "user_id", *o.userID)
 	}

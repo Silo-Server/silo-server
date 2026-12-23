@@ -4,9 +4,17 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // singleFileResolver answers one file per call and counts the calls.
@@ -70,4 +78,49 @@ func TestPausedCandidateFilesReadsEachFileOnce(t *testing.T) {
 	if !slices.Equal(failing.calls, []int{7, 9}) || files[7] == nil || files[9] == nil {
 		t.Fatalf("after a failed batch: calls %v, files %v; want each file read once", failing.calls, files)
 	}
+}
+
+// A session that starts after a quiet spell and is ended by another server
+// before the next queue check leaves no live row to signal the sweep. The
+// server that holds its copy sweeps at its own pace anyway.
+func TestLifecycleSweepRunsForAHeldSessionWithoutASignal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sweeps atomic.Int32
+		config, err := pgxpool.ParseConfig("postgres://unused@127.0.0.1/unused")
+		if err != nil {
+			t.Fatal(err)
+		}
+		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
+			sweeps.Add(1)
+			return errors.New("the test has no database")
+		}
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		manager := playback.NewSessionManager(0, 0)
+		h := NewPlaybackHandler(manager)
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		h.StartLifecycleSweep(ctx, pool, &workpoll.Poller{}) // never signals
+
+		swept := func(d time.Duration) bool {
+			time.Sleep(d) //nolint:forbidigo // synctest's fake clock drives the sweep.
+			synctest.Wait()
+			return sweeps.Swap(0) > 0
+		}
+		if !swept(2 * lifecycleSweepInterval) {
+			t.Fatal("no sweep after the start")
+		}
+		if swept(4 * lifecycleSweepInterval) {
+			t.Fatal("swept while idle")
+		}
+		if _, err := manager.StartSession(1, "profile-1", 42, playback.PlayDirect, false); err != nil {
+			t.Fatal(err)
+		}
+		if !swept(lifecycleSweepInterval) {
+			t.Fatal("no sweep for a held session")
+		}
+	})
 }

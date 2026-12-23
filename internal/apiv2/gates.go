@@ -457,6 +457,12 @@ func defaultHeaders(ctx huma.Context, next func(huma.Context)) {
 	next(ctx)
 }
 
+// succeedsWithGzip reports whether gzip is op's only success representation.
+func succeedsWithGzip(op *huma.Operation) bool {
+	response := op.Responses["200"]
+	return response != nil && len(response.Content) == 1 && response.Content[mediaTypeCatalogGzip] != nil
+}
+
 // normalizeAccept implements the contract's negotiation rule in front of
 // Huma's exact-match negotiation: a missing Accept, `*/*`, `application/*` or
 // an explicit application/json select JSON. An operation declaring gzip as its
@@ -468,7 +474,7 @@ func normalizeAccept(ctx huma.Context, next func(huma.Context)) {
 	representation := mediaTypeJSON
 	// A declared gzip success is written directly by the export callback.
 	// Errors still use Problem JSON; every other operation keeps JSON negotiation.
-	if response := ctx.Operation().Responses["200"]; response != nil && len(response.Content) == 1 && response.Content[mediaTypeCatalogGzip] != nil {
+	if succeedsWithGzip(ctx.Operation()) {
 		representation = mediaTypeCatalogGzip
 	}
 	if accept != "" && !acceptsRepresentation(accept, representation) {

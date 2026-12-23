@@ -30,9 +30,8 @@ type recordingImageProvider struct {
 	requests []ImageRequest
 }
 
-func (p *recordingImageProvider) Slug() string       { return cmp.Or(p.slug, "nfo") }
-func (p *recordingImageProvider) Name() string       { return p.Slug() }
-func (p *recordingImageProvider) ForTypes() []string { return []string{"series"} }
+func (p *recordingImageProvider) Slug() string { return cmp.Or(p.slug, "nfo") }
+func (p *recordingImageProvider) Name() string { return p.Slug() }
 func (p *recordingImageProvider) GetImages(_ context.Context, req ImageRequest) ([]RemoteImage, error) {
 	p.requests = append(p.requests, req)
 	return p.images, p.err
@@ -289,7 +288,12 @@ func TestDirectorySidecarSearchPathsChecksEachRootOnce(t *testing.T) {
 	}
 	files = append(files, &models.MediaFile{ID: 301, MediaFolderID: 7, ObservedRootPath: "/media/Other/Show Extras", ContentGroupKey: "show"})
 
-	paths := service.directorySidecarSearchPathsForFiles(context.Background(), files)
+	paths, err := service.collectDirectorySidecarSearchPaths(files, func(file *models.MediaFile) (bool, error) {
+		return service.canUseObservedRootForDirectorySidecars(t.Context(), file.MediaFolderID, file.ObservedRootPath, file.GroupKeyVersion, file.ContentGroupKey), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if locations.gets != 2 {
 		t.Fatalf("observed location lookups = %d, want one per distinct root (2)", locations.gets)
 	}

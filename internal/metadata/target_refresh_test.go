@@ -28,8 +28,6 @@ func (p *targetRefreshProvider) Slug() string {
 
 func (p *targetRefreshProvider) Name() string { return "target-refresh" }
 
-func (p *targetRefreshProvider) ForTypes() []string { return []string{"series"} }
-
 func (p *targetRefreshProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return append([]SearchResult(nil), p.searchResults...), nil
 }
@@ -106,7 +104,7 @@ func TestEpisodeRefreshFallsBackToLiveSeriesColumn(t *testing.T) {
 	dead := []string{testTMDBProvider, "999"}
 	series := h.itemRepo.items[seriesID]
 	seedProviderIdentity(t, h, series, dead, dead)
-	if err := h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, episodeID); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := provider.lastEpisodesReq.ProviderIDs[testTMDBProvider]; got != series.TmdbID {
@@ -140,7 +138,7 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 		t.Fatalf("seed placeholder episode: %v", err)
 	}
 
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetEpisode, episodeID); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget episode: %v", err)
 	}
 

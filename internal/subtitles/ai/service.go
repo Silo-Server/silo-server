@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
@@ -181,8 +182,8 @@ func (s *Service) TranscribeEnabled() bool {
 
 // Recover clears jobs orphaned by a crashed worker and starts a background
 // reaper that keeps doing so. Call once at startup.
-func (s *Service) Recover() {
-	s.runner.Recover()
+func (s *Service) Recover(queues *workpoll.Poller) {
+	s.runner.Recover(queues, "subtitle_ai_jobs")
 }
 
 // Enqueue validates and queues a job, returning immediately. If an identical
