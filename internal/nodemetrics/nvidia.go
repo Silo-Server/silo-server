@@ -165,7 +165,7 @@ func (b *sourceBreaker) reset() {
 // queryNVIDIA runs one bounded nvidia-smi query, honoring the breaker. On WSL it
 // reads a running nvidia-smi instead; see runNVIDIALoop.
 func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
-	if _, err := os.Stat(s.dxgPath); err == nil {
+	if _, err := os.Stat(s.dxgPath); err == nil || s.nvidiaLoop != nil {
 		return s.queryNVIDIALoop(ctx)
 	}
 	now := s.now()

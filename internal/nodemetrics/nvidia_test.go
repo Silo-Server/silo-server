@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -177,8 +178,12 @@ func TestNVIDIAWSLReplacesWorkingReader(t *testing.T) {
 		starts := 0
 		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, out io.Writer) error {
 			starts++
+			slow := starts == 3
 			_, _ = fmt.Fprintf(out, "0, GPU-A, , %d, 1, 3, 10, 20\n", starts)
 			<-ctx.Done()
+			if slow {
+				time.Sleep(2 * nvidiaSMITimeout) //nolint:forbidigo // Synctest clock: outlives the wait for it.
+			}
 			return ctx.Err()
 		}
 		s.nvidiaBreaker.tripped = true
@@ -192,6 +197,22 @@ func TestNVIDIAWSLReplacesWorkingReader(t *testing.T) {
 			if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != i+1 {
 				t.Fatalf("step %d: want a reading from reader %d, got %+v", i, i+1, gpus)
 			}
+		}
+		// The next one has to wait for a slow exit, but not for the breaker.
+		s.nvidiaBreaker.tripped, s.nvidiaBreaker.retryAt = true, time.Now().Add(sourceRetryInterval)
+		s.rest = true
+		s.queryNVIDIA(ctx)
+		time.Sleep(2 * nvidiaSMITimeout) //nolint:forbidigo // Advance the synctest clock.
+		if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != 4 {
+			t.Fatalf("want a reading from reader 4 once the slow one exits, got %+v", gpus)
+		}
+		// Losing the device node must not start a query beside a running reader.
+		if err := os.Remove(s.dxgPath); err != nil {
+			t.Fatal(err)
+		}
+		s.runNVIDIASMI = func(context.Context) ([]byte, error) { return []byte(nvidiaSMIOutput), nil }
+		if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != 4 {
+			t.Fatalf("want reader 4 to keep answering, got %+v", gpus)
 		}
 	})
 }

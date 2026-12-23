@@ -34,7 +34,10 @@ type nvidiaLoop struct {
 	first    chan struct{} // closed at the first row
 	done     chan struct{} // closed once the process is reaped and its rows are stored
 	err      error         // readable after done
-	stopping bool          // only the sampling goroutine touches this
+
+	// Only the sampling goroutine touches these.
+	stopping bool
+	working  bool // it had current rows when it was stopped
 
 	mu       sync.Mutex
 	rows     map[int]nvidiaRow
@@ -132,7 +135,7 @@ func (s *Sampler) queryNVIDIALoop(ctx context.Context) []nvidiaGPU {
 				}
 				return gpus
 			}
-			replacing = len(gpus) > 0
+			loop.working = len(gpus) > 0
 			loop.stopping = true
 			loop.cancel()
 			select {
@@ -142,6 +145,7 @@ func (s *Sampler) queryNVIDIALoop(ctx context.Context) []nvidiaGPU {
 				return nil
 			}
 		}
+		replacing = loop.working
 	}
 	if !replacing && !s.nvidiaBreaker.allow(now) {
 		return nil
