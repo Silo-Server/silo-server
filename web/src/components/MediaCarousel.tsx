@@ -281,7 +281,7 @@ export default function MediaCarousel({
   // Page-edge padding is opt-out so the carousel can also be embedded in an
   // already-padded container without double-padding the header and cards.
   const headerPadX = edgePadding ? " px-4 sm:px-6 lg:px-10 xl:px-12" : "";
-  const viewportPadX = edgePadding ? " pe-4 sm:pe-6 lg:pe-10 xl:pe-12" : "";
+  const viewportPadX = edgePadding ? " row-edge-fade pe-4 sm:pe-6 lg:pe-10 xl:pe-12" : "";
   const containerPadX = edgePadding ? " ps-4 sm:ps-6 lg:ps-10 xl:ps-12" : "";
   const titleSize = compact ? "text-[0.6875rem]" : "text-xl";
   // With actions, the heading stacks above them so the pin's enlarged tap area
@@ -328,7 +328,7 @@ export default function MediaCarousel({
       }
     >
       <div
-        className={`${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
+        className={`carousel-header ${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
       >
         {/* Inline flow puts the actions right after the heading's last word, or
             at the start of the next line when they don't fit; in a flex row, a

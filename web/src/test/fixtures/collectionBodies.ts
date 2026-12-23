@@ -22,6 +22,7 @@ export const goldens = {
         title: "Original",
         description: "",
         visibility: "visible",
+        hide_watched: false,
         collection_type: "mdblist",
         source_url: "https://mdblist.com/lists/user/top-watched/json",
         source_config: {
