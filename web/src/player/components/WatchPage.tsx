@@ -762,6 +762,7 @@ function WatchPagePlayer({
       onPlaybackTransportReady={onPlaybackTransportReady}
       seekIntervals={seekIntervals}
       onFirstFrame={session.reportFirstFrame}
+      onPauseCommand={session.keepPaused}
       onRealtimeEvent={handleRealtimeEvent}
       onRealtimeConnectionStateChange={setRealtimeConnectionState}
       onExit={onExit}

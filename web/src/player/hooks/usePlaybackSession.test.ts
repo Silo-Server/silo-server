@@ -1335,9 +1335,18 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     vi.useRealTimers();
   });
 
-  it.each([true, false])(
-    "replaces a failed browser engine with the viewer's intent, playing: %s",
-    async (played) => {
+  it.each([
+    { name: "while playing", played: true, pauseCommand: false, autoPlay: true },
+    { name: "while paused", played: false, pauseCommand: false, autoPlay: false },
+    {
+      name: "with a pause command during recovery",
+      played: true,
+      pauseCommand: true,
+      autoPlay: false,
+    },
+  ])(
+    "replaces a browser engine that failed $name with the viewer's intent",
+    async ({ played, pauseCommand, autoPlay }) => {
       let answer!: (response: Response) => void;
       reconnectHarness({
         initialPlan: fixturePlanV3({ delivery: "original_http" }),
@@ -1360,6 +1369,7 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       );
       // The failed engine pauses itself while the server still decides.
       act(() => result.current.updatePlaybackState(120, false));
+      if (pauseCommand) act(() => result.current.keepPaused());
       await advance(0);
       answer(
         jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" }))),
@@ -1367,7 +1377,7 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       await advance(0);
 
       expect(result.current.plan?.plan_id).toBe("plan:2222222222222222");
-      expect(result.current.shouldAutoPlay).toBe(played);
+      expect(result.current.shouldAutoPlay).toBe(autoPlay);
       unmount();
     },
   );

@@ -411,6 +411,8 @@ interface VideoPlayerProps {
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
+  /** A remote command asked for a pause, whatever the player is doing now. */
+  onPauseCommand?: () => void;
   onReturnFromPostRoll?: () => void;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
@@ -641,6 +643,7 @@ export function VideoPlayer({
   onPlaybackStateChange,
   onPlaybackTransportReady,
   onFirstFrame,
+  onPauseCommand,
   onReturnFromPostRoll,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
@@ -5194,6 +5197,8 @@ export function VideoPlayer({
             // which aborts a pending play() for a reason that is gone a moment
             // later; the replacement transport's own startup resumes playback.
             if (!isAutoplayPolicyRejection(error)) {
+              // A failed transport's replacement starts with the room by itself.
+              if (transportFailedForPlanRevisionRef.current !== null) return;
               window.setTimeout(() => {
                 if (!isMountedRef.current || lastRoomCommandIdRef.current !== command.command_id)
                   return;
@@ -5826,6 +5831,8 @@ export function VideoPlayer({
 
       switch (command.name) {
         case "pause":
+          // An engine that failed is paused already and sends no event.
+          onPauseCommand?.();
           video?.pause();
           return;
         case "unpause":
@@ -5953,6 +5960,7 @@ export function VideoPlayer({
     [
       handleExit,
       handleVolumeChange,
+      onPauseCommand,
       onPlanInvalidated,
       performPlayerSeek,
       replanPosition,

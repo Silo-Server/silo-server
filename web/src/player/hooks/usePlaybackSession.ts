@@ -317,6 +317,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
    * request when one timed it; later transports of the attempt are ignored.
    */
   reportFirstFrame: () => void;
+  /** Records a pause the player's own events may not report. */
+  keepPaused: () => void;
   /**
    * The player sets it to a function that sends the playing plan's
    * `plan_summary` at once. Every start calls it first, so the summary that
@@ -2778,6 +2780,12 @@ export function usePlaybackSession(
     }
   }, []);
 
+  // An explicit pause holds even while a replacement plan is on its way.
+  const keepPaused = useCallback(() => {
+    playbackPlayingRef.current = false;
+    planAutoPlayRef.current = false;
+  }, []);
+
   const reportFirstFrame = useCallback(() => {
     // The current plan's transport is on screen: from here its reported state
     // is the viewer's intent.
@@ -2860,6 +2868,7 @@ export function usePlaybackSession(
     applySubtitleTrack,
     updatePlaybackState,
     reportFirstFrame,
+    keepPaused,
     reportEvent,
     planSummaryFlushRef,
   };
