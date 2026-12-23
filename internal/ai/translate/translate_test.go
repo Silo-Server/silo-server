@@ -35,83 +35,35 @@ func TestTranslateRetriesOmittedKeysThenFails(t *testing.T) {
 	}
 }
 
-func TestTranslateSplitOnOmissionFailure(t *testing.T) {
-	providerErr := errors.New("provider unavailable")
-	tests := []struct {
+// A model that drops something from every reply must not cost a request per
+// segment, and canceling must stop the halving at once.
+func TestTranslateSplitStops(t *testing.T) {
+	for _, tt := range []struct {
 		name      string
-		replies   []string
-		chatError error
-		cancel    bool
-		wantError error
-		wantText  string
+		cancelAt  int
+		wantCalls int
+		wantErr   error
 	}{
-		{
-			name: "irrecoverable single cue",
-			replies: []string{
-				"{}", "{}", "{}", // original range
-				`{"1":"translated"}`, // first cue
-				"{}", "{}", "{}",     // remaining pair
-				"{}", "{}", "{}", // second cue
-			},
-			wantError: ErrInvalidModelResponse,
-			wantText:  "translate cues 2-2: invalid model response after 3 attempts: model omitted one or more cues",
-		},
-		{
-			name:      "malformed final response",
-			replies:   []string{"{}", "{}", "{invalid}"},
-			wantError: ErrInvalidModelResponse,
-			wantText:  "translate cues 1-3: invalid model response after 3 attempts: decode translation JSON",
-		},
-		{
-			name:      "provider error",
-			replies:   []string{"{}", "{}"},
-			chatError: providerErr,
-			wantError: providerErr,
-			wantText:  "translate cues 1-3: provider unavailable",
-		},
-		{
-			name:      "canceled before split",
-			replies:   []string{"{}", "{}", "{}"},
-			cancel:    true,
-			wantError: context.Canceled,
-		},
-	}
-	for _, tt := range tests {
+		// 25 batches of 3 attempts, plus 2 requests for each of 6 halvings.
+		{name: "request cap", wantCalls: 87, wantErr: ErrInvalidModelResponse},
+		{name: "canceled", cancelAt: 5, wantCalls: 5, wantErr: context.Canceled},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			calls := 0
-			chat := func(_ context.Context, _, _ string) (string, error) {
+			_, err := Translate(ctx, func(_ context.Context, _, user string) (string, error) {
 				calls++
-				if calls == len(tt.replies) && tt.cancel {
+				if calls == tt.cancelAt {
 					cancel()
 				}
-				if calls <= len(tt.replies) {
-					return tt.replies[calls-1], nil
+				if strings.Contains(user, "Translate these 1 ") {
+					return `{"1":"ok"}`, nil
 				}
-				if calls == len(tt.replies)+1 && tt.chatError != nil {
-					return "", tt.chatError
-				}
-				t.Fatalf("unexpected chat call %d", calls)
-				return "", nil
-			}
-			out, err := Translate(ctx, chat, Request{
-				Segments:        segments(3),
-				EntryNoun:       "cues",
-				BatchSize:       3,
-				SplitOnOmission: true,
-			}, func([]Segment, int, int) {
-				t.Fatal("published a batch with a failed range")
-			})
-			if out != nil || !errors.Is(err, tt.wantError) || !strings.Contains(err.Error(), tt.wantText) {
-				t.Fatalf("output = %v, error = %v, want failure %v containing %q", out, err, tt.wantError, tt.wantText)
-			}
-			wantCalls := len(tt.replies)
-			if tt.chatError != nil {
-				wantCalls++
-			}
-			if calls != wantCalls {
-				t.Errorf("calls = %d, want %d", calls, wantCalls)
+				return `{}`, nil
+			}, Request{Segments: segments(1000), BatchSize: 40, SplitOnOmission: true}, nil)
+			if !errors.Is(err, tt.wantErr) || calls != tt.wantCalls {
+				t.Errorf("err = %v after %d calls, want %v after %d", err, calls, tt.wantErr, tt.wantCalls)
 			}
 		})
 	}
