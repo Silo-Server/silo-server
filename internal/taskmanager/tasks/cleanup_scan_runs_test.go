@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -44,7 +45,11 @@ func TestScanRunCleanupTaskUsesBothRetentionSettings(t *testing.T) {
 	}
 	within("other", pruner.cutoffs.Other, 7)
 	within("autoscan", pruner.cutoffs.Autoscan, 90)
-	if result := progress.decode(t); result.Deleted != 100000 || !result.LimitReached {
+	var result taskmanager.HistoryPruneResult
+	if err := json.Unmarshal(progress.result, &result); err != nil {
+		t.Fatalf("unmarshal result data: %v", err)
+	}
+	if result.Deleted != 100000 || !result.LimitReached {
 		t.Fatalf("result = %#v, want 100000 deleted with the limit reached", result)
 	}
 }

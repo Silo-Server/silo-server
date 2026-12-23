@@ -2628,6 +2628,56 @@
       "value": "อัปเดตการแจ้งเตือนไม่สำเร็จ"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชัน 4K ของชื่อเรื่อง"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชัน 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "อนุมัติและปฏิเสธคำขอของผู้อื่น"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "อนุมัติคำขอ"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "ปลายทาง "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์คลัง"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4285,7 +4335,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "เล่นตอนถัดไป"
+      "value": "เล่นรายการถัดไป"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -17656,6 +17706,20 @@
       "value": "เลือกอีกครั้ง"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของบริการเปลี่ยนไป และข้อมูลสำรองไม่มีข้อมูลรับรองที่เซิร์ฟเวอร์นี้ใช้กับบริการนั้นได้ การกู้คืนได้ล้างหรือปิดรายการต่อไปนี้: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": " โปรดตั้งค่าบริการนั้นอีกครั้งเพื่อใช้งาน"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17850,6 +17914,16 @@
     {
       "type": 0,
       "value": "มีผลหลังจากรีสตาร์ต: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "กู้คืนแล้ว: "
     },
     {
       "type": 1,
@@ -18794,6 +18868,24 @@
     {
       "type": 0,
       "value": "เก็บข้อมูลสำรองในบักเก็ต S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "การสำรองข้อมูลก่อนอัปเกรด"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "บันทึกฐานข้อมูลไว้ก่อนที่เวอร์ชันใหม่จะเปลี่ยนแปลงฐานข้อมูล หากไม่มีสำเนานี้ การอัปเกรดที่ล้มเหลวจะย้อนกลับได้เฉพาะข้อมูลสำรองทุกคืนหรือข้อมูลสำรองด้วยตนเองล่าสุดเท่านั้น"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "“การสำรองข้อมูลทุกคืน” ปิดอยู่ Silo จึงไม่สำรองข้อมูลก่อนการอัปเกรดด้วย"
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -58313,6 +58405,12 @@
       "value": "ปฏิเสธ"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "ลองสำเนาที่ล้มเหลวอีกครั้ง"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -58591,6 +58689,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนา"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo จะหยุดติดตามสำเนา “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") นี้เท่านั้น ผู้ใช้ขอสำเนานี้ได้อีกครั้ง สำเนาอื่นและคำสั่งบนเซิร์ฟเวอร์จะไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนานี้ใช่ไหม"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo จะหยุดติดตามสำเนาทั้งหมดของ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ที่ยังค้างอยู่ ผู้ใช้ขอสำเนาเหล่านี้ได้อีกครั้ง สำเนาที่พร้อมให้ดูแล้วและคำสั่งบนเซิร์ฟเวอร์จะไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "ปิดคำขอนี้ใช่ไหม"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -59615,6 +59767,12 @@
       "value": "ยกเลิกแล้ว"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "ปิดสำเนาแล้ว"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -59661,6 +59819,12 @@
     {
       "type": 0,
       "value": "ส่งไปยังเซิร์ฟเวอร์แล้ว"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "ปิดคำขอแล้ว"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -59959,6 +60123,136 @@
       "value": "กำลังโหลดประวัติ…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "ทั้งสองฝ่าย"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "เลือกผู้ที่เปลี่ยนการตั้งค่าแต่ละรายการของคำขอได้ การตั้งค่าที่ล็อกไว้จะเป็นไปตามเซิร์ฟเวอร์และกฎการกำหนดเส้นทาง"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "ล็อกไว้"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "ตัวเลือกคำขอ"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตตัวเลือกคำขอแล้ว"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "ผู้ให้บริการรับคำสั่งนี้แล้ว Silo กำลังรอไฟล์ที่ตรงกันในคลัง"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบคำสั่ง"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบคำสั่งแล้ว"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "ฉันตรวจสอบกับผู้ให้บริการแล้ว และยืนยันว่าผู้ให้บริการไม่ได้รับคำสั่งนี้"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะทำเครื่องหมายคำสั่งว่าล้มเหลว และจะไม่ส่งคำสั่งใหม่"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบผู้ให้บริการและคลังโดยไม่ส่งคำสั่งใหม่"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "ทำเครื่องหมายว่าปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันการปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "เลิกใช้คำสั่งแล้ว"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "ใช้รายการที่มีอยู่ซ้ำแล้ว"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "กำลังส่งคำสั่ง โปรดตรวจสอบอีกครั้งในอีกสักครู่"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "โปรดตรวจสอบเซิร์ฟเวอร์โดยตรงก่อนทำเครื่องหมายคำสั่งนี้ว่าปฏิเสธแล้ว"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันคำขอไม่ได้"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo ยืนยันไม่ได้ว่าเซิร์ฟเวอร์รับคำขอนี้หรือไม่ โปรดตรวจสอบคำสั่งก่อนลองอีกครั้ง"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -59983,6 +60277,18 @@
       "value": "อนุมัติ ปฏิเสธ และติดตามคำขอสื่อ"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "สร้างก่อนเปลี่ยนไปใช้ปลั๊กอิน คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จที่นี่"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "คำขอในระบบในตัวของ Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -60001,10 +60307,136 @@
       "value": "การจัดการคำขอไม่พร้อมใช้งาน"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เข้ากันได้ทั้งหมด"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "ใช้ปลายทางเริ่มต้นของเซิร์ฟเวอร์เพื่อเลือกโปรไฟล์ที่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "เลือกโปรไฟล์เริ่มต้น"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "นำข้อจำกัดออก"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "เลือกโปรไฟล์ที่ผู้ใช้ใช้ได้และโปรไฟล์ที่ใช้เป็นค่าเริ่มต้น โปรไฟล์ใหม่จะซ่อนอยู่เมื่อคุณจำกัดรายการ"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "ใช้ตามเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ของ "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " ไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "หยุดการวางแผนชั่วคราวอยู่ โปรดเริ่มการวางแผนต่อเพื่อแก้ไขโปรไฟล์เหล่านี้"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือก"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์หรือโปรไฟล์ของเซิร์ฟเวอร์มีการเปลี่ยนแปลง โปรดรีเซ็ตรายการนี้แล้วเลือกโปรไฟล์อีกครั้ง"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์คุณภาพที่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ของกฎนี้ไม่พร้อมใช้งาน โปรดตรวจสอบการตั้งค่าเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "มุมมองผู้ดูแลระบบ"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "ไม่มีคำขอค้างอยู่"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "พร้อมให้ดู "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -60021,6 +60453,22 @@
     {
       "type": 0,
       "value": "แสดงคำขอจากทุกบัญชี"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "ยุบ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "ยุบทั้งหมด"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -60055,6 +60503,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "ขยาย "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "ขยายทั้งหมด"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -60141,6 +60605,12 @@
       "value": "ยังไม่ได้ส่งไปยังเซิร์ฟเวอร์"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "ไม่บังคับ"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -60155,6 +60625,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่ขอ"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "กฎการกำหนดเส้นทาง"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -60660,6 +61142,12 @@
     {
       "type": 0,
       "value": "วางรายการสาธารณะจาก themoviedb.org แล้ว Silo จะอ่านรายการซ้ำประมาณทุก 12 ชั่วโมง"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -72459,6 +72947,12 @@
       "value": "เพิ่มกฎ"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "ปลายทาง"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -72591,6 +73085,16 @@
       "value": "กฎนี้"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "แก้ไขกฎ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -72677,6 +73181,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "เงื่อนไข"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -72835,6 +73345,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์ที่ไม่ตรงกับกฎ"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "ซีรีส์ที่ไม่ตรงกับกฎ"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -73977,6 +74499,148 @@
       "value": "การตั้งค่าคำขอไม่พร้อมใช้งานในเซิร์ฟเวอร์นี้"
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "ใช้คำแนะนำ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกคำแนะนำไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์ที่แนะนำแล้ว"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ปลั๊กอินเพิ่มการตั้งค่าสิทธิ์ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ ซึ่งจะปิดอยู่จนกว่าคุณจะเปิด"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบ: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบอนุมัติคำขอได้เสมอ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นสำหรับทุกคน กลุ่มการเข้าถึงและบัญชีกำหนดค่าของตนเองได้"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "สิทธิ์"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดสิทธิ์คำขอไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดสิทธิ์คำขอ…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์คำขอไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "สิทธิ์เหล่านี้จะปิดอยู่สำหรับทุกคนยกเว้นผู้ดูแลระบบจนกว่าคุณจะตั้งค่า"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "เริ่มต้นด้วยคำแนะนำของปลั๊กอินไหม"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -74575,6 +75239,12 @@
     {
       "type": 0,
       "value": "ภาพยนตร์"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "กฎแรกที่ตรงกันจะจัดการแต่ละเวอร์ชัน ระบบบันทึกการเปลี่ยนแปลงโดยอัตโนมัติ"
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -75276,7 +75946,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "ติดตั้งปลั๊กอินในหน้า"
+      "value": "ติดตั้งปลั๊กอินคำขอในหน้า"
     },
     {
       "type": 8,
@@ -75290,7 +75960,7 @@
     },
     {
       "type": 0,
-      "value": "ก่อนเพื่อเชื่อมต่อกับ Sonarr Radarr หรือเซิร์ฟเวอร์คำขออื่น"
+      "value": "เพื่อเชื่อมต่อเซิร์ฟเวอร์คำขอ"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -75451,6 +76121,186 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (ในตัว)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "ดำเนินการคำขอด้วย"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอินจะกำหนดว่าผู้ใช้ขออะไรได้บ้างและส่งคำขอไปที่ใด ส่วนขีดจำกัดและการอนุมัติยังอยู่ใน Silo"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "เปลี่ยน"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "คำขอใหม่จะส่งไปยัง "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "คำขอที่มีอยู่จะยังอยู่กับระบบในตัวของ Silo คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จที่นั่น"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "คำขอที่สร้างด้วย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " จะยังอยู่กับ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " โดยจะซ่อนและพักไว้จนกว่าคุณจะเปลี่ยนกลับ"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "ดำเนินการคำขอด้วย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ไหม"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนแปลงสิ่งนี้แล้ว โปรดตรวจสอบการตั้งค่าแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "ระบบคำขอ"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (ไม่ได้ติดตั้งหรือปิดอยู่)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ยังรับคำขอไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ยังรับคำขอไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าปลั๊กอิน"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนระบบคำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนระบบคำขอแล้ว"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "แชร์ที่อยู่อีเมลของผู้ขอ"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "ส่งที่อยู่อีเมลบัญชีของผู้ขอแต่ละคนไปยังปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เพื่อจับคู่ผู้ใช้กับบัญชีในบริการอื่น"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนการแชร์อีเมลไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "อัปเดตการแชร์อีเมลแล้ว"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -77190,7 +78040,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "การอนุมัติ ขีดจำกัดคำขอ เซิร์ฟเวอร์ Sonarr และ Radarr และการกำหนดเส้นทางคำขอ"
+      "value": "การอนุมัติ ขีดจำกัดคำขอ เซิร์ฟเวอร์ และการกำหนดเส้นทาง"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -86264,6 +87114,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "สิทธิ์คำขอ"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -110019,6 +110875,12 @@
     {
       "type": 0,
       "value": "รายงานปัญหา"
+    }
+  ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "ขอ"
     }
   ],
   "web.detail.actions.requestSeasons": [
@@ -133980,6 +134842,160 @@
       "value": "คำขอที่โปรไฟล์นี้ส่ง จัดกลุ่มตามขั้นตอนถัดไป"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "ผู้อนุมัติ"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าที่ใช้ได้มีการเปลี่ยนแปลง โปรดเลือกอีกครั้งก่อนดำเนินการต่อ"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "เลือกตัวเลือก"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือก"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือกของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขตัวเลือกของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "โหลดตัวเลือกคำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าเหล่านี้ใช้กับคำขอนี้เท่านั้น"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "ไม่มีการตั้งค่าที่คุณเปลี่ยนได้สำหรับคำขอนี้"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์คุณภาพ"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าเหล่านี้ไม่พร้อมใช้งานแล้ว โปรดปิดกล่องโต้ตอบนี้และตรวจสอบคำขออีกครั้ง"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "ขอ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "ผู้ขอ"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "คำขอนี้มีการเปลี่ยนแปลง โปรดตรวจสอบการตั้งค่าล่าสุดก่อนอนุมัติ"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าที่บันทึกไว้บางรายการไม่พร้อมใช้งานแล้ว โปรดตรวจสอบตัวเลือกปัจจุบันก่อนอนุมัติ การตั้งค่าที่ล็อกไว้จะใช้ค่าเริ่มต้นที่กำหนดไว้"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "โปรดตรวจสอบการตั้งค่าที่ขอก่อนอนุมัติ"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "อัปเดตคำขอนี้ไม่ได้"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "บันทึกตัวเลือกคำขอแล้ว"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "ผู้ขอเป็นผู้เลือก"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบเป็นผู้ตั้งค่า"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "ผู้ขอต้องเลือกการตั้งค่าใหม่ในคำขอของฉันก่อน คุณจึงจะอนุมัติได้"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -133988,6 +135004,180 @@
     {
       "type": 0,
       "value": " - คำขอ"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "การเข้าถึง"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "คำขอต่อ"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "วัน"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "จำนวนวันของช่วงขีดจำกัด"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "ป้อนจำนวนคำขอเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "ใช้ 1 ถึง "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " วัน"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนสิทธิ์เหล่านี้แล้ว โปรดโหลดซ้ำเพื่อดูข้อมูลล่าสุดแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "สิทธิ์คำขอ"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "เหมือนกับบัญชีของคุณ"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "คุณกำหนดสิทธิ์เหล่านี้ให้เข้มงวดขึ้นสำหรับโปรไฟล์นี้ได้ โปรไฟล์นี้จะไม่ได้รับสิทธิ์มากกว่าที่บัญชีของคุณอนุญาต"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดสิทธิ์คำขอไม่ได้"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดสิทธิ์คำขอ…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "โหลดซ้ำ"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกสิทธิ์คำขอไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "ต้องได้รับการอนุมัติ"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัด"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัดที่กำหนดเอง"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "ไม่จำกัด"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "จำนวนคำขอที่อนุญาต"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "ใหม่"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -134220,6 +135410,30 @@
       "value": "ซีซั่นที่กำลังจะมา"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชันอื่น"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "ดูคำขอ"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "คำขอของคุณ"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -134412,6 +135626,310 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "อนุมัติ"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "ดำเนินการไม่สำเร็จ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีคำขอ"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "คำขอทั้งหมดในเซิร์ฟเวอร์นี้ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "ส่งคำขออีกรายการ"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "คำขอนี้ต้องใช้ตัวเลือกที่ Silo เวอร์ชันนี้ยังไม่รองรับ จึงส่งจากที่นี่ไม่ได้"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "เลือก…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกตัวเลือก"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "คำขอก่อนหน้า"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจหาคำขอก่อนหน้าไม่ได้"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "ส่งก่อนที่เซิร์ฟเวอร์นี้จะเปลี่ยนวิธีจัดการคำขอ คำขอที่ยังเปิดอยู่จะดำเนินการจนเสร็จตามเดิม"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "โปรดกรอกช่องนี้"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "แบบฟอร์มนี้อัปเดตแล้ว โปรดตรวจสอบตัวเลือกแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "โหลดคำขอเพิ่มเติมไม่ได้"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดคำขอ…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "ไม่มีตัวเลือกที่คุณใช้ได้"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "ส่งคำขอไม่ได้ในขณะนี้"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ไม่พร้อมใช้งานในขณะนี้ คุณดูคำขอได้ แต่ส่งหรือเปลี่ยนคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "ระบบคำขอไม่พร้อมใช้งานในขณะนี้ คุณดูคำขอได้ แต่ส่งหรือเปลี่ยนคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "ต้องดำเนินการ"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "พร้อมใช้งาน"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "สิ้นสุดแล้ว"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "ลบแล้ว"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "รอดำเนินการ"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "ระหว่างดำเนินการ"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "คิว"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "ไม่มีคำขอที่รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "โหลดคำขอไม่ได้"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "คำขอที่รอการอนุมัติจากคุณ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "คำขอนี้มีการเปลี่ยนแปลง โปรดตรวจสอบแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "ขอโดย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "จำเป็น"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "คำขอที่จะแสดง"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "ยืนยันไม่ได้ว่าส่งสำเร็จหรือไม่ โปรดลองอีกครั้ง ระบบจะไม่ส่งซ้ำ"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตคำขอแล้ว"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "กำลังอัปเดตแบบฟอร์ม…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "คำขอทั้งหมด"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติ"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", คำขอ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการรอการอนุมัติ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "คำขอจากบัญชีของคุณ เรียงจากใหม่สุด"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "คำขอจากโปรไฟล์นี้ เรียงจากใหม่สุด"
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -134562,6 +136080,202 @@
     {
       "type": 0,
       "value": "คำแนะนำสำหรับคำขอ"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "อนุญาตคำขอ"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "คำขอนี้ต้องได้รับการอนุมัติจากผู้ดูแลระบบ"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "การอนุมัติ"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "สำเนาทั้งสองชุดจะรอการอนุมัติจากผู้ดูแลระบบ"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "โดยปกติจะได้รับการอนุมัติโดยอัตโนมัติ"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "บล็อก"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "มาตรฐาน + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่มีหรือการตั้งค่าเปลี่ยนไปแล้ว โปรดเลือกอีกครั้งเพื่อดำเนินการต่อ"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "เลือกเวอร์ชัน"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "เลือกซีซั่น"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "สำเนาแยกกัน 2 ชุด"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ของคุณรวมไว้ด้วย · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "สืบทอด"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "“สืบทอด” จะใช้การตั้งค่าของกลุ่มหรือเซิร์ฟเวอร์ การอนุมัติด้วยตนเองที่ตั้งไว้ที่นี่ยังคงมีผล เว้นแต่คุณจะเลือก “อัตโนมัติ” สำหรับเวอร์ชันนั้นอย่างชัดเจน การเล่นไม่เปลี่ยนแปลง"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "ต้องอนุมัติ"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "ปิดโดยค่าเริ่มต้น"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "เมื่อเลือกเท่านั้น"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "กำหนดสิทธิ์เข้าถึงและการอนุมัติสำหรับแต่ละเวอร์ชัน รวมถึงสำเนาที่ขาดหายไปของเรื่องที่มีอยู่ในคลังแล้ว การกำหนดเส้นทางจะกำหนดว่าเวอร์ชันใดจะปรากฏ ขีดจำกัดการเล่นยังคงเหมือนเดิม"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "ใช้โปรไฟล์มาตรฐานของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "การเลือกเวอร์ชันใช้ไม่ได้แล้ว โปรดปิดกล่องโต้ตอบนี้และตรวจสอบคำขออีกครั้ง"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "ขอทั้งสองเวอร์ชัน"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "ขอเวอร์ชันมาตรฐาน"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "ขอ 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่ขอ"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "มาตรฐาน"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันสำหรับคำขอ"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "สำเนา Ultra HD 1 ชุด"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "คำขอตามปกติใช้ไม่ได้ โปรดเลือกเวอร์ชันเพื่อดำเนินการต่อ"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "กฎตามปกติ"
     }
   ],
   "web.search.boxSets": [

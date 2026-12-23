@@ -557,8 +557,8 @@ IP address is cleared (an address with a port keeps the address), a `user_id`
 outside the column's integer range is cleared, and level, component and the
 request and session ids are cut to 16, 64 and 256 bytes. The batch then stores
 in one statement; if Postgres still rejects a value, the rows are inserted one
-at a time so only the rejected ones are lost, with the warning logged at most
-once a minute per node. A replayed batch can duplicate entries.
+at a time so only the rejected ones are lost, with an error logged at most
+once a minute per node, even when its prefix is muted. A replayed batch can duplicate entries.
 
 ## Drain and health
 
@@ -608,8 +608,8 @@ without `node_darwin_dist` fall back to the `node_darwin` stage of the root
 `Dockerfile` (`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with `-tags silo_node`,
 ad hoc signed by the Go linker). The binary is the image's own revision, so a
 node copied from an image matches the server that runs it. `make
-build-node-darwin` runs the same build; the Go vet CI job runs it and vets the
-node build for darwin, which no Linux build compiles.
+build-node-darwin` runs the same build. No Linux build compiles the darwin files,
+so the Go contracts CI job type-checks them (`make verify-darwin-node`).
 
 - **The `silo_node` tag** leaves libvips and the web app out.
   `internal/imageutil` keeps the declarations both builds share in

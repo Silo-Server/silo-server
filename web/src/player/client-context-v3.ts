@@ -230,6 +230,9 @@ function engineOriginalOverrides(
       ...(probe.h264High10 && !engine.hdrVideoCodecs.includes("h264")
         ? ["native_only_h264_high10_v1"]
         : []),
+      ...(probe.codecsVideo.includes("hevc") && !engine.videoCodecs.includes("hevc")
+        ? ["native_only_hevc_v1"]
+        : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
         ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
         : []),
@@ -284,8 +287,9 @@ export function buildDeliveriesV3(
   const hlsVideoCodecs = useNativeHLS
     ? probe.progressiveCodecsVideo
     : (probe.mseCodecsVideo ?? probe.codecsVideo);
+  // WebKit rejects MP3 in fragmented MP4 HLS, whatever it says about MP4 files.
   const hlsAudioCodecs = useNativeHLS
-    ? probe.progressiveCodecsAudio
+    ? probe.progressiveCodecsAudio.filter((codec) => codec !== "mp3")
     : (probe.mseCodecsAudio ?? probe.codecsAudio);
   const original: Partial<DeliveryCapabilityV3> = { hdr_details: nonProgressiveHDRDetails };
   return {

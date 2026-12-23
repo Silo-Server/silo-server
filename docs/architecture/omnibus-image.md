@@ -120,6 +120,39 @@ file (`appendfsync everysec`), forced on the command line even with a
 `redis.conf`: a snapshot alone can restore a playback session older than its
 revocation. A host crash can still lose about a second of writes.
 
+After a power loss, Redis can reject an incremental file padded with zeros,
+as [@enrico1203 reported in #6494](https://github.com/Silo-Server/silo-server/issues/6494).
+With the default configuration, `svc-redis` runs the offline checker as
+`redis` on a copy of the last incremental segment. It accepts a repair
+only if the removed bytes are zeros, optionally preceded by one command or
+transaction that stops early, and the full manifest passes validation. Redis
+never applies an unfinished transaction. Any other file goes to Redis
+unchanged, because an earlier error could otherwise discard later revocations.
+If Redis refuses it too, recovery is manual. Removing only the zeros is not
+enough: after a cut inside a queued command, Redis would append new writes to
+the open transaction, then drop them at the next start.
+
+After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
+for recovery and the lifetime of Redis, including with a custom configuration.
+The monitor never inherits the lock. The foreground server holds the private
+lock on its unused standard input so an internal Redis restart preserves it.
+
+With default settings the helper clears stale staging files and syncs the
+repaired copy. It keeps one backup in `appendonlydir/.before-repair`, using
+a hard link where supported and a copy otherwise. It syncs the directory
+with the backup and an empty `.aof-repair-pending` directory before renaming
+the replacement. If the pre-rename sync fails, the helper removes only a
+marker it created and leaves the live file for Redis to handle. After the
+rename, the launcher runs the helper again as `redis` to sync the directory
+and remove the marker. A failed post-rename sync blocks startup until the
+next successful confirmation.
+A retained backup alone never blocks a later start.
+
+Older images ignore the lock and pending marker. Stop the previous writer
+and let the repairing image confirm the rename before rolling back or
+switching to a custom configuration on the same data. Custom `redis.conf`
+deployments manage their own recovery and skip the default layout entirely.
+
 ## Starting without root
 
 The init scripts only do container work: map the `silo` account onto `PUID`,
@@ -182,6 +215,13 @@ recognizes that as the same directory and keeps the recorded identity (see
 another account holds: the kernel would report that account's name for Silo's
 processes, and PostgreSQL's peer authentication maps the process's user name to
 the database role.
+
+`svc-postgres` sets `MALLOC_TRIM_THRESHOLD_` and `MALLOC_MMAP_THRESHOLD_` to
+4194304 (4 MiB) unless the container sets them. glibc otherwise raises both, up
+to 32 and 64 MiB, as a process frees large blocks, and each of Silo's long-lived
+connections keeps memory its backend needed once. Lower values slow queries
+down: at 128 KiB a backend returned its planning memory after each query and
+took it from the kernel again for the next one, and 1 MiB was no faster.
 
 PostgreSQL listens only on `/run/postgresql`. The `silo` role is the cluster's
 superuser and authenticates by peer, so no database password exists. Silo needs

@@ -94,6 +94,7 @@ func (s *CatalogService) PrepareProvisionPackage(ctx context.Context, installer 
 	if err != nil {
 		return nil, err
 	}
+	defer binary.close()
 	if !verifiedOfficialSignature(binary.signature, repoURL) || binary.manifest.GetChecksum() != binary.checksum {
 		return nil, packageError(errors.New("official plugin manifest and verified package do not match"), signatureInvalidMessage)
 	}
@@ -146,7 +147,7 @@ func (p *PreparedProvisionPackage) stageBinary(ctx context.Context, binary *down
 	if err != nil {
 		return err
 	}
-	archiveBytes, err := buildBinaryPluginArchive(binary.manifestJSON, binary.data)
+	archiveBytes, err := buildBinaryPluginArchive(binary.manifestJSON, binary.binary)
 	if err != nil {
 		return fmt.Errorf("package plugin archive: %w", err)
 	}
@@ -164,7 +165,7 @@ func (p *PreparedProvisionPackage) stageBinary(ctx context.Context, binary *down
 	if err := os.Mkdir(stage.payload, 0o700); err != nil {
 		return errors.Join(err, p.Abort())
 	}
-	if err := os.WriteFile(filepath.Join(stage.payload, "plugin"), binary.data, 0o755); err != nil { //nolint:gosec // The plugin executable is inside an owner-only release directory.
+	if err := writeBinary(filepath.Join(stage.payload, "plugin"), binary.binary, binary.checksum); err != nil {
 		return errors.Join(err, p.Abort())
 	}
 	if err := os.WriteFile(filepath.Join(stage.payload, "manifest.json"), binary.manifestJSON, 0o600); err != nil {

@@ -47,7 +47,7 @@
     },
     "start_position": {
       "type": "number",
-      "description": "Where in the source to begin, in seconds. Omitting it asks the server for the profile's saved resume point (0 when there is none, when the item is already complete, or when the file is one part of a multipart item); sending 0 explicitly means start over. Resolved before planning, because the plan's timeline is cut at the start position.",
+      "description": "Where in the source to begin, in seconds. Omitting it asks the server for the profile's saved resume point (0 when there is none or the item is already complete). For a multipart video the server opens the part that point is in, and with multipart_item_timeline_v1 a rewatch of a completed item resumes too. Sending 0 explicitly means start over. Resolved before planning, because the plan's timeline is cut at the start position.",
       "minimum": 0,
       "maximum": 31536000
     },
