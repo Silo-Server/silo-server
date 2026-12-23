@@ -215,7 +215,7 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IsFolder=false", nil, "series", nil},
 		{"IsFolder=false", nil, "", nil},
 		// Ids name an episode under a library without Recursive too.
-		{"IsFolder=false", []string{"ep-1"}, "library", []string{"ep-1"}},
+		{"IsFolder=false&ExcludeItemTypes=Season", []string{"ep-1"}, "library", []string{"ep-1"}},
 		{"ExcludeItemTypes=BoxSet&SortBy=SortName", []string{"movie-1", "ep-1"}, "", []string{"movie-1", "ep-1"}},
 		{"Filters=IsNotFolder&Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
 		{"IncludeItemTypes=Series,Episode&Filters=IsNotFolder&Recursive=true", []string{"series", "ep-1"}, "collection-mixed", []string{"ep-1"}},
