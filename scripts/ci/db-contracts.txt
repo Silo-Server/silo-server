@@ -76,6 +76,7 @@
 ./internal/api/handlers TestPersonalListPagesLeaveOutHeldItemsDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
 ./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
+./internal/catalog TestLastIDsBySeriesIDsSkipsUnavailableEpisodesDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
 ./internal/audiobooks TestABSLibraryItemsFiltersAndSortDB
 ./internal/audiobooks TestABSSeriesIdentityAndContinueListeningDB
