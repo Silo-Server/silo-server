@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -143,19 +144,21 @@ func nextUpCursor(anchor int, episodeKeys map[string]int, started []string) int 
 	return cursor
 }
 
-// postgresStartedEpisodes returns the series' episodes the profile has a
-// Postgres progress row for that is completed or has a position, including
+// postgresStartedEpisodes returns the episodes among episodeIDs the profile has
+// a Postgres progress row for that is completed or has a position, including
 // rows a history hide covers. That is Home's test for a started episode
 // (catalog.buildListNextUpQuery's next_ep lateral), and the profile's store
 // leaves hidden rows out of its own listing, so the cursor walk adds these to
 // what the store reports. It is empty for a store that keeps progress outside
-// Postgres.
-func (u *InterestUpdater) postgresStartedEpisodes(ctx context.Context, userID int, profileID, seriesID string) ([]string, error) {
+// Postgres. The episodes are named rather than joined by series, and each call
+// is planned for its own arguments: a join, or a plan kept for the average
+// profile, can read all of a heavy viewer's progress for each series.
+func (u *InterestUpdater) postgresStartedEpisodes(ctx context.Context, userID int, profileID string, episodeIDs []string) ([]string, error) {
 	rows, err := u.pool.Query(ctx, `
-		SELECT uwp.media_item_id FROM user_watch_progress uwp
-		JOIN episodes e ON e.content_id = uwp.media_item_id
-		WHERE uwp.user_id = $1 AND uwp.profile_id = $2 AND e.series_id = $3
-		  AND (uwp.completed = TRUE OR uwp.position_seconds > 0)`, userID, profileID, seriesID)
+		SELECT media_item_id FROM user_watch_progress
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)
+		  AND (completed = TRUE OR position_seconds > 0)`,
+		database.PlanPerRunArgs(u.pool, []any{userID, profileID, episodeIDs})...)
 	if err != nil {
 		return nil, fmt.Errorf("list started episodes: %w", err)
 	}
@@ -173,7 +176,8 @@ func (u *InterestUpdater) postgresStartedEpisodes(ctx context.Context, userID in
 // that is completed or has a position, including rows a history hide covers)
 // joined with the started episodes the caller passes: those the profile's own
 // store reports, which covers stores that keep progress outside Postgres, and
-// those with a completed history entry. It is empty when there is none.
+// those with a completed history entry. It is empty when there is none. Each
+// call is planned for its own arguments, as in postgresStartedEpisodes.
 func (u *InterestUpdater) nextUpEpisode(ctx context.Context, userID int, profileID, seriesID string, from int, started []string) (string, error) {
 	var episodeID string
 	err := u.pool.QueryRow(ctx, `
@@ -189,7 +193,7 @@ func (u *InterestUpdater) nextUpEpisode(ctx context.Context, userID int, profile
 			  AND uwp.media_item_id = e.content_id
 			  AND (uwp.completed = TRUE OR uwp.position_seconds > 0))
 		ORDER BY e.season_number, e.episode_number, e.content_id
-		LIMIT 1`, userID, profileID, seriesID, from, started).Scan(&episodeID)
+		LIMIT 1`, database.PlanPerRunArgs(u.pool, []any{userID, profileID, seriesID, from, started})...).Scan(&episodeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

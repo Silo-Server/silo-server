@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -153,7 +154,14 @@ func (s *Server) handleTrickplayExtract(w http.ResponseWriter, r *http.Request) 
 		accel = trickplayAutoAccel
 	}
 	resolved, device := s.trickplay.backend(ctx, ffmpeg, accel, cfg.Playback.HWDevice)
-	runner := mediasample.Runner{FFmpegPath: ffmpeg, Workload: processmetrics.Trickplay}
+	runner := mediasample.Runner{
+		FFmpegPath: ffmpeg,
+		Workload:   processmetrics.Trickplay,
+		Fallback: func(_ mediasample.Attempt, failure mediasample.AttemptError) bool {
+			trickplay.WarnCrash(ctx, slog.With("component", "transcodenode"), failure)
+			return true
+		},
+	}
 	if mediasample.SupportsHardwareSheets(resolved) {
 		runner.HWAccel, runner.HWDevice = resolved, device
 	} else {

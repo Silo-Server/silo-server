@@ -148,15 +148,15 @@ func (r *ArtifactRepository) GetByKey(ctx context.Context, mediaFileID int, form
 }
 
 // ClaimNext atomically claims one runnable job: a queued, unpaused row whose
-// backoff has elapsed, or a running row whose lease has expired (lease
-// stealing). A job no in-flight download needs is skipped once it is older
-// than abandonedPreparationGrace; the preparation run retires it. A queued
-// row can carry an unowned lease_expires_at after a pause or a retirement
-// took it from a worker that may still be running; it waits that out. FOR UPDATE
-// SKIP LOCKED makes concurrent workers (and nodes) safe without double-encoding.
-// running lists the jobs the caller still encodes; none of them is claimed,
-// even once its lease has expired. Returns ErrNoArtifactJob when nothing is
-// claimable.
+// backoff has elapsed, or a running row with an expired lease and attempts
+// remaining; FailExhaustedLeases settles one with none left. A job no in-flight
+// download needs is skipped once it is older than abandonedPreparationGrace;
+// the preparation run retires it. A queued row can carry an unowned
+// lease_expires_at after a pause or a retirement took it from a worker that may
+// still be running; it waits that out. FOR UPDATE SKIP LOCKED makes concurrent
+// workers (and nodes) safe without double-encoding. running lists the jobs the
+// caller still encodes; none of them is claimed, even once its lease has
+// expired. Returns ErrNoArtifactJob when nothing is claimable.
 func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease time.Duration, running []string) (*Artifact, error) {
 	leaseSecs := int(lease.Seconds())
 	if leaseSecs <= 0 {
@@ -182,7 +182,8 @@ func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease 
 		     SELECT id FROM download_artifacts a
 		     WHERE ((status IN ('queued', 'tone_map_queued', 'audio_v2_queued', 'tracks_v1_queued') AND paused_at IS NULL
 		             AND (next_retry_at IS NULL OR next_retry_at <= now()) AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
-		            OR (status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()))
+		            OR (status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
+		                AND lease_expires_at < now() AND attempts < max_attempts))
 		       AND NOT (a.last_used_at < now() - make_interval(secs => $3) AND `+abandonedPreparationPredicate+`)
 		       AND NOT (a.id = ANY($4::text[]))
 		     ORDER BY created_at, id
@@ -385,7 +386,7 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclai
 		                   WHEN status = 'tone_map_running' THEN 'tone_map_queued'
 		                   ELSE 'queued' END,
 		     lease_owner = NULL, lease_expires_at = NULL,
-		     error_message = CASE WHEN attempts >= max_attempts THEN 'exceeded max attempts after lease expiry' ELSE error_message END,
+		     error_message = CASE WHEN attempts >= max_attempts THEN '`+exhaustedLeaseError+`' ELSE error_message END,
 		     completed_at = CASE WHEN attempts >= max_attempts THEN now() ELSE completed_at END
 		 WHERE status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()
 		 RETURNING id, status = 'failed'`,
@@ -403,6 +404,57 @@ func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclai
 		out = append(out, rc)
 	}
 	return out, rows.Err()
+}
+
+// exhaustedLeaseError is the failure recorded for a job whose worker stopped
+// during its last allowed attempt.
+const exhaustedLeaseError = "exceeded max attempts after lease expiry"
+
+// FailExhaustedLeases fails jobs whose lease expired during their last allowed
+// attempt, with the downloads waiting on them, and returns the job ids and the
+// changed downloads. ClaimNext never takes such a job, so a busy drain calls
+// this rather than leave it running until its queue empties. One transaction
+// covers both, so an error leaves the job for the next call and a restarted job
+// keeps its new download. running lists the jobs the caller still encodes; none
+// of them is failed.
+func (r *ArtifactRepository) FailExhaustedLeases(ctx context.Context, running []string) (ids []string, linked []*Download, err error) {
+	if running == nil {
+		running = []string{} // a NULL array would exclude every row
+	}
+	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`UPDATE download_artifacts
+			 SET status = 'failed', lease_owner = NULL, lease_expires_at = NULL,
+			     error_message = '`+exhaustedLeaseError+`', completed_at = now()
+			 WHERE id IN (
+			     SELECT id FROM download_artifacts
+			     WHERE status IN `+runningArtifactStatuses+`
+			       AND lease_expires_at < now() AND attempts >= max_attempts
+			       AND NOT (id = ANY($1::text[]))
+			     FOR UPDATE SKIP LOCKED
+			 )
+			 RETURNING id`, running)
+		if err != nil {
+			return err
+		}
+		if ids, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(ids) == 0 {
+			return err
+		}
+		rows, err = tx.Query(ctx,
+			`UPDATE downloads SET status = 'failed', error_message = '`+exhaustedLeaseError+`', updated_at = now()
+			 WHERE artifact_id = ANY($1) AND status = 'preparing'
+			 RETURNING `+downloadColumns, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		linked, err = scanDownloads(rows)
+		return err
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("failing exhausted artifact leases: %w", err)
+	}
+	return ids, linked, nil
 }
 
 // Requeue sends a failed or expired artifact back to queued for a fresh
@@ -762,6 +814,22 @@ func (r *ArtifactRepository) EnqueueRemoteOrphan(ctx context.Context, downloadAr
 		return fmt.Errorf("enqueueing remote artifact cleanup: %w", err)
 	}
 	return nil
+}
+
+// HasQueuedWork reports whether any artifact is waiting for or running a
+// preparation, any download waits on one, or any remote copy is due for
+// deletion.
+func (r *ArtifactRepository) HasQueuedWork(ctx context.Context) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM download_artifacts
+				WHERE status NOT IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready', 'expired') AND status <> 'failed')
+			OR EXISTS (SELECT 1 FROM downloads WHERE status = 'preparing' AND artifact_id IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM download_artifact_orphans WHERE next_retry_at IS NULL OR next_retry_at <= now())`).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for queued download preparations: %w", err)
+	}
+	return found, nil
 }
 
 // ListRemoteOrphansDue interleaves due candidates across origins so a large

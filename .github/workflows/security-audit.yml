@@ -1,0 +1,76 @@
+name: Security audit
+
+# New advisories appear without a commit, so the scans run on a schedule
+# instead of holding up a push and the image build that follows it.
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOPROXY: https://proxy.golang.org,direct
+  GOPRIVATE: github.com/Silo-Server/*
+  GONOSUMDB: github.com/Silo-Server/*
+
+jobs:
+  go:
+    name: Go vulnerabilities
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/web/assets-source/
+            !/web/src/locales/
+            !/web/public/images/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # github.com/h2non/bimg binds libvips, and the scan needs a tree that
+      # type-checks. setup-go waits for the status file.
+      - name: Install libvips
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libvips-dev
+          : > "$RUNNER_TEMP/libvips.log"
+          echo 0 > "$RUNNER_TEMP/libvips.status"
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          cache-name: test-1
+          read-only: 'true'
+      - name: Scan reachable Go vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+          govulncheck -scan=symbol -show=verbose ./...
+
+  web:
+    name: Web dependencies
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /web/package.json
+            /web/pnpm-lock.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - name: Audit the pinned dependency lockfile
+        run: |
+          pnpm audit --prod --audit-level=high
+          pnpm audit --audit-level=high

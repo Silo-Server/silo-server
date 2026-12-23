@@ -112,9 +112,22 @@ export async function fetchCatalogSeasonEpisodes(
   return { episodes: episodes.items.map(episodeFromV2) };
 }
 
-export function useCatalogItemDetail(id: string | undefined, libraryId?: number) {
-  return useQuery({
+export function useCatalogItemDetail(
+  id: string | undefined,
+  libraryId?: number,
+  episodeSeriesId?: string,
+) {
+  return useQuery<ItemDetail>({
     queryKey: catalogKeys.itemDetail(id!, libraryId),
+    // A card can open an uncached episode. Only bridge from the same
+    // series and library, and never carry a failed read across navigation.
+    placeholderData: (previous, query) => {
+      if (!episodeSeriesId || !previous || query?.state.status !== "success") return;
+      if (query.queryHash !== hashKey(catalogKeys.itemDetail(previous.content_id, libraryId)))
+        return;
+      const seriesId = previous.type === "series" ? previous.content_id : previous.series_id;
+      return seriesId === episodeSeriesId ? previous : undefined;
+    },
     queryFn: ({ signal }) => fetchCatalogItemDetail(id!, libraryId, { signal }),
     enabled: !!id,
   });
