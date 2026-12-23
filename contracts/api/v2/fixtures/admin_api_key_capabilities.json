@@ -1,5 +1,5 @@
 {
-  "revision": "71b99943b8a9564ed553b0b37cb53d10d621f48692b396b8bacb2e09b17bf871",
+  "revision": "13effb742227fd004849e17c36c321de0e09b85e92b29e7bd4dd705c872c6964",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -63,6 +63,11 @@
     {
       "name": "admin:sessions:control",
       "description": "Pause, resume, stop, message and terminate live playback sessions.",
+      "audience": "admin"
+    },
+    {
+      "name": "admin:overlays",
+      "description": "Manage server-defined custom card overlays, explicit item badges, and uploaded card overlay images.",
       "audience": "admin"
     }
   ],

@@ -121,6 +121,17 @@ statistics. Rules:
   relayed input (a transcode node reading through the core) uses another form
   of the list, which the capability check covers; see
   [relayed concat](transcode-nodes.md#relayed-concat).
+- Lists keep the concat demuxer's default conversion of H.264 packets with
+  avcC extradata (MP4, Matroska) to Annex B, which puts each entry's
+  parameter sets before its keyframes. Each entry reopens the input, and the
+  MP4 demuxer signals new parameter sets only for a sample description that
+  differs from the first, so without the conversion an MP4 track that
+  returns to an earlier description decodes the later stretch with the
+  wrong parameter sets: wrong pictures that still count as decoded. The
+  conversion has its own failure: one malformed packet that
+  `h264_mp4toannexb` refuses ends the whole list as a read error while
+  ffmpeg still exits 0, so every later sample goes unread. Only the repair
+  of missing Sheets cells (below) turns it off, with `-auto_convert 0`.
 - Inpoints are container timestamps, while sample times count from the
   start of the file like every other result time, hence the start-time
   offset. Files remuxed with their original timestamps (`copyts`) often
@@ -426,6 +437,14 @@ must use the returned height and reject chunks whose geometry differs.
   4K frame straight to a 300-pixel tile aliases: SSIM 0.94 against the
   software area scale on four 4K frames, where the two-step scale gives 0.999
   and downloads a fraction of the frame.
+
+  On Intel (QSV and VAAPI) `scale_vaapi` also gets `out_chroma_location=left`.
+  A frame that already fits would otherwise pass through unscaled, and
+  downloading the decoder's own surface while the decoder closes crashes
+  Intel's driver (intel/media-driver#2091). The option makes the filter copy
+  every frame. It also has the GPU place chroma to the left when it scales, so
+  on an Intel Arc the color of center- and top-left-sited sources shifted by
+  less than a source pixel. Brightness and left-sited sources did not change.
 - HDR sources are tone mapped in software after scaling, so the tone map
   only handles thumbnail-sized frames, followed by
   `scale=out_range=full:out_color_matrix=bt601`.
@@ -661,6 +680,11 @@ after the first run and before the sheets are encoded (`sheet_repair.go`):
   keyframes only (with the codec's options above), each entry lasting until the next sample (the shortest gap
   between the run's samples): the decoder starts afresh and finds the
   keyframe before the sample, or failing that the first one after it.
+  This list opens with `-auto_convert 0`, local or relayed, so a malformed
+  H.264 packet that ended the first run at its stretch fails the decoder on
+  that packet alone, and the repair reads every sample after it. The first
+  run reads a file with several sample descriptions correctly, so its
+  missing cells come only from such a stop or the causes above.
 - Repeated cells show the same moment as the cell before: their frames lie
   within a tenth of the time between the two samples, because no keyframe
   lies between them (a GOP longer than the interval, including every sample
@@ -792,6 +816,13 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   of items in it; `fingerprint_format` names the encoding. Each kind owns its
   payload encoding and lives with the feature that consumes it;
   `mediaartifact` stores the bytes without interpreting them.
+- **Packing.** Intro detection stores its payloads packed, at a little under
+  half their size, and adds `+packed:v1` to the format name. Reads through
+  `intromarkers.Repository` return the payload and format as they were before
+  packing. `internal/intromarkers/packed_payload.go` documents the encoding. It
+  is lossless, integer-only, and carries a checksum: a damaged payload reads as
+  a cache miss. Stored rows depend on every byte of it, so a change to the
+  encoding needs a new suffix.
 
 Status rules, applied by `Artifact.State`:
 
@@ -816,3 +847,7 @@ needs no maintenance window: those binaries keep inserting and upserting on
 the same primary key and get the `intro_fingerprint` and `complete` defaults.
 Their upserts do not reset `status`, so intro detection writes only `complete`
 `intro_fingerprint` rows until no such binary can still be running.
+
+Binaries that predate packing find a format name they do not know on a packed
+row and also read a cache miss, so they analyze the file again and store it
+unpacked. Any build reads unpacked rows.

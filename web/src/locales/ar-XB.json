@@ -197,6 +197,12 @@
       "value": "\u200F\u202ETry again\u202C"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load episodes.\u202C"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "\u200F\u202EThat email address is already in use.\u202C"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly a manual collection you created can be allowed as it changes. Copy its titles instead.\u202C"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis value is missing.\u202C"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile can’t see the library this title is in.\u202C"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile has no rating or age limit to make an exception to.\u202C"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly movies and series can be allowed. Allow the series to cover its seasons and episodes.\u202C"
     }
   ],
   "error.field.out_of_range": [
@@ -515,6 +545,12 @@
       "value": "\u200F\u202EThis node is set by the server’s deployment configuration. Remove it there and restart the API servers to manage it here.\u202C"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Pair the Mac again from Admin.\u202C"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -639,6 +675,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EToo many requests. Wait a moment and try again.\u202C"
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in again, then try again right away.\u202C"
     }
   ],
   "error.request_timeout": [
@@ -1161,6 +1203,30 @@
     {
       "type": 0,
       "value": "\u200F\u202ENew Releases\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles anyone requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently Requested\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles you requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour Requests\u202C"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2039,10 +2105,22 @@
       "value": "\u200F\u202ESkip Recap\u202C"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis video file appears to be damaged. Try another version or report the problem to your server administrator.\u202C"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "\u200F\u202EGo Back\u202C"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkipped a damaged section of the video.\u202C"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2095,6 +2173,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlpaca\u202C"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAmina in an orange hijab\u202C"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnimals\u202C"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApple\u202C"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EArun in a blue cap\u202C"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBarn\u202C"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBea with a red headband\u202C"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBuildings\u202C"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECarrot\u202C"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBarn cat\u202C"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECorn\u202C"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECow\u202C"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECrop duster\u202C"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDev in a purple turban\u202C"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDonkey\u202C"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDoubtful farmer\u202C"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDuck\u202C"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExcited puppy\u202C"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFarm quad\u202C"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFarmers\u202C"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFarmhouse\u202C"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGoat\u202C"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGreenhouse\u202C"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGrinning farmer\u202C"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGrumpy llama\u202C"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHana in a yellow visor\u202C"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHappy frog\u202C"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHarvest\u202C"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECombine harvester\u202C"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHen\u202C"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHighland calf\u202C"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHonking goose\u202C"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHorse\u202C"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJune in a straw hat\u202C"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKit in a teal beanie\u202C"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELaughing cow\u202C"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELaughing farmer\u202C"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELaughing horse\u202C"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkid-steer loader\u202C"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELou with green glasses\u202C"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELuis in a cowboy hat\u202C"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMachines\u202C"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMalik with locs\u202C"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMax with red curls\u202C"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMei with silver hair\u202C"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMilk tanker\u202C"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENervous raccoon\u202C"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOtis with a white mustache\u202C"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPickup truck\u202C"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPig\u202C"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProduce stand\u202C"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProud turkey\u202C"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPumpkin\u202C"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERabbit\u202C"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERed tractor\u202C"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERosa with red glasses\u202C"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESamir with a gray beard\u202C"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESheep\u202C"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESheepdog\u202C"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGrain silo\u202C"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkeptical farmer\u202C"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkeptical owl\u202C"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESleeping sheep\u202C"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESleepy duckling\u202C"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESmiling farmer\u202C"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESmirking fox\u202C"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStartled hen\u202C"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStartled rabbit\u202C"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESurprised farmer\u202C"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETala with a braid\u202C"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETractor\u202C"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWater tower\u202C"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatermill\u202C"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhistling farmer\u202C"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWindmill\u202C"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWinking farmer\u202C"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWinking pig\u202C"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2105,6 +2645,56 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to update notification\u202C"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAsk for the 4K version of a title.\u202C"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest in 4K\u202C"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove and decline other people’s requests.\u202C"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove requests\u202C"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibrary folder\u202C"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2217,10 +2807,16 @@
       "value": "\u200F\u202EOff\u202C"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EBlur an episode's thumbnail until you start watching it, so the image does not give away the story.\u202C"
+      "value": "\u200F\u202EBlur an episode's thumbnail until you start watching it.\u202C"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2244,7 +2840,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EFallback language Silo prefers for titles, descriptions, and artwork.\u202C"
+      "value": "\u200F\u202EPreferred language for titles, descriptions, and artwork when available.\u202C"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2274,7 +2870,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EShow a recommended minimum viewer age from an advisory service, such as Common Sense Media, on item detail.\u202C"
+      "value": "\u200F\u202EShow suggested viewer ages on title pages. Doesn't restrict playback.\u202C"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2394,7 +2990,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EShow the Audiobooks section in navigation.\u202C"
+      "value": "\u200F\u202EShow audiobook libraries in navigation.\u202C"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2406,7 +3002,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EChoose which spoken language Silo should prefer first.\u202C"
+      "value": "\u200F\u202EChoose which spoken language Silo plays first. Original language picks the language each title was made in.\u202C"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2418,7 +3014,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo preference\u202C"
+      "value": "\u200F\u202EOriginal language\u202C"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2631,6 +3227,18 @@
       "value": "\u200F\u202EMaximum bitrate\u202C"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow the Next Up card near the end of an episode.\u202C"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow Next Up\u202C"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2737,6 +3345,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle appearance\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3351,6 +3971,30 @@
       "value": "\u200F\u202ECard quick actions enabled\u202C"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow how many episodes a series or season has on its poster before you start watching it.\u202C"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPer-profile overrides for server-defined custom poster badges.\u202C"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom poster badges\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3773,6 +4417,108 @@
       "value": "\u200F\u202EStop shuffling\u202C"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E joined the party\u202C"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E left the party\u202C"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E paused\u202C"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E resumed playback\u202C"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E jumped to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the intro\u202C"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the recap\u202C"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3795,6 +4541,172 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnd Party\u202C"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAfter an episode\u202C"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay next episode automatically\u202C"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel\u202C"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback controls\u202C"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "\u202Es\u202C"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone\u202C"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHidden from your Watch Party picks\u202C"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide for me\u202C"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost only\u202C"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuests can play and pause\u202C"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the host can seek\u202C"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Watching\u202C"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay now\u202C"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreparing the next episode…\u202C"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "\u202E ready\u202C"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart from beginning\u202C"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResume at \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone can play, pause, seek and skip intros\u202C"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStarting…\u202C"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUp next for everyone\u202C"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Together\u202C"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWait for host\u202C"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9808,7 +10720,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe library's ignore files exclude this file, so it was not scanned.\u202C"
+      "value": "\u200F\u202EScans skip this path because the file or a folder is hidden, or a library ignore rule excludes it.\u202C"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -19245,6 +20157,20 @@
       "value": "\u200F\u202EChoose again\u202C"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA service’s address changed and the backup is missing credentials this server can use for it. The restore cleared or turned off: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Set the service up again to use it.\u202C"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 0,
@@ -19471,6 +20397,20 @@
     {
       "type": 0,
       "value": "\u200F\u202EApplies after a restart: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestored: \u202C"
     },
     {
       "type": 1,
@@ -20613,6 +21553,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EKeep backups in an S3 bucket\u202C"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBack up before upgrades\u202C"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaves the database before a new version changes it. Without this copy, a failed upgrade can only go back to the last nightly or manual backup.\u202C"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENightly backups is off, so Silo takes no backup before upgrades either.\u202C"
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -24482,7 +25440,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis account can't sign in with a password, so it can't act as break-glass. Set a password for it.\u202C"
+      "value": "\u200F\u202EThis account can't sign in with a password, so it can't act as break-glass.\u202C"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -24961,6 +25919,12 @@
     {
       "type": 0,
       "value": "\u202E can sign in with a Silo password.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAsk the server owner to set a Silo password for your account.\u202C"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -27914,6 +28878,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERetry now\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe movie’s runtime differs too much from the length of the video file.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -38640,6 +39610,12 @@
       "value": "\u202E to jump to another admin page.\u202C"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -48489,6 +49465,12 @@
       "value": "\u200F\u202ETo bring those over, each person imports from their own Plex account in Settings → History Import.\u202C"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -48847,6 +49829,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMatched\u202C"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -50857,6 +51845,326 @@
       "value": "\u202E is on your dashboard. Open the dashboard.\u202C"
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy feature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo tokens in this period\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI tokens per day\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOutput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput and output tokens across every AI provider\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETokens per day\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECached\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFeature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModel\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModels\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOutput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsage\u202C"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo AI usage in this period.\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecommendations & search\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata translation\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle translation\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle transcription\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOther\u202C"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of audio\u202C"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy feature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio transcribed\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpeech models count audio, not tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E per day on average\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "\u202E in · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": "\u202E out\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMost used model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of tokens · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of audio\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECached input is part of input. Reasoning tokens are part of output.\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoved provider\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "\u202E tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI usage is counted from \u202C"
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Earlier requests were not recorded.\u202C"
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -52855,6 +54163,972 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed starts\u202C"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E session\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions\u202C"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E in sessions\u202C"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot counted as problems\u202C"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProblems\u202C"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E refused by server\u202C"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E refused start\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E refused starts\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E refused starts\u202C"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E web session unverified\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E web sessions unverified\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "\u202E web sessions unverified\u202C"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevice: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClient / device\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvidence\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKind\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProblem\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReason\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETimes\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitle\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWho\u202C"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWith picture\u202C"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EPicture reported in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E session.\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EPicture reported in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EPicture reported in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions.\u202C"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "\u202E session sent no reports.\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions sent no reports.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sessions sent no reports.\u202C"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E Reports since \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo problems in this range.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo playback reports are available for these sessions. Reports start with this update, and some apps, such as Jellyfin players, never send them.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo sessions in this range.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStopped \u202C"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "\u202E after start with no picture\u202C"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayer error: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer ended the session\u202C"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": "\u202E stalled in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "\u202E%)\u202C"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll reasons\u202C"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo conversion\u202C"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnknown\u202C"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E(\u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E unverified)\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConversion reason\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClient\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevice\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClick a row to filter by it\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGroup by\u202C"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay method\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnded before picture\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed start\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFault\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHeavy buffering\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot supported\u202C"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPolicy\u202C"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefused by policy: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Not counted as problems.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery route already tried\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo route the client can play\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio can't be converted\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio transcoding turned off\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo route within the bitrate limit\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo capacity available\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHLS not supported by client\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConversion tool missing\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision can't be converted\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR can't be transcoded\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer error\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscoding on this server turned off\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo other version to play\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDenied by server policy\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo capacity on the route\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo route the routing policy allows\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile not probed yet\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile unavailable\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile can't be read\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStream limit reached\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle can't be burned in from its source\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle format not supported\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle can't be burned in\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle track not valid\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle track unavailable\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle not in this version\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscode limit reached\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo transcode node available\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscode failed to start\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscoding turned off\u202C"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVideo can't be converted\u202C"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecent problems\u202C"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefused starts are kept for 90 days.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefused starts\u202C"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E group with the most sessions.\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E groups with the most sessions.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E groups with the most sessions.\u202C"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E Narrow the range or filters to see more.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the newest \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E row.\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the newest \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E rows.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EShowing the newest \u202C"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "\u202E rows.\u202C"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E Narrow the range or filters to see more.\u202C"
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo Web players loaded before this update can count a blocked autoplay as buffering. Their buffering numbers are left out until the page is reloaded.\u202C"
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -52951,6 +55225,12 @@
       "value": "\u200F\u202EPlayback\u202C"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI usage\u202C"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -52973,6 +55253,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EPeople\u202C"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProblems\u202C"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -58457,6 +60743,254 @@
       "value": "\u200F\u202EUnmatched\u202C"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen the Silo Node app on the Mac and paste this text into it. It works once, within an hour.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo Node app\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel pairing\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom addresses\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EType both addresses yourself, for example behind a reverse proxy.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal network\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server and the Mac are on the same network.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETailscale\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth are on the same tailnet. Tailscale has to run on the server's machine itself, not only in the Silo Tailscale plugin.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the server and the Mac reach each other\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load this server’s addresses, so a pairing can’t be created yet.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate pairing\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDownload Silo Node\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac reported an address outside your network or Tailscale. Use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother node already uses the Mac's address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server reached the Mac but couldn't read what it can do.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac's FFmpeg didn't pass the VideoToolbox check. See the node's log on the Mac.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomething else answers at the Mac's address. Check the port, or use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server can't reach the Mac. If the Mac's firewall is on, allow incoming connections for the Silo node, or use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress the server uses for the Mac\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EName\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis looks like a public address, so the node's video would leave your network. Use a local or Tailscale address if you can.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac needs Apple silicon and a user who stays signed in. On a Mac mini without a display, turn on automatic login, and keep it from sleeping.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress the Mac uses for this server\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac is installing. The server is checking it can reach it…\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is ready and converts video with VideoToolbox.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing expired. Start again.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac keeps trying until this pairing expires.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing was cancelled.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for the Mac…\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen Terminal on the Mac, paste this command, and press Return. It works once, within an hour.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETerminal\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis connection isn't encrypted. Use it only on a network you trust.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo container\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother machine runs the Silo Docker image as a transcode node. You enter its address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the node runs\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMac with Apple silicon\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo Node app pairs the Mac with this server, and the Mac converts video with its own hardware.\u202C"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -58879,6 +61413,45 @@
     {
       "type": 0,
       "value": "\u200F\u202EDelete node\u202C"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ELibrary folder this node may not read:\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E library folders this node may not read:\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node sees these folders but may not read them. Fix the folder permissions, or on a Mac allow the node in System Settings › Privacy & Security › Files & Folders. Until then, jobs for files in them run on another node or the server.\u202C"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -59425,6 +61998,64 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranscode Node 1\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd folder\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node may not read this folder. Fix its permissions, or on a Mac allow the node in System Settings › Privacy & Security › Files & Folders.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibrary folders on this node\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly needed when this node mounts the library at other paths than the server, such as a Mac that mounts an SMB share under /Volumes. Folders you don't list are read at the server's path.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFill in both folders as full paths that start with /.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node can't see this folder. Check that the share is mounted on it.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESame folder on this node\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove folder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder on the server\u202C"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -60427,6 +63058,45 @@
     {
       "type": 0,
       "value": "\u200F\u202ENet\u202C"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ELibrary folder missing on this node:\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E library folders missing on this node:\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJobs for files in a missing folder run on another node or the server until the folder is back on this node.\u202C"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -65030,6 +67700,12 @@
       "value": "\u200F\u202EDecline\u202C"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERetry failed copies\u202C"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -65464,6 +68140,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose copy\u202C"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo will stop tracking only this copy of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "\u202E). It can be requested again. Other copies and the order on the server will stay unchanged.\u202C"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose this copy?\u202C"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo will stop tracking all outstanding copies of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”. They can be requested again. Available copies and orders on the server will stay unchanged.\u202C"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose this request?\u202C"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -66746,6 +69476,12 @@
       "value": "\u200F\u202ECancelled\u202C"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy closed\u202C"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -66792,6 +69528,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESent to the server\u202C"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest closed\u202C"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -67090,6 +69832,136 @@
       "value": "\u200F\u202ELoading history…\u202C"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth\u202C"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose who can change each setting for a request. Locked settings follow the server and routing rules.\u202C"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked\u202C"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer default\u202C"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options\u202C"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options updated\u202C"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe provider accepted this order. Silo is waiting for a matching library file.\u202C"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck order\u202C"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOrder checked\u202C"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EI checked the provider and confirmed it did not accept this order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis marks the order as failed. It does not send another order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck the provider and library without sending another order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMark as rejected\u202C"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERejection confirmed\u202C"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOrder retired\u202C"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReused existing entry\u202C"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe order is still being sent. Check again in a moment.\u202C"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck the server directly before marking this order as rejected.\u202C"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnable to confirm request\u202C"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t confirm whether the server accepted this request. Check the order before retrying.\u202C"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -67114,6 +69986,18 @@
       "value": "\u200F\u202EApprove, decline, and follow media requests.\u202C"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMade before switching to a plugin. Any still open finish here.\u202C"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo’s built-in requests\u202C"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -67132,10 +70016,136 @@
       "value": "\u200F\u202ERequest administration unavailable\u202C"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll compatible profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse the server’s default destination to choose available profiles.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a default profile.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove restriction\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which profiles people can use and which one applies by default. New profiles stay hidden when you limit the list.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit from server\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfiles unavailable for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlanning is paused. Resume it to edit these profiles.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server or its profiles changed. Reset this list and choose the profiles again.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable quality profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe profiles for this rule are unavailable. Check the server settings.\u202C"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdmin views\u202C"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "\u200F\u202EAll clear\u202C"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "\u202E available\u202C"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -67152,6 +70162,22 @@
     {
       "type": 0,
       "value": "\u200F\u202EShow requests from every account\u202C"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollapse \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollapse all\u202C"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -67186,6 +70212,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExpand \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExpand all\u202C"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -67272,6 +70314,12 @@
       "value": "\u200F\u202ENot sent to a server\u202C"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOptional\u202C"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -67286,6 +70334,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested version\u202C"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERouting rule\u202C"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -67842,6 +70902,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EPaste a public list from themoviedb.org. Silo reads it again about every 12 hours.\u202C"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClosed\u202C"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -69482,6 +72548,12 @@
       "value": "\u200F\u202EConnect each AI provider once, then assign providers and models for text, speech-to-text, and embeddings below.\u202C"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI settings could not be loaded. Retry before editing.\u202C"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -70540,6 +73612,160 @@
       "value": "\u200F\u202EColors\u202C"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the custom overlay and its badge assignments from all cards. Uploaded images stay in the image library.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”?\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManage custom poster badges defined through the v2 API with an \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eadmin:overlays\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E API key, backed by explicit title lists or collections and often kept in sync by external tools such as Kometa.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo custom overlays yet. Define them over the v2 API or connect a third-party overlay tool with an admin:overlays API key.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to delete custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to update custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom overlays\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading custom overlays…\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · Explicit items\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollection\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBacking collection was deleted.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70795,7 +74021,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EIgnores repeat reports of an unchanged file within this window. Changed or deleted files are still scanned.\u202C"
+      "value": "\u200F\u202EIgnores repeat reports within this window for a file whose size and modification time have not changed. Deleted files, and files with a new size or modification time, are still scanned.\u202C"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -73392,6 +76618,18 @@
       "value": "\u200F\u202EGeneral\u202C"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitle pages show episodes and seasons that have aired but aren’t in the library, and ones that haven’t aired yet.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow missing and upcoming episodes\u202C"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -73910,6 +77148,12 @@
       "value": "\u200F\u202ESet up\u202C"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESharing only\u202C"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -74244,6 +77488,94 @@
       "value": "\u200F\u202ESync online markers\u202C"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, entry \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach address is listed under the source that found it first, so one of your entries can show in another group, and a changed address can show twice for about five minutes.\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour announced endpoints\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDerived from UDP port \u202C"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetected on this server\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour entry\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost address\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERouter port mapping\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPublic address via STUN\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuessed from STUN and the port\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddresses this server offers devices\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -74282,10 +77614,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd address\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EExtra addresses devices can try to reach this server directly: up to eight host:port entries, separated by commas, as IP addresses or DNS names. Use the outside port your router or firewall forwards; it can differ from the server's own UDP port.\u202C"
+      "value": "\u200F\u202EUp to 8 extra addresses devices can try, each an IP address or DNS name with the outside port your router or firewall forwards, which can differ from the server’s UDP port.\u202C"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -74328,10 +77666,88 @@
       "value": "\u200F\u202ENo device is connected directly to this server.\u202C"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo device matches “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”.\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "\u200F\u202ERemote address\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch by device or account\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E device\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E devices\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -74430,10 +77846,28 @@
       "value": "\u200F\u202ESocket send buffer\u202C"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENetwork\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "\u200F\u202EHost tuning\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost tuning and listeners\u202C"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -74538,6 +77972,16 @@
       "value": "\u200F\u202EPort mapping\u202C"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPublic IP: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -74559,7 +78003,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "\u200F\u202ETurning this on opens a UDP port for direct connections and asks your router to forward it when Port mapping is on. Run check only inspects current status.\u202C"
+      "value": "\u200F\u202ERun check asks the STUN servers for this server’s public address and, when Port mapping is on, looks for a router that can map ports, without changing anything.\u202C"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -74886,16 +78330,64 @@
       "value": "\u200F\u202EUnknown\u202C"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd server\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EUp to 8 comma-separated host:port entries. Leave blank to use the defaults.\u202C"
+      "value": "\u200F\u202EUp to 8 servers that tell Silo its public address; with none, Silo uses its defaults.\u202C"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "\u200F\u202ESTUN servers\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E device connected directly\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E devices connected directly\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -77718,6 +81210,18 @@
       "value": "\u200F\u202ESave to library\u202C"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how subtitles look and when they appear. Existing profiles keep their settings.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles for new profiles\u202C"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -78190,6 +81694,36 @@
       "value": "\u200F\u202ETranscode from the 1080p version instead of the 4K file when both exist.\u202C"
     }
   ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscode preset\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBalanced\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETrades encoding speed and stream capacity against picture quality for transcoded playback.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpeed\u202C"
+    }
+  ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
     {
       "type": 0,
@@ -78260,6 +81794,44 @@
     {
       "type": 0,
       "value": "\u200F\u202EProgress below this is ignored.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnit\u202C"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Eminute into playback\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Eminutes into playback\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E% of the runtime\u202C"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -79760,6 +83332,12 @@
       "value": "\u200F\u202EAdd rule\u202C"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination\u202C"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -79908,6 +83486,16 @@
       "value": "\u200F\u202EThe rule\u202C"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -80006,6 +83594,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMatch\u202C"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -80176,6 +83770,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnmatched movies\u202C"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnmatched series\u202C"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -81390,6 +84996,172 @@
       "value": "\u200F\u202ERequest settings are not available on this server.\u202C"
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse suggestions\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save the suggestions. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESuggested permissions saved\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThe plugin added \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E permission setting. It’s off until you turn it on.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThe plugin added \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E permission settings. They’re off until you turn them on.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdministrators: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdministrators can always approve requests.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefaults for everyone. Access groups and accounts can set their own.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPermissions\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load request permissions.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading request permissions…\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save request permissions. \u202C"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUntil you set them, these permissions are off for everyone but administrators.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart with the plugin’s suggestions?\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -82042,6 +85814,12 @@
       "value": "\u200F\u202EMovies\u202C"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe first matching rule handles each version. Changes save automatically.\u202C"
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -82390,6 +86168,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EDelete failed.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERouting rules still send requests to this server. Send them elsewhere before deleting it. Under Standard routing these rules are paused: switch to Advanced routing to change them.\u202C"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -82793,7 +86583,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "\u200F\u202EInstall a plugin in \u202C"
+      "value": "\u200F\u202ETo connect a request server, install a request plugin in \u202C"
     },
     {
       "type": 8,
@@ -82807,7 +86597,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E first to connect Sonarr, Radarr, or another request server.\u202C"
+      "value": "\u202E.\u202C"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -82980,6 +86770,186 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo (built in)\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERun requests with\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA plugin decides what people can request and where requests go. Limits and approval stay in Silo.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESwitch\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew requests go to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExisting requests stay with Silo’s built-in system. Any still open finish there.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests made with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E stay with it. They’re hidden and on hold until you switch back.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERun requests with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E?\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone else changed this. Check the settings and try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest system\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (not installed or turned off)\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E can’t take requests yet. \u202C"
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E can’t take requests yet.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlugin settings\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change the request system. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest system changed\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare requesters’ email addresses\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESend each requester’s account email address to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to match people to accounts on another service.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change email sharing. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail sharing updated\u202C"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -84515,7 +88485,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "\u200F\u202EShow in Continue Watching after (%)\u202C"
+      "value": "\u200F\u202EShow in Continue Watching after\u202C"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -84727,7 +88697,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EApproval, request limits, Sonarr and Radarr servers, and request routing.\u202C"
+      "value": "\u200F\u202EApproval, request limits, servers, and routing.\u202C"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -85764,6 +89734,18 @@
       "value": "\u200F\u202EPoster requests\u202C"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: challenge\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: sign in and add devices\u202C"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -85780,6 +89762,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EChange password\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app: profile changes\u202C"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -85972,6 +89960,394 @@
     {
       "type": 0,
       "value": "\u200F\u202ESecurity\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople sign in with the Silo app on devices they’ve added, without a password, and a change here applies as soon as you confirm it.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet a public server URL before creating a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign-in link ready until \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can’t create a sign-in link for this account. Review its sign-in settings.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in is off, so this account can’t use a sign-in link. \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ELink a sign-in provider account\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E for it, or turn password sign-in back on and give it a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check who still needs a way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking who still needs a way to sign in…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo live sign-in link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo password or sign-in provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA link works once, for 24 hours. Anyone who doesn’t set a password before it expires needs another link from you.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app. The list is up to date again: make a link where one is missing.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning this off will sign out every device signed in with the Silo app.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check which accounts sign in only with the Silo app, so it can’t be turned off yet.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking which accounts sign in only with the Silo app…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery account has another way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices those people approved from a Silo app device keep their own sessions: a TV, a Jellyfin app paired with Quick Connect, or a remote-playback handoff. To sign them out, \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eend that account’s sessions\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E in Users.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou’re signed in here with the Silo app, so turning it off signs you out of this page too. You’ll need a password or the sign-in provider to sign in again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server owner is signed in with the Silo app right now. Turning it off would sign them out, so only the owner can turn it off while they are.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Create a sign-in link for each, so they can set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Password sign-in is off, so only a break-glass administrator can use a sign-in link. Everyone else needs a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning off…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices with a Silo app key sign back in by themselves. Nobody needs to do anything.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning on…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change this setting. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, discard them first, then try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Each needs a password, which a sign-in link lets the person set, or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Password sign-in is off, so each needs a sign-in provider account; only a break-glass administrator can use a sign-in link to set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E person hasn’t got back in yet\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E people haven’t got back in yet\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is off. Devices that used it are signed out.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is on.\u202C"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -87152,6 +91528,60 @@
       "value": "\u200F\u202ELet users create API keys\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in can't be turned off while these accounts are listed. Link each one to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account from its page in Users, or give a break-glass admin a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -87170,6 +91600,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhile password sign-in is off, only break-glass administrators can sign in with a password. You can still set a password for other accounts, but they can use it only after you turn password sign-in back on. Link each account to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account before continuing. Revoking its app keys would leave it without a way to sign in.\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -87238,6 +91682,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -87358,6 +91818,32 @@
       "value": "\u200F\u202EEvery account can still sign in after this.\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EUnless this person is a break-glass administrator, they won’t be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EOnly break-glass administrators will be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -87370,10 +91856,22 @@
       "value": "\u200F\u202EEmail matching is off\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly app keys would sign it in\u202C"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "\u200F\u202ENo email\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't sign in at all\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -90192,6 +94690,150 @@
     {
       "type": 0,
       "value": "\u200F\u202EUser ID\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscription and translation\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel subtitle job for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t cancel the subtitle job.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECompleted\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 24 hours\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo completed or failed jobs in this period.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile \u202C"
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load subtitle job history.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETop languages by completed jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load subtitle jobs.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 30 days\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow more jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETime period\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecent jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI subtitle jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscription\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranslation\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnknown requester\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 7 days\u202C"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -93898,6 +98540,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest permissions\u202C"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -99424,7 +104072,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -99452,7 +104100,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -100959,13 +105607,13 @@
   "web.admin.users.signInLinkDialog.emailUnconfirmed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe mail server did not confirm delivery. The link below still works: copy it and send it another way.\u202C"
+      "value": "\u200F\u202EThe mail server didn’t confirm delivery. The link below still works: copy it and send it another way.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "\u200F\u202ECould not create a sign-in link.\u202C"
+      "value": "\u200F\u202ECouldn’t create a sign-in link.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -101001,7 +105649,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E to sign in with the provider on this server's site, then use Open in Silo in their account settings.\u202C"
+      "value": "\u202E to sign in with the provider on this server’s site, then use Open in Silo in their account settings.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.title": [
@@ -102928,6 +107576,42 @@
       "value": "\u200F\u202EApprove sign-in\u202C"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress copied\u202C"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t copy the address. Select it and copy it by hand.\u202C"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn iPhone, iPad or Mac, choose Sign In with a Code in Silo. If you’re on the same device, paste the server address and code.\u202C"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -102938,6 +107622,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECode copied\u202C"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy address\u202C"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -102970,6 +107660,24 @@
       "value": "\u200F\u202EPress Open Silo to continue in the Silo app on this device. If the app isn’t installed, install it, come back to this tab and press Open Silo again.\u202C"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the code manually\u202C"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -102980,6 +107688,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOpen Silo\u202C"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan or enter a code instead\u202C"
     }
   ],
   "web.auth.appCode.renew": [
@@ -103004,6 +107718,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EScan this with the scanner in the Silo app, or type or copy the server address and code below.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -107005,6 +111731,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EIn watchlist\u202C"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeyword\u202C"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -116663,6 +121395,30 @@
       "value": "\u200F\u202EFollows\u202C"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList order\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom order\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists always come in MDBList ranking. To show titles in this order, keep Order set to List order.\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList ranking\u202C"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -121201,6 +125957,12 @@
       "value": "\u200F\u202EReport an Issue\u202C"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -122115,6 +126877,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ES\u202C"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202EE\u202C"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–E\u202C"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -122139,6 +126927,24 @@
       "value": "\u200F\u202ENow Viewing\u202C"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -122147,6 +126953,100 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisodes \u202C"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EE\u202C"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPart of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": "\u202E · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn this video\u202C"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -122179,6 +127079,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeason \u202C"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, Episodes \u202C"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeason \u202C"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, Episodes \u202C"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -122993,6 +127953,304 @@
       "value": "\u200F\u202EYes\u202C"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, missing, aired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFold\u202C"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is already requested. Get notified when the request is complete\u202C"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENotify me\u202C"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENotifying\u202C"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest\u202C"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests \u202C"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E for its missing episodes\u202C"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested\u202C"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequesting…\u202C"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow all\u202C"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is already requested. Turn off notifications for the whole request\u202C"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing\u202C"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -123539,6 +128797,242 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, missing. \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episode aired\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episodes aired\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episode aired\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episodes aired\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E missing\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E season\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E seasons\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFold\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E missing, \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E season\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E seasons\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing\u202C"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -123597,6 +129091,34 @@
     {
       "type": 0,
       "value": "\u202E total\u202C"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, upcoming. Premieres \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpcoming\u202C"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -124061,6 +129583,92 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranslating…\u202C"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAirs – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAirs today\u202C"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, airs \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Ein \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E day\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Ein \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E days\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpcoming\u202C"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Etomorrow\u202C"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -128770,6 +134378,12 @@
       "value": "\u200F\u202EPicked from your watch history\u202C"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat you requested that is now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -128932,6 +134546,12 @@
       "value": "\u200F\u202ENewest by release date\u202C"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -128946,6 +134566,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library\u202C"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -130304,10 +135930,22 @@
       "value": "\u200F\u202ETitles by release date, newest first.\u202C"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library.\u202C"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202EPicked from each viewer's own watch history.\u202C"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library.\u202C"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -130514,10 +136152,22 @@
       "value": "\u200F\u202ENew releases\u202C"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently requested\u202C"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202ERecommended for you\u202C"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour requests\u202C"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -134785,6 +140435,12 @@
       "value": "\u200F\u202EAdd country...\u202C"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd tag...\u202C"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -134831,6 +140487,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ECountries\u202C"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom tags\u202C"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour own labels. A metadata refresh never changes them, and a profile can hide the titles that carry them.\u202C"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -140415,6 +146083,36 @@
       "value": "\u200F\u202ECouldn't load this person\u202C"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo titles to show outside the library.\u202C"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan't load the titles outside the library.\u202C"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan't check whether requests are on, so these titles can't be requested right now.\u202C"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests are turned off on this server, so these titles can't be requested.\u202C"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis person isn't linked to TMDB, so titles outside the library can't be listed.\u202C"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -140473,6 +146171,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis person isn't available\u202C"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn library\u202C"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot in library\u202C"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -142817,6 +148527,12 @@
       "value": "\u200F\u202EAn administrator ended this playback session.\u202C"
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback stopped because it stalled for too long.\u202C"
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -143605,6 +149321,12 @@
       "value": "\u200F\u202ENo other profile has a rating or advisory-age limit.\u202C"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETicked profiles can watch every title in this collection even if it is above their limit. Titles added as the collection updates are allowed too.\u202C"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -143649,6 +149371,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to allow the collection's titles\u202C"
+    }
+  ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHidden by a tag\u202C"
     }
   ],
   "web.profiles.allowances.noLibraryAccess": [
@@ -143799,6 +149527,90 @@
     {
       "type": 0,
       "value": "\u200F\u202ESearching…\u202C"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E title · Paused: this server collection is hidden\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles · Paused: this server collection is hidden\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144210,7 +150022,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EPick a DiceBear style, shuffle fun options, or leave it blank to keep initials. A custom upload overrides presets.\u202C"
+      "value": "\u200F\u202ESelect an avatar or leave it blank to show initials.\u202C"
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -144331,6 +150143,12 @@
       "value": "\u200F\u202ESaving...\u202C"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet the avatar, name, and access rules. Only the account holder can change a synced PIN.\u202C"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144353,6 +150171,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EConfigure private S3 avatar storage to enable uploaded profile avatars.\u202C"
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile can't see or play titles that carry any of these custom tags.\u202C"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose at least one tag.\u202C"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide titles with tags\u202C"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -144393,6 +150229,48 @@
     {
       "type": 0,
       "value": "\u200F\u202EAny quality\u202C"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHides \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E tag\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHides \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E tags\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -146841,6 +152719,160 @@
       "value": "\u200F\u202ERequests this profile made, grouped by what happens next.\u202C"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprover\u202C"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe available settings changed. Choose again before continuing.\u202C"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose an option\u202C"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options\u202C"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not load request options. Try again.\u202C"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese settings apply to this request only.\u202C"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThere are no settings you can change for this request.\u202C"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality profile\u202C"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese settings are no longer available. Close this dialog and review the request again.\u202C"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequester\u202C"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReview \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request changed. Review the latest settings before approving.\u202C"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESome saved settings are no longer available. Review the current choices before approving. Locked settings will use the configured defaults.\u202C"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReview the requested settings before approving.\u202C"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not update this request.\u202C"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options saved.\u202C"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChosen by the requester\u202C"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer default\u202C"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet by your administrator\u202C"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe requester must choose new settings in My Requests before you can approve.\u202C"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 0,
@@ -146853,6 +152885,188 @@
     {
       "type": 0,
       "value": "\u202E - Requests\u202C"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess\u202C"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Erequests per\u202C"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Edays\u202C"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDays in the limit window\u202C"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a whole number of requests, 0 or more.\u202C"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse 1 to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "\u202E days.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone else changed these permissions. Reload to see the latest, then try again.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest permissions\u202C"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESame as your account\u202C"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can make these stricter for this profile. It never gets more than your account allows.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load request permissions.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading request permissions…\u202C"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReload\u202C"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save request permissions. Try again.\u202C"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllowed\u202C"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENeeds approval\u202C"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELimit\u202C"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom limit\u202C"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo limit\u202C"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests allowed\u202C"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew\u202C"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -147087,6 +153301,30 @@
     {
       "type": 0,
       "value": "\u200F\u202EUpcoming seasons\u202C"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest another version\u202C"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView requests\u202C"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour request\u202C"
     }
   ],
   "web.requests.status.active": [
@@ -147337,6 +153575,330 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove\u202C"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDecline\u202C"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat didn’t go through. Try again.\u202C"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo requests yet.\u202C"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll requests on this server, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another request\u202C"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request needs an option this version of Silo doesn’t support yet, so it can’t be submitted here.\u202C"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose…\u202C"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose an option.\u202C"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEarlier requests\u202C"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check for earlier requests.\u202C"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMade before this server changed how it runs requests. Any still open finish as before.\u202C"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFill in this field.\u202C"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis form was updated. Check your choices and try again.\u202C"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more requests.\u202C"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading requests…\u202C"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo options are available for you.\u202C"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests unavailable right now\u202C"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E isn’t available right now. You can view requests, but you can’t make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe request system isn’t available right now. You can view requests, but you can’t make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for approval\u202C"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENeeds attention\u202C"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable\u202C"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnded\u202C"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoved\u202C"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting\u202C"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn progress\u202C"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQueue\u202C"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing is waiting for approval.\u202C"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load requests.\u202C"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests waiting for your approval, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request has changed. Review it and try again.\u202C"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequired\u202C"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests to show\u202C"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t confirm that it went through. Try again. It won’t be sent twice.\u202C"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest updated\u202C"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpdating form…\u202C"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll requests\u202C"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for approval\u202C"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202E, \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E needs approval\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202E, \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E need approval\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests from your account, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests from this profile, newest first.\u202C"
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -147487,6 +154049,202 @@
     {
       "type": 0,
       "value": "\u200F\u202ERequest suggestions\u202C"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow requests\u202C"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow\u202C"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request needs admin approval.\u202C"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApproval\u202C"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth copies will wait for admin approval.\u202C"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsually approved automatically.\u202C"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBlock\u202C"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStandard + 4K\u202C"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe available versions or settings changed. Choose again to continue.\u202C"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a version\u202C"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose seasons\u202C"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo separate copies\u202C"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso included by your server · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit\u202C"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit uses the group or server setting. Manual approval here still applies unless you explicitly choose Automatic for a version. Playback is unchanged.\u202C"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequired\u202C"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff by default\u202C"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly when selected\u202C"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet access and approval for each version, including missing copies of titles already in your library. Routing determines which versions appear. Playback limits stay the same.\u202C"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse the server’s standard profile\u202C"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVersion selection is no longer available. Close this dialog and review the request again.\u202C"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest both versions\u202C"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest Standard\u202C"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest 4K\u202C"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested version\u202C"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStandard\u202C"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest versions\u202C"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E4K\u202C"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOne Ultra HD copy\u202C"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe usual request is unavailable. Choose a version to continue.\u202C"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsual rules\u202C"
     }
   ],
   "web.search.boxSets": [
@@ -148113,6 +154871,30 @@
       "value": "\u200F\u202EAccessibility\u202C"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet password\u202C"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account has no password yet. Set one to sign in on this server's site and in apps that ask for a password.\u202C"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword set. You can now sign in with it.\u202C"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetting…\u202C"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -148153,6 +154935,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EOnly the primary profile can change the shared account password. Your current password is required.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to set the password.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account already has a password. You can change it on this page.\u202C"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -149293,6 +156087,20 @@
       "value": "\u200F\u202ERemove device\u202C"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoving \u202C"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E signs it out and stops future downloads. Files already saved may remain on the device. To use this app again, allow it in Silo Sync.\u202C"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -149548,7 +156356,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "\u200F\u202EOther app\u202C"
+      "value": "\u200F\u202EThird-party\u202C"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -149799,6 +156607,12 @@
       "value": "\u200F\u202ECouldn't reset shortcuts\u202C"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't save this setting\u202C"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -149893,6 +156707,12 @@
     {
       "type": 0,
       "value": "\u202E badge is on.\u202C"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load this setting. Refresh the page to try again.\u202C"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -150499,6 +157319,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn't check settings compatibility\u202C"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange brightness\u202C"
     }
   ],
   "web.settings.device.changedCount": [
@@ -151855,6 +158681,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EProgress\u202C"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -153360,7 +160192,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ECopy watch history, watchlist, and favorites from Emby, Plex, or Jellyfin once.\u202C"
+      "value": "\u200F\u202ECopy watch history once from Emby, Plex, or Jellyfin, with the watchlist, favorites, and ratings the source keeps.\u202C"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -154971,6 +161803,12 @@
       "value": "\u200F\u202EEnter the main profile’s PIN to get a code for the Silo app.\u202C"
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with your provider on this site, then try Open in Silo again.\u202C"
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -155449,6 +162287,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYear\u202C"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom\u202C"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -158100,7 +164944,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "\u200F\u202ESign in again to manage your devices\u202C"
+      "value": "\u200F\u202ETo keep watching here, manage your devices in the Silo app or sign in to this server in a private browser window.\u202C"
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -158167,6 +165011,60 @@
     {
       "type": 0,
       "value": "\u200F\u202EBackground & Position\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback. Dims text, ASS, and PGS subtitles without transparency.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for Dolby Vision playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for HDR10, HDR10+, and HLG playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreview range\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for standard dynamic range playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -158653,6 +165551,46 @@
     {
       "type": 0,
       "value": "\u200F\u202EBackground opacity\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDims text, ASS, and PGS subtitles without making them transparent.\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR\u202C"
     }
   ],
   "web.settings.subtitlePanel.close": [

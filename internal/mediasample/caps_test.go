@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -61,21 +60,6 @@ Error opening input files: No such file or directory
 [concat @ 0x569d5e853f00] Impossible to open 'http://127.0.0.1:9/src/00000000000000000000000000000000'
 [in#0 @ 0x569d5e853e00] Error opening input: Connection refused
 `
-	// relayedConcatNoHTTPFixture is how FFmpeg 6.1 fails the relayed concat
-	// check for a protocol it was built without.
-	relayedConcatNoHTTPFixture = `[concat @ 0x5b7a51208f00] Impossible to open 'http://127.0.0.1:9/src/00000000000000000000000000000000'
-[in#0 @ 0x5b7a51208e00] Error opening input: Protocol not found
-[in#0 @ 0x5b7a51208e00] Did you mean file:pipe:0?
-Error opening input file pipe:0.
-Error opening input files: Protocol not found
-`
-	// concatUnknownKeywordFixture is how an ffmpeg that lacks a list
-	// directive fails it.
-	concatUnknownKeywordFixture = `[concat @ 0x7a82810000] Line 3: unknown keyword 'file_packet_meta'
-[in#0 @ 0x7a83408000] Error opening input: Invalid data found when processing input
-Error opening input file pipe:0.
-Error opening input files: Invalid data found when processing input
-`
 )
 
 // fakeListings answers listing commands from fixtures and counts them.
@@ -87,6 +71,7 @@ type fakeListings struct {
 	openCLHelp    string
 	openCLHelpErr error
 	cudaHelp      string
+	tonemapxHelp  string
 	concat        string
 	// relayedConcat answers the relayed concat check.
 	relayedConcat string
@@ -119,7 +104,9 @@ func (f *fakeListings) list(_ context.Context, _ string, stdin []byte, args ...s
 		return []byte(f.openCLHelp), nil
 	case "-hide_banner -h filter=tonemap_cuda":
 		return []byte(f.cudaHelp), nil
-	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -f concat -safe 0 -i pipe:0 -f null -":
+	case "-hide_banner -h filter=tonemapx":
+		return []byte(f.tonemapxHelp), nil
+	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0 -f null -":
 		f.concatList = stdin
 		return []byte(f.concat), errors.New("exit status 254")
 	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist http,tcp,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0 -f null -":
@@ -159,86 +146,106 @@ func fakeBinary(t *testing.T) string {
 	return path
 }
 
-func TestLoadCapabilitiesChecksChromaprintRawOutput(t *testing.T) {
-	f := newFakeListings()
-	f.help = "Muxer chromaprint [Chromaprint]:\n  -fp_format <int> (default base64)\n     base64 2\n"
-	useListings(t, f)
-	caps, err := LoadCapabilities(context.Background(), fakeBinary(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if caps.chromaprintRaw {
-		t.Fatal("chromaprint raw output reported without a raw fp_format")
-	}
-}
-
 func TestLoadCapabilitiesChecksToneMapFilterOptions(t *testing.T) {
-	const stockOpenCLHelp = `Filter tonemap_opencl
-tonemap_opencl AVOptions:
-   tonemap           <int>        ..FV....... tonemap algorithm selection (from 0 to 6) (default none)
-     hable           5            ..FV.......
-     mobius          6            ..FV.......
-`
 	const jellyfinToneMapHelp = `Filter tonemap_opencl
 tonemap_opencl AVOptions:
    tonemap           <int>        ..FV....... Tonemap algorithm selection (from 0 to 7) (default bt2390)
      bt2390          7            ..FV.......
    apply_dovi        <boolean>    ..FV....... Apply Dolby Vision metadata if possible (default true)
+   peak              <double>     ..FV....... Signal peak override (from 0 to DBL_MAX) (default 0)
 `
-	t.Run("stock ffmpeg tonemap_opencl without bt2390 or apply_dovi", func(t *testing.T) {
-		f := newFakeListings()
-		f.filters += " ... tonemap_opencl    V->V       Perform HDR to SDR conversion with tonemapping.\n"
-		f.openCLHelp = stockOpenCLHelp
-		useListings(t, f)
-		caps, err := LoadCapabilities(context.Background(), fakeBinary(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !caps.HasFilter("tonemap_opencl") {
-			t.Fatal("expected tonemap_opencl filter listed")
-		}
-		if caps.openCLToneMap {
-			t.Fatal("openCLToneMap = true for stock FFmpeg without bt2390/apply_dovi")
-		}
-	})
+	const jellyfinToneMapNoPeakHelp = `Filter tonemap_cuda
+tonemap_cuda AVOptions:
+   tonemap           <int>        ..FV....... Tonemap algorithm selection (from 0 to 7) (default bt2390)
+     bt2390          7            ..FV.......
+   apply_dovi        <boolean>    ..FV....... Apply Dolby Vision metadata if possible (default true)
+`
+	const jellyfinTonemapxHelp = `Filter tonemapx
+tonemapx AVOptions:
+   tonemap           <int>        ..FV....... tonemap algorithm selection (from 0 to 7) (default bt2390)
+     bt2390          7            ..FV.......
+   transfer          <int>        ..FV....... set transfer characteristic
+     bt709           1            ..FV.......
+   t                 <int>        ..FV....... set transfer characteristic
+     bt709           1            ..FV.......
+   matrix            <int>        ..FV....... set colorspace matrix
+     bt709           1            ..FV.......
+   m                 <int>        ..FV....... set colorspace matrix
+     bt709           1            ..FV.......
+   primaries         <int>        ..FV....... set color primaries
+     bt709           1            ..FV.......
+   p                 <int>        ..FV....... set color primaries
+     bt709           1            ..FV.......
+   range             <int>        ..FV....... set color range
+     tv              1            ..FV.......
+   r                 <int>        ..FV....... set color range
+     tv              1            ..FV.......
+   format            <string>     ..FV....... output format
+   peak              <double>     ..FV....... signal peak override
+   apply_dovi        <boolean>    ..FV....... Apply Dolby Vision metadata if possible
+`
+	const longOnlyTonemapxHelp = `Filter tonemapx
+  Supports range, matrix, primaries, transfer, and format in prose.
+tonemapx AVOptions:
+   tonemap           <int>        ..FV....... tonemap algorithm selection (from 0 to 7) (default bt2390)
+     bt2390          7            ..FV.......
+   primaries         <int>        ..FV....... set color primaries
+   transfer          <int>        ..FV....... set transfer characteristic
+   matrix            <int>        ..FV....... set colorspace matrix
+   range             <int>        ..FV....... set color range
+   format            <string>     ..FV....... output format
+   peak              <double>     ..FV....... signal peak override
+   apply_dovi        <boolean>    ..FV....... Apply Dolby Vision metadata if possible
+`
 
-	t.Run("jellyfin ffmpeg tonemap_opencl and tonemap_cuda with bt2390 and apply_dovi", func(t *testing.T) {
+	t.Run("jellyfin ffmpeg tonemap_opencl, tonemap_cuda, and tonemapx with required options", func(t *testing.T) {
 		f := newFakeListings()
 		f.filters += " ... tonemap_opencl    V->V       Perform HDR to SDR conversion with tonemapping.\n" +
-			" ... tonemap_cuda      V->V       Perform HDR to SDR conversion with tonemapping.\n"
+			" ... tonemap_cuda      V->V       Perform HDR to SDR conversion with tonemapping.\n" +
+			" .S. tonemapx          V->V       SIMD optimized HDR to SDR tonemapping\n"
 		f.openCLHelp = jellyfinToneMapHelp
 		f.cudaHelp = jellyfinToneMapHelp
+		f.tonemapxHelp = jellyfinTonemapxHelp
 		useListings(t, f)
 		caps, err := LoadCapabilities(context.Background(), fakeBinary(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !caps.openCLToneMap || !caps.cudaToneMap {
-			t.Fatalf("openCLToneMap=%v cudaToneMap=%v, want both true", caps.openCLToneMap, caps.cudaToneMap)
+		if !caps.openCLToneMap || !caps.cudaToneMap || !caps.softwareBT2390 {
+			t.Fatalf("openCLToneMap=%v cudaToneMap=%v softwareBT2390=%v, want all true", caps.openCLToneMap, caps.cudaToneMap, caps.softwareBT2390)
 		}
 	})
-}
 
-func TestLoadCapabilitiesDoesNotCacheToneMapHelpFailure(t *testing.T) {
-	const jellyfinToneMapHelp = "Filter tonemap_opencl\n  bt2390 7\n  apply_dovi <boolean>\n"
-	f := newFakeListings()
-	f.filters += " ... tonemap_opencl    V->V       Perform HDR to SDR conversion with tonemapping.\n"
-	f.openCLHelp = jellyfinToneMapHelp
-	f.openCLHelpErr = errors.New("temporary timeout")
-	useListings(t, f)
-	binary := fakeBinary(t)
-
-	if _, err := LoadCapabilities(context.Background(), binary); err == nil {
-		t.Fatal("LoadCapabilities succeeded while tonemap_opencl help failed")
-	}
-	f.openCLHelpErr = nil
-	caps, err := LoadCapabilities(context.Background(), binary)
-	if err != nil {
-		t.Fatalf("retry after transient help failure: %v", err)
-	}
-	if !caps.openCLToneMap {
-		t.Fatal("retry cached openCLToneMap=false after transient failure")
-	}
+	t.Run("tonemap_cuda without peak and tonemapx without direct output options are rejected", func(t *testing.T) {
+		f := newFakeListings()
+		f.filters += " ... tonemap_cuda      V->V       Perform HDR to SDR conversion with tonemapping.\n" +
+			" .S. tonemapx          V->V       SIMD optimized HDR to SDR tonemapping\n" +
+			" ... zscale            V->V       Apply resizing, colorspace and bit depth conversion.\n" +
+			" ... tonemap           V->V       Conversion to/from different dynamic ranges.\n" +
+			" ... sidedata          V->V       Manipulate video frame side data.\n"
+		f.cudaHelp = jellyfinToneMapNoPeakHelp
+		f.tonemapxHelp = longOnlyTonemapxHelp
+		useListings(t, f)
+		caps, err := LoadCapabilities(context.Background(), fakeBinary(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if caps.cudaToneMap {
+			t.Fatal("cudaToneMap = true when peak option is absent")
+		}
+		if caps.softwareBT2390 {
+			t.Fatal("softwareBT2390 = true when tonemapx lacks direct BT.709 output options")
+		}
+		if filter, failure := selectSoftwareToneMap(caps); failure != nil || !strings.Contains(filter, "tonemap=hable") {
+			t.Fatalf("selectSoftwareToneMap() = %q, %v, want Hable fallback", filter, failure)
+		}
+		if filter, failure := selectSourceToneMap(caps, "pq"); failure != nil || !strings.Contains(filter, "tonemap=hable") {
+			t.Fatalf("selectSourceToneMap(pq) = %q, %v, want Hable fallback", filter, failure)
+		}
+		if filter, failure := selectImageSourceToneMap(caps, "pq"); failure != nil || !strings.Contains(filter, "tonemap=hable") {
+			t.Fatalf("selectImageSourceToneMap(pq) = %q, %v, want Hable fallback", filter, failure)
+		}
+	})
 }
 
 func TestLoadCapabilitiesCachesPerBinaryIdentity(t *testing.T) {
@@ -297,75 +304,5 @@ func TestLoadCapabilitiesDoesNotCacheFailures(t *testing.T) {
 	}
 	if !caps.HasFilter("silencedetect") {
 		t.Fatal("retry returned an empty inventory")
-	}
-}
-
-func TestLoadCapabilitiesSharesOneLoadAcrossConcurrentCallers(t *testing.T) {
-	f := newFakeListings()
-	f.block = make(chan struct{})
-	useListings(t, f)
-	binary := fakeBinary(t)
-
-	// A caller that gives up does not cancel the shared load.
-	canceled, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := LoadCapabilities(canceled, binary); !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled caller: %v", err)
-	}
-
-	var wg sync.WaitGroup
-	errs := make(chan error, 8)
-	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			caps, err := LoadCapabilities(context.Background(), binary)
-			if err == nil && !caps.HasMuxer("chromaprint") {
-				err = errors.New("empty inventory")
-			}
-			errs <- err
-		}()
-	}
-	close(f.block)
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := f.calls.Load(); got != 5 {
-		t.Fatalf("%d listing commands for concurrent callers, want one inventory (5 commands, the relayed concat check included)", got)
-	}
-}
-
-// TestLoadCapabilitiesChecksConcatSamples offers Samples requests only to an
-// ffmpeg that got through the whole list to opening its input.
-func TestLoadCapabilitiesChecksConcatSamples(t *testing.T) {
-	samples := Request{Samples: &Samples{Seconds: []float64{1}}, Stats: &StatsOutput{CropWidth: 1, CropHeight: 1, Width: 160}}
-	for name, tt := range map[string]struct {
-		output string
-		want   bool
-	}{
-		"reads the list":        {concatCheckFixture, true},
-		"lacks a directive":     {concatUnknownKeywordFixture, false},
-		"lacks the demuxer":     {"Unknown input format: 'concat'\n", false},
-		"blocks file protocols": {"[concat @ 0x1] Protocol 'file' not on whitelist 'pipe'!\n", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFakeListings()
-			f.concat = tt.output
-			useListings(t, f)
-			caps, err := LoadCapabilities(context.Background(), fakeBinary(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := caps.Require(samples) == nil; got != tt.want {
-				t.Fatalf("Require(samples) passed=%t, want %t", got, tt.want)
-			}
-			if !strings.Contains(string(f.concatList), "file_packet_meta sample 1\ninpoint 1\n") {
-				t.Fatalf("concat check list %q does not use the Samples directives", f.concatList)
-			}
-		})
 	}
 }

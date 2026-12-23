@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { AdminSessionActions } from "@/components/AdminSessionActions";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
@@ -170,7 +171,7 @@ interface TableLayout {
   /**
    * Classes for the rows' container. In the table layout a control focused
    * while under the pinned header (Shift+Tab back up the table) scrolls to
-   * 4rem, clear of the header and of the shell's activity control beside it.
+   * 4rem, clear of the header.
    * `[data-row-scroller]` marks boxes that scroll on their own, which
    * Chromium and Firefox let the keyboard focus. A root scroll-padding would
    * also scroll the page when the header's own buttons take focus.
@@ -437,9 +438,9 @@ export function LiveActivityTab() {
           s.profile_name?.toLowerCase().includes(q) ||
           s.media_title?.toLowerCase().includes(q) ||
           s.series_title?.toLowerCase().includes(q) ||
-          // Search the exact label, not the compact one: "which sessions are on
-          // build 5?" is the question this identity exists to answer, and the
-          // compact label deliberately omits the build.
+          // The label the row shows ("1.3.0 (31)") and the exact one, which
+          // adds the channel and answers "build 31".
+          getSessionClientLabel(s).toLowerCase().includes(q) ||
           getSessionClientLabelFull(s).toLowerCase().includes(q) ||
           s.client_user_agent?.toLowerCase().includes(q) ||
           s.client_ip?.toLowerCase().includes(q) ||
@@ -1152,7 +1153,6 @@ function StreamCard({
   const detailsButtonRef = useRef<HTMLButtonElement>(null);
   const reasons = getAdaptationReasons(session);
   const subtitle = getPlaybackSessionSubtitle(session);
-  const progress = getPlaybackProgress(session);
   const openDetails = () => {
     // A button in the card that opened the panel is focused; a click on the
     // card itself focuses nothing in it.
@@ -1195,14 +1195,7 @@ function StreamCard({
         <div className="relative -me-1 -mt-1 shrink-0">
           <SessionActions session={session} />
         </div>
-        {progress !== null ? (
-          <span aria-hidden="true" className="bg-border/70 absolute inset-x-0 bottom-0 h-0.5">
-            <span
-              className={`block h-full ${session.is_paused ? "bg-warning" : "bg-primary"}`}
-              style={{ width: `${progress * 100}%` }}
-            />
-          </span>
-        ) : null}
+        <CardEdgeProgress session={session} />
       </div>
       <div className="border-border/60 min-w-0 space-y-1 border-t px-3 py-2.5">
         <MethodLine
@@ -1412,6 +1405,20 @@ function MediaCell({ session }: { session: AdminSession }) {
   );
 }
 
+/** A card's progress bar along its bottom edge; its own component so the live tick re-renders only the bar. */
+function CardEdgeProgress({ session }: { session: AdminSession }) {
+  const progress = getPlaybackProgress(session, useLivePlaybackPosition(session));
+  if (progress === null) return null;
+  return (
+    <span aria-hidden="true" className="bg-border/70 absolute inset-x-0 bottom-0 h-0.5">
+      <span
+        className={`block h-full ${session.is_paused ? "bg-warning" : "bg-primary"}`}
+        style={{ width: `${progress * 100}%` }}
+      />
+    </span>
+  );
+}
+
 /**
  * Position through the title, with a bar, and whether the viewer paused. The
  * bar narrows before anything wraps; past that the line wraps, so its end
@@ -1423,7 +1430,8 @@ function MediaCell({ session }: { session: AdminSession }) {
  */
 function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: boolean }) {
   const t = useT();
-  const progress = getPlaybackProgress(session);
+  const position = useLivePlaybackPosition(session);
+  const progress = getPlaybackProgress(session, position);
   return (
     <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem]">
       {bar && progress !== null ? (
@@ -1437,7 +1445,9 @@ function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: bo
           />
         </span>
       ) : null}
-      <span className="max-w-full shrink-0 tabular-nums">{formatPlaybackPosition(session)}</span>
+      <span className="max-w-full shrink-0 tabular-nums">
+        {formatPlaybackPosition(session, position)}
+      </span>
       {session.is_paused ? (
         <span className="text-warning inline-flex max-w-full shrink-0 flex-wrap items-center gap-1 font-medium">
           <Pause aria-hidden="true" className="h-3 w-3 shrink-0" />
@@ -1478,8 +1488,8 @@ function ViewerCell({
   const username =
     session.username || t("web.admin.activity.userFallback", { id: session.user_id });
   const clientLabel = getSessionClientLabel(session);
-  // The row stays compact; the exact version, build, and channel live in the
-  // tooltip and in the expanded panel.
+  // The row stays compact; the channel and user agent live in the tooltip
+  // and in the expanded panel.
   const clientLabelFull = getSessionClientLabelFull(session);
   const clientUserAgent = session.client_user_agent?.trim() || "";
   const clientTitle = clientUserAgent

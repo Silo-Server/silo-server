@@ -255,5 +255,22 @@ func setCompatImageRouteNoStore(header http.Header) {
 	header.Set("Pragma", "no-cache")
 	header.Set("Surrogate-Control", "no-store")
 	header.Set("X-Accel-Expires", "0")
-	header.Add("Vary", "User-Agent")
+}
+
+// compatImageAuthVary names the request headers that decide whether a session
+// sees an image, so a shared cache keys on them.
+const compatImageAuthVary = "Authorization, X-Emby-Authorization, X-Emby-Token, X-Mediabrowser-Token"
+
+// setCompatImageVary adds the image fields to the Vary header of every image
+// route response, once, at route entry. Add keeps the fields the CORS
+// middleware named before the route ran, such as Origin: a shared cache must
+// still tell one origin's answer from another's. A redirect install also varies
+// on User-Agent: the client decides between a redirect and a proxied body. A
+// streaming install answers every client the same way.
+func setCompatImageVary(header http.Header, streaming bool) {
+	if streaming {
+		header.Add("Vary", compatImageAuthVary)
+		return
+	}
+	header.Add("Vary", compatImageAuthVary+", User-Agent")
 }

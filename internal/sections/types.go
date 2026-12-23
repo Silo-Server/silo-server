@@ -52,6 +52,11 @@ const (
 	SectionGenreRoulette  SectionType = "genre_roulette"
 	SectionAnniversaries  SectionType = "anniversaries"
 	SectionShortWatches   SectionType = "short_watches"
+
+	// Rows of requested titles that are in the library: the viewing
+	// profile's own requests, and every account's.
+	SectionRequestedByYou    SectionType = "requested_by_you"
+	SectionRecentlyRequested SectionType = "recently_requested"
 )
 
 // ValidSectionTypes is the set of all valid section type values.
@@ -90,6 +95,8 @@ var ValidSectionTypes = map[SectionType]bool{
 	SectionGenreRoulette:       true,
 	SectionAnniversaries:       true,
 	SectionShortWatches:        true,
+	SectionRequestedByYou:      true,
+	SectionRecentlyRequested:   true,
 }
 
 // PageSection is an admin-defined section stored in PostgreSQL.
@@ -162,6 +169,10 @@ type ResolvedSection struct {
 	// it, and a profile-built section never has it. Not serialized: v1
 	// bodies embed this struct.
 	WebOnly bool `json:"-"`
+
+	// heroBid records who asked for this row to be the page's hero banner,
+	// so PickHero can choose again after rows are filtered out.
+	heroBid heroBid
 
 	// TitleKey and TitleArgs name the catalog message Title is the English
 	// of, and are empty when Title is text an admin or profile typed. Not

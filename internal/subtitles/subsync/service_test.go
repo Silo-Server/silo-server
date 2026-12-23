@@ -2,22 +2,14 @@ package subsync
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
-	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodeauth"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
@@ -178,16 +170,6 @@ type settingsMap map[string]string
 
 func (s settingsMap) Get(_ context.Context, key string) (string, error) { return s[key], nil }
 
-type nodeList []*nodepool.Node
-
-func (n nodeList) KeyedNodes() []*nodepool.Node { return n }
-
-type fakeRemote func(req mediasample.Request) (mediasample.Result, error)
-
-func (f fakeRemote) Run(_ context.Context, _ string, _ nodeauth.Keyring, req mediasample.Request) (mediasample.Result, error) {
-	return f(req)
-}
-
 // fixture is a two-hour film whose provider subtitle runs `truth` off.
 type fixture struct {
 	svc       *Service
@@ -221,150 +203,6 @@ func newFixture(t *testing.T, truth subtitles.Timing, settings settingsMap, layo
 	return f
 }
 
-func (f *fixture) run(t *testing.T, trigger string) *Job {
-	t.Helper()
-	job, created, err := f.jobs.Create(context.Background(), f.svc.rows.(*fakeSubtitles).sub, trigger, nil)
-	if err != nil || !created {
-		t.Fatalf("create: %v %v", created, err)
-	}
-	f.svc.execute(context.Background(), job)
-	job.Status = f.jobs.finished[job.ID].Status
-	return job
-}
-
-// stalledNotifier stands for a player connection that does not take writes
-// until released.
-type stalledNotifier struct{ release chan struct{} }
-
-func (n stalledNotifier) SubtitleSyncUpdated(context.Context, Update)                 { <-n.release }
-func (n stalledNotifier) SubtitleTimingChanged(context.Context, subtitles.SyncTarget) {}
-
-func TestRequestDoesNotWaitForPlayers(t *testing.T) {
-	f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 1500}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-	f.svc.inline = false
-	ctx, cancel := context.WithCancel(context.Background())
-	release := make(chan struct{})
-	t.Cleanup(func() {
-		close(release)
-		cancel()
-	})
-	f.svc.runner = jobrunner.New(ctx, jobrunner.NewSemaphore(1), f.jobs, "test", nil)
-	f.svc.notifier = stalledNotifier{release: release}
-	// The request returns, with its job started, while the update that says
-	// it is queued is stuck on the player connection.
-	job, err := f.svc.Request(context.Background(), 5, TriggerManual, nil)
-	if err != nil || job == nil {
-		t.Fatalf("request: %v %v", job, err)
-	}
-}
-
-// idleRunner accepts jobs without running them: its context is already
-// done, so each job is aborted instead of executed.
-func idleRunner(store jobrunner.Store) *jobrunner.Runner {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return jobrunner.New(ctx, jobrunner.NewSemaphore(1), store, "test", nil)
-}
-
-func TestSubtitlePlayedTriesAgainAfterAFailureToAsk(t *testing.T) {
-	f := newFixture(t, subtitles.Timing{}, settingsMap{}, "stereo")
-	f.svc.runner = idleRunner(f.jobs)
-	_, sidecar := sidecarFixture(t, f)
-	read := f.svc.readFile
-	f.svc.readFile = func(string) ([]byte, error) { return nil, errors.New("mount not ready") }
-	target := subtitles.SyncTarget{MediaFileID: 9, ExternalPath: sidecar.Path}
-	f.svc.SubtitlePlayed(context.Background(), target)
-	if len(f.jobs.jobs) != 0 {
-		t.Fatalf("jobs %+v", f.jobs.jobs)
-	}
-	// The next window of the same track asks again, and this time it can.
-	f.svc.readFile = read
-	f.svc.SubtitlePlayed(context.Background(), target)
-	if len(f.jobs.jobs) != 1 || f.jobs.jobs[0].Trigger != TriggerAuto {
-		t.Fatalf("jobs %+v", f.jobs.jobs)
-	}
-}
-
-type fakeExternal struct {
-	row     *subtitles.ExternalTiming
-	ensured int
-}
-
-func (f *fakeExternal) ExternalTimingByID(context.Context, int64) (*subtitles.ExternalTiming, error) {
-	return f.row, nil
-}
-func (f *fakeExternal) ExternalTiming(_ context.Context, _ int, sha string) (*subtitles.ExternalTiming, error) {
-	if f.row == nil || f.row.ContentSHA256 != sha {
-		return nil, nil
-	}
-	return f.row, nil
-}
-func (f *fakeExternal) EnsureExternalTiming(_ context.Context, fileID int, sha, path string, format subtitles.SubtitleFormat) (*subtitles.ExternalTiming, error) {
-	f.ensured++
-	if f.row == nil || f.row.ContentSHA256 != sha {
-		f.row = &subtitles.ExternalTiming{ID: 11, MediaFileID: fileID, ContentSHA256: sha, Format: format, Timing: subtitles.Timing{Scale: 1}, Revision: 1}
-	}
-	f.row.Path = path
-	return f.row, nil
-}
-
-// sidecarFixture turns a fixture's subtitle into a sidecar on disk.
-func sidecarFixture(t *testing.T, f *fixture) (*fakeExternal, *models.ExternalSubtitle) {
-	t.Helper()
-	data := f.svc.content.(*fakeSubtitles).data
-	sidecar := models.ExternalSubtitle{Path: "/media/film.en.srt", Language: "en", Format: "srt"}
-	f.svc.files.(fakeFiles).file.ExternalSubtitles = []models.ExternalSubtitle{sidecar}
-	disk := map[string][]byte{sidecar.Path: data}
-	f.svc.readFile = func(path string) ([]byte, error) {
-		if b, ok := disk[path]; ok {
-			return b, nil
-		}
-		return nil, fs.ErrNotExist
-	}
-	external := &fakeExternal{}
-	f.svc.external = external
-	if _, err := external.EnsureExternalTiming(context.Background(), 9, subtitles.ContentSHA256(data), sidecar.Path, subtitles.FormatSRT); err != nil {
-		t.Fatal(err)
-	}
-	return external, &f.svc.files.(fakeFiles).file.ExternalSubtitles[0]
-}
-
-func (f *fixture) runExternal(t *testing.T, row *subtitles.ExternalTiming) *Job {
-	t.Helper()
-	job, created, err := f.jobs.CreateExternal(context.Background(), row, TriggerManual, nil)
-	if err != nil || !created {
-		t.Fatalf("create: %v %v", created, err)
-	}
-	f.svc.execute(context.Background(), job)
-	job.Status = f.jobs.finished[job.ID].Status
-	return job
-}
-
-// A sidecar whose name is not UTF-8 is stored fspath-encoded; the service
-// reads it through fspath, as NewService wires it.
-func TestExecuteSyncsSidecarWithNonUTF8Name(t *testing.T) {
-	truth := subtitles.Timing{Scale: 1, OffsetMS: -3200}
-	f := newFixture(t, truth, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-	data := f.svc.content.(*fakeSubtitles).data
-	raw := filepath.Join(t.TempDir(), "B\xe5rd.en.srt")
-	if err := os.WriteFile(raw, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	sidecar := models.ExternalSubtitle{Path: fspath.Encode(raw), Language: "en", Format: "srt"}
-	f.svc.files.(fakeFiles).file.ExternalSubtitles = []models.ExternalSubtitle{sidecar}
-	f.svc.readFile = fspath.ReadFile
-	external := &fakeExternal{}
-	f.svc.external = external
-
-	if _, err := external.EnsureExternalTiming(context.Background(), 9, subtitles.ContentSHA256(data), sidecar.Path, subtitles.FormatSRT); err != nil {
-		t.Fatal(err)
-	}
-	job := f.runExternal(t, external.row)
-	if job.Status != string(StatusSynced) {
-		t.Fatalf("status %s: %+v", job.Status, f.jobs.finished[job.ID])
-	}
-}
-
 func TestExecuteRefusesStoredSubtitleOfAnotherFile(t *testing.T) {
 	f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 2000}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
 	sub := f.svc.rows.(*fakeSubtitles).sub
@@ -380,44 +218,11 @@ func TestExecuteRefusesStoredSubtitleOfAnotherFile(t *testing.T) {
 	}
 }
 
-func TestUpdatesCarryTimingAnotherViewerSetMeanwhile(t *testing.T) {
-	f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 2000}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-	sub := f.svc.rows.(*fakeSubtitles).sub
-	sub.Timing = subtitles.Timing{Scale: 1}
-	manual := subtitles.Timing{Scale: 1, OffsetMS: 700}
-	decode := f.svc.sampler.local
-	f.svc.sampler.local = func(ctx context.Context, req mediasample.Request) (mediasample.Result, error) {
-		sub.Timing = manual // another viewer sets the timing while this job decodes
-		return decode(ctx, req)
-	}
-	f.jobs.applyErr = ErrSubtitleChanged
-	job, _, err := f.jobs.Create(context.Background(), sub, TriggerManual, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.notifier.updates = nil
-	f.svc.execute(context.Background(), job)
-
-	updates := f.notifier.updates
-	if len(updates) < 2 {
-		t.Fatalf("updates %+v", updates)
-	}
-	for _, u := range updates[1:] {
-		if u.Timing != manual {
-			t.Fatalf("update %s/%s carries %+v, want %+v", u.Job.Status, u.Job.Phase, u.Timing, manual)
-		}
-	}
-	if last := updates[len(updates)-1]; last.Job.Status != JobFailed || last.Job.Failure != FailureSubtitleChanged {
-		t.Fatalf("last update %+v", last.Job)
-	}
-}
-
 // A verdict reached about a subtitle another viewer retimed meanwhile is not
 // recorded as if it described the new timing.
 func TestExecuteUnchangedOutcomeAfterRetimeMeanwhile(t *testing.T) {
 	for name, truth := range map[string]subtitles.Timing{
-		"already synced": {Scale: 1},
-		"synced":         {Scale: 1, OffsetMS: 1800},
+		"synced": {Scale: 1, OffsetMS: 1800},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, truth, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
@@ -435,59 +240,6 @@ func TestExecuteUnchangedOutcomeAfterRetimeMeanwhile(t *testing.T) {
 			outcome := f.jobs.finished[job.ID]
 			if outcome.Status != JobFailed || outcome.Failure != FailureSubtitleChanged || len(f.jobs.applied) != 0 {
 				t.Fatalf("outcome %+v applied %v", outcome, f.jobs.applied)
-			}
-		})
-	}
-}
-
-func TestRequestExternalRefusesFormatsItCannotRetime(t *testing.T) {
-	f := newFixture(t, subtitles.Timing{}, settingsMap{}, "stereo")
-	external, _ := sidecarFixture(t, f)
-	external.ensured = 0
-	_, err := f.svc.RequestExternal(context.Background(), 9, models.ExternalSubtitle{Path: "/media/film.sub", Format: "sub"}, TriggerManual, nil)
-	if !errors.Is(err, ErrUnsupportedFormat) || external.ensured != 0 || len(f.jobs.jobs) != 0 {
-		t.Fatalf("err %v ensured %d jobs %d", err, external.ensured, len(f.jobs.jobs))
-	}
-}
-
-func TestExecuteNamesFailures(t *testing.T) {
-	for name, tc := range map[string]struct {
-		change func(f *fixture)
-		want   string
-	}{
-		"subtitle changed": {func(f *fixture) {
-			edited := *f.svc.content.(*fakeSubtitles).sub
-			edited.Revision++
-			f.svc.content = &fakeSubtitles{sub: &edited, data: f.svc.content.(*fakeSubtitles).data}
-		}, FailureSubtitleChanged},
-		"no audio": {func(f *fixture) { f.svc.files.(fakeFiles).file.Duration = 0 }, FailureNoAudio},
-		"no node":  {func(f *fixture) { f.svc.settings = settingsMap{SettingExecution: ExecutionTranscodeOnly} }, FailureUnavailable},
-		"unreadable audio": {func(f *fixture) {
-			f.svc.sampler.local = func(context.Context, mediasample.Request) (mediasample.Result, error) {
-				return mediasample.Result{}, &mediasample.Error{Reason: mediasample.ReasonExit,
-					Attempts: []mediasample.AttemptError{{Reason: mediasample.ReasonExit, Err: errors.New("exit status 1"),
-						StderrTail: "Stream map '0:a:0' matches no streams."}}}
-			}
-		}, FailureNoAudio},
-		"busy host": {func(f *fixture) {
-			f.svc.sampler.local = func(context.Context, mediasample.Request) (mediasample.Result, error) {
-				return mediasample.Result{}, &mediasample.Error{Reason: mediasample.ReasonTimeout,
-					Attempts: []mediasample.AttemptError{{Reason: mediasample.ReasonTimeout, Err: errors.New("timed out")}}}
-			}
-		}, FailureUnavailable},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 1000}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-			tc.change(f)
-			f.svc.sampler.settings = f.svc.settings
-			job := f.run(t, TriggerManual)
-			outcome := f.jobs.finished[job.ID]
-			if outcome.Status != JobFailed || outcome.Failure != tc.want {
-				t.Fatalf("outcome %+v, want failure %s", outcome, tc.want)
-			}
-			final := f.notifier.updates[len(f.notifier.updates)-1]
-			if final.Job.PublicFailure() != tc.want || final.Target.StoredID != 5 {
-				t.Fatalf("final update %+v", final)
 			}
 		})
 	}

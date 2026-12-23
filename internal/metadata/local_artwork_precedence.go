@@ -121,6 +121,10 @@ type localArtworkRetention struct {
 	// metadataUnreadable is set when the refresh could not read the local
 	// metadata at this level (withLocalMetadataUnreadable).
 	metadataUnreadable bool
+	// authoritativeBackdrops is set when the artwork selector chose the
+	// backdrops: the winning library's list is complete, so a stored backdrop
+	// from a local file that list lacks is gone without probing its folder.
+	authoritativeBackdrops bool
 	// probes memoizes folder probes, so the episodes of one season folder
 	// cost one probe. Retentions made with atLevel share it.
 	probes map[string]rootcheck.Result
@@ -232,6 +236,9 @@ func (r *localArtworkRetention) sidecarGone(source string) bool {
 // extraFanartSidecarGone; any other slot keeps the plain rule even when its
 // folder, a library mount point for instance, happens to be named extrafanart.
 func (r *localArtworkRetention) backdropSidecarGone(source string) bool {
+	if r.authoritativeBackdrops && isLocalImageSourcePath(source) {
+		return true
+	}
 	path, ok := localImageSourceFilePath(source)
 	if ok && filepath.IsAbs(path) && strings.EqualFold(filepath.Base(filepath.Dir(path)), ExtraFanartFolder) {
 		return r.extraFanartSidecarGone(path)

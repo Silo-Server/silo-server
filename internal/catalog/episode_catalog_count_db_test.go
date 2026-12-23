@@ -30,6 +30,11 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 
 	f := seedEpisodeCountLibrary(t, pool)
 	library, disabled, id := f.library, f.disabled, f.id
+	// Every other episode was just created, so only apple falls outside a
+	// recent date-added window.
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET created_at = NOW() - INTERVAL '30 days' WHERE content_id = $1`, id("apple")); err != nil {
+		t.Fatal(err)
+	}
 
 	viewer := AccessFilter{UserID: f.userID, ProfileID: f.profile, AllowedLibraryIDs: []int{library, disabled}}
 	unwatched := []QueryRule{{Field: "watched", Op: "is", Value: false}}
@@ -45,6 +50,8 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 		{name: "watched", rules: []QueryRule{{Field: "watched", Op: "is", Value: true}}, want: 2},
 		{name: "in progress", rules: []QueryRule{{Field: "in_progress", Op: "is", Value: true}}, want: 1},
 		{name: "watched recently", rules: []QueryRule{{Field: "last_watched", Op: "in_last", Value: "30d"}}, want: 2},
+		{name: "added recently", rules: []QueryRule{{Field: "added_at", Op: "in_last", Value: "14d"}}, want: 7},
+		{name: "not added recently", rules: []QueryRule{{Field: "added_at", Op: "not_in_last", Value: "14d"}}, want: 1},
 		{name: "genre", rules: []QueryRule{{Field: "genre", Op: "is", Value: "Comedy"}}, want: 5},
 		{name: "item limit", limit: &two, want: 2},
 		{name: "unwatched name prefix", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.NamePrefix = "A"; return a }, want: 1},
@@ -56,12 +63,27 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 			a.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14"}
 			return a
 		}, want: 3},
+		{name: "unwatched excluded tag", rules: unwatched, access: func(a AccessFilter) AccessFilter {
+			a.MaturityLimits = access.MaturityLimits{ExcludedTags: []string{"gore"}}
+			return a
+		}, want: 3},
 		{name: "unwatched disabled library", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.DisabledLibraryIDs = []int{disabled}; return a }, want: 5},
 		{name: "episodes excluded", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.ExcludedMediaTypes = []string{"episode"}; return a }, want: 0},
 		{name: "audio language", rules: []QueryRule{{Field: "audio_language", Op: "is", Value: "EN"}}, want: 1},
 		{name: "padded audio language", rules: []QueryRule{{Field: "audio_language", Op: "is_not", Value: " en "}}, want: 8},
 		{name: "type", rules: []QueryRule{{Field: "type", Op: "is", Value: "episode"}}, want: 8},
 		{name: "mixed-case type", rules: []QueryRule{{Field: "type", Op: "is_not", Value: "Episode"}}, want: 8},
+		// The renderer trims and ignores case: " APPLE " names alpha's apple.
+		{name: "title", rules: []QueryRule{{Field: "title", Op: "is", Value: " APPLE "}}, want: 1},
+		// A series' title is its content ID here. bravo's fig, grape and
+		// apricot remain; charlie and the podcast never list.
+		{name: "show title is not", rules: []QueryRule{{Field: "show_title", Op: "is_not", Value: id("alpha")}}, want: 3},
+		// alpha's banana, date and eggplant: the user-state join and the
+		// show-title join apply together.
+		{name: "unwatched show title", rules: []QueryRule{
+			{Field: "watched", Op: "is", Value: false},
+			{Field: "show_title", Op: "is", Value: id("alpha")},
+		}, want: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{library}, Limit: tc.limit, Match: "all"}
@@ -141,6 +163,10 @@ func seedEpisodeCountLibrary(t *testing.T, pool *pgxpool.Pool) episodeCountLibra
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, parent.id, parent.folder); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Only bravo carries the tag, so excluding it hides bravo's episodes.
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET custom_tags=ARRAY['gore'] WHERE content_id=$1`, bravo); err != nil {
+		t.Fatal(err)
 	}
 	id := func(title string) string { return prefix + "-" + title }
 	for i, episode := range []struct {

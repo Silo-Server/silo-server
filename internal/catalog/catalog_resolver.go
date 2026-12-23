@@ -420,14 +420,15 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 	result, err := provider.Search(ctx, CatalogSearchRequest{
 		Definition:   definition,
 		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
-		Continuation: catalogSearchContinuation(req.After),
-		Seek:         req.Seek,
-		Query:        req.SearchQuery,
-		ItemTypes:    itemTypes,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		Access:       searchAccess,
-		SkipTotal:    req.SkipTotal,
+		Continuation:   catalogSearchContinuation(req.After),
+		Seek:           req.Seek,
+		Query:          req.SearchQuery,
+		ItemTypes:      itemTypes,
+		Limit:          req.Limit,
+		Offset:         req.Offset,
+		Access:         searchAccess,
+		SkipTotal:      req.SkipTotal,
+		SessionAccount: req.SearchSessionAccount,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("searching catalog items: %w", err)
@@ -581,6 +582,9 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: useSourceOrder,
+			// A section's watchlist row promotes as the profile's own
+			// watchlist read does, unless the caller opted out.
+			SkipWatchlistPromotion: req.SkipWatchlistPromotion,
 		}, access)
 	case "recently_added":
 		if result, handled, err := r.resolveRecentTVSectionSource(ctx, req, access, section); handled || err != nil {
@@ -600,8 +604,18 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			def.LibraryIDs = []int{*section.LibraryID}
 		}
 		// The rail lists this row through the same plan, so a sort by a hidden
-		// rating orders both by date added.
-		rowAccess := stripCatalogUserScope(access)
+		// rating orders both by date added. Like the rail, a row on the
+		// viewer's own state (watched, favorited, ...) reads it for the
+		// requesting profile; any other row reads no user scope.
+		rowAccess := access
+		if !def.IsPersonalized() {
+			rowAccess = stripCatalogUserScope(access)
+		}
+		// The plan may move the row's rules into a membership subquery, so the
+		// store check reads the row's own query.
+		if err := r.requireQueryStore(ctx, def, rowAccess); err != nil {
+			return nil, err
+		}
 		plan, err := planCustomRowQuery(r.ratingSelection(ctx, def.Sort), def, rowAccess)
 		if err != nil {
 			return nil, err
@@ -676,14 +690,15 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		snapshot = req.SnapshotAt.UTC()
 	}
 	targets, total, hasMore, err := NewRecentTVRepository(r.itemRepo.pool).List(ctx, RecentTVQuery{
-		LibraryIDs:   effectiveLibraryIDs,
-		Access:       access,
-		NamePrefix:   req.NamePrefix,
-		SnapshotAt:   &snapshot,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		SkipTotal:    req.SkipTotal,
-		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
+		UniqueTargets: true,
+		LibraryIDs:    effectiveLibraryIDs,
+		Access:        access,
+		NamePrefix:    req.NamePrefix,
+		SnapshotAt:    &snapshot,
+		Limit:         req.Limit,
+		Offset:        req.Offset,
+		SkipTotal:     req.SkipTotal,
+		CursorPaging:  req.CursorPaging, After: req.After, Seek: req.Seek,
 	})
 	if err != nil {
 		return nil, true, err
@@ -991,7 +1006,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
-	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil {
+	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}
 	if req.CursorPaging {
@@ -1576,6 +1591,7 @@ const (
 	columnStudios          = "studios"
 	columnNetworks         = "networks"
 	columnCountries        = "countries"
+	columnKeywords         = "keywords"
 	columnOriginalLanguage = "original_language"
 	columnContentRating    = "content_rating"
 )
@@ -1941,6 +1957,7 @@ var catalogQueryRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -1984,6 +2001,7 @@ var catalogPersonalRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2208,6 +2226,14 @@ func normalizeCatalogSectionLibraryIDs(single *int, multiple []int) []int {
 		}
 	}
 	return result
+}
+
+// ParseCatalogCollectionQueryDefinition decodes a server smart collection's
+// stored query_definition JSON, translating legacy section filter payloads
+// (filter_type, filter_library_id, filter_library_ids) into a normalized,
+// validated QueryDefinition.
+func ParseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
+	return parseCatalogCollectionQueryDefinition(config)
 }
 
 func parseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
@@ -2836,11 +2862,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2853,7 +2884,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -2960,6 +2991,8 @@ func catalogRuleMatchesItem(item *models.MediaItem, rule QueryRule) bool {
 		return compareCatalogStringSlice(item.Networks, rule.Op, rule.Value)
 	case "country":
 		return compareCatalogStringSlice(item.Countries, rule.Op, rule.Value)
+	case ruleFieldKeyword:
+		return compareCatalogStringSlice(item.Keywords, rule.Op, rule.Value)
 	case "original_language":
 		return compareCatalogString(item.OriginalLanguage, rule.Op, rule.Value)
 	case "content_rating":

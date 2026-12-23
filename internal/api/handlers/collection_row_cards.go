@@ -78,7 +78,7 @@ func (c *CollectionRowCards) libraryCards(ctx context.Context, ids []string, sco
 	if len(collections) == 0 {
 		return out, nil
 	}
-	openable, err := c.openableLibraries(ctx, scope.LibraryID)
+	openable, err := c.openableLibraries(ctx, scope.LibraryID, scope.Filter)
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +111,13 @@ func (c *CollectionRowCards) libraryCards(ctx context.Context, ids []string, sco
 }
 
 // openableLibraries lists, in library order, the enabled libraries the
-// viewer can open: only page when a library page's row is read.
-func (c *CollectionRowCards) openableLibraries(ctx context.Context, page *int) ([]int, error) {
+// viewer can open: only page when a library page's row is read. filter
+// decides, never the request's own scope: for a viewer reading its own rows
+// filter carries that scope's library lists, and for an administrator
+// previewing another account's profile it is that profile's.
+func (c *CollectionRowCards) openableLibraries(ctx context.Context, page *int, filter catalog.AccessFilter) ([]int, error) {
 	if page != nil {
-		if !viewerCanAccessLibrary(ctx, *page) {
+		if !filterCanAccessLibrary(filter, *page) {
 			return nil, nil
 		}
 		return []int{*page}, nil
@@ -128,7 +131,7 @@ func (c *CollectionRowCards) openableLibraries(ctx context.Context, page *int) (
 	}
 	out := make([]int, 0, len(folders))
 	for _, folder := range folders {
-		if folder.Enabled && viewerCanAccessLibrary(ctx, folder.ID) {
+		if folder.Enabled && filterCanAccessLibrary(filter, folder.ID) {
 			out = append(out, folder.ID)
 		}
 	}
@@ -171,7 +174,12 @@ func (c *CollectionRowCards) userCards(ctx context.Context, ids []string, scope 
 	if len(picked) == 0 {
 		return out, nil
 	}
-	for _, view := range h.collectionViews(WithNativeAPIV2(ctx), store, scope.UserID, scope.ProfileID, picked) {
+	// Home and library pages hand the row the profile's restrictions only.
+	// Smart rules on the profile's own watch state, and the collages and
+	// counts its collection list already keyed, need the profile named too.
+	viewer := scope.Filter
+	viewer.UserID, viewer.ProfileID = scope.UserID, scope.ProfileID
+	for _, view := range h.collectionViews(WithNativeAPIV2(ctx), store, scope.UserID, scope.ProfileID, picked, viewer) {
 		creator := view.CreatorProfileID
 		out[view.ID] = sections.CollectionCard{
 			ID:               view.ID,

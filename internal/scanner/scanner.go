@@ -3,12 +3,14 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,6 +39,8 @@ var ignoredDirNames = map[string]bool{
 	"@eadir":       true,
 	"#recycle":     true,
 	"$recycle.bin": true,
+	// Left by unzipping an archive made on macOS.
+	"__macosx": true,
 }
 
 // ignoredMovieSupplementalDirNames holds movie-library directory names whose
@@ -91,9 +95,11 @@ var extrasDirKinds = map[string]models.ExtraKind{
 	"shorts":            models.ExtraKindOther,
 }
 
+var scannerDirSeparators = strings.NewReplacer(".", " ", "_", " ", "-", " ")
+
 func normalizeScannerDirLabel(name string) string {
 	surface := strings.ToLower(strings.TrimSpace(name))
-	surface = strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(surface)
+	surface = scannerDirSeparators.Replace(surface)
 	return strings.Join(strings.Fields(surface), " ")
 }
 
@@ -135,9 +141,7 @@ type scannerImageCacher interface {
 
 type Scanner struct {
 	fileRepo             *FileRepository
-	rootSnapshotRepo     *ScannedRootRepository
 	groupSnapshotRepo    *ScannedGroupRepository
-	rootOverrideRepo     *MediaRootOverrideRepository
 	groupOverrideRepo    *MediaGroupOverrideRepository
 	identityOverrideRepo *MediaIdentityOverrideRepository
 	locationRepo         *ObservedLocationRepository
@@ -172,6 +176,8 @@ type Scanner struct {
 	literaryWorkLinker   LiteraryWorkLinker
 	// scanBatchSize overrides defaultFullScanBatchSize when positive.
 	scanBatchSize int
+	// statisticsMinFiles overrides defaultScanStatisticsMinFiles when set.
+	statisticsMinFiles int
 }
 
 // SetImageCacher installs the imagecache.Cacher used by book scanners to push
@@ -223,8 +229,9 @@ func (s *Scanner) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {
 }
 
 // MovieQueueSyncer synchronizes pending movie-file match queue state from the
-// scanner's persisted file rows.
+// scanner's persisted file rows and hands unresolved extras to pending matches.
 type MovieQueueSyncer interface {
+	DeferMovieExtras(ctx context.Context, folderID int, assignPaths func([]string) map[string][]string) (map[string]bool, error)
 	SyncForFolder(ctx context.Context, folderID int) error
 	SyncInScope(ctx context.Context, folderID int, scopePath string) error
 }
@@ -246,9 +253,7 @@ func NewScanner(fileRepo *FileRepository, ffprobePath string, artworkStore blobs
 	}
 	s := &Scanner{
 		fileRepo:             fileRepo,
-		rootSnapshotRepo:     NewScannedRootRepository(fileRepo.Pool()),
 		groupSnapshotRepo:    NewScannedGroupRepository(fileRepo.Pool()),
-		rootOverrideRepo:     NewMediaRootOverrideRepository(fileRepo.Pool()),
 		groupOverrideRepo:    NewMediaGroupOverrideRepository(fileRepo.Pool()),
 		identityOverrideRepo: NewMediaIdentityOverrideRepository(fileRepo.Pool()),
 		locationRepo:         NewObservedLocationRepository(fileRepo.Pool()),
@@ -349,9 +354,10 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
 	}
 	return result, err
 }
@@ -406,7 +412,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 		if err != nil {
 			return nil, err
 		}
-		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "")
+		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "", "")
 		if err != nil {
 			return nil, err
 		}
@@ -424,9 +430,10 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	if librarykind.IsEbook(folder.Type) {
 		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)
 	}
 	return result, err
 }
@@ -524,6 +531,14 @@ func SkippedDirName(name string) bool {
 	return strings.HasPrefix(name, ".") || ignoredDirNames[strings.ToLower(name)]
 }
 
+// SkippedFileName reports whether scans skip a file with this name (a base
+// name or a full path): a hidden (dot-prefixed) file, as in Jellyfin. That
+// covers the AppleDouble "._" file macOS writes beside every file it copies
+// to a network share, which keeps the original's extension.
+func SkippedFileName(name string) bool {
+	return strings.HasPrefix(filepath.Base(name), ".")
+}
+
 // recordWalkFailure counts an entry the walk could not read or resolve.
 // Callers that pass a non-nil counter (the book scanners) use it to exclude
 // incompletely walked roots from missing-file reconciliation; the video walk
@@ -570,7 +585,37 @@ func readDirectoryWithRetry(ctx context.Context, path string, readDir func(strin
 	}
 }
 
+const (
+	parallelWalkWorkers  = 32
+	parallelWalkMaxQueue = 4096
+	// A small directory fits in one batch. Only two workers may read
+	// beyond it at once, including time spent processing the listing.
+	walkListingBatch   = 512
+	wideListingWorkers = 2
+)
+
+type walkDirectoryReader func(string, int, func() error) ([]os.DirEntry, error)
+
+type walkTask struct {
+	logicalPath    string
+	physicalPath   string
+	rules          []ignoreRules
+	parentResolved bool
+	knownDir       bool
+	isSymlink      bool
+	filterDir      bool
+}
+
 // Callers filter inherited patterns before resolving or entering a path.
+//
+// The walk lists directories in parallel. When two logical paths reach one
+// physical directory (a symlink alias), the sequential depth-first walk always
+// kept the path that sorts first, so cataloged logical paths stay stable from
+// scan to scan. Parallel workers can claim the directory in either order. A
+// claim race that the later path won is detected, and only then the walk
+// repeats in depth-first order (reusing cached listings when the caller
+// enabled a walk listing cache). If every alias collision kept the earlier
+// path, the parallel result equals the sequential one.
 func walkLogicalTree(
 	ctx context.Context,
 	logicalPath string,
@@ -580,183 +625,450 @@ func walkLogicalTree(
 	ignoreRulesStack []ignoreRules,
 	filePaths *[]string,
 	walkFailures *[]string,
-	sidecars SidecarListing,
-	readDir func(string) ([]os.DirEntry, error),
+	sidecars *walkSidecars,
+	readDir walkDirectoryReader,
 ) error {
-	if ctx != nil {
-		if err := ctx.Err(); err != nil {
+	root := walkTask{
+		logicalPath:  logicalPath,
+		physicalPath: physicalPath,
+		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
+	}
+	listings := scanWalkListings(ctx)
+	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
+	if err := walk.run(ctx, root); err != nil {
+		return err
+	}
+	if walk.orderDependent {
+		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
+		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
+		worker := walkWorker{logicalTreeWalk: walk}
+		if err := worker.runTask(ctx, root); err != nil {
 			return err
 		}
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
 	}
 
+	for physical := range walk.claims {
+		visitedPhysicalDirs[physical] = struct{}{}
+	}
+	slices.Sort(walk.files)
+	*filePaths = append(*filePaths, walk.files...)
+	if walkFailures != nil {
+		slices.Sort(walk.failures)
+		*walkFailures = append(*walkFailures, walk.failures...)
+	}
+	if sidecars != nil {
+		// Only publish the final walk, so both maps use the winning alias.
+		sidecars.metadata.merge(walk.sidecars.metadata)
+		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+	}
+	return nil
+}
+
+type logicalTreeWalk struct {
+	mode         walkMode
+	readDir      walkDirectoryReader
+	wideListings chan struct{}
+	listings     *walkListings
+	// sequential runs child tasks inline in entry order: the depth-first
+	// order the deterministic rerun needs.
+	sequential bool
+	// prior holds physical directories that earlier walk roots claimed. It is
+	// read-only while this walk runs.
+	prior map[string]struct{}
+
+	mu             sync.Mutex        // protects the fields below
+	claims         map[string]string // physical directory -> logical path that claimed it
+	orderDependent bool              // a later logical path won a claim race
+	files          []string
+	failures       []string
+	sidecars       *walkSidecars
+
+	qMu       sync.Mutex
+	cond      *sync.Cond
+	queue     []walkTask
+	maxQueue  int
+	peakQueue int
+	pending   int
+	workers   int
+	walkErr   error
+	wg        sync.WaitGroup
+}
+
+func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars bool, readDir walkDirectoryReader, listings *walkListings, sequential bool) *logicalTreeWalk {
+	w := &logicalTreeWalk{
+		mode:         mode,
+		readDir:      readDir,
+		listings:     listings,
+		sequential:   sequential,
+		prior:        prior,
+		claims:       make(map[string]string),
+		maxQueue:     parallelWalkMaxQueue,
+		wideListings: make(chan struct{}, wideListingWorkers),
+	}
+	if recordSidecars {
+		w.sidecars = newWalkSidecars()
+	}
+	w.cond = sync.NewCond(&w.qMu)
+	return w
+}
+
+// walkOrderBefore reports whether logical path a comes before b in the
+// sequential depth-first walk, which visits entries in os.ReadDir (name)
+// order: paths compare component by component, and an ancestor comes before
+// its descendants.
+func walkOrderBefore(a, b string) bool {
+	for {
+		ai := strings.IndexByte(a, filepath.Separator)
+		bi := strings.IndexByte(b, filepath.Separator)
+		ah, bh := a, b
+		if ai >= 0 {
+			ah = a[:ai]
+		}
+		if bi >= 0 {
+			bh = b[:bi]
+		}
+		if ah != bh {
+			// ReadDir sorted the raw names before fspath encoded them.
+			return fspath.Decode(ah) < fspath.Decode(bh)
+		}
+		if ai < 0 || bi < 0 {
+			return ai < 0 && bi >= 0
+		}
+		a, b = a[ai+1:], b[bi+1:]
+	}
+}
+
+func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
+	w.qMu.Lock()
+	w.queue = append(w.queue, root)
+	w.peakQueue = max(w.peakQueue, len(w.queue))
+	w.pending = 1
+	w.workers = 1
+	w.qMu.Unlock()
+
+	w.worker(ctx)
+	w.wg.Wait()
+
+	w.qMu.Lock()
+	err := w.walkErr
+	w.qMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return nil
+}
+
+// The sequential walk and queue overflow both descend inline. They reuse
+// their worker's slot so a parent never waits for a slot held by itself.
+type walkWorker struct {
+	*logicalTreeWalk
+	holdsWideSlot bool
+}
+
+func (w *walkWorker) beforeMore(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if w.holdsWideSlot {
+		return ctx.Err()
+	}
+	select {
+	case w.wideListings <- struct{}{}:
+		w.holdsWideSlot = true
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// scheduleChild queues a child task when parallel queue capacity permits and
+// otherwise executes it inline on the current worker. This bounds w.queue
+// without blocking workers (preventing queue-full deadlocks) and runs entries
+// strictly depth-first when w.sequential is set.
+func (w *walkWorker) scheduleChild(ctx context.Context, task walkTask) error {
+	if w.sequential {
+		return w.runTask(ctx, task)
+	}
+	w.qMu.Lock()
+	if w.walkErr != nil {
+		err := w.walkErr
+		w.qMu.Unlock()
+		return err
+	}
+	if len(w.queue) < w.maxQueue {
+		w.queue = append(w.queue, task)
+		w.peakQueue = max(w.peakQueue, len(w.queue))
+		w.pending++
+		want := min(parallelWalkWorkers, len(w.queue)+1)
+		spawn := max(0, want-w.workers)
+		w.workers += spawn
+		w.cond.Signal()
+		w.qMu.Unlock()
+		for range spawn {
+			w.wg.Go(func() { w.worker(ctx) })
+		}
+		return nil
+	}
+	w.qMu.Unlock()
+	return w.runTask(ctx, task)
+}
+
+func (w *logicalTreeWalk) setErr(err error) {
+	if err == nil {
+		return
+	}
+	w.qMu.Lock()
+	if w.walkErr == nil {
+		w.walkErr = err
+	}
+	w.queue = nil
+	w.cond.Broadcast()
+	w.qMu.Unlock()
+}
+
+func (w *logicalTreeWalk) worker(ctx context.Context) {
+	worker := walkWorker{logicalTreeWalk: w}
+	for {
+		w.qMu.Lock()
+		for len(w.queue) == 0 && w.pending > 0 && w.walkErr == nil {
+			w.cond.Wait()
+		}
+		if w.walkErr != nil || len(w.queue) == 0 {
+			w.qMu.Unlock()
+			return
+		}
+		// LIFO keeps directory depth bounded while fanning out across siblings.
+		last := len(w.queue) - 1
+		task := w.queue[last]
+		w.queue[last] = walkTask{}
+		w.queue = w.queue[:last]
+		w.qMu.Unlock()
+
+		if err := worker.runTask(ctx, task); err != nil {
+			w.setErr(err)
+		}
+
+		w.qMu.Lock()
+		w.pending--
+		if w.pending == 0 {
+			w.cond.Broadcast()
+		}
+		w.qMu.Unlock()
+	}
+}
+
+func (w *walkWorker) runTask(ctx context.Context, task walkTask) error {
+	switch {
+	case task.isSymlink:
+		return w.followLink(ctx, task.logicalPath, task.physicalPath, task.rules, task.filterDir)
+	case task.knownDir:
+		return w.directory(ctx, task.logicalPath, task.physicalPath, task.rules)
+	default:
+		return w.path(ctx, task.logicalPath, task.physicalPath, task.rules, task.parentResolved)
+	}
+}
+
+func (w *walkWorker) path(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, parentResolved bool) error {
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	info, err := fspath.Lstat(physicalPath)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: walk lstat failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "lstat", logicalPath, physicalPath, err)
 		return nil
 	}
-
 	if info.Mode()&os.ModeSymlink != 0 {
-		resolved, err := fspath.EvalSymlinks(physicalPath)
-		if err != nil {
-			slog.WarnContext(ctx, "scanner: symlink resolve failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-			recordWalkFailure(walkFailures, logicalPath)
-			return nil
-		}
-		targetInfo, err := fspath.Stat(resolved)
-		if err != nil {
-			slog.WarnContext(ctx, "scanner: symlink stat failed", "component", "scanner", "path", logicalPath, "resolved_path", resolved, "error", err)
-			recordWalkFailure(walkFailures, logicalPath)
-			return nil
-		}
-		if targetInfo.IsDir() {
-			return walkLogicalTree(ctx, logicalPath, resolved, mode, visitedPhysicalDirs, ignoreRulesStack, filePaths, walkFailures, sidecars, readDir)
-		}
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalPath) {
-			return nil
-		}
-		mode.collectWalkFile(ctx, logicalPath, filePaths)
-		return nil
+		return w.followLink(ctx, logicalPath, physicalPath, rules, false)
 	}
-
 	if !info.IsDir() {
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalPath) {
+		w.collectFile(ctx, logicalPath)
+		return nil
+	}
+	// The parent directory was resolved before visiting its entries. Only
+	// walk roots and symlink targets need a separate full path resolution.
+	if !parentResolved {
+		physicalPath, err = canonicalWalkPath(physicalPath)
+		if err != nil {
+			w.recordFailure(ctx, "resolve directory", logicalPath, physicalPath, err)
 			return nil
 		}
-		mode.collectWalkFile(ctx, logicalPath, filePaths)
+	}
+	return w.directory(ctx, logicalPath, physicalPath, rules)
+}
+
+func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules) error {
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if _, seen := w.prior[physicalPath]; seen {
+		return nil
+	}
+	w.mu.Lock()
+	if owner, seen := w.claims[physicalPath]; seen {
+		if walkOrderBefore(logicalPath, owner) {
+			w.orderDependent = true
+		}
+		w.mu.Unlock()
+		return nil
+	}
+	w.claims[physicalPath] = logicalPath
+	w.mu.Unlock()
+
+	if w.mode == walkModeMovie && shouldSkipMovieSupplementalDir(logicalPath) {
 		return nil
 	}
 
-	canonicalDir, err := canonicalWalkPath(physicalPath)
-	if err != nil {
-		slog.WarnContext(ctx, "scanner: canonical path resolution failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
-		return nil
+	if !w.holdsWideSlot {
+		defer func() {
+			if w.holdsWideSlot {
+				<-w.wideListings
+				w.holdsWideSlot = false
+			}
+		}()
 	}
-	if _, seen := visitedPhysicalDirs[canonicalDir]; seen {
-		return nil
-	}
-	visitedPhysicalDirs[canonicalDir] = struct{}{}
-
-	if mode == walkModeMovie && shouldSkipMovieSupplementalDir(logicalPath) {
-		return nil
-	}
-
-	entries, err := readDirectoryWithRetry(ctx, physicalPath, readDir)
+	entries, err := w.listDirectory(ctx, logicalPath, physicalPath)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		slog.WarnContext(ctx, "scanner: directory read failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "read directory", logicalPath, physicalPath, err)
 		return nil
 	}
-	if sidecars != nil {
-		sidecars.record(logicalPath, entries)
+	if w.sidecars != nil {
+		w.mu.Lock()
+		w.sidecars.record(logicalPath, entries)
+		w.mu.Unlock()
 	}
-
-	childRules, skip, err := dirIgnoreRules(ignoreRulesStack, logicalPath, physicalPath, entries)
+	childRules, skip, err := dirIgnoreRules(rules, logicalPath, physicalPath, entries)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: ignore file read failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "read ignore file", logicalPath, physicalPath, err)
 		return nil
 	}
 	if skip {
 		return nil
 	}
+	// Cap slice capacity so concurrent children appending new ignore rules
+	// allocate their own backing array instead of racing on childRules.
+	childRules = childRules[:len(childRules):len(childRules)]
+
+	var localFiles []string
 	for _, entry := range entries {
-		if ctx != nil {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
 		}
-
-		logicalChild := filepath.Join(logicalPath, entry.Name())
-		physicalChild := filepath.Join(physicalPath, entry.Name())
-		if ignoreRulesMatch(childRules, logicalChild, entry.IsDir()) {
+		name := entry.Name()
+		childLogical := filepath.Join(logicalPath, name)
+		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
 			continue
 		}
-
 		if entry.Type()&os.ModeSymlink != 0 {
-			resolved, err := fspath.EvalSymlinks(physicalChild)
-			if err != nil {
-				slog.WarnContext(ctx, "scanner: symlink resolve failed", "component", "scanner", "path", logicalChild, "physical_path", physicalChild, "error", err)
-				recordWalkFailure(walkFailures, logicalChild)
-				continue
-			}
-			targetInfo, err := fspath.Stat(resolved)
-			if err != nil {
-				slog.WarnContext(ctx, "scanner: symlink stat failed", "component", "scanner", "path", logicalChild, "resolved_path", resolved, "error", err)
-				recordWalkFailure(walkFailures, logicalChild)
-				continue
-			}
-			if targetInfo.IsDir() {
-				// Directory-only patterns apply once the link resolves to a directory.
-				if SkippedDirName(entry.Name()) || ignoreRulesMatch(childRules, logicalChild, true) {
-					continue
-				}
-				if err := walkLogicalTree(ctx, logicalChild, resolved, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
-					return err
-				}
-				continue
-			}
-			if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalChild) {
-				continue
-			}
-			mode.collectWalkFile(ctx, logicalChild, filePaths)
-			continue
-		}
-
-		if entry.IsDir() {
-			if SkippedDirName(entry.Name()) {
-				continue
-			}
-			if err := walkLogicalTree(ctx, logicalChild, physicalChild, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
+			if err := w.scheduleChild(ctx, walkTask{
+				logicalPath:  childLogical,
+				physicalPath: filepath.Join(physicalPath, name),
+				rules:        childRules,
+				isSymlink:    true,
+				filterDir:    true,
+			}); err != nil {
 				return err
 			}
 			continue
 		}
-
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalChild) {
+		if entry.IsDir() {
+			if SkippedDirName(name) {
+				continue
+			}
+			// Parent physicalPath is already resolved and entry.IsDir() came
+			// from ReadDir d_type, so no redundant Lstat is needed.
+			if err := w.scheduleChild(ctx, walkTask{
+				logicalPath:    childLogical,
+				physicalPath:   filepath.Join(physicalPath, name),
+				rules:          childRules,
+				parentResolved: true,
+				knownDir:       true,
+			}); err != nil {
+				return err
+			}
 			continue
 		}
-		mode.collectWalkFile(ctx, logicalChild, filePaths)
+		if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(childLogical) {
+			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
+		}
 	}
-
+	if len(localFiles) > 0 {
+		w.mu.Lock()
+		w.files = append(w.files, localFiles...)
+		w.mu.Unlock()
+	}
 	return nil
 }
 
-// collectLogicalFilePaths walks the given roots and returns the media files
-// found, plus how many entries the walk could not read or resolve.
-//
-// walkLogicalTree deliberately swallows per-entry Lstat/ReadDir failures so one
-// bad file cannot abort a scan of a million. That makes the returned list
-// non-authoritative wherever a failure occurred: a mount that dies partway
-// through traversal yields a short list that looks exactly like a large
-// deletion.
-//
-// The second return value is the logical path of every entry the walk could
-// not read or resolve. Callers must treat those paths as unreconcilable —
-// anything cataloged at or under one of them may exist without having been
-// seen. Scoping the protection to those paths rather than to the whole root
-// matters: a dangling symlink is permanent, and protecting its entire library
-// root would suppress missing-file reconciliation there on every future scan.
-func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, error) {
-	filePaths, walkFailures, _, err := collectLogicalFilePathsAndSidecars(ctx, walkRoots, libraryType, libraryRoots)
-	return filePaths, walkFailures, err
+func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
+	if entries, ok := w.listings.getPhysical(logicalPath, physicalPath); ok {
+		return entries, nil
+	}
+	entries, err := readDirectoryWithRetry(ctx, physicalPath, func(path string) ([]os.DirEntry, error) {
+		return w.readDir(path, walkListingBatch, func() error { return w.beforeMore(ctx) })
+	})
+	if err == nil && w.listings != nil {
+		w.listings.setPhysical(logicalPath, physicalPath, entries)
+	}
+	return entries, err
+}
+
+func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
+	resolved, err := canonicalWalkPath(physicalPath)
+	if err != nil {
+		w.recordFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
+		return nil
+	}
+	info, err := fspath.Stat(resolved)
+	if err != nil {
+		w.recordFailure(ctx, "stat symlink target", logicalPath, resolved, err)
+		return nil
+	}
+	if !info.IsDir() {
+		w.collectFile(ctx, logicalPath)
+		return nil
+	}
+	// Directory-only patterns apply once the link resolves to a directory.
+	if filterDirectory && (SkippedDirName(filepath.Base(logicalPath)) || ignoreRulesMatch(rules, logicalPath, true)) {
+		return nil
+	}
+	return w.directory(ctx, logicalPath, resolved, rules)
+}
+
+func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
+	if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(path) {
+		w.mu.Lock()
+		w.mode.collectWalkFile(ctx, path, &w.files)
+		w.mu.Unlock()
+	}
+}
+
+func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalPath, physicalPath string, err error) {
+	slog.WarnContext(ctx, "scanner: walk failed", "component", "scanner", "operation", operation, "path", logicalPath, "physical_path", physicalPath, "error", err)
+	w.mu.Lock()
+	w.failures = append(w.failures, logicalPath)
+	w.mu.Unlock()
 }
 
 // collectLogicalFilePathsAndSidecars is collectLogicalFilePaths that also
-// returns the local metadata sidecars in every directory a video walk read
-// (nil for other library types).
-func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, SidecarListing, error) {
+// returns the sidecars in every directory a video walk read (nil for other
+// library types).
+func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, *walkSidecars, error) {
 	filePaths := make([]string, 0)
 	visitedPhysicalDirs := make(map[string]struct{})
 	mode := walkModeFor(libraryType)
 	walkFailures := make([]string, 0)
-	var sidecars SidecarListing
+	var sidecars *walkSidecars
 	if mode == walkModeVideo || mode == walkModeMovie {
-		sidecars = make(SidecarListing)
+		sidecars = newWalkSidecars()
 	}
 
 	for _, rootPath := range walkRoots {
@@ -773,7 +1085,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			slog.InfoContext(ctx, "scanner: scope no longer exists under its library root; reconciling it as empty", "component", "scanner", "path", cleanRoot)
 			continue
 		}
-		rules, ignored, err := scanRootIgnoreRules(cleanRoot, libraryRoots)
+		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAndRemember, false, nil)
 		if err != nil {
 			recordWalkFailure(&walkFailures, cleanRoot)
 			slog.WarnContext(ctx, "scanner: ignore ancestor read failed", "path", cleanRoot, "error", err)
@@ -782,7 +1094,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 		if ignored {
 			continue
 		}
-		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDir); err != nil {
+		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDirBatched); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -825,6 +1137,12 @@ func (s *Scanner) scanPaths(
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
 	}
 
+	ctx = withScopedScan(ctx, false)
+	ctx, leftLocations := withLeftLocations(ctx)
+	// Relinks commit as they happen, so repair the folders they left on
+	// every exit, after the missing pass on success.
+	defer s.repairLeftLocations(ctx, leftLocations, folder.ID)
+
 	result := &ScanResult{}
 
 	// Get existing files in this scan scope from the DB. Full library scans
@@ -850,11 +1168,11 @@ func (s *Scanner) scanPaths(
 		Message:      "Discovering media files",
 		CurrentScope: firstScope(reconcileRoots),
 	})
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots: %w", walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -887,23 +1205,19 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, fmt.Errorf("reading files without video: %w", err)
 	}
-	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, reconcileRoots)
-	if err != nil {
-		return nil, fmt.Errorf("loading root overrides: %w", err)
-	}
-	rootInference := inferRootAssignments(primaryPaths, folder.Type, folder.ID, rootOverrides, folder.Paths...)
+	rootInference := newScanRootInference(folder.Type, folder.Paths...)
+	rootAssignments := rootInference.add(primaryPaths)
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("loading identity overrides: %w", err)
 	}
-	groupInference := inferGroupAssignments(primaryPaths, folder.Type, folder.ID, rootInference.Assignments, identityOverrides)
+	groupInference := inferGroupAssignments(primaryPaths, folder.Type, folder.ID, rootAssignments, identityOverrides)
 	groupOverrides, err := s.loadGroupOverrides(ctx, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("loading group overrides: %w", err)
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
-	result.RootObservations = rootInference.Observations
-	s.logRootInferenceDisagreements(rootInference.Assignments)
+	result.RootObservations = rootInference.observations()
 
 	// Probe before any reconciliation, not just before missing-marking.
 	// Pruning deletes snapshots and observed/group locations the walk did not
@@ -916,6 +1230,11 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, err
 	}
+	for _, file := range existingFiles {
+		if !seenPaths[file.FilePath] && movePending(file.IdentityJSON) {
+			protectedRoots = append(protectedRoots, file.FilePath)
+		}
+	}
 	// Wherever the walk could not read, its file list is a lower bound rather
 	// than an inventory, so anything cataloged under those paths must not be
 	// reconciled. Only those paths are protected — a dangling symlink must not
@@ -924,17 +1243,6 @@ func (s *Scanner) scanPaths(
 		protectedRoots = append(append([]string(nil), protectedRoots...), walkFailures...)
 	}
 	pruneUnseen := len(walkFailures) == 0 && !anyPathWithinRoots(protectedRoots, reconcileRoots)
-
-	if err := s.reconcileScannedRoots(
-		ctx,
-		folder.ID,
-		reconcileRoots,
-		rootInference.Snapshots,
-		pruneUnseen,
-		allowEmptyRootGuard,
-	); err != nil {
-		return nil, fmt.Errorf("reconciling scanned roots: %w", err)
-	}
 
 	allowEmptyCleanup := false
 	if allowEmptyRootGuard && len(filePaths) == 0 && len(existingFiles) > 0 {
@@ -957,42 +1265,60 @@ func (s *Scanner) scanPaths(
 	}
 
 	// Phase 2: Process files concurrently with a worker pool.
+	ctx, stopWrites := s.batchScanWrites(ctx)
+	defer stopWrites()
+	ctx, flushSeries := s.batchSeriesQueue(ctx, folder, firstScope(reconcileRoots))
 	var wg sync.WaitGroup
+	var conflicts scanWriteConflicts
 	pathCh := make(chan string, s.workerCount())
 	var newCount, updatedCount, unchangedCount, noVideoCount, retiredCount, errorCount, processedCount atomic.Int64
 	noVideoCount.Add(int64(knownNoVideo))
 	retiredCount.Add(int64(retiredNoVideo))
 	processedCount.Add(int64(knownNoVideo))
 	subtitleCache := newExternalSubtitleDirCache(folder.Type)
+	subtitleCache.walk = scanWalkListings(ctx)
 
+	// A full scan can be reconciling even a single root. Record unchanged
+	// sightings in batches once the subtree workers finish.
+	var pendingMu sync.Mutex
+	var pending []string
+	workerCtx := context.WithValue(ctx, batchConfirmationKey{}, true)
+	process := func(ctx context.Context, path string) {
+		action, updateReasons, processErr := s.processFileWithRetry(ctx, path, folder, existingByPath, existingContentStatuses, rootAssignments[path], groupInference.Assignments[path], subtitleCache, "")
+		if processErr != nil {
+			conflicts.record(processErr, groupInference.Assignments[path])
+			slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
+			errorCount.Add(1)
+			return
+		}
+		switch action {
+		case actionNew:
+			newCount.Add(1)
+			slog.DebugContext(ctx, "scanner: new file added", "component", "scanner", "path", path)
+		case actionUpdated:
+			updatedCount.Add(1)
+			slog.DebugContext(ctx, "scanner: file updated", "component", "scanner", "path", path, "reasons", updateReasons)
+		case actionConfirm:
+			pendingMu.Lock()
+			pending = append(pending, path)
+			pendingMu.Unlock()
+			return
+		case actionUnchanged:
+			unchangedCount.Add(1)
+		case actionNoVideoRetired:
+			retiredCount.Add(1)
+			noVideoCount.Add(1)
+		case actionNoVideo:
+			noVideoCount.Add(1)
+		}
+		processedCount.Add(1)
+	}
 	for range s.workerCount() {
 		wg.Go(func() {
 			for path := range pathCh {
-				if ctx.Err() != nil {
-					continue // drain channel
+				if workerCtx.Err() == nil {
+					process(workerCtx, path)
 				}
-				action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache)
-				if processErr != nil {
-					slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
-					errorCount.Add(1)
-					continue
-				}
-				switch action {
-				case actionNew:
-					newCount.Add(1)
-					slog.DebugContext(ctx, "scanner: new file added", "component", "scanner", "path", path)
-				case actionUpdated:
-					updatedCount.Add(1)
-					slog.DebugContext(ctx, "scanner: file updated", "component", "scanner", "path", path, "reasons", updateReasons)
-				case actionUnchanged:
-					unchangedCount.Add(1)
-				case actionNoVideoRetired:
-					retiredCount.Add(1)
-					noVideoCount.Add(1)
-				case actionNoVideo:
-					noVideoCount.Add(1)
-				}
-				processedCount.Add(1)
 			}
 		})
 	}
@@ -1030,7 +1356,72 @@ func (s *Scanner) scanPaths(
 	}
 	close(pathCh)
 	wg.Wait()
+	// A worker may have seen a file long before the batch is written.
+	// Recheck after taking database time so a deletion during either the
+	// walk or the write can still be reconciled by a later full scan. A
+	// full scan that starts after this check reads a later inventory time
+	// and walks the file itself, so without one the rows are only checked.
+	var observedAt time.Time
+	recheck := false
+	if len(pending) > 0 {
+		observedAt, err = s.scanInventoryTime(ctx)
+		if err != nil {
+			stopProgress()
+			return nil, err
+		}
+		recheck = s.fullScanInProgress(ctx, folder.ID)
+	}
+	for batch := range slices.Chunk(pending, s.fullScanBatchSize()) {
+		paths := batch[:0]
+		for _, path := range batch {
+			if ctx.Err() != nil {
+				break
+			}
+			if !recheck {
+				paths = append(paths, path)
+				continue
+			}
+			info, err := fspath.Stat(path)
+			if err == nil && info.IsDir() {
+				err = errors.New("file became a directory")
+			}
+			if err != nil {
+				slog.ErrorContext(ctx, "scanner: file confirmation failed", "component", "scanner", "path", path, "error", err)
+				observeFile(actionConfirm, err)
+				errorCount.Add(1)
+				continue
+			}
+			existing := existingByPath[path]
+			if info.Size() != existing.FileSize || !sameFileModifiedAt(existing.FileModifiedAt, info.ModTime()) {
+				process(ctx, path)
+				continue
+			}
+			paths = append(paths, path)
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		if s.confirmSightings(ctx, folder.ID, paths, &observedAt, recheck) {
+			unchangedCount.Add(int64(len(paths)))
+			processedCount.Add(int64(len(paths)))
+			for range paths {
+				observeFile(actionUnchanged, nil)
+			}
+			continue
+		}
+		// A row moved or went missing during the walk, or the batch
+		// failed. Retry individually so only an unconfirmed file reindexes.
+		for _, path := range paths {
+			if ctx.Err() != nil {
+				break
+			}
+			process(ctx, path)
+		}
+	}
 	stopProgress()
+	if err := flushSeries(); err != nil {
+		return nil, err
+	}
 
 	result.New = int(newCount.Load())
 	result.Updated = int(updatedCount.Load())
@@ -1058,25 +1449,32 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, sidecars)
-	result.New += extraStats.New
-	result.Updated += extraStats.Updated
-	result.Unchanged += extraStats.Unchanged
-	result.Errors += extraStats.Errors
+	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars, nil)
+	extraStats.addTo(result)
 
 	if err := s.syncPresentPathState(ctx, folder.ID, reconcileRoots[0]); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
 
-	// Group pruning follows the same rule as snapshot pruning above.
-	if err := s.reconcileScannedGroups(ctx, folder.ID, allowEmptyRootGuard, reconcileRoots,
-		!allowEmptyRootGuard && pruneUnseen, groupInference); err != nil {
+	protectedRoots = append(protectedRoots, conflicts.moveSources...)
+	if err := conflicts.exclude(ctx, s.fileRepo, folder.ID, &groupInference); err != nil {
+		return nil, err
+	}
+	pruneScope := ""
+	if pruneUnseen && len(conflicts.locations) == 0 {
+		pruneScope = reconcileRoots[0]
+	}
+	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneScope, groupInference); err != nil {
 		return nil, fmt.Errorf("reconciling scanned groups: %w", err)
 	}
 
 	// protectedRoots was resolved above, before any reconciliation ran.
 	existingPresence := scanPresenceOf(existingFiles)
-	s.markMissingExcludingProtected(ctx, folder.ID, existingPresence, seenPaths, protectedRoots, result)
+	s.markMissingExcludingProtected(ctx, folder.ID, existingPresence, seenPaths, protectedRoots, time.Time{}, result)
+	// Count a conflicted location from the files left once vanished rows are missing.
+	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflicts.locations); err != nil {
+		return nil, fmt.Errorf("repairing conflicted locations: %w", err)
+	}
 
 	// Reconcile only the content this subtree's files link to, now or before
 	// processing. Present-state repair above was scoped the same way.
@@ -1091,6 +1489,14 @@ func (s *Scanner) scanPaths(
 	// directory is never scanned again, so its missing rows would otherwise
 	// wait for a full library scan. Protected roots are still exempt, and the
 	// reconcile above already checked the items of every missing row.
+	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
+	if len(filePaths) == 0 && allowEmptyCleanup {
+		staleFileIDs = make([]int, 0, len(existingFiles))
+		for _, existing := range existingFiles {
+			staleFileIDs = append(staleFileIDs, existing.ID)
+		}
+	}
+	s.finishDepartures(ctx, folder, departureCleanup{ids: staleFileIDs, sweep: s.emptyTrashAfterScan})
 	if s.emptyTrashAfterScan {
 		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
@@ -1102,13 +1508,6 @@ func (s *Scanner) scanPaths(
 		result.FilesDeleted += trashed
 	}
 
-	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
-	if len(filePaths) == 0 && allowEmptyCleanup {
-		staleFileIDs = make([]int, 0, len(existingFiles))
-		for _, existing := range existingFiles {
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
-	}
 	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files for folder %d: %w", folder.ID, err)
@@ -1179,9 +1578,8 @@ type scopedScan struct {
 	existingCount  int
 	unseenExisting []scanPresence
 	walkedFiles    int
-	// rootInference and groupInference hold the scope's snapshots; their
-	// per-file Assignments are nil.
-	rootInference  rootInferenceResult
+	// groupInference holds the scope's snapshots; its per-file Assignments
+	// are nil.
 	groupInference groupInferenceResult
 	result         *ScanResult
 	// walkFailures holds the logical paths this scope's walk could not read or
@@ -1189,7 +1587,11 @@ type scopedScan struct {
 	// having been seen, so those paths are excluded from missing
 	// reconciliation — and their presence also suppresses snapshot/group
 	// pruning, which would otherwise prune against a partial inventory.
-	walkFailures []string
+	walkFailures        []string
+	failedMoveSources   []string
+	movesUnsettled      bool
+	conflictedLocations map[string]bool
+	deletedContentIDs   []string
 }
 
 func (s *Scanner) scanFolderByRoots(
@@ -1208,6 +1610,13 @@ func (s *Scanner) scanFolderByRoots(
 		configuredRoots = cleanScanRoots(walkRoots)
 	}
 	roots := compactScanRoots(configuredRoots)
+	// With no usable root (every path blank or cleaning to "."), nothing is
+	// walked and the empty-root guard below never fires, so the end-of-scan
+	// sweep would take every cataloged file as outside the library's roots
+	// and delete it. Refuse the scan before any destructive step.
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("folder %d has no usable library path; refusing a full scan", folder.ID)
+	}
 
 	// An unreachable root (dead drive, lost mount) is temporarily offline, not
 	// removed from the library: its files are left untouched below — not
@@ -1216,30 +1625,9 @@ func (s *Scanner) scanFolderByRoots(
 	// read filters on missing_since IS NULL. Probe every CONFIGURED path, not
 	// the compacted traversal roots: a nested child mount is dropped by
 	// compaction but can die independently of its reachable parent.
-	configuredProbes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
-	unreachableRoots := make([]string, 0)
-	emptyRoots := make([]string, 0)
-	for i, root := range configuredRoots {
-		probe := configuredProbes[i]
-		if !probe.Reachable {
-			logUnreachableRoot(ctx, folder.ID, root, probe)
-			unreachableRoots = append(unreachableRoots, root)
-			continue
-		}
-		if probe.Empty {
-			emptyRoots = append(emptyRoots, root)
-		}
-	}
-	// Ask only whether the catalog holds anything under each empty root.
-	// Loading the rows to count them decoded every file row of a dropped
-	// mount in full, with its track, chapter and marker JSON, on every scan
-	// for as long as the drive stayed missing.
-	suspectRoots, err := s.fileRepo.ListRootsWithCatalogedFiles(ctx, folder.ID, emptyRoots)
+	unreachableRoots, suspectRoots, err := s.probeScanRoots(ctx, folder.ID, configuredRoots)
 	if err != nil {
-		return nil, fmt.Errorf("listing files under empty roots: %w", err)
-	}
-	if suspectRoots == nil {
-		suspectRoots = make([]string, 0)
+		return nil, err
 	}
 	result.UnreachableRoots = unreachableRoots
 	unreachableSet := make(map[string]bool, len(unreachableRoots))
@@ -1273,8 +1661,31 @@ func (s *Scanner) scanFolderByRoots(
 	// them were never verified this scan, so they must survive the sweep just
 	// as an offline root's do.
 	unreadablePaths := make([]string, 0)
+	var moveSources []string
+	movesUnsettled := false
+	conflictedLocations := make(map[string]bool)
+	var pendingMissing []scanPresence
+	// Scoped scans record sightings only while this lock shows a full scan
+	// that could miss a restored file. Take it before the inventory time.
+	ctx, leftLocations := withLeftLocations(ctx)
+	defer s.repairLeftLocations(ctx, leftLocations, folder.ID)
+	inventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := inventory.Release(ctx); err != nil {
+			slog.WarnContext(ctx, "scanner: releasing full scan inventory lock failed", "component", "scanner",
+				"folder_id", folder.ID, "error", err)
+		}
+	}()
+	inventoryAt, err := s.scanInventoryTime(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	pendingEmptyScopes := make([]*scopedScan, 0)
+	var pendingScopes []*scopedScan
+	var pendingRoots []string
 	totalExisting := 0
 	seenAnyFiles := false
 	allowEmptyCleanup := false
@@ -1287,10 +1698,8 @@ func (s *Scanner) scanFolderByRoots(
 		})
 		scopeWalkRoots := []string{root}
 		if unreachableSet[root] {
-			// Skip walking a dead root — it would yield nothing anyway. Its
-			// scope still reconciles below (roots, groups, memberships), but
-			// its existing rows are protected from missing-marking rather
-			// than swept up by the empty walk.
+			// Keep the catalog inventory for reporting even when the root
+			// cannot be walked.
 			scopeWalkRoots = nil
 		}
 		scope, err := s.scanScope(ctx, folder, scopeWalkRoots, []string{root})
@@ -1298,12 +1707,16 @@ func (s *Scanner) scanFolderByRoots(
 			return nil, err
 		}
 		totalExisting += scope.existingCount
+		maps.Copy(conflictedLocations, scope.conflictedLocations)
 		mergeScanResult(result, scope.result)
 
 		if ctx.Err() != nil {
 			return result, ctx.Err()
 		}
 
+		for _, unreadable := range scope.walkFailures {
+			unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
+		}
 		if scope.walkedFiles > 0 {
 			seenAnyFiles = true
 			beforeErrors := scope.result.Errors
@@ -1320,17 +1733,15 @@ func (s *Scanner) scanFolderByRoots(
 			// Unreachable roots are protected either way: an outage is never
 			// a confirmation to erase a root's catalog.
 			scopeProtected := append([]string(nil), unreachableRoots...)
+			// A move can cross roots. Protect its old path in later scopes
+			// and in the final trash sweep without reporting a walk failure.
+			moveSources = append(moveSources, scope.failedMoveSources...)
+			movesUnsettled = movesUnsettled || scope.movesUnsettled
+			scopeProtected = append(scopeProtected, moveSources...)
 			if !cleanupArmed {
 				scopeProtected = append(scopeProtected, suspectRoots...)
 			}
-			// unreachableRoots/suspectRoots were sampled before the walk. A
-			// nested child can drop in between — healthy at probe time, gone
-			// by the time its parent is walked — and the post-walk re-probe
-			// below only revisits scopes that walked empty, never a populated
-			// parent like this one. Re-probe this root's configured children
-			// now so a mid-scan disconnect is caught before its rows are
-			// reconciled.
-			freshUnreachable, freshSuspect, err := s.reprobeNestedRoots(ctx, folder.ID, configuredRoots, root, cleanupArmed)
+			freshUnreachable, freshSuspect, err := s.reprobeScopeRoots(ctx, folder.ID, configuredRoots, scope, cleanupArmed)
 			if err != nil {
 				return nil, err
 			}
@@ -1348,67 +1759,54 @@ func (s *Scanner) scanFolderByRoots(
 			for _, protectedRoot := range freshSuspect {
 				reprobedSuspect = appendUniquePath(reprobedSuspect, protectedRoot)
 			}
-			for _, unreadable := range scope.walkFailures {
-				unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
-			}
-			if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected); err != nil {
-				return nil, err
+			if slices.Contains(freshUnreachable, root) {
+				// Skip reconciliation, but keep retirements already committed
+				// during file processing in the scan totals.
+				scope.result.MissingSkippedProtected = len(scope.unseenExisting)
+			} else {
+				if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected, inventoryAt); err != nil {
+					return nil, err
+				}
+				// A later root can contain the destination of a move from
+				// this one. Defer only rows not already counted as protected.
+				pendingMissing = append(pendingMissing, scope.unseenExisting...)
 			}
 			mergeCleanupResult(result, scope.result, beforeErrors)
 			continue
 		}
 
-		// Empty scopes stay pending until after the loop: whether they may
-		// force-delete (confirmed cleanup) and whether their roots must be
-		// treated as suspect depends on what the other roots produced.
-		for _, unreadable := range scope.walkFailures {
-			unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
-		}
-		pendingEmptyScopes = append(pendingEmptyScopes, scope)
+		pendingScopes = append(pendingScopes, scope)
+		pendingRoots = append(pendingRoots, root)
 	}
 
-	// Re-probe empty scopes after walking. A root can disconnect after the
-	// initial check; promote that transition into the protected set before any
-	// empty-root guard or reconciliation decision is made.
-	for _, pending := range pendingEmptyScopes {
-		root := firstScope(pending.reconcileRoots)
-		if root == "" || unreachableSet[root] || pending.existingCount == 0 {
-			continue
-		}
-		// Re-probe this scope's nested configured children too. A parent whose
-		// only media lived in a child walks empty when that child drops, and
-		// probing the parent alone says nothing — it still contains the
-		// child's bare mountpoint directory, so it reads as present and
-		// non-empty. Without this the child is never classified and its rows
-		// are marked or swept. The populated-scope branch does the same.
-		nestedUnreachable, nestedSuspect, nerr := s.reprobeNestedRoots(ctx, folder.ID, configuredRoots, root, cleanupArmed)
-		if nerr != nil {
-			return nil, nerr
-		}
-		for _, protectedRoot := range nestedUnreachable {
-			reprobedUnreachable = appendUniquePath(reprobedUnreachable, protectedRoot)
-		}
-		for _, protectedRoot := range nestedSuspect {
-			reprobedSuspect = appendUniquePath(reprobedSuspect, protectedRoot)
-		}
-		probe := rootcheck.ProbeWithTimeout(ctx, root, rootcheck.DefaultProbeTimeout)
-		if !probe.Reachable {
-			logUnreachableRoot(ctx, folder.ID, root, probe)
-			unreachableSet[root] = true
-			unreachableRoots = appendUniquePath(unreachableRoots, root)
-			result.UnreachableRoots = unreachableRoots
-			suspectRoots = removePath(suspectRoots, root)
-		} else if probe.Empty {
-			suspectRoots = appendUniquePath(suspectRoots, root)
+	// Recheck every configured path in a pending scope, even if it has no
+	// catalog rows yet. A child can be reachable through a parent that
+	// cannot be listed, so use each path's own initial probe.
+	var recheck []string
+	for _, root := range configuredRoots {
+		if !unreachableSet[root] && pathWithinAnyRoot(root, pendingRoots) {
+			recheck = append(recheck, root)
 		}
 	}
+	dropped, suspect, err := s.probeScanRoots(ctx, folder.ID, recheck)
+	if err != nil {
+		return nil, err
+	}
+	reprobedUnreachable = append(reprobedUnreachable, dropped...)
+	for _, root := range suspect {
+		suspectRoots = appendUniquePath(suspectRoots, root)
+	}
 
-	// When EVERY configured root is unreachable this is an outage, not an
-	// intentionally emptied library: skip the empty-root confirm flow (and do
-	// not consume the operator's one-time cleanup allowance) and let the
-	// dead_root warning below explain the state. The pending scopes still run,
-	// but every root is in the protected set, so their files are neither
-	// marked missing nor deleted.
+	// A root that dropped mid-scan is as much an outage as one that failed the
+	// initial probe; report it so the folder warning and scan result do not
+	// present a partial scan as clean. Each keeps its own classification —
+	// reporting a suspect-empty child as unreachable would hand an operator
+	// contradictory failure information.
+	for _, protectedRoot := range reprobedUnreachable {
+		unreachableRoots = appendUniquePath(unreachableRoots, protectedRoot)
+		suspectRoots = removePath(suspectRoots, protectedRoot)
+	}
+	result.UnreachableRoots = unreachableRoots
 	allRootsUnreachable := len(unreachableRoots) > 0 && len(unreachableRoots) == len(configuredRoots)
 	if !seenAnyFiles && totalExisting > 0 && !allRootsUnreachable {
 		var err error
@@ -1430,6 +1828,32 @@ func (s *Scanner) scanFolderByRoots(
 			}
 			return result, nil
 		}
+	}
+
+	finishWithDeadRoots := func() (*ScanResult, error) {
+		if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
+			"dead_root",
+			deadRootWarningMessage(len(configuredRoots), unreachableRoots, suspectRoots),
+			time.Now().UTC(),
+		); err != nil {
+			return nil, fmt.Errorf("recording dead-root warning for folder %d: %w", folder.ID, err)
+		}
+		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), true); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+
+	// During a total outage even rows outside the configured roots may belong
+	// to a library being moved. Defer cleanup until a root is reachable.
+	if allRootsUnreachable {
+		// Count only files the walk did not see, as missing-file
+		// reconciliation would have done.
+		for _, pending := range pendingScopes {
+			result.MissingSkippedProtected += len(pending.unseenExisting)
+		}
+		logProtectedMissingSkips(ctx, folder.ID, result.MissingSkippedProtected, unreachableRoots)
+		return finishWithDeadRoots()
 	}
 
 	// A reachable root that is a LITERALLY empty directory while rows remain
@@ -1454,20 +1878,11 @@ func (s *Scanner) scanFolderByRoots(
 	if allowEmptyCleanup {
 		suspectRoots = nil
 	}
-	// A root that dropped mid-scan is as much an outage as one that failed the
-	// initial probe; report it so the folder warning and scan result do not
-	// present a partial scan as clean. Each keeps its own classification —
-	// reporting a suspect-empty child as unreachable would hand an operator
-	// contradictory failure information.
-	for _, protectedRoot := range reprobedUnreachable {
-		unreachableRoots = appendUniquePath(unreachableRoots, protectedRoot)
-	}
 	if !allowEmptyCleanup {
 		for _, protectedRoot := range reprobedSuspect {
 			suspectRoots = appendUniquePath(suspectRoots, protectedRoot)
 		}
 	}
-	result.UnreachableRoots = unreachableRoots
 	result.SuspectEmptyRoots = suspectRoots
 
 	// The single protected set every later destructive step reads: offline
@@ -1475,17 +1890,34 @@ func (s *Scanner) scanFolderByRoots(
 	// discovers protection must land here, or the trash sweep will delete rows
 	// this scan never verified.
 	protectedScanRoots := append(append([]string(nil), unreachableRoots...), suspectRoots...)
+	if movesUnsettled {
+		// A file whose source lookup failed may resume any held move.
+		// Spare them all, as for a move that failed after finding its source.
+		held, err := s.fileRepo.heldMoveSources(ctx, folder.ID)
+		if err != nil {
+			return nil, err
+		}
+		moveSources = append(moveSources, held...)
+	}
+	protectedScanRoots = append(protectedScanRoots, moveSources...)
 	for _, unreadable := range unreadablePaths {
 		protectedScanRoots = appendUniquePath(protectedScanRoots, unreadable)
 	}
-	for _, pending := range pendingEmptyScopes {
+	// Without the lock for the whole walk, a scoped scan may have skipped
+	// the sighting of a file restored meanwhile. Leave cleanup to the next scan.
+	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
+		return result, err
+	}
+	var deletedContentIDs []string
+	for _, pending := range pendingScopes {
 		beforeErrors := pending.result.Errors
 		// forceDeleteAll only ever fires for confirmed cleanup, and even then
 		// rows under a probe-dead root must survive: an outage is not a
 		// confirmation to erase that root's catalog.
-		if err := s.applyScopedScan(ctx, folder, pending, allowEmptyCleanup, protectedScanRoots); err != nil {
+		if err := s.applyScopedScan(ctx, folder, pending, allowEmptyCleanup, protectedScanRoots, inventoryAt); err != nil {
 			return nil, err
 		}
+		deletedContentIDs = append(deletedContentIDs, pending.deletedContentIDs...)
 		mergeCleanupResult(result, pending.result, beforeErrors)
 	}
 
@@ -1498,6 +1930,11 @@ func (s *Scanner) scanFolderByRoots(
 		Message:      "Reconciling library state",
 		CurrentScope: "folder",
 	})
+	s.markMissingExcludingProtected(ctx, folder.ID, pendingMissing, nil, protectedScanRoots, inventoryAt, result)
+	// Every missing pass has run, including the one deferred across roots.
+	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflictedLocations); err != nil {
+		return nil, fmt.Errorf("repairing conflicted locations for folder %d: %w", folder.ID, err)
+	}
 	if err := s.syncPresentLibraryState(ctx, folder.ID); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
@@ -1509,14 +1946,32 @@ func (s *Scanner) scanFolderByRoots(
 	// deleted once they pass the removal grace — by the very scan that
 	// noticed the outage.
 	protectedRoots := protectedScanRoots
-	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots)
+	// A missing mark is undone by the next sighting. The deletes below are
+	// not, so the lock must still have covered the whole missing pass.
+	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
+		return result, err
+	}
+	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
+	// Files outside every configured root belong to a path removed from the
+	// library, but only while the library's paths are the ones this scan loaded.
+	staleOutsideRoots, err := s.fileRepo.listIDsOutsideRoots(ctx, folder.ID, roots, folder.Paths)
+	if err != nil {
+		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
+	}
+	// Only a sweep without protected roots can delete a held source, and
+	// only one whose hold predates the inventory.
+	heldBefore := inventoryAt
+	if len(protectedRoots) != 0 {
+		heldBefore = time.Time{}
+	}
+	s.finishDepartures(ctx, folder, departureCleanup{ids: staleOutsideRoots, sweep: s.emptyTrashAfterScan, heldBefore: heldBefore})
 	if s.emptyTrashAfterScan {
-		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
+		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots, inventoryAt)
 		if err != nil {
 			return nil, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
 		}
@@ -1526,23 +1981,28 @@ func (s *Scanner) scanFolderByRoots(
 		result.FilesDeleted += trashed
 	}
 
-	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots)
-	if err != nil {
-		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
-	}
-	deletedOutsideRoots, err := s.fileRepo.DeleteByIDs(ctx, staleOutsideRoots)
+	deletedOutsideRoots, err := s.fileRepo.deleteOutsideRoots(ctx, folder.ID, staleOutsideRoots, roots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}
 	result.FilesDeleted += deletedOutsideRoots
 
-	if len(protectedScanRoots) == 0 && s.rootSnapshotRepo != nil {
-		allSeenRoots := make([]string, 0, len(result.RootObservations))
-		for _, obs := range result.RootObservations {
-			allSeenRoots = append(allSeenRoots, obs.RootPath)
+	// Configured roots include offline and protected paths. Only snapshots
+	// outside that full set belong to paths removed from the library. Each sweep
+	// also checks that the library paths are still the ones this scan loaded.
+	if s.groupSnapshotRepo != nil {
+		if err := s.groupSnapshotRepo.DeleteOutsideRoots(ctx, folder.ID, roots, folder.Paths); err != nil {
+			return nil, fmt.Errorf("pruning scanned groups outside configured roots for folder %d: %w", folder.ID, err)
 		}
-		if err := s.rootSnapshotRepo.DeleteMissingByFolder(ctx, folder.ID, allSeenRoots); err != nil {
-			return nil, fmt.Errorf("deleting missing scanned roots for folder %d: %w", folder.ID, err)
+	}
+	if s.locationRepo != nil {
+		if err := s.locationRepo.DeleteOutsideRoots(ctx, folder.ID, roots, folder.Paths); err != nil {
+			return nil, fmt.Errorf("pruning observed locations outside configured roots for folder %d: %w", folder.ID, err)
+		}
+	}
+	if s.groupLocationRepo != nil {
+		if err := s.groupLocationRepo.DeleteOutsideRoots(ctx, folder.ID, roots, folder.Paths); err != nil {
+			return nil, fmt.Errorf("pruning group locations outside configured roots for folder %d: %w", folder.ID, err)
 		}
 	}
 
@@ -1583,19 +2043,7 @@ func (s *Scanner) scanFolderByRoots(
 
 	switch {
 	case len(unreachableRoots) > 0 || len(suspectRoots) > 0:
-		// Surface the outage so the admin UI explains why part of the library
-		// vanished; the mount-check endpoint or the next fully-healthy scan
-		// clears it (both clear "dead_root" the same way as "empty_root").
-		if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
-			"dead_root",
-			deadRootWarningMessage(len(configuredRoots), unreachableRoots, suspectRoots),
-			time.Now().UTC(),
-		); err != nil {
-			return nil, fmt.Errorf("recording dead-root warning for folder %d: %w", folder.ID, err)
-		}
-		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), true); err != nil {
-			return nil, err
-		}
+		return finishWithDeadRoots()
 	case len(unreadablePaths) > 0:
 		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), false); err != nil {
 			return nil, err
@@ -1613,6 +2061,37 @@ func (s *Scanner) scanFolderByRoots(
 	return result, nil
 }
 
+// probeScanRoots checks reachability and emptiness in one bounded batch.
+// Only a reachable, empty directory with cataloged files suggests a lost mount.
+func (s *Scanner) probeScanRoots(ctx context.Context, folderID int, configuredRoots []string) ([]string, []string, error) {
+	configuredProbes := rootcheck.ProbeRoots(ctx, configuredRoots)
+	unreachableRoots := make([]string, 0)
+	emptyRoots := make([]string, 0)
+	for i, root := range configuredRoots {
+		probe := configuredProbes[i]
+		if !probe.Reachable {
+			logUnreachableRoot(ctx, folderID, root, probe)
+			unreachableRoots = append(unreachableRoots, root)
+			continue
+		}
+		if probe.Empty {
+			emptyRoots = append(emptyRoots, root)
+		}
+	}
+	// Ask only whether the catalog holds anything under each empty root.
+	// Loading the rows to count them decoded every file row of a dropped
+	// mount in full, with its track, chapter and marker JSON, on every scan
+	// for as long as the drive stayed missing.
+	suspectRoots, err := s.fileRepo.ListRootsWithCatalogedFiles(ctx, folderID, emptyRoots)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing files under empty roots: %w", err)
+	}
+	if suspectRoots == nil {
+		suspectRoots = make([]string, 0)
+	}
+	return unreachableRoots, suspectRoots, nil
+}
+
 // probeUnreachableRoots returns the subset of roots that are currently
 // unreachable (missing, not a directory, unlistable, or hung past the probe
 // timeout), in input order. The timeout matters because probes run on scan
@@ -1620,7 +2099,7 @@ func (s *Scanner) scanFolderByRoots(
 // into the protected "unreachable" path instead of stalling the scanner.
 func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []string {
 	var unreachable []string
-	probes := rootcheck.ProbeManyWithTimeout(ctx, roots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, roots)
 	for i, root := range roots {
 		if probe := probes[i]; !probe.Reachable {
 			logUnreachableRoot(ctx, folderID, root, probe)
@@ -1664,7 +2143,9 @@ func removePath(paths []string, path string) []string {
 // bind-mount source) — a reachability probe cannot tell it apart from an
 // intentionally emptied root, so destructive cleanup under these roots is
 // deferred until the operator confirms or the files return. A root that
-// still has directory entries keeps the historical purge path.
+// still has directory entries keeps the historical purge path. A root that
+// fails this probe after the caller found it reachable is returned too: it
+// dropped between the two probes, which is an outage like any other.
 func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configuredRoots, unreachableRoots []string) ([]string, error) {
 	if s == nil || s.fileRepo == nil {
 		return nil, nil
@@ -1673,18 +2154,29 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 	for _, root := range unreachableRoots {
 		unreachableSet[root] = true
 	}
-	emptyRoots := make([]string, 0, len(configuredRoots))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
-	for i, root := range configuredRoots {
-		if unreachableSet[root] {
-			continue
+	// Probe only roots the caller found reachable. A root whose listing hangs
+	// is still in flight, so probing it again would wait out the listing
+	// bound a second time for a result nobody reads.
+	roots := make([]string, 0, len(configuredRoots))
+	for _, root := range configuredRoots {
+		if !unreachableSet[root] {
+			roots = append(roots, root)
 		}
-		if probe := probes[i]; probe.Reachable && probe.Empty {
+	}
+	emptyRoots := make([]string, 0, len(roots))
+	var dropped []string
+	probes := rootcheck.ProbeRoots(ctx, roots)
+	for i, root := range roots {
+		switch probe := probes[i]; {
+		case !probe.Reachable:
+			logUnreachableRoot(ctx, folderID, root, probe)
+			dropped = append(dropped, root)
+		case probe.Empty:
 			emptyRoots = append(emptyRoots, root)
 		}
 	}
 	if len(emptyRoots) == 0 {
-		return nil, nil
+		return dropped, nil
 	}
 	// Any cataloged row under an empty-but-reachable root makes it suspect,
 	// not just a root whose rows are already all missing. Requiring the
@@ -1702,7 +2194,7 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 			"roots", suspect,
 		)
 	}
-	return suspect, nil
+	return append(suspect, dropped...), nil
 }
 
 // protectedConfiguredRoots probes the folder's configured root paths
@@ -1768,11 +2260,11 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -1796,8 +2288,11 @@ func (s *Scanner) scanScope(
 	if err := s.processPrimaryPaths(ctx, run, primaryPaths); err != nil {
 		return nil, err
 	}
-	rootInference, groupInference := run.inference()
-	result.RootObservations = append(result.RootObservations, rootInference.Observations...)
+	rootObservations, groupInference := run.inference()
+	if err := run.conflicts.exclude(ctx, s.fileRepo, folder.ID, &groupInference); err != nil {
+		return nil, err
+	}
+	result.RootObservations = append(result.RootObservations, rootObservations...)
 
 	result.New = int(run.newCount.Load())
 	result.Updated = int(run.updatedCount.Load())
@@ -1808,20 +2303,22 @@ func (s *Scanner) scanScope(
 	result.Errors = int(run.errorCount.Load())
 	reportProgress(ctx, run.progress("reconciling", "Reconciling scan state"))
 
-	if err := s.processScopeExtras(ctx, folder, extraCandidates, sidecars, result); err != nil {
+	if err := s.processScopeExtras(ctx, folder, extraCandidates, result, nil); err != nil {
 		return nil, err
 	}
 
 	return &scopedScan{
-		walkRoots:      append([]string(nil), walkRoots...),
-		reconcileRoots: append([]string(nil), reconcileRoots...),
-		existingCount:  existingCount,
-		unseenExisting: unseenExisting,
-		walkedFiles:    run.totalFiles,
-		rootInference:  rootInference,
-		groupInference: groupInference,
-		result:         result,
-		walkFailures:   walkFailures,
+		walkRoots:           append([]string(nil), walkRoots...),
+		reconcileRoots:      append([]string(nil), reconcileRoots...),
+		existingCount:       existingCount,
+		unseenExisting:      unseenExisting,
+		walkedFiles:         run.totalFiles,
+		groupInference:      groupInference,
+		result:              result,
+		walkFailures:        walkFailures,
+		failedMoveSources:   run.conflicts.moveSources,
+		movesUnsettled:      run.conflicts.movesUnsettled,
+		conflictedLocations: run.conflicts.locations,
 	}, nil
 }
 
@@ -1836,6 +2333,7 @@ func (s *Scanner) applyScopedScan(
 	scope *scopedScan,
 	forceDeleteAll bool,
 	protectedRoots []string,
+	inventoryAt time.Time,
 ) error {
 	if scope == nil || scope.result == nil {
 		return nil
@@ -1843,7 +2341,7 @@ func (s *Scanner) applyScopedScan(
 
 	// Snapshot and group reconciliation prune whatever this walk did not see.
 	// That is only sound against a complete inventory: after a partial walk it
-	// would delete root snapshots, observed locations and group locations for
+	// would delete group snapshots, observed locations and group locations for
 	// the portion that could not be read, corrupting later metadata matching
 	// even though the media_files rows themselves stay protected below.
 	// Upserting what we did see is always safe; pruning is what must wait for
@@ -1860,21 +2358,21 @@ func (s *Scanner) applyScopedScan(
 	//
 	// Keeping stale metadata is harmless by comparison: the next complete scan
 	// prunes it.
-	pruneUnseen := len(scope.walkFailures) == 0 &&
+	pruneUnseen := len(scope.conflictedLocations) == 0 && len(scope.walkFailures) == 0 &&
 		len(scope.walkRoots) > 0 &&
 		!anyPathWithinRoots(protectedRoots, scope.reconcileRoots)
-	if err := s.reconcileScannedRoots(
-		ctx,
-		folder.ID,
-		scope.reconcileRoots,
-		scope.rootInference.Snapshots,
-		pruneUnseen,
-		false,
-	); err != nil {
-		return fmt.Errorf("reconciling scanned roots for scope %q: %w", scope.reconcileRoots[0], err)
+	pruneScope := ""
+	if pruneUnseen {
+		pruneScope = scope.reconcileRoots[0]
 	}
-	if err := s.reconcileScannedGroups(ctx, folder.ID, false, scope.reconcileRoots, pruneUnseen, scope.groupInference); err != nil {
+	if err := s.reconcileScannedGroups(ctx, folder.ID, "", pruneScope, scope.groupInference); err != nil {
 		return fmt.Errorf("reconciling scanned groups for scope %q: %w", scope.reconcileRoots[0], err)
+	}
+
+	// Populated roots reconcile missing paths together after the walk.
+	// Empty roots already run then, with the confirmed cleanup policy.
+	if scope.walkedFiles > 0 {
+		return nil
 	}
 
 	// Wherever this scope's walk could not read, its picture of the disk is a
@@ -1884,25 +2382,30 @@ func (s *Scanner) applyScopedScan(
 	if len(scope.walkFailures) > 0 {
 		protectedRoots = append(append([]string(nil), protectedRoots...), scope.walkFailures...)
 	}
-	// unseenExisting is already the cataloged files the walk did not see, so
-	// there is no seen set left to check them against.
-	s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, scope.result)
-
-	staleFileIDs := collectStaleRemovedPathFileIDs(scope.unseenExisting, nil, scope.reconcileRoots)
-	if forceDeleteAll && scope.walkedFiles == 0 {
-		staleFileIDs = make([]int, 0, len(scope.unseenExisting))
-		for _, existing := range scope.unseenExisting {
-			if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
-				continue
-			}
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
+	if !forceDeleteAll {
+		s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, inventoryAt, scope.result)
+		return nil
 	}
-	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
+
+	// Delete directly: marking missing first would advance updated_at past
+	// the inventory cutoff, just like a concurrent scan restoring the file.
+	ids := make([]int, 0, len(scope.unseenExisting))
+	for _, existing := range scope.unseenExisting {
+		if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
+			scope.result.MissingSkippedProtected++
+			continue
+		}
+		ids = append(ids, existing.ID)
+	}
+	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
+	s.finishDepartures(ctx, folder, departureCleanup{ids: ids, idsBefore: inventoryAt, idsSpareHeld: len(protectedRoots) != 0})
+	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
-	scope.result.FilesDeleted += deletedFiles
+	scope.deletedContentIDs = contentIDs
+	scope.result.FilesDeleted += deleted
+	scope.result.Missing += missing
 
 	return nil
 }
@@ -1911,6 +2414,7 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 	if dst == nil || src == nil {
 		return
 	}
+	dst.deferredExtras = append(dst.deferredExtras, src.deferredExtras...)
 	dst.New += src.New
 	dst.Updated += src.Updated
 	dst.Unchanged += src.Unchanged
@@ -1924,6 +2428,12 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 			dst.Sidecars = make(SidecarListing, len(src.Sidecars))
 		}
 		dst.Sidecars.merge(src.Sidecars)
+	}
+	if src.TrickplaySidecars != nil {
+		if dst.TrickplaySidecars == nil {
+			dst.TrickplaySidecars = make(TrickplaySidecarListing, len(src.TrickplaySidecars))
+		}
+		maps.Copy(dst.TrickplaySidecars, src.TrickplaySidecars)
 	}
 }
 
@@ -1943,6 +2453,7 @@ func (s *Scanner) markMissingExcludingProtected(
 	existingFiles []scanPresence,
 	seenPaths map[string]bool,
 	protectedRoots []string,
+	inventoryAt time.Time,
 	result *ScanResult,
 ) {
 	now := time.Now().UTC()
@@ -1959,10 +2470,16 @@ func (s *Scanner) markMissingExcludingProtected(
 		if existing.MissingSince != nil {
 			continue
 		}
-		if err := s.fileRepo.MarkMissing(ctx, existing.ID, existing.FilePath, now); err != nil {
+		var err error
+		if inventoryAt.IsZero() {
+			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, true)
+		} else {
+			// A scoped scan can restore the same path while other roots walk.
+			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
+		}
+		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {
-				// This scan relinked the row to the file's new path, or it
-				// was deleted meanwhile. Either way nothing is missing here.
+				// The row was moved, protected or deleted after the walk.
 				continue
 			}
 			slog.ErrorContext(ctx, "scanner: failed to mark file missing", "component", "scanner",
@@ -1977,74 +2494,31 @@ func (s *Scanner) markMissingExcludingProtected(
 	logProtectedMissingSkips(ctx, folderID, result.MissingSkippedProtected, protectedRoots)
 }
 
-// reprobeNestedRoots re-checks the configured roots nested strictly beneath
-// parent and returns those that must now be protected, split by why.
-//
-// Root compaction folds a child mount into its parent for traversal, so a
-// child that dies after the initial probe leaves no scope of its own and is
-// never revisited by the post-walk re-probe, which only inspects scopes that
-// walked empty. Without this, a child dropping mid-scan is indistinguishable
-// from its contents having been deleted.
-//
-// Classification comes from ONE probe batch. Probing twice — once for
-// reachability, then again for emptiness — leaves a window where a child that
-// drops between the two samples is seen as reachable by the first and
-// discarded by the second (which only returns reachable-and-empty roots),
-// yielding no protection at all during exactly the disconnect this is meant
-// to catch.
-//
-// cleanupArmed mirrors the caller's rule: an unreachable child is protected
-// regardless, while a suspect-empty one yields to an explicit operator
-// confirmation.
-func (s *Scanner) reprobeNestedRoots(
+// reprobeScopeRoots checks the configured children folded into a populated
+// root. A failed walk or file read can mean the root itself disappeared
+// after listing, even if the scanner already read some of its files.
+func (s *Scanner) reprobeScopeRoots(
 	ctx context.Context,
 	folderID int,
 	configuredRoots []string,
-	parent string,
+	scope *scopedScan,
 	cleanupArmed bool,
 ) (unreachable []string, suspect []string, err error) {
-	nested := make([]string, 0)
+	parent := firstScope(scope.reconcileRoots)
+	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0
+	var recheck []string
 	for _, root := range configuredRoots {
-		if root == parent {
+		if root == parent && complete {
 			continue
 		}
-		if pathWithinAnyRoot(root, []string{parent}) {
-			nested = append(nested, root)
+		if pathWithinAnyRoot(root, scope.reconcileRoots) {
+			recheck = append(recheck, root)
 		}
 	}
-	if len(nested) == 0 {
-		return nil, nil, nil
+	if cleanupArmed {
+		return probeUnreachableRoots(ctx, folderID, recheck), nil, nil
 	}
-
-	probes := rootcheck.ProbeManyWithTimeout(ctx, nested, rootcheck.DefaultProbeTimeout)
-	unreachable = make([]string, 0)
-	emptyRoots := make([]string, 0)
-	for i, root := range nested {
-		probe := probes[i]
-		switch {
-		case !probe.Reachable:
-			logUnreachableRoot(ctx, folderID, root, probe)
-			unreachable = append(unreachable, root)
-		case probe.Empty:
-			emptyRoots = append(emptyRoots, root)
-		}
-	}
-
-	if cleanupArmed || len(emptyRoots) == 0 || s == nil || s.fileRepo == nil {
-		return unreachable, nil, nil
-	}
-	// An empty child that still owns cataloged rows is a lost mount, not an
-	// emptied library — the same rule suspectEmptyRoots applies, reusing the
-	// probe results already gathered above.
-	suspect, err = s.fileRepo.ListRootsWithCatalogedFiles(ctx, folderID, emptyRoots)
-	if err != nil {
-		return nil, nil, fmt.Errorf("listing suspect-empty nested roots for folder %d: %w", folderID, err)
-	}
-	if len(suspect) > 0 {
-		slog.WarnContext(ctx, "scanner: nested empty roots still hold cataloged files; protecting them from cleanup",
-			"component", "scanner", "folder_id", folderID, "roots", suspect)
-	}
-	return unreachable, suspect, nil
+	return s.probeScanRoots(ctx, folderID, recheck)
 }
 
 // emptyCleanupArmed reports whether the operator has armed the folder's
@@ -2301,6 +2775,12 @@ func (scope presentStateScope) predicate() (string, []any) {
 // scans. Appending a concrete path predicate lets PostgreSQL use the folder/path
 // index instead of planning an optional filter over the whole library.
 func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope presentStateScope) error {
+	return retryPresentState(ctx, func() error {
+		return s.syncPresentStateOnce(ctx, folderID, scope)
+	})
+}
+
+func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope presentStateScope) error {
 	filePredicate, scopeArgs := scope.predicate()
 	args := append([]any{folderID}, scopeArgs...)
 
@@ -2350,54 +2830,14 @@ func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope pres
 		WHERE mf.media_folder_id = $1` + filePredicate + `
 		  AND mf.missing_since IS NULL
 		  AND mf.content_id IS NOT NULL
+		  AND NOT EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
+		  )
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`,
 		},
 	}
-
-	// target_episode selects the episodes in scope; candidate then re-joins
-	// every active file of those episodes so first_seen_at and the scan-run
-	// provenance aggregate over the whole episode, not just the scanned path.
-	// It returns the parent series of the genuinely new links.
-	restoreEpisodeMembershipsSQL := `
-		WITH target_episode AS (
-			SELECT DISTINCT mf.episode_id, mf.media_folder_id
-			FROM media_files mf
-			JOIN episodes e ON e.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1` + filePredicate + `
-			  AND mf.missing_since IS NULL
-			  AND mf.episode_id IS NOT NULL
-			  AND NOT EXISTS (
-				SELECT 1 FROM episode_libraries el
-				WHERE el.episode_id = mf.episode_id
-				  AND el.media_folder_id = mf.media_folder_id
-			  )
-		),
-		candidate AS (
-			SELECT target.episode_id,
-			       target.media_folder_id,
-			       MIN(mf.created_at) AS first_seen_at,
-			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1] AS first_seen_scan_run_id
-			FROM target_episode target
-			JOIN media_files mf
-			  ON mf.episode_id = target.episode_id
-			 AND mf.media_folder_id = target.media_folder_id
-			 AND mf.missing_since IS NULL
-			GROUP BY target.episode_id, target.media_folder_id
-		),
-		inserted AS (
-			INSERT INTO episode_libraries (
-				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
-			)
-			SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
-			FROM candidate
-			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
-			RETURNING episode_id
-		)
-		SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
-		FROM inserted i
-		JOIN episodes e ON e.content_id = i.episode_id
-	`
 
 	// One transaction: a crash part-way through must not leave a row with some
 	// links cleared and its memberships unrepaired.
@@ -2413,7 +2853,7 @@ func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope pres
 		}
 	}
 	var linkedSeriesIDs []string
-	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL, args...).Scan(&linkedSeriesIDs); err != nil {
+	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL(filePredicate), args...).Scan(&linkedSeriesIDs); err != nil {
 		return fmt.Errorf("restoring episode folder memberships: %w", err)
 	}
 	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1"+filePredicate, args...)
@@ -2500,7 +2940,7 @@ func (s *Scanner) reconcileScopedLibraryMemberships(ctx context.Context, folderI
 // unreachableRoots exempts items whose files sit under a currently
 // unreachable library root from the orphan purge (membership removal still
 // happens so the items stay hidden); pass nil when every root is reachable.
-func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string) (int, int, []string, error) {
+func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string, repo *catalog.LibraryItemRepository) (int, int, []string, error) {
 	if s.episodeLibraryRepo != nil {
 		reconcileEpisodes := s.episodeLibraryRepo.RemoveStaleFolderMemberships
 		if restoreEpisodes {
@@ -2510,7 +2950,7 @@ func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int,
 			return 0, 0, nil, err
 		}
 	}
-	return s.libraryRepo.ReconcileFolderMembership(ctx, folderID, unreachableRoots)
+	return repo.ReconcileFolderMembership(ctx, folderID, unreachableRoots)
 }
 
 // sweepMissingAndReconcile finishes an audio/ebook/podcast missing-file pass:
@@ -2561,14 +3001,19 @@ func (s *Scanner) sweepProtectedRoots(ctx context.Context, folder *models.MediaF
 // protected roots already computed by sweepProtectedRoots.
 func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *models.MediaFolder, protectedRoots []string) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
-	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots)
+	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots, s.libraryRepo)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
 	if s.emptyTrashAfterScan {
+		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 		trashed, err = s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
+			return 0, removedMemberships, deletedItems, &TrashError{
+				Err:                fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err),
+				MembershipsRemoved: removedMemberships,
+				ItemsDeleted:       deletedItems,
+			}
 		}
 	}
 	if s.artworkStore != nil && len(orphanedImageDirs) > 0 {
@@ -2700,20 +3145,29 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			return err
 		}
 		honorIgnores, admit := audiobookFileScanIgnores(ctx, cleanFile, folder.Paths)
-		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
-			if err != nil {
-				return err
-			}
-			if info, statErr := fspath.Stat(scanRoot); statErr == nil && info.IsDir() {
-				if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
-					return err
-				}
-			} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-				return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
-			}
-			return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+		gone, err := mediaFileGone(cleanFile)
+		if err != nil {
+			return err
 		}
-		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
+		var vanishedPath string
+		if gone {
+			info, statErr := fspath.Stat(scanRoot)
+			switch {
+			case statErr == nil && info.IsDir():
+				// Let the book walk protect any restored sibling part before
+				// using the exact-path evidence from this file scan.
+				vanishedPath = cleanFile
+			case statErr != nil && !errors.Is(statErr, os.ErrNotExist):
+				return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
+			default:
+				if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); err != nil {
+					return err
+				} else if handled {
+					return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+				}
+			}
+		}
+		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit, vanishedPath); err != nil {
 			return err
 		}
 		return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
@@ -2743,7 +3197,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if !pathWithinAnyRoot(dir, folder.Paths) {
 			return fmt.Errorf("theme owner is outside the library")
 		}
-		return s.scanThemeSongs(ctx, folder, dir, true)
+		return s.scanThemeSongs(ctx, folder, dir, true, nil)
 	}
 	if !SupportsVideoFile(cleanFile) {
 		if reason := unsupportedVideoFileReason(cleanFile); reason != "" {
@@ -2768,8 +3222,14 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
 	// inference and matching entirely.
 	if candidate, isExtra := newWatchExtrasClassifier(folder.Type, folder.Paths).classify(cleanFile); isExtra {
-		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil)
-		if stats.Errors > 0 {
+		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil, nil)
+		// File scans have no later folder drain to hand off a pending owner.
+		var result ScanResult
+		stats.addTo(&result)
+		if err := s.RetryDeferredExtras(ctx, folder, &result); err != nil {
+			return err
+		}
+		if result.Errors > 0 {
 			return fmt.Errorf("processing extra file %s failed", cleanFile)
 		}
 		// The Upsert above already nulled this row's content/episode links as
@@ -2787,6 +3247,15 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		}
 		return nil
 	}
+	// Keep the probe and imported edition when a nested library takes
+	// over an unchanged file. Only the original owner can finish repairs.
+	if existing != nil && existing.MediaFolderID != folder.ID {
+		row := existingByPath[filePath]
+		if movePending(row.IdentityJSON) || providerCheckPending(row) {
+			return errScanIdentityChanged
+		}
+		row.transferFrom = existing.MediaFolderID
+	}
 	// A file already known to hold no video is left out before anything is
 	// inferred from its path.
 	if kept, _, _, err := s.dropNoVideoPaths(ctx, folder, []string{filePath}); err != nil {
@@ -2799,24 +3268,26 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		return fmt.Errorf("loading item statuses for file: %w", err)
 	}
 
-	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, []string{filepath.Dir(filePath)})
-	if err != nil {
-		return fmt.Errorf("loading root overrides for file: %w", err)
-	}
-	rootInference := inferRootAssignments([]string{filePath}, folder.Type, folder.ID, rootOverrides, folder.Paths...)
-	s.logRootInferenceDisagreements(rootInference.Assignments)
-
+	rootAssignments := newScanRootInference(folder.Type, folder.Paths...).add([]string{filePath})
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
 	if err != nil {
 		return fmt.Errorf("loading identity overrides for file: %w", err)
 	}
-	groupInference := inferGroupAssignments([]string{filePath}, folder.Type, folder.ID, rootInference.Assignments, identityOverrides)
+	groupInference := inferGroupAssignments([]string{filePath}, folder.Type, folder.ID, rootAssignments, identityOverrides)
 	groupOverrides, err := s.loadGroupOverrides(ctx, folder.ID)
 	if err != nil {
 		return fmt.Errorf("loading group overrides for file: %w", err)
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
-	action, _, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses, rootInference.Assignments[filepath.Clean(filePath)], groupInference.Assignments[filepath.Clean(filePath)], newExternalSubtitleDirCache(folder.Type))
+	previous := existingByPath[filePath]
+	if previous != nil && previous.transferFrom != 0 {
+		// The previous group belongs to the other library.
+		previous = nil
+	}
+	ctx = withScopedScan(ctx, false)
+	scanID := rand.Text()
+	action, reasons, err := s.processFileWithRetry(ctx, filePath, folder, existingByPath, existingContentStatuses,
+		rootAssignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), scanID)
 	if err != nil {
 		return err
 	}
@@ -2824,20 +3295,10 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
 	}
-	if err := s.reconcileScannedRoots(
-		ctx,
-		folder.ID,
-		nil,
-		rootInference.Snapshots,
-		true,
-		false,
-	); err != nil {
-		return fmt.Errorf("reconciling scanned root for file: %w", err)
+	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder, groupInference, previous, scanID, providerCheckPending(previous) || slices.Contains(reasons, "moved")); err != nil {
+		return fmt.Errorf("recording snapshots for file: %w", err)
 	}
 	scopePath := filepath.Dir(filePath)
-	if err := s.reconcileScannedGroups(ctx, folder.ID, false, []string{scopePath}, false, groupInference); err != nil {
-		return fmt.Errorf("reconciling scanned groups for file: %w", err)
-	}
 	if err := s.syncPresentFileState(ctx, folder.ID, filePath); err != nil {
 		return fmt.Errorf("syncing present library state for file: %w", err)
 	}
@@ -2859,7 +3320,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			"scope", filepath.Clean(filePath),
 		)
 	}
-	return s.scanOptionalThemeSongs(ctx, folder, filepath.Dir(filePath), true)
+	return s.scanOptionalThemeSongs(ctx, folder, filepath.Dir(filePath), true, nil)
 }
 
 // reconcileRetiredNoVideoFile finishes a single-file scan that left the file
@@ -2883,22 +3344,25 @@ func (s *Scanner) reconcileRetiredNoVideoFile(ctx context.Context, folder *model
 }
 
 func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *models.MediaFolder, filePath string) (bool, error) {
-	if gone, err := mediaFileGone(filePath); err != nil || !gone {
-		return err != nil, err
-	}
-	if s == nil || s.fileRepo == nil || folder == nil {
-		return true, fmt.Errorf("reconcile vanished file: scanner repositories not configured")
-	}
-	outcome, err := s.markVanishedFile(ctx, folder, filePath)
+	outcome, err := s.markVanishedFileIfNeeded(ctx, folder, filePath)
 	switch {
 	case err != nil:
 		return true, err
 	case outcome == vanishedFileRestored:
 		return false, nil
-	case outcome == vanishedFileUncataloged:
+	case outcome == vanishedFileUncataloged || outcome == vanishedFileMovePending:
 		return true, nil
 	}
-	if _, _, _, err := s.sweepMissingAndReconcile(ctx, folder, false); err != nil {
+	protectedRoots, err := s.sweepProtectedRoots(ctx, folder, false, nil)
+	if err != nil {
+		return true, err
+	}
+	if librarykind.IsAudiobook(folder.Type) || librarykind.IsEbook(folder.Type) {
+		err = s.sweepVanishedBookFile(ctx, folder, filePath, protectedRoots)
+	} else {
+		_, _, _, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	}
+	if err != nil {
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {
@@ -2910,6 +3374,16 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 		s.reconcileMissingEbookEnrichment(ctx, folder.ID)
 	}
 	return true, nil
+}
+
+func (s *Scanner) markVanishedFileIfNeeded(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
+	if gone, err := mediaFileGone(filePath); err != nil || !gone {
+		return vanishedFileRestored, err
+	}
+	if s == nil || s.fileRepo == nil || folder == nil {
+		return vanishedFileNeedsSweep, errors.New("reconcile vanished file: scanner repositories not configured")
+	}
+	return s.markVanishedFile(ctx, folder, filePath)
 }
 
 // mediaFileGone reports whether no file exists at filePath.
@@ -2931,6 +3405,7 @@ const (
 	vanishedFileNeedsSweep  vanishedFileOutcome = iota // marked missing or already missing
 	vanishedFileRestored                               // the file is back on disk
 	vanishedFileUncataloged                            // no row records the path
+	vanishedFileMovePending                            // a destination scan must retry the move
 )
 
 // markVanishedFile marks missing the row of a file found gone from disk.
@@ -2942,9 +3417,21 @@ const (
 // unmarked, so the check runs once more with a new time: a file still gone
 // is then marked. If the row is written again before that mark too, the scan
 // fails rather than report success with the file still listed.
+//
+// Under a library root that is unreachable or empty the check says
+// nothing about the file, so a present row stays listed and the scan fails.
+// The next scan that finds the root back settles the file. A root emptied on
+// purpose looks the same: a library scan reports it, and an administrator
+// confirms the cleanup.
 func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
 	const attempts = 2
 	for attempt := 1; attempt <= attempts; attempt++ {
+		// The caller found the file gone before this check. Look for it again
+		// after, so a root that comes back in between shows the file present.
+		offlineRoots, err := s.offlineRootsOf(ctx, folder, filePath)
+		if err != nil {
+			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
+		}
 		checkedAt, err := s.scanInventoryTime(ctx)
 		if err != nil {
 			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
@@ -2964,19 +3451,63 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 		if file.MediaFolderID != folder.ID {
 			return vanishedFileNeedsSweep, fmt.Errorf("vanished media file %s belongs to library %d, not %d", filePath, file.MediaFolderID, folder.ID)
 		}
-		if file.MissingSince != nil {
-			return vanishedFileNeedsSweep, nil
+		if movePending(file.IdentityJSON) {
+			return vanishedFileMovePending, nil
 		}
-		err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
-		if errors.Is(err, ErrFileNotFound) {
-			continue
+		if file.MissingSince == nil {
+			if len(offlineRoots) > 0 {
+				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
+					filePath, strings.Join(offlineRoots, ", "))
+			}
+			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			if errors.Is(err, ErrFileNotFound) {
+				continue
+			}
+			if err != nil {
+				return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: %w", filePath, err)
+			}
 		}
-		if err != nil {
-			return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: %w", filePath, err)
+		previous := scanStateFromMediaFile(file)
+		if providerCheckPending(previous) {
+			if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, previous); err != nil {
+				return vanishedFileNeedsSweep, err
+			}
+			// A restored path may next be discovered by a nested library.
+			// Finish the pending check while its original owner still has the row.
+			return vanishedFileNeedsSweep, recheckGroupSnapshot(ctx, s.fileRepo.Pool(), folder, previous, &previous.IdentityJSON)
 		}
-		return vanishedFileNeedsSweep, nil
+		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, previous)
 	}
 	return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: its row changed during each of %d attempts", filePath, attempts)
+}
+
+// offlineRootsOf returns the configured library roots holding filePath that
+// are unreachable or empty. It is for a file with a row in the catalog, so an
+// empty root is suspect without asking the catalog.
+func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder, filePath string) ([]string, error) {
+	configuredPaths, err := s.configuredFolderPaths(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	var holding, offline []string
+	for _, root := range cleanScanRoots(configuredPaths) {
+		if pathWithinAnyRoot(filePath, []string{root}) {
+			holding = append(holding, root)
+		}
+	}
+	// Callers share a probe in progress, so the first can be one that began
+	// listing the root before its mount was lost. The second cannot.
+	for range 2 {
+		for i, probe := range rootcheck.ProbeRoots(ctx, holding) {
+			if !probe.Reachable || probe.Empty {
+				offline = append(offline, holding[i])
+			}
+		}
+		if len(offline) > 0 {
+			break
+		}
+	}
+	return offline, nil
 }
 
 func (s *Scanner) syncVanishedVideoQueues(ctx context.Context, folderID int, filePath string) error {
@@ -3067,18 +3598,11 @@ func (s *Scanner) folderEnabledState(ctx context.Context, folderID int) (bool, e
 	if s == nil || s.folderRepo == nil || folderID <= 0 {
 		return true, nil
 	}
-	folder, err := s.folderRepo.GetByID(ctx, folderID)
-	switch {
-	case errors.Is(err, catalog.ErrFolderNotFound):
-		return false, err
-	case err != nil:
-		return false, err
-	case folder == nil:
-		return false, catalog.ErrFolderNotFound
-	default:
-		return folder.Enabled, nil
-	}
+	return s.folderRepo.IsEnabled(ctx, folderID)
 }
+
+// batchConfirmationKey defers subtree sightings on the first pass only.
+type batchConfirmationKey struct{}
 
 // fileAction represents what happened when processing a file.
 type fileAction int
@@ -3087,12 +3611,42 @@ const (
 	actionNew fileAction = iota
 	actionUpdated
 	actionUnchanged
+	actionConfirm
 	// actionNoVideo is a file in a video library that holds no video stream
 	// and was left out of the catalog (see no_video.go).
 	// actionNoVideoRetired is one whose present row was marked missing.
 	actionNoVideo
 	actionNoVideoRetired
 )
+
+// processFileWithRetry retries a stale metadata update once and counts
+// the file only when its last attempt finishes.
+func (s *Scanner) processFileWithRetry(
+	ctx context.Context,
+	filePath string,
+	folder *models.MediaFolder,
+	existingByPath map[string]*scanStateFile,
+	existingContentStatuses map[string]string,
+	assignment fileRootAssignment,
+	groupAssignment fileGroupAssignment,
+	subtitleCache *externalSubtitleDirCache,
+	scanID string,
+) (fileAction, []string, error) {
+	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
+		assignment, groupAssignment, subtitleCache, scanID)
+	if changed, ok := errors.AsType[*scanRevisionChangedError](err); ok {
+		// A concurrent inventory could have marked the row missing while
+		// we listed its subtitles. Stat the file and check its sidecars
+		// again before deciding whether to restore it.
+		fresh := map[string]*scanStateFile{filePath: changed.current}
+		action, reasons, err = s.processFile(ctx, filePath, folder, fresh, existingContentStatuses,
+			assignment, groupAssignment, newExternalSubtitleDirCache(folder.Type), scanID)
+	}
+	if action != actionConfirm {
+		observeFile(action, err)
+	}
+	return action, reasons, err
+}
 
 // processFile handles a single file: checks if it changed, gathers hints,
 // probes it, and upserts it.
@@ -3105,9 +3659,21 @@ func (s *Scanner) processFile(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	subtitleCache *externalSubtitleDirCache,
-) (resultAction fileAction, resultWarnings []string, resultErr error) {
-	defer func() { observeFile(resultAction, resultErr) }()
-	// Stat the file.
+	scanID string,
+) (fileAction, []string, error) {
+	// A full scan can start after this stat but before confirmation. Bound
+	// immediate sightings by database time before the stat, including retries
+	// of a failed batch. Workers in a batch get their timestamp at recheck.
+	batch, _ := ctx.Value(batchConfirmationKey{}).(bool)
+	scoped, _ := ctx.Value(scopedScanKey{}).(bool)
+	var observedAt time.Time
+	if scoped && !batch && existingByPath[filePath] != nil {
+		at, err := s.scanInventoryTime(ctx)
+		if err != nil {
+			return 0, nil, err
+		}
+		observedAt = at
+	}
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		return 0, nil, fmt.Errorf("stat %s: %w", filePath, err)
@@ -3157,16 +3723,47 @@ func (s *Scanner) processFile(
 		return keepUnlistedSidecars(stored.ExternalSubtitles, found), nil
 	}
 
+	// A relink commits before a single-file scan can check the group's tags.
+	// Carry the check through repeat attempts, even when the file needs a
+	// fresh probe or an identity rewrite before the snapshot can be retried.
+	previous := existingByPath[filePath]
+	pending := providerCheckPending(previous)
+	if pending {
+		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, previous); err != nil {
+			return 0, nil, fmt.Errorf("%w: %w", errScanRecoveryFailed, err)
+		}
+	}
+	if pending && scanID == "" {
+		repaired := *previous
+		if err := recheckGroupSnapshot(ctx, s.fileRepo.Pool(), folder, previous, &repaired.IdentityJSON); err != nil {
+			return 0, nil, fmt.Errorf("%w: %w", errScanRecoveryFailed, err)
+		}
+		previous = &repaired
+		pending = providerCheckPending(previous)
+	}
+	departure := departedGroup(previous, groupAssignment, scanID != "")
+	if pending || departure != nil {
+		groupAssignment, err = withProviderCheck(groupAssignment, departure, scanID)
+		if err != nil {
+			return 0, nil, fmt.Errorf("recording pending provider check for %s: %w", filePath, err)
+		}
+	}
+
 	// Check if unchanged (same size) only when playback-critical probe data
 	// is already present or this scanner cannot repair it on this node. This
 	// lets rescans repair legacy rows when local ffprobe metadata is available
 	// without forcing endless rewrites on nodes that cannot probe.
 	if existing, ok := existingByPath[filePath]; ok {
+		// The directory retry can have cleared the repair flags. Use its
+		// returned identity without changing the batch shared by workers.
+		if previous != existing {
+			existing = previous
+		}
 		// A missing row may be a retitle's stand-in, and the file the one that
 		// left it; that row takes its path back before anything probes the
 		// file onto the stand-in.
 		if existing.MissingSince != nil {
-			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, groupAssignment, loadExternalSubs)
+			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, groupAssignment, loadExternalSubs, scanID)
 			if err != nil {
 				// Left for a later scan; see reclaimStandIn.
 				return 0, nil, err
@@ -3175,43 +3772,49 @@ func (s *Scanner) processFile(
 				return actionUpdated, []string{"moved"}, nil
 			}
 		}
+		identity := newScanFileIdentity(filePath, folder.Type, assignment, existing)
 		currentExternalSubtitlePaths := externalSubtitleInfoPaths(loadExternalSubs())
-		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, assignment, groupAssignment, folder.Type, s.ffprobePath != "")
-		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") {
-			return actionUnchanged, nil, nil
-		}
-		if len(updateReasons) == 0 {
-			return actionUnchanged, nil, nil
+		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, identity, groupAssignment, s.ffprobePath != "")
+		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") || len(updateReasons) == 0 {
+			// A full scan may have missed this path before it was restored.
+			// Record scoped observations even for unchanged bytes.
+			if batch {
+				return actionConfirm, nil, nil
+			}
+			if s.confirmUnchangedFilesAt(ctx, folder.ID, []string{filePath}, &observedAt) {
+				return actionUnchanged, nil, nil
+			}
+			updateReasons = append(updateReasons, "was_missing")
 		}
 
-		// Metadata-only fast path: when the only thing that changed is the
-		// derived identity/grouping (root or content-group-key reassignment),
-		// the media bytes are untouched and existing probe data is still valid.
-		// Rewrite just the identity columns in place — no ffprobe, no OSHash,
-		// no probe-column churn. This decouples identity/grouping-scheme changes
-		// from probing: a library-wide group-key scheme bump (see #319) converges
-		// the stored keys on the next scan without a full-library ffprobe storm.
-		if identityOnlyFastPathEligible(existing, updateReasons) {
-			mf := models.MediaFile{
-				MediaFolderID: folder.ID,
-				FilePath:      filePath,
+		// Sidecars and grouping changes leave the video's own probe, hash
+		// and markers valid. Use the same guarded write after a failed repair.
+		persistMetadata := func(withSubtitles bool) (bool, error) {
+			mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
+			identity.populate(&mf, groupAssignment)
+			update := s.fileRepo.UpdateIdentity
+			if withSubtitles {
+				subs, err := externalSubsToStore()
+				if err != nil {
+					return false, err
+				}
+				mf.ExternalSubtitles = subs
+				update = s.fileRepo.UpdateIdentityAndExternalSubtitles
 			}
-			populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
-			applied, persistErr := persistIdentityUpdate(&mf,
-				func(file models.MediaFile) (int, error) { return s.fileRepo.UpdateIdentity(ctx, file) },
+			return persistIdentityUpdate(&mf,
+				func(file models.MediaFile) (int, error) { return update(ctx, existing, file) },
 				func(file *models.MediaFile) error { return s.enqueueMetadataWork(ctx, folder, file) },
 			)
-			switch {
-			case persistErr != nil:
+		}
+		if withSubtitles, ok := metadataOnlyUpdate(existing, updateReasons); ok {
+			applied, persistErr := persistMetadata(withSubtitles)
+			if persistErr != nil {
 				return 0, nil, fmt.Errorf("persisting identity update for file %s: %w", filePath, persistErr)
-			case applied:
-				return actionUpdated, updateReasons, nil
-			default:
-				// The row vanished between the scan-state snapshot and this
-				// write (concurrent delete). Fall through to the full path,
-				// whose upsert re-ingests the file in this scan — the old
-				// behavior before the fast path existed.
 			}
+			if applied {
+				return actionUpdated, updateReasons, nil
+			}
+			// A concurrent delete removed the row. Reimport the file below.
 		}
 
 		action := actionUpdated
@@ -3220,12 +3823,12 @@ func (s *Scanner) processFile(
 		fileHash := hints.FileHash
 
 		// Try to get probe data.
-		probe, probeSource, probeRejected := s.probeFile(ctx, filePath)
+		rejectionStands := probeRejectionStands(existing, fileSize, fileModifiedAt)
+		probe, probeSource, probeRejected := s.probeFile(ctx, filePath, rejectionStands)
 		probe, noVideo := s.confirmNoVideo(ctx, folder, filePath, probe)
 		if noVideo {
 			return s.excludeNoVideoFile(ctx, folder, existing, noVideoFile{FilePath: filePath, FileSize: fileSize, FileModifiedAt: fileModifiedAt, FileHash: fileHash})
 		}
-		rejectionStands := probeRejectionStands(existing, fileSize, fileModifiedAt)
 		if shouldPreserveExistingProbeAfterProbeFailure(updateReasons, probe, rejectionStands) {
 			if probeRejected {
 				// Nothing else about the row changes here, so the rejection
@@ -3240,19 +3843,7 @@ func (s *Scanner) processFile(
 			// standing rejection has no probe_repair reason, so every reason
 			// it has is an identity or subtitle change to write.
 			if rejectionStands || len(updateReasons) > 1 {
-				mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
-				populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
-				externalSubtitles, err := externalSubsToStore()
-				if err != nil {
-					return 0, nil, err
-				}
-				mf.ExternalSubtitles = externalSubtitles
-				applied, persistErr := persistIdentityUpdate(&mf,
-					func(file models.MediaFile) (int, error) {
-						return s.fileRepo.UpdateIdentityAndExternalSubtitles(ctx, file)
-					},
-					func(file *models.MediaFile) error { return s.enqueueMetadataWork(ctx, folder, file) },
-				)
+				applied, persistErr := persistMetadata(true)
 				switch {
 				case persistErr != nil:
 					return 0, nil, fmt.Errorf("persisting identity update for file %s: %w", filePath, persistErr)
@@ -3287,7 +3878,7 @@ func (s *Scanner) processFile(
 			FileModifiedAt: &fileModifiedAt,
 			FileHash:       fileHash,
 		}
-		populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
+		identity.populate(&mf, groupAssignment)
 
 		// Apply probe data if available.
 		if probe != nil {
@@ -3303,7 +3894,7 @@ func (s *Scanner) processFile(
 
 		mf.ExternalSubtitles = externalSubtitles
 
-		upserted, upsertErr := s.fileRepo.Upsert(ctx, mf)
+		upserted, upsertErr := s.upsertScannedFile(ctx, mf, previous)
 		if upsertErr != nil {
 			return 0, nil, fmt.Errorf("upserting file %s: %w", filePath, upsertErr)
 		}
@@ -3335,12 +3926,16 @@ func (s *Scanner) processFile(
 	hints := s.gatherHints(filePath)
 	fileHash := hints.FileHash
 
-	if s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs) {
+	relinked, err := s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, scanID)
+	if err != nil {
+		return 0, nil, fmt.Errorf("relinking moved file %s: %w", filePath, err)
+	}
+	if relinked {
 		return actionUpdated, []string{"moved"}, nil
 	}
 
 	// Try to get probe data.
-	probe, probeSource, probeRejected := s.probeFile(ctx, filePath)
+	probe, probeSource, probeRejected := s.probeFile(ctx, filePath, false)
 	probe, noVideo := s.confirmNoVideo(ctx, folder, filePath, probe)
 	if noVideo {
 		return s.excludeNoVideoFile(ctx, folder, nil, noVideoFile{FilePath: filePath, FileSize: fileSize, FileModifiedAt: fileModifiedAt, FileHash: fileHash})
@@ -3373,7 +3968,8 @@ func (s *Scanner) processFile(
 	}
 	// This branch only runs when the path is absent from existingByPath, so
 	// there is no prior row to preserve import editions from.
-	populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, nil)
+	identity := newScanFileIdentity(filePath, folder.Type, assignment, nil)
+	identity.populate(&mf, groupAssignment)
 
 	// Apply probe data if available.
 	if probe != nil {
@@ -3389,7 +3985,7 @@ func (s *Scanner) processFile(
 	mf.ExternalSubtitles = externalSubtitleModels(externalSubs)
 
 	// Upsert into DB.
-	upserted, upsertErr := s.fileRepo.Upsert(ctx, mf)
+	upserted, upsertErr := s.upsertScannedFile(ctx, mf, previous)
 	if upsertErr != nil {
 		return 0, nil, fmt.Errorf("upserting file %s: %w", filePath, upsertErr)
 	}
@@ -3427,27 +4023,31 @@ func populateScanIdentity(
 	groupAssignment fileGroupAssignment,
 	existing *scanStateFile,
 ) {
-	if assignment.RootPath != "" {
-		mf.CanonicalRootPath = filepath.Clean(assignment.RootPath)
-	} else if root, ok := naming.DetectCanonicalRoot(filePath, folderType, assignment.LibraryRootPath); ok {
-		mf.CanonicalRootPath = filepath.Clean(root.RootPath)
+	identity := newScanFileIdentity(filePath, folderType, assignment, existing)
+	identity.populate(mf, groupAssignment)
+}
+
+// scanFileIdentity holds the name-derived values shared by the scan-state
+// comparison and any later write for this file.
+type scanFileIdentity struct {
+	filePath, folderType, libraryRootPath string
+	rootPath                              string
+	variant                               *naming.VariantHints
+	filename                              *naming.FilenameHints
+}
+
+func newScanFileIdentity(filePath, folderType string, assignment fileRootAssignment, existing *scanStateFile) scanFileIdentity {
+	identity := scanFileIdentity{
+		filePath: filePath, folderType: folderType, libraryRootPath: assignment.LibraryRootPath,
+		rootPath: assignment.RootPath,
 	}
-	mf.ObservedRootPath = filepath.Clean(groupAssignment.ObservedRootPath)
-	mf.ContentGroupKey = groupAssignment.ContentGroupKey
-	mf.GroupKeyVersion = groupAssignment.GroupKeyVersion
-	mf.BaseTitle = groupAssignment.BaseTitle
-	mf.BaseYear = groupAssignment.BaseYear
-	mf.BaseType = groupAssignment.BaseType
-	mf.IdentityConfidence = groupAssignment.Confidence
-	mf.IdentityJSON = append([]byte(nil), groupAssignment.EvidenceJSON...)
-	if filenameHints := naming.ParseFilename(filePath, folderType, assignment.LibraryRootPath); filenameHints != nil &&
-		filenameHints.Type == "series" && filenameHints.EpisodeNum > 0 {
-		mf.SeasonNumber = filenameHints.SeasonNum
-		mf.EpisodeNumber = filenameHints.EpisodeNum
+	if identity.rootPath == "" {
+		if root, ok := naming.DetectCanonicalRoot(filePath, folderType, assignment.LibraryRootPath); ok {
+			identity.rootPath = root.RootPath
+		}
 	}
-	variantHints := naming.ParseVariantHints(filePath, folderType, assignment.LibraryRootPath)
 	if existing != nil && existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		variantHints = &naming.VariantHints{
+		identity.variant = &naming.VariantHints{
 			EditionRaw:            existing.EditionRaw,
 			EditionKey:            existing.EditionKey,
 			EditionSource:         existing.EditionSource,
@@ -3458,7 +4058,34 @@ func populateScanIdentity(
 			MultiEpisodeStart:     existing.MultiEpisodeStart,
 			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
 		}
+	} else {
+		identity.variant = naming.ParseVariantHints(filePath, folderType, assignment.LibraryRootPath)
 	}
+	return identity
+}
+
+func (identity *scanFileIdentity) populate(mf *models.MediaFile, groupAssignment fileGroupAssignment) {
+	if identity.rootPath != "" {
+		mf.CanonicalRootPath = filepath.Clean(identity.rootPath)
+	}
+	mf.ObservedRootPath = filepath.Clean(groupAssignment.ObservedRootPath)
+	mf.ContentGroupKey = groupAssignment.ContentGroupKey
+	mf.GroupKeyVersion = groupAssignment.GroupKeyVersion
+	mf.BaseTitle = groupAssignment.BaseTitle
+	mf.BaseYear = groupAssignment.BaseYear
+	mf.BaseType = groupAssignment.BaseType
+	mf.IdentityConfidence = groupAssignment.Confidence
+	mf.IdentityJSON = append([]byte(nil), groupAssignment.EvidenceJSON...)
+	if !librarykind.IsMovie(identity.folderType) {
+		if identity.filename == nil {
+			identity.filename = naming.ParseFilename(identity.filePath, identity.folderType, identity.libraryRootPath)
+		}
+		if filename := identity.filename; filename != nil && filename.Type == seriesBaseType && filename.EpisodeNum > 0 {
+			mf.SeasonNumber = filename.SeasonNum
+			mf.EpisodeNumber = filename.EpisodeNum
+		}
+	}
+	variantHints := identity.variant
 	if variantHints != nil {
 		mf.EditionRaw = variantHints.EditionRaw
 		mf.EditionKey = variantHints.EditionKey
@@ -3472,41 +4099,33 @@ func populateScanIdentity(
 	}
 }
 
-// identityOnlyUpdateReasons reports whether every update reason is a pure
-// identity/grouping reclassification (root or content-group-key reassignment)
-// that can be persisted without re-probing the media bytes. Any other reason —
-// size/mtime change, a reappeared file, missing-probe repair, or a subtitle
-// sidecar change — needs the full update path that re-reads the file. Returns
-// false for an empty slice (nothing to update).
-func identityOnlyUpdateReasons(reasons []string) bool {
-	if len(reasons) == 0 {
-		return false
+const (
+	externalSubtitleChanged = "external_subtitle_changed"
+	externalSubtitleMissing = "external_subtitle_missing"
+)
+
+// metadataOnlyUpdate reports whether to write the subtitle list and whether
+// the scan can use a metadata update. A full upsert clears extra linkage when
+// a file becomes primary content and fills a missing OSHash and its markers.
+func metadataOnlyUpdate(existing *scanStateFile, reasons []string) (withSubtitles, ok bool) {
+	if len(reasons) == 0 || existing.ExtraID != "" || existing.FileHash == "" {
+		return false, false
 	}
 	for _, reason := range reasons {
 		switch reason {
 		case "group_assignment_changed", "root_assignment_changed":
+		case externalSubtitleChanged, externalSubtitleMissing:
+			// A standing rejection suppresses the probe_repair reason.
+			// Keep the chance to confirm or clear it on a sidecar rescan.
+			if existing.ProbeFailedAt != nil || existing.ProbeUpdatedAt == nil {
+				return false, false
+			}
+			withSubtitles = true
 		default:
-			return false
+			return false, false
 		}
 	}
-	return true
-}
-
-// identityOnlyFastPathEligible reports whether an existing row may take the
-// metadata-only update path (UpdateIdentity, no probe) for the given reasons.
-// Beyond the reasons being pure identity/grouping reassignments, the row
-// itself must not need the full path's side effects:
-//
-//   - A row still linked as an extra is being reclassified as primary content
-//     (extras never reach processFile); only the full upsert clears the extra
-//     linkage so the file can re-enter matching.
-//   - A row without an OSHash needs the full path once — it backfills the hash
-//     and fetches the hash-keyed S3 intro/credits markers, which no later scan
-//     reason would ever repair.
-func identityOnlyFastPathEligible(existing *scanStateFile, reasons []string) bool {
-	return identityOnlyUpdateReasons(reasons) &&
-		existing.ExtraID == "" &&
-		existing.FileHash != ""
+	return withSubtitles, true
 }
 
 // scanStateUpdateReasons lists why a scan must write an existing file's row.
@@ -3526,9 +4145,8 @@ func scanStateUpdateReasons(
 	fileModifiedAt time.Time,
 	currentExternalSubtitlePaths []string,
 	externalSubtitlesChecked bool,
-	assignment fileRootAssignment,
+	identity scanFileIdentity,
 	groupAssignment fileGroupAssignment,
-	libraryType string,
 	canRepairProbe bool,
 ) []string {
 	if existing == nil {
@@ -3545,17 +4163,24 @@ func scanStateUpdateReasons(
 	if existing.MissingSince != nil {
 		reasons = append(reasons, "was_missing")
 	}
-	if scanStateNeedsProbeRepair(existing, fileSize, fileModifiedAt, canRepairProbe) {
-		reasons = append(reasons, "probe_repair")
-	}
+	sidecarReason := ""
 	if externalSubtitlesChecked {
 		if !sameStringSet(existing.ExternalSubtitlePaths, currentExternalSubtitlePaths) {
-			reasons = append(reasons, "external_subtitle_changed")
+			sidecarReason = externalSubtitleChanged
 		}
 	} else if hasMissingExternalSubtitlePath(existing.ExternalSubtitlePaths) {
-		reasons = append(reasons, "external_subtitle_missing")
+		sidecarReason = externalSubtitleMissing
 	}
-	if scanStateRootAssignmentChanged(existing, assignment, libraryType) {
+	// A sidecar change used to repair missing color range. Keep that
+	// opportunity without probing every legacy row on an ordinary scan.
+	if scanStateNeedsProbeRepair(existing, fileSize, fileModifiedAt, canRepairProbe) ||
+		(sidecarReason != "" && canRepairProbe && existing.MissingColorRange && !probeRejectionStands(existing, fileSize, fileModifiedAt)) {
+		reasons = append(reasons, "probe_repair")
+	}
+	if sidecarReason != "" {
+		reasons = append(reasons, sidecarReason)
+	}
+	if existing.transferFrom != 0 || scanStateRootAssignmentChanged(existing, identity) {
 		reasons = append(reasons, "root_assignment_changed")
 	}
 	if scanStateGroupAssignmentChanged(existing, groupAssignment) {
@@ -3646,73 +4271,6 @@ func shouldSkipStableConfirmedScanState(
 		return false
 	}
 	if scanStateNeedsProbeRepair(existing, fileSize, fileModifiedAt, canRepairProbe) {
-		return false
-	}
-	if len(updateReasons) > 0 {
-		return false
-	}
-	return true
-}
-
-func scannerUpdateReasons(
-	existing *models.MediaFile,
-	fileSize int64,
-	fileModifiedAt time.Time,
-	assignment fileRootAssignment,
-	groupAssignment fileGroupAssignment,
-	libraryType string,
-	canRepairProbe bool,
-) []string {
-	if existing == nil {
-		return nil
-	}
-
-	reasons := make([]string, 0, 6)
-	if existing.FileSize != fileSize {
-		reasons = append(reasons, "size_changed")
-	}
-	if !sameFileModifiedAt(existing.FileModifiedAt, fileModifiedAt) {
-		reasons = append(reasons, "mtime_changed")
-	}
-	if existing.MissingSince != nil {
-		reasons = append(reasons, "was_missing")
-	}
-	if canRepairProbe && NeedsCriticalProbeRepair(existing) {
-		reasons = append(reasons, "probe_repair")
-	}
-	if rootAssignmentChanged(existing, assignment, libraryType) {
-		reasons = append(reasons, "root_assignment_changed")
-	}
-	if groupAssignmentChanged(existing, groupAssignment) {
-		reasons = append(reasons, "group_assignment_changed")
-	}
-	return reasons
-}
-
-func shouldSkipStableConfirmedFile(
-	existing *models.MediaFile,
-	itemStatus string,
-	fileSize int64,
-	fileModifiedAt time.Time,
-	updateReasons []string,
-	canRepairProbe bool,
-) bool {
-	if existing == nil || existing.ContentID == "" {
-		return false
-	}
-	if !strings.EqualFold(strings.TrimSpace(itemStatus), "matched") {
-		return false
-	}
-	if existing.FileSize != fileSize {
-		return false
-	}
-	if !sameFileModifiedAt(existing.FileModifiedAt, fileModifiedAt) {
-		return false
-	}
-	if existing.MissingSince != nil {
-		return false
-	}
-	if canRepairProbe && NeedsCriticalProbeRepair(existing) {
 		return false
 	}
 	if len(updateReasons) > 0 {
@@ -3817,7 +4375,7 @@ func shouldPreserveExistingProbeAfterProbeFailure(updateReasons []string, probe 
 		switch reason {
 		case "probe_repair":
 			foundRepair = true
-		case "group_assignment_changed", "root_assignment_changed", "external_subtitle_changed", "external_subtitle_missing":
+		case "group_assignment_changed", "root_assignment_changed", externalSubtitleChanged, externalSubtitleMissing:
 		default:
 			return false
 		}
@@ -3903,6 +4461,10 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 		if strings.TrimSpace(file.ObservedRootPath) == "" {
 			return nil
 		}
+		if dirty, ok := ctx.Value(seriesQueueBatchKey{}).(*atomic.Bool); ok {
+			dirty.Store(true)
+			return nil
+		}
 		if err := s.metadataQueue.EnqueueSeriesRoot(ctx, folder.ID, file.ObservedRootPath); err != nil {
 			return err
 		}
@@ -3916,180 +4478,49 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 	return nil
 }
 
+// reconcileScannedGroups makes the stored group snapshots match what this scan
+// inferred, one Reconcile per table. A non-empty writeScope limits the write to
+// the rows at or under it; empty writes every row the scan inferred. A non-empty
+// pruneScope also deletes the stored rows at or under it that the scan did not
+// see. Callers pass an empty pruneScope when the walk could not read part of the
+// tree: the observed set is then a lower bound, and pruning against it drops
+// snapshots for media that is still there.
+// A subtree scan passes its scope as writeScope, whether or not its walk was
+// complete: it infers a group above the scope from the walked files only, and
+// writing that row would replace its file count with a partial one. Full scans
+// pass no scope. Single-file scans use seedFileSnapshots instead.
 func (s *Scanner) reconcileScannedGroups(
 	ctx context.Context,
 	folderID int,
-	fullFolderScan bool,
-	scopeRoots []string,
-	deleteMissingInScope bool,
+	writeScope string,
+	pruneScope string,
 	groups groupInferenceResult,
 ) error {
 	if s == nil {
 		return nil
 	}
+	scanned, locations, groupLocations := groups.ScannedGroups, groups.Locations, groups.GroupLocations
+	if writeScope != "" {
+		scanned = rowsWithinScope(scanned, writeScope, scannedGroupSnapshot.scopePath)
+		locations = rowsWithinScope(locations, writeScope, observedLocationSnapshot.scopePath)
+		groupLocations = rowsWithinScope(groupLocations, writeScope, groupLocationSnapshot.scopePath)
+	}
 	if s.groupSnapshotRepo != nil {
-		if fullFolderScan {
-			if err := s.groupSnapshotRepo.ReplaceForFolder(ctx, folderID, groups.ScannedGroups); err != nil {
-				return err
-			}
-		} else if deleteMissingInScope {
-			for _, scope := range scopeRoots {
-				if err := s.groupSnapshotRepo.ReplaceInScope(ctx, folderID, scope, filterScannedGroupsByScope(groups.ScannedGroups, scope)); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := s.groupSnapshotRepo.UpsertMany(ctx, groups.ScannedGroups); err != nil {
-				return err
-			}
-		}
-	}
-	if s.locationRepo != nil {
-		if fullFolderScan {
-			if err := s.locationRepo.ReplaceForFolder(ctx, folderID, groups.Locations); err != nil {
-				return err
-			}
-		} else if deleteMissingInScope {
-			for _, scope := range scopeRoots {
-				if err := s.locationRepo.ReplaceInScope(ctx, folderID, scope, filterObservedLocationsByScope(groups.Locations, scope)); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := s.locationRepo.UpsertMany(ctx, groups.Locations); err != nil {
-				return err
-			}
-		}
-	}
-	if s.groupLocationRepo != nil {
-		if fullFolderScan {
-			if err := s.groupLocationRepo.ReplaceForFolder(ctx, folderID, groups.GroupLocations); err != nil {
-				return err
-			}
-		} else if deleteMissingInScope {
-			for _, scope := range scopeRoots {
-				if err := s.groupLocationRepo.ReplaceInScope(ctx, folderID, scope, filterGroupLocationsByScope(groups.GroupLocations, scope)); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := s.groupLocationRepo.UpsertMany(ctx, groups.GroupLocations); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func filterScannedGroupsByScope(groups []models.ScannedMediaGroup, scopePath string) []models.ScannedMediaGroup {
-	filtered := make([]models.ScannedMediaGroup, 0, len(groups))
-	for _, group := range groups {
-		if pathWithinAnyRoot(group.SampleObservedRootPath, []string{scopePath}) {
-			filtered = append(filtered, group)
-		}
-	}
-	return filtered
-}
-
-func filterObservedLocationsByScope(locations []models.ObservedMediaLocation, scopePath string) []models.ObservedMediaLocation {
-	filtered := make([]models.ObservedMediaLocation, 0, len(locations))
-	for _, location := range locations {
-		if pathWithinAnyRoot(location.ObservedRootPath, []string{scopePath}) {
-			filtered = append(filtered, location)
-		}
-	}
-	return filtered
-}
-
-func filterGroupLocationsByScope(locations []models.MediaGroupLocation, scopePath string) []models.MediaGroupLocation {
-	filtered := make([]models.MediaGroupLocation, 0, len(locations))
-	for _, location := range locations {
-		if pathWithinAnyRoot(location.ObservedRootPath, []string{scopePath}) {
-			filtered = append(filtered, location)
-		}
-	}
-	return filtered
-}
-
-// reconcileScannedRoots upserts the root snapshots this scan observed and,
-// when pruneUnseen is set, deletes the snapshots that it did not.
-// When isFullScan is true, unobserved snapshots across the entire folder are pruned.
-// Otherwise, only snapshots under the scoped roots are pruned.
-// Callers must pass pruneUnseen=false when the walk could not read part of the
-// tree: the observed set is then a lower bound, and pruning against it drops
-// snapshots for media that is still there.
-func (s *Scanner) reconcileScannedRoots(
-	ctx context.Context,
-	folderID int,
-	scopeRoots []string,
-	roots []models.ScannedMediaRoot,
-	pruneUnseen bool,
-	isFullScan bool,
-) error {
-	if s == nil || s.rootSnapshotRepo == nil {
-		return nil
-	}
-
-	if err := s.rootSnapshotRepo.UpsertMany(ctx, roots); err != nil {
-		return err
-	}
-
-	if !pruneUnseen {
-		return nil
-	}
-
-	if isFullScan {
-		seenAllRoots := make([]string, 0, len(roots))
-		for _, root := range roots {
-			seenAllRoots = append(seenAllRoots, root.RootPath)
-		}
-		return s.rootSnapshotRepo.DeleteMissingByFolder(ctx, folderID, seenAllRoots)
-	}
-
-	seenByScope := make(map[string][]string, len(scopeRoots))
-	for _, scope := range scopeRoots {
-		seenByScope[scope] = []string{}
-	}
-
-	for _, root := range roots {
-		for scope := range seenByScope {
-			if pathWithinAnyRoot(root.RootPath, []string{scope}) {
-				seenByScope[scope] = append(seenByScope[scope], root.RootPath)
-			}
-		}
-	}
-
-	for scope, seenRoots := range seenByScope {
-		if err := s.rootSnapshotRepo.DeleteMissingInScope(ctx, folderID, scope, seenRoots); err != nil {
+		if err := s.groupSnapshotRepo.Reconcile(ctx, folderID, scanned, pruneScope); err != nil {
 			return err
 		}
 	}
-
-	return nil
-}
-
-func (s *Scanner) loadRootOverrides(
-	ctx context.Context,
-	folderID int,
-	scopeRoots []string,
-) (map[string]models.MediaRootOverride, error) {
-	overridesByRoot := map[string]models.MediaRootOverride{}
-	if s == nil || s.rootOverrideRepo == nil || folderID <= 0 {
-		return overridesByRoot, nil
-	}
-
-	overrides, err := s.rootOverrideRepo.ListByFolder(ctx, folderID)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, override := range overrides {
-		if len(scopeRoots) > 0 && !pathWithinAnyRoot(override.RootPath, scopeRoots) {
-			continue
+	if s.locationRepo != nil {
+		if err := s.locationRepo.Reconcile(ctx, folderID, locations, pruneScope); err != nil {
+			return err
 		}
-		overridesByRoot[filepath.Clean(override.RootPath)] = override
 	}
-	return overridesByRoot, nil
+	if s.groupLocationRepo != nil {
+		if err := s.groupLocationRepo.Reconcile(ctx, folderID, groupLocations, pruneScope); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Scanner) loadIdentityOverrides(
@@ -4125,54 +4556,11 @@ func (s *Scanner) loadGroupOverrides(
 	return overridesByKey, nil
 }
 
-func (s *Scanner) logRootInferenceDisagreements(assignments map[string]fileRootAssignment) {
-	for _, assignment := range assignments {
-		if assignment.LegacyRootPath == "" {
-			continue
-		}
-		if assignment.LegacyRootPath == assignment.RootPath && assignment.LegacyType == assignment.InferredType {
-			continue
-		}
-		slog.Info("scanner: root inference disagreement",
-			"file_path", assignment.FilePath,
-			"legacy_root_path", assignment.LegacyRootPath,
-			"inferred_root_path", assignment.RootPath,
-			"legacy_type", assignment.LegacyType,
-			"inferred_type", assignment.InferredType,
-			"wrapper_collapsed", assignment.WrapperCollapsed,
-			"promoted_ancestor", assignment.PromotedAncestor,
-		)
-	}
-}
-
-func scanStateRootAssignmentChanged(existing *scanStateFile, assignment fileRootAssignment, libraryType string) bool {
-	if existing == nil {
+func scanStateRootAssignmentChanged(existing *scanStateFile, identity scanFileIdentity) bool {
+	if existing == nil || filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(identity.rootPath) {
 		return true
 	}
-	expectedRoot := assignment.RootPath
-	if expectedRoot == "" {
-		if root, ok := naming.DetectCanonicalRoot(existing.FilePath, libraryType, assignment.LibraryRootPath); ok {
-			expectedRoot = filepath.Clean(root.RootPath)
-		}
-	}
-	if filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(expectedRoot) {
-		return true
-	}
-
-	hints := naming.ParseVariantHints(existing.FilePath, libraryType, assignment.LibraryRootPath)
-	if existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		hints = &naming.VariantHints{
-			EditionRaw:            existing.EditionRaw,
-			EditionKey:            existing.EditionKey,
-			EditionSource:         existing.EditionSource,
-			EditionConfidence:     existing.EditionConfidence,
-			PresentationKind:      existing.PresentationKind,
-			PresentationGroupKey:  existing.PresentationGroupKey,
-			PresentationPartIndex: existing.PresentationPartIndex,
-			MultiEpisodeStart:     existing.MultiEpisodeStart,
-			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
-		}
-	}
+	hints := identity.variant
 	if hints == nil {
 		hints = &naming.VariantHints{}
 	}
@@ -4197,75 +4585,6 @@ func scanStateRootAssignmentChanged(existing *scanStateFile, assignment fileRoot
 }
 
 func scanStateGroupAssignmentChanged(existing *scanStateFile, assignment fileGroupAssignment) bool {
-	if existing == nil {
-		return true
-	}
-	if filepath.Clean(existing.ObservedRootPath) != filepath.Clean(assignment.ObservedRootPath) {
-		return true
-	}
-	if existing.ContentGroupKey != assignment.ContentGroupKey ||
-		existing.GroupKeyVersion != assignment.GroupKeyVersion ||
-		existing.BaseTitle != assignment.BaseTitle ||
-		existing.BaseYear != assignment.BaseYear ||
-		existing.BaseType != assignment.BaseType ||
-		existing.IdentityConfidence != assignment.Confidence {
-		return true
-	}
-	return !identityEvidenceEqual(existing.IdentityJSON, assignment.EvidenceJSON)
-}
-
-func rootAssignmentChanged(existing *models.MediaFile, assignment fileRootAssignment, libraryType string) bool {
-	if existing == nil {
-		return true
-	}
-	expectedRoot := assignment.RootPath
-	if expectedRoot == "" {
-		if root, ok := naming.DetectCanonicalRoot(existing.FilePath, libraryType, assignment.LibraryRootPath); ok {
-			expectedRoot = filepath.Clean(root.RootPath)
-		}
-	}
-	if filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(expectedRoot) {
-		return true
-	}
-
-	hints := naming.ParseVariantHints(existing.FilePath, libraryType, assignment.LibraryRootPath)
-	if existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		hints = &naming.VariantHints{
-			EditionRaw:            existing.EditionRaw,
-			EditionKey:            existing.EditionKey,
-			EditionSource:         existing.EditionSource,
-			EditionConfidence:     existing.EditionConfidence,
-			PresentationKind:      existing.PresentationKind,
-			PresentationGroupKey:  existing.PresentationGroupKey,
-			PresentationPartIndex: existing.PresentationPartIndex,
-			MultiEpisodeStart:     existing.MultiEpisodeStart,
-			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
-		}
-	}
-	if hints == nil {
-		hints = &naming.VariantHints{}
-	}
-	if existing.EditionRaw != hints.EditionRaw ||
-		existing.EditionKey != hints.EditionKey ||
-		existing.EditionSource != hints.EditionSource ||
-		existing.PresentationKind != hints.PresentationKind ||
-		existing.PresentationGroupKey != hints.PresentationGroupKey ||
-		existing.PresentationPartIndex != hints.PresentationPartIndex ||
-		existing.MultiEpisodeStart != hints.MultiEpisodeStart ||
-		existing.MultiEpisodeEnd != hints.MultiEpisodeEnd {
-		return true
-	}
-	switch {
-	case existing.EditionConfidence == nil && hints.EditionConfidence == nil:
-		return false
-	case existing.EditionConfidence == nil || hints.EditionConfidence == nil:
-		return true
-	default:
-		return *existing.EditionConfidence != *hints.EditionConfidence
-	}
-}
-
-func groupAssignmentChanged(existing *models.MediaFile, assignment fileGroupAssignment) bool {
 	if existing == nil {
 		return true
 	}
@@ -4355,6 +4674,7 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 			BitDepth:            vt.BitDepth,
 			PixelFormat:         vt.PixelFormat,
 			ReferenceFrames:     vt.ReferenceFrames,
+			MaxDecPicBuffering:  vt.MaxDecPicBuffering,
 			HDR10PlusUnchecked:  vt.HDR10PlusUnchecked,
 		}
 	}
@@ -4427,13 +4747,18 @@ const probeSourceLocal = "local"
 // probeFile attempts to get probe data by running local ffprobe. rejected
 // reports that ffprobe ran and refused the file (see IsProbeRejection), as
 // opposed to no probe having run or one failing for reasons unrelated to the
-// file.
-func (s *Scanner) probeFile(ctx context.Context, filePath string) (probe *ProbeData, probeSource string, rejected bool) {
+// file. marked reports that the stored row's damaged mark still stands for
+// these bytes (probeRejectionStands); see markedProbeLimits.
+func (s *Scanner) probeFile(ctx context.Context, filePath string, marked bool) (probe *ProbeData, probeSource string, rejected bool) {
 	probeSource = probeSourceLocal
 	if s.ffprobePath == "" {
 		return nil, probeSource, false
 	}
-	probe, err := ProbeFile(ctx, s.ffprobePath, filePath)
+	limits := defaultProbeLimits
+	if marked {
+		limits = markedProbeLimits(limits)
+	}
+	probe, err := probeFileWithin(ctx, s.ffprobePath, filePath, limits)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: ffprobe failed", "component", "scanner", "path", filePath, "error", err)
 		return nil, probeSource, IsProbeRejection(ctx, filePath, err)

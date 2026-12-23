@@ -40,8 +40,8 @@ import { usePaneScrollElement } from "@/hooks/usePaneScrollElement";
 import { useGripDragSensors, useMotionSafeOverlay } from "@/hooks/useSortableList";
 import { useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
-import { providerLabel, episodeOrderLabel } from "@/lib/episodeOrder";
-import { seasonDisplayName } from "@/pages/ItemDetail/itemDetailLayout";
+import { providerLabel, episodeOrderLabel } from "@/lib/seriesOrdering";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { PINNED_FOOTER_CLASS } from "@/pages/admin-settings/touchClasses";
 import { cn } from "@/lib/utils";
 

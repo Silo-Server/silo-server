@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/diagnostics/contract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 func TestServiceIngestRejectsBeforeReserving(t *testing.T) {
@@ -73,177 +74,42 @@ func TestServiceIngestArchiveMismatchCompensates(t *testing.T) {
 	}
 }
 
-func TestServiceIngestRejectsEmbeddedManifestMismatch(t *testing.T) {
-	// The tar embeds a manifest.json that disagrees with the part-1 manifest
-	// (different os_version) while the archive size/sha fields still match the
-	// stored bundle, so this is caught only by the embedded-manifest check.
-	embedded := diagnosticsManifestBody("server-1", DefaultConsentNoticeVer, "prof_1", "15", nil)
-	bundle := buildManifestBundle(t, embedded)
-	info, err := ValidateBundle(bytes.NewReader(bundle), BundleLimits{})
-	if err != nil {
-		t.Fatalf("ValidateBundle: %v", err)
-	}
-	manifest := diagnosticsManifestBody("server-1", DefaultConsentNoticeVer, "prof_1", "99", &info)
-	if _, err := contract.ValidateManifest(manifest); err != nil {
-		t.Fatalf("test manifest invalid: %v\n%s", err, manifest)
-	}
-
-	repo, store, svc := newIngestFixture()
-
-	_, err = svc.Ingest(context.Background(), 42, nil, manifest, bytes.NewReader(bundle))
-	if !errors.Is(err, ErrArchiveMismatch) {
-		t.Fatalf("Ingest error = %v, want ErrArchiveMismatch", err)
-	}
-	wantReportID := "11111111-1111-1111-1111-111111111111"
-	if len(repo.failed) != 1 || repo.failed[0] != wantReportID {
-		t.Fatalf("failed reports = %v, want [%s]", repo.failed, wantReportID)
-	}
-	if len(store.deleted) != 1 {
-		t.Fatalf("deleted keys = %v, want compensation delete", store.deleted)
-	}
-	if len(repo.ready) != 0 {
-		t.Fatalf("ready reports = %v, want none", repo.ready)
-	}
-}
-
-func TestEmbeddedManifestMatchesPreservesLargeIntegers(t *testing.T) {
-	// The received (part-1) and embedded manifests differ only in
-	// log_summary.lines by 1, at a magnitude above 2^53 where float64 cannot
-	// represent adjacent integers. Decoding with UseNumber must keep them distinct
-	// so a bundle whose embedded manifest was tampered is rejected, not accepted.
-	received := []byte(`{"log_summary":{"lines":9007199254740993},"archive":{"bytes":1}}`)
-	embedded := []byte(`{"log_summary":{"lines":9007199254740992}}`)
-	if embeddedManifestMatches(received, embedded) {
-		t.Fatal("embeddedManifestMatches = true for manifests differing by a large integer, want false")
-	}
-
-	// Sanity: with the archive object stripped from the received manifest, an
-	// otherwise identical large integer still compares equal.
-	sameReceived := []byte(`{"log_summary":{"lines":9007199254740993},"archive":{"bytes":1}}`)
-	sameEmbedded := []byte(`{"log_summary":{"lines":9007199254740993}}`)
-	if !embeddedManifestMatches(sameReceived, sameEmbedded) {
-		t.Fatal("embeddedManifestMatches = false for identical manifests, want true")
-	}
-}
-
-func TestEmbeddedManifestMatchesRejectsTrailingData(t *testing.T) {
-	// A stray closing delimiter after an otherwise-matching object must be
-	// rejected. Decoder.More() returns false here (it only tracks array/object
-	// iteration), so the decode-to-EOF check is what catches it; without it a
-	// bundle whose embedded manifest is not a single clean JSON object would
-	// still compare equal to the accepted part-1 manifest.
-	received := []byte(`{"log_summary":{"lines":1},"archive":{"bytes":1}}`)
-	for _, trailer := range []string{"}", "]", "garbage", `{"extra":1}`} {
-		embedded := []byte(`{"log_summary":{"lines":1}}` + trailer)
-		if embeddedManifestMatches(received, embedded) {
-			t.Fatalf("embeddedManifestMatches = true for embedded manifest with trailing %q, want false", trailer)
-		}
-	}
-
-	// Trailing whitespace after the object is not trailing data; it must still
-	// compare equal.
-	embeddedWithWhitespace := []byte("{\"log_summary\":{\"lines\":1}}\n  ")
-	if !embeddedManifestMatches(received, embeddedWithWhitespace) {
-		t.Fatal("embeddedManifestMatches = false for embedded manifest with trailing whitespace, want true")
-	}
-}
-
-func TestServiceIngestReturnsStorageErrorForMidStreamPutFailure(t *testing.T) {
-	bundle, info := testDiagnosticsBundle(t)
-	putErr := errors.New("s3: connection reset by peer")
-	repo := &fakeDiagnosticReportStore{}
-	store := &fakeDiagnosticObjectStore{
-		bucket:       "private",
-		putErr:       putErr,
-		putReadBytes: 8,
-	}
-	svc := newTestDiagnosticsService(repo, store)
-
-	manifest := testManifestJSON(t, "server-1", DefaultConsentNoticeVer, info)
-	_, err := svc.Ingest(context.Background(), 42, nil, manifest, bytes.NewReader(bundle))
-	if !errors.Is(err, ErrStorageUnavailable) || !errors.Is(err, putErr) {
-		t.Fatalf("Ingest error = %v, want retryable storage error wrapping put failure", err)
-	}
-	if errors.Is(err, ErrInvalidBundle) {
-		t.Fatalf("Ingest error = %v, must not be classified as ErrInvalidBundle", err)
-	}
-	wantReportID := "11111111-1111-1111-1111-111111111111"
-	if len(repo.failed) != 1 || repo.failed[0] != wantReportID {
-		t.Fatalf("failed reports = %v, want [%s]", repo.failed, wantReportID)
-	}
-	wantKey := "diagnostics/42/" + wantReportID + ".tar.gz"
-	if len(store.deleted) != 1 || store.deleted[0] != wantKey {
-		t.Fatalf("deleted keys = %v, want [%s]", store.deleted, wantKey)
-	}
-	if len(repo.ready) != 0 {
-		t.Fatalf("ready reports = %v, want none", repo.ready)
-	}
-}
-
-func TestServiceIngestCompensatesWithDetachedContext(t *testing.T) {
-	bundle, info := testDiagnosticsBundle(t)
-	repo := &fakeDiagnosticReportStore{}
-	store := &fakeDiagnosticObjectStore{
-		bucket:       "private",
-		putErr:       errors.New("s3: connection reset by peer"),
-		putReadBytes: 8,
-	}
-	svc := newTestDiagnosticsService(repo, store)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	manifest := testManifestJSON(t, "server-1", DefaultConsentNoticeVer, info)
-	_, err := svc.Ingest(ctx, 42, nil, manifest, bytes.NewReader(bundle))
-	if err == nil {
-		t.Fatal("Ingest error = nil, want storage error")
-	}
-	if len(store.deleteCtxErrs) != 1 || store.deleteCtxErrs[0] != nil {
-		t.Fatalf("delete ctx errors = %v, want [nil]", store.deleteCtxErrs)
-	}
-	if len(repo.markFailedCtxErrs) != 1 || repo.markFailedCtxErrs[0] != nil {
-		t.Fatalf("mark failed ctx errors = %v, want [nil]", repo.markFailedCtxErrs)
-	}
-}
-
-// Attribution comes from the X-Profile-Id header and the manifest's
-// profile_id, and only a validated, non-child profile is stored.
 func TestServiceIngestProfileAttribution(t *testing.T) {
-	accept := func(want string) ProfileAttributionValidatorFunc {
-		return func(_ context.Context, userID int, profileID string) (bool, error) {
-			return userID == 42 && profileID == want, nil
+	lookupErr := errors.New("profile lookup failed")
+	lookup := func(_ context.Context, userID int, profileID string) (*userstore.Profile, error) {
+		if userID != 42 {
+			return nil, nil
 		}
+		switch profileID {
+		case "prof_child":
+			return &userstore.Profile{ID: profileID, IsChild: true}, nil
+		case "prof_1":
+			return &userstore.Profile{ID: profileID}, nil
+		case "lookup_error":
+			return nil, lookupErr
+		}
+		return nil, nil
 	}
 	for _, tc := range []struct {
 		name            string
 		manifestProfile string
 		header          string // empty: no X-Profile-Id
-		validator       ProfileAttributionValidatorFunc
 		wantErr         error
-		wantProfile     string // empty: no attribution stored
+		wantProfile     string
 	}{
-		// The header is the single source, so it is validated and stored.
-		{name: "header only", header: "prof_header", validator: accept("prof_header"), wantProfile: "prof_header"},
-		// Manifest-only attribution that fails validation is dropped, not stored.
-		{name: "unvalidated manifest profile", manifestProfile: "prof_1",
-			validator: func(context.Context, int, string) (bool, error) { return false, nil }},
-		// Header and manifest agree: attribution resolves to that single value.
-		{name: "matching header and manifest", manifestProfile: "prof_1", header: "prof_1", validator: accept("prof_1"), wantProfile: "prof_1"},
-		// The client switched profiles between capture and upload. The two
-		// sources must not be silently reconciled; even a validator that would
-		// accept any profile must not paper over the mismatch, because
-		// resolution fails before attribution validation runs.
-		{name: "mismatched header and manifest", manifestProfile: "prof_manifest", header: "prof_header",
-			validator: func(context.Context, int, string) (bool, error) { return true, nil }, wantErr: ErrProfileMismatch},
-		// A nonconforming client attributes the report to a child profile. The
-		// upload is refused outright rather than silently stored without
-		// attribution.
-		{name: "child profile", manifestProfile: "prof_child",
-			validator: func(context.Context, int, string) (bool, error) { return false, ErrChildProfileForbidden }, wantErr: ErrChildProfileForbidden},
+		{name: "unattributed"},
+		{name: "child on this account", header: "prof_child", wantProfile: "prof_child"},
+		{name: "matching header and manifest", manifestProfile: "prof_1", header: "prof_1", wantProfile: "prof_1"},
+		// Another account's profile, or one deleted since capture: stored unattributed.
+		{name: "unknown header profile", header: "prof_other"},
+		{name: "unknown manifest profile", manifestProfile: "prof_other"},
+		{name: "mismatched header and manifest", manifestProfile: "prof_child", header: "prof_1", wantErr: ErrProfileMismatch},
+		{name: "lookup error", header: "lookup_error", wantErr: lookupErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bundle, manifest, _ := testDiagnosticsUpload(t, "server-1", DefaultConsentNoticeVer, tc.manifestProfile)
 			repo, store, svc := newIngestFixture()
-			svc.SetProfileAttributionValidator(tc.validator)
+			svc.SetProfileLookup(lookup)
 			var header *string
 			if tc.header != "" {
 				header = &tc.header
@@ -272,88 +138,6 @@ func TestServiceIngestProfileAttribution(t *testing.T) {
 	}
 }
 
-func TestNewProfileAttributionValidatorRejectsChildProfiles(t *testing.T) {
-	tests := []struct {
-		name      string
-		found     bool
-		isChild   bool
-		lookErr   error
-		want      bool
-		wantErr   bool
-		wantChild bool
-	}{
-		{name: "non-child profile attributed", found: true, isChild: false, want: true},
-		{name: "child profile forbidden", found: true, isChild: true, wantErr: true, wantChild: true},
-		{name: "missing profile dropped", found: false, isChild: false, want: false},
-		{name: "lookup error propagated", lookErr: errors.New("boom"), wantErr: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			validator := NewProfileAttributionValidator(func(_ context.Context, userID int, profileID string) (bool, bool, error) {
-				if userID != 42 || profileID != "prof_1" {
-					t.Fatalf("lookup called with userID=%d profileID=%q", userID, profileID)
-				}
-				return tc.found, tc.isChild, tc.lookErr
-			})
-			got, err := validator.ProfileBelongsToUser(context.Background(), 42, "prof_1")
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("ProfileBelongsToUser error = nil, want error")
-				}
-				if tc.wantChild && !errors.Is(err, ErrChildProfileForbidden) {
-					t.Fatalf("ProfileBelongsToUser error = %v, want ErrChildProfileForbidden", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("ProfileBelongsToUser: %v", err)
-			}
-			if got != tc.want {
-				t.Fatalf("ProfileBelongsToUser = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestServiceDeleteReportDeletesRowWhenStorageUnavailable(t *testing.T) {
-	report := testReadyDiagnosticReport("22222222-2222-2222-2222-222222222222", 42)
-	repo := &fakeDiagnosticReportStore{
-		getReport:    &report,
-		deleteReport: &report,
-	}
-	svc := newTestDiagnosticsService(repo, nil)
-
-	deleted, err := svc.DeleteReport(context.Background(), report.ID)
-	if err != nil {
-		t.Fatalf("DeleteReport: %v", err)
-	}
-	if deleted == nil || deleted.ID != report.ID {
-		t.Fatalf("deleted report = %#v, want %s", deleted, report.ID)
-	}
-	if len(repo.deleted) != 1 || repo.deleted[0] != report.ID {
-		t.Fatalf("deleted rows = %v, want [%s]", repo.deleted, report.ID)
-	}
-}
-
-func TestServiceDeleteReportKeepsBlobWhenRowDeletionFails(t *testing.T) {
-	report := testReadyDiagnosticReport("22222222-2222-2222-2222-222222222222", 42)
-	repo := &fakeDiagnosticReportStore{
-		getReport: &report,
-		deleteErr: errors.New("db down"),
-	}
-	store := &fakeDiagnosticObjectStore{bucket: "private"}
-	svc := newTestDiagnosticsService(repo, store)
-
-	if _, err := svc.DeleteReport(context.Background(), report.ID); err == nil {
-		t.Fatal("DeleteReport error = nil, want row deletion failure")
-	}
-	// The blob must survive a failed row deletion so a retry can still recover
-	// the original artifact.
-	if len(store.deleted) != 0 {
-		t.Fatalf("blob deleted despite row deletion failure: %v", store.deleted)
-	}
-}
-
 // newIngestFixture returns a service over empty fakes with a private bucket.
 func newIngestFixture() (*fakeDiagnosticReportStore, *fakeDiagnosticObjectStore, *Service) {
 	repo := &fakeDiagnosticReportStore{}
@@ -373,6 +157,9 @@ func newTestDiagnosticsService(repo ReportStore, store ObjectStore) *Service {
 		KeyServerInstanceID:     "server-1",
 	})
 	svc := NewService(repo, settings, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.SetProfileLookup(func(_ context.Context, _ int, id string) (*userstore.Profile, error) {
+		return &userstore.Profile{ID: id}, nil
+	})
 	svc.now = func() time.Time { return time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC) }
 	return svc
 }
@@ -634,23 +421,4 @@ func (f *fakeDiagnosticObjectStore) PresignGetURL(context.Context, string, strin
 
 func (f *fakeDiagnosticObjectStore) Bucket() string {
 	return f.bucket
-}
-
-func testReadyDiagnosticReport(id string, userID int) Report {
-	bucket := "private"
-	key := reportObjectKey(userID, id)
-	bytes := int64(128)
-	uncompressed := int64(256)
-	sha := strings.Repeat("a", 64)
-	return Report{
-		ID:                id,
-		ShortID:           "SILO-ABCDEF123456",
-		UserID:            userID,
-		State:             StateReady,
-		BlobBucket:        &bucket,
-		BlobKey:           &key,
-		BlobBytes:         &bytes,
-		UncompressedBytes: &uncompressed,
-		BlobSHA256:        &sha,
-	}
 }

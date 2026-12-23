@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -29,10 +30,36 @@ func (h *AuthHandler) WithUserStore(provider userstore.UserStoreProvider) *AuthH
 	return h
 }
 
+// hasPassword reports whether a password signs the account in here: its own
+// local password, or a directory (LDAP) that takes its name. An account
+// without one (it signs in with app keys or a sign-in provider) uses Quick
+// Connect instead.
+func (h *AuthHandler) hasPassword(ctx context.Context, userID int) (bool, error) {
+	if h.passwordSignIn == nil {
+		return true, nil
+	}
+	signIn, err := h.passwordSignIn.PasswordSignInFor(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return signIn.Local || signIn.Directory, nil
+}
+
 func configurationKey(profileID string) string { return "jellycompat:configuration:" + profileID }
 
 func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (userDTOResponse, error) {
-	dto := h.userDTO(session)
+	hasPassword, err := h.hasPassword(ctx, session.StreamAppUserID)
+	if err != nil {
+		// The member only decides whether a client offers a password box.
+		// A sign-in that has already opened its session, or a settings
+		// save, must not fail over it: answer as before the member was
+		// read, that there is a password.
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "could not read whether the account has a password", "component", "jellycompat", "error", err)
+		}
+		hasPassword = true
+	}
+	dto := h.userDTO(session, hasPassword)
 	// Admission refuses an audio transcode only when video transcoding is off
 	// too. The policy is informational, so a failed lookup reports the defaults.
 	limits, err := compatPlaybackLimits(ctx, h.playbackLimits, session.StreamAppUserID)
@@ -71,7 +98,13 @@ func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (us
 	if err != nil {
 		return dto, err
 	}
-	values, err := settingsresolve.New(contract).Resolve(ctx, store, settingsresolve.Context{ProfileID: session.ProfileID}, []string{settingskeys.PlaybackAudioLanguage, settingskeys.PlaybackSubtitleLanguage, settingskeys.PlaybackSubtitleMode, settingskeys.PlaybackShowForcedSubtitles, settingskeys.PlaybackAutoPlayNext, settingskeys.HomeHideWatchedItems}, nil)
+	// The resolution the native settings routes answer with, administrator
+	// defaults included, so a value echoed back reads as the one shown.
+	resolver := settingsresolve.New(contract)
+	if h.adminDefaults != nil {
+		resolver = resolver.WithAdminDefaults(h.adminDefaults)
+	}
+	values, err := resolver.Resolve(ctx, store, settingsresolve.Context{ProfileID: session.ProfileID}, []string{settingskeys.PlaybackAudioLanguage, settingskeys.PlaybackSubtitleLanguage, settingskeys.PlaybackSubtitleMode, settingskeys.PlaybackShowForcedSubtitles, settingskeys.PlaybackAutoPlayNext, settingskeys.HomeHideWatchedItems}, nil)
 	if err != nil {
 		return dto, err
 	}
@@ -82,7 +115,11 @@ func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (us
 		case settingskeys.PlaybackAudioLanguage:
 			dto.Configuration.AudioLanguagePreference = ""
 			_ = json.Unmarshal(value.Value, &dto.Configuration.AudioLanguagePreference)
-			if playback.IsOriginalLanguagePreference(dto.Configuration.AudioLanguagePreference) {
+			// Unset (null) plays each item's original language too, so it reads
+			// as Jellyfin's OriginalLanguage, not "Any language". Choosing "Any
+			// language" stores null, and the echo check below skips the value
+			// read here when Jellyfin Web saves it back unchanged.
+			if strings.TrimSpace(dto.Configuration.AudioLanguagePreference) == "" || playback.IsOriginalLanguagePreference(dto.Configuration.AudioLanguagePreference) {
 				dto.Configuration.AudioLanguagePreference = compatAudioOriginalLanguage
 			} else {
 				dto.Configuration.AudioLanguagePreference = compatLanguagePreference(dto.Configuration.AudioLanguagePreference)
@@ -178,6 +215,7 @@ func (h *AuthHandler) HandleUpdateConfiguration(w http.ResponseWriter, r *http.R
 	// auto with forced subtitles shown.
 	currentSubtitleMode := dto.Configuration.SubtitleMode
 	currentHidePlayed := dto.Configuration.HidePlayedInLatest
+	currentAutoPlay := dto.Configuration.EnableNextEpisodeAutoPlay
 	currentLanguages := map[string]string{
 		"audiolanguagepreference":    dto.Configuration.AudioLanguagePreference,
 		"subtitlelanguagepreference": dto.Configuration.SubtitleLanguagePreference,
@@ -213,15 +251,21 @@ func (h *AuthHandler) HandleUpdateConfiguration(w http.ResponseWriter, r *http.R
 				continue
 			}
 			value, _ = json.Marshal(dto.Configuration.HidePlayedInLatest)
-		} else if field != "enablenextepisodeautoplay" {
+		} else if field == "enablenextepisodeautoplay" {
+			// The effective value, stored or default, echoed back is no change.
+			if dto.Configuration.EnableNextEpisodeAutoPlay == currentAutoPlay {
+				continue
+			}
+		} else {
 			var tag string
 			if err := json.Unmarshal(value, &tag); err != nil {
 				writeError(w, 400, "BadRequest", "Invalid language")
 				return
 			}
 			// Echoing a base-language choice must not flatten a native region or
-			// script preference when Jellyfin Web saves an unrelated setting.
-			if tag != "" && tag == currentLanguages[field] {
+			// script preference when Jellyfin Web saves an unrelated setting,
+			// and an unset language echoed as empty is not a choice either.
+			if tag == currentLanguages[field] {
 				continue
 			}
 			if tag == "" {
@@ -252,7 +296,18 @@ func (h *AuthHandler) HandleUpdateConfiguration(w http.ResponseWriter, r *http.R
 	encoded, _ := json.Marshal(dto.Configuration)
 	err = tx.WithPreferenceSettingsTransaction(r.Context(), func(writer userstore.PreferenceSettingsWriter) error {
 		for key, value := range values {
-			if _, err := writer.UpsertSettingValue(r.Context(), userstore.SettingIdentity{Key: key, Scope: settingscontract.ScopeProfile, ProfileID: session.ProfileID}, value); err != nil {
+			id := userstore.SettingIdentity{Key: key, Scope: settingscontract.ScopeProfile, ProfileID: session.ProfileID}
+			// Jellyfin Web saves the whole configuration from every page; a
+			// value equal to the stored one is not written, so it is not an
+			// edit of that setting.
+			stored, err := writer.GetSettingValue(r.Context(), id)
+			if err != nil {
+				return err
+			}
+			if stored != nil && sameJSON(stored.Value, value) {
+				continue
+			}
+			if _, err := writer.UpsertSettingValue(r.Context(), id, value); err != nil {
 				return err
 			}
 		}
@@ -284,4 +339,13 @@ func (h *AuthHandler) HandleCultures(w http.ResponseWriter, r *http.Request) {
 		cultures = append(cultures, culture{Name: code, DisplayName: display.English.Languages().Name(base), TwoLetterISOLanguageName: code, ThreeLetterISOLanguageName: iso3, ThreeLetterISOLanguageNames: []string{iso3}})
 	}
 	writeJSON(w, http.StatusOK, cultures)
+}
+
+// sameJSON reports whether a and b are the same JSON value.
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }

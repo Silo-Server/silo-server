@@ -60,6 +60,11 @@ type Status struct {
 	Features  []Feature
 	Listeners []Listener
 	Knobs     []Knob
+	// EndpointCandidates are the addresses this process's engine registers, each
+	// with the source that found it. Nil means absent: direct connections are
+	// off, no engine runs here, its grant fence is closed, or it has stored no
+	// list yet. A stored empty list is non-nil.
+	EndpointCandidates []EndpointCandidate
 }
 
 // SetListeners replaces the bound-listener snapshot, copying the caller's slice.

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/buildinfo"
 )
 
 // HeartbeatWriter periodically upserts a row in node_heartbeats to signal
@@ -33,16 +35,30 @@ func NewHeartbeatWriter(pool *pgxpool.Pool, nodeID, nodeType, nodeURL string) *H
 	}
 }
 
+// unknownBuildRevision is written for a build that carries no VCS revision, so
+// every build of this code writes a non-empty value: an empty build_revision
+// means a node that predates the column.
+const unknownBuildRevision = "unknown"
+
+// buildRevision is the revision this node's binary was built from.
+func buildRevision() string {
+	if revision := buildinfo.Current().Revision; revision != "" {
+		return revision
+	}
+	return unknownBuildRevision
+}
+
 // Beat performs a single heartbeat upsert.
 func (hw *HeartbeatWriter) Beat(ctx context.Context) error {
 	_, err := hw.pool.Exec(ctx, `
-		INSERT INTO node_heartbeats (node_id, node_type, node_url, updated_at)
-		VALUES ($1, $2, $3, NOW())
+		INSERT INTO node_heartbeats (node_id, node_type, node_url, build_revision, updated_at)
+		VALUES ($1, $2, $3, $4, NOW())
 		ON CONFLICT (node_id) DO UPDATE SET
-			node_type  = EXCLUDED.node_type,
-			node_url   = EXCLUDED.node_url,
-			updated_at = NOW()
-	`, hw.nodeID, hw.nodeType, hw.nodeURL)
+			node_type      = EXCLUDED.node_type,
+			node_url       = EXCLUDED.node_url,
+			build_revision = EXCLUDED.build_revision,
+			updated_at     = NOW()
+	`, hw.nodeID, hw.nodeType, hw.nodeURL, buildRevision())
 	if err != nil {
 		return fmt.Errorf("heartbeat upsert: %w", err)
 	}

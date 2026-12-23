@@ -91,6 +91,7 @@ export function catalogItemFromV2(item: CatalogItemV2): CatalogCardItem {
     last_air_date: item.last_air_date,
     overlay_summary: item.overlay_summary,
     availability: item.availability,
+    custom_overlays: item.custom_overlays,
     sort_metrics: item.sort_metrics,
     badges: item.badges,
     user_state: item.user_state,
@@ -323,6 +324,7 @@ export function catalogItemDetailFromV2(item: CatalogItemDetailV2): ItemDetail {
     studios: item.studios ?? [],
     networks: item.networks ?? [],
     countries: item.countries ?? [],
+    custom_tags: item.custom_tags,
     locked_fields: item.locked_fields,
     release_date: item.release_date ?? null,
     first_air_date: item.first_air_date ?? null,
@@ -406,6 +408,8 @@ export function episodeFromV2(episode: EpisodeV2): EpisodeListItem {
     overlay_summary: episode.overlay_summary,
     machine_translated_fields: episode.machine_translated_fields,
     pending_translation_language: episode.pending_translation_language,
+    episode_number_end: episode.episode_number_end,
+    spanned_episodes: episode.spanned_episodes,
   };
 }
 

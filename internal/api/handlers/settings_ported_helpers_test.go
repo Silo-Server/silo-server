@@ -95,11 +95,3 @@ func navShortcutIdentity() userstore.SettingIdentity {
 		Key: "nav.shortcuts", Scope: settingscontract.ScopeProfile, ProfileID: "profile-1",
 	}
 }
-
-// adminSeamEnv gives the admin and the target account distinct stores, so an
-// admin write that resolved the wrong account is caught instead of masked.
-type adminSeamEnv struct {
-	handler     *SettingValuesHandler
-	adminStore  userstore.UserStore
-	targetStore userstore.UserStore
-}

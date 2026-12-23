@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -103,13 +104,13 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()
 	if q.Get("expanded") != "1" {
-		writeJSON(w, http.StatusOK, oldLibraryItemJSON(result))
+		writeJSONTagged(w, r, oldLibraryItemJSON(result))
 		return
 	}
 	include := q.Get("include")
 	withShare := includeHas(include, "share") && h.isActingAdmin(r.Context(), a)
 	if !includeHas(include, "progress") && !includeHas(include, "rssfeed") && !withShare {
-		writeJSON(w, http.StatusOK, result)
+		writeJSONTagged(w, r, result)
 		return
 	}
 	out := libraryItemToWireMap(result)
@@ -123,7 +124,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	if withShare {
 		out["mediaItemShare"] = h.itemShareJSON(r.Context(), contentID)
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSONTagged(w, r, out)
 }
 
 // itemProgress is the caller's progress row for an item in the ABS shape, or
@@ -202,6 +203,14 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, pagedEnvelope(out, len(out), limit, 0, "relevance", true, "", false, ""))
 }
 
+const (
+	// itemsInProgressLimit is real ABS's default number of listed items.
+	itemsInProgressLimit = 25
+	// itemsInProgressReadLimit bounds the progress rows read to fill the list.
+	// The rows include finished and inaccessible books, which aren't listed.
+	itemsInProgressReadLimit = 10000
+)
+
 // handleItemsInProgress — GET /abs/api/me/items-in-progress
 //
 // Matches server/controllers/MeController.js `getAllLibraryItemsInProgress`:
@@ -211,7 +220,8 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 // object for this endpoint (that shape belongs to other responses, e.g.
 // item-detail). Queries the ProgressStore for in-progress rows, then
 // hydrates each with a minified LibraryItem from the catalog. Items
-// without a matching catalog entry are skipped silently.
+// without a matching catalog entry are skipped silently. The limit applies
+// to the items left after that, newest first.
 func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
@@ -220,11 +230,11 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if h.deps.ProgressStore == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"libraryItems": []any{}})
+		writeJSONTagged(w, r, map[string]any{"libraryItems": []any{}})
 		return
 	}
 
-	rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(r.Context(), a.UserID, a.ProfileID, 25)
+	rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(r.Context(), a.UserID, a.ProfileID, itemsInProgressReadLimit)
 	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
@@ -237,32 +247,40 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 	}
 	lib := h.resolveDefaultLibrary(r.Context(), access)
 	baseURL := h.absBaseURL(r)
-	ids := make([]string, 0, len(rows))
+	unfinished := make([]ProgressRow, 0, len(rows))
 	for _, p := range rows {
 		if !p.IsFinished && p.CurrentSeconds > 0 {
-			ids = append(ids, p.ContentID)
+			unfinished = append(unfinished, p)
 		}
 	}
-	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
-	if err != nil {
-		absError(w, r, http.StatusInternalServerError, "request failed", err)
-		return
-	}
-	items := make([]any, 0, len(rows))
-	for _, p := range rows {
-		if p.IsFinished || p.CurrentSeconds <= 0 {
-			continue
+	items := make([]any, 0, itemsInProgressLimit)
+	// Load books in groups and stop once the list is full, so that a long
+	// history doesn't load every unfinished book.
+	for page := range slices.Chunk(unfinished, itemsInProgressLimit) {
+		ids := make([]string, len(page))
+		for i, p := range page {
+			ids[i] = p.ContentID
 		}
-		si := byID[p.ContentID]
-		if si == nil {
-			continue
+		byID, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
+		if err != nil {
+			absError(w, r, http.StatusInternalServerError, "request failed", err)
+			return
 		}
-		mli := Minify(siloItemToLibraryItem(si, lib, baseURL))
-		wire := minifiedItemToWireMap(mli)
-		wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
-		items = append(items, wire)
+		for _, p := range page {
+			si := byID[p.ContentID]
+			if si == nil || len(items) == itemsInProgressLimit {
+				continue
+			}
+			mli := Minify(siloItemToLibraryItem(si, lib, baseURL))
+			wire := minifiedItemToWireMap(mli)
+			wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
+			items = append(items, wire)
+		}
+		if len(items) == itemsInProgressLimit {
+			break
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraryItems": items})
+	writeJSONTagged(w, r, map[string]any{"libraryItems": items})
 }
 
 // minifiedItemToWireMap reuses the json tags on MinifiedLibraryItem so a

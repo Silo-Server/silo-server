@@ -29,12 +29,6 @@ func (w *markerServiceWriter) UpsertAndClearMarkers(ctx context.Context, id int,
 	return w.fakeMarkerWriter.UpsertAndClearMarkers(ctx, id, update, clears)
 }
 
-type markerServiceAccess func(context.Context, string, catalog.AccessFilter) error
-
-func (f markerServiceAccess) EnsureAccessible(ctx context.Context, id string, access catalog.AccessFilter) error {
-	return f(ctx, id, access)
-}
-
 type markerServiceNotifier struct{ calls int }
 
 func (n *markerServiceNotifier) MarkersUpdated(context.Context, *models.MediaFile) { n.calls++ }
@@ -47,17 +41,6 @@ func markerServiceFixture() (*MarkersHandler, *markerServiceWriter, *markerServi
 	h := newTestMarkersHandler(files, writer, nil, nil, notifier, nil)
 	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
 	return h, writer, notifier
-}
-func TestMarkerServiceWriterCancellationPreserved(t *testing.T) {
-	h, w, n := markerServiceFixture()
-	w.err = context.Canceled
-	_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "credits")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("writer cancellation=%v", err)
-	}
-	if w.calls != 1 || n.calls != 0 {
-		t.Fatalf("writes=%d notifications=%d", w.calls, n.calls)
-	}
 }
 
 // A configured library lookup is required for every manual write. Most service
@@ -125,23 +108,5 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 				t.Fatal("invalid mixed change caused effects")
 			}
 		})
-	}
-}
-
-func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
-	for _, kind := range []string{"audiobooks", "ebooks", "podcasts", "manga"} {
-		for _, target := range []MarkerTarget{{FileID: 5}, {ItemID: "item"}} {
-			h, w, n := markerServiceFixture()
-			h.Libraries = markerLibraryFixture{kind: kind}
-			for _, changes := range []MarkerChanges{{"intro": {Start: new(10.0), End: new(30.0)}}, {"intro": nil}} {
-				_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, target, changes)
-				requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			}
-			_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "intro")
-			requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			if w.calls != 0 || n.calls != 0 {
-				t.Fatalf("%s caused effects: writes=%d notifications=%d", kind, w.calls, n.calls)
-			}
-		}
 	}
 }

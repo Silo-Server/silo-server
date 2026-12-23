@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -84,7 +85,7 @@ var accessFieldNames = func() map[string]bool {
 	out := map[string]bool{}
 	for _, name := range strings.Fields(`account accounts profiles profile username email password_hash pin_hash role
 		permissions policy group effective_policy library_ids allowed_library_ids library_restrictions_enabled
-		max_content_rating max_advisory_age require_advisory_age requests_blocked max_playback_quality is_child is_primary is_owner`) {
+		max_content_rating max_advisory_age require_advisory_age requests_blocked excluded_tags max_playback_quality is_child is_primary is_owner`) {
 		out[name] = true
 	}
 	return out
@@ -431,6 +432,8 @@ func refusePreferenceAccessFields(raw json.RawMessage) error {
 // Import merges a profile export into the signed-in profile, in one
 // transaction, with the restore's merge rules.
 func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, data []byte) (*ProfileImportResult, error) {
+	// An import is not an edit made on this server.
+	ctx = profileedits.WithoutRecording(ctx)
 	release, err := t.slotFor(ctx, scope.UserID)
 	if err != nil {
 		return nil, err

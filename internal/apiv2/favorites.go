@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
@@ -71,6 +72,17 @@ type PersonalListMembershipOutput struct {
 type PersonalListCapability struct {
 	Capability
 	MembershipSupported bool `json:"membership_supported" doc:"Whether getFavoriteMembership and getWatchlistMembership answer 200 with is_member for every item the viewer may see"`
+	BatchFavorites      bool `json:"batch_favorites,omitempty" required:"false" doc:"Whether patchFavorites (PATCH /api/v2/favorites) is served to atomically add and/or remove up to 100 favorites in one request" example:"true"`
+	BatchWatchlist      bool `json:"batch_watchlist,omitempty" required:"false" doc:"Whether patchWatchlist (PATCH /api/v2/watchlist) is served to atomically add and/or remove up to 100 watchlist items in one request" example:"true"`
+}
+
+// PatchFavoritesInput adds and/or removes up to 100 items on the acting
+// profile's favorites list in one atomic request.
+type PatchFavoritesInput struct {
+	Body struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Catalog item IDs to add to favorites (up to 100 combined with remove)"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Catalog item IDs to remove from favorites (up to 100 combined with add)"`
+	}
 }
 
 // PersonalListCapabilityOutput is the getPersonalListCapability response.
@@ -86,26 +98,29 @@ const opListFavorites = "listFavorites"
 func registerFavorites(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites", opListFavorites, "favorites",
-		"List the acting profile's favorites as catalog cards, newest favorite first; items the viewer may not see are omitted.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites", opListFavorites, "favorites",
+		"List the acting profile's favorites as catalog cards, newest favorite first; items the viewer may not see are omitted.")), grantedProfileState),
 		func(ctx context.Context, in *FavoriteListInput) (*FavoriteCollectionOutput, error) {
 			return reg.listFavorites(ctx, cursors, in)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites/{item_id}", "getFavorite", "favorites",
-		"Answer whether the item is one of the acting profile's favorites: the entry, or 404 when it is not (or the viewer may not see it).")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites/{item_id}", "getFavorite", "favorites",
+		"Answer whether the item is one of the acting profile's favorites: the entry, or 404 when it is not (or the viewer may not see it).")), grantedProfileState),
 		reg.getFavorite)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites/{item_id}/membership", "getFavoriteMembership", "favorites",
-		"Answer whether the item is one of the acting profile's favorites as is_member, 200 either way; 404 only when the viewer may not see the item.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/favorites/{item_id}/membership", "getFavoriteMembership", "favorites",
+		"Answer whether the item is one of the acting profile's favorites as is_member, 200 either way; 404 only when the viewer may not see the item.")), grantedProfileState),
 		reg.getFavoriteMembership)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/personal-lists", "getPersonalListCapability", "favorites",
-		"Discover the favorites and watchlist membership reads.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/personal-lists", "getPersonalListCapability", "favorites",
+		"Discover the favorites and watchlist membership reads.")), grantedCapability),
 		reg.getPersonalListCapability)
-	Register(reg, viewerNoContentMutation(humaOp(http.MethodPut, Prefix+"/favorites/{item_id}", "addFavorite", "favorites",
-		"Add the item to the acting profile's favorites. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPut, Prefix+"/favorites/{item_id}", "addFavorite", "favorites",
+		"Add the item to the acting profile's favorites. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")), grantedProfileState),
 		reg.addFavorite)
-	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/favorites/{item_id}", "deleteFavorite", "favorites",
-		"Remove the item from the acting profile's favorites. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/favorites/{item_id}", "deleteFavorite", "favorites",
+		"Remove the item from the acting profile's favorites. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")), grantedProfileState),
 		reg.deleteFavorite)
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPatch, Prefix+"/favorites", "patchFavorites", "favorites",
+		"Atomically add and/or remove up to 100 items on the acting profile's favorites list in one transaction. Adding an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed as no-ops.")), grantedProfileState),
+		reg.patchFavorites)
 }
 
 // personalListViewer is the identity a personal-list seam acts as. The v2
@@ -183,6 +198,7 @@ func (reg *Registry) listFavorites(ctx context.Context, cursors *Cursors, in *Fa
 	if p != nil {
 		return nil, p
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
 	return &FavoriteCollectionOutput{Body: FavoriteCollection{Collection: Paginated(items, next)}}, nil
 }
 
@@ -264,7 +280,7 @@ func personalListMembership(itemID ID, found bool, addedAt string) (*PersonalLis
 
 func (reg *Registry) getPersonalListCapability(_ context.Context, _ *CapabilityInput) (*PersonalListCapabilityOutput, error) {
 	configured := reg.deps.PersonalLists != nil
-	doc := PersonalListCapability{Capability: Capability{State: configuredCapabilityState(configured)}, MembershipSupported: configured}
+	doc := PersonalListCapability{Capability: Capability{State: configuredCapabilityState(configured)}, MembershipSupported: configured, BatchFavorites: configured, BatchWatchlist: configured}
 	return &PersonalListCapabilityOutput{Body: doc}, nil
 }
 
@@ -294,4 +310,85 @@ func (reg *Registry) deleteFavorite(ctx context.Context, in *FavoriteItemInput) 
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchFavorites(ctx context.Context, in *PatchFavoritesInput) (*struct{}, error) {
+	if reg.deps.PersonalLists == nil {
+		return nil, unavailable("favorites")
+	}
+	viewer, p := personalListViewer(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateIDSetDelta(in.Body.Add, in.Body.Remove, handlers.MaxPersonalListBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.PersonalLists.PatchFavorites(ctx, viewer, addIDs, removeIDs); err != nil {
+		return nil, serviceProblem(err)
+	}
+	return nil, nil
+}
+
+const (
+	favBatchErrProvideOne = "Provide at least one item in add or remove."
+	favBatchErrEmptyID    = "Item ID must not be empty."
+	favBatchErrDupAdd     = "Duplicate item ID in add."
+	favBatchErrDupRemove  = "Duplicate item ID in remove."
+	favBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateIDSetDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: favBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: favBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: favBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: favBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: favBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: favBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }

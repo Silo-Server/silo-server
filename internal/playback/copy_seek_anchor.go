@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -16,18 +17,43 @@ import (
 )
 
 const (
-	maxConcurrentCopySeekProbes = 4
-	copySeekProbeTimeout        = 15 * time.Second
+	maxConcurrentCopySeekProbes   = 4
+	copySeekProbeTimeout          = 15 * time.Second
+	maxCopySeekAnchorCacheEntries = 2048
 )
 
+type copySeekAnchorCacheKey struct {
+	ffmpegPath      string
+	inputPath       string
+	revision        string
+	seekMillis      int64
+	segmentDuration int
+}
+
 var (
-	copySeekProbeGroup singleflight.Group
-	copySeekProbeSlots = make(chan struct{}, maxConcurrentCopySeekProbes)
+	copySeekProbeGroup    singleflight.Group
+	copySeekProbeSlots    = make(chan struct{}, maxConcurrentCopySeekProbes)
+	copySeekAnchorCacheMu sync.RWMutex
+	copySeekAnchorCache   = map[copySeekAnchorCacheKey]copySeekAnchor{}
 )
 
 type copySeekAnchor struct {
 	seconds float64
 	segment int
+}
+
+// A local file can be replaced without changing its size or mtime. Relays
+// identify each granted revision by URL and expose its size and mtime,
+// without a local file handle.
+func copySeekRevision(ctx context.Context, path string) (string, error) {
+	if !fspath.IsRelayed(path) {
+		return fspath.CurrentFileRevision(ctx, path)
+	}
+	info, err := fspath.StatContext(ctx, path)
+	if err != nil || info == nil {
+		return "", err
+	}
+	return fmt.Sprintf("relay:%d:%d", info.Size(), info.ModTime().UnixNano()), nil
 }
 
 // ResolveCopySeekAnchor returns the keyframe timestamp FFmpeg's input seek will
@@ -60,9 +86,27 @@ func ResolveCopySeekAnchor(
 	}
 
 	resolvedFFmpegPath := ResolveFFmpegPath(ffmpegPath)
+	var cacheKey copySeekAnchorCacheKey
+	revision, _ := copySeekRevision(ctx, inputPath)
+	if revision != "" {
+		cacheKey = copySeekAnchorCacheKey{
+			ffmpegPath:      resolvedFFmpegPath,
+			inputPath:       inputPath,
+			revision:        revision,
+			seekMillis:      int64(math.Round(requestedSeekSeconds * 1000)),
+			segmentDuration: segmentDuration,
+		}
+		copySeekAnchorCacheMu.RLock()
+		if cached, ok := copySeekAnchorCache[cacheKey]; ok {
+			copySeekAnchorCacheMu.RUnlock()
+			return cached.seconds, cached.segment, nil
+		}
+		copySeekAnchorCacheMu.RUnlock()
+	}
 	key := strings.Join([]string{
 		resolvedFFmpegPath,
 		inputPath,
+		revision,
 		strconv.FormatFloat(requestedSeekSeconds, 'f', 6, 64),
 		strconv.Itoa(segmentDuration),
 	}, "\x00")
@@ -76,7 +120,24 @@ func ResolveCopySeekAnchor(
 			return copySeekAnchor{}, probeCtx.Err()
 		}
 		seconds, segment, err := resolveCopySeekAnchor(probeCtx, resolvedFFmpegPath, inputPath, requestedSeekSeconds, segmentDuration)
-		return copySeekAnchor{seconds: seconds, segment: segment}, err
+		anchor := copySeekAnchor{seconds: seconds, segment: segment}
+		if err == nil && revision != "" {
+			// A replacement can finish while FFmpeg opens or reads the input.
+			current, statErr := copySeekRevision(probeCtx, inputPath)
+			if statErr != nil {
+				return copySeekAnchor{}, fmt.Errorf("resolve copy seek anchor: recheck source: %w", statErr)
+			}
+			if current != revision {
+				return copySeekAnchor{}, errors.New("resolve copy seek anchor: input changed during probe")
+			}
+			copySeekAnchorCacheMu.Lock()
+			if len(copySeekAnchorCache) >= maxCopySeekAnchorCacheEntries {
+				clear(copySeekAnchorCache)
+			}
+			copySeekAnchorCache[cacheKey] = anchor
+			copySeekAnchorCacheMu.Unlock()
+		}
+		return anchor, err
 	})
 
 	select {
@@ -99,11 +160,12 @@ func resolveCopySeekAnchor(
 	segmentDuration int,
 ) (float64, int, error) {
 
+	analyzeDuration, probeSize := inputProbeBudget(inputPath, false)
 	cmd := fspath.CommandContext(ctx, ffmpegPath,
 		"-v", "error",
 		"-fflags", "+genpts+fastseek",
-		"-analyzeduration", "3000000",
-		"-probesize", "5000000",
+		"-analyzeduration", analyzeDuration,
+		"-probesize", probeSize,
 		"-ss", fmt.Sprintf("%.3f", requestedSeekSeconds),
 		"-i", inputPath,
 		// Match the remux transport's 0:V:0 map. Uppercase V excludes attached

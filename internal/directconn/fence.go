@@ -10,7 +10,7 @@ import (
 // grantFence is the lease window of one engine: the grant it starts under and
 // that grant's local deadline. It closes once the grant ends or the deadline
 // passes, and never opens again. The HTTP/3 packet path, the engine's discovery
-// (engine.Config.Window) and the coordination writes share one fence, so they
+// (engine.Config.PacketPermitDeadline) and the coordination writes share one fence, so they
 // close together. The check cannot cover a process paused between the check and
 // the act it guards; the lease's TTL margin bounds that case.
 type grantFence struct {
