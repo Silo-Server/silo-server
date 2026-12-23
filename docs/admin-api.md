@@ -2549,13 +2549,15 @@ is also null for a server teardown the client never recovered from (an encoder e
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
 `stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
-`rich_filters`, `session_detail` and `series_filter`, for feature detection.
+`rich_filters`, `session_detail`, `series_filter` and `media_transport`, for feature
+detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
 bound into the cursor alongside the original filters): `search`, `play_method`
 (`all`, `direct`, `remux`, `transcode`), `device_platform`, `client_name`,
 `source_video_codec`, `subtitle_burn_in` (`all`, `true`, `false`), `stream_location`
-(`all`, `local`, `remote`), `adaptation_reason`, `library_id`, `series_id` (attempts of any
+(`all`, `local`, `remote`), `media_transport` (`all`, `regular`, `direct`),
+`adaptation_reason`, `library_id`, `series_id` (attempts of any
 episode of the series), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
 (`route_facts_recorded`, `target_video_codec`, `target_resolution`, `target_audio_codec`,
 `target_audio_channels`, `output_container`, `output_protocol`, `target_bitrate_kbps`,
@@ -2567,6 +2569,12 @@ episode of the series), `started_after` and `started_before`. Each entry also ca
 `source_container`, `source_bitrate_kbps`, `source_hdr`, `source_video_range_type`,
 `library_id`, `library_name`). Pre-upgrade rows report `route_facts_recorded: false` and
 null for unrecorded route columns.
+
+`media_transport` on an entry is `direct` when the media of the attempt's last plan
+traveled over Silo Direct, and `regular` for every other path. An attempt that switched
+paths reports the last one. The field is absent when unknown: for attempts recorded
+before the server stored it, and for Jellyfin-protocol and Audiobookshelf attempts. Such
+an attempt matches only `media_transport=all`.
 
 `GET /api/v2/admin/playback-history/{session_id}` (`getAdminPlaybackHistoryEntry`) reads
 one finalized entry in the same shape, returning `404 not_found` when no row exists.

@@ -1,4 +1,3 @@
-import type { AdminSession } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isSiloDirectSession } from "@/pages/adminActivityPresentation";
@@ -11,7 +10,7 @@ export function SiloDirectBadge({
   session,
   className,
 }: {
-  session: Pick<AdminSession, "media_transport">;
+  session: { media_transport?: string | null };
   className?: string;
 }) {
   const t = useT();
