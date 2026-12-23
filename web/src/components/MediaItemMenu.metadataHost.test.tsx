@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 import { MetadataActionProvider } from "./MediaItemMenu";
@@ -11,6 +11,15 @@ vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
   ),
 }));
 
+const match = vi.hoisted(() => ({ close: [] as (() => void)[] }));
+
+vi.mock("@/components/MatchItemDialog", () => ({
+  default: ({ onOpenChange }: { onOpenChange: (open: boolean) => void }) => {
+    match.close.push(() => onOpenChange(false));
+    return <button onClick={() => onOpenChange(false)}>close match</button>;
+  },
+}));
+
 vi.mock("@/hooks/queries/catalogRead", () => ({
   useFreshCatalogItemDetail: (id: string) => ({
     item: { content_id: id, type: "movie", title: "Silo" },
@@ -20,7 +29,12 @@ vi.mock("@/hooks/queries/catalogRead", () => ({
 
 function Card() {
   const open = useContext(MetadataActionContext);
-  return <button onClick={() => open({ action: "edit", contentId: "movie-1" })}>edit</button>;
+  return (
+    <>
+      <button onClick={() => open({ action: "edit", contentId: "movie-1" })}>edit</button>
+      <button onClick={() => open({ action: "match", contentId: "movie-2" })}>match</button>
+    </>
+  );
 }
 
 function Page() {
@@ -38,7 +52,7 @@ function Page() {
   );
 }
 
-it("keeps an open editor and its edits when the card moves, and closes it with the page", async () => {
+function renderPage() {
   render(
     <MemoryRouter>
       <MetadataActionProvider>
@@ -46,6 +60,10 @@ it("keeps an open editor and its edits when the card moves, and closes it with t
       </MetadataActionProvider>
     </MemoryRouter>,
   );
+}
+
+it("keeps an open editor and its edits when the card moves, and closes it with the page", async () => {
+  renderPage();
   fireEvent.click(screen.getByText("edit"));
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
 
@@ -57,4 +75,16 @@ it("keeps an open editor and its edits when the card moves, and closes it with t
   expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("return"));
   expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+});
+
+it("keeps the open editor when an earlier title's match finishes late", async () => {
+  renderPage();
+  fireEvent.click(screen.getByText("match"));
+  fireEvent.click(await screen.findByText("close match"));
+  fireEvent.click(screen.getByText("edit"));
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+
+  act(() => match.close.at(-1)?.());
+
+  expect(screen.getByLabelText("Title")).toHaveValue("Draft");
 });

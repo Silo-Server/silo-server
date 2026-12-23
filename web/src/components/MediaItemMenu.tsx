@@ -947,7 +947,9 @@ export function MetadataActionProvider({ children }: { children: ReactNode }) {
           action={opened.action}
           contentId={opened.contentId}
           libraryId={opened.libraryId}
-          onClose={() => setOpened(null)}
+          // A match can finish after its dialog closed, and must not close the
+          // dialog opened since.
+          onClose={() => setOpened((current) => (current === opened ? null : current))}
         />
       )}
     </MetadataActionContext>
