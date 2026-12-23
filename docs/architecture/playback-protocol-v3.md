@@ -725,7 +725,9 @@ carries `hdr10_plus`, `false` included, only once that frame has been read. A
 PQ track without the key was probed before this check, or the read failed, or
 playback's probe repair rewrote it; the repair skips the frame read to stay
 within its budget and keeps a recorded status only when the reprobed stream
-is unchanged. A failed read is never recorded as "not HDR10+", so a
+is unchanged and the file on disk still has the size and modification time in
+its row. A file replaced since its scan plays from its own probe, which is not
+saved; the next scan updates the row. A failed read is never recorded as "not HDR10+", so a
 misbehaving ffprobe cannot mark the library that way. The
 `backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
 unchecked files and sets `hdr10_plus`, for an HDR10+ file `video_range_type`,
@@ -1959,7 +1961,8 @@ it was. A timeout, cancellation, missing
 binary, or an access failure (permission denied, I/O error or timeout on a
 mount, stale handle, vanished file) never marks a file and keeps the retryable
 `source_metadata_incomplete`; an empty file is readable and is marked. A
-successful probe clears the mark. Like the HDR and 4K refusals,
+successful probe clears the mark. Playback records or clears it only while the
+file on disk still matches its row. Like the HDR and 4K refusals,
 `source_unreadable` lets the server try the item's other versions, limited to
 versions the viewer may play (library access and playback-quality ceiling). When a video adaptation is forced solely by a
 subtitle burn-in requirement and cannot execute, the terminal is

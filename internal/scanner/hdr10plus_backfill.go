@@ -389,7 +389,6 @@ func (b *HDR10PlusBackfiller) backfillFile(ctx context.Context, c hdr10PlusCandi
 // show the revision its row describes, and the file's outcome when they do not.
 // A scan has not reprobed a file that changed since the row was written. Such a
 // file is settled by that scan, not by writing its new status onto the old row.
-// A row stored without an mtime can only be checked on size.
 func onDiskOutcome(ctx context.Context, c hdr10PlusCandidate, info fs.FileInfo, err error) (outcome hdr10PlusOutcome, current bool) {
 	if err != nil {
 		slog.DebugContext(ctx, "scanner: HDR10+ backfill could not stat the file",

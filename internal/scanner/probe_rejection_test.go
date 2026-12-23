@@ -370,8 +370,8 @@ func TestPlaybackProbeEnsurerRecordsAndClearsProbeRejection(t *testing.T) {
 		t.Fatalf("mark calls = %d, stored ProbeFailedAt = %v", repo.markCalls, repo.files[file.ID].ProbeFailedAt)
 	}
 
-	// The file is replaced with a readable one: the next repair probes it,
-	// and the successful probe clears the mark.
+	// ffprobe accepts the same file later: the next repair probes it, and the
+	// successful probe clears the mark.
 	ensurer.probeFile = func(context.Context, string, string) (*ProbeData, error) {
 		return completeProbeRepairTestData(), nil
 	}

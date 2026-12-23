@@ -411,8 +411,7 @@ func TestPlaybackProbeEnsurerKeepsReplacedFileOffTheRow(t *testing.T) {
 		before, during func(t *testing.T, path string)
 		wantCarried    bool
 	}{
-		{name: "unchanged", wantCarried: true},
-		{name: "unchanged with a finer mtime than the row stores", wantCarried: true,
+		{name: "unchanged, with a finer mtime than the row stores", wantCarried: true,
 			before: func(t *testing.T, path string) { replace(t, path, 1000, modified.Add(123)) }},
 		{name: "replaced before the probe",
 			before: func(t *testing.T, path string) { replace(t, path, 2000, modified) }},

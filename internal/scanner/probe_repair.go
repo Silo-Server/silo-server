@@ -153,8 +153,8 @@ func sameProbeFileRevision(a, b *models.MediaFile) bool {
 }
 
 // fileOnDiskMatchesRow reports whether the file on disk still has the size and
-// modification time its row was written from, which is how a scan recognizes an
-// unchanged file. A file that cannot be checked does not match.
+// modification time its row was written from. A file that cannot be checked
+// does not match.
 func fileOnDiskMatchesRow(ctx context.Context, file *models.MediaFile) bool {
 	info, err := probeFileInfo(ctx, file.FilePath)
 	return err == nil && sameFileOnDisk(file.FileSize, file.FileModifiedAt, info)
@@ -558,6 +558,8 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			}
 			updated := *latest
 			applyProbeData(&updated, probe, "local")
+			// Chapters named after a book's parts hold for a replaced part
+			// too; frame metadata holds only for the file it was read from.
 			carryUnprobedChapters(latest.Chapters, &updated)
 			if !matchesRow {
 				unsaved = &updated

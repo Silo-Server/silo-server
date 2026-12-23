@@ -307,9 +307,8 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	}
 	// The stored tracks describe the file as it was probed. A file that has
 	// changed since is matched by its next scan, not against stale streams.
-	// A row stored without an mtime can only be checked on size. Nothing is
-	// recorded: the difference is what this read saw on disk, and the scan
-	// that rewrites the row settles it.
+	// Nothing is recorded: the difference is what this read saw on disk, and
+	// the scan that rewrites the row settles it.
 	if info != nil && !sameFileOnDisk(c.size, c.modifiedAt, info) {
 		return matroskaTrackOutcomeChanged, nil
 	}
