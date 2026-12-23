@@ -347,7 +347,6 @@ type sectionItemResponse struct {
 	Year          int      `json:"year,omitempty"`
 	Runtime       int      `json:"runtime,omitempty"`
 	Genres        []string `json:"genres"`
-	Keywords      []string `json:"keywords"`
 	Studios       []string `json:"studios,omitempty"`
 	Networks      []string `json:"networks,omitempty"`
 	ContentRating string   `json:"content_rating,omitempty"`
@@ -1078,6 +1077,8 @@ func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter 
 			out = append(out, section)
 		}
 	}
+	// The hero may have been a row the viewer cannot see.
+	sections.PickHero(out)
 	return out
 }
 
@@ -1680,7 +1681,6 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 		Year:                   item.Year,
 		Runtime:                item.Runtime,
 		Genres:                 item.Genres,
-		Keywords:               item.Keywords,
 		Studios:                item.Studios,
 		Networks:               item.Networks,
 		ContentRating:          item.ContentRating,
@@ -1706,9 +1706,6 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 	}
 	if resp.Genres == nil {
 		resp.Genres = []string{}
-	}
-	if resp.Keywords == nil {
-		resp.Keywords = []string{}
 	}
 	if item.Type == itemTypeEpisode && item.EpisodeLabels != "" && item.ReleaseDate != nil {
 		// An episode catalog row's release date is its air date. Rows from

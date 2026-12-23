@@ -14,6 +14,12 @@ const (
 	clientOther   = "other"
 )
 
+// ClientLabels returns every value ClientLabel can return, so a metric can
+// create its series for each client family before the first observation.
+func ClientLabels() []string {
+	return []string{clientNone, clientWeb, clientApple, clientAndroid, clientOther}
+}
+
 // ClientLabel maps only recognized first-party product names into the fixed
 // client families used as the `client` metric label: web, apple, android,
 // other, or none for a nameless client. Arbitrary self-reported names cannot

@@ -1,5 +1,5 @@
 {
-  "revision": "b46645c263efc9882f456387c554d55bf21f07ba734e4940d83fe6880ce3c1e2",
+  "revision": "c321c62e99d8f0a5321fdbb034dbdbf421ad5d10ee4cb07cc469dc794d48a713",
   "state": "available",
   "allowed": true,
   "people_media_scope": true,
@@ -8,8 +8,10 @@
   "video_with_episodes_scope": true,
   "extended_query_rules": true,
   "show_title_rules": true,
+  "keyword_rules": true,
   "letter_index": true,
   "item_collections": true,
+  "items_batch": true,
   "provider": "meilisearch",
   "result_window_limit": 1000,
   "session_ttl_seconds": 900,

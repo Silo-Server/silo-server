@@ -18,6 +18,13 @@ Episodes match through their own identifier or through a series identifier plus 
 episode number. Records without one of these identities remain unmatched; title and year do not
 establish media identity. Watch provider sync and webhook sync use the same matching rule.
 
+For a series and episode number lookup, the importer checks listed episodes
+at the provider’s season and episode numbers first. It keeps all matches
+so the matcher can detect ambiguity. Only when no listed episode in that
+series has those provider numbers does it try the displayed numbers on
+episodes without provider numbering. Batch and single-record imports use
+the same two indexed lookups.
+
 ## Source coverage
 
 - Jellyfin: played and resumable movies and episodes, plus favorite movies, shows, and
@@ -52,10 +59,11 @@ establish media identity. Watch provider sync and webhook sync use the same matc
 A provider that reports its source's own Continue Watching row
 (`ContinueWatchingRowReporter`, which the Emby provider implements) gets a final pass after the run's records,
 before the run completes. Since Emby 4.6 merged Next Up into Continue Watching, the row
-lists one episode per show: the one in progress, or the next unstarted one. The pass drops,
-for the profile, each show the run imported episodes of that Silo would surface in Continue
-Watching or Next Up (a series-scoped `ListNextUp` with resumable episodes) but that the row
-leaves out, as Silo's own Next Up dismissal drops a series.
+lists one episode per show, either the one in progress or the next unstarted one.
+For each imported show the source row omits, `HasNextUpForImport` checks whether the
+profile has an episode to resume or watch next. A paused episode still counts while
+its file is missing. This lets the pass record the source's hide so the show stays
+off Continue Watching and Next Up when the file returns.
 
 - A show missing from the row is taken as hidden only with evidence the row would
   otherwise list it: its most recently played episode was imported in progress, or the row lists at

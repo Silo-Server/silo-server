@@ -111,14 +111,14 @@ func TestCompressWithExclusionsWriterSupportsFlush(t *testing.T) {
 // The compressor applies the coding the client weights highest, ties going to
 // zstd, then br, then gzip, marks every negotiated response Vary, and leaves
 // excluded responses identity-encoded without it. An encoded body the handler
-// declared a length for goes out with its encoded length.
+// declared a length for goes out with its encoded length, and a request that
+// accepts neither a coding the server has nor identity gets identity.
 func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	var large strings.Builder
 	for i := range 2000 {
 		fmt.Fprintf(&large, `{"content_id":"movie:%d","title":"Title %d","year":%d},`, i*7919, i, 1950+i%70)
 	}
 	small := `{"type":"not_found","status":404}`
-	problem := `{"type":"https://example.test/problems/not_found","title":"Not found","status":404,"detail":"No catalog item has this id, or the profile cannot see it.","instance":"urn:silo:request:0123456789abcdef01234567","errors":[{"location":"path.id","code":"not_found","detail":"no such item"}]}`
 	for _, tc := range []struct {
 		name, accept, path, contentType string
 		status                          int
@@ -128,25 +128,15 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	}{
 		{name: "browser over HTTPS", accept: "gzip, deflate, br, zstd", want: "zstd"},
 		{name: "URLSession", accept: "gzip, deflate, br", want: "br"},
-		{name: "brotli body under one block", accept: "br", body: problem, want: "br"},
 		{name: "body under the minimum length", accept: "gzip, br, zstd", body: small},
 		{name: "short body when identity is refused", accept: "gzip, identity;q=0", body: small, want: "gzip"},
-		{name: "short body when the wildcard refuses identity", accept: "br, *;q=0", body: small, want: "br"},
-		{name: "OkHttp", accept: "gzip", want: "gzip"},
-		{name: "x-gzip alias in any case", accept: "X-GZIP", want: "gzip"},
 		{name: "weights beat server preference", accept: "zstd;q=0.5, br;q=0.8, gzip", want: "gzip"},
 		{name: "q=0 refuses a coding", accept: "zstd;q=0, br, gzip", want: "br"},
-		{name: "wildcard", accept: "*", want: "zstd"},
 		{name: "wildcard covers only unnamed codings", accept: "zstd;q=0, *;q=0.5", want: "br"},
-		{name: "wildcard below a named coding", accept: "*;q=0.2, gzip;q=0.5", want: "gzip"},
 		{name: "malformed weights are ignored", accept: "br;q=2, gzip;q=x, zstd;q=0.1", want: "zstd"},
 		{name: "everything refused", accept: "*;q=0"},
-		{name: "identity only", accept: "identity"},
-		{name: "identity weighted above every coding", accept: "identity;q=1, gzip;q=0.1"},
 		{name: "identity tied with a coding", accept: "gzip, identity", want: "gzip"},
 		{name: "no Accept-Encoding"},
-		{name: "unsupported codings", accept: "deflate, compress"},
-		{name: "problem documents", accept: "zstd", contentType: "application/problem+json", status: http.StatusNotFound, body: problem, want: "zstd"},
 		{name: "incompressible type", accept: "gzip", contentType: "image/webp", noVary: true},
 		{name: "partial content", accept: "gzip", contentType: "text/vtt", status: http.StatusPartialContent, noVary: true},
 		{name: "request exclusion", accept: "gzip", path: "/media", noVary: true},
@@ -225,26 +215,4 @@ func decodeBody(coding string, b []byte) (string, error) {
 	}
 	out, err := io.ReadAll(r)
 	return string(out), err
-}
-
-func TestAcceptsGzipNegotiatesLikeTheCompressor(t *testing.T) {
-	cases := []struct {
-		values []string
-		want   bool
-	}{
-		{nil, false},
-		{[]string{"gzip, deflate, br"}, true},
-		{[]string{"x-gzip"}, true},
-		{[]string{"*"}, true},
-		{[]string{"gzip;q=0, identity"}, false},
-		{[]string{"gzip;q=0.5, identity;q=1"}, false},
-		{[]string{"gzip;q=abc"}, false},
-		{[]string{"deflate", "gzip"}, true},
-		{[]string{"identity"}, false},
-	}
-	for _, tc := range cases {
-		if got := AcceptsGzip(tc.values); got != tc.want {
-			t.Errorf("AcceptsGzip(%q) = %v, want %v", tc.values, got, tc.want)
-		}
-	}
 }

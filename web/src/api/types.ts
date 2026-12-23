@@ -161,33 +161,6 @@ export interface JellyfinCompatOperationStatus {
   error?: string;
 }
 
-/** Account-facing compat connection details from GET /compat/connect-info. */
-export interface CompatConnectInfo {
-  jellyfin: {
-    /** Whether a listener is accepting connections now, not what is configured. */
-    enabled: boolean;
-    /** An admin changed the enabled setting; it applies on the next restart. */
-    pending_restart: boolean;
-    public_url: string;
-    server_name: string;
-  };
-  account: {
-    /**
-     * False when the account's own Silo password can't sign in: SSO/plugin-provisioned
-     * accounts, accounts that aren't break-glass while the server turns
-     * password sign-in off, and accounts a network provider refuses.
-     */
-    password_login_available: boolean;
-    /**
-     * True when a password sign-in without a provider (a Jellyfin app's) goes
-     * to the server's directory (LDAP) for this account. Absent on older servers.
-     */
-    directory_login_available?: boolean;
-    /** The account's username at that directory, when one is linked. */
-    directory_username?: string;
-  };
-}
-
 export interface JellyfinCompatStatus {
   enabled: boolean;
   api_state: "disabled" | "enabled" | "error";
@@ -234,6 +207,7 @@ export interface JellyfinCompatWebInstallRequest {
 // Profiles
 export interface Profile {
   id: string;
+  sync_id?: string | null;
   name: string;
   avatar: string;
   avatar_url?: string;
@@ -257,6 +231,11 @@ export interface Profile {
    * server that predates the switch, which allows every profile.
    */
   requests_allowed?: boolean;
+  /**
+   * Custom tags whose titles the profile cannot see. Absent on a server that
+   * predates custom tags.
+   */
+  excluded_tags?: string[];
   quality_preference: string;
   language: string;
   preferred_metadata_language?: string;
@@ -560,6 +539,7 @@ export interface CreateHistoryImportMappingRequest {
 }
 
 export interface UpdateHistoryImportMappingRequest {
+  expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
 }
@@ -859,6 +839,12 @@ export interface BoxSetSummary {
   last_year?: number;
 }
 
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
@@ -903,6 +889,7 @@ export interface BrowseItem {
   last_air_date?: string | null;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   sort_metrics?: BrowseItemSortMetrics | null;
   user_state?: MediaItemUserState;
   /** Audiobook and ebook browse cards: up to three author names in credit order. */
@@ -1160,7 +1147,7 @@ export interface MarkerSegment {
 
 /** Response shape from GET/PUT /markers/{items,files}/{id}. */
 export interface FileMarkersResponse {
-  file_id: number;
+  file_id: string;
   intro: MarkerSegment;
   credits: MarkerSegment;
   recap: MarkerSegment;
@@ -1293,6 +1280,8 @@ export interface ItemDetail {
   studios: string[];
   networks: string[];
   countries: string[];
+  /** A movie's or series' custom tags; sent only to metadata curators. */
+  custom_tags?: string[];
   locked_fields?: number[];
   release_date: string | null;
   first_air_date: string | null;
@@ -2205,6 +2194,7 @@ export interface MediaRequest {
   state?: RequestUserState;
   /** Why the request was declined or cancelled, when a reason was given. */
   outcome_reason?: string;
+  requested_by_app?: string;
   requested_by_user_id?: number;
   requested_by_profile_id?: string;
   is_anime?: boolean;
@@ -2720,6 +2710,11 @@ export interface AdminUser {
    * it off (auth.local_password_login).
    */
   break_glass: boolean;
+  /**
+   * The server lets the account sign in with a local password now, by password
+   * sign-in's server-and-account-state rule: a sign-in link can be made for it.
+   */
+  local_password_allowed: boolean;
   effective_policy: AdminUserEffectivePolicy;
   created_at: string;
   updated_at: string;
@@ -2851,6 +2846,8 @@ export interface AdminSession {
   started_at: string;
   updated_at: string;
   position_seconds: number;
+  /** When position_seconds was observed; absent when the server does not know. */
+  position_updated_at?: string;
   is_paused: boolean;
   /** Number of the session's last lifecycle transition; absent before lifecycle numbers existed. */
   lifecycle_seq?: number | null;
@@ -3470,6 +3467,7 @@ export interface AdminPlaybackHistoryItem {
   device_platform?: string | null;
   client_name?: string | null;
   client_version?: string | null;
+  client_build?: string | null;
   video_decision?: "direct" | "remux" | "transcode" | null;
   audio_decision?: "direct" | "remux" | "transcode" | null;
   end_reason?: "stopped" | "terminated" | "expired" | "aborted" | "replaced" | null;
@@ -3555,6 +3553,8 @@ export interface AdminDeviceSummary {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3569,6 +3569,8 @@ export interface AdminDeviceDetail {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3608,6 +3610,8 @@ export interface Library {
   intro_detection_enabled: boolean;
   /** Generate seek-bar previews for the library's video files. Absent from servers without seek previews. */
   trickplay_enabled?: boolean;
+  /** Make previews with FFmpeg for files without a usable sidecar; false imports sidecars only. Absent from servers without sidecar import. */
+  trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
@@ -3759,6 +3763,7 @@ export interface StaleMediaID {
 }
 
 export interface CreateLibraryRequest {
+  providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
   name: string;
@@ -3769,6 +3774,8 @@ export interface CreateLibraryRequest {
   intro_detection_enabled?: boolean;
   /** Sent only when it changes, so a server without seek previews never sees it. */
   trickplay_enabled?: boolean;
+  /** Sent only when it changes, so a server without sidecar import never sees it. */
+  trickplay_generate?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;
@@ -4466,6 +4473,31 @@ export interface NodeLastStats {
    * shape as the API's own build info. Absent on a node predating the field.
    */
   build?: NodeBuildInfo | null;
+  /**
+   * The node's last look at the folders its path mappings name. Absent
+   * without mappings, with source access through the API servers, and on a
+   * node predating the field.
+   */
+  path_mappings?: NodePathMappingsCheck | null;
+}
+
+/** How many path mappings a node reads with, and which folders it could not open. */
+export interface NodePathMappingsCheck {
+  count: number;
+  /** Positions in the node's path_mappings of folders that are absent or did not answer. */
+  missing?: number[];
+  /** Positions of folders the node sees but may not read. */
+  denied?: number[];
+  /** Names the list the node checked, without its paths. */
+  fingerprint?: string;
+}
+
+/** Where a transcode node reads a folder of the library. */
+export interface NodePathMapping {
+  /** The folder as the server's library paths name it. */
+  server_path: string;
+  /** The same folder on the node. */
+  node_path: string;
 }
 
 /** A node's build identity as reported on its health response. */
@@ -4611,6 +4643,12 @@ export interface StreamNode {
    */
   source_access?: NodeSourceAccess;
   /**
+   * Where this transcode node reads library folders that it mounts at other
+   * paths than the server. Absent when it has none, on proxies and on older
+   * servers.
+   */
+  path_mappings?: NodePathMapping[];
+  /**
    * Update-body field names the node declares from its own environment. The
    * server refuses a change to any of them, so the editor shows them
    * read-only. Absent on servers that predate node declarations.
@@ -4632,6 +4670,8 @@ export interface CreateNodeRequest {
   max_bandwidth_kbps?: number;
   // Transcode nodes only, with the source_access node capability; absent is local.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only, with the path_mappings node capability.
+  path_mappings?: NodePathMapping[];
 }
 
 export interface UpdateNodeRequest {
@@ -4655,6 +4695,8 @@ export interface UpdateNodeRequest {
   download_artifact_max_bytes_override?: number | null;
   // Transcode nodes only; applies to jobs the node starts after the change.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only; replaces the list, and null or [] removes it.
+  path_mappings?: NodePathMapping[] | null;
 }
 
 export interface CheckNodeResponse {
@@ -4752,6 +4794,7 @@ export interface SectionItem {
   logo_url: string;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   badges?: string[];
   user_state?: MediaItemUserState;
   upcoming_event?: SectionItemUpcomingEvent | null;

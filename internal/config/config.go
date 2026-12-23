@@ -205,9 +205,11 @@ type PlaybackConfig struct {
 	// (playback.trickplay_node_capacity).
 	TrickplayNodeCapacity int                   `yaml:"-"`
 	TranscodeEnabled      bool                  `yaml:"transcode_enabled"`
+	TranscodePreset       string                `yaml:"transcode_preset"`
 	Routing               PlaybackRoutingPolicy `yaml:"-"`
 	// KeyframePlaylist is playback.copy_keyframe_playlist: copy-remux HLS
-	// from one complete keyframe-planned playlist (#1466).
+	// packaged as fMP4 from one complete keyframe-planned playlist (#1466).
+	// A native MPEG-TS copy always asks for one (KeyframePlaylistFor).
 	KeyframePlaylist bool `yaml:"-"`
 	// AutomaticBandwidthProbeOff is playback.bandwidth_probe_automatic turned
 	// off, so a zero config keeps automatic speed tests on.
@@ -224,6 +226,13 @@ func (c PlaybackConfig) BandwidthProbeMaxAge() time.Duration {
 		days = DefaultBandwidthProbeMaxAgeDays
 	}
 	return time.Duration(days) * 24 * time.Hour
+}
+
+// KeyframePlaylistFor reports whether a native copy remux asks for a keyframe
+// playlist. A copy packaged as MPEG-TS (copyVideoMPEGTS), which only Roku
+// players ask for, always does; an fMP4 copy does when KeyframePlaylist is on.
+func (c PlaybackConfig) KeyframePlaylistFor(copyVideoMPEGTS bool) bool {
+	return copyVideoMPEGTS || c.KeyframePlaylist
 }
 
 // RedisConfig holds Redis connection settings.
@@ -483,6 +492,8 @@ type Config struct {
 	ClientIP             ClientIPConfig             `yaml:"-"`
 	TMDBAPIKey           string                     `yaml:"-"`
 	MDBListAPIKey        string                     `yaml:"-"`
+	// SyncEnabled permits new Silo Sync enrollment on this API process.
+	SyncEnabled bool `yaml:"-" json:"-"`
 }
 
 // configRaw is used for initial YAML unmarshaling with string durations.
@@ -640,6 +651,7 @@ func setDefaults() *configRaw {
 			SubtitleSyncNodeCapacity:     1,
 			TrickplayNodeCapacity:        1,
 			TranscodeEnabled:             true,
+			TranscodePreset:              DefaultPlaybackTranscodePreset,
 		},
 		RateLimit: RateLimitConfig{
 			Enabled: true,

@@ -163,9 +163,12 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
     headingIsSeries && card.seriesId
       ? buildItemHref({ contentId: card.seriesId, libraryId: props.libraryId })
       : card.itemHref;
+  const seriesType = isMangaChapter ? "manga" : "series";
+  const headingType = headingHref === card.itemHref ? card.type : seriesType;
   // Detail-page link target for the card's image and meta lines: manga
   // chapters head to the series page like the heading does.
   const detailHref = isMangaChapter ? headingHref : card.itemHref;
+  const detailType = isMangaChapter ? seriesType : card.type;
   const episodeNumbers = { season: card.seasonNumber, episode: card.episodeNumber };
   // The episode or chapter title is cut in its own box, in its own direction,
   // so an English title after Arabic words keeps its start.
@@ -284,7 +287,12 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
   return (
     <div ref={cardRef} className={`media-card-longpress group/card ${containerWidth}`}>
       <div className="group/media relative">
-        <ViewTransitionLink to={detailHref} prefetchOn="intent" className="block">
+        <ViewTransitionLink
+          to={detailHref}
+          prefetchOn="intent"
+          itemType={detailType}
+          className="block"
+        >
           <div className={`media-card-image relative ${imageAspect} overflow-hidden rounded-xl`}>
             {imageSrc ? (
               <img
@@ -304,14 +312,21 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
               </div>
             )}
 
-            {"sectionItem" in props && props.sectionItem && props.overlayPrefs && (
-              <CardOverlays
-                data={overlayDataFromSectionItem(props.sectionItem)}
-                prefs={props.overlayPrefs}
-                variant={variant}
-                hasProgressBar={showProgressBar}
-              />
-            )}
+            <CardOverlays
+              data={
+                "sectionItem" in props && props.sectionItem && props.overlayPrefs
+                  ? overlayDataFromSectionItem(props.sectionItem)
+                  : null
+              }
+              prefs={props.overlayPrefs}
+              userState={
+                "sectionItem" in props && props.sectionItem
+                  ? props.sectionItem.user_state
+                  : props.detail.user_state
+              }
+              variant={variant}
+              hasProgressBar={showProgressBar}
+            />
 
             {/* Hover dim behind the play button */}
             <div className="media-card-hover-dim absolute inset-0 bg-black/0 transition-colors duration-150" />
@@ -377,6 +392,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
       <div className="px-0.5 pt-2.5">
         <ViewTransitionLink
           to={headingHref}
+          itemType={headingType}
           dir="auto"
           className="bidi-text block truncate text-[0.8125rem] font-semibold hover:underline"
         >
@@ -385,6 +401,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
         {episodeMeta && (
           <ViewTransitionLink
             to={isMangaChapter ? card.watchHref : card.itemHref}
+            itemType={card.type}
             className="text-muted-foreground flex flex-wrap overflow-hidden text-xs hover:underline"
           >
             {/* The words around the title keep their width and are cut only
@@ -410,6 +427,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
               ) : (
                 <ViewTransitionLink
                   to={isMangaChapter ? card.watchHref : card.itemHref}
+                  itemType={card.type}
                   className="text-muted-foreground block w-fit truncate text-xs hover:underline"
                 >
                   {timeLeftLabel}

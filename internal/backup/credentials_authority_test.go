@@ -94,11 +94,14 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 func TestProfileComparisonCoversEveryField(t *testing.T) {
 	profileColumns := map[string]string{
 		"PINHash": "pin", "IsPrimary": "primary", "IsChild": "child", "MaxContentRating": "ceiling", "MaxAdvisoryAge": "advisoryAge",
-		"RequireAdvisoryAge": "requireAdvisoryAge", "RequestsBlocked": "requestsBlocked", "LibraryRestrictionsEnabled": "restricted", "AllowedLibraryIDs": "libraries",
+		"RequireAdvisoryAge": "requireAdvisoryAge", "RequestsBlocked": "requestsBlocked", "ExcludedTags": "excludedTags", "LibraryRestrictionsEnabled": "restricted", "AllowedLibraryIDs": "libraries",
 		"MaxPlaybackQuality": "quality", "AllowedTitleIDs": "allowedTitles",
 	}
 	notAuthority := map[string]string{
 		"ID": "identity", "Name": "display", "Avatar": "display", "CreatedAt": "bookkeeping", "UpdatedAt": "bookkeeping",
+		// The profile's ID in its profile set and its picture's hash name
+		// the profile and its picture across servers; neither grants access.
+		"SyncID": "identity", "AvatarSourceSHA256": "display",
 		// Verification tokens are bound to it, and a full restore replaces
 		// the signing keys, so no earlier token survives either way.
 		"PINRevision":       "token binding",
@@ -131,7 +134,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		restricted: true, libraries: []int{1}, quality: quality}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality}
 	profileWidenings := map[string]func(*profileLimits){
 		"pin":                          func(p *profileLimits) { p.pin = false },
 		"primary":                      func(p *profileLimits) { p.primary = true },
@@ -140,6 +143,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"advisoryAge":                  func(p *profileLimits) { p.advisoryAge = nil },
 		"requireAdvisoryAge":           func(p *profileLimits) { p.requireAdvisoryAge = false },
 		"requestsBlocked":              func(p *profileLimits) { p.requestsBlocked = false },
+		"excludedTags":                 func(p *profileLimits) { p.excludedTags = nil },
 		"restricted":                   func(p *profileLimits) { p.restricted = false },
 		"libraries":                    func(p *profileLimits) { p.libraries = []int{1, 2} },
 		"quality":                      func(p *profileLimits) { p.quality = "" },

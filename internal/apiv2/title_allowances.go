@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -29,6 +30,7 @@ type TitleAllowanceService interface {
 	ServerCollectionsSupported(ctx context.Context, userID int) bool
 	ListAllowedTitles(ctx context.Context, actor handlers.AllowanceActor, profileID string, after *userstore.ListKey, limit int) ([]userstore.TitleAllowance, []handlers.CollectionItemView, error)
 	SetTitleAllowance(ctx context.Context, actor handlers.AllowanceActor, profileID, itemID string, allowed bool) error
+	PatchTitleAllowances(ctx context.Context, actor handlers.AllowanceActor, profileID string, addIDs, removeIDs []string) error
 	TitleAllowanceStates(ctx context.Context, actor handlers.AllowanceActor, itemID string) ([]handlers.ProfileAllowanceState, error)
 	ListAllowedCollections(ctx context.Context, actor handlers.AllowanceActor, profileID string) ([]userstore.CollectionAllowance, error)
 	SetCollectionAllowance(ctx context.Context, actor handlers.AllowanceActor, profileID, collectionID string, allowed bool) error
@@ -41,7 +43,8 @@ type TitleAllowanceService interface {
 // allowances for the signed-in account.
 type TitleAllowanceCapability struct {
 	Capability
-	ServerCollections bool `json:"server_collections" doc:"Whether visible server collections can be allowed live for a limited profile" example:"true"`
+	ServerCollections  bool `json:"server_collections" doc:"Whether visible server collections can be allowed live for a limited profile" example:"true"`
+	BatchAllowedTitles bool `json:"batch_allowed_titles,omitempty" required:"false" doc:"Whether patchAllowedTitles (PATCH /api/v2/profiles/{id}/allowed-titles) is served to atomically add and/or remove up to 100 title allowances in one request" example:"true"`
 }
 
 // TitleAllowanceCapabilityOutput is the getTitleAllowanceCapability response.
@@ -78,6 +81,16 @@ type AllowedTitleInput struct {
 	ItemID    ID `path:"item_id" doc:"Catalog item identifier of a movie or series" example:"movie:heat-1995"`
 }
 
+// PatchAllowedTitlesInput atomically allows and/or disallows up to 100 movies
+// or series for one profile.
+type PatchAllowedTitlesInput struct {
+	ProfileID ID `path:"id" doc:"Profile identifier" example:"1"`
+	Body      struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Movie or series IDs to allow above maturity limits (up to 100 combined with remove)"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Title IDs whose individual allowance to remove (up to 100 combined with add)"`
+	}
+}
+
 // TitleAllowanceStatesInput names a movie or series.
 type TitleAllowanceStatesInput struct {
 	ItemID ID `path:"id" doc:"Catalog item identifier of a movie or series" example:"movie:heat-1995"`
@@ -90,7 +103,7 @@ type TitleAllowanceProfile struct {
 	Name             string `json:"name" example:"Emma"`
 	MaxContentRating string `json:"max_content_rating" doc:"The profile's content-rating ceiling; empty means none" example:"PG"`
 	MaxAdvisoryAge   *int   `json:"max_advisory_age" nullable:"true" doc:"The profile's advisory-age limit; null means none" example:"10"`
-	State            string `json:"state" enum:"within_limits,allowed,allowed_by_collection,above_limit,no_library_access" doc:"within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help" example:"above_limit"`
+	State            string `json:"state" enum:"within_limits,allowed,allowed_by_collection,above_limit,no_library_access,hidden_by_tag" doc:"within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help. hidden_by_tag: the title carries a custom tag the profile excludes, which no allowance lifts" example:"above_limit"`
 }
 
 // TitleAllowanceProfileCollection lists every other profile on the account.
@@ -167,51 +180,54 @@ const opListAllowedTitles = "listAllowedTitles"
 
 func registerTitleAllowances(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/title-allowances", "getTitleAllowanceCapability", "profiles",
-		"Whether the household's primary profile can allow limited profiles specific titles above their rating limits.")), reg.getTitleAllowanceCapability)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/title-allowances", "getTitleAllowanceCapability", "profiles",
+		"Whether the household's primary profile can allow limited profiles specific titles above their rating limits.")), grantedCapability), reg.getTitleAllowanceCapability)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-titles", opListAllowedTitles, "profiles",
-		"List the movies and series allowed for a profile above its limits, as catalog cards, newest first, paged by cursor. Titles allowed only through a collection are not listed, and titles the acting profile may not see are omitted, so a page can hold fewer cards than its limit. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-titles", opListAllowedTitles, "profiles",
+		"List the movies and series allowed for a profile above its limits, as catalog cards, newest first, paged by cursor. Titles allowed only through a collection are not listed, and titles the acting profile may not see are omitted, so a page can hold fewer cards than its limit. Household managers only.")), grantedRefusedOtherProfiles),
 		func(ctx context.Context, in *AllowedTitlesInput) (*AllowedTitleCollectionOutput, error) {
 			return reg.listAllowedTitles(ctx, cursors, in)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "allowTitle", "profiles",
-		"Allow a profile a movie or series above its rating or advisory-age limit. A series allowance covers its seasons and episodes. The profile must have a limit and reach the title's library, and the item must be a movie or series; otherwise it answers 422 validation_failed with field code no_maturity_limits (at path.id), no_library_access or not_a_title (at path.item_id). A profile sees at most 10,000 of its allowed titles; the rest stay hidden. Allowing an allowed title succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "allowTitle", "profiles",
+		"Allow a profile a movie or series above its rating or advisory-age limit. A series allowance covers its seasons and episodes. The profile must have a limit and reach the title's library, and the item must be a movie or series; otherwise it answers 422 validation_failed with field code no_maturity_limits (at path.id), no_library_access or not_a_title (at path.item_id). A profile sees at most 10,000 of its allowed titles; the rest stay hidden. Allowing an allowed title succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedTitleInput) (*struct{}, error) {
 			return reg.setTitleAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "disallowTitle", "profiles",
-		"Remove a profile's allowance for a title. An absent allowance succeeds and changes nothing. A title an allowed collection holds stays allowed. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "disallowTitle", "profiles",
+		"Remove a profile's allowance for a title. An absent allowance succeeds and changes nothing. A title an allowed collection holds stays allowed. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedTitleInput) (*struct{}, error) {
 			return reg.setTitleAllowance(ctx, in, false)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/title-allowances", "listTitleAllowanceProfiles", "profiles",
-		"For a movie or series, the standing of every other profile on the account: within its limits, allowed, or above its limits and allowable. An episode or season answers 422 validation_failed with field code not_a_title at path.id. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPatch, Prefix+"/profiles/{id}/allowed-titles", "patchAllowedTitles", "profiles",
+		"Atomically allow and/or disallow up to 100 movies or series for a limited profile in one transaction. Every added title is validated for maturity limits, title type, manager visibility and profile library access before any write; absent removals succeed as no-ops. Household managers only.")), grantedRefusedHousehold),
+		reg.patchAllowedTitles)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/title-allowances", "listTitleAllowanceProfiles", "profiles",
+		"For a movie or series, the standing of every other profile on the account: within its limits, allowed, or above its limits and allowable. An episode or season answers 422 validation_failed with field code not_a_title at path.id. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listTitleAllowanceProfiles)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-collections", "listAllowedCollections", "profiles",
-		"List the personal collections allowed for a profile, newest first. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-collections", "listAllowedCollections", "profiles",
+		"List the personal collections allowed for a profile, newest first. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listAllowedCollections)
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "allowCollection", "profiles",
-		"Allow a profile every title in a personal collection, including titles added later. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id), and only a manual collection the acting primary profile created can be allowed (field code collection_not_live at path.collection_id); copy other collections' titles with allowCollectionTitles. A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "allowCollection", "profiles",
+		"Allow a profile every title in a personal collection, including titles added later. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id), and only a manual collection the acting primary profile created can be allowed (field code collection_not_live at path.collection_id); copy other collections' titles with allowCollectionTitles. A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedCollectionInput) (*struct{}, error) {
 			return reg.setCollectionAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "disallowCollection", "profiles",
-		"Stop allowing a profile a personal collection. An absent allowance succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "disallowCollection", "profiles",
+		"Stop allowing a profile a personal collection. An absent allowance succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedCollectionInput) (*struct{}, error) {
 			return reg.setCollectionAllowance(ctx, in, false)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-server-collections", "listAllowedServerCollections", "profiles",
-		"List the server collections allowed for a profile, newest first. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-server-collections", "listAllowedServerCollections", "profiles",
+		"List the server collections allowed for a profile, newest first. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listAllowedServerCollections)
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "allowServerCollection", "profiles",
-		"Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "allowServerCollection", "profiles",
+		"Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedServerCollectionInput) (*struct{}, error) {
 			return reg.setServerCollectionAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "disallowServerCollection", "profiles",
-		"Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "disallowServerCollection", "profiles",
+		"Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedServerCollectionInput) (*struct{}, error) {
 			return reg.setServerCollectionAllowance(ctx, in, false)
 		})
@@ -226,6 +242,7 @@ func registerTitleAllowances(reg *Registry) {
 		RetrySafety:   RetrySafetyNonRetryable,
 		ServiceBacked: true,
 		Audited:       true,
+		Origins:       grantedRefusedHousehold,
 	}, reg.allowCollectionTitles)
 }
 
@@ -295,8 +312,9 @@ func (reg *Registry) getTitleAllowanceCapability(ctx context.Context, _ *Capabil
 	return &TitleAllowanceCapabilityOutput{
 		CacheControl: cacheControlPrivateNoCache,
 		Body: TitleAllowanceCapability{
-			Capability:        Capability{State: state},
-			ServerCollections: serverCollections,
+			Capability:         Capability{State: state},
+			ServerCollections:  serverCollections,
+			BatchAllowedTitles: state == StateAvailable,
 		},
 	}, nil
 }
@@ -333,6 +351,7 @@ func (reg *Registry) listAllowedTitles(ctx context.Context, cursors *Cursors, in
 	if p != nil {
 		return nil, p
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
 	return &AllowedTitleCollectionOutput{Body: AllowedTitleCollection{Collection: Paginated(items, next)}}, nil
 }
 
@@ -348,6 +367,85 @@ func (reg *Registry) setTitleAllowance(ctx context.Context, in *AllowedTitleInpu
 		return nil, allowanceProblem(err, "path.item_id")
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchAllowedTitles(ctx context.Context, in *PatchAllowedTitlesInput) (*struct{}, error) {
+	if reg.deps.TitleAllowances == nil {
+		return nil, unavailable("title allowances")
+	}
+	actor, p := reg.allowanceActor(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateAllowedTitlesDelta(in.Body.Add, in.Body.Remove, handlers.MaxAllowedTitlesBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.TitleAllowances.PatchTitleAllowances(ctx, actor, string(in.ProfileID), addIDs, removeIDs); err != nil {
+		return nil, allowanceProblem(err, "body.add")
+	}
+	return nil, nil
+}
+
+const (
+	allowBatchErrProvideOne = "Provide at least one item in add or remove."
+	allowBatchErrEmptyID    = "Item ID must not be empty."
+	allowBatchErrDupAdd     = "Duplicate item ID in add."
+	allowBatchErrDupRemove  = "Duplicate item ID in remove."
+	allowBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateAllowedTitlesDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: allowBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }
 
 func (reg *Registry) listTitleAllowanceProfiles(ctx context.Context, in *TitleAllowanceStatesInput) (*TitleAllowanceProfileCollectionOutput, error) {

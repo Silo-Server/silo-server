@@ -1,9 +1,11 @@
 package jellycompat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -182,9 +185,21 @@ type AuthHandler struct {
 	storeProvider userstore.UserStoreProvider
 	// avatars decides the PrimaryImageTag; nil reports no user avatars.
 	avatars *compatUserAvatars
+	// adminDefaults resolves the user configuration's settings as the native
+	// settings routes do; nil uses the contract defaults.
+	adminDefaults settingsresolve.ServerSettings
+	// passwordSignIn answers whether the account signs in with a password
+	// here (auth.Service.PasswordSignInFor). Nil reports that it does.
+	passwordSignIn passwordSignInReader
 	// playbackLimits reports the account's transcoding policy; nil reports
 	// transcoding allowed.
 	playbackLimits playbackLimitsReader
+}
+
+// passwordSignInReader is auth.Service.PasswordSignInFor: whether a password
+// signs the account in, with its own local password or through a directory.
+type passwordSignInReader interface {
+	PasswordSignInFor(ctx context.Context, userID int) (auth.PasswordSignIn, error)
 }
 
 // NewAuthHandler creates a new auth handler. The config provider is invoked
@@ -227,7 +242,10 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	session, err := h.loginResolver.Resolve(r.Context(), req.Username, password, r.UserAgent(), clientip.FromContext(r.Context()))
+	// A successful sign-in makes this device known for the account at the
+	// client's address, which SignInAdmission checks.
+	ctx := auth.WithSignInDevice(r.Context(), authorizationValue(r, "DeviceId"))
+	session, err := h.loginResolver.Resolve(ctx, req.Username, password, r.UserAgent(), clientip.FromContext(r.Context()))
 	if err != nil {
 		if throttled, ok := errors.AsType[*auth.SignInThrottledError](err); ok {
 			// The name has used its sign-in budget; answered like the
@@ -257,6 +275,108 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 		User:        user,
 		SessionInfo: h.sessionInfo(r, session),
 	})
+}
+
+// SignInAdmission is the check by which the login request budget admits a
+// Jellyfin password sign-in once the budget is spent
+// (ratelimit.Middleware.AdmitOverEndpointBudget): the sign-in comes from a
+// device (the DeviceId of its MediaBrowser authorization) that signed in
+// with a correct password, from the same address, to the account whose own
+// name is the one this sign-in spends the budget of (signInBudgetName: the
+// part before the last '#'), so a device known for one account never admits
+// a sign-in that may resolve to another (auth.Service.KnowsSignInDevice).
+// Infuse sends each sign-in several times at once and signs in again every
+// few minutes, so a household's devices would otherwise be refused there.
+// The name's attempt budget still applies, including its repeat rules.
+//
+// Only this route is admitted. The login budget is shared with native
+// sign-in, which runs the same check and is never admitted. The name is the
+// body's one "Username" field, in any letter case, as the handler decodes
+// it. A body that is not one JSON object, is larger than the handler
+// accepts, or names the field more than once is not admitted, so the
+// handler cannot sign in another name than the one checked. The body is put
+// back for the handler, read or not.
+func SignInAdmission(svc *auth.Service) func(*http.Request) bool {
+	return func(r *http.Request) bool {
+		if svc == nil {
+			return false
+		}
+		device, name, ok := signInAdmissionRequest(r)
+		if !ok {
+			return false
+		}
+		return svc.KnowsSignInDevice(r.Context(), device, signInBudgetName(name))
+	}
+}
+
+// authenticateByNamePath is the password sign-in route as the listener's
+// path normalization leaves it, without an /emby or /jellyfin prefix.
+const authenticateByNamePath = "/Users/AuthenticateByName"
+
+// signInAdmissionRequest is the device and name a Jellyfin password sign-in
+// asks SignInAdmission about, and false for any other request, such as a
+// native sign-in on the same budget, or one that names no device or name.
+func signInAdmissionRequest(r *http.Request) (device, name string, ok bool) {
+	// Chi strips one trailing slash for routing but leaves it in URL.Path.
+	if r.Method != http.MethodPost || !strings.EqualFold(strings.TrimSuffix(r.URL.Path, "/"), authenticateByNamePath) ||
+		r.Body == nil || r.Body == http.NoBody {
+		return "", "", false
+	}
+	device = authorizationValue(r, "DeviceId")
+	if device == "" {
+		return "", "", false
+	}
+	name = peekSignInName(r)
+	return device, name, name != ""
+}
+
+// peekSignInName reads the body's one "Username" field (any letter case) and
+// puts back what it read in front of the rest of the body. It is "" when the
+// body is not a JSON object, is larger than maxAuthenticateByNameBodyBytes,
+// or names the field more than once.
+func peekSignInName(r *http.Request) string {
+	body := r.Body
+	head, err := io.ReadAll(io.LimitReader(body, maxAuthenticateByNameBodyBytes+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), body), body}
+	if err != nil || len(head) > maxAuthenticateByNameBodyBytes {
+		return ""
+	}
+	// Walk the object's keys, since decoding into a map would keep only the
+	// last of two identical ones.
+	dec := json.NewDecoder(bytes.NewReader(head))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return ""
+	}
+	var name string
+	found := 0
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		key, _ := tok.(string)
+		if strings.EqualFold(key, "username") {
+			found++
+			if dec.Decode(&name) != nil {
+				return ""
+			}
+			continue
+		}
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return ""
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return ""
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) || found != 1 {
+		return ""
+	}
+	return name
 }
 
 // HandleAuthenticateWithQuickConnect serves POST
@@ -372,7 +492,10 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *AuthHandler) userDTO(session *Session) userDTOResponse {
+// userDTO builds the user from the session. hasPassword fills HasPassword and
+// HasConfiguredPassword: Jellyfin Web offers a password box on its sign-in
+// screen only for a user that has one.
+func (h *AuthHandler) userDTO(session *Session, hasPassword bool) userDTOResponse {
 	name := session.Username
 	now := time.Now()
 	lastLogin := session.CreatedAt
@@ -384,8 +507,8 @@ func (h *AuthHandler) userDTO(session *Session) userDTOResponse {
 		ID:                        compatUserID(session.PseudoUserID),
 		Name:                      name,
 		ServerID:                  h.cfg().JellyfinCompat.ServerID,
-		HasPassword:               true,
-		HasConfiguredPassword:     true,
+		HasPassword:               hasPassword,
+		HasConfiguredPassword:     hasPassword,
 		HasConfiguredEasyPassword: false,
 		EnableAutoLogin:           false,
 		LastLoginDate:             jellyfinDate(lastLogin),

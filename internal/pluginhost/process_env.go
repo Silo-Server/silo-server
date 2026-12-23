@@ -1,7 +1,9 @@
 package pluginhost
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
@@ -59,4 +61,14 @@ func ProcessEnv() []string {
 func withPluginMaxProcs(env []string) []string {
 	procs := min(pluginMaxProcs, runtime.GOMAXPROCS(0))
 	return append(env, "GOMAXPROCS="+strconv.Itoa(procs))
+}
+
+// ManifestOutput runs the short-lived manifest probe with the same
+// environment and parent lifetime as a hosted plugin.
+func ManifestOutput(ctx context.Context, binary string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, binary, "manifest")
+	cmd.Env = ProcessEnv()
+	unpin := pinPluginThread(cmd)
+	defer unpin()
+	return cmd.Output()
 }

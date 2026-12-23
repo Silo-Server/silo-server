@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -146,7 +145,6 @@ func TestHandleEpisodes_AuthoritativeSeasonID(t *testing.T) {
 		userData:    &mockUserDataService{},
 		codec:       codec,
 		mapper:      newMapper(codec, &config.Config{}),
-		images:      NewImageCache(time.Hour, time.Now),
 		episodeRepo: episodeRepo,
 		seasonRepo: &fakeSeasonByIDRepo{seasons: map[string]*models.Season{
 			seasonContentID: {ContentID: seasonContentID, SeriesID: seriesContentID, SeasonNumber: 1},

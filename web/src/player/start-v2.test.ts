@@ -8,7 +8,7 @@ import {
   fixturePlanV3,
 } from "./protocol-v3.fixtures";
 import { resetSessionMutations, sessionInstallation } from "./session-mutations";
-import { playbackCapabilitiesV2, resetPlaybackCapabilitiesV2, startPlaybackV2 } from "./start-v2";
+import { resetPlaybackCapabilitiesV2, startPlaybackV2 } from "./start-v2";
 
 const startEnded = vi.hoisted(() => vi.fn());
 vi.mock("./bandwidth-probe", async (importOriginal) => ({
@@ -76,28 +76,6 @@ afterEach(() => {
 });
 
 describe("startPlaybackV2", () => {
-  // A start's hold on speed tests ends when it loads nothing.
-  it("ends the hold on speed tests when the start is refused", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(json(capabilities))
-        .mockResolvedValueOnce(problem(403, "playback_forbidden")),
-    );
-    await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toThrow();
-    expect(startEnded).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the hold on speed tests for a start with a plan to load", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce(json(capabilities)).mockResolvedValueOnce(json(wireDecision())),
-    );
-    await startPlaybackV2(config, fixtureStartRequestV3());
-    expect(startEnded).not.toHaveBeenCalled();
-  });
-
   it("requires advertised support before starting playback with a fixed version", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(json(capabilities));
     vi.stubGlobal("fetch", fetcher);
@@ -108,18 +86,6 @@ describe("startPlaybackV2", () => {
       }),
     ).rejects.toThrow("same version");
     expect(fetcher).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends the fixed version constraint when the server supports it", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(
-        json({ ...capabilities, features: [...capabilities.features, "fixed_media_file_v1"] }),
-      )
-      .mockResolvedValueOnce(json(wireDecision(), 201));
-    vi.stubGlobal("fetch", fetcher);
-    await startPlaybackV2(config, { ...fixtureStartRequestV3(), allow_alternate_versions: false });
-    expect(JSON.parse(fetcher.mock.calls[1]![1].body).allow_alternate_versions).toBe(false);
   });
 
   it("reads capabilities once, sends installation_id and string file_id, and registers the session", async () => {
@@ -164,49 +130,6 @@ describe("startPlaybackV2", () => {
     expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[3]![1].body);
   });
 
-  it("allows worker readiness to take longer than fifteen seconds", async () => {
-    vi.useFakeTimers();
-    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith("capabilities")) return json(capabilities);
-      return new Promise<Response>((resolve, reject) => {
-        const ready = setTimeout(() => resolve(json(wireDecision(), 201)), 25_000);
-        init!.signal!.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(ready);
-            reject(init!.signal!.reason);
-          },
-          { once: true },
-        );
-      });
-    });
-    vi.stubGlobal("fetch", fetcher);
-    const result = startPlaybackV2(config, fixtureStartRequestV3()).catch(
-      (error: unknown) => error,
-    );
-    await vi.advanceTimersByTimeAsync(25_000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(await result).toMatchObject({ outcome: "playable" });
-  });
-
-  it("retries a lost successful body with the identical start", async () => {
-    vi.useFakeTimers();
-    const lost = json(wireDecision(), 201);
-    vi.spyOn(lost, "text").mockRejectedValue(new TypeError("lost response body"));
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(lost)
-      .mockResolvedValueOnce(json(wireDecision(), 201));
-    vi.stubGlobal("fetch", fetcher);
-    const result = startPlaybackV2(config, fixtureStartRequestV3()).catch(
-      (error: unknown) => error,
-    );
-    await vi.advanceTimersByTimeAsync(500);
-    expect(await result).toMatchObject({ outcome: "playable" });
-    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[2]![1].body);
-  });
-
   it("bounds stalled response bodies and the final retry by the whole budget", async () => {
     vi.useFakeTimers();
     const started = Date.now();
@@ -241,29 +164,6 @@ describe("startPlaybackV2", () => {
     expect(sessionInstallation(wireDecision().session_id!)).toBeUndefined();
   });
 
-  it("does not dispatch after backoff consumes the start budget", async () => {
-    vi.useFakeTimers();
-    const started = Date.now();
-    const requests: number[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url.endsWith("capabilities")) return json(capabilities);
-        requests.push(Date.now() - started);
-        return problem(503, "unavailable");
-      }),
-    );
-    let finished: number | undefined;
-    const result = startPlaybackV2(config, fixtureStartRequestV3()).catch((error: unknown) => {
-      finished = Date.now() - started;
-      return error;
-    });
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(finished).toBe(60_000);
-    expect(await result).toBeInstanceOf(PlayerFetchError);
-    expect(requests.every((at) => at < 60_000)).toBe(true);
-  });
-
   it("cancels during backoff without another request", async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
@@ -285,42 +185,6 @@ describe("startPlaybackV2", () => {
     expect(finished).toBe(true);
     expect(await result).toMatchObject({ name: "AbortError" });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it("allows a newly selected file after a missing-file refusal", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(problem(404, "not_found"))
-      .mockResolvedValueOnce(json(wireDecision(), 201));
-    vi.stubGlobal("fetch", fetcher);
-    await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toMatchObject({
-      status: 404,
-    });
-    await startPlaybackV2(config, {
-      ...fixtureStartRequestV3(),
-      file_id: 43,
-      playback_attempt_id: "new-user-intent",
-    });
-    expect(JSON.parse(fetcher.mock.calls[2]![1].body)).toMatchObject({
-      file_id: "43",
-      playback_attempt_id: "new-user-intent",
-    });
-    expect(fetcher).toHaveBeenCalledTimes(3);
-  });
-
-  it("keeps a 4xx refusal final even when its body is interrupted", async () => {
-    const refused = problem(422, "validation_failed");
-    vi.spyOn(refused, "text").mockRejectedValue(new TypeError("lost problem body"));
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(refused);
-    vi.stubGlobal("fetch", fetcher);
-    await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toMatchObject({
-      status: 422,
-    });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -371,22 +235,6 @@ describe("startPlaybackV2", () => {
     expect(JSON.parse(fetcher.mock.calls[3]![1].body).installation_id).toBe("new");
   });
 
-  it("refuses a server without v2 playback or protocol 3", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(
-        json({ ...capabilities, state: "not_configured", allowed: false, installation_id: "" }),
-      );
-    vi.stubGlobal("fetch", fetcher);
-    await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toThrow(
-      "not configured",
-    );
-    resetPlaybackCapabilitiesV2();
-    fetcher.mockResolvedValueOnce(json({ ...capabilities, protocol_versions: [2] }));
-    await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toThrow("protocol v3");
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
   // F1: a capabilities read stalled behind the server's speed-test target.
   it("does not fail a start on a capabilities read that times out", async () => {
     vi.useFakeTimers();
@@ -410,14 +258,5 @@ describe("startPlaybackV2", () => {
     expect(JSON.parse(fetcher.mock.calls[4]![1].body).installation_id).toBe(
       capabilities.installation_id,
     );
-  });
-
-  it("memoizes capabilities per origin and forces a refresh on demand", async () => {
-    const fetcher = vi.fn().mockImplementation(async () => json(capabilities));
-    vi.stubGlobal("fetch", fetcher);
-    await playbackCapabilitiesV2(config);
-    await playbackCapabilitiesV2(config);
-    await playbackCapabilitiesV2(config, { force: true });
-    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

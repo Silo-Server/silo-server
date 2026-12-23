@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -15,8 +14,6 @@ type fakeRecommendations struct {
 	lastItemID          string
 	lastDays, lastLimit int
 	lastKind, lastKey   string
-	emptyForYou         bool
-	emptyTaste          bool
 	lastOffset          int
 	seedCandidates      int
 	lastSeedIDs         []string
@@ -24,7 +21,6 @@ type fakeRecommendations struct {
 	lastGenres          []string
 	lastExclude         map[string]struct{}
 	cardsHasMore        bool
-	swipePool           int
 	lastFilter          catalogpkg.AccessFilter
 }
 
@@ -60,9 +56,6 @@ func (f *fakeRecommendations) ForYouMainCards(_ context.Context, _ int, _ string
 		return handlers.DiscoverRowView{}, f.err
 	}
 	f.lastLimit = limit
-	if f.emptyForYou {
-		return handlers.DiscoverRowView{Type: "cluster", Label: "For You", SectionKind: "for-you-main", Items: []handlers.SectionItemView{}}, nil
-	}
 	return fakeRecommendationRow(), nil
 }
 
@@ -86,9 +79,6 @@ func (f *fakeRecommendations) Section(_ context.Context, _ int, _, kind, key str
 		return handlers.SectionDetailView{}, f.err
 	}
 	f.lastKind, f.lastKey, f.lastLimit = kind, key, limit
-	if kind == "genre" && key != "Crime" {
-		return handlers.SectionDetailView{Kind: kind, Key: key, Items: []handlers.SectionItemView{}}, nil
-	}
 	return handlers.SectionDetailView{Kind: kind, Key: key, Type: "genre_sampler", Label: "Popular in Crime", Items: []handlers.SectionItemView{fakeCard()}}, nil
 }
 
@@ -103,9 +93,6 @@ func (f *fakeRecommendations) SimilarUsersCards(_ context.Context, _ int, _ stri
 }
 
 func (f *fakeRecommendations) TasteProfile(_ context.Context, _ int, _ string) recommendations.TasteProfileSummary {
-	if f.emptyTaste {
-		return recommendations.TasteProfileSummary{}
-	}
 	return recommendations.TasteProfileSummary{TopGenres: []string{"Crime", "Thriller"}, FavoriteDirectors: []string{"Michael Mann"}, SignalCounts: map[string]int{"rated": 4, "favorited": 2}, UpdatedAt: "2026-01-02T03:04:05Z"}
 }
 
@@ -137,24 +124,6 @@ func (f *fakeRecommendations) WatchTonightCards(_ context.Context, _ int, _ stri
 	f.lastMode, f.lastGenres, f.lastExclude, f.lastLimit = mode, genres, excludeIDs, limit
 	if f.err != nil {
 		return handlers.WatchTonightCardsView{}, f.err
-	}
-	if f.swipePool > 0 {
-		cards := make([]handlers.WatchTonightCardView, 0, limit)
-		more := false
-		for i := range f.swipePool {
-			id := fmt.Sprintf("movie:swipe-%d", i)
-			if _, ok := excludeIDs[id]; ok {
-				continue
-			}
-			if len(cards) == limit {
-				more = true
-				break
-			}
-			card := fakeWatchTonightCard()
-			card.ContentID = id
-			cards = append(cards, card)
-		}
-		return handlers.WatchTonightCardsView{Cards: cards, HasMore: more}, nil
 	}
 	return handlers.WatchTonightCardsView{Cards: []handlers.WatchTonightCardView{fakeWatchTonightCard()}, HasMore: f.cardsHasMore}, nil
 }

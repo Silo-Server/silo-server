@@ -544,6 +544,7 @@ func requireShareSession(w http.ResponseWriter, req shareRequest) bool {
 
 // handlePublicShareTrack — GET /public/share/{slug}/track/{index}.
 func (h *Handler) handlePublicShareTrack(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl, "Cookie")
 	req, ok := h.shareSessionRequest(w, r)
 	if !ok || !requireShareSession(w, req) {
 		return
@@ -588,6 +589,7 @@ func (h *Handler) handlePublicShareCover(w http.ResponseWriter, r *http.Request)
 // its file or a zip of its folder, when the share allows downloads and its
 // owner may download under Silo's rules.
 func (h *Handler) handlePublicShareDownload(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl, "Cookie")
 	req, ok := h.shareSessionRequest(w, r)
 	if !ok {
 		return

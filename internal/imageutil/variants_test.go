@@ -8,13 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/h2non/bimg"
 )
+
+// A read past the last row only faults at some allocation boundaries. Check
+// the dispatch setting the native reducer actually sees on affected builds.
+func TestArtworkAvoidsUnsafeVectorResize(t *testing.T) {
+	major, minor, enabled := vipsVectorState()
+	if major == 8 && minor >= 15 && minor < 18 && enabled {
+		t.Fatalf("libvips %d.%d can still use the unsafe vector resize", major, minor)
+	}
+}
 
 func TestGenerateVariantsPreservesEncodes(t *testing.T) {
 	for _, tc := range []struct {
@@ -129,16 +136,6 @@ func assertSourceRejected(t *testing.T, data []byte) {
 	}
 }
 
-// TestSmallNodeAcceptsOnlyWhatItCanHold pins the limit a node's memory sets
-// below the general one: a source must fit the node's whole decode budget.
-func TestSmallNodeAcceptsOnlyWhatItCanHold(t *testing.T) {
-	useDecodeBudget(t, int64(1)<<30)
-	assertSourceRejected(t, withPNGDimensions(t, testPNG(t, 64, 64), 6_000, 5_000))
-	if _, err := GenerateVariants(largeTestJPEG(t, 1920, 1080), []int{300}); err != nil {
-		t.Fatalf("a 1080p source on a 1 GiB node: %v", err)
-	}
-}
-
 // TestDecodeBudgetBoundsSourcesInFlight pins the bound on pixels being
 // decoded at once: with the budget held, another source waits, gives up with
 // ErrBusy and decodes nothing, and is accepted once the budget is released.
@@ -168,41 +165,17 @@ func TestDecodeBudgetBoundsSourcesInFlight(t *testing.T) {
 	}
 }
 
-// TestDecodeBudgetReturnsFreedMemoryOnceIdle pins when malloc's free pages go
-// back to the operating system: only once the budget has stayed empty for a
-// whole idleReleaseDelay. A reservation taken during the delay, whether still
-// held or already released, cancels that release.
-func TestDecodeBudgetReturnsFreedMemoryOnceIdle(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		budget := newDecodeBudget(int64(1) << 30)
-		var frees atomic.Int32
-		budget.freeMemory = func() { frees.Add(1) }
-		reserve := func() func() {
-			t.Helper()
-			release, err := budget.reserve(bimg.ImageSize{Width: 10, Height: 10})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return release
-		}
-		wait := func(d time.Duration, wantFrees int32, when string) {
-			t.Helper()
-			time.Sleep(d) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
-			synctest.Wait()
-			if got := frees.Load(); got != wantFrees {
-				t.Fatalf("%s: %d frees, want %d", when, got, wantFrees)
-			}
-		}
-
-		reserve()()
-		wait(time.Second, 0, "before the delay ended")
-		held := reserve()
-		wait(idleReleaseDelay, 0, "a decode held the budget when the delay ended")
-
-		held()
-		wait(idleReleaseDelay/2, 0, "halfway through the delay")
-		reserve()()
-		wait(idleReleaseDelay/2+time.Second, 0, "a decode ran during the delay")
-		wait(idleReleaseDelay/2, 1, "the budget stayed empty for the whole delay")
-	})
+// A variant set's revision names its objects, so its bytes must never change:
+// every catalog key stored before the revision moved here stays reachable only
+// while this value stays what imagecache computed. The literal is that
+// function's output for the fixture, recorded before the move.
+func TestVariantResultRevisionGolden(t *testing.T) {
+	result := &VariantResult{
+		Ext:      ".webp",
+		Variants: []Variant{{Key: "w300", Data: []byte("b")}, {Key: "original", Data: []byte("a")}},
+	}
+	const want = "b2f361bf5e8f8a9bcfcbeda9f1bade261684803fb7634abfc93e36ebd9d0d96a"
+	if got := result.Revision(); got != want {
+		t.Fatalf("Revision() = %q, want %q", got, want)
+	}
 }

@@ -49,11 +49,13 @@ const (
 	UserCollectionImageNamespace = "user-collection-images"
 )
 
-// Unserved reports whether key is under an UnservedNamespaces prefix.
+// Unserved reports whether key is under an UnservedNamespaces prefix. The
+// match ignores letter case: a local backend on a case-insensitive volume opens
+// "Backups/x" as the backups directory.
 func Unserved(key string) bool {
 	top, _, _ := strings.Cut(strings.TrimPrefix(key, "/"), "/")
 	for _, ns := range UnservedNamespaces {
-		if top == ns {
+		if strings.EqualFold(top, ns) {
 			return true
 		}
 	}
