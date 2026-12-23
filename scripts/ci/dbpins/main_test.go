@@ -56,6 +56,13 @@ func TestReadListsFromDirectory(t *testing.T) {
 	if !reflect.DeepEqual(pins, want) {
 		t.Fatalf("pins = %v, want %v", pins, want)
 	}
+	write("internal/c.md", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("ignored a misnamed list")
+	}
+	if err := os.Remove(filepath.Join(root, "internal", "c.md")); err != nil {
+		t.Fatal(err)
+	}
 	write("internal/a.txt", "./internal/c TestThree\n")
 	if _, err := readLists([]string{root}); err == nil {
 		t.Fatal("accepted another package's test")

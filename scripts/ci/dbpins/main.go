@@ -296,12 +296,16 @@ func listFiles(paths []string) ([]listFile, error) {
 			continue
 		}
 		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || filepath.Ext(path) != ".txt" {
+			if err != nil || entry.IsDir() {
 				return err
 			}
 			rel, err := filepath.Rel(root, path)
-			if err != nil {
+			if err != nil || rel == "README.md" {
 				return err
+			}
+			// Skipping a misnamed list would leave its tests out of CI unnoticed.
+			if filepath.Ext(path) != ".txt" {
+				return fmt.Errorf("%s: name a package's list <package>.txt", path)
 			}
 			dir := "./" + filepath.ToSlash(strings.TrimSuffix(rel, ".txt"))
 			files = append(files, listFile{path: path, dir: dir})
