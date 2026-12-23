@@ -3494,6 +3494,8 @@ export interface AdminPlaybackHistoryItem {
   adaptation_reasons?: string[];
   reporting_node?: string | null;
   stream_location?: "local" | "remote" | null;
+  /** `direct` is Silo Direct, not direct play. Absent when unknown. */
+  media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
   routing_execution?: string | null;
