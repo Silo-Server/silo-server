@@ -2628,6 +2628,56 @@
       "value": "알림 설정을 변경하지 못했어요."
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "작품의 4K 버전을 요청할 수 있어요."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4K로 요청"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "다른 사용자의 요청을 승인하거나 거절할 수 있어요."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "요청 승인"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "대상 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "폴더 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "라이브러리 폴더"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4293,7 +4343,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "다음 에피소드 재생"
+      "value": "다음 항목 재생"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -17516,6 +17566,20 @@
       "value": "다시 선택"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "서비스 주소가 변경됐지만 백업에 이 서버에서 해당 서비스에 사용할 수 있는 자격 증명이 없어요. 복원 중에 지우거나 끈 항목: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". 서비스를 사용하려면 다시 설정하세요."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -17718,6 +17782,20 @@
     {
       "type": 0,
       "value": "다시 시작한 후 적용됨: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "복원됨: "
     },
     {
       "type": 1,
@@ -18662,6 +18740,24 @@
     {
       "type": 0,
       "value": "S3 버킷에 백업 보관"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "업그레이드 전 백업"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "새 버전에서 데이터베이스를 변경하기 전에 데이터베이스를 저장해요. 이 사본이 없으면 업그레이드에 실패했을 때 마지막 야간 백업이나 수동 백업으로만 되돌릴 수 있어요."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "야간 백업이 꺼져 있어서 Silo에서 업그레이드 전에도 백업하지 않아요."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -57869,6 +57965,12 @@
       "value": "거절"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "실패한 사본 다시 시도"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -58123,6 +58225,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "사본 종료"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo에서 “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”의 이 사본("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ")만 더 이상 추적하지 않아요. 다시 요청할 수 있어요. 다른 사본과 서버의 주문은 변경되지 않아요."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "이 사본을 종료할까요?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo가 “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”의 미완료 사본을 모두 더 이상 추적하지 않아요. 이 사본은 다시 요청할 수 있어요. 서버에 있는 이용 가능한 사본과 주문은 그대로 유지돼요."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "이 요청을 종료할까요?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -59175,6 +59331,12 @@
       "value": "취소됨"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "사본 종료됨"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -59221,6 +59383,12 @@
     {
       "type": 0,
       "value": "서버로 전송됨"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "요청 종료됨"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -59519,6 +59687,136 @@
       "value": "내역 불러오는 중…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "둘 다"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "기본값 · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "요청의 각 설정을 누가 변경할 수 있는지 선택하세요. 잠긴 설정은 서버 및 라우팅 규칙을 따라요."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "서버 기본값"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "요청 옵션"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "요청 옵션 변경됨"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "제공자가 이 주문을 수락했어요. Silo에서 일치하는 라이브러리 파일을 기다리고 있어요."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "주문 확인"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "주문 확인됨"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "제공자에서 이 주문을 수락하지 않은 것을 직접 확인했어요."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "이 주문을 실패로 표시해요. 주문을 다시 보내지는 않아요."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "주문을 다시 보내지 않고 제공자와 라이브러리를 확인해요."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "거절됨으로 표시"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "거절 확인됨"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "주문 폐기됨"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "기존 항목 재사용됨"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "주문을 아직 보내는 중이에요. 잠시 후 다시 확인하세요."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "이 주문을 거절됨으로 표시하기 전에 서버를 직접 확인하세요."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "요청을 확인할 수 없음"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "서버가 이 요청을 수락했는지 Silo에서 확인하지 못했어요. 다시 시도하기 전에 주문을 확인하세요."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -59543,6 +59841,18 @@
       "value": "미디어 요청을 승인하거나 거절하고 진행 상황을 확인하세요."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "플러그인으로 전환하기 전에 생성된 요청이에요. 아직 진행 중인 요청은 여기에서 완료돼요."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silo 기본 제공 요청"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -59561,10 +59871,132 @@
       "value": "요청 관리 사용 불가"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "호환되는 모든 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "이용 가능"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "서버의 기본 대상을 사용해 이용 가능한 프로필을 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "기본 프로필을 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "제한 제거"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "기본값"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "기본값 · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "사용할 수 있는 프로필과 기본으로 적용할 프로필을 선택하세요. 목록을 제한하면 새 프로필은 숨겨진 상태로 유지돼요."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "서버 설정 상속"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "의 프로필을 이용할 수 없음"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "계획이 일시정지됐어요. 이 프로필을 편집하려면 다시 시작하세요."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "선택한 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "서버나 서버의 프로필이 변경됐어요. 이 목록을 재설정하고 프로필을 다시 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "이용 가능한 화질 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "이 규칙의 프로필을 이용할 수 없어요. 서버 설정을 확인하세요."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "관리자 보기"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "처리할 요청 없음"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "개 이용 가능"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -59581,6 +60013,22 @@
     {
       "type": 0,
       "value": "모든 계정의 요청 표시"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 접기"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "모두 접기"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -59615,6 +60063,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 펼치기"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "모두 펼치기"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -59701,6 +60165,12 @@
       "value": "서버로 보내지 않음"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "선택 사항"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -59715,6 +60185,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "요청한 버전"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "라우팅 규칙"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -60220,6 +60702,12 @@
     {
       "type": 0,
       "value": "themoviedb.org의 공개 목록을 붙여 넣으세요. Silo가 약 12시간마다 다시 읽어요."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "종료됨"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -71963,6 +72451,12 @@
       "value": "규칙 추가"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "대상"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -72087,6 +72581,16 @@
       "value": "알 수 없는"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 편집"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -72173,6 +72677,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "조건"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -72331,6 +72841,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "일치하는 규칙이 없는 영화"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "일치하는 규칙이 없는 시리즈"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -73545,6 +74067,148 @@
       "value": "이 서버에서는 요청 설정을 사용할 수 없어요."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "추천 설정 사용"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "추천 설정을 저장하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "추천 권한을 저장했어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "플러그인이 권한 설정 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개를 추가했어요. 직접 켜기 전까지는 꺼져 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "관리자: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "관리자는 항상 요청을 승인할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "모든 사용자에게 적용되는 기본값이에요. 접근 그룹과 계정마다 따로 설정할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "권한"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 불러오지 못했어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "요청 권한 불러오는 중…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 저장하지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "설정하기 전까지 이 권한은 관리자를 제외한 모든 사용자에게 꺼져 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "플러그인의 추천 설정으로 시작할까요?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -74151,6 +74815,12 @@
     {
       "type": 0,
       "value": "영화"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "각 버전은 처음으로 일치하는 규칙이 처리해요. 변경 사항은 자동으로 저장돼요."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -74848,7 +75518,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr 또는 다른 요청 서버를 연결하려면 먼저 "
+      "value": "요청 서버를 연결하려면 "
     },
     {
       "type": 8,
@@ -74862,7 +75532,7 @@
     },
     {
       "type": 0,
-      "value": "에서 플러그인을 설치하세요."
+      "value": "에서 요청 플러그인을 설치하세요."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -75023,6 +75693,166 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (기본 제공)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "요청 처리 방식"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "플러그인이 요청할 수 있는 항목과 요청이 전달될 곳을 결정해요. 한도와 승인은 Silo에서 계속 관리해요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "전환"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "새 요청은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 처리돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "기존 요청은 Silo의 기본 제공 시스템에 남아요. 아직 진행 중인 요청은 그곳에서 완료돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 생성된 요청은 그곳에 그대로 남아요. 다시 전환할 때까지 숨겨지고 보류돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 요청을 처리할까요?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "다른 사용자가 이 설정을 변경했어요. 설정을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "요청 시스템"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (설치되지 않았거나 꺼져 있음)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 아직 요청을 받을 수 없어요. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 아직 요청을 받을 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "플러그인 설정"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 시스템을 변경하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "요청 시스템을 변경했어요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "요청자 이메일 주소 공유"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "다른 서비스의 계정과 사용자를 연결할 수 있도록 각 요청자의 계정 이메일 주소를 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 보내요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "이메일 공유 설정을 변경하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "이메일 공유 설정을 변경했어요."
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -76754,7 +77584,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "승인, 요청 한도, Sonarr 및 Radarr 서버, 요청 라우팅을 설정해요."
+      "value": "승인, 요청 한도, 서버, 라우팅을 설정해요."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -85700,6 +86530,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "요청 권한"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -109205,6 +110041,12 @@
     {
       "type": 0,
       "value": "문제 신고"
+    }
+  ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "요청"
     }
   ],
   "web.detail.actions.requestSeasons": [
@@ -133196,6 +134038,160 @@
       "value": "이 프로필에서 보낸 요청을 다음 진행 단계별로 묶어 보여 줘요."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "승인자"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "이용 가능한 설정이 변경됐어요. 계속하기 전에 다시 선택하세요."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "옵션 선택"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "옵션 편집"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 옵션 편집"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 옵션 편집"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "요청 옵션을 불러올 수 없어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "이 설정은 이 요청에만 적용돼요."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "이 요청에서 변경할 수 있는 설정이 없어요."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "화질 프로필"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "이 설정은 더 이상 이용할 수 없어요. 이 대화상자를 닫고 요청을 다시 확인하세요."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 요청"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "요청자"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 검토"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "이 요청이 변경됐어요. 승인하기 전에 최신 설정을 검토하세요."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "저장된 일부 설정을 더 이상 이용할 수 없어요. 승인하기 전에 현재 선택 항목을 검토하세요. 잠긴 설정에는 구성된 기본값이 사용돼요."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "승인하기 전에 요청된 설정을 검토하세요."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "이 요청을 업데이트할 수 없어요."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "요청 옵션을 저장했어요."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "요청자가 선택함"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "서버 기본값"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "관리자가 설정함"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "승인하려면 먼저 요청자가 내 요청에서 새 설정을 선택해야 해요."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -133204,6 +134200,180 @@
     {
       "type": 0,
       "value": " - 요청"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "접근 권한"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "개 요청 /"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "일"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "한도 적용 기간(일)"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "요청 수를 0 이상의 정수로 입력하세요."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "1일에서 "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일 사이로 입력하세요."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "다른 사용자가 이 권한을 변경했어요. 새로고침해서 최신 상태를 확인한 후 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "요청 권한"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "내 계정과 동일"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "이 프로필에는 더 엄격한 권한을 설정할 수 있어요. 계정에서 허용하는 것보다 많은 권한을 받을 수는 없어요."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 불러오지 못했어요."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "요청 권한 불러오는 중…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "새로고침"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 저장하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "허용됨"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "끔"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "한도"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 한도"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "한도 없음"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "허용 요청 수"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "NEW"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -133432,6 +134602,30 @@
       "value": "방영 예정 시즌"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "다른 버전 요청"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "요청 보기"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "내 요청"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -133628,6 +134822,310 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "거절"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "아직 요청이 없어요."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "이 서버의 모든 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "다른 요청하기"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "이 요청에는 이 버전의 Silo에서 아직 지원하지 않는 옵션이 필요해서 여기서 제출할 수 없어요."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "선택…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "옵션을 선택하세요."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "이전 요청"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "이전 요청을 확인할 수 없어요."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "이 서버의 요청 처리 방식이 바뀌기 전에 만든 요청이에요. 아직 진행 중인 요청은 이전과 같은 방식으로 완료돼요."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "이 필드를 입력하세요."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "이 양식이 업데이트됐어요. 선택한 항목을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "요청을 더 불러올 수 없어요."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "요청을 불러오는 중…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "사용할 수 있는 옵션이 없어요."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "지금은 요청할 수 없음"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "지금은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인을 사용할 수 없어요. 요청을 볼 수는 있지만 새로 만들거나 변경할 수는 없어요."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "지금은 요청 시스템을 사용할 수 없어요. 요청을 볼 수는 있지만 새로 만들거나 변경할 수는 없어요."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "승인 대기 중"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "확인 필요"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "이용 가능"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "종료됨"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "삭제됨"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "대기열"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "승인을 기다리는 요청이 없어요."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "요청을 불러올 수 없어요."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "승인을 기다리는 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "이 요청이 변경됐어요. 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "요청자: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "필수"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "표시할 요청"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "처리됐는지 확인할 수 없어요. 다시 시도해 주세요. 두 번 전송되지 않아요."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "요청을 업데이트했어요"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "양식 업데이트 중…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "모든 요청"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "승인 대기 중"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 승인 필요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "내 계정의 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "이 프로필의 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -133770,6 +135268,202 @@
     {
       "type": 0,
       "value": "요청 제안"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "요청 허용"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "이 요청은 관리자 승인이 필요해요."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "두 사본 모두 관리자 승인을 기다려요."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "보통 자동으로 승인돼요."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "차단"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "표준 + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "사용 가능한 버전이나 설정이 변경됐어요. 계속하려면 다시 선택하세요."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "버전 선택"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "시즌 선택"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "별도 사본 2개"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "서버에서 함께 포함하는 버전 · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "상속"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "상속은 그룹 또는 서버 설정을 따라요. 버전에 자동을 직접 선택하지 않으면 여기의 수동 승인이 계속 적용돼요. 재생은 바뀌지 않아요."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "필수"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "기본적으로 끔"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "선택한 경우에만"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "라이브러리에 이미 있는 작품에서 빠진 버전을 포함해 버전마다 액세스 권한과 승인을 설정하세요. 라우팅에 따라 표시되는 버전이 정해져요. 재생 제한은 그대로 유지돼요."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "서버의 표준 프로필 사용"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "버전 선택을 더 이상 사용할 수 없어요. 이 대화상자를 닫고 요청을 다시 검토하세요."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "두 버전 모두 요청"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "표준 요청"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K 요청"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "요청한 버전"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "표준"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "요청 버전"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Ultra HD 사본 1개"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "일반 요청을 사용할 수 없어요. 계속하려면 버전을 선택하세요."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "일반 규칙"
     }
   ],
   "web.search.boxSets": [

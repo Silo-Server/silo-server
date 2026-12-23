@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -117,29 +116,6 @@ func decodeQuickConnectResult(t *testing.T, rec *httptest.ResponseRecorder) quic
 		t.Fatalf("decode %q: %v", rec.Body.String(), err)
 	}
 	return out
-}
-
-// TestQuickConnectInitiateReadsAuthorizationHeader: both the POST Jellyfin
-// 10.9+ sends and the GET of 10.8 open a request, named from the decoded
-// MediaBrowser header, and answer Jellyfin's QuickConnectResult.
-func TestQuickConnectInitiateReadsAuthorizationHeader(t *testing.T) {
-	for _, method := range []string{http.MethodPost, http.MethodGet} {
-		service := &fakeQuickConnect{}
-		router, _ := quickConnectRouter(t, service)
-		rec := serveQuickConnect(router, method, "/QuickConnect/Initiate", "", map[string]string{"X-Emby-Authorization": quickConnectAuthHeader})
-		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Fatalf("%s Initiate = %d %s, Cache-Control %q", method, rec.Code, rec.Body.String(), rec.Header().Get("Cache-Control"))
-		}
-		if service.started.DeviceName != "Living room" || service.started.AppName != "Jellyfin Web" {
-			t.Fatalf("%s started with %+v", method, service.started)
-		}
-		got := decodeQuickConnectResult(t, rec)
-		want := quickConnectResult{Secret: "SECRET", Code: "482177", DeviceID: "dev-1", DeviceName: "Living room",
-			AppName: "Jellyfin Web", AppVersion: "10.11.6", DateAdded: "2026-10-12T01:02:03.0000000Z"}
-		if got != want {
-			t.Fatalf("%s Initiate = %+v, want %+v", method, got, want)
-		}
-	}
 }
 
 // TestQuickConnectAuthorizeApprovesAsTheSession: a signed-in Jellyfin app
@@ -272,39 +248,5 @@ func TestQuickConnectToDeletedProfileKeepsNoSession(t *testing.T) {
 	}
 	if session, ok := store.Get(quickConnectSessionToken("SECRET")); ok {
 		t.Fatalf("repeated collection kept session %+v", session)
-	}
-}
-
-// TestQuickConnectSpendsDeviceBudgets: opening a request spends the native
-// device_start budget per client address, answered with the compat 429.
-func TestQuickConnectSpendsDeviceBudgets(t *testing.T) {
-	cfg, err := config.LoadFromDB(map[string]string{})
-	if err != nil {
-		t.Fatalf("LoadFromDB: %v", err)
-	}
-	mw := newTestRateLimit(t, map[string]string{
-		"ratelimit.auth.device_start.requests_per_minute": "1",
-		"ratelimit.auth.device_start.burst":               "1",
-	})
-	service := &fakeQuickConnect{}
-	store := NewSessionStore(time.Hour, time.Now)
-	router := NewRouter(Dependencies{
-		Config:           cfg,
-		ClientIPResolver: clientip.NewResolver(nil),
-		SessionStore:     store,
-		RateLimit:        mw,
-		DeviceLogin:      service,
-		LoginResolver:    NewLoginResolver(nil, nil, store, nil, nil).WithQuickConnect(service),
-	})
-	const tv, other = "203.0.113.10", "198.51.100.20"
-	if rec := serveFrom(router, tv, http.MethodPost, "/QuickConnect/Initiate", "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("first Initiate = %d %s", rec.Code, rec.Body.String())
-	}
-	rec := serveFrom(router, tv, http.MethodPost, "/QuickConnect/Initiate", "", "")
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), "TooManyRequests") {
-		t.Fatalf("Initiate over the budget = %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := serveFrom(router, other, http.MethodPost, "/QuickConnect/Initiate", "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("Initiate from another address = %d", rec.Code)
 	}
 }

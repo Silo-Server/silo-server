@@ -303,13 +303,15 @@ func Readlink(name string) (string, error) {
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
-// Every other launch inherits the environment as before.
+// A launch that opens an OpenCL device sleeps while it waits for the GPU (see
+// openCLWaitEnv). Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
 	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
+	sleepOnOpenCLWait(cmd)
 	return cmd
 }
 

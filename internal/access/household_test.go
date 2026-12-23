@@ -36,28 +36,3 @@ func TestProfileIsLimited(t *testing.T) {
 		})
 	}
 }
-
-func TestHouseholdRequiresProfile(t *testing.T) {
-	admin := userstore.Profile{ID: "admin", IsPrimary: true}
-	guest := userstore.Profile{ID: "guest"}
-	kid := userstore.Profile{ID: "kid", MaxContentRating: "TV-Y7"}
-	lockedAdmin := userstore.Profile{ID: "admin", IsPrimary: true, PINHash: "hash"}
-
-	for _, tc := range []struct {
-		name     string
-		profiles []userstore.Profile
-		want     bool
-	}{
-		{"no profiles", nil, false},
-		{"single unlimited profile", []userstore.Profile{admin}, false},
-		{"several unlimited profiles", []userstore.Profile{admin, guest}, false},
-		{"restricted child profile", []userstore.Profile{admin, kid}, true},
-		{"pin-locked parent profile", []userstore.Profile{lockedAdmin, guest}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := HouseholdRequiresProfile(tc.profiles); got != tc.want {
-				t.Fatalf("HouseholdRequiresProfile = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
