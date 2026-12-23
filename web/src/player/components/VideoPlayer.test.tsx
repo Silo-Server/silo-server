@@ -1243,6 +1243,31 @@ describe("VideoPlayer session end", () => {
     },
   );
 
+  // The server ends a session whose player has not answered an administrator's
+  // resume within three seconds, and a start can take longer than that.
+  it("answers a remote resume before its deadline while the start is pending", async () => {
+    const { container } = renderPlayer();
+    const play = vi.spyOn(container.querySelector("video")!, "play");
+    play.mockReturnValue(new Promise(() => {}));
+    const answered = vi.fn();
+    vi.useFakeTimers();
+    try {
+      void Promise.resolve(
+        realtimeOptions.current!.onCommand({
+          type: "command",
+          session_id: "session-1",
+          command_id: "resume-1",
+          name: "unpause",
+        } as PlaybackRealtimeCommandEnvelope),
+      ).then(answered);
+      expect(play).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(answered).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
   it("leaves when the session ends while the player is minimizing", async () => {

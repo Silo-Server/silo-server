@@ -1336,21 +1336,27 @@ describe("usePlaybackSession mid-stream reconnect", () => {
   });
 
   it.each([
-    { name: "while playing", played: true, pauseCommand: false, autoPlay: true },
-    { name: "while paused", played: false, pauseCommand: false, autoPlay: false },
+    { name: "plays on", played: true, asked: [], autoPlay: true },
+    { name: "stays paused", played: false, asked: [], autoPlay: false },
+    { name: "takes a pause asked for meanwhile", played: true, asked: [false], autoPlay: false },
+    { name: "takes the last of two", played: true, asked: [false, true], autoPlay: true },
     {
-      name: "with a pause command during recovery",
+      name: "keeps the pause through a reconnect",
       played: true,
-      pauseCommand: true,
+      asked: [false],
+      unreachable: true,
       autoPlay: false,
     },
   ])(
-    "replaces a browser engine that failed $name with the viewer's intent",
-    async ({ played, pauseCommand, autoPlay }) => {
-      let answer!: (response: Response) => void;
+    "a plan replacing a failed browser engine $name",
+    async ({ played, asked, unreachable, autoPlay }) => {
+      const replacement = () =>
+        jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" })));
+      let answer: ((response: Response | Promise<Response>) => void) | undefined;
       reconnectHarness({
         initialPlan: fixturePlanV3({ delivery: "original_http" }),
-        replan: () => new Promise<Response>((resolve) => (answer = resolve)),
+        replan: () =>
+          answer ? replacement() : new Promise<Response>((resolve) => (answer = resolve)),
       });
       const { result, unmount } = await startPlaying();
       act(() => {
@@ -1369,12 +1375,10 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       );
       // The failed engine pauses itself while the server still decides.
       act(() => result.current.updatePlaybackState(120, false));
-      if (pauseCommand) act(() => result.current.keepPaused());
+      act(() => asked.forEach((playing) => result.current.recordPlayIntent(playing)));
       await advance(0);
-      answer(
-        jsonResponse(playable("session-1", fixturePlanV3({ plan_id: "plan:2222222222222222" }))),
-      );
-      await advance(0);
+      answer?.(unreachable ? Promise.reject(new TypeError("Failed to fetch")) : replacement());
+      await advance(unreachable ? RECONNECT_BASE_DELAY_MS : 0);
 
       expect(result.current.plan?.plan_id).toBe("plan:2222222222222222");
       expect(result.current.shouldAutoPlay).toBe(autoPlay);

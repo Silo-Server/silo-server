@@ -411,8 +411,8 @@ interface VideoPlayerProps {
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
-  /** A remote command asked for a pause, whatever the player is doing now. */
-  onPauseCommand?: () => void;
+  /** The viewer or a remote command asked to play or pause, whatever the player does with it. */
+  onPlayIntent?: (playing: boolean) => void;
   onReturnFromPostRoll?: () => void;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
@@ -464,6 +464,7 @@ const PROGRESSIVE_REMUX_IDLE_REOPEN_MS = 60_000;
 // arrives. The budget is small so a genuinely blocked autoplay settles into a
 // paused player with working controls instead of retrying forever.
 const AUTOPLAY_RETRY_DELAY_MS = 400;
+const REMOTE_PLAY_ANSWER_MS = 2_000;
 // Mouse clicks on the video surface wait this long for a second click
 // (fullscreen toggle) before toggling play/pause.
 const DOUBLE_CLICK_WINDOW_MS = 250;
@@ -526,6 +527,18 @@ function roomReconnectingNotice(t: Translate): PlaybackNoticeState {
     ...watchTogetherNotice(t, t("web.player.room.reconnecting"), "warning"),
     kind: "room_reconnecting",
   };
+}
+
+/**
+ * Plays for a remote command. The server ends a session whose player has not
+ * answered within three seconds, and a start can take longer than that, so the
+ * command is answered while the start goes on. A refusal comes back sooner.
+ */
+function playForCommand(video: HTMLVideoElement): Promise<void> {
+  return Promise.race([
+    video.play(),
+    new Promise<void>((resolve) => setTimeout(resolve, REMOTE_PLAY_ANSWER_MS)),
+  ]);
 }
 
 function isAutoplayPolicyRejection(error: unknown): boolean {
@@ -643,7 +656,7 @@ export function VideoPlayer({
   onPlaybackStateChange,
   onPlaybackTransportReady,
   onFirstFrame,
-  onPauseCommand,
+  onPlayIntent,
   onReturnFromPostRoll,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
@@ -4723,6 +4736,7 @@ export function VideoPlayer({
         return;
       }
 
+      onPlayIntent?.(shouldPlay);
       if (shouldPlay) {
         video.play().catch(() => {});
         return;
@@ -4730,7 +4744,14 @@ export function VideoPlayer({
 
       video.pause();
     },
-    [sessionId, showWatchTogetherNotice, watchTogether, watchTogetherRoomId, watchTogetherSync],
+    [
+      onPlayIntent,
+      sessionId,
+      showWatchTogetherNotice,
+      watchTogether,
+      watchTogetherRoomId,
+      watchTogetherSync,
+    ],
   );
 
   // Zero-argument form for button and keyboard handlers, which pass the
@@ -5831,18 +5852,19 @@ export function VideoPlayer({
 
       switch (command.name) {
         case "pause":
-          // An engine that failed is paused already and sends no event.
-          onPauseCommand?.();
+          onPlayIntent?.(false);
           video?.pause();
           return;
         case "unpause":
           if (!video) return;
-          await video.play();
+          onPlayIntent?.(true);
+          await playForCommand(video);
           return;
         case "play_pause":
           if (!video) return;
+          onPlayIntent?.(video.paused);
           if (video.paused) {
-            await video.play();
+            await playForCommand(video);
           } else {
             video.pause();
           }
@@ -5960,8 +5982,8 @@ export function VideoPlayer({
     [
       handleExit,
       handleVolumeChange,
-      onPauseCommand,
       onPlanInvalidated,
+      onPlayIntent,
       performPlayerSeek,
       replanPosition,
       showServerNotice,

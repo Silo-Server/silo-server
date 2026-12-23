@@ -317,8 +317,11 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
    * request when one timed it; later transports of the attempt are ignored.
    */
   reportFirstFrame: () => void;
-  /** Records a pause the player's own events may not report. */
-  keepPaused: () => void;
+  /**
+   * Records a play or pause asked for before the current plan's transport shows
+   * a frame, which the player's own events may not report.
+   */
+  recordPlayIntent: (playing: boolean) => void;
   /**
    * The player sets it to a function that sends the playing plan's
    * `plan_summary` at once. Every start calls it first, so the summary that
@@ -1950,7 +1953,9 @@ export function usePlaybackSession(
           // it, or no longer has its session: the connection failed, not
           // necessarily the route. Reconnect rather than strand the viewer on
           // an error.
-          beginReconnectRef.current(options.positionSeconds, playIntent, false);
+          // One asked for since then counts, until a transport shows a frame.
+          const resume = planTransportShownRef.current ? playIntent : planAutoPlayRef.current;
+          beginReconnectRef.current(options.positionSeconds, resume, false);
           return false;
         }
         const nextError = describePlaybackSessionError(
@@ -2780,10 +2785,12 @@ export function usePlaybackSession(
     }
   }, []);
 
-  // An explicit pause holds even while a replacement plan is on its way.
-  const keepPaused = useCallback(() => {
-    playbackPlayingRef.current = false;
-    planAutoPlayRef.current = false;
+  // A failed transport reports neither a play nor a pause, so the plan that
+  // replaces it takes the last one asked for.
+  const recordPlayIntent = useCallback((playing: boolean) => {
+    if (planTransportShownRef.current) return;
+    playbackPlayingRef.current = playing;
+    planAutoPlayRef.current = playing;
   }, []);
 
   const reportFirstFrame = useCallback(() => {
@@ -2868,7 +2875,7 @@ export function usePlaybackSession(
     applySubtitleTrack,
     updatePlaybackState,
     reportFirstFrame,
-    keepPaused,
+    recordPlayIntent,
     reportEvent,
     planSummaryFlushRef,
   };
