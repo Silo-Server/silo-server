@@ -12,7 +12,7 @@ on:
 # minutes apart, and cancelling each time would leave main without an image.
 # Only one run can wait, so a re-run queues elsewhere and never replaces it.
 concurrency:
-  group: docker-${{ github.ref }}${{ github.run_attempt > 1 && '-rerun' || '' }}
+  group: docker-${{ github.ref_name }}${{ github.run_attempt > 1 && '-rerun' || '' }}
   cancel-in-progress: false
 
 permissions:
@@ -105,7 +105,8 @@ jobs:
           key: web-precompress-${{ github.sha }}
           restore-keys: web-precompress-
 
-      # The Web job in CI type-checks, lints and checks the size of this bundle.
+      # The Web job in CI type-checks and lints the same source. The bundle checks
+      # run here too, because this build is the one that ships.
       - name: Build
         id: bundle
         working-directory: web
@@ -113,6 +114,7 @@ jobs:
           export SILO_PRECOMPRESS_CACHE="$HOME/.cache/silo-precompress"
           pnpm install --frozen-lockfile
           pnpm exec vite build
+          pnpm run budget:check
           tar -C dist -cf "$RUNNER_TEMP/frontend.tar" .
           echo "sha256=$(sha256sum "$RUNNER_TEMP/frontend.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
