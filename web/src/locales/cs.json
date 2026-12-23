@@ -2661,6 +2661,56 @@
       "value": "Upozornění se nepodařilo aktualizovat"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Umožňuje požádat o verzi titulu ve 4K."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Žádosti ve 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Umožňuje schvalovat a zamítat žádosti ostatních."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Schvalování žádostí"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Cíl "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Složka "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Složka knihovny"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4384,7 +4434,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Přehrát další díl"
+      "value": "Přehrát další"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -22413,6 +22463,20 @@
       "value": "Vybrat znovu"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adresa služby se změnila a záloha neobsahuje přihlašovací údaje, které by pro ni tento server mohl použít. Obnovení vymazalo nebo vypnulo: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Chcete-li službu používat, nastavte ji znovu."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22663,6 +22727,20 @@
     {
       "type": 0,
       "value": "Projeví se po restartu: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Obnoveno: "
     },
     {
       "type": 1,
@@ -23997,6 +24075,24 @@
     {
       "type": 0,
       "value": "Ukládat zálohy do bucketu S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Zálohovat před aktualizacemi"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Uloží databázi dřív, než ji nová verze změní. Bez této kopie se lze po nepovedené aktualizaci vrátit jen k poslední noční nebo ruční záloze."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Možnost Noční zálohy je vypnutá, proto Silo nepořizuje zálohu ani před aktualizacemi."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -77664,6 +77760,12 @@
       "value": "Zamítnout"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Zkusit znovu neúspěšné kopie"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -78390,6 +78492,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Uzavřít kopii"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo přestane sledovat pouze tuto kopii titulu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Lze ji vyžádat znovu. Ostatní kopie a objednávka na serveru zůstanou beze změny."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Uzavřít tuto kopii?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo přestane sledovat všechny nevyřízené kopie titulu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“. Lze je vyžádat znovu. Dostupné kopie a objednávky na serveru zůstanou beze změny."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Uzavřít tuto žádost?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -79984,6 +80140,12 @@
       "value": "Zrušeno"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopie uzavřena"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -80030,6 +80192,12 @@
     {
       "type": 0,
       "value": "Odesláno na server"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Žádost uzavřena"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -80328,6 +80496,136 @@
       "value": "Načítání historie…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Oba"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Výchozí · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Vyberte, kdo může měnit jednotlivá nastavení žádosti. Uzamčená nastavení se řídí serverem a pravidly směrování."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Uzamčeno"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Výchozí nastavení serveru"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Možnosti žádosti"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Možnosti žádosti aktualizovány"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Poskytovatel tuto objednávku přijal. Silo čeká na odpovídající soubor v knihovně."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Zkontrolovat objednávku"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Objednávka zkontrolována"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Ověřeno u poskytovatele: tuto objednávku nepřijal."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Tím se objednávka označí jako neúspěšná. Další objednávka se neodešle."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Zkontrolujte poskytovatele a knihovnu bez odeslání další objednávky."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Označit jako zamítnuté"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Zamítnutí potvrzeno"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Objednávka vyřazena"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Použit existující záznam"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Objednávka se stále odesílá. Zkontrolujte to za chvíli znovu."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Než tuto objednávku označíte jako zamítnutou, zkontrolujte přímo server."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Žádost se nepodařilo potvrdit"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo nemohlo ověřit, zda server tuto žádost přijal. Před opakováním zkontrolujte objednávku."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -80352,6 +80650,18 @@
       "value": "Schvalujte, zamítejte a sledujte žádosti o média."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Vytvořeno před přechodem na plugin. Dosud otevřené žádosti se dokončí zde."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Vestavěné žádosti systému Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -80370,10 +80680,136 @@
       "value": "Správa žádostí není k dispozici"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Všechny kompatibilní profily"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Dostupné"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "K výběru dostupných profilů použijte výchozí cíl serveru."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Vyberte výchozí profil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Odebrat omezení"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Výchozí"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Výchozí · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Vyberte, které profily mohou lidé používat a který se použije ve výchozím nastavení. Když seznam omezíte, nové profily zůstanou skryté."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Zdědit ze serveru"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profily pro cíl "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " nejsou dostupné"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Plánování je pozastaveno. Chcete-li tyto profily upravit, obnovte ho."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Vybrané profily"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Server nebo jeho profily se změnily. Resetujte tento seznam a vyberte profily znovu."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Dostupné profily kvality"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profily pro toto pravidlo nejsou dostupné. Zkontrolujte nastavení serveru."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Zobrazení správce"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Vše vyřízeno"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Dostupné: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -80390,6 +80826,22 @@
     {
       "type": 0,
       "value": "Zobrazit žádosti ze všech účtů"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Sbalit titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Sbalit vše"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -80424,6 +80876,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Rozbalit titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Rozbalit vše"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -80510,6 +80978,12 @@
       "value": "Neodesláno na server"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Volitelné"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -80524,6 +80998,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Vyžádaná verze"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Pravidlo směrování"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -81166,6 +81652,12 @@
     {
       "type": 0,
       "value": "Vložte veřejný seznam z themoviedb.org. Silo ho znovu načítá přibližně každých 12 hodin."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Uzavřeno"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -93920,6 +94412,12 @@
       "value": "Přidat pravidlo"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Cíl"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -94068,6 +94566,16 @@
       "value": "bez názvu"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Upravit pravidlo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -94158,6 +94666,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Shoda"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -94316,6 +94830,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Nepřiřazené filmy"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Nepřiřazené seriály"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -95458,6 +95984,196 @@
       "value": "Nastavení žádostí není na tomto serveru k dispozici."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Použít návrhy"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Návrhy se nepodařilo uložit. Zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Navrhovaná oprávnění uložena"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Plugin přidal "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nastavení oprávnění. Je vypnuté, dokud ho nezapnete."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Plugin přidal "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nastavení oprávnění. Jsou vypnutá, dokud je nezapnete."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Plugin přidal "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nastavení oprávnění. Jsou vypnutá, dokud je nezapnete."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Plugin přidal "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nastavení oprávnění. Jsou vypnutá, dokud je nezapnete."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Správci: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Správci mohou žádosti schvalovat vždy."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Výchozí nastavení pro všechny. Skupiny přístupu a účty si mohou nastavit vlastní."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Oprávnění"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem se nepodařilo načíst."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Načítání oprávnění k žádostem…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem se nepodařilo uložit. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Dokud je nenastavíte, jsou tato oprávnění vypnutá pro všechny kromě správců."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Začít s návrhy pluginu?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -96060,6 +96776,12 @@
     {
       "type": 0,
       "value": "Filmy"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Každou verzi zpracuje první odpovídající pravidlo. Změny se ukládají automaticky."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -96861,7 +97583,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Chcete-li připojit Sonarr, Radarr nebo jiný server pro žádosti, nainstalujte nejprve plugin v sekci "
+      "value": "Chcete-li připojit server pro žádosti, nainstalujte plugin pro žádosti v sekci "
     },
     {
       "type": 8,
@@ -97036,6 +97758,182 @@
     {
       "type": 0,
       "value": "Ukládání…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (vestavěný)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Žádosti vyřizuje"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Plugin určuje, o co si lidé mohou požádat a kam žádosti směřují. Limity a schvalování zůstávají v Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Přepnout"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Nové žádosti bude vyřizovat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Stávající žádosti zůstanou ve vestavěném systému Silo. Dosud otevřené se dokončí tam."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Žádosti vytvořené přes plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " zůstanou u něj. Do přepnutí zpět budou skryté a pozastavené."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Má žádosti vyřizovat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Někdo jiný toto nastavení změnil. Zkontrolujte nastavení a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Systém žádostí"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (není nainstalován nebo je vypnutý)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " zatím nemůže přijímat žádosti. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " zatím nemůže přijímat žádosti."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Nastavení pluginu"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Systém žádostí se nepodařilo změnit. Zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Systém žádostí změněn"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Sdílet e-mailové adresy žadatelů"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Odesílat pluginu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " e-mailovou adresu účtu každého žadatele, aby bylo možné přiřadit lidi k účtům v jiné službě."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Sdílení e-mailů se nepodařilo změnit. Zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Sdílení e-mailů aktualizováno"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -98783,7 +99681,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Schvalování, limity žádostí, servery Sonarr a Radarr a směrování žádostí."
+      "value": "Schvalování, limity žádostí, servery a směrování."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -109480,6 +110378,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -140717,6 +141621,12 @@
       "value": "Nahlásit problém"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Vyžádat si"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -169625,6 +170535,160 @@
       "value": "Žádosti z tohoto profilu seskupené podle toho, co bude následovat."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Schvalovatel"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Dostupná nastavení se změnila. Než budete pokračovat, vyberte znovu."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Vyberte možnost"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Upravit možnosti"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Upravit možnosti titulu "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Upravit možnosti titulu "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Možnosti žádosti se nepodařilo načíst. Zkuste to znovu."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Tato nastavení platí pouze pro tuto žádost."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "U této žádosti nemůžete změnit žádná nastavení."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil kvality"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Tato nastavení už nejsou dostupná. Zavřete tento dialog a žádost znovu zkontrolujte."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Vyžádat si titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Žadatel"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Zkontrolovat titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Tato žádost se změnila. Před schválením zkontrolujte aktuální nastavení."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Některá uložená nastavení už nejsou dostupná. Před schválením zkontrolujte aktuální možnosti. Uzamčená nastavení použijí nakonfigurované výchozí hodnoty."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Před schválením zkontrolujte vyžádaná nastavení."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tuto žádost se nepodařilo aktualizovat."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Možnosti žádosti uloženy."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Vybráno žadatelem"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Výchozí nastavení serveru"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Nastaveno správcem"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Než budete moci žádost schválit, musí žadatel vybrat nová nastavení na stránce Moje žádosti."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -169633,6 +170697,180 @@
     {
       "type": 0,
       "value": " - Žádosti"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Přístup"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "žádostí za"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "dní"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Počet dní v období limitu"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Zadejte celý počet žádostí, 0 nebo více."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Použijte 1 až "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " dní."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Někdo jiný tato oprávnění změnil. Načtěte je znovu, abyste viděli aktuální stav, a zkuste to znovu."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Stejné jako váš účet"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Pro tento profil je můžete zpřísnit. Nikdy nezíská víc, než povoluje váš účet."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem se nepodařilo načíst."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Načítání oprávnění k žádostem…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Načíst znovu"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Oprávnění k žádostem se nepodařilo uložit. Zkuste to znovu."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Povoleno"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Vyžaduje schválení"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Vypnuto"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Limit"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Vlastní limit"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Bez limitu"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Povolený počet žádostí"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Nové"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -169863,6 +171101,30 @@
     {
       "type": 0,
       "value": "Nadcházející řady"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Vyžádat si další verzi"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automaticky"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Zobrazit žádosti"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Vaše žádost"
     }
   ],
   "web.requests.status.active": [
@@ -170201,6 +171463,358 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Schválit"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Zamítnout"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Akce se nezdařila. Zkuste to znovu."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Zatím žádné žádosti."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Všechny žádosti na tomto serveru, od nejnovějších."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Podat další žádost"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Tato žádost vyžaduje možnost, kterou tato verze Silo zatím nepodporuje, proto ji zde nelze odeslat."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Vyberte…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Vyberte možnost."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Starší žádosti"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se zkontrolovat starší žádosti."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Podané předtím, než tento server změnil způsob vyřizování žádostí. Ty, které jsou stále otevřené, se dokončí jako dříve."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Vyplňte toto pole."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Formulář byl aktualizován. Zkontrolujte své volby a zkuste to znovu."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst další žádosti."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Načítání žádostí…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Nemáte k dispozici žádné možnosti."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Žádosti teď nejsou k dispozici"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " teď není k dispozici. Žádosti můžete zobrazit, ale nemůžete je podávat ani měnit."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Systém žádostí teď není k dispozici. Žádosti můžete zobrazit, ale nemůžete je podávat ani měnit."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Čeká na schválení"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Vyžaduje pozornost"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "K dispozici"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Ukončeno"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Odebráno"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Čeká"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Probíhá"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Fronta"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Na schválení nic nečeká."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst žádosti."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Žádosti čekající na vaše schválení, od nejnovějších."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Tato žádost se změnila. Zkontrolujte ji a zkuste to znovu."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Žadatel: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Povinné"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Zobrazené žádosti"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se ověřit, zda akce proběhla. Zkuste to znovu. Nic se neodešle dvakrát."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Žádost byla aktualizována"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Aktualizace formuláře…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Všechny žádosti"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Čeká na schválení"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čeká na schválení"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čekají na schválení"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čeká na schválení"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čeká na schválení"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Žádosti z vašeho účtu, od nejnovějších."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Žádosti z tohoto profilu, od nejnovějších."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -170351,6 +171965,202 @@
     {
       "type": 0,
       "value": "Návrhy k vyžádání"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Povolit žádosti"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Tato žádost vyžaduje schválení správcem."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Schválení"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Obě kopie budou čekat na schválení správcem."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Obvykle se schvaluje automaticky."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokovat"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standardní + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Dostupné verze nebo nastavení se změnily. Pokračujte novým výběrem."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Vyberte verzi"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Vybrat řady"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dvě samostatné kopie"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Váš server zahrne také · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Zdědit"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Možnost Zdědit použije nastavení skupiny nebo serveru. Ruční schválení zde platí i nadále, pokud pro verzi výslovně nezvolíte Automaticky. Přehrávání se nemění."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Vyžadováno"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Ve výchozím stavu vypnuto"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Pouze při výběru"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Nastavte přístup a schvalování pro každou verzi, včetně chybějících kopií titulů, které už ve vaší knihovně jsou. Směrování určuje, které verze se zobrazí. Limity přehrávání zůstávají stejné."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Použít standardní profil serveru"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Výběr verze už není k dispozici. Zavřete toto okno a žádost zkontrolujte znovu."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Vyžádat obě verze"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Vyžádat standardní verzi"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Vyžádat 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Vyžádaná verze"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standardní"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Verze k vyžádání"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Jedna kopie v Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Běžná žádost není k dispozici. Pokračujte výběrem verze."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Běžná pravidla"
     }
   ],
   "web.search.boxSets": [

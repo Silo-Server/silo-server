@@ -8,9 +8,11 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database"
@@ -77,6 +79,19 @@ func TestSeasonStateIsKeyedByAnalysisHashPostgres(t *testing.T) {
 			if !loaded.settled(now) || loaded.settled(now.Add(partialSeasonRetryInterval)) {
 				t.Fatalf("partial state should hold for the retry interval and lapse after it: %+v", loaded)
 			}
+		}
+	}
+
+	// The nightly run reads a page's states with its files.
+	page, err := repo.ListEligibleCandidatePage(ctx, &episodeCandidateCursor{seasonID: state.SeasonID[:len(state.SeasonID)-1]}, 100, seasonCheckRules{analysisHashes: []string{introHash, otherHash}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := seasonGroupID{mediaFolderID: state.MediaFolderID, seasonID: state.SeasonID, analysisGroupKey: state.AnalysisGroupKey}
+	for hash, want := range map[string]string{introHash: seasonStatusPartial, otherHash: seasonStatusNotFound} {
+		loaded := page.states[seasonStateKey{group: group, analysisHash: hash}]
+		if loaded.Status != want || loaded.InputSignature != state.InputSignature || loaded.AnalyzedAt.Before(before) {
+			t.Fatalf("page state under %s = %+v, want status %s with its signature and time", hash, loaded, want)
 		}
 	}
 
@@ -161,20 +176,347 @@ func TestEligibleCandidatePagesHoldWholeSeasonsPostgres(t *testing.T) {
 	repo := NewRepository(pool)
 	after := &episodeCandidateCursor{seasonID: prefix}
 	for i, want := range [][]int{seasonOne, nil, seasonThree} {
-		candidates, next, err := repo.ListEligibleCandidatePage(ctx, after, 1)
+		page, err := repo.ListEligibleCandidatePage(ctx, after, 1, seasonCheckRules{})
 		if err != nil {
 			t.Fatalf("page %d: %v", i+1, err)
 		}
-		got := candidateIDs(candidates)
+		got := candidateIDs(page.candidates)
 		slices.Sort(got)
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
 			t.Fatalf("page %d files = %v, want %v", i+1, got, want)
 		}
-		if next == nil {
+		if page.next == nil {
 			t.Fatalf("page %d: cursor ended with seasons left", i+1)
 		}
-		after = next
+		after = page.next
+	}
+}
+
+// loadedSeasons is a repository that notes the seasons whose files a run loads.
+type loadedSeasons struct {
+	*Repository
+	seasons map[string]bool
+	// patchErr, when set, fails the marker writes.
+	patchErr error
+}
+
+func (r *loadedSeasons) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
+	page, err := r.Repository.ListEligibleCandidatePage(ctx, after, seasons, rules)
+	for _, candidate := range page.candidates {
+		r.seasons[candidate.SeasonID] = true
+	}
+	return page, err
+}
+
+func (r *loadedSeasons) PatchMarker(ctx context.Context, patch MarkerPatch) (bool, error) {
+	if r.patchErr != nil {
+		return false, r.patchErr
+	}
+	return r.Repository.PatchMarker(ctx, patch)
+}
+
+// seasonCheckFixture is a library of three seasons and an analyzer over it that
+// needs no ffmpeg. Seasons 1 and 2 have two episodes. Season 3 has one, too few
+// to compare, so only its chapters are read.
+type seasonCheckFixture struct {
+	pool     *pgxpool.Pool
+	prefix   string
+	folderID int
+	repo     *loadedSeasons
+	analyzer *Analyzer
+}
+
+const addSeasonCheckFiles = `INSERT INTO media_files (media_folder_id, file_path, file_hash, episode_id, season_number, episode_number, file_size, duration, codec_video, codec_audio)
+	SELECT $2, '/' || content_id || $3 || '.mkv', content_id || $3, content_id, season_number, episode_number, 1000, 1500, 'h264', 'aac'
+	FROM episodes WHERE starts_with(content_id, $1)`
+
+func newSeasonCheckFixture(t *testing.T) *seasonCheckFixture {
+	t.Helper()
+	f := &seasonCheckFixture{pool: movieTestPool(t), prefix: fmt.Sprintf("season-check-%d-", time.Now().UnixNano())}
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled, intro_detection_enabled) VALUES ('series', $1, true, true) RETURNING id`, f.prefix+"library").Scan(&f.folderID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, stmt := range []string{`DELETE FROM media_folders WHERE name = $1 || 'library'`, `DELETE FROM media_items WHERE content_id = $1 || 'series'`} {
+			if _, err := f.pool.Exec(context.Background(), stmt, f.prefix); err != nil {
+				t.Errorf("clean season check fixture: %v", err)
+			}
+		}
+	})
+	f.exec(t, `INSERT INTO media_items (content_id, type, title) VALUES ($1 || 'series', 'series', 'Season checks')`, f.prefix)
+	f.exec(t, `INSERT INTO seasons (content_id, series_id, season_number) SELECT $1 || s, $1 || 'series', s FROM generate_series(1, 3) s`, f.prefix)
+	f.exec(t, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number)
+		SELECT $1 || s || 'e' || e, $1 || 'series', $1 || s, s, e FROM generate_series(1, 3) s, generate_series(1, 2) e WHERE s < 3 OR e = 1`, f.prefix)
+	f.exec(t, addSeasonCheckFiles, f.prefix, f.folderID, "")
+	f.repo = &loadedSeasons{Repository: NewRepository(f.pool)}
+	f.analyzer = &Analyzer{repo: f.repo, extractor: benchExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler), build: "one"}
+	return f
+}
+
+// exec runs a statement that must change a row.
+func (f *seasonCheckFixture) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	tag, err := f.pool.Exec(t.Context(), sql, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() == 0 {
+		t.Fatalf("%s changed no row", sql)
+	}
+}
+
+// run runs the episode pass and returns the numbers of the seasons it loaded.
+func (f *seasonCheckFixture) run(t *testing.T, kinds EpisodeMarkerKinds) (string, RunSummary) {
+	t.Helper()
+	f.repo.seasons = map[string]bool{}
+	summary, err := f.analyzer.RunEpisodes(t.Context(), kinds, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded []byte
+	for _, season := range []byte("123") {
+		if f.repo.seasons[f.prefix+string(season)] {
+			loaded = append(loaded, season)
+		}
+	}
+	return string(loaded), summary
+}
+
+// settle runs until no season is loaded: a run that analyzes a season changes
+// its state, so the next one records it.
+func (f *seasonCheckFixture) settle(t *testing.T, after string) {
+	t.Helper()
+	for range 3 {
+		if loaded, _ := f.run(t, allMarkerKinds); loaded == "" {
+			return
+		}
+	}
+	t.Fatalf("%s: seasons still load on every run", after)
+}
+
+// The scheduled run loads no season it found nothing to do in, and loads it
+// again, and only it, once anything the check read changes: a file's row, the
+// season's files, its stored analysis, or the build. Records written back by a
+// restore hold for none.
+func TestScheduledRunLoadsOnlyChangedSeasonsPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "123" {
+		t.Fatalf("first run loaded seasons %q, want all", loaded)
+	}
+	_, checked := f.run(t, allMarkerKinds)
+	loaded, skipped := f.run(t, allMarkerKinds)
+	if loaded != "" {
+		t.Fatalf("run over an unchanged library loaded seasons %q", loaded)
+	}
+	if skipped.FilesConsidered != checked.FilesConsidered || skipped.SeasonGroupsConsidered != checked.SeasonGroupsConsidered ||
+		skipped.GroupsSkipped != checked.GroupsSkipped || skipped.CreditsSeasonGroupsConsidered != checked.CreditsSeasonGroupsConsidered ||
+		skipped.CreditsGroupsSkipped != checked.CreditsGroupsSkipped || skipped.ChromaprintSupported != checked.ChromaprintSupported {
+		t.Fatalf("summary of a run that loaded nothing = %+v, want the counts of the one before %+v", skipped, checked)
+	}
+
+	for _, change := range []struct {
+		name string
+		make func()
+		want string
+	}{
+		{"new chapters", func() {
+			f.exec(t, `UPDATE media_files SET chapters = '[{"title":"Part A","start_seconds":0,"end_seconds":900}]' WHERE episode_id = $1 || '1e1'`, f.prefix)
+		}, "1"},
+		{"a second version", func() {
+			f.exec(t, addSeasonCheckFiles+` AND content_id = $1 || '2e1'`, f.prefix, f.folderID, " v2")
+		}, "2"},
+		{"a missing file", func() {
+			f.exec(t, `UPDATE media_files SET missing_since = now() WHERE file_path = '/' || $1 || '2e1 v2.mkv'`, f.prefix)
+		}, "2"},
+		{"a dropped analysis", func() {
+			f.exec(t, `DELETE FROM intro_season_analysis_state WHERE season_id = $1 || '1' AND config_hash = $2`, f.prefix, f.analyzer.config.AnalysisConfigHash())
+		}, "1"},
+		{"another build", func() { f.analyzer.build = "two" }, "123"},
+		{"restored records", func() {
+			f.exec(t, `UPDATE marker_season_checks SET inputs = inputs WHERE starts_with(season_id, $1)`, f.prefix)
+		}, "123"},
+	} {
+		change.make()
+		if loaded, _ := f.run(t, allMarkerKinds); loaded != change.want {
+			t.Fatalf("%s: loaded seasons %q, want %q", change.name, loaded, change.want)
+		}
+		f.settle(t, change.name)
+	}
+
+	// Each selection of kinds keeps its own record.
+	if loaded, _ := f.run(t, EpisodeMarkerKinds{Intro: true}); loaded != "123" {
+		t.Fatalf("first intro run loaded seasons %q, want all", loaded)
+	}
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "" {
+		t.Fatalf("an intro run made the next full run load seasons %q", loaded)
+	}
+}
+
+// cancelingExtractor cancels the run that asks it for a fingerprint.
+type cancelingExtractor struct {
+	benchExtractor
+	cancel context.CancelFunc
+}
+
+func (e cancelingExtractor) Extract(ctx context.Context, _ Candidate) (Fingerprint, bool, error) {
+	e.cancel()
+	return Fingerprint{}, false, ctx.Err()
+}
+
+// Skipping unchanged seasons keeps every retry: a comparison that never ran, a
+// partial analysis that comes due, and a chapter marker that failed to write
+// all bring their season back.
+func TestScheduledRunKeepsSeasonRetriesPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.settle(t, "a new library")
+
+	f.exec(t, `UPDATE media_files SET file_hash = 'remuxed' WHERE episode_id = $1 || '1e2'`, f.prefix)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.analyzer.extractor = cancelingExtractor{cancel: cancel}
+	if _, err := f.analyzer.RunEpisodes(ctx, allMarkerKinds, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("run canceled at its first extraction: %v", err)
+	}
+	f.analyzer.extractor = benchExtractor{}
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "1" {
+		t.Fatalf("after a run canceled before its comparison: loaded seasons %q, want the changed one", loaded)
+	}
+	f.settle(t, "a comparison put off")
+
+	f.exec(t, `UPDATE intro_season_analysis_state SET status = $3, analyzed_at = now() - $4::interval + interval '1 hour' WHERE season_id = $1 || '2' AND config_hash = $2`,
+		f.prefix, f.analyzer.config.AnalysisConfigHash(), seasonStatusPartial, partialSeasonRetryInterval)
+	f.settle(t, "a partial analysis")
+	f.exec(t, `UPDATE marker_season_checks SET recheck_at = recheck_at - interval '61 minutes', written_by = pg_current_xact_id()::xid
+		WHERE season_id = $1 || '2' AND recheck_at BETWEEN now() AND now() + interval '1 hour'`, f.prefix)
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "2" {
+		t.Fatalf("a partial analysis came due: loaded seasons %q, want its own", loaded)
+	}
+	f.settle(t, "a partial analysis that came due")
+
+	// The failed write keeps its own season loading, not the others of its page.
+	f.exec(t, `UPDATE media_files SET chapters = '[{"title":"Intro","start_seconds":30,"end_seconds":120},{"title":"Part A","start_seconds":120,"end_seconds":1500}]' WHERE episode_id = $1 || '3e1'`, f.prefix)
+	f.exec(t, `UPDATE media_files SET updated_at = now() WHERE starts_with(episode_id, $1)`, f.prefix)
+	f.repo.patchErr = errors.New("database unavailable")
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "123" {
+		t.Fatalf("rewritten rows: loaded seasons %q, want all", loaded)
+	}
+	for range 2 {
+		if loaded, summary := f.run(t, allMarkerKinds); loaded != "3" || len(summary.Errors) != 1 {
+			t.Fatalf("failed chapter write: loaded seasons %q with errors %v, want season 3 tried again", loaded, summary.Errors)
+		}
+	}
+	f.repo.patchErr = nil
+	if _, summary := f.run(t, allMarkerKinds); summary.ChapterMarkersWritten != 1 {
+		t.Fatalf("summary after writes recovered = %+v, want the chapter intro written", summary)
+	}
+	f.settle(t, "a recovered chapter write")
+}
+
+// beforeStatement runs do once, just before a statement containing match.
+type beforeStatement struct {
+	match string
+	do    func()
+}
+
+func (h *beforeStatement) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if do := h.do; do != nil && strings.Contains(data.SQL, h.match) {
+		h.do = nil
+		do()
+	}
+	return ctx
+}
+
+func (*beforeStatement) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// What a run records about a season and the files it loads for it have to be
+// of one moment. Here an admin turns detection off between the two and on
+// again after the run. No file changed, so a season recorded without its files
+// having been loaded would be skipped from then on.
+func TestSeasonRecordMatchesTheFilesLoadedPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	detection := func(on bool) {
+		f.exec(t, `UPDATE media_folders SET intro_detection_enabled = $2 WHERE id = $1`, f.folderID, on)
+	}
+	cfg := f.pool.Config()
+	hook := &beforeStatement{match: "mf.file_path", do: func() { detection(false) }}
+	cfg.ConnConfig.Tracer = hook
+	hooked, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hooked.Close()
+	plain := f.repo.Repository
+	f.repo.Repository = NewRepository(hooked)
+	first, _ := f.run(t, allMarkerKinds)
+	if hook.do != nil {
+		t.Fatal("the run read no files")
+	}
+	f.repo.Repository = plain
+	detection(true)
+	second, _ := f.run(t, allMarkerKinds)
+	for _, season := range []string{"1", "2", "3"} {
+		if !strings.Contains(first+second, season) {
+			t.Fatalf("detection was off for a moment: runs loaded seasons %q and %q, so season %s was never checked", first, second, season)
+		}
+	}
+}
+
+// Deleting a series locks its seasons one by one and then deletes their
+// records. A run recording those seasons must not wait for one of them while
+// it holds another: it leaves the locked season to the next run, and the
+// deletion goes on to take the one it recorded.
+func TestRecordingSeasonChecksDoesNotWaitForADeletedSeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.settle(t, "a new library")
+	deletion, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = deletion.Rollback(context.Background()) }()
+	if _, err := deletion.Exec(t.Context(), `DELETE FROM seasons WHERE content_id = $1 || '2'`, f.prefix); err != nil {
+		t.Fatal(err)
+	}
+	// Only a run that waits for the deletion reaches this deadline.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for _, scope := range []string{"new records", f.analyzer.seasonCheckRules(allMarkerKinds, false, true).scope} {
+		checks := []seasonCheck{{seasonID: f.prefix + "1", inputs: []byte("x")}, {seasonID: f.prefix + "2", inputs: []byte("x")}}
+		if err := f.repo.RecordSeasonChecks(ctx, seasonCheckRules{scope: scope, digest: "other"}, checks); err != nil {
+			t.Fatalf("recording %s while a season is being deleted: %v", scope, err)
+		}
+		var recorded int
+		if err := f.pool.QueryRow(t.Context(), `SELECT COUNT(*) FROM marker_season_checks WHERE starts_with(season_id, $1) AND scope = $2 AND rules = 'other'`, f.prefix, scope).Scan(&recorded); err != nil {
+			t.Fatal(err)
+		}
+		if recorded != 1 {
+			t.Fatalf("%s: %d seasons recorded, want the one not being deleted", scope, recorded)
+		}
+	}
+	if _, err := deletion.Exec(ctx, `DELETE FROM seasons WHERE content_id = $1 || '1'`, f.prefix); err != nil {
+		t.Fatalf("deleting a season just recorded: %v", err)
+	}
+	if err := deletion.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A server whose ffmpeg cannot fingerprint has nothing to do in a season once
+// its chapters are read, whatever comparison the season waits for, and leaves
+// that comparison to a server that can.
+func TestChapterOnlyRunLeavesComparisonsToOthersPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.analyzer.extractor = &preflightFailingExtractor{}
+	if loaded, _ := f.run(t, allMarkerKinds); loaded != "123" {
+		t.Fatalf("first chapter-only run loaded seasons %q, want all", loaded)
+	}
+	loaded, summary := f.run(t, allMarkerKinds)
+	if loaded != "" || summary.SeasonGroupsConsidered < 2 || summary.GroupsSkipped != 0 || summary.ChromaprintSupported {
+		t.Fatalf("second chapter-only run loaded seasons %q with summary %+v, want none loaded and no group counted as skipped", loaded, summary)
+	}
+	f.analyzer.extractor = benchExtractor{}
+	if _, summary := f.run(t, allMarkerKinds); summary.FingerprintsComputed == 0 {
+		t.Fatalf("summary of a capable server after it = %+v, want the seasons compared", summary)
 	}
 }
 
@@ -559,7 +901,7 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 	}
 	// A scheduled chapter pass can also replace a correction when the
 	// chapter duration has changed since the original match.
-	_, summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
+	summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
 	if len(summary.Errors) == 0 || summary.ChapterMarkersWritten != 0 {
 		t.Fatalf("scheduled scan accepted a stale chapter: wrote=%d, errors=%v", summary.ChapterMarkersWritten, summary.Errors)
 	}
@@ -623,7 +965,7 @@ func TestChapterCopyAfterSourceCorrectionPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
+	summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
 	var start float64
 	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("copy of new chapter: start=%v, err=%v, errors=%v", start, err, summary.Errors)

@@ -1323,6 +1323,26 @@
       "body_file": "admin_device.json"
     },
     {
+      "name": "admin_device_accounts",
+      "operation_id": "listAdminDeviceAccounts",
+      "scenario": "Two accounts share a username and a device ID and stay separate; each totals its own devices.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/devices/accounts?summary=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminDeviceAccountPage",
+      "body_file": "admin_device_accounts.json"
+    },
+    {
       "name": "admin_devices",
       "operation_id": "listAdminDevices",
       "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array.",
@@ -7247,7 +7267,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"9f817210bec50b9161c44e040213a2e21d93d500b611a2cc2ef6ee744f94f1cb\""
+        "ETag": "W/\"fc801302e4e5a4044e4a1b377bf38410758977776b83eb6957405cc5dfb5300f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -7436,7 +7456,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d670d642614086a99de73e1d46549cd0d04475605d4cb63a12f081e6523efc35\""
+        "ETag": "W/\"c4462f214716927d99b14e40bac3930412ef510c5181319b97e156aa190f62a1\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
@@ -10015,6 +10035,28 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/SignupStatus",
       "body_file": "get_signup_status_ok.json"
+    },
+    {
+      "name": "get_subtitle_fonts_capability_not_configured",
+      "operation_id": "getSubtitleFontsCapability",
+      "scenario": "A server without the CJK subtitle font installed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/subtitle-fonts",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"329e0e6aceee671fe44645c321229cd7878ac80b31b710869cec454bc6b37674\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SubtitleFontsCapability",
+      "body_file": "get_subtitle_fonts_capability_not_configured.json"
     },
     {
       "name": "get_subtitle_preference_not_found",

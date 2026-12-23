@@ -19,7 +19,8 @@ import (
 // A visible personal list page holds only entries the viewer may see, by
 // the rule the list cards follow: a catalog item the access filter admits,
 // or an episode whose series it admits. Entries for items in a library the
-// viewer may not see, or that the catalog no longer has, are skipped, and
+// viewer may not see, in no library (held by the file removal grace), or that
+// the catalog no longer has, are skipped, and
 // the keyset continues past them. The page order comes from each list's
 // profile index rather than a full sort, for unrestricted and restricted
 // viewers alike.
@@ -40,20 +41,20 @@ func TestPersonalListPageFollowsAccessDB(t *testing.T) {
 			t.Fatalf("seed %s folder: %v", lib.kind, err)
 		}
 	}
-	movie1, series, episode, movie2, gone := prefix+"-m1", prefix+"-s", prefix+"-s1e1", prefix+"-m2", prefix+"-gone"
-	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $1), ($2, 'series', $2), ($3, 'movie', $3)`, movie1, series, movie2)
+	movie1, series, episode, movie2, gone, held := prefix+"-m1", prefix+"-s", prefix+"-s1e1", prefix+"-m2", prefix+"-gone", prefix+"-held"
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $1), ($2, 'series', $2), ($3, 'movie', $3), ($4, 'ebook', $4)`, movie1, series, movie2, held)
 	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $4), ($2, $5), ($3, $4)`, movie1, series, movie2, movies, tv)
 	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Pilot')`, episode, series)
 	t.Cleanup(func() {
 		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
 		batchEquivExec(t, pool, `DELETE FROM episodes WHERE content_id = $1`, episode)
-		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{movie1, series, movie2})
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{movie1, series, movie2, held})
 		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, tv})
 	})
 	// Newest first: movie 1, the series, its episode, an item the catalog no
-	// longer has, movie 2.
+	// longer has, a book in no library, movie 2.
 	now := time.Now().UTC().Truncate(time.Second)
-	order := []string{movie1, series, episode, gone, movie2}
+	order := []string{movie1, series, episode, gone, held, movie2}
 	lists := []PersonalList{PersonalListFavorites, PersonalListWatchlist, PersonalListNotInterested}
 	for _, list := range lists {
 		for i, id := range order {

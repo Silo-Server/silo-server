@@ -680,9 +680,9 @@ func TestCompleteItemRefreshKeepsPodcastIDsDB(t *testing.T) {
 				catalog.NewFolderRepository(pool),
 				f.fileRepo,
 			)
-			req, err := resolver.ResolveWithMode(ctx, requestedID, ItemRefreshModeComplete)
+			req, err := resolver.ResolveScope(ctx, requestedID, 0, ItemRefreshModeComplete)
 			if err != nil {
-				t.Fatalf("ResolveWithMode: %v", err)
+				t.Fatalf("ResolveScope: %v", err)
 			}
 			result, err := f.executor.Execute(ctx, *req, nil)
 			if err != nil {
@@ -868,9 +868,9 @@ func TestCompleteItemRefreshKeepsEbookIDDB(t *testing.T) {
 		catalog.NewFolderRepository(pool),
 		f.fileRepo,
 	)
-	req, err := resolver.ResolveWithMode(ctx, f.contentID, ItemRefreshModeComplete)
+	req, err := resolver.ResolveScope(ctx, f.contentID, 0, ItemRefreshModeComplete)
 	if err != nil {
-		t.Fatalf("ResolveWithMode: %v", err)
+		t.Fatalf("ResolveScope: %v", err)
 	}
 	result, err := f.executor.Execute(ctx, *req, nil)
 	if err != nil {

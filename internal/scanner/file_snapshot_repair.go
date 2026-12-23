@@ -156,20 +156,18 @@ func withProviderCheck(group fileGroupAssignment, departure *scanStateFile, scan
 	return group, nil
 }
 
-// seedFileSnapshots records newly discovered roots and groups for matching.
+// seedFileSnapshots records a newly discovered group for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
 // existing file counts and usable samples. A conflict can invalidate a primary group.
-func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile, scanID string, recheck bool) error {
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, groups groupInferenceResult, previous *scanStateFile, scanID string, recheck bool) error {
+	if len(groups.ScannedGroups) == 0 {
+		return nil
+	}
 	folderID := folder.ID
 	batch := &pgx.Batch{}
-	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
-	if len(groups.ScannedGroups) == 0 {
-		return sendSnapshotBatch(ctx, pool, batch)
-	}
 
-	// One file has one group. Keep the root and group locks across the
-	// provider check and the write so competing file scans agree on the
-	// stored tags.
+	// One file has one group. Keep the group lock across the provider check
+	// and the write so competing file scans agree on the stored tags.
 	g := &groups.ScannedGroups[0]
 	if previous != nil && (previous.GroupKeyVersion != g.GroupKeyVersion || previous.ContentGroupKey != g.ContentGroupKey) {
 		recheck = true
@@ -385,6 +383,9 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 			}
 		}
 		ids := naming.GroupProviderIDs(file, root, "")
+		if manual {
+			ids = naming.CorrectedProviderIDs(kind, ids, forced)
+		}
 		group.TmdbID = tmdb.observe(stored.TmdbID, ids.TmdbID, forced.TmdbID)
 		group.ImdbID = imdb.observe(stored.ImdbID, ids.ImdbID, forced.ImdbID)
 		group.TvdbID = tvdb.observe(stored.TvdbID, ids.TvdbID, forced.TvdbID)

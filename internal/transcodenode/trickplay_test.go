@@ -1,7 +1,9 @@
 package transcodenode
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -116,5 +118,25 @@ func TestTrickplayExtractRefuses(t *testing.T) {
 	server.Handler().ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, "/trickplay/extract", strings.NewReader(valid)))
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("no bearer: %d", unauthorized.Code)
+	}
+}
+
+// TestTrickplayExtractWarnsAboutCrashes checks that a node reports each ffmpeg
+// crash, which the API server does not see when a later attempt succeeds.
+func TestTrickplayExtractWarnsAboutCrashes(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nkill -SEGV $$\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	if rec := postTrickplay(t, newTrickplayTestServer(t, ffmpeg), sheetsRequestJSON(t, "/media/movie.mkv")); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if got := log.String(); strings.Count(got, "ffmpeg crashed") != 1 || !strings.Contains(got, "segmentation fault") {
+		t.Fatalf("log %q, want one warning naming the crash", got)
 	}
 }

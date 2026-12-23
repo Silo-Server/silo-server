@@ -461,7 +461,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if s.dbPool == nil {
 		return nil
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	if err != nil {
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
@@ -765,7 +765,7 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("relink: list files of %s: %w", seriesID, err)
 	}
-	rootsByFolder, err := s.configuredNamingRootsForFiles(ctx, files)
+	rootsByFolder, err := namingRootsOfFiles(ctx, tx, files)
 	if err != nil {
 		return nil, err
 	}

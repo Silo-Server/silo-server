@@ -28,7 +28,7 @@ func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 		"diagnostics/7/0b1c2d3e.tar.gz",
 		"mediux/movies/603/w300.abc123.webp",
 	} {
-		if _, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key}); ok {
+		if _, ok := parseRevisionedObjectKey(blobstore.ObjectInfo{Key: key}); ok && inImageTypeDirectory(key) {
 			t.Errorf("key %q parsed but should have been rejected", key)
 		}
 	}

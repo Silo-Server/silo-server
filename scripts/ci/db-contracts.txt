@@ -25,10 +25,14 @@
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
+./internal/catalog TestSeriesCreditedWithEpisodePlaysDB
+./internal/catalog TestSeriesSortedByWatchedShareDB
 ./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
+./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionSyncCountsDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionNamesDB
@@ -69,6 +73,7 @@
 ./internal/catalog TestSearchLeavesOutItemsInNoLibraryPostgres
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
+./internal/api/handlers TestPersonalListPagesLeaveOutHeldItemsDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
 ./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
@@ -108,8 +113,10 @@
 ./internal/scanner TestHDR10PlusBackfillRecordsFrameStatusDB
 ./internal/scanner TestHDR10PlusBackfillLeavesARowRewrittenDuringTheReadDB
 ./internal/scanner TestHDR10PlusBackfillStopsWhenStorageStallsDB
+./internal/scanner TestHDR10PlusBackfillSettlesFilesBesideAHungShareDB
 ./internal/scanner TestRescanKeepsHDR10PlusWhenTheFrameReadFailsDB
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
+./internal/scanner TestPlaybackProbeRepairPreservesConcurrentBackfillDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
 ./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
@@ -138,7 +145,8 @@
 ./internal/scanner TestScanIndexesFileWithNonUTF8Name
 ./migrations TestScanRunForeignKeysHaveLeadingIndexesDB
 
-# Season and episode edits survive refreshes and seed imports; locked fields also follow a change of show.
+# Item edits survive refreshes. Season and episode edits survive refreshes and seed imports; locked fields also follow a change of show.
+./internal/catalog TestItemLockedFieldsSurviveUpsertDB
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
@@ -262,6 +270,23 @@
 ./internal/catalog TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB
 ./internal/catalog TestSearchIndexSyncCapsFanOutPerRunDB
 
+# The sync skips what the index already holds and sends the rest without a
+# vector it already has. A title whose earlier write may still apply is written
+# in full until the write is seen to finish, and a failed document fetch
+# degrades to writing every title. A rebuild marks exactly the events pending
+# when it started. Producers queue events only for changes the search document
+# reads.
+./internal/catalog TestSearchSyncSendsOnlyWhatTheIndexLacksDB
+./internal/catalog TestSearchSyncWritesATitleWhoseEarlierWriteIsUnconfirmedDB
+./internal/catalog TestSearchSyncFetchFailureWritesEveryTitleAsBeforeDB
+./internal/catalog TestSettleUnconfirmedWritesDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheNewerWritesSettleFailsDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheAcknowledgmentHasNoTaskDB
+./internal/catalog TestSearchSyncWithALostLockLeavesTheNextRunsPinDB
+./internal/catalog TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB
+./internal/catalog TestSearchRebuildWatermarkCoversEveryEventItMarksDB
+./internal/catalog TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB
+
 # Sorting by latest episode added works when episodes can appear: mixed search
 # and the episode scope, in search and browse, with episodes and movies last.
 ./internal/catalog TestSortLatestEpisodeAddedWithEpisodesDB
@@ -294,13 +319,27 @@
 # or under the root, never a sibling that only shares a string prefix.
 ./internal/scanner TestListRootsWithCatalogedFilesDB
 
-# A subtree scan of a deleted book folder reconciles its files, except under a
-# configured root that is now an empty directory (a lost mount).
-./internal/scanner TestScanSubtreeAudiobookVanishedBookUnderEmptyRootDB
+# A subtree or single-file scan of a deleted book reconciles its files, except
+# under a configured root that is now an empty directory (a lost mount) or gone.
+./internal/scanner TestScopedScanAudiobookVanishedBookUnderOfflineRootDB
 
 # A full audiobook or ebook scan keeps the books under a configured root that is
 # now an empty directory until the operator confirms the cleanup.
 ./internal/scanner TestScanBookFolderKeepsBooksUnderEmptyRootDB
+
+# Partial book scans clean up only covered files. A full scan can still
+# purge old orphans elsewhere in the library once their roots are reachable.
+./internal/scanner TestBookScanCleanupScopeDB
+./internal/scanner TestVanishedEbookFilesRemoveSharedItemDB
+./internal/scanner TestAudiobookDiscFileScanRemovesRelinkedItemDB
+./internal/scanner TestBookScanCleanupUsesRootScopeDB
+./internal/scanner TestBookScanKeepsRestoredFileWhenPublishFailsDB
+./internal/scanner TestAudiobookRejectedFilesCleanupDB
+./internal/scanner TestAudiobookCleanupRetiresPublishedAlternatesDB
+./internal/scanner TestAudiobookCleanupKeepsSeenPathDB
+./internal/scanner TestAudiobookCleanupKeepsRetiredPathOfFailedBookDB
+./internal/scanner TestAudiobookCleanupBoundsFailedBookProtectionDB
+./internal/scanner TestAudiobookVanishedPathAfterWalkDB
 
 # A monitored rename of a book folder keeps the book: the old path is
 # reconciled first, and the removal grace holds the book for the new path.
@@ -338,6 +377,9 @@
 ./internal/scanner TestScanFileAudiobookKeepsPartRestoredWhileMarkingDB
 ./internal/scanner TestScanFileAudiobookDiscPartsAgainstConcurrentRowDB
 
+# A content rejection retires the part only if no newer scan has published it.
+./internal/scanner TestAudiobookRejectionRetiresOnlyOldRowsDB
+
 # An ebook or manga library scan does not mark missing a book that a scan of
 # that file indexed after the library scan's walk or while it marked the book,
 # or saw unchanged after it was restored with its old modification time. The
@@ -347,6 +389,32 @@
 ./internal/scanner TestScanBookFolderKeepsBookIndexedByConcurrentScanDB
 ./internal/scanner TestScanAudiobookFolderKeepsBookRestoredUnchangedDB
 ./internal/scanner TestScanFileReconcilesVanishedBookDB
+
+# An ebook whose file goes missing is held for the removal grace with its
+# reader progress, settings and annotations, outside every listing; it comes
+# back as the same item at its path and is deleted after the grace.
+./internal/scanner TestEbookWithMissingFileIsHeldForRemovalGraceDB
+./internal/catalog TestBookListingsLeaveOutHeldEbookDB
+# A manga chapter left without its chapter link by an interrupted scan is not
+# held as an ebook; it is deleted when its file vanishes.
+./internal/scanner TestMangaChapterWithoutChapterLinkIsNotHeldDB
+
+# Ebook renames preserve the file row and reader state in any scan order.
+# Copies, unavailable storage, ambiguous moves and other libraries stay separate.
+./internal/scanner TestEbookRenameKeepsReaderStateDB
+./internal/scanner TestEbookRenameLeavesSeparateCopiesDB
+./internal/scanner TestEbookRenameLeavesAmbiguousFilesDB
+./internal/scanner TestEbookReplacementFormatUsesExistingGroupingDB
+./internal/scanner TestEbookISBNMoveDB
+./internal/scanner TestEbookMoveLeavesFilesUnderEmptyNestedMountDB
+./internal/scanner TestEbookMoveKeepsBothFilesFromEmptiedDirectoryDB
+./internal/scanner TestEbookMoveCandidateCapDB
+./internal/scanner TestEbookMoveExcludesMangaChapterDB
+./internal/scanner TestEbookMoveRechecksCandidatesAfterProbeDB
+./internal/scanner TestEbookMoveIgnoresVersionChangesOnPresentCopyDB
+./internal/scanner TestEbookMoveWithNilGroupLocksDB
+./internal/scanner TestEbookMoveRetakesGroupLockAfterProbePanicDB
+./internal/scanner TestEbookMoveRejectsChangedRowsDB
 
 # A rescan of a retagged, unmatched ebook keeps the fields and author credits an
 # admin locked, including locked fields left empty.
@@ -765,8 +833,10 @@
 ./internal/notifications TestEmailPrefsAccountKeyMigrationResetsSharedRowsDB
 
 # One server runs the notification interest rebuild at a time, and a rebuild
-# that loses its lock session stops before it completes the checkpoint.
+# that loses its lock session stops before it completes the checkpoint. It
+# writes only the rows that drifted.
 ./internal/notifications TestInterestRebuildRunsOnOneServerAtATimeDB
+./internal/notifications TestInterestRebuildRepairsOnlyDriftDB
 
 # Legacy mobile registration protects account ownership under the installation lock.
 ./internal/notifications TestLegacyMobilePushRefusesForeignAccountDB
@@ -861,6 +931,11 @@
 ./internal/metadata TestReplacedLocalSidecarRequeuesSucceededJobDB
 ./internal/metadata TestLinkSkipsCurrentStillJobsDB
 
+# Undoing an admin's artwork pick copies the provider image again, and a cache
+# job whose slot shows another image by then is not recorded as done.
+./internal/metadata TestUndoneArtworkPickCopiesTheProviderImageAgainDB
+./internal/metadata TestSupersededArtworkJobIsNotRecordedAsDoneDB
+
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
 ./internal/metadata TestApplyEpisodeRenumberDB
@@ -906,6 +981,10 @@
 ./internal/metadata TestImageLadderBackfillLateOldArtworkReopensCompletedVersion
 ./internal/metadata TestImageLadderBackfillCurrentArtworkKeepsCompletedVersion
 ./internal/metadata TestImageLadderBackfillLateOldBackdropReopensCompletedVersion
+# The confirmation that ends a backfill sees artwork without the new rung, also
+# when an older server publishes it meanwhile, does not hold up publications while
+# it checks the catalog, and is not held up by an image whose source is gone.
+./internal/metadata TestLadderBackfillConfirmationDB
 
 # A refresh write keeps artwork an admin published after the refresh read the
 # item, season or episode, including a publication still committing and a row
@@ -930,6 +1009,9 @@
 ./internal/metadata TestArtworkRevisionGCBatchRechecksClaimedState
 ./internal/metadata TestArtworkRevisionGCBatchReferenceGateHealsRaces
 ./internal/metadata TestArtworkRevisionGCRunLocksBatchDuringDeletion
+./internal/metadata TestArtworkKeyListIsStoredOnceDB
+./internal/metadata TestDuplicateKeyListsAreDroppedFromLiveRevisionsDB
+./internal/metadata TestDuplicateKeyListsSkipRevisionsInUseDB
 ./internal/metadata TestArtworkRevisionGCRunRetriesIncompleteBatch
 ./internal/metadata TestArtworkRevisionGCRunHealsReferencePublishedDuringDelete
 ./internal/metadata TestArtworkRevisionGCBatchHealPreservesRetrackedRevision
@@ -963,6 +1045,8 @@
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
 ./internal/markers TestPopulationStoreReleaseKeepsFetchState
+./internal/markers TestPopulationStoreSettledAgreesWithClaimDB
+./internal/scanner TestMarkersCurrentAgreesWithTheWriteDB
 ./internal/markers TestContributionStoreAllowsOnlyOneConcurrentStaleTakeover
 ./internal/markers TestContributionStoreBlocksSameTargetWithDifferentTimes
 ./internal/markers TestContributionStoreCandidatesApplyEachProvidersRules
@@ -1080,12 +1164,16 @@
 ./internal/requests TestDeleteFailedRequestDatabase
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
 ./internal/requests TestDeleteTargetWaitsForAConcurrentReclaimDatabase
+./internal/requests TestDeleteUnwantedTargetsDatabase
 ./internal/requests TestMarkAvailableLeavesARetryResendingATierDatabase
 ./internal/requests TestListDownloadingRequestsOrderDatabase
 ./internal/requests TestRecordSubmissionReplacesFailedTargetDatabase
 ./internal/requests TestWithdrawIgnoresFailedTargetsDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
+./internal/downloads TestDownloadStartsFinishOnASmallPoolDB
+./internal/downloads TestPreparedMonitorSyncFinishesOnAOneConnectionPoolDB
+./internal/downloads TestQuotaLockHoldersAndWaitersLeaveThePoolFreeDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
 ./internal/downloads TestRegistrationRefusesAFileOfAnotherTitleDB
 ./internal/downloads TestDownloadClientAddressesDB
@@ -1161,6 +1249,13 @@
 # The nightly episode pass loads whole seasons a page at a time.
 ./internal/intromarkers TestEligibleCandidatePagesHoldWholeSeasonsPostgres
 
+# The nightly episode pass skips a season until something it read changes.
+./internal/intromarkers TestScheduledRunLoadsOnlyChangedSeasonsPostgres
+./internal/intromarkers TestScheduledRunKeepsSeasonRetriesPostgres
+./internal/intromarkers TestChapterOnlyRunLeavesComparisonsToOthersPostgres
+./internal/intromarkers TestRecordingSeasonChecksDoesNotWaitForADeletedSeasonPostgres
+./internal/intromarkers TestSeasonRecordMatchesTheFilesLoadedPostgres
+
 # A season scan repairs displaced intro chapters and duplicate online timings.
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
 ./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
@@ -1174,6 +1269,8 @@
 # Identity changes that clear markers send local detection back to the file.
 ./internal/intromarkers TestMarkerInvalidationTimeTracksIdentityChangesPostgres
 ./internal/intromarkers TestMovieWithInvalidatedMarkersIsAnalyzedAgainPostgres
+# Stored marker payloads are packed, and both repository reads unpack them.
+./internal/intromarkers TestRepositoryPacksStoredPayloadsPostgres
 ./migrations TestTrackMarkerInvalidationBackfillPostgres
 
 # Login sessions record the device that signed in.
@@ -1358,7 +1455,9 @@
 ./internal/watchsync TestSavePendingWatchesWaitsForARebindDB
 
 # A connection keeps a bounded number of pending watches; past it the oldest go.
+# A watch the provider corrected replaces the kept one.
 ./internal/watchsync TestSavePendingWatchesKeepsTheNewestDB
+./internal/watchsync TestSavePendingWatchesReplacesACorrectedWatchDB
 
 # At the cap, a sync that imports a kept watch and keeps a new one drops no
 # older kept watch.
@@ -1371,6 +1470,17 @@
 # A watchlist title's sync row keeps every ID the title has held across
 # writes that know fewer of them.
 ./internal/watchsync TestListItemTitleIDsAddUpDB
+
+# Syncing the same history again leaves finished exports untouched, resets only
+# the ones still open, and takes a play listed twice. It waits for a status
+# write in progress, so the pending list read next has its result, and for a
+# disconnect, before it locks a play. Plays marked together go out in the order
+# they were marked, and a title merge moves its waiting plays.
+./internal/watchsync TestUpsertHistoryExportsDB
+./internal/watchsync TestUpsertHistoryExportsWaitsForSettlingWriterDB
+./internal/watchsync TestUpsertHistoryExportsWaitsForDisconnectDB
+./internal/watchsync TestListPendingHistoryExportsByHistoryIDsKeepsCallerOrderDB
+./internal/metadata TestCanonicalizeMediaItemReferencesMovesHistoryExportsPostgres
 
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
@@ -1504,6 +1614,7 @@
 ./internal/recommendations TestMarkProfilesStaleForItemsPostgres
 ./internal/recommendations TestProfileAccessFilterMatchesTheResolverPostgres
 ./internal/recommendations TestRecentCompletedItemIDsSkipDeletedItemsPostgres
+./internal/recommendations TestRecentCompletedItemIDsReadPastLongRunsPostgres
 ./internal/recommendations TestRecommendationJobRunsOnOneServerPostgres
 ./internal/recommendations TestEmbedMissingNowDuringARunEmbedsAgainPostgres
 ./internal/recommendations TestJobLocksShareOneConnectionPostgres
@@ -1631,13 +1742,32 @@
 ./internal/adminjob TestLibraryRefreshSkipsIgnoredItemsDB
 ./internal/adminjob TestLibraryDeleteRetryPublishesAfterCommitDB
 
+# An admin job that keeps losing its worker fails instead of being requeued
+# forever; storage transitions, yielding image cleanups and canceled jobs do not.
+# An export that is still uploading keeps its heartbeat, so it is not counted as lost.
+./internal/adminjob TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB
+./internal/adminjob TestCatalogExportHeartbeatsDuringUploadDB
+./internal/adminjob TestLibraryRefreshStopsOnceRecoveryFailedItsJobDB
+
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
 
+# A late finish of one part does not mark a multipart film or episode watched.
+./internal/userstore/pgstore TestLatchCompletionLeavesMultipartVideosDB
+
 # A webhook delivery whose text carries a NUL byte or invalid UTF-8 still gets
 # its delivery-log row, and the connection's last error still updates.
 ./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
+
+# Webhook deliveries for one item that two API nodes handle at once keep the
+# newest event, without starving a small pool or waiting forever on a held item.
+./internal/webhooksync TestConcurrentWebhookDeliveriesKeepNewestEventDB
+./internal/webhooksync TestWebhookDeliveryBurstOnSmallPoolsDB
+./internal/webhooksync TestWebhookDeliveryAppliesOnLastFreeConnectionDB
+./internal/webhooksync TestWebhookDeliveryGivesUpOnHeldItemDB
+./internal/webhooksync TestItemStateKeepsNewerEventDB
+./internal/webhooksync TestPlaybackStartReopensOnlyOlderCompletionDB
 
 # Admin edits and runs use the reviewed destination.
 ./internal/apiv2 TestAdminImportDestinationGuardsDB
@@ -1689,10 +1819,13 @@
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
+./internal/playback/planstore TestLatePlaybackProgressCannotRestoreClearedResumeDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
+./internal/playback/planstore TestProgressSurvivesALifecycleChangeDB
+./internal/playback/planstore TestProgressAttemptMatchesTheFullReadDB
 ./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpireStalledDB
 ./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB
@@ -1874,6 +2007,10 @@
 
 # An audiobook enrichment match keeps the fields an admin locked.
 ./internal/audiobooks TestPersistKeepsAdminLockedFieldsDB
+# Ebook and manga enrichment keep an edit an admin saved and locked while the
+# providers were answering.
+./internal/ebooks TestEbookEnrichmentKeepsFieldsLockedDuringProviderCallsDB
+./internal/manga TestMangaEnrichmentKeepsFieldsLockedDuringProviderCallsDB
 
 # Audiobook enrichment failures back off, honor retry-after, and stop at a
 # terminal failed outcome; failures do not reset the no-match count.
@@ -2217,6 +2354,9 @@
 # node_pool_changed, and another API server's through its reconciliation.
 ./cmd/silo TestNodeWritesReachEveryCredentialRegistryDB
 
+# Conditions the shared work queue poller asks for every worker.
+./cmd/silo TestWorkQueueConditionsRunDB
+
 # Transcode node control plane: the core authenticates node calls against the
 # real credential registry (a disabled node keeps its access; a proxy row, a
 # keyless or deleted node is refused), and stores a node's shipped log entries
@@ -2225,6 +2365,7 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.
@@ -2264,10 +2405,18 @@
 ./internal/catalog TestSeparateBookWorkIDsMigrationDB
 ./internal/audiobooks TestAudiobookMatchStoresWorkClaimDB
 ./internal/ebooks TestEbookEnrichmentStoresWorkClaimsDB
+# Scheduled ebook enrichment neither counts nor claims the job of an ebook in
+# no library, and a claim it already holds is released with its retry state.
+./internal/ebooks TestEnrichmentQueueSkipsEbookInNoLibraryDB
 ./internal/metadata TestEbookRefreshStoresWorkClaimsDB
 ./internal/metadata TestEbookRefreshDropsWorkClaimsOfAContradictingAnswerDB
 ./internal/metadata TestEbookIdentifyClearsOldWorkClaimsDB
 ./internal/literaryworks TestCandidatesIncludeEditionsSharingOnlyAWorkIDDB
+
+# Literary matching leaves out an edition in no library (held by the file
+# removal grace) and rechecks membership when it persists an automatic link.
+./internal/literaryworks TestMatchingLeavesOutHeldEditionsDB
+./internal/literaryworks TestAutoLinkItemsSkipsAnchorHeldSinceSelectionDB
 
 # Provisioning rolls back an entire conflicting declaration, fences a second
 # writer on a dedicated session, and preserves generations on identical input.
@@ -2392,6 +2541,11 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderTranslationWithoutPluginIDDB
+./internal/metadata TestDefaultOrderArtworkPluginDoesNotNumberDB
+./internal/metadata TestDefaultOrderFallbackDoesNotFollowMergeDB
+./internal/metadata TestDefaultOrderFallbackNeedsItsProviderIDDB
+./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
 ./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB
@@ -2405,6 +2559,12 @@
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# Writing a show's seasons and episodes leaves the pool usable: its transactions
+# run on the one connection they hold, waits for the episode order writes lock
+# hold none, and refreshes finish on a pool of one, two or three connections.
+./internal/metadata TestEpisodeOrderTransactionsNeedOneConnectionDB
+./internal/metadata TestEpisodeOrderLockWaitsHoldNoConnectionDB
+./internal/metadata TestSeriesRefreshesFinishOnASmallPoolDB
 # A save waits for a refresh's season and episode writes, and a series merge
 # gives each target episode at most one source episode. A parked (unlisted)
 # episode that kept an earlier order's file place gets no state from a split,
@@ -2537,6 +2697,14 @@
 ./internal/metadata TestExplicitRereadStartsFreshCopyDB
 ./internal/worker TestHeartbeatWritesBuildRevisionDB
 
+# Four frequent tasks run only when these checks find work, so each check is
+# true for every row its task takes. TestMatchQueuesSkipIgnoredItemsDB covers the
+# match queues.
+./internal/autoscan TestHasDueWebhookDeliveriesDB
+./internal/downloads TestHasQueuedWorkDB
+./internal/metadata TestImageCacheHasDrainWorkDB
+./internal/scanner TestHasUnmatchedMixedDB
+
 # Admin Problems view evidence: each stored route event that carries evidence
 # folds into its plan's row, in any arrival order and once per event, and a
 # failed fold leaves the raw row, the metrics and the Auto-planning sample alone.
@@ -2565,9 +2733,10 @@
 # library path, except those of an offline root and those a media file inside the
 # library paths backs, missing or not. A scan that loaded the library
 # paths before an edit deletes nothing for the removed path, so it cannot take
-# the snapshots the scan of the edit wrote under the new one. A full scan writes
-# the root and group snapshots it inferred above its library folder, a subtree
-# scan leaves the root and group snapshots above its scope alone, and one
+# the files or snapshots the scan of the edit wrote under the new one, even when
+# the edit commits after the scan listed the files to delete. A full scan writes
+# the group snapshots it inferred above its library folder, a subtree scan
+# leaves the group snapshots above its scope alone, and one
 # Reconcile stamps all its rows with one time.
 ./internal/scanner TestSnapshotReconcileDB
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
@@ -2589,6 +2758,7 @@
 ./internal/scanner TestScanFileRepairsResolvedSampleDB
 ./internal/scanner TestScanFileCombinesFileCorrectionsDB
 ./internal/scanner TestScanFileKeepsSupportedProviderIDsDB
+./internal/scanner TestScanIgnoresTagsAFileWasCorrectedAwayFromDB
 ./internal/scanner TestScanFileRetriesInterruptedGroupChangeDB
 ./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestScanFileSeedsMissingCountsDB
@@ -2600,7 +2770,6 @@
 ./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
 ./internal/scanner TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
-./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
 ./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
@@ -2669,3 +2838,6 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Replacing the activity log indexes keeps every lookup they served indexed.
+./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB

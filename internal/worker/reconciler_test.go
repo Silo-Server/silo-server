@@ -2,10 +2,15 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestSyncNowSerializesSnapshotCapture guards the SyncNow ordering contract:
@@ -88,4 +93,49 @@ func TestSyncNowCoalescesPendingPass(t *testing.T) {
 	default:
 		t.Fatal("no follow-up snapshot capture ran; the coalesced sync was lost")
 	}
+}
+
+// Without a session the periodic tick clears this node's rows only every few
+// minutes. With one it syncs every time.
+func TestTickSkipsOnlyWithoutSessions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		config, err := pgxpool.ParseConfig("postgres://unused@127.0.0.1/unused")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var syncs atomic.Int32
+		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
+			syncs.Add(1)
+			return errors.New("the test has no database")
+		}
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		var sessions []SessionSync
+		r := NewReconciler(pool, "node", func() []SessionSync { return sessions })
+		synced := func() bool {
+			syncs.Store(0)
+			r.tick()
+			return syncs.Load() > 0
+		}
+		cleared := func() { r.clearedAt.Store(time.Now().UnixNano()) } // as an empty sync that committed
+
+		cleared()
+		if synced() {
+			t.Error("synced an empty node again right after clearing it")
+		}
+		time.Sleep(emptyResyncInterval) //nolint:forbidigo // synctest's fake clock.
+		if !synced() {
+			t.Error("an empty node was not cleared again after emptyResyncInterval")
+		}
+		cleared()
+		sessions = []SessionSync{{SessionID: "live"}}
+		for range 3 {
+			if !synced() {
+				t.Fatal("skipped the sync of a node with a live session")
+			}
+		}
+	})
 }

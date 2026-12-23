@@ -3,6 +3,7 @@ package blobgc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -289,5 +290,83 @@ func (n queuePlanNode) walk(visit func(queuePlanNode)) {
 	visit(n)
 	for _, child := range n.Plans {
 		child.walk(visit)
+	}
+}
+
+// TestCollectorReleasesReferencedRowsBeyondItsLimitDB queues more images still
+// in use than one run may delete, as serving their URLs does, ahead of one
+// that is not. The run has to clear them all and still reach the deletion.
+func TestCollectorReleasesReferencedRowsBeyondItsLimitDB(t *testing.T) {
+	pool := testPool(t)
+	store := newFakeStore()
+	live := map[string]bool{}
+	for n := range 30 {
+		live[testPrefix(n)] = true
+		queue(t, pool, testPrefix(n), -time.Hour)
+	}
+	removed := testPrefix(99)
+	store.objects[removed+"0/w300.webp"] = time.Now()
+	queue(t, pool, removed, -time.Minute)
+	queue(t, pool, testPrefix(100), time.Hour)
+	live[testPrefix(100)] = true
+
+	stats, err := NewCollector(pool, store, testNamespace(live)).Collect(t.Context(), 5)
+	if err != nil || stats.Kept != 30 || stats.Deleted != 1 {
+		t.Fatalf("collected %+v, %v; want 30 kept and 1 deleted", stats, err)
+	}
+	if rows := queueRows(t, pool); len(rows) != 1 || rows[testPrefix(100)].due {
+		t.Fatalf("queue holds %v, want only the row that is not due", rows)
+	}
+}
+
+// TestCollectorPagesPastUnreferencedRowsDB puts more than a batch of due rows
+// nothing references ahead of one still in use. The run has to page past them
+// to release it, and end.
+func TestCollectorPagesPastUnreferencedRowsDB(t *testing.T) {
+	pool := testPool(t)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO public.blob_gc_queue (prefix, not_before)
+		SELECT 'chapter-images/' || $1::int + n || '/', now() - interval '1 hour' FROM generate_series(0, $2::int) n`,
+		testIDBase, releaseBatchSize); err != nil {
+		t.Fatal(err)
+	}
+	inUse := testPrefix(releaseBatchSize)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	stats, err := NewCollector(pool, newFakeStore(), testNamespace(map[string]bool{inUse: true})).Collect(ctx, 0)
+	if err != nil || stats.Kept != 1 || stats.Deleted != 0 {
+		t.Fatalf("collected %+v, %v; want only the row in use released", stats, err)
+	}
+	if rows := queueRows(t, pool); len(rows) != releaseBatchSize {
+		t.Fatalf("queue holds %d rows, want the %d nothing references", len(rows), releaseBatchSize)
+	}
+}
+
+// TestCollectorDeletesWhenReleasingFailsDB makes the liveness check fail for
+// one due row. Deleting an earlier one must not wait for that to be repaired.
+func TestCollectorDeletesWhenReleasingFailsDB(t *testing.T) {
+	pool := testPool(t)
+	store := newFakeStore()
+	removed, broken := testPrefix(1), testPrefix(2)
+	store.objects[removed+"0/w300.webp"] = time.Now()
+	queue(t, pool, removed, -time.Hour)
+	queue(t, pool, broken, -time.Minute)
+	errCheck := errors.New("check failed")
+	ns := testNamespace(nil)
+	ns.Live = func(_ context.Context, _ Querier, prefixes []string) (map[string]bool, error) {
+		if slices.Contains(prefixes, broken) {
+			return nil, errCheck
+		}
+		return nil, nil
+	}
+
+	// One deletion reaches only the earlier row, so the error is the release's.
+	stats, err := NewCollector(pool, store, ns).Collect(t.Context(), 1)
+	if !errors.Is(err, errCheck) || stats.Deleted != 1 {
+		t.Fatalf("collected %+v, %v; want one deletion and the failed check reported", stats, err)
+	}
+	if rows := queueRows(t, pool); len(rows) != 1 || !rows[broken].due {
+		t.Fatalf("queue holds %v, want only the row whose check failed, still due", rows)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 )
 
 func TestProbePrimaryVideoTrackHonorsCallerTimeout(t *testing.T) {
@@ -13,7 +15,7 @@ func TestProbePrimaryVideoTrackHonorsCallerTimeout(t *testing.T) {
 	writeFakeTool(t, ffprobe, "#!/bin/sh\nexec sleep 30\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err := ProbePrimaryVideoTrack(ctx, ffprobe, "movie.mkv")
+	_, err := mediaprobe.ProbePrimaryVideoTrack(ctx, ffprobe, "movie.mkv")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("ProbePrimaryVideoTrack() error = %v, want context deadline", err)
 	}

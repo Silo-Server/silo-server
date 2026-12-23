@@ -1044,6 +1044,8 @@ type AdminDeviceSummaryView struct {
 	DeviceID       string                      `json:"device_id"`
 	DeviceName     string                      `json:"device_name"`
 	DevicePlatform string                      `json:"device_platform"`
+	ClientVersion  string                      `json:"client_version"`
+	ClientBuild    string                      `json:"client_build"`
 	OverrideCount  int                         `json:"override_count"`
 	ProfileCount   int                         `json:"profile_count"`
 	Profiles       []adminDeviceProfileSummary `json:"profiles"`
@@ -1057,6 +1059,8 @@ type AdminDeviceDetailView struct {
 	DeviceID       string                       `json:"device_id"`
 	DeviceName     string                       `json:"device_name"`
 	DevicePlatform string                       `json:"device_platform"`
+	ClientVersion  string                       `json:"client_version"`
+	ClientBuild    string                       `json:"client_build"`
 	OverrideCount  int                          `json:"override_count"`
 	ProfileCount   int                          `json:"profile_count"`
 	Profiles       []adminDeviceProfileSummary  `json:"profiles"`
@@ -1184,6 +1188,10 @@ func buildAdminDeviceSummaries(
 			device.DevicePlatform,
 			device.LastSeenAt,
 		)
+		// Every profile's row for a device carries the app it last reported.
+		if current != nil && current.device.ClientVersion == "" {
+			current.device.ClientVersion, current.device.ClientBuild = device.ClientVersion, device.ClientBuild
+		}
 		ensureProfile(current, profileID, device.LastSeenAt)
 	}
 

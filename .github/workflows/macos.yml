@@ -98,6 +98,7 @@ jobs:
 
           cp LICENSE "$package_dir/LICENSE"
           cp PLATFORM-EXCEPTION.md "$package_dir/PLATFORM-EXCEPTION.md"
+          cp internal/playback/dovirpu/testdata/LICENSE-dovi_tool "$package_dir/LICENSE-dovi_tool"
           go version -m "$package_dir/silo" > "$package_dir/build-info.txt"
           otool -L "$package_dir/silo" > "$package_dir/linked-libraries.txt"
           tar -czf "dist/$archive" -C dist silo-darwin-arm64

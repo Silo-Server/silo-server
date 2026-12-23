@@ -259,10 +259,10 @@ func TestExplicitAudiobookFileScanAdmitsOnlyThatFile(t *testing.T) {
 			}
 			_, seen, _ := splitAudiobookReconcileRoots(scans)
 			books := groupAudiobookCandidates(scans)
-			if len(books) != 1 || books[0][0] != filepath.Join(root, "Author/Book") {
+			if len(books) != 1 || books[0].aliases[0] != filepath.Join(root, "Author/Book") {
 				t.Fatalf("books = %v, want only Author/Book", books)
 			}
-			parts, err := audiobookBookParts(books[0][0], seen)
+			parts, err := audiobookBookParts(books[0].aliases[0], seen)
 			if err != nil {
 				t.Fatal(err)
 			}
