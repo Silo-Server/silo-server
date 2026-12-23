@@ -2800,9 +2800,12 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   ) {
     --page-dim: 75%;
   }
-  :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
-    body[data-scroll-locked] {
-    margin-right: 0 !important;
+  /* Safari before 18.2 reserves no gutter, so there the margin has to stay. */
+  @supports (scrollbar-gutter: stable) {
+    :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
+      body[data-scroll-locked] {
+      margin-right: 0 !important;
+    }
   }
 
   .impersonation-banner {

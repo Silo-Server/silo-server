@@ -64,7 +64,7 @@ export function RoomStatusStrip({
         {room ? phaseLabel : t("web.watchTogether.connection.connecting")}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:flex-wrap">
         {room ? (
           <button
             type="button"
