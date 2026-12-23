@@ -63,8 +63,7 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	}
 }
 
-// playbackEnd is why a play ended as history records it: the reason, with the
-// cause and note of the same end. The three always travel together.
+// playbackEnd is why a play ended as history records it.
 type playbackEnd struct {
 	Reason PlaybackEndReason
 	playback.StopMetadata

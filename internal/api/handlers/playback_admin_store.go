@@ -79,8 +79,7 @@ type AdminPlaybackHistoryEntry struct {
 	// EndReason is why this finalization ended the attempt; empty records
 	// none.
 	EndReason PlaybackEndReason
-	// EndMetadata is EndReason's cause and note, stored and replaced only
-	// with it.
+	// EndMetadata is EndReason's cause and note.
 	EndMetadata playback.StopMetadata
 	// Subtitle is the subtitle the session's plan delivered when the play
 	// ended; nil when it showed none. The one known later (SubtitleAt)

@@ -133,8 +133,7 @@ func (h *PlaybackHandler) stopPlaybackSessionByID(ctx context.Context, sessionID
 // recordRealtimeStoppedSession shares native history finalization with the
 // client's HTTP stop for a player-confirmed administrator stop or terminate.
 // Authority is already removed, so the client may have finalized from the
-// attempt row while this provider work was queued. meta is recorded when this
-// stop wins the row.
+// attempt row while this provider work was queued.
 func (h *PlaybackHandler) recordRealtimeStoppedSession(ctx context.Context, session *playback.Session, meta playback.StopMetadata) {
 	outcome := h.realtimeStopHistory(ctx, session, meta)
 	if outcome.adminLog {

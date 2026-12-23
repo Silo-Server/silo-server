@@ -105,9 +105,8 @@ type playbackLifecycleStore interface {
 	// is false when nothing changed.
 	ConfirmLifecyclePause(ctx context.Context, sessionID string, paused bool, receivedSequence int64) (LifecycleTransition, bool, error)
 	// RecordEnd ends the session's lifecycle and records its admin history
-	// row in one transaction. The row takes the reason, cause and note of
-	// the end that stopped the lifecycle first, which may be an earlier one
-	// than entry's.
+	// row in one transaction. The row takes the reason of the end that
+	// stopped the lifecycle first, which may be an earlier one than entry's.
 	// ok is true only for the end that moved an announced session to
 	// stopped.
 	RecordEnd(ctx context.Context, entry AdminPlaybackHistoryEntry, frontend string) (LifecycleTransition, bool, error)
@@ -235,7 +234,7 @@ func (s *PGPlaybackAdminStore) RecordEnd(ctx context.Context, entry AdminPlaybac
 	won := err == nil && !inserted
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another end stopped the lifecycle first; the history row records
-		// its reason, cause and note.
+		// its reason.
 		var reason string
 		if err = tx.QueryRow(ctx, `SELECT seq, updated_at, end_reason, COALESCE(end_cause, ''), COALESCE(end_note, '') FROM playback_session_lifecycle WHERE session_id = $1`,
 			entry.SessionID).Scan(&t.Seq, &t.At, &reason, &entry.EndMetadata.Cause, &entry.EndMetadata.Note); err == nil {

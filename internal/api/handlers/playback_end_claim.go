@@ -248,8 +248,6 @@ var _ compatAdminEnder = (*playback.SessionManager)(nil)
 // row. When the surface ended a play whose session another replica holds,
 // the end took effect and is not reported as an unknown session; it is
 // recorded here in full (recordRemoteCompatEnd).
-//
-// meta is recorded when this end wins.
 func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string, meta playback.StopMetadata) error {
 	claim := claimAdminEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID), meta)
 	defer h.forgetProgressSideEffectLock(sessionID)
