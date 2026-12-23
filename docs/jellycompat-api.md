@@ -342,8 +342,8 @@ collection order and the membership limit of a smart collection. A bare
 `IsFolder=false` at the user root leaves no library views. As with other
 `Filters` values, `Filters=IsNotFolder` at the root searches the catalog.
 A recursive browse with either folder filter can list episodes without
-an explicit type. A non-recursive library browse still needs an explicit
-`IncludeItemTypes` naming `Episode` to return episodes.
+an explicit type. A non-recursive library browse without `Ids` still needs an
+explicit `IncludeItemTypes` naming `Episode` to return episodes.
 
 For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named
 movies, series and episodes eligible. Other filters still apply. For
