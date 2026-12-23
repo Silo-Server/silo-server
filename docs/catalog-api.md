@@ -622,6 +622,10 @@ every version rather than nothing to play. An entry also has no file when the vi
 may access none of the episode's files, or the episode has none; that episode opens
 without the library, and so without its metadata-language fallback.
 
+`listCatalogItems` and `queryCatalogItems` with one `library_id` and `source=query`
+also use that library's metadata language as the presentation fallback for their cards.
+Sorting, `name_prefix`, and the letter index still use the stored title.
+
 ## Version order
 
 For a movie, episode or extra, `getCatalogItem`, `listCatalogItemVersions` and
