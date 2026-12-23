@@ -1902,6 +1902,8 @@ must not branch on an unrecognized value.
 `evidence_insufficient_for_direct`,
 `surround_bitstream_conversion` (§11; advertised on `/api/v2` as the
 `surround_bitstream_conversion_v1` server feature),
+`single_audio_track` (`auto` left out the file's other audio tracks because the
+link could not carry the whole file; §10),
 and the quality reasons `quality_auto_source`, `quality_fixed_rung`,
 `quality_device_limit`, `quality_bandwidth_limit` (a measured estimate could
 not carry the source), `quality_bandwidth_cap`, and `quality_original` (an
@@ -2641,6 +2643,17 @@ cellular quality as `quality_preference` and `bandwidth_cap_kbps` instead. A
 fixed rung or plain resolution never reads the estimate, so a viewer who wants
 the source whatever the estimate says picks a resolution. `original` used to be
 that choice; it is now an alias of `auto`.
+
+The source's bitrate in that comparison is its video track's when known, so a
+file with many audio tracks can fit the budget while the whole file does not.
+`auto` then prefers a remux that copies the video and the selected audio track
+and leaves the other audio tracks out (`decision_reason: single_audio_track`),
+when those two fit the budget. It ranks just ahead of the original file and
+applies only when nothing the viewer gets changes: neither stream is converted,
+and the subtitle mode and claims match the original route's. Otherwise the
+original is sent. An audio track change needs a replan, as on any remux. When
+admission or route preparation refuses this remux, the server re-plans once
+without it. When the client reports it failed, the original comes next.
 
 A source over the estimate's budget is re-encoded at the class that 80% of the
 estimate earns on the shared bitrate ladder ([quality-ladder.md](quality-ladder.md))

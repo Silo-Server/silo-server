@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -103,7 +104,7 @@ func TestAutoBitrateLeavesOutAudioTracks(t *testing.T) {
 		want             PlayMethod
 	}{
 		{name: "video rate known", video: 78_000, want: PlayDirect},
-		{name: "video rate from the audio rates", audioEach: 2_300, want: PlayDirect},
+		{name: "video rate from the audio rates", audioEach: 2_300, want: PlayRemux},
 		{name: "no track rates", want: PlayTranscode},
 		{name: "implausible audio rates", audioEach: 4_000, want: PlayTranscode},
 		{name: "cap counts the audio", video: 78_000, capKbps: 100_000, want: PlayTranscode},
@@ -146,5 +147,84 @@ func TestAutoBitrateLeavesOutAudioTracks(t *testing.T) {
 	request := StartRequestV3{QualityPreference: QualityRung1080pHighV3, BandwidthCapKbps: new(10_000)}
 	if quality := ResolveQualityPolicyV3(request, source); quality.PreservesSource || quality.BitrateKbps > 10_000 {
 		t.Fatalf("1080p High over the cap = %+v, want an encode within it", quality)
+	}
+}
+
+// When the link carries the video and one audio track but not the whole file,
+// auto copies those two. It keeps the original wherever that would change what
+// the viewer gets, and returns to it once the remux has failed.
+func TestAutoSendsOneAudioTrackWhenTheWholeFileDoesNotFit(t *testing.T) {
+	// 20 Mbps of video and 40 tracks of 750 kbps: 50 Mbps whole, 20.75 with one.
+	plan := func(estimateKbps int, mutate func(*PlannerInputV3)) (PlannerInputV3, PlannerResultV3) {
+		input := bitratePolicyFixtureV3()
+		input.Request.Capabilities.VideoDecode[0].MaxBitrateKbps = 200_000
+		input.Request.QualityPreference = QualityAutoV3
+		if estimateKbps > 0 {
+			input.Request.BandwidthEstimateKbps = &estimateKbps
+		}
+		file := input.EffectiveFile
+		file.Bitrate, file.VideoTracks[0].Bitrate = 50_000, 20_000
+		file.AudioTracks = nil
+		for range 40 {
+			file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Bitrate: 750})
+		}
+		if mutate != nil {
+			mutate(&input)
+		}
+		return input, PlanPlaybackV3(input)
+	}
+
+	for _, tt := range []struct {
+		name         string
+		estimateKbps int
+		mutate       func(*PlannerInputV3)
+	}{
+		{name: "whole file fits", estimateKbps: 63_000},
+		{name: "one audio track does not fit", estimateKbps: 25_500},
+		{name: "no estimate"},
+		{name: "fixed quality", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) { input.Request.QualityPreference = "1080p" }},
+		{name: "audio needs converting", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) {
+			input.Request.Capabilities.CodecsAudio = []string{"aac", "truehd"}
+			for i := range input.EffectiveFile.AudioTracks {
+				input.EffectiveFile.AudioTracks[i].Codec = "truehd"
+			}
+		}},
+		{name: "subtitle is only native in the original", estimateKbps: 41_000, mutate: func(input *PlannerInputV3) {
+			input.EffectiveFile.SubtitleTracks = []models.SubtitleTrack{{Codec: "ass", Language: "en"}}
+			input.Request.SubtitleTrackIndex = new(0)
+			original := input.Request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			original.Subtitles.ASSStyling = true
+			input.Request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = original
+			for _, class := range []string{DeliveryClassProgressiveV3, DeliveryClassHLSV3} {
+				delivery := input.Request.ClientPlaybackContext.Deliveries[class]
+				delivery.Subtitles.SidecarText = true
+				input.Request.ClientPlaybackContext.Deliveries[class] = delivery
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, result := plan(tt.estimateKbps, tt.mutate); result.Plan == nil || result.Plan.Delivery != DeliveryOriginalHTTPV3 {
+				t.Fatalf("want the original file: %s", ExplainPlannerResultV3(result))
+			}
+		})
+	}
+
+	input, result := plan(41_000, nil)
+	if result.Plan == nil || result.PlayMethod != PlayRemux || result.TranscodeAudio || result.Plan.DecisionReason != decisionReasonSingleAudioV3 {
+		t.Fatalf("want a copy remux for one audio track: %s", ExplainPlannerResultV3(result))
+	}
+	if !slices.Contains(result.AdaptationReasons, AdaptationBandwidthLimit) {
+		t.Fatalf("adaptation reasons = %v, want the bandwidth limit", result.AdaptationReasons)
+	}
+	if kbps := result.Plan.Source.RemuxKbps(false); kbps != 20_750 {
+		t.Fatalf("remux rate = %d kbps, want the video and one track", kbps)
+	}
+
+	// The original follows one failed attempt, and a remux still follows that.
+	for _, want := range []DeliveryV3{DeliveryOriginalHTTPV3, DeliveryRemuxHLSV3} {
+		input.AttemptedKeys = append(input.AttemptedKeys, PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		if result = PlanPlaybackV3(input); result.Plan == nil || result.Plan.Delivery != want {
+			t.Fatalf("after %d failures want %s: %s", len(input.AttemptedKeys), want, ExplainPlannerResultV3(result))
+		}
 	}
 }

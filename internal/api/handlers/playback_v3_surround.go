@@ -15,11 +15,11 @@ const (
 	routePreparationFailedReasonV3   = "route_preparation_failed"
 )
 
-// surroundFallbackReasonsV3 are session admission refusals that leave the
+// optionalRemuxFallbackReasonsV3 are session admission refusals that leave the
 // original track playable on the client. Every route-preparation failure
 // qualifies as well (transportErrorV3.routePreparation). The account stream
 // limit is not one: the original route needs a stream too.
-var surroundFallbackReasonsV3 = map[string]bool{
+var optionalRemuxFallbackReasonsV3 = map[string]bool{
 	transcodeLimitReachedReasonV3:    true,
 	audioTranscodingDisabledReasonV3: true,
 	transcodingDisabledReasonV3:      true,
@@ -28,15 +28,14 @@ var surroundFallbackReasonsV3 = map[string]bool{
 // replanWithoutOptionalRemuxV3 re-plans once without a refused surround
 // conversion or single-audio remux. Either only improves on a route the client
 // can already play, so a refusal falls back to that route instead of failing
-// playback. A
-// refusal raised after the attempt was persisted is left alone: the attempt ID
-// is spent. So is a session that ended while its route was prepared: a stop
-// that lands then is final. plannerInput reports false when the fallback
+// playback. A refusal raised after the attempt was persisted is left alone: the
+// attempt ID is spent. So is a session that ended while its route was prepared:
+// a stop that lands then is final. plannerInput reports false when the fallback
 // cannot be planned faithfully, and the refusal then stands. The fallback
 // passes through the same progressive-remux escalation as a first plan.
 func (h *PlaybackHandler) replanWithoutOptionalRemuxV3(ctx context.Context, mode mediaAuthModeV3, plannerInput func() (playback.PlannerInputV3, bool), result playback.PlannerResultV3, refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
 	if refusal == nil || refusal.attemptPersisted || refusal.reason == terminalSessionExpiredV3 ||
-		!refusal.routePreparation && !surroundFallbackReasonsV3[refusal.reason] || !playback.IsOptionalRemuxV3(result.Plan) {
+		!refusal.routePreparation && !optionalRemuxFallbackReasonsV3[refusal.reason] || !playback.IsOptionalRemuxV3(result.Plan) {
 		return result, false
 	}
 	next, ok := plannerInput()
@@ -45,8 +44,8 @@ func (h *PlaybackHandler) replanWithoutOptionalRemuxV3(ctx context.Context, mode
 	}
 	// The fallback is not retried, so it must not be the other optional remux.
 	next.SkipSingleAudio = true
-	// Each surround codec is its own attempt key, and the fallback plans from a fresh
-	// capability snapshot, which can offer the other codec. Exclude every
+	// Each surround codec is its own attempt key, and the fallback plans from a
+	// fresh capability snapshot, which can offer the other codec. Exclude every
 	// conversion it proposes; there are only two.
 	outputContextID := next.Request.ClientPlaybackContext.Output.OutputContextID
 	next.AttemptedKeys = append([]string(nil), next.AttemptedKeys...)

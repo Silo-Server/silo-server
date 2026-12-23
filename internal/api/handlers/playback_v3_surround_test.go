@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -64,6 +65,51 @@ func TestReplanWithoutSurroundConversionV3FallsBackToDirectPlayWhenRefused(t *te
 				t.Fatalf("fallback = %s (ok %v), want direct play", playback.ExplainPlannerResultV3(fallback), ok)
 			}
 		})
+	}
+}
+
+// A refused single-audio remux falls back the same way, and the proxy budget it
+// was admitted against counts only the audio track it sends, also when the plan
+// comes back from its record without the file's rates.
+func TestSingleAudioRemuxV3ReservesOneTrackAndFallsBackToTheOriginal(t *testing.T) {
+	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	file := v3HandlerFixtureFile(t)
+	file.Bitrate, file.VideoTracks[0].Bitrate = 50_000, 20_000
+	file.AudioTracks = nil
+	for range 40 {
+		file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Bitrate: 750})
+	}
+	request := v3HandlerStartRequest()
+	request.QualityPreference = playback.QualityAutoV3
+	request.BandwidthEstimateKbps = new(41_000)
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	input := playback.PlannerInputV3{
+		Request: request, RequestedFile: file, EffectiveFile: file,
+		Settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true},
+	}
+	result, err := handler.planPlaybackWithCapabilitiesV3(context.Background(), input)
+	if err != nil || result.Plan == nil || result.Plan.Delivery != playback.DeliveryRemuxProgressiveV3 || !playback.IsOptionalRemuxV3(result.Plan) {
+		t.Fatalf("fixture planned %s (err %v), want the single-audio remux", playback.ExplainPlannerResultV3(result), err)
+	}
+
+	encoded, err := json.Marshal(result.Plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed := result
+	replayed.Plan = &playback.PlanV3{}
+	if err := json.Unmarshal(encoded, replayed.Plan); err != nil {
+		t.Fatal(err)
+	}
+	preview, commit := identityStreamBitrateKbpsV3(result, nil), identityStreamBitrateKbpsV3(replayed, file)
+	if preview != 20_750 || commit != 20_750 {
+		t.Fatalf("reserved %d kbps in the preview and %d from the record, want 20750", preview, commit)
+	}
+
+	fallback, ok := handler.replanWithoutOptionalRemuxV3(context.Background(), mediaAuthModeV3{}, func() (playback.PlannerInputV3, bool) { return input, true }, result,
+		&transportErrorV3{reason: string(noderouting.OutcomeCapacityUnavailable), routePreparation: true})
+	if !ok || fallback.Plan == nil || fallback.Plan.Delivery != playback.DeliveryOriginalHTTPV3 {
+		t.Fatalf("fallback = %s (ok %v), want direct play", playback.ExplainPlannerResultV3(fallback), ok)
 	}
 }
 

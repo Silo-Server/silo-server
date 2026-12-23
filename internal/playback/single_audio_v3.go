@@ -20,7 +20,7 @@ func (p *candidatePlannerV3) preferSingleAudio(c candidateV3) bool {
 		return false
 	}
 	budget := StreamBudgetKbpsV3(optionalValueV3(request.BandwidthEstimateKbps))
-	if budget <= 0 || source.SentKbps() <= budget || source.RemuxKbps(false) > budget {
+	if source.SentKbps() <= budget || source.RemuxKbps(false) > budget {
 		return false
 	}
 	subtitle := f.remuxSubtitle
@@ -28,6 +28,16 @@ func (p *candidatePlannerV3) preferSingleAudio(c candidateV3) bool {
 		subtitle = f.hlsSubtitle
 	}
 	return subtitle.Claims == f.subtitle.Claims && subtitle.Decision.Mode == f.subtitle.Decision.Mode
+}
+
+// singleAudioAttempted reports whether c is a single-audio remux the client has
+// already tried.
+func (p *candidatePlannerV3) singleAudioAttempted(c candidateV3) bool {
+	if c.route != candidateSingleAudioV3 || len(p.input.AttemptedKeys) == 0 {
+		return false
+	}
+	result, _ := p.evaluateVideo(c)
+	return result != nil && planAttemptedV3(*result.Plan, p.input.Request.ClientPlaybackContext.Output.OutputContextID, p.input.AttemptedKeys)
 }
 
 // singleAudioKbpsV3 is file's rate with only the audio track at audioIndex: the
