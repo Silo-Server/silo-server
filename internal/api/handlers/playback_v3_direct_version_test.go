@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -164,11 +166,27 @@ func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {
 			embeddedTitlesV3(v.source, "")
 			embeddedTitlesV3(v.sibling, full)
 		}},
-		{name: "sidecars titled with their file names", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+		{name: "codec labels cannot distinguish tracks", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			for _, file := range []*models.MediaFile{v.source, v.sibling} {
-				name := fmt.Sprintf("movie-%d.en.srt", file.ID)
-				file.ExternalSubtitles = []models.ExternalSubtitle{{Path: "/media/" + name, Language: "eng", Format: "srt", Title: name}}
+				embeddedTitlesV3(file, "SUBRIP", "ASS")
+				file.SubtitleTracks[1].Codec = "ass"
 			}
+		}},
+		{name: "single codec label is a missing title", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, "SUBRIP")
+			embeddedTitlesV3(v.sibling, full)
+		}},
+		{name: "sidecars titled with their file names", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			namedSidecarsV3(v.source, ".en")
+			namedSidecarsV3(v.sibling, ".eng")
+		}},
+		{name: "sidecar describes different content", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			namedSidecarsV3(v.source, ".en.full-dialog")
+			namedSidecarsV3(v.sibling, ".eng.signs-and-songs")
+		}},
+		{name: "sidecar descriptor uniquely matches", subtitle: 1, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			namedSidecarsV3(v.source, ".en.full-dialog", ".en.signs-and-songs")
+			namedSidecarsV3(v.sibling, ".eng.signs-and-songs", ".FULL-DIALOG.eng")
 		}},
 	})
 }
@@ -186,6 +204,18 @@ func sidecarTitlesV3(file *models.MediaFile, titles ...string) {
 	file.ExternalSubtitles, file.SubtitleTracks = nil, nil
 	for i, title := range titles {
 		file.ExternalSubtitles = append(file.ExternalSubtitles, models.ExternalSubtitle{Path: fmt.Sprintf("/media/%d.srt", i), Language: "eng", Format: "srt", Title: title})
+	}
+}
+
+func namedSidecarsV3(file *models.MediaFile, suffixes ...string) {
+	file.ExternalSubtitles, file.SubtitleTracks = nil, nil
+	base := filepath.Base(file.FilePath)
+	stem := base[:len(base)-len(filepath.Ext(base))]
+	for _, suffix := range suffixes {
+		name := stem + suffix + ".srt"
+		file.ExternalSubtitles = append(file.ExternalSubtitles, models.ExternalSubtitle{
+			Path: filepath.Join(filepath.Dir(file.FilePath), name), Language: "eng", Format: "srt", Title: name,
+		})
 	}
 }
 
@@ -282,6 +312,70 @@ func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
 			planned := planVideoConversionStartV3(t, ctx, handler, req, source)
 			if direct := planned.file.ID == sibling.ID; direct != tc.direct {
 				t.Fatalf("planned file %d by %s, want direct play %v", planned.file.ID, planned.result.PlayMethod, tc.direct)
+			}
+		})
+	}
+}
+
+func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		store      recipeCardStoreV3
+		wantDirect bool
+		directPath bool
+	}{
+		{name: "missing"},
+		{name: "disabled", store: &recordingRecipeCardStoreV3{disabled: true}},
+		{name: "write fails", store: &recordingRecipeCardStoreV3{putErr: errors.New("grant store unavailable")}},
+		{name: "write fails on pinned route", store: &recordingRecipeCardStoreV3{putErr: errors.New("grant store unavailable")}, directPath: true},
+		{name: "working", store: &recordingRecipeCardStoreV3{}, wantDirect: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := videoConversionVersionsV3(t)
+			_, req := videoConversionStartV3(t, source)
+			req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3)
+			// A failed alternative must release its only session slot before the conversion starts.
+			handler := audioLimitsHandlerV3(playback.SessionLimits{MaxStreams: 1}, source, source, sibling)
+			handler.ProxyGrantStore = tc.store
+			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{ProxyNode: directProxiesV3(1)[0]}}
+			presetLocalRegistryV3(handler, videoConversionRegistryV3())
+			playbackConfig := playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				cfg := playbackConfig()
+				cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+				cfg.Routing.DirectPlayEgress = config.PlaybackEgressProxyOnly
+				cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressAPIOnly
+				return cfg
+			}
+			caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+			if tc.directPath {
+				handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{
+					Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3,
+				}}
+				req.MediaTransport = playback.MediaTransportDirectV3
+				caller.ConnectionDeviceID = "tv-1"
+			}
+			started, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+			if started.SessionID != "" {
+				t.Cleanup(func() { handler.tm.CloseTranscodeSession(started.SessionID, "") })
+			}
+			if err != nil || started.PlaybackPlan == nil {
+				t.Fatalf("expected playable start, got error %v and terminal %+v", err, started.Terminal)
+			}
+			wantFile, wantDelivery := source.ID, playback.DeliveryTranscodeHLSV3
+			if tc.wantDirect {
+				wantFile, wantDelivery = sibling.ID, playback.DeliveryOriginalHTTPV3
+			}
+			if plan := started.PlaybackPlan; plan.EffectiveMediaFileID != wantFile || plan.Delivery != wantDelivery {
+				t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, plan.Delivery, wantFile, wantDelivery)
+			}
+			if tc.directPath && started.PlaybackPlan.MediaTransport != playback.MediaTransportDirectV3 {
+				t.Fatal("the fallback conversion should use the API host's direct path")
+			}
+			if tc.wantDirect {
+				if grant, ok := tc.store.Get(t.Context(), started.SessionID); !ok || grant.InputPath != sibling.FilePath {
+					t.Fatalf("played the sibling without its proxy grant")
+				}
 			}
 		})
 	}

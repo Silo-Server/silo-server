@@ -2589,17 +2589,20 @@ sibling must:
 - deliver at least as many audio channels as the conversion;
 - keep the selected subtitle without burn-in. Its language, forced and SDH flags
   must match, and its title must match exactly one such track in each file.
-  When each file has a single such track, either title can be missing. A
-  sidecar's file name isn't a title. A downloaded subtitle belongs to one file,
-  so selecting one keeps the requested file;
+  When each file has a single such track, either title can be missing. The
+  match ignores scanner-generated codec labels such as `SUBRIP` and keeps
+  sidecar descriptors such as `full-dialog`. A downloaded subtitle belongs
+  to one file, so selecting one keeps the requested file;
 - keep the selected audio track's language and role. A commentary or audio
   description track must have the same title;
 - offer every audio language the requested file offers;
 - have a playable subtitle in the selected audio's language if the requested file
   has one, and a forced one if it has a forced one. Subtitles in other languages
   can be missing;
-- have a route. When `playback.routing.direct_play_egress` is `proxy_only`, a
-  proxy the client can use must have room.
+- have a working route. When `playback.routing.direct_play_egress` is
+  `proxy_only`, a reachable proxy must have capacity and be able to authorize
+  playback. If the sibling's transport fails to prepare, the server tries
+  the conversion.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.

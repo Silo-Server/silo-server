@@ -499,6 +499,9 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
+	// The optional version failed before commit. Replan the conversion under
+	// its own route's key without recording the request's observations again.
+	skipPreferredDirectVersion bool
 	// A lost proxy can change the route, but the same source is still
 	// unavailable on workers that refused it during the pinned commit.
 	refusedFileID int
@@ -553,7 +556,7 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
-	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: true})
+	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: retry == nil || !retry.skipPreferredDirectVersion})
 	if proxyKey == apiKey {
 		return first, r
 	}
