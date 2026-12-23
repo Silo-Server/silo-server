@@ -198,7 +198,10 @@ A group holds 16 screens, including those still joining.
 
 An `add` completes when at least one screen starts. `skipped` names the
 screens that declined, did not answer or failed. A `move` that does not
-reach its destination names it there too. A shared control completes when at
+reach its destination names it there too. When none starts, `reason`
+`version_unsupported` means a screen cannot play the version the source plays.
+All screens play the same version, so tell the viewer to pick another one. A
+shared control completes when at
 least one screen carries it out. A newer seek replaces an unanswered seek,
 and a newer Play or Pause replaces an unanswered Play or Pause. The two
 kinds wait for each other, so a screen has one command at a time.

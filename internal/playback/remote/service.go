@@ -167,6 +167,9 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 				break
 			}
 		}
+		if err := r.dropEnded(ctx, tx, self, now); err != nil {
+			return err
+		}
 		if self == "" {
 			if !register {
 				return ErrNotFound
@@ -281,6 +284,37 @@ func (r *room) expire(now int64) {
 		r.Revision++
 	}
 	r.deliver(now)
+}
+
+// dropEnded takes the other screens whose playback has ended out of their
+// groups. An app sent to the background stops its player but cannot report
+// that anymore, and until its lease ends every change to its group would fail.
+func (r *room) dropEnded(ctx context.Context, tx pgx.Tx, self string, now int64) error {
+	sessions := make(map[string]*device)
+	for id, d := range r.Devices {
+		// The reply to a yield or stop still needs the session.
+		if pending := r.outstanding(id); id != self && canonical(d.SessionID) && pending != commandYield && pending != commandStop {
+			sessions[d.SessionID] = d
+		}
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
+	// A screen that only opens its next episode reports that itself.
+	rows, err := tx.Query(ctx, `SELECT session_id::text FROM playback_v3_attempts
+		WHERE session_id=ANY($1::text[]::uuid[]) AND stopped_at<clock_timestamp()-interval '2 seconds'`, slices.Sorted(maps.Keys(sessions)))
+	if err != nil {
+		return err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, session := range ended {
+		r.leave(sessions[session], now)
+		r.Revision++
+	}
+	return nil
 }
 
 // expireStops gives up on each screen by itself. One can have much longer to
@@ -607,6 +641,11 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {
 					return err
 				}
+				if unsupported, err := versionUnsupported(ctx, tx, a, cmd.PlaybackAttemptID); err != nil {
+					return err
+				} else if unsupported {
+					r.unsupported = cmd.ID
+				}
 			}
 			if req.Result == resultStarted {
 				p, attempt, err := playbackFor(ctx, tx, a, req.SessionID, cmd.ContentID)
@@ -637,6 +676,20 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 		}
 		return r.respond(self, req, req.SessionID, now)
 	})
+}
+
+// versionUnsupported reports whether the planner refused a start because of
+// the version. A screen only knows that its start failed. All screens play the
+// same version, so the viewer has to pick another one.
+func versionUnsupported(ctx context.Context, tx pgx.Tx, a Actor, attempt string) (bool, error) {
+	var response playback.DecisionResponseV3
+	err := tx.QueryRow(ctx, `SELECT start_response FROM playback_v3_attempts
+		WHERE playback_attempt_id=$1 AND user_id=$2 AND profile_id=$3 AND session_id IS NULL AND start_response IS NOT NULL`,
+		attempt, a.UserID, a.ProfileID).Scan(&response)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return playback.PlannerResultV3{Terminal: response.Terminal}.AnotherVersionMayPlay(), err
 }
 
 // Available excludes sessions created through demo sign-in, even after demo mode ends.

@@ -47,6 +47,7 @@ const (
 	reasonCanceled      = "cancelled" //nolint:misspell // Shipped clients match this spelling.
 	reasonStreamLimit   = "stream_limit_reached"
 	reasonTimeout       = "timeout"
+	reasonUnsupported   = "version_unsupported"
 
 	leaseMS         = 45_000
 	commandMS       = 15_000
@@ -76,6 +77,8 @@ type room struct {
 	// admitted names the session of each screen that took its stream but has
 	// not confirmed its start. Read from the database when a request needs it.
 	admitted map[string]string
+	// unsupported is the command whose screen cannot play the version it names.
+	unsupported string
 }
 type device struct {
 	RemoteDevice
@@ -762,22 +765,26 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		if resp.Result == resultDeclined && cmd.Action != commandOffer && (cmd.Action != commandStart || op.Request.Action != actionAdd) {
 			return ErrInvalid
 		}
+		reason := resp.Result
+		if r.unsupported == cmd.ID {
+			reason = reasonUnsupported
+		}
 		switch resp.Result {
 		case statusFailed, resultDeclined:
 			// A failure after dispatch must not discard another screen's
 			// pending first frame or stop.
 			if op.fansOut() {
-				r.skip(op, who, resp.Result)
+				r.skip(op, who, reason)
 				op.settle(now)
 			} else if cmd.Action != commandOffer && (len(op.Commands) > 1 || transport(cmd.Action)) {
 				delete(op.Commands, who)
-				op.State.Reason = resp.Result
+				op.State.Reason = reason
 				if transport(cmd.Action) {
 					op.Missed = append(op.Missed, who)
 					r.passLead(op, now)
 				}
 			} else {
-				r.abort(op, resp.Result, now)
+				r.abort(op, reason, now)
 			}
 		default:
 			if err := r.apply(op, cmd, who, resp, session, now); err != nil {
@@ -973,8 +980,11 @@ func (r *room) targetsIdle(op *operation, now int64) bool {
 func (r *room) abort(op *operation, reason string, now int64) {
 	// An explicit refusal before presentation permits restoration. A lost
 	// response is ambiguous and must never trigger another simultaneous play.
-	if op.Request.Action == actionMove && op.Stage == commandStart && reason == statusFailed {
+	if op.Request.Action == actionMove && op.Stage == commandStart && (reason == statusFailed || reason == reasonUnsupported) {
 		if r.restoreSource(op, now) {
+			if reason == reasonUnsupported {
+				op.State.Reason = reason // Still true once the source plays again.
+			}
 			return
 		}
 	}

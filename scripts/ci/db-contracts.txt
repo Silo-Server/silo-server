@@ -1851,6 +1851,8 @@
 ./internal/playback/remote TestRejectedReconstructionReturnsProvisionalClaimDB
 ./internal/playback/remote TestReplacementCapacityRollbackDB
 ./internal/playback/remote TestStoppedDuringSharedAdmissionDB
+./internal/playback/remote TestScreenThatCannotPlayTheVersionSaysSoDB
+./internal/playback/remote TestLeaderSentToTheBackgroundLeavesItsGroupDB
 ./internal/playback/remote TestStopEverywhereHistoryDB
 ./internal/playback/remote TestGroupFollowsAnEpisodeChangeDB
 ./internal/playback/remote TestGroupSettlesOnOneEpisodeDB
