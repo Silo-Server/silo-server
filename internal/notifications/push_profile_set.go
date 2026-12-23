@@ -385,15 +385,6 @@ func (s *System) releaseProfileSetWake(userID int) {
 	delete(s.wakesInFlight, userID)
 }
 
-// profileSetWakeInFlight reports whether a wake of userID is in flight on
-// this server.
-func (s *System) profileSetWakeInFlight(userID int) bool {
-	s.wakesMu.Lock()
-	defer s.wakesMu.Unlock()
-	_, busy := s.wakesInFlight[userID]
-	return busy
-}
-
 // failUnfinishedProfileSetWakes records as failed, in one statement, every
 // attempt of a wake its sends left in flight: wake_send_unfinished for those
 // in unfinished (a send that panicked or stopped before writing an outcome),

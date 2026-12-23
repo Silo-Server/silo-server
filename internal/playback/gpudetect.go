@@ -1031,10 +1031,6 @@ func hwBackendProbeFor(backend string) (hwBackendProbe, bool) {
 	}
 }
 
-func ffmpegSupportsBackend(backend, ffmpegPath, device string) (bool, string) {
-	return ffmpegSupportsBackendContext(context.Background(), backend, ffmpegPath, device)
-}
-
 // ffmpegSupportsBackendContext verifies one backend, coalescing concurrent cold
 // probes and reusing a positive result for the process lifetime. A failure is
 // retried once its short negative TTL expires, so a driver or binary repaired
@@ -1281,10 +1277,6 @@ func videoToolboxSupportsTargetCodecContext(ctx context.Context, ffmpegPath, cod
 		return true, ""
 	}
 	return false, result.reason
-}
-
-func cachedVideoToolboxProbe(ffmpegPath string) hardwareProbeResult {
-	return cachedVideoToolboxProbeContext(context.Background(), ffmpegPath)
 }
 
 func cachedVideoToolboxProbeContext(ctx context.Context, ffmpegPath string) hardwareProbeResult {

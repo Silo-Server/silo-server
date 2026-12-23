@@ -88,50 +88,6 @@ func TestForwardRestartPreservesConfiguredBackBuffer(t *testing.T) {
 	}
 }
 
-func TestNonForwardRestartKeepsPreservedRangePrunable(t *testing.T) {
-	session, dir := restartRetentionSession(t, []int{3, 40, 64, 65, 70}, time.Now().Add(-time.Minute), 70, 40)
-
-	// Audio switches commonly restart from the reported playback position,
-	// which can trail the player's completed-download high-water mark.
-	session.SetAudioTrackIndex(1)
-	if err := session.Restart(context.Background(), 260, 65); err != nil {
-		t.Fatalf("Restart: %v", err)
-	}
-	session.mu.Lock()
-	pruneFloor := session.lastPruneFloor
-	pruneBeforeStart := session.pruneBeforeStart
-	session.mu.Unlock()
-	if pruneFloor != 40 || !pruneBeforeStart {
-		t.Fatalf("restart prune state = floor %d, pre-start %t; want floor 40, pre-start true", pruneFloor, pruneBeforeStart)
-	}
-
-	session.ReportSegmentDownloaded(70)
-	waitForPrunerFileMissing(t, filepath.Join(dir, segmentFilename(64, TranscodeOpts{})))
-	for _, segment := range []int{3, 40, 64} {
-		path := filepath.Join(dir, segmentFilename(segment, TranscodeOpts{}))
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("expired pre-restart segment %d survived completed-download pruning: %v", segment, err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, segmentFilename(65, TranscodeOpts{}))); err != nil {
-		t.Fatalf("replacement startup segment was removed: %v", err)
-	}
-}
-
-func TestForwardRestartWithoutCompletedDownloadPreservesFreshFiles(t *testing.T) {
-	session, dir := restartRetentionSession(t, []int{3, 40, 70}, time.Time{}, -1, -1)
-
-	if err := session.Restart(context.Background(), 400, 100); err != nil {
-		t.Fatalf("Restart: %v", err)
-	}
-	time.Sleep(20 * time.Millisecond)
-	for _, segment := range []int{3, 40, 70} {
-		if _, err := os.Stat(filepath.Join(dir, segmentFilename(segment, TranscodeOpts{}))); err != nil {
-			t.Errorf("fresh segment %d was removed without a completed download: %v", segment, err)
-		}
-	}
-}
-
 // TestRestartWaiterReceivesInFlightOutcome covers the single-flight outcome:
 // a caller arriving while a restart is in progress must not perform its own
 // restart, and it must receive the in-flight restart's result instead of

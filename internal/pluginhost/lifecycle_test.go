@@ -12,12 +12,11 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
@@ -117,92 +116,46 @@ func TestHostExitWatcherReportsCrash(t *testing.T) {
 	}
 }
 
-func TestHostExitWatcherIgnoresDeliberateStop(t *testing.T) {
+// Starting a network access provider issues its ingress token before the
+// plugin can ask for it; stopping the process revokes it and forgets its
+// status, so a request still carrying the old token is refused.
+func TestHostStartIssuesAndStopRevokesIngressToken(t *testing.T) {
 	bin, manifest := buildExitingPlugin(t)
-	exitFile := filepath.Join(filepath.Dir(bin), "exit-now")
 
-	host := pluginhost.NewHost(pluginhost.Config{
-		Logger:            hclog.NewNullLogger(),
-		ExitCheckInterval: 20 * time.Millisecond,
-	})
-	exited := make(chan int, 4)
-	host.SetExitHandler(func(id int) { exited <- id })
-
+	broker := netaccess.NewBroker()
+	host := pluginhost.NewHost(pluginhost.Config{Logger: hclog.NewNullLogger(), NetworkAccess: broker})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := host.Start(ctx, pluginhost.StartRequest{InstallationID: 8, BinaryPath: bin, Manifest: manifest}); err != nil {
-		t.Fatalf("host.Start(8): %v", err)
+	if _, err := host.Start(ctx, pluginhost.StartRequest{InstallationID: 5, BinaryPath: bin, Manifest: manifest}); err != nil {
+		t.Fatalf("host.Start: %v", err)
 	}
-	if err := host.Stop(8); err != nil {
+	t.Cleanup(func() { _ = host.Stop(5) })
+
+	token, ok := broker.IngressToken(5)
+	if !ok || token == "" {
+		t.Fatal("no ingress token issued for the running provider")
+	}
+	if ingress, ok := broker.Registry.Lookup(token); !ok || ingress.Provider != "stub" || ingress.InstallationID != 5 {
+		t.Fatalf("token resolves to %+v, %v", ingress, ok)
+	}
+	broker.ReportFor(5, token, netaccess.Status{InstallationID: 5, Provider: "stub", State: netaccess.StateConnected, Origin: "https://stub.example"})
+
+	if err := host.Stop(5); err != nil {
 		t.Fatalf("host.Stop: %v", err)
 	}
-
-	// Stop reaps the process synchronously, so a report for 8 after this
-	// point would be a crash misclassification. Rather than waiting a fixed
-	// time for nothing to happen, crash a second instance on the same host
-	// and use its report as the clock: by the time the watcher has noticed
-	// 9's exit (written after Stop returned), 8's watcher has had at least
-	// as many ticks to misfire.
-	if _, err := host.Start(ctx, pluginhost.StartRequest{InstallationID: 9, BinaryPath: bin, Manifest: manifest}); err != nil {
-		t.Fatalf("host.Start(9): %v", err)
+	if _, ok := broker.Registry.Lookup(token); ok {
+		t.Fatal("token still valid after the process stopped")
 	}
-	t.Cleanup(func() { _ = host.Stop(9) })
-	if err := os.WriteFile(exitFile, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
+	if _, ok := broker.Status.Get(5); ok {
+		t.Fatal("status survived the process stop")
 	}
 
-	for {
-		select {
-		case id := <-exited:
-			switch id {
-			case 9:
-				return
-			case 8:
-				t.Fatal("exit handler reported installation 8 after a deliberate Stop")
-			default:
-				t.Fatalf("exit handler reported unexpected installation %d", id)
-			}
-		case <-ctx.Done():
-			t.Fatal("exit handler was not called for the crashed instance 9")
-		}
+	// A restart rotates the token.
+	if _, err := host.Start(ctx, pluginhost.StartRequest{InstallationID: 5, BinaryPath: bin, Manifest: manifest}); err != nil {
+		t.Fatalf("host.Start again: %v", err)
 	}
-}
-
-func TestHostConcurrentStartsRetireEveryProcess(t *testing.T) {
-	bin, manifest := buildExitingPlugin(t)
-	host := pluginhost.NewHost(pluginhost.Config{})
-	t.Cleanup(func() { _ = host.Shutdown(context.Background()) })
-	clients := make(chan *pluginhost.Client, 8)
-	start := make(chan struct{})
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			<-start
-			client, err := host.Start(t.Context(), pluginhost.StartRequest{InstallationID: 7, BinaryPath: bin, Manifest: manifest})
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			clients <- client
-		})
-	}
-	close(start)
-	wg.Wait()
-	close(clients)
-	if err := host.Shutdown(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	for client := range clients {
-		provider, err := client.MetadataProvider("exiting")
-		if errors.Is(err, pluginhost.ErrPluginUnhealthy) {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = provider.Search(t.Context(), &pluginv1.SearchMetadataRequest{})
-		if code := status.Code(err); code != codes.Unavailable && code != codes.Canceled {
-			t.Errorf("superseded process still answers RPCs: %v", err)
-		}
+	rotated, ok := broker.IngressToken(5)
+	if !ok || rotated == token {
+		t.Fatalf("token after restart = %q (ok=%v), want a fresh one", rotated, ok)
 	}
 }

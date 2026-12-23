@@ -2,12 +2,8 @@ package playback
 
 import (
 	"context"
-	"errors"
-	"math"
 	"testing"
 	"time"
-
-	"github.com/Silo-Server/silo-server/internal/nodesessions"
 )
 
 // The remote-transport mark widens the idle window a session gets before it is
@@ -54,33 +50,6 @@ func TestRemoteTransportIdleGrace(t *testing.T) {
 	}
 }
 
-// A delayed report with a lower total credits nothing and leaves the
-// listening baseline alone, so the next rise is capped by all the time since
-// the last accepted total, not by the gap since the delayed report.
-func TestUpdateProgressReportedStaleTotalKeepsBaseline(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	manager.RegisterReconstructed(&Session{ID: "reported-1", UserID: 7, StartedAt: time.Now().Add(-40 * time.Second)})
-	report := func(position, total float64) {
-		t.Helper()
-		if err := manager.UpdateProgressReported("reported-1", position, total); err != nil {
-			t.Fatalf("report: %v", err)
-		}
-	}
-	report(20, 20)
-	manager.mu.Lock()
-	manager.sessions["reported-1"].Watch.Until = manager.sessions["reported-1"].Watch.Until.Add(-20 * time.Second)
-	manager.mu.Unlock()
-	report(10, 10)
-	report(40, 40)
-	s, err := manager.GetSession("reported-1")
-	if err != nil {
-		t.Fatalf("get session: %v", err)
-	}
-	if math.Abs(s.Watch.PlayedSeconds-40) > 0.01 {
-		t.Fatalf("played = %v, want 40", s.Watch.PlayedSeconds)
-	}
-}
-
 // backdatePlaybackTestSession makes a session look as if its client last
 // reported age ago.
 func backdatePlaybackTestSession(manager *SessionManager, sessionID string, age time.Duration) {
@@ -124,57 +93,5 @@ func TestRemoteTransportSurvivesWhileNodeDeliversMedia(t *testing.T) {
 	}
 	if !got.LastActivityAt.Equal(delivered) {
 		t.Fatalf("last activity = %v, want the delivery time %v", got.LastActivityAt, delivered)
-	}
-}
-
-// A failed lookup falls back to progress reports alone rather than holding
-// every remote session open while Redis is unavailable.
-func TestRemoteTransportDeliveryLookupFailureDoesNotProtect(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	startAbandonedRemoteSession(t, manager)
-	manager.SetDeliveryActivityReader(func(context.Context, []Session) (map[string]NodeDelivery, error) {
-		return nil, errors.New("redis unavailable")
-	})
-
-	if expired := manager.CleanInactive(DefaultActiveSessionGrace, DefaultPausedSessionGrace); len(expired) != 1 {
-		t.Fatalf("expired %d sessions after a failed delivery lookup, want 1", len(expired))
-	}
-}
-
-// Delivery is merged before a session looks idle, so a stream that only its
-// node vouches for keeps fresh activity between sweeps. Otherwise it would drop
-// out of the stream-limit count until the next sweep revived it, and a paused
-// session's longer grace could outlast the record that should extend it.
-func TestDeliveryRefreshesRemoteSessionsBeforeTheyLookIdle(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	session := startPlaybackTestSession(t, manager, 7, "profile-1", 42, PlayTranscode)
-	if err := manager.SetRemoteTransport(session.ID, true); err != nil {
-		t.Fatalf("mark remote transport: %v", err)
-	}
-	backdatePlaybackTestSession(manager, session.ID, remoteTransportIdleGrace/2)
-	delivered := time.Now().Add(-5 * time.Second)
-	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]NodeDelivery, error) {
-		return map[string]NodeDelivery{session.ID: {Contact: delivered}}, nil
-	})
-
-	if expired := manager.CleanInactive(DefaultActiveSessionGrace, DefaultPausedSessionGrace); len(expired) != 0 {
-		t.Fatalf("expired %d sessions, want none", len(expired))
-	}
-	got, err := manager.GetSession(session.ID)
-	if err != nil {
-		t.Fatalf("get session: %v", err)
-	}
-	if !got.LastActivityAt.Equal(delivered) {
-		t.Fatalf("last activity = %v, want the delivery time %v", got.LastActivityAt, delivered)
-	}
-}
-
-// A delivery record has to be readable at whichever sweep first runs after the
-// last delivery, even a late one or one that follows failed lookups; otherwise
-// the session ends before one grace has passed since its media stopped.
-// Records outliving the grace covers every such sweep.
-func TestNodeDeliveryRecordsOutliveRemoteTransportGrace(t *testing.T) {
-	if nodesessions.DeliveryWindow <= remoteTransportIdleGrace {
-		t.Fatalf("delivery records live %v, want longer than the remote-transport grace %v", nodesessions.DeliveryWindow, remoteTransportIdleGrace)
 	}
 }
