@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,9 +23,10 @@ import (
 type AdminItemMetadataService interface {
 	// ResolveItemMetadataRefresh resolves a refresh without queueing it;
 	// QueueItemMetadataRefresh queues what it resolved.
-	ResolveItemMetadataRefresh(context.Context, string, adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
+	ResolveItemMetadataRefresh(context.Context, string, int, adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
 	QueueItemMetadataRefresh(context.Context, *adminjob.ItemRefreshRequest, int) (*models.AdminJob, error)
 	UpdateCatalogItemMetadata(context.Context, string, handlers.UpdateItemMetadataRequest, []string) (*catalogsvc.ItemDetail, error)
+	PatchAdminItemsCustomTags(context.Context, []string, []string, []string) (handlers.AdminCustomTagsBatchResult, error)
 }
 type AdminItemMetadataUpdate struct {
 	Title            *string   `json:"title,omitempty" nullable:"true"`
@@ -38,7 +40,7 @@ type AdminItemMetadataUpdate struct {
 	Genres           *[]string `json:"genres,omitempty" nullable:"true"`
 	Studios          *[]string `json:"studios,omitempty" nullable:"true"`
 	Networks         *[]string `json:"networks,omitempty" nullable:"true"`
-	Countries        *[]string `json:"countries,omitempty" nullable:"true" doc:"Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears"`
+	Countries        *[]string `json:"countries,omitempty" nullable:"true" doc:"Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged"`
 	ReleaseDate      *string   `json:"release_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
 	FirstAirDate     *string   `json:"first_air_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
 	LastAirDate      *string   `json:"last_air_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
@@ -56,6 +58,7 @@ type AdminItemMetadataUpdate struct {
 	SeasonNumber     *int      `json:"season_number,omitempty" nullable:"true"`
 	EpisodeNumber    *int      `json:"episode_number,omitempty" nullable:"true"`
 	LockedFields     *[]int    `json:"locked_fields,omitempty" nullable:"true"`
+	CustomTags       *[]string `json:"custom_tags,omitempty" nullable:"true" maxItems:"50" doc:"Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted" example:"[\"gore\"]"`
 }
 type AdminItemMetadataUpdateInput struct {
 	ID   string `path:"id" minLength:"1" maxLength:"512"`
@@ -67,8 +70,30 @@ type AdminItemMetadataUpdateInput struct {
 type AdminItemMetadataRefreshInput struct {
 	ID   string `path:"id" minLength:"1" maxLength:"512"`
 	Body struct {
-		Mode string `json:"mode,omitempty" enum:"quick,complete,reset" default:"quick" doc:"quick rescans the item's folder and refreshes its metadata; complete rebuilds the item from its files first; reset is a quick refresh that also clears the item's field locks and every field its providers have no value for, and fails without changing the item when a provider lookup, search or fallback-language lookup fails for any reason other than a not-found answer or an enrichment provider whose key is missing or rejected, or when the item is pinned unmatched. A reset of one season or episode of a series that uses its own episode order answers 422 with the field code reordered_series on body.mode, before any job is queued; reset the series instead. Through a library whose metadata language is not the item's own, it keeps the item's own-language title, overview and tagline. getAdminCatalogCapabilities reports item_metadata_reset when reset is accepted; a server without it rejects reset with 422"`
+		LibraryID ID     `json:"library_id,omitempty" doc:"Restrict the scan to a present file in this library. Omit for an item opened outside a library."`
+		Mode      string `json:"mode,omitempty" enum:"quick,complete,reset" default:"quick" doc:"quick rescans the item's folder and refreshes its metadata; complete rebuilds the item from its files first; reset is a quick refresh that also clears the item's field locks and every field its providers have no value for, and fails without changing the item when a provider lookup, search or fallback-language lookup fails for any reason other than a not-found answer or an enrichment provider whose key is missing or rejected, or when the item is pinned unmatched. A reset of one season or episode of a series that uses its own episode order answers 422 with the field code reordered_series on body.mode, before any job is queued; reset the series instead. Through a library whose metadata language is not the item's own, it keeps the item's own-language title, overview and tagline. getAdminCatalogCapabilities reports item_metadata_reset when reset is accepted; a server without it rejects reset with 422"`
 	}
+}
+
+// AdminItemsCustomTagsPatchInput applies an atomic custom-tag delta across up
+// to 100 movies or series.
+type AdminItemsCustomTagsPatchInput struct {
+	Body struct {
+		ItemIDs []ID     `json:"item_ids" minItems:"1" maxItems:"100" doc:"Unique movie or series content IDs to update (1..100)"`
+		Add     []string `json:"add,omitempty" maxItems:"50" doc:"Custom tags to add (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC)"`
+		Remove  []string `json:"remove,omitempty" maxItems:"50" doc:"Custom tags to remove (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC)"`
+	}
+}
+
+// AdminItemsCustomTagsPatchResult reports how many items changed.
+type AdminItemsCustomTagsPatchResult struct {
+	Updated   int `json:"updated" doc:"Items whose stored custom_tags changed"`
+	Unchanged int `json:"unchanged" doc:"Items that already held the resulting custom_tags"`
+}
+
+// AdminItemsCustomTagsPatchOutput is the patchAdminItemsCustomTags response.
+type AdminItemsCustomTagsPatchOutput struct {
+	Body AdminItemsCustomTagsPatchResult
 }
 
 func registerAdminCatalogItemMetadata(reg *Registry) {
@@ -77,15 +102,34 @@ func registerAdminCatalogItemMetadata(reg *Registry) {
 	}
 	refresh := op(http.MethodPost, "/refresh-metadata", "refreshAdminItemMetadata", "Persist an item metadata refresh job for an authorized item.")
 	refresh.DefaultStatus = http.StatusAccepted
-	Register(reg, refresh, reg.refreshAdminItemMetadata)
-	Register(reg, op(http.MethodPatch, "/metadata", "updateAdminItemMetadata", "Apply partial metadata edits and return refreshed catalog detail."), reg.updateAdminItemMetadata)
+	Register(reg, withOrigins(refresh, grantedRefusedCatalogEdit), reg.refreshAdminItemMetadata)
+	Register(reg, withOrigins(op(http.MethodPatch, "/metadata", "updateAdminItemMetadata", "Apply partial metadata edits and return refreshed catalog detail."), grantedRefusedCatalogEdit), reg.updateAdminItemMetadata)
+
+	batchTags := Operation{
+		Operation:      humaOp(http.MethodPatch, Prefix+"/admin/items/custom-tags", "patchAdminItemsCustomTags", "admin-catalog", "Atomically add and/or remove normalized custom tags across up to 100 authorized movies or series in one transaction."),
+		Class:          ClassPermissionGated,
+		Permission:     policy.PermissionMetadataCuration,
+		LibraryScoped:  true,
+		ServiceBacked:  true,
+		DemoRestricted: true,
+		RetrySafety:    RetrySafetyNaturalIdempotent,
+	}
+	Register(reg, withOrigins(batchTags, grantedRefusedCatalogEdit), reg.patchAdminItemsCustomTags)
 }
 func (reg *Registry) refreshAdminItemMetadata(ctx context.Context, in *AdminItemMetadataRefreshInput) (*AdminCatalogJobAcceptedOutput, error) {
 	if reg.deps.AdminItemMetadata == nil {
 		return nil, unavailable("item metadata")
 	}
 	claims := claimsFrom(ctx)
-	payload, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, in.ID, adminjob.ItemRefreshMode(in.Body.Mode))
+	var folderID int
+	if in.Body.LibraryID != "" {
+		id, p := in.Body.LibraryID.positive("body.library_id")
+		if p != nil {
+			return nil, p
+		}
+		folderID = id
+	}
+	payload, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, in.ID, folderID, adminjob.ItemRefreshMode(in.Body.Mode))
 	if err != nil {
 		return nil, itemRefreshProblem(err)
 	}
@@ -125,6 +169,58 @@ func (reg *Registry) updateAdminItemMetadata(ctx context.Context, in *AdminItemM
 	// stored rating back.
 	detail.ViewerCurates = true
 	return &CatalogItemDetailOutput{Body: catalogItemDetailOf(detail, reg.ratingSelection(ctx))}, nil
+}
+
+func (reg *Registry) patchAdminItemsCustomTags(ctx context.Context, in *AdminItemsCustomTagsPatchInput) (*AdminItemsCustomTagsPatchOutput, error) {
+	if reg.deps.AdminItemMetadata == nil {
+		return nil, unavailable("item metadata")
+	}
+	itemIDs, valErr := validateUniqueAdminItemIDs(in.Body.ItemIDs)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if len(in.Body.Add) == 0 && len(in.Body.Remove) == 0 {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Provide at least one tag in add or remove."})
+	}
+	result, err := reg.deps.AdminItemMetadata.PatchAdminItemsCustomTags(ctx, itemIDs, in.Body.Add, in.Body.Remove)
+	if err != nil {
+		return nil, collectionProblem(err)
+	}
+	return &AdminItemsCustomTagsPatchOutput{Body: AdminItemsCustomTagsPatchResult{
+		Updated:   result.Updated,
+		Unchanged: result.Unchanged,
+	}}, nil
+}
+
+const customTagsBatchErrEmptyID = "Item ID must not be empty."
+
+func validateUniqueAdminItemIDs(rawIDs []ID) ([]string, *Problem) {
+	if len(rawIDs) == 0 || len(rawIDs) > handlers.MaxAdminCustomTagsBatchItems {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: "body.item_ids", Code: codeInvalid, Detail: "Provide between 1 and 100 item_ids."})
+	}
+	var errs []ProblemError
+	seen := make(map[string]struct{}, len(rawIDs))
+	out := make([]string, 0, len(rawIDs))
+	for i, raw := range rawIDs {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.item_ids[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: customTagsBatchErrEmptyID})
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate item ID."})
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(errs) > 0 {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return out, nil
 }
 
 // The item metadata members that hold a calendar date.

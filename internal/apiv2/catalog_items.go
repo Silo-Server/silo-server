@@ -38,7 +38,7 @@ type CatalogBrowseInput struct {
 	CollectionID  string   `query:"collection_id" doc:"For source=library_collection or user_collection"`
 	PersonID      ID       `query:"person_id" doc:"For source=person"`
 	Q             string   `query:"q" doc:"Search text" example:"heat"`
-	NamePrefix    string   `query:"name_prefix" doc:"Alphabetical jump: only titles whose sort title (or title, when none is set) starts here"`
+	NamePrefix    string   `query:"name_prefix" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix."`
 	Match         string   `query:"match" enum:"all,any" doc:"How the filters combine; default all"`
 	Type          string   `query:"type" doc:"Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first" example:"movie"`
 	Genre         string   `query:"genre" example:"Crime"`
@@ -113,7 +113,7 @@ type CatalogQuery struct {
 	CollectionID string              `json:"collection_id,omitempty"`
 	PersonID     ID                  `json:"person_id,omitempty"`
 	Q            string              `json:"q,omitempty"`
-	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Alphabetical jump: only titles whose sort title (or title, when none is set) starts here"`
+	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix."`
 	Type         string              `json:"type,omitempty" doc:"Media scope, as the listCatalogItems type parameter"`
 	Group        string              `json:"group,omitempty" enum:"work"`
 	SkipTotal    bool                `json:"skip_total,omitzero"`
@@ -347,7 +347,7 @@ type FileVersion struct {
 	MultiEpisodeStart        int                               `json:"multi_episode_start,omitempty"`
 	MultiEpisodeEnd          int                               `json:"multi_episode_end,omitempty"`
 	EffectiveAudioTrackIndex *int                              `json:"effective_audio_track_index,omitempty"`
-	EffectiveAudioLanguage   string                            `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown"`
+	EffectiveAudioLanguage   string                            `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown"`
 	VideoTracks              []models.VideoTrack               `json:"video_tracks,omitempty"`
 	AudioTracks              []models.AudioTrack               `json:"audio_tracks,omitempty"`
 	SubtitleTracks           []catalogpkg.VersionSubtitleTrack `json:"subtitle_tracks,omitempty"`
@@ -409,6 +409,7 @@ type CatalogItemDetail struct {
 	Cast                            []catalogpkg.CastCredit              `json:"cast" doc:"Empty, never null"`
 	Crew                            []catalogpkg.CrewCredit              `json:"crew" doc:"Empty, never null"`
 	Countries                       []string                             `json:"countries,omitempty" doc:"Production countries, normally ISO 3166-1 alpha-2 codes (US); NFO files and manual edits can store country names"`
+	CustomTags                      []string                             `json:"custom_tags,omitzero" doc:"A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present"`
 	LockedFields                    []int                                `json:"locked_fields,omitempty" doc:"Metadata fields an editor pinned"`
 	FirstAirDate                    *string                              `json:"first_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
 	AirTime                         *string                              `json:"air_time,omitempty"`
@@ -571,6 +572,17 @@ type Episode struct {
 	OverlaySummary             *CatalogItemOverlay `json:"overlay_summary,omitempty"`
 	MachineTranslatedFields    []string            `json:"machine_translated_fields,omitempty" enum:"overview" doc:"Localized fields whose text was machine-translated by AI; absent when none were"`
 	PendingTranslationLanguage string              `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here (its metadata language, or the library's when it sets none) when the episode's description is not available in it yet; translating the episode's season fills it"`
+	EpisodeNumberEnd           int                 `json:"episode_number_end,omitempty" doc:"The last episode number this row plays when its video holds several episodes (a multi-episode file such as S01E02-E03). Absent for a single episode."`
+	SpannedEpisodes            []SpannedEpisode    `json:"spanned_episodes,omitempty" doc:"The later episodes this row's video also plays, in episode order. They are listed here instead of as rows of their own, and marking this row watched or unwatched marks them too. Absent for a single episode."`
+}
+
+// SpannedEpisode is an episode a multi-episode row plays after its first one.
+type SpannedEpisode struct {
+	ContentID               string   `json:"content_id" example:"episode:severance-s01e03"`
+	EpisodeNumber           int      `json:"episode_number"`
+	Title                   string   `json:"title"`
+	Overview                string   `json:"overview,omitempty"`
+	MachineTranslatedFields []string `json:"machine_translated_fields,omitempty" enum:"overview" doc:"Localized fields of this episode whose text was machine-translated by AI; absent when none were"`
 }
 
 // EpisodeCollection is the episodes of one season.
@@ -637,46 +649,51 @@ func registerCatalogItems(reg *Registry) {
 	browse := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog", opListCatalogItems, "catalog",
 		"Page the catalog, a section, a collection, a personal list, or a person's credits, filtered and sorted."))
 	browse.Errors = append(browse.Errors, http.StatusNotImplemented)
-	Register(reg, browse,
+	Register(reg, withOrigins(browse, grantedCatalogRead),
 		func(ctx context.Context, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
 			return reg.listCatalogItems(ctx, cursors, in)
 		})
 	groups := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/audiobook-groups", opListAudiobookGroups, "catalog",
 		"Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks."))
 	groups.Errors = append(groups.Errors, http.StatusNotImplemented)
-	Register(reg, groups,
+	Register(reg, withOrigins(groups, grantedCatalogRead),
 		func(ctx context.Context, in *AudiobookGroupsInput) (*AudiobookGroupCollectionOutput, error) {
 			return reg.listAudiobookGroups(ctx, cursors, in)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters", "getCatalogFilters", "catalog",
-		"The facet values available in a scope, for filter menus.")), reg.getCatalogFilters)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters/search", "searchCatalogFacet", "catalog",
-		"Typeahead over one facet of a scope, with title counts.")), reg.searchCatalogFacet)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters", "getCatalogFilters", "catalog",
+		"The facet values available in a scope, for filter menus.")), grantedCatalogRead), reg.getCatalogFilters)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters/search", "searchCatalogFacet", "catalog",
+		"Typeahead over one facet of a scope, with title counts.")), grantedCatalogRead), reg.searchCatalogFacet)
 	query := humaOp(http.MethodPost, Prefix+"/catalog/query", opQueryCatalogItems, "catalog",
 		"Page the catalog by a JSON rule-group query; the body form of the browse.")
 	query.DefaultStatus = http.StatusOK
 	queryOperation := viewerOperation(query)
 	queryOperation.RetrySafety = RetrySafetyNaturalIdempotent
 	queryOperation.Errors = append(queryOperation.Errors, http.StatusNotImplemented)
-	Register(reg, queryOperation, func(ctx context.Context, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
+	Register(reg, withOrigins(queryOperation, grantedCatalogRead), func(ctx context.Context, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
 		return reg.queryCatalogItems(ctx, cursors, in)
 	})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}", "getCatalogItem", "catalog",
-		"The detail page of one item, with the viewer's state.")), reg.getCatalogItem)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/episodes", "listCatalogItemEpisodes", "catalog",
-		"The episodes of a season item.")), reg.listCatalogItemEpisodes)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
-		"The chapter files of a manga series, as file descriptors.")), reg.listCatalogItemMangaFiles)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",
-		"The playable file versions of an item.")), reg.listCatalogItemVersions)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons", "listSeriesSeasons", "catalog",
-		"The seasons of a series with the viewer's rollups.")), reg.listSeriesSeasons)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}", "getSeriesSeason", "catalog",
-		"One season of a series by number.")), reg.getSeriesSeason)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}/episodes", "listSeasonEpisodes", "catalog",
-		"The episodes of one season of a series by number.")), reg.listSeasonEpisodes)
+	registerCatalogItemsBatch(reg)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}", "getCatalogItem", "catalog",
+		"The detail page of one item, with the viewer's state.")), grantedCatalogRead), reg.getCatalogItem)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/episodes", "listCatalogItemEpisodes", "catalog",
+		"The episodes of a season item.")), grantedCatalogRead), reg.listCatalogItemEpisodes)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-episodes", "listCatalogItemUnavailableEpisodes", "catalog",
+		"The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork.")), grantedCatalogRead), reg.listCatalogItemUnavailableEpisodes)
+	registerCatalogItemRequestState(reg)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
+		"The chapter files of a manga series, as file descriptors.")), grantedCatalogRead), reg.listCatalogItemMangaFiles)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",
+		"The playable file versions of an item.")), grantedCatalogRead), reg.listCatalogItemVersions)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons", "listSeriesSeasons", "catalog",
+		"The seasons of a series with the viewer's rollups.")), grantedCatalogRead), reg.listSeriesSeasons)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}", "getSeriesSeason", "catalog",
+		"One season of a series by number.")), grantedCatalogRead), reg.getSeriesSeason)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}/episodes", "listSeasonEpisodes", "catalog",
+		"The episodes of one season of a series by number.")), grantedCatalogRead), reg.listSeasonEpisodes)
 	registerCatalogActions(reg)
 	registerRatingsCapability(reg)
+	registerUnavailableEpisodesCapability(reg)
 }
 
 // --- helpers ---
@@ -711,11 +728,28 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if p != nil {
 		return handlers.ItemViewer{}, p
 	}
-	opts := handlers.AccessFilterOptions{DeviceID: handlers.NewDeviceMetadata(deviceID, "", "").DeviceID}
+	opts, p := reg.itemAccessOptions(ctx, libraryID, fileID)
+	if p != nil {
+		return handlers.ItemViewer{}, p
+	}
+	opts.DeviceID = handlers.NewDeviceMetadata(deviceID, "", "").DeviceID
+	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
+	if err != nil {
+		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	filter.ImageSize = art.Size
+	filter.ImageWidths = art.Widths
+	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+}
+
+// itemAccessOptions parses the presentation hints of an item read: the
+// library it is viewed in and the version the viewer selected.
+func (reg *Registry) itemAccessOptions(ctx context.Context, libraryID, fileID ID) (handlers.AccessFilterOptions, *Problem) {
+	var opts handlers.AccessFilterOptions
 	if libraryID != "" {
 		n, p := libraryID.positive("query.library_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.PresentationLibraryID = &n
 		opts.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
@@ -724,17 +758,11 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if fileID != "" {
 		n, p := fileID.positive("query.file_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.SelectedFileID = n
 	}
-	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
-	if err != nil {
-		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
-	}
-	filter.ImageSize = art.Size
-	filter.ImageWidths = art.Widths
-	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+	return opts, nil
 }
 
 // readWithLibraryFallback runs read with the request's library_id and, when
@@ -988,6 +1016,19 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	if p != nil {
 		return nil, p
 	}
+	security := strconv.Itoa(claimsFrom(ctx).UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx)
+	return reg.browseCatalog(ctx, cursors, svc, viewer, security, in)
+}
+
+// browseCatalog pages the catalog as viewer sees it. security is the
+// viewer's cursor binding (CursorScope.Security), so a page cursor never
+// continues under another viewer or another access policy.
+func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc CatalogBrowseService, viewer handlers.ItemViewer, security string, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
+	// Every page carries a window cursor, so without a signing secret no
+	// page can be answered: refuse before resolving anything.
+	if p := cursors.Unconfigured(); p != nil {
+		return nil, p
+	}
 	values, p := in.catalogValues()
 	if p != nil {
 		return nil, p
@@ -1018,10 +1059,9 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	}
 	values.Del("include_total")
 	values.Set("limit", strconv.Itoa(in.Limit))
-	claims := claimsFrom(ctx)
 	scope := CursorScope{
 		OperationID: operationID,
-		Security:    strconv.Itoa(claims.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
+		Security:    security,
 		Filter:      values.Encode() + "&group=" + in.Group + "&image_size=" + in.ImageSize + in.widthsCursorFilter(),
 		Sort:        req.Query.Sort.Field + "," + req.Query.Sort.Order,
 		Tiebreaker:  tiebreakerOffset,
@@ -1066,6 +1106,7 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	for _, item := range view.Items {
 		items = append(items, catalogItemOfListing(item, sel))
 	}
+	reg.attachCustomOverlays(ctx, viewer.Access, catalogItemPtrs(items)...)
 	window, err := cursors.Encode(scope, catalogBrowsePosition{Snapshot: view.Snapshot, Sort: req.ResolvedSort, After: view.CursorScope})
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
@@ -1149,6 +1190,11 @@ func (reg *Registry) getCatalogFilters(ctx context.Context, in *CatalogFiltersIn
 	if p != nil {
 		return nil, p
 	}
+	return catalogFilters(ctx, svc, viewer, in)
+}
+
+// catalogFilters answers the facet document of a scope as viewer sees it.
+func catalogFilters(ctx context.Context, svc CatalogBrowseService, viewer handlers.ItemViewer, in *CatalogFiltersInput) (*CatalogFiltersOutput, error) {
 	req, p := in.catalogRequest()
 	if p != nil {
 		return nil, p
@@ -1196,6 +1242,16 @@ func (reg *Registry) searchCatalogFacet(ctx context.Context, in *CatalogFacetSea
 }
 
 func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
+	browse, p := in.browseInput(opQueryCatalogItems)
+	if p != nil {
+		return nil, p
+	}
+	return withQueryBodyLocations(reg.listCatalogItems(ctx, cursors, browse))
+}
+
+// browseInput is the listCatalogItems form of a query body; operationID
+// keys its cursors.
+func (in *CatalogQueryInput) browseInput(operationID string) (*CatalogBrowseInput, *Problem) {
 	body := in.Body
 	limit := body.Limit
 	if limit == 0 {
@@ -1209,14 +1265,19 @@ func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in
 	if err != nil {
 		return nil, NewProblem(TypeValidationFailed, "Invalid structured filters.")
 	}
-	output, err := reg.listCatalogItems(ctx, cursors, &CatalogBrowseInput{
+	return &CatalogBrowseInput{
 		Source: body.Source, Scope: body.Scope, SectionID: body.SectionID,
 		LibraryID: body.LibraryID, CollectionID: body.CollectionID, PersonID: body.PersonID,
 		Q: body.Q, NamePrefix: body.NamePrefix, Match: body.Match, Type: body.Type,
 		Sort: sort, Group: body.Group, SkipTotal: body.SkipTotal, ArtworkQuery: in.ArtworkQuery,
 		LimitParam: LimitParam{Limit: limit}, Cursor: body.Cursor, Groups: string(groups),
-		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: opQueryCatalogItems,
-	})
+		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: operationID,
+	}, nil
+}
+
+// withQueryBodyLocations reports a browse problem on the body members a
+// query sent rather than on the query parameters the browse reads.
+func withQueryBodyLocations(output *CatalogBrowseOutput, err error) (*CatalogBrowseOutput, error) {
 	if p, ok := errors.AsType[*Problem](err); ok {
 		for i := range p.Errors {
 			if strings.HasPrefix(p.Errors[i].Location, "query.") && !isArtworkQueryLocation(p.Errors[i].Location) {
@@ -1236,20 +1297,26 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 	if p != nil {
 		return nil, p
 	}
+	return reg.catalogItemDetail(ctx, svc, viewer, in.ID)
+}
+
+// catalogItemDetail answers the detail page of item id as viewer sees it.
+func (reg *Registry) catalogItemDetail(ctx context.Context, svc CatalogItemService, viewer handlers.ItemViewer, id string) (*CatalogItemDetailOutput, error) {
 	detail, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (*catalogpkg.ItemDetail, error) {
 		viewer = v
-		return svc.ItemDetail(ctx, v, in.ID)
+		return svc.ItemDetail(ctx, v, id)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
 	out := catalogItemDetailOf(detail, reg.ratingSelection(ctx))
+	reg.attachCustomOverlays(ctx, viewer.Access, &out.CatalogItem)
 	if reg.deps.ThemeSongs != nil && (detail.Type == themeOwnerMovie || detail.Type == themeOwnerSeries || detail.Type == themeOwnerSeason || detail.Type == themeOwnerEpisode) {
 		// The detail authorized the item under the same filter and carries
 		// its owner fields, so the theme lookup repeats neither.
 		themes, err := reg.deps.ThemeSongs.Discover(ctx, themeItemOf(detail), true, viewer.Access)
 		if err != nil {
-			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", in.ID, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", id, "error", err)
 			return &CatalogItemDetailOutput{Body: out}, nil
 		}
 		out.Themes = &ThemeSongSet{OwnerID: themes.OwnerID, Items: []ThemeSong{}}
@@ -1323,6 +1390,27 @@ func (reg *Registry) listCatalogItemEpisodes(ctx context.Context, in *CatalogIte
 	}
 	episodes, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.EpisodeView, error) {
 		return svc.ItemEpisodes(ctx, v, in.ID)
+	})
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection(episodesOf(episodes))}}, nil
+}
+
+func (reg *Registry) listCatalogItemUnavailableEpisodes(ctx context.Context, in *CatalogItemInput) (*EpisodeCollectionOutput, error) {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return nil, p
+	}
+	if !reg.unavailableEpisodesShown(ctx) {
+		return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection([]Episode{})}}, nil
+	}
+	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, in.FileID)
+	if p != nil {
+		return nil, p
+	}
+	episodes, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.EpisodeView, error) {
+		return svc.ItemUnavailableEpisodes(ctx, v, in.ID)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)
@@ -1417,9 +1505,19 @@ func fileVersionOf(v catalogpkg.FileVersion) FileVersion {
 		AddedAt: NewInstant(v.AddedAt), EditionRaw: v.EditionRaw, EditionKey: v.EditionKey, PresentationKind: v.PresentationKind,
 		PresentationGroupKey: v.PresentationGroupKey, PresentationPartIndex: v.PresentationPartIndex, PresentationPartTotal: v.PresentationPartTotal,
 		MultiEpisodeStart: v.MultiEpisodeStart, MultiEpisodeEnd: v.MultiEpisodeEnd, EffectiveAudioTrackIndex: v.EffectiveAudioTrackIndex,
-		EffectiveAudioLanguage: v.EffectiveAudioLanguage, VideoTracks: v.VideoTracks, AudioTracks: v.AudioTracks, SubtitleTracks: v.SubtitleTracks,
+		EffectiveAudioLanguage: v.EffectiveAudioLanguage, VideoTracks: videoTracksOf(v.VideoTracks), AudioTracks: v.AudioTracks, SubtitleTracks: v.SubtitleTracks,
 		Chapters: v.Chapters, Intro: v.Intro, Credits: v.Credits, Recap: v.Recap, Preview: v.Preview,
 	}
+}
+
+// videoTracksOf leaves out the stored picture buffer, which only the playback
+// planner reads. The input is a shared catalog value, so it copies.
+func videoTracksOf(tracks []models.VideoTrack) []models.VideoTrack {
+	out := slices.Clone(tracks)
+	for i := range out {
+		out[i].MaxDecPicBuffering = nil
+	}
+	return out
 }
 
 func fileVersionsOf(vs []catalogpkg.FileVersion) []FileVersion {
@@ -1447,14 +1545,13 @@ func playbackVariantsOf(vs []catalogpkg.PlaybackVariant) []PlaybackVariant {
 }
 
 // catalogItemCardOf renders the card members of a detail, with every stored
-// rating. The detail service does not load keywords, the original language,
-// or the match status, so those card members are empty here as they are in
-// v1.
+// rating. The detail service does not load the original language or the
+// match status, so those card members are empty here as they are in v1.
 func catalogItemCardOf(d *catalogpkg.ItemDetail) CatalogItem {
 	card := CatalogItem{
 		ContentID: d.ContentID, PlayContentID: d.PlayContentID, Type: d.Type, Title: d.Title,
 		SeriesID: d.SeriesID, SeriesTitle: d.SeriesTitle, SeasonNumber: d.SeasonNumber, EpisodeNumber: d.EpisodeNumber,
-		Year: d.Year, Runtime: d.Runtime, Genres: NonNil(d.Genres), Keywords: []string{}, Studios: d.Studios, Networks: d.Networks,
+		Year: d.Year, Runtime: d.Runtime, Genres: NonNil(d.Genres), Studios: d.Studios, Networks: d.Networks,
 		ContentRating: d.ContentRating, AdvisoryAge: d.AdvisoryAge, AdvisorySource: d.AdvisorySource,
 		ShowStatus: d.ShowStatus, EpisodeLabels: d.EpisodeLabels, AirDate: detailCardAirDate(d),
 		RatingIMDB: d.RatingIMDB, RatingTMDB: d.RatingTMDB, RatingRTCritic: d.RatingRTCritic, RatingRTAudience: d.RatingRTAudience,
@@ -1497,7 +1594,7 @@ func catalogItemDetailOf(d *catalogpkg.ItemDetail, sel ratingsources.Selection) 
 	out := CatalogItemDetail{
 		CatalogItem: card, PlaySeasonNumber: d.PlaySeasonNumber,
 		SortTitle: d.SortTitle, OriginalTitle: d.OriginalTitle, Tagline: d.Tagline,
-		Cast: NonNil(d.Cast), Crew: NonNil(d.Crew), Countries: d.Countries, LockedFields: d.LockedFields,
+		Cast: NonNil(d.Cast), Crew: NonNil(d.Crew), Countries: d.Countries, CustomTags: d.CustomTags, LockedFields: d.LockedFields,
 		BannerURL: d.BannerURL, BannerThumbhash: d.BannerThumbhash, ThumbURL: d.ThumbURL, ThumbThumbhash: d.ThumbThumbhash,
 		ClearArtURL: d.ClearArtURL, DiscURL: d.DiscURL, BackdropURLs: d.BackdropURLs,
 		FirstAirDate: calendarDatePtr(d.FirstAirDate), AirTime: d.AirTime, AirTimezone: d.AirTimezone, SeasonCount: d.SeasonCount, EpisodeCount: d.EpisodeCount,
@@ -1546,6 +1643,11 @@ func episodesOf(views []handlers.EpisodeView) []Episode {
 			AirDate: datePtr(e.AirDate), Runtime: e.Runtime, ImdbID: e.ImdbID, TmdbID: e.TmdbID, TvdbID: e.TvdbID, StillIsEpisodeStill: e.StillIsEpisodeStill, StillURL: e.StillURL, StillThumbhash: e.StillThumbhash,
 			Ratings:  builtRatingsOf(ratingsources.Item{IMDB: e.RatingIMDB, TMDB: e.RatingTMDB}, ratingsources.Selection{}),
 			UserData: watchRollupOf(e.UserData), OverlaySummary: catalogOverlayOf(e.OverlaySummary), MachineTranslatedFields: e.MachineTranslatedFields, PendingTranslationLanguage: e.PendingTranslationLanguage}
+		ep.EpisodeNumberEnd = e.EpisodeNumberEnd
+		for _, part := range e.SpannedEpisodes {
+			ep.SpannedEpisodes = append(ep.SpannedEpisodes, SpannedEpisode{ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview,
+				MachineTranslatedFields: part.MachineTranslatedFields})
+		}
 		for _, f := range e.Files {
 			ep.Files = append(ep.Files, EpisodeFile{FileID: IDFromInt(int64(f.FileID)), Resolution: f.Resolution, CodecVideo: f.CodecVideo, HDR: f.HDR,
 				AudioChannels: f.AudioChannels, Container: f.Container, FileSize: f.FileSize, Unreadable: f.Unreadable})

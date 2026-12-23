@@ -20,7 +20,7 @@ const MB = KB * 1024;
 const GB = MB * 1024;
 
 /** The byte range of `part` (counting from 0): every part but the last is `partSize` long. */
-export function partRange(part: number, partSize: number, size: number): [number, number] {
+function partRange(part: number, partSize: number, size: number): [number, number] {
   const start = part * partSize;
   return [start, Math.min(start + partSize, size)];
 }
@@ -91,7 +91,7 @@ export function sniffRestoreSet(head: Uint8Array): SniffResult {
  * Shown while an encrypted file uploads. Only the server can tell whose
  * SECRET_KEY encrypted it: an age file's header names no key, only a salt.
  */
-export const ENCRYPTED_NOTICE: MessageKey = "web.admin.backups.upload.encryptedNotice";
+const ENCRYPTED_NOTICE: MessageKey = "web.admin.backups.upload.encryptedNotice";
 
 /**
  * What the dialog does with a sniffed file before uploading it: refuse what

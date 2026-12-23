@@ -29,8 +29,9 @@ import { cn } from "@/lib/utils";
 import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 
 import { RowDisclosure } from "./Disclosure";
+import { itemExplanation } from "./restoreExplanation";
 import { itemState, type ItemState } from "./restoreGroups";
-import { REASON_SENTENCES, displayLabel, nameDir, toggleKeys } from "./restoreModel";
+import { displayLabel, nameDir, toggleKeys } from "./restoreModel";
 
 /** Toggles item keys; stable for the page's life so memoized rows don't re-render. */
 export type ToggleKeys = (keys: string[], checked: boolean) => void;
@@ -323,7 +324,7 @@ function hasItemDetails(item: RestoreItem): boolean {
 
 /** What a row's chevron opens; null when there is nothing more to say. */
 function itemDetails(t: Translate, item: RestoreItem): ReactNode {
-  const why = item.message || (item.reason ? t(REASON_SENTENCES[item.reason]) : undefined);
+  const why = itemExplanation(item);
   const changes: readonly RestoreChange[] =
     item.home_section?.changes ?? item.collection?.changes ?? [];
   const settings = (item.settings ?? []).some((setting) => setting.status !== "on_this_server");
@@ -332,11 +333,13 @@ function itemDetails(t: Translate, item: RestoreItem): ReactNode {
   // A status gets a block of its own: SettingFieldStatus is inline, so two in a
   // row would share a line.
   const parts = [
-    why ? (
-      <div key="why">
-        <SettingFieldStatus tone={item.selectable ? "muted" : "warn"}>{why}</SettingFieldStatus>
+    ...why.map((sentence, position) => (
+      <div key={`why-${position}`}>
+        <SettingFieldStatus tone={item.selectable ? "muted" : "warn"}>
+          {sentence}
+        </SettingFieldStatus>
       </div>
-    ) : null,
+    )),
     paths.length > 0 ? (
       <PathList
         key="paths"

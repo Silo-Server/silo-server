@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 const StaleRunInterruptedMessage = "history import interrupted by deploy or app restart"
@@ -15,23 +17,22 @@ const (
 	staleRunInterruptedMessage         = StaleRunInterruptedMessage
 )
 
-func (s *Service) startStaleRunMonitor() {
+func (s *Service) startStaleRunMonitor(queues *workpoll.Poller) {
+	running := queues.Watch(workpoll.Queue{
+		Name:    "history_imports_running",
+		HasWork: `EXISTS (SELECT 1 FROM history_import_runs WHERE status = 'running')`,
+		Every:   historyImportStaleRunSweepInterval,
+	})
 	go func() {
-		if err := s.reconcileStaleRuns(s.bgContext, time.Now()); err != nil {
-			slog.Warn("history import: failed to reconcile stale runs", "error", err)
-		}
-
-		ticker := time.NewTicker(historyImportStaleRunSweepInterval)
-		defer ticker.Stop()
-
 		for {
+			if err := s.reconcileStaleRuns(s.bgContext, time.Now()); err != nil {
+				slog.Warn("history import: failed to reconcile stale runs", "error", err)
+			}
 			select {
 			case <-s.bgContext.Done():
 				return
-			case now := <-ticker.C:
-				if err := s.reconcileStaleRuns(s.bgContext, now); err != nil {
-					slog.Warn("history import: failed to reconcile stale runs", "error", err)
-				}
+			case <-running.C:
+			case <-time.After(running.Interval):
 			}
 		}
 	}()

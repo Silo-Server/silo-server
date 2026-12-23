@@ -12,13 +12,23 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 type meilisearchClient struct {
 	baseURL    *url.URL
 	apiKey     string
 	httpClient *http.Client
+	// plainDocuments sends document batches uncompressed, after a gzipped one
+	// was refused and its plain retry accepted. See AddDocuments.
+	plainDocuments atomic.Bool
+	// fetchFailing records that the last document fetch failed, so the indexer
+	// logs the first failure and the first success after it, not every run. See
+	// CatalogSearchIndexer.fetchIndexedDigests.
+	fetchFailing atomic.Bool
 }
 
 type meilisearchHTTPError struct {
@@ -75,6 +85,22 @@ type meilisearchTaskRef struct {
 
 func newMeilisearchTaskRef(uid int64) meilisearchTaskRef {
 	return meilisearchTaskRef{uid: uid, hasTask: true}
+}
+
+// meilisearchWriteAck is the answer to a document write or delete. The task UID
+// is a pointer so an answer without one is told from task 0.
+type meilisearchWriteAck struct {
+	TaskUID *int64 `json:"taskUid"`
+}
+
+// taskRef returns the task the answer names. An answer with no task UID, absent
+// or null, is a decode error: the write may have registered a task that applies
+// later, and polling task 0 in its place would report an unrelated task.
+func (a meilisearchWriteAck) taskRef() (meilisearchTaskRef, error) {
+	if a.TaskUID == nil {
+		return meilisearchTaskRef{}, &meilisearchDecodeError{Err: errors.New("write acknowledgment has no taskUid")}
+	}
+	return newMeilisearchTaskRef(*a.TaskUID), nil
 }
 
 type meilisearchSearchRequest struct {
@@ -365,16 +391,46 @@ func (c *meilisearchClient) MultiSearch(ctx context.Context, queries []meilisear
 }
 
 // AddDocuments sends payload, a JSON array of documents already encoded (see
-// forEachCatalogSearchDocumentPayload), as it is.
+// forEachCatalogSearchDocumentPayload), gzipped when that makes it smaller. A
+// gzipped batch answered with 400 or 415, which a proxy in front of
+// Meilisearch may send for an encoding it refuses, is sent again as plain
+// JSON. When that succeeds, every later batch from this client goes plain.
 func (c *meilisearchClient) AddDocuments(ctx context.Context, uid string, payload json.RawMessage) (meilisearchTaskRef, error) {
 	if len(payload) == 0 {
 		return meilisearchTaskRef{}, nil
 	}
-	var task meilisearchTask
-	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents", payload, &task); err != nil {
+	endpoint := "/indexes/" + url.PathEscape(uid) + "/documents"
+	if c == nil || c.plainDocuments.Load() {
+		return c.addDocuments(ctx, endpoint, payload, "")
+	}
+	compressed, ok := httpstream.GzipRequestBody(payload)
+	if !ok {
+		return c.addDocuments(ctx, endpoint, payload, "")
+	}
+	ref, err := c.addDocuments(ctx, endpoint, json.RawMessage(compressed), "gzip")
+	if !gzipRefused(err) {
+		return ref, err
+	}
+	ref, err = c.addDocuments(ctx, endpoint, payload, "")
+	if err == nil {
+		c.plainDocuments.Store(true)
+	}
+	return ref, err
+}
+
+// gzipRefused reports an answer Meilisearch or a proxy in front of it may give
+// a gzipped body it won't decode.
+func gzipRefused(err error) bool {
+	httpErr, ok := errors.AsType[*meilisearchHTTPError](err)
+	return ok && (httpErr.StatusCode == http.StatusBadRequest || httpErr.StatusCode == http.StatusUnsupportedMediaType)
+}
+
+func (c *meilisearchClient) addDocuments(ctx context.Context, endpoint string, body json.RawMessage, contentEncoding string) (meilisearchTaskRef, error) {
+	var ack meilisearchWriteAck
+	if err := c.doWithEncoding(ctx, http.MethodPost, endpoint, body, contentEncoding, &ack); err != nil {
 		return meilisearchTaskRef{}, err
 	}
-	return newMeilisearchTaskRef(task.TaskUID), nil
+	return ack.taskRef()
 }
 
 func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids []string) (meilisearchTaskRef, error) {
@@ -382,11 +438,11 @@ func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids
 	if len(ids) == 0 {
 		return meilisearchTaskRef{}, nil
 	}
-	var task meilisearchTask
-	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/delete-batch", ids, &task); err != nil {
+	var ack meilisearchWriteAck
+	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/delete-batch", ids, &ack); err != nil {
 		return meilisearchTaskRef{}, err
 	}
-	return newMeilisearchTaskRef(task.TaskUID), nil
+	return ack.taskRef()
 }
 
 // DeleteIndex removes an index. A missing index is not an error — cleanup of
@@ -441,6 +497,88 @@ func (c *meilisearchClient) Stats(ctx context.Context, uid string) (int, error) 
 	return out.NumberOfDocuments, err
 }
 
+// meilisearchDocumentDigests are the two fingerprints an indexed document
+// carries (catalogSearchDocument.DocDigest and VectorDigest). An empty one is
+// missing from the stored document.
+type meilisearchDocumentDigests struct {
+	DocDigest    string
+	VectorDigest string
+}
+
+// errMeilisearchFetchIncomplete reports a documents/fetch answer that holds
+// fewer documents than its total, so a title it leaves out is not known to be
+// absent.
+var errMeilisearchFetchIncomplete = errors.New("meilisearch document fetch returned fewer documents than its total")
+
+// FetchDocumentDigests reads the digests of the documents of ids in one
+// documents/fetch request and returns them by content ID. A title the index does
+// not hold is not in the result. A failure, and an answer with fewer documents
+// than its total, return an error: the caller treats every title as unknown.
+func (c *meilisearchClient) FetchDocumentDigests(ctx context.Context, uid string, ids []string) (map[string]meilisearchDocumentDigests, error) {
+	if len(ids) == 0 {
+		return map[string]meilisearchDocumentDigests{}, nil
+	}
+	request := struct {
+		IDs    []string `json:"ids"`
+		Fields []string `json:"fields"`
+		Limit  int      `json:"limit"`
+	}{IDs: ids, Fields: []string{"content_id", "doc_digest", "vector_digest"}, Limit: len(ids)}
+	var out struct {
+		Results []struct {
+			ContentID    string `json:"content_id"`
+			DocDigest    string `json:"doc_digest"`
+			VectorDigest string `json:"vector_digest"`
+		} `json:"results"`
+		Total int `json:"total"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/fetch", request, &out); err != nil {
+		return nil, err
+	}
+	if len(out.Results) < out.Total {
+		return nil, fmt.Errorf("%w: %d of %d", errMeilisearchFetchIncomplete, len(out.Results), out.Total)
+	}
+	digests := make(map[string]meilisearchDocumentDigests, len(out.Results))
+	for _, result := range out.Results {
+		digests[result.ContentID] = meilisearchDocumentDigests{DocDigest: result.DocDigest, VectorDigest: result.VectorDigest}
+	}
+	return digests, nil
+}
+
+// meilisearchTaskFinishedError reports a task Meilisearch finished without
+// success: its status is failed or canceled.
+type meilisearchTaskFinishedError struct {
+	UID     int64
+	Status  string
+	Message string
+}
+
+func (e *meilisearchTaskFinishedError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("meilisearch task %d %s: %s", e.UID, e.Status, e.Message)
+	}
+	return fmt.Sprintf("meilisearch task %d %s", e.UID, e.Status)
+}
+
+// Meilisearch task statuses.
+const (
+	meilisearchTaskSucceeded = "succeeded"
+	meilisearchTaskFailed    = "failed"
+	meilisearchTaskCanceled  = "canceled"
+)
+
+// meilisearchTaskIsFinished reports whether status is one a task never leaves.
+func meilisearchTaskIsFinished(status string) bool {
+	return status == meilisearchTaskSucceeded || status == meilisearchTaskFailed || status == meilisearchTaskCanceled
+}
+
+// GetTask reads one task. Meilisearch deletes finished tasks it no longer
+// keeps, and answers a lookup of one with a task_not_found error.
+func (c *meilisearchClient) GetTask(ctx context.Context, uid int64) (meilisearchTask, error) {
+	var task meilisearchTask
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/tasks/%d", uid), nil, &task)
+	return task, err
+}
+
 func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef) error {
 	if !ref.hasTask {
 		return nil
@@ -453,18 +591,19 @@ func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef
 	ticker := time.NewTicker(meilisearchTaskPollInterval)
 	defer ticker.Stop()
 	for {
-		var task meilisearchTask
-		if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/tasks/%d", ref.uid), nil, &task); err != nil {
+		task, err := c.GetTask(ctx, ref.uid)
+		if err != nil {
 			return err
 		}
 		switch task.Status {
-		case "succeeded":
+		case meilisearchTaskSucceeded:
 			return nil
-		case "failed", "canceled":
-			if task.Error != nil && task.Error.Message != "" {
-				return fmt.Errorf("meilisearch task %d %s: %s", ref.uid, task.Status, task.Error.Message)
+		case meilisearchTaskFailed, meilisearchTaskCanceled:
+			finished := &meilisearchTaskFinishedError{UID: ref.uid, Status: task.Status}
+			if task.Error != nil {
+				finished.Message = task.Error.Message
 			}
-			return fmt.Errorf("meilisearch task %d %s", ref.uid, task.Status)
+			return finished
 		}
 
 		select {
@@ -476,6 +615,11 @@ func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef
 }
 
 func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, body any, out any) error {
+	return c.doWithEncoding(ctx, method, endpoint, body, "", out)
+}
+
+// doWithEncoding is do with body sent under contentEncoding, when not empty.
+func (c *meilisearchClient) doWithEncoding(ctx context.Context, method, endpoint string, body any, contentEncoding string, out any) error {
 	if c == nil || c.baseURL == nil || c.httpClient == nil {
 		return fmt.Errorf("meilisearch client is not configured")
 	}
@@ -510,6 +654,9 @@ func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, bod
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if contentEncoding != "" {
+		req.Header.Set("Content-Encoding", contentEncoding)
 	}
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)

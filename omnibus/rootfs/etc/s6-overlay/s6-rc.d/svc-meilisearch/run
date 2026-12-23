@@ -19,18 +19,74 @@ export HOME=/config/meilisearch
 # Silo's own lines in the shared container log.
 : "${MEILI_LOG_LEVEL:=WARN}"
 # Meilisearch indexes with up to two thirds of the memory it sees, which here
-# it shares with PostgreSQL, Redis, Silo and ffmpeg. Give it a quarter of the
-# container's memory, at least 512 MiB, read as POSTGRES_TUNE reads it. The
-# value is in bytes, a form Meilisearch documents for this option.
+# it shares with PostgreSQL, Redis, Silo and ffmpeg. Give it an eighth of the
+# container's memory, clamped between 256 MiB and 512 MiB, read as
+# POSTGRES_TUNE reads it. An explicit MEILI_MAX_INDEXING_MEMORY overrides it.
 if [[ -z "${MEILI_MAX_INDEXING_MEMORY:-}" ]]; then
+  min_mem=268435456
+  max_mem=536870912
   if memory="$(s6-setuidgid silo silo memory-limit)"; then
-    MEILI_MAX_INDEXING_MEMORY=$((memory / 4 > 536870912 ? memory / 4 : 536870912))
+    target=$((memory / 8))
+    (( target < min_mem )) && target=$min_mem
+    (( target > max_mem )) && target=$max_mem
+    MEILI_MAX_INDEXING_MEMORY=$target
     export MEILI_MAX_INDEXING_MEMORY
   else
-    warn "cannot detect the container's memory; Meilisearch indexes with its own default of two thirds of RAM. Set MEILI_MAX_INDEXING_MEMORY to limit it."
+    MEILI_MAX_INDEXING_MEMORY=$max_mem
+    export MEILI_MAX_INDEXING_MEMORY
+    warn "cannot detect the container's memory; capping Meilisearch indexing memory at 512 MiB. Set MEILI_MAX_INDEXING_MEMORY to change it."
   fi
 fi
+# Bound indexing threads so a rebuild does not saturate every host core or
+# retain dozens of per-thread allocator arenas. Honor any explicit override.
+if [[ -z "${MEILI_MAX_INDEXING_THREADS:-}" ]]; then
+  avail_cpus="$(nproc 2>/dev/null || echo 2)"
+  MEILI_MAX_INDEXING_THREADS=$((avail_cpus < 2 ? 1 : 2))
+  export MEILI_MAX_INDEXING_THREADS
+fi
+# Meilisearch links mimalloc, which eagerly commits per-thread arenas and keeps
+# freed indexing memory warm. Disable eager commit and return purged pages
+# promptly unless the operator configured mimalloc explicitly.
+: "${MIMALLOC_ARENA_EAGER_COMMIT:=0}"
+: "${MIMALLOC_PURGE_DELAY:=10}"
+export MIMALLOC_ARENA_EAGER_COMMIT MIMALLOC_PURGE_DELAY
+
+# On many-core hosts without a CPU limit, Meilisearch spawns one actix-rt HTTP
+# worker and one scheduler thread per visible core (60+ threads on a 32-core
+# host), holding hundreds of MiB even on a tiny catalog. Cap its affinity to
+# four of this container's online allowed CPUs unless MEILI_MAX_INDEXING_THREADS
+# requests more than four threads.
+taskset_cmd=()
+if [[ "${MEILI_MAX_INDEXING_THREADS:-}" =~ ^[0-9]+$ ]] && (( MEILI_MAX_INDEXING_THREADS <= 4 )) && command -v taskset >/dev/null 2>&1; then
+  allowed="$(LC_ALL=C taskset -cp $$ 2>/dev/null | awk -F': ' 'NF >= 2 {print $2}' || true)"
+  if [[ -z "$allowed" ]]; then
+    allowed="$(awk '/^Cpus_allowed_list:/{print $2}' /proc/self/status 2>/dev/null || true)"
+  fi
+  if [[ -n "$allowed" ]]; then
+    cpus=()
+    IFS=, read -ra ranges <<< "$allowed"
+    for r in "${ranges[@]}"; do
+      if [[ "$r" == *-* ]]; then
+        lo="${r%-*}"
+        hi="${r#*-}"
+        for ((c = lo; c <= hi && ${#cpus[@]} < 5; c++)); do
+          cpus+=("$c")
+        done
+      else
+        cpus+=("$r")
+      fi
+      (( ${#cpus[@]} >= 5 )) && break
+    done
+    if (( ${#cpus[@]} > 4 )); then
+      cap_list="${cpus[0]},${cpus[1]},${cpus[2]},${cpus[3]}"
+      if taskset -c "$cap_list" true 2>/dev/null; then
+        taskset_cmd=(taskset -c "$cap_list")
+      fi
+    fi
+  fi
+fi
+
 MEILI_MASTER_KEY="$(<"$STATE_DIR/meili-master-key")"
 export MEILI_DB_PATH MEILI_DUMP_DIR MEILI_SNAPSHOT_DIR MEILI_HTTP_ADDR MEILI_ENV MEILI_NO_ANALYTICS MEILI_LOG_LEVEL MEILI_MASTER_KEY
-exec_clean '^MEILI_' s6-notifyoncheck -d -n 0 -w 1000 \
-  s6-setuidgid meilisearch meilisearch
+exec_clean '^(MEILI_|MIMALLOC_)' s6-notifyoncheck -d -n 0 -w 1000 \
+  "${taskset_cmd[@]}" s6-setuidgid meilisearch meilisearch

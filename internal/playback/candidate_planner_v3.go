@@ -32,6 +32,9 @@ const (
 	// the original file, so it comes first.
 	candidateSurroundBitstreamV3 candidateRouteV3 = iota
 	candidateOriginalV3
+	// Rank the web player's preferred native remuxes before the managed
+	// original, and both before the remaining remuxes and any DV strip.
+	candidateWebHDRV3
 	candidateRemuxV3
 	candidateTranscodeV3
 )
@@ -43,7 +46,7 @@ const (
 	candidateClientHDR10V3
 	candidateServerDV81V3
 	candidateCopyV3
-	candidateDV8BaseLayerV3
+	candidateDVBaseLayerV3
 	candidateClientManagedV3
 	candidateServerStripV3
 	candidateEncodeHEVCV3
@@ -202,15 +205,27 @@ func memoV3[T any](lookup func() T) func() T {
 // at the end for routes without one, and may end planning with a refusal.
 // evaluate returns a candidate's result, nil when it is not viable, or a
 // refusal that ends planning.
+//
+// A candidate that converts audio is passed over when the viewer's account
+// may not convert audio, since admission would refuse it. When no later
+// candidate plays, that is the refusal: the passed-over candidate would have
+// played but for the account's audio permission.
 func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter func(candidateRouteV3) *PlannerResultV3,
 	evaluate func(candidateV3) (*PlannerResultV3, *PlannerResultV3), exhausted PlannerResultV3) PlannerResultV3 {
 	output := p.input.Request.ClientPlaybackContext.Output.OutputContextID
 	end := candidateTranscodeV3 + 1
 	next := candidateSurroundBitstreamV3
+	audioRefused := false
+	refuse := func(refusal PlannerResultV3) PlannerResultV3 {
+		if audioRefused {
+			return terminalPlannerResultV3(TerminalAudioTranscodingDisabledV3, TerminalAudioTranscodingDisabledMessageV3, false)
+		}
+		return refusal
+	}
 	for _, candidate := range append(candidates, candidateV3{route: end}) {
 		for ; next <= candidate.route && next < end; next++ {
 			if stop := enter(next); stop != nil {
-				return *stop
+				return refuse(*stop)
 			}
 		}
 		if candidate.route == end {
@@ -218,13 +233,17 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		}
 		result, stop := evaluate(candidate)
 		if stop != nil {
-			return *stop
+			return refuse(*stop)
 		}
 		if result != nil && !planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys) {
+			if result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
+				audioRefused = true
+				continue
+			}
 			return *result
 		}
 	}
-	return exhausted
+	return refuse(exhausted)
 }
 
 func refusalV3(result PlannerResultV3) *PlannerResultV3 { return &result }

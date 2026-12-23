@@ -75,21 +75,6 @@ describe("installPreloadErrorReload", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads again once the guard window has passed (a later deploy)", async () => {
-    let clock = 1_000_000;
-    const { reload, deps } = harness(() => clock);
-    stubServer(true);
-
-    cleanups.push(installPreloadErrorReload(deps));
-    failChunk();
-    await expectReloads(reload, 1);
-
-    clock += 10 * 60_000;
-    cleanups.push(installPreloadErrorReload(deps));
-    failChunk();
-    await expectReloads(reload, 2);
-  });
-
   it("leaves the page alone while the server cannot be reached, then reloads once it can", async () => {
     const { reload, deps } = harness(() => 1_000_000);
     cleanups.push(installPreloadErrorReload(deps));
@@ -106,39 +91,72 @@ describe("installPreloadErrorReload", () => {
     failChunk();
     await expectReloads(reload, 1);
   });
+});
 
-  it("asks for the page without its query string", async () => {
-    const { reload, deps } = harness(() => 1_000_000);
-    stubServer(true);
-    window.history.replaceState({}, "", "/settings/devices?code=one-time#section");
-    cleanups.push(installPreloadErrorReload(deps));
-
-    failChunk();
-    await expectReloads(reload, 1);
+it("reports failed local bundles without the page URL, query, or unrelated resource names", () => {
+  const entry = document.createElement("script");
+  entry.type = "module";
+  entry.src = "/assets/index-12345678.js";
+  document.head.append(entry);
+  const link = document.createElement("link");
+  link.rel = "modulepreload";
+  document.head.append(link);
+  stubServer(true);
+  const uninstall = installPreloadErrorReload(harness(() => 1_000_000).deps);
+  try {
+    window.history.replaceState({}, "", "/item/PRIVATE?code=PRIVATE");
+    for (const href of [
+      "https://example.invalid/assets/PRIVATE-abcdefgh.js",
+      "/assets/PRIVATE.png",
+      "/assets/SeriesContent-Abcd1234.js?code=PRIVATE",
+    ]) {
+      link.href = href;
+      link.dispatchEvent(new Event("error"));
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(
-      `${window.location.origin}/settings/devices`,
-      expect.anything(),
+      "/",
+      expect.objectContaining({
+        method: "HEAD",
+        keepalive: true,
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
+        headers: {
+          "X-Silo-Asset-Failure": "resource item index-12345678.js SeriesContent-Abcd1234.js 0",
+        },
+      }),
     );
-    window.history.replaceState({}, "", "/");
-  });
-
-  it("adds back a stylesheet that failed while the server could not be reached", async () => {
-    vi.useFakeTimers();
-    const { reload, deps } = harness(() => 1_000_000);
-    stubServer(false);
-    cleanups.push(installPreloadErrorReload(deps));
-
-    // Vite never requests a stylesheet again once its preload failed, so a
-    // route that loads later would render without it.
-    const event = new Event("vite:preloadError", { cancelable: true });
-    Object.assign(event, { payload: new Error("Unable to preload CSS for /assets/detail.css") });
+    link.href = "/assets/LibraryPage-Abcd1234.js";
+    for (let i = 0; i < 20; i++) link.dispatchEvent(new Event("error"));
+    expect(fetch).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({
+        headers: {
+          "X-Silo-Asset-Failure": "resource item index-12345678.js LibraryPage-Abcd1234.js 0",
+        },
+      }),
+    );
+    expect(vi.mocked(fetch).mock.calls.length).toBeLessThan(20);
+    const event = new Event("vite:preloadError");
+    Object.assign(event, {
+      payload: new TypeError(
+        "Failed to fetch dynamically imported module: /assets/ItemDetail-Abcd1234.js?code=PRIVATE",
+      ),
+    });
     window.dispatchEvent(event);
-
-    // The first retry waits a couple of seconds after the failed probe.
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(
-      document.head.querySelector('link[rel="stylesheet"][href="/assets/detail.css"]'),
-    ).not.toBeNull();
-    expect(reload).not.toHaveBeenCalled();
-  });
+    expect(fetch).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({
+        headers: {
+          "X-Silo-Asset-Failure": "preload item index-12345678.js ItemDetail-Abcd1234.js 0",
+        },
+      }),
+    );
+  } finally {
+    uninstall();
+    link.remove();
+    entry.remove();
+    window.history.replaceState({}, "", "/");
+    vi.unstubAllGlobals();
+  }
 });

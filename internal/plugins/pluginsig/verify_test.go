@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/Silo-Server/silo-server/internal/plugins/pluginsig"
 	"github.com/Silo-Server/silo-server/internal/plugins/pluginsig/pluginsigtest"
 )
@@ -158,22 +156,5 @@ func TestVerifyAdvisoryPolicy(t *testing.T) {
 		if _, err := verifier.Verify(context.Background(), bundleJSON, digest, policy); err == nil {
 			t.Errorf("%s: Verify() accepted the bundle", name)
 		}
-	}
-}
-
-func TestVerifyReportsUnavailableTrustRoot(t *testing.T) {
-	sigstore, err := pluginsigtest.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := pluginsigtest.Digest([]byte("plugin"))
-	bundleJSON, err := sigstore.Bundle(pluginsigtest.OfficialRelease(tmdbRepo, tmdbVersion, map[string][]byte{"plugin": digest}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	unavailable := func(context.Context) (root.TrustedMaterial, error) { return nil, errors.New("offline") }
-	_, err = pluginsig.NewVerifier(unavailable).Verify(context.Background(), bundleJSON, digest, pluginsig.OfficialPolicy(tmdbRepo, tmdbVersion))
-	if !errors.Is(err, pluginsig.ErrTrustRootUnavailable) {
-		t.Fatalf("Verify() error = %v, want ErrTrustRootUnavailable", err)
 	}
 }

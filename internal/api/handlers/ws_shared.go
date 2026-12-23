@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/Silo-Server/silo-server/internal/wsconn"
 )
 
 const (
@@ -61,7 +63,7 @@ func writeWebSocketError(conn *websocket.Conn, code, message string) {
 	if conn == nil {
 		return
 	}
-	_ = conn.WriteJSON(map[string]string{
+	_ = wsconn.WriteJSON(conn, map[string]string{
 		"type":    "error",
 		"code":    code,
 		"message": message,
@@ -76,7 +78,7 @@ func writeWebSocketJSON(conn *websocket.Conn, value any) error {
 		return err
 	}
 	defer conn.SetWriteDeadline(time.Time{})
-	return conn.WriteJSON(value)
+	return wsconn.WriteJSON(conn, value)
 }
 
 func writeWebSocketControl(conn *websocket.Conn, messageType int, data []byte) error {

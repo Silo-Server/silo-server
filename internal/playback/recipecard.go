@@ -22,6 +22,9 @@ import (
 // context, channels, log sink). Those are re-wired on reconstruct from the
 // live config and request.
 type RecipeCard struct {
+	// Read from the current attempt during recovery. This state can change
+	// after the card is issued, so never freeze it into a token or recipe.
+	PreparingParty       bool      `json:"-"`
 	SessionID            string    `json:"session_id"`
 	UserID               int       `json:"user_id"`
 	ProfileID            string    `json:"profile_id"`
@@ -119,6 +122,8 @@ type RecipeCard struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
+	TranscodePreset            string                 `json:"transcode_preset,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	SoftwareVideoDecode        bool                   `json:"software_video_decode,omitempty"`
 	ToneMapPolicy              tonemap.Policy         `json:"tone_map_policy,omitempty"`
@@ -140,6 +145,7 @@ type RecipeCard struct {
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
 	KeyframePlanned            bool                   `json:"keyframe_planned,omitempty"`
 	KeyframePlanResume         bool                   `json:"keyframe_plan_resume,omitempty"`
+	KeyframePlanTimeline       *float64               `json:"keyframe_plan_timeline,omitempty"`
 	SeekSeconds                float64                `json:"seek_seconds"`
 	StreamOriginSeconds        float64                `json:"stream_origin_seconds,omitempty"`
 	CopySeekAnchorResolved     bool                   `json:"copy_seek_anchor_resolved,omitempty"`
@@ -210,24 +216,10 @@ type RecipeExecutor struct {
 	NodeURL string
 }
 
-// NamesAnotherNode reports whether card was issued for a different node to
-// run, so that e must not delete it. The API moves a transport to another node
-// under the same transport id, so a stop the old node runs late can find the
-// new node's card stored there. Only a card whose row id and node URL both
-// differ from e's counts: when either side lacks one, or either matches, the
-// card is treated as e's and deleted as it always was, because keeping a card
-// a stop should remove leaves the stopped transport reconstructable. A node
-// whose row or URL changed while it ran a transport therefore still deletes
-// that transport's card.
-func (e RecipeExecutor) NamesAnotherNode(card RecipeCard) bool {
-	nodeURL, cardURL := normalizeExecutorURL(e.NodeURL), normalizeExecutorURL(card.TranscodeNodeURL)
-	return e.NodeID > 0 && card.RoutingExecutionNodeID > 0 && card.RoutingExecutionNodeID != e.NodeID &&
-		nodeURL != "" && cardURL != "" && cardURL != nodeURL
-}
-
-// IssuedForAnotherRoute is NamesAnotherNode for the core stopping the node at
-// e.NodeURL, the URL it dialed. The core knows that URL exactly, so the card's
-// own node URL decides: a card naming a different node URL was written for
+// IssuedForAnotherRoute reports whether card was issued for a route other than
+// the node at e.NodeURL, the URL the core dialed, so that a stop must not
+// delete it. The core knows that URL exactly, so the card's own node URL
+// decides: a card naming a different node URL was written for
 // another start of the transport id (a move, or the next candidate a
 // Jellyfin-compatible start tried) and is kept, whatever row id it carries,
 // which a candidate's card may lack or carry stale. Only a card without a URL
@@ -238,10 +230,6 @@ func (e RecipeExecutor) IssuedForAnotherRoute(card RecipeCard) bool {
 		return issued != stopped
 	}
 	return e.NodeID > 0 && card.RoutingExecutionNodeID > 0 && card.RoutingExecutionNodeID != e.NodeID
-}
-
-func normalizeExecutorURL(nodeURL string) string {
-	return strings.TrimRight(strings.TrimSpace(nodeURL), "/")
 }
 
 // ValidateCopyFMP4RecipeCard rejects an old copy card under the current
@@ -295,6 +283,8 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		SourceVideoProgressive:     opts.SourceVideoProgressive,
 		SourceVideoWidth:           opts.SourceVideoWidth,
 		SourceVideoHeight:          opts.SourceVideoHeight,
+		SourceFrameRate:            opts.SourceFrameRate,
+		TranscodePreset:            opts.TranscodePreset,
 		SourceAudioChannels:        opts.SourceAudioChannels,
 		SoftwareVideoDecode:        opts.SoftwareVideoDecode,
 		ToneMapPolicy:              opts.ToneMapPolicy,
@@ -315,6 +305,7 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		KeyframePlaylist:           opts.KeyframePlaylist,
 		KeyframePlanned:            opts.KeyframePlanned,
 		KeyframePlanResume:         opts.KeyframePlanResume,
+		KeyframePlanTimeline:       opts.KeyframePlanTimeline,
 		SeekSeconds:                opts.SeekSeconds,
 		StreamOriginSeconds:        opts.StreamOriginSeconds,
 		CopySeekAnchorResolved:     opts.CopySeekAnchorResolved,
@@ -411,6 +402,8 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceFrameRate:            c.SourceFrameRate,
+		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        c.SourceAudioChannels,
 		SoftwareVideoDecode:        c.SoftwareVideoDecode,
 		ToneMapPolicy:              c.ToneMapPolicy,
@@ -432,6 +425,7 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		KeyframePlaylist:           c.KeyframePlaylist,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanResume:         c.KeyframePlanResume,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
 		CopySeekAnchorResolved:     c.CopySeekAnchorResolved,
@@ -551,6 +545,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceFrameRate:            c.SourceFrameRate,
+		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        sourceAudioChannels,
 		SoftwareVideoDecode:        c.SoftwareVideoDecode,
 		ToneMapPolicy:              string(c.ToneMapPolicy),
@@ -569,6 +565,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		VideoRange:                 c.VideoRange,
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
+		KeyframePlanned:            c.KeyframePlanned,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		KeyframePlanResume:         c.KeyframePlanResume,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
@@ -692,6 +690,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		SourceVideoProgressive:        c.SourceVideoProgressive,
 		SourceVideoWidth:              c.SourceVideoWidth,
 		SourceVideoHeight:             c.SourceVideoHeight,
+		SourceFrameRate:               c.SourceFrameRate,
+		TranscodePreset:               c.TranscodePreset,
 		SourceAudioChannels:           c.SourceAudioChannels,
 		SoftwareVideoDecode:           c.SoftwareVideoDecode,
 		ToneMapPolicy:                 tonemap.Policy(c.ToneMapPolicy),
@@ -710,6 +710,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		VideoRange:                    c.VideoRange,
 		CopyVideoMPEGTS:               c.CopyVideoMPEGTS,
 		KeyframePlaylist:              c.KeyframePlaylist,
+		KeyframePlanned:               c.KeyframePlanned,
+		KeyframePlanTimeline:          c.KeyframePlanTimeline,
 		KeyframePlanResume:            c.KeyframePlanResume,
 		SeekSeconds:                   c.SeekSeconds,
 		StreamOriginSeconds:           c.StreamOriginSeconds,

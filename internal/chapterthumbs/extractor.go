@@ -49,6 +49,12 @@ const (
 	reasonHWKilled             = "hw_killed"
 	reasonHWTimeout            = "hw_timeout"
 	reasonCPUTimeout           = "cpu_timeout"
+	// extractThreads caps filter and encoder threads per single-frame ffmpeg
+	// run so background frame extraction does not spawn a filter thread per
+	// host core (matching trickplay's runThreads). mediasample leaves the
+	// decoder at ffmpeg's default for images, so the seek still finishes
+	// within the extraction budgets.
+	extractThreads = 2
 	// softwareToneMapProbeTimeout budgets the ffmpeg capability listings
 	// that HDR tone mapping needs before its first extraction; see
 	// mediasample.LoadCapabilities.
@@ -74,6 +80,7 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 		At:            &mediasample.At{Seconds: opts.SeekSeconds},
 		Images:        &mediasample.ImageOutput{Width: opts.Width},
 		Attempts:      attempts,
+		Threads:       extractThreads,
 		VideoBitDepth: mediasample.VideoBitDepthHint(opts.VideoBitDepth),
 	}
 	if opts.ToneMap {

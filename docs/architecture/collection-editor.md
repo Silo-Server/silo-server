@@ -100,7 +100,10 @@ change forward or stops at the conflict.
 A Smart collection's Contents is Add row's rule sentence (`RuleBuilder`), with the libraries it
 draws from inside it. With none picked it reads "all libraries" on a server collection and "all my
 libraries" on a personal one, and matches every library the viewer can see. Rules about the viewer
-(Watched and the like) are offered only on a personal collection. A rule the builder can't show
+(Watched and the like) are offered only on a personal collection. A server collection instead
+has the Hide watched titles switch in its details card: each profile reads it without the titles it
+has watched, and its members stay shared. A new synced list gets the switch once it exists, because
+the import takes no such setting. A rule the builder can't show
 stays as a locked line and is saved unchanged until someone removes it.
 
 Where the titles come from and where the collection shows are separate on a server collection. The
@@ -150,8 +153,14 @@ links, max titles and the schedule.
   `import_sources` and it needs no profile; Discover and Franchise templates come only with Starter
   packs. Templates that ask for a link are left out, because the panel has its own link fields.
 - **Links.** A pasted MDBList link loses its `?query`, `#fragment` and trailing slash before it is
-  sent; a `/json` ending is kept. The server normalizes and allowlists it again. A TMDB list link
-  is sent as typed.
+  sent; a `/json` ending is kept. Its order is kept apart, as MDBList order
+  (`SyncedDraft.mdblistOrder`): a pasted link with `sort=usort` selects Custom order, and Custom
+  order is sent as `sort=usort` on the link (`withMDBListOrder`,
+  `web/src/lib/collections/synced.ts`). The order stays while the link or a pick still names the
+  same list; another list starts on its link's order, MDBList ranking by default. In a saved
+  list's editor, a link changed back to the saved list gets the saved list's order again. The server
+  normalizes and allowlists the link again and keeps its query for the feed. A TMDB list link is
+  sent as typed.
 - **TMDB charts** offer only the choices `validateTMDB` accepts (`web/src/lib/collections/tmdbSources.ts`).
 - **Libraries.** A list of only movies or only shows leaves out libraries of the other kind and
   unticks them.
@@ -178,15 +187,20 @@ list follows counts once, as the list.
   collection ID. A profile changes its MDBList or TMDB list link; a chart it follows stays as it was
   made. Discover lists (from Starter packs) show their source read-only.
 - **What a server save sends.** The PATCH carries every field and rebuilds the source whole
-  (`source_url` and `source_config`), as the server stores it: a changed MDBList link loses its
-  `?query`, `#fragment` and trailing slash, and a TMDB list link becomes its canonical
+  (`source_url` and `source_config`), as the server stores it. An MDBList link whose list and
+  order didn't change goes back as stored, `source_url` and `source_config.url` each unchanged, so
+  a collection from an older build that stores two different links keeps both; the editor shows
+  `source_config.url`, the one sync tries first. A changed MDBList link loses its `?query`,
+  `#fragment` and trailing slash; a changed order puts `sort=usort` on the link or takes it off and
+  keeps its other parameters. A TMDB list link becomes its canonical
   `https://www.themoviedb.org/list/{id}`. A Discover list and a franchise list with no ID yet send
   no source unless max titles changed, and then send their stored config with the new limit. A new
   chart unticks libraries that can't hold its titles, as on create, because the server doesn't
   check library kinds on update. A save never sends `featured`.
 - **What a personal save sends.** Name, sharing, libraries, the Collections tab switch and Show
-  only always go; description, order, the link (`source_url`), max titles (`max_items`, `0` for the
-  whole list) and the schedule go only when they changed.
+  only always go; description, order, the link (`source_url`: an MDBList link built as for a
+  server save when its list or order changed, a TMDB list link trimmed but not made canonical),
+  max titles (`max_items`, `0` for the whole list) and the schedule go only when they changed.
 - **Schedules.** A personal list's schedule is shown by its cadence name (`sync_cadence`), never as
   cron. A cadence the names can't express reads "Custom schedule (current)" and is never sent back;
   picking another sends `sync_schedule`. The picker stays locked until the collections

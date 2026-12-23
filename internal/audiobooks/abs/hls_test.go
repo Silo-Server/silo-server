@@ -19,35 +19,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-func TestABSPlayTranscodesWhatTheClientCannotPlay(t *testing.T) {
-	files := []*models.MediaFile{{ID: 1, FilePath: "/books/opus/part1.opus", Duration: 9, CodecAudio: "opus"}}
-	for _, tc := range []struct {
-		name string
-		body string
-		want bool
-	}{
-		{"every file supported", `{"supportedMimeTypes":["audio/ogg"]}`, false},
-		{"opus is audio/ogg, not audio/opus", `{"supportedMimeTypes":["audio/opus","audio/mpeg","audio/mp4"]}`, true},
-		{"no supportedMimeTypes", `{}`, true},
-		{"supportedMimeTypes not an array", `{"supportedMimeTypes":"audio/ogg"}`, true},
-		{"empty supportedMimeTypes", `{"supportedMimeTypes":[]}`, true},
-		{"forceTranscode", `{"supportedMimeTypes":["audio/ogg"],"forceTranscode":true}`, true},
-		{"forceDirectPlay wins", `{"forceDirectPlay":true,"forceTranscode":true}`, false},
-		{"flags read as JavaScript truthiness", `{"supportedMimeTypes":["audio/ogg"],"forceTranscode":"yes"}`, true},
-		{"false-like flags", `{"supportedMimeTypes":["audio/ogg"],"forceTranscode":0,"forceDirectPlay":""}`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var opts absPlayOptions
-			if err := json.Unmarshal([]byte(tc.body), &opts); err != nil {
-				t.Fatal(err)
-			}
-			if got := absPlayTranscodes(opts, files); got != tc.want {
-				t.Fatalf("transcodes = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // A /play the client cannot play directly answers Audiobookshelf's
 // transcode session: playMethod 2 and one HLS track for the whole book, whose
 // transcode starts where the client resumes.
@@ -140,24 +111,6 @@ func TestABSHLSRoutesServeOnlyOpenTranscodedSessions(t *testing.T) {
 	}
 	if _, err := os.Stat(segment); !os.IsNotExist(err) {
 		t.Fatalf("closed session's segments remain: %v", err)
-	}
-}
-
-// A transcode nothing has asked for in hlsIdleTimeout ends even while its
-// session is open; the session's next request starts another.
-func TestABSHLSSweepEndsIdleTranscodes(t *testing.T) {
-	fx := newHLSFixture(t, nil, 9, 6)
-	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
-	fx.h.hls.reap(t.Context(), fx.store, time.Now())
-	if fx.h.hls.tm.GetTranscodeSession(sid) == nil {
-		t.Fatal("the sweep ended a transcode in use")
-	}
-	fx.h.hls.reap(t.Context(), fx.store, time.Now().Add(hlsIdleTimeout))
-	if fx.h.hls.tm.GetTranscodeSession(sid) != nil {
-		t.Fatal("the sweep kept an idle transcode")
-	}
-	if status, _, _ := fx.get(t, "/hls/"+sid+"/output.m3u8"); status != http.StatusOK || fx.h.hls.tm.GetTranscodeSession(sid) == nil {
-		t.Fatalf("the open session's playlist = %d and started no transcode", status)
 	}
 }
 

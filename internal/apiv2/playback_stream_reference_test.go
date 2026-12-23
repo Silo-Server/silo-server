@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,15 +58,26 @@ func TestPlaybackDeliveryAcceptsStreamReferenceAlone(t *testing.T) {
 		{http.MethodGet, transcode + "/segment/seg_00001.m4s"},
 		{http.MethodGet, stream + "/subtitles/0.vtt"},
 		{http.MethodHead, stream + "/subtitles/0.vtt"},
+		// The path-reference HLS routes: the playlist's relative segment
+		// URIs carry the reference in their path, not in a query.
+		{http.MethodGet, transcode + "/st/" + reference + "/master.m3u8"},
+		{http.MethodHead, transcode + "/st/" + reference + "/master.m3u8"},
+		{http.MethodGet, transcode + "/st/" + reference + "/segment/seg_00001.m4s"},
 	} {
 		seenUser, seenProfile = 0, ""
-		rec := do(t, h, route.method, route.path+"?st="+reference, "", nil)
+		target := route.path
+		if !strings.Contains(target, "/st/") {
+			target += "?st=" + reference
+		}
+		rec := do(t, h, route.method, target, "", nil)
 		if rec.Code != http.StatusOK || seenUser != 1 || seenProfile != "p-owner" {
 			t.Fatalf("%s %s: %d user %d profile %q %s", route.method, route.path, rec.Code, seenUser, seenProfile, rec.Body.String())
 		}
 	}
 
 	requireProblem(t, do(t, h, http.MethodGet, transcode+"/master.m3u8?st=forged", "", nil), TypeInvalidToken)
+	requireProblem(t, do(t, h, http.MethodGet, transcode+"/st/forged/segment/seg_00001.m4s", "", nil), TypeInvalidToken)
+	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/playback/transcode/22222222-2222-4222-8222-222222222222/st/"+reference+"/segment/seg_00001.m4s", "", nil), TypePermissionDenied)
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/playback/transcode/22222222-2222-4222-8222-222222222222/master.m3u8?st="+reference, "", nil), TypePermissionDenied)
 	requireProblem(t, do(t, h, http.MethodGet, stream+"/subtitles/0/fonts?st="+reference, "", nil), TypeAuthenticationRequired)
 	// A stopped or expired attempt ends its references.
