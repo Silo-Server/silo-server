@@ -234,7 +234,7 @@ func (e *Enricher) HasPendingItems(ctx context.Context) (bool, error) {
 			      SELECT 1
 			      FROM media_item_provider_ids p
 			      WHERE p.content_id = mi.content_id
-			        AND p.provider <> 'asin'
+			        AND p.provider NOT IN ('asin', 'isbn')
 			  )
 			  AND (
 			      mi.last_refreshed IS NULL
@@ -390,7 +390,7 @@ func (e *Enricher) claimBatch(ctx context.Context) ([]enrichmentItemRow, error) 
 			      SELECT 1
 			      FROM media_item_provider_ids p
 			      WHERE p.content_id = mi.content_id
-			        AND p.provider <> 'asin'
+			        AND p.provider NOT IN ('asin', 'isbn')
 			  )
 			  AND (
 			      mi.last_refreshed IS NULL

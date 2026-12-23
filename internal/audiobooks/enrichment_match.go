@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -129,6 +130,14 @@ func (e *Enricher) refetchMatch(ctx context.Context, item enrichmentItemRow, pro
 }
 
 func (e *Enricher) runMatch(ctx context.Context, item enrichmentItemRow, providers []metadata.Provider, refetchOnly bool) audiobookMatch {
+	// An unmatched book's ISBN is the one its files carry, often the print
+	// edition's, so it neither steers the match nor contradicts a record. The
+	// match keeps it when no provider gives one.
+	fileISBN := ""
+	if !refetchOnly {
+		fileISBN = item.ProviderIDs[bookid.ISBNProvider]
+		item.ProviderIDs = withoutISBN(item.ProviderIDs)
+	}
 	run := &matchRun{
 		refetchOnly: refetchOnly,
 		e:           e,
@@ -159,7 +168,17 @@ func (e *Enricher) runMatch(ctx context.Context, item enrichmentItemRow, provide
 	if err != nil {
 		return audiobookMatch{ids: run.ids, metadata: &metadata.MetadataResult{ProviderIDs: run.ids}, providerErrs: run.errs}
 	}
+	if fileISBN != "" && run.ids[bookid.ISBNProvider] == "" {
+		run.ids[bookid.ISBNProvider] = fileISBN
+	}
 	return audiobookMatch{ids: run.ids, metadata: run.merged, providerErrs: run.errs}
+}
+
+// withoutISBN is a copy of ids without the ISBN.
+func withoutISBN(ids map[string]string) map[string]string {
+	ids = maps.Clone(ids)
+	delete(ids, bookid.ISBNProvider)
+	return ids
 }
 
 // lookupTaggedASIN asks each metadata provider for the item's tagged ASIN.
@@ -591,6 +610,11 @@ func (r *matchRun) admitFetched(
 	if byTaggedID && strings.TrimSpace(item.Author) != "" &&
 		metadata.TitleContradicts(item.Title, recordTitles(result)...) {
 		return nil, rejectTitle, nil
+	}
+	// A matched book's ISBN may still be its files' own, so another ID it holds
+	// decides whether the record is the same one.
+	if others := withoutISBN(existing); r.refetchOnly && len(others) > 0 {
+		existing = others
 	}
 	identity, err := metadata.AdmitProviderIDs(ctx, metadata.ProviderIDAdmissionRequest{
 		CandidateProviderIDs: result.ProviderIDs,

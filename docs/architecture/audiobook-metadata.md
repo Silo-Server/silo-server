@@ -1,8 +1,8 @@
 # Audiobook metadata ownership
 
 Two writers fill an audiobook's `media_items` row. The scanner
-(`internal/scanner/audiobook_scan.go`) reads the files' tags on every scan
-that sees a change. The enricher (`internal/audiobooks/enrichment.go`) writes
+(`internal/scanner/audiobook_scan.go`) reads the book's info files, tags and
+folder names on every scan that sees a change. The enricher (`internal/audiobooks/enrichment.go`) writes
 a metadata provider's record once, when it matches the book. Each field has
 one owner, so a rescan never leaves a book describing two sources.
 
@@ -10,8 +10,9 @@ one owner, so a rescan never leaves a book describing two sources.
 
 A book is provider-matched when any of these holds:
 
-- it has a `media_item_provider_ids` row other than `asin` (the scanner stores
-  the ASIN tag as an `asin` row, so that row alone is not a match);
+- it has a `media_item_provider_ids` row other than `asin` and `isbn` (the
+  scanner stores the ASIN and ISBN the files give under those keys, so they
+  alone are not a match);
 - its last enrichment outcome in `audiobook_enrichment_state` is `success`,
   which covers an automatic match that stored only the ASIN, such as a lookup
   by the tagged ASIN or a match whose provider ID another item already owns;
@@ -49,9 +50,20 @@ is retried under the enrichment backoff. When the
 enricher writes a poster it also writes that poster's thumbhash, empty for an
 uncached remote URL, which image caching fills in later.
 
-Wherever this document says tags, it means the tags with the gaps filled
-from the book's path, as [Reading the folders](#reading-the-folders)
-describes.
+Wherever this document says tags, it means what the book's own files say: its
+[info files](#info-files), then its tags, then its path, as
+[Reading the folders](#reading-the-folders) describes. On an unmatched book a
+value from an info file also replaces the stored overview, language, genres,
+studios and release date, which tags alone only fill or add to. When the info
+file stops giving a value, that value is taken back and the tags fill the field
+again. `book_info_files.info` keeps what the info files last gave for this.
+Credits are the exception: they stay until a source names someone else.
+
+The scanner stores the files' ASIN and ISBN (`isbn`, as an ISBN-13) in
+`media_item_provider_ids`. On an unmatched book a corrected ID replaces the
+stored one; on a matched book they only fill a missing one. Matching ignores the
+files' ISBN, which is often the print edition's, and the match keeps it when no
+provider gives one.
 
 When a folder is renamed or moved, the scanner looks for the same recording
 under another path. It reuses an item only when the item's credits contain
@@ -67,6 +79,61 @@ item when its folder is renamed.
 The sweep does not run again on a matched book. A book whose fields were
 mixed before this rule existed stays that way until an admin runs an item's
 Refresh Metadata in `reset` mode or Match Item.
+
+## Info files
+
+This section applies to ebooks as well. The reader is
+`internal/scanner/book_info.go`; `book_info_files.go` decides which files apply
+to a book. In order of trust:
+
+1. `<book name>.opf`: the OPF file named after the book's file or, for an
+   audiobook in a folder, after its only audio file or the folder.
+2. `metadata.json`, as Audiobookshelf writes it.
+3. `metadata.opf`, as Calibre writes it.
+
+Each field comes from the first file that gives it, so an empty value never hides
+one from a file below it or from the tags. The JSON is above the folder's OPF
+because Audiobookshelf ranks them so: a folder with both was usually edited there.
+
+`metadata.json` and `metadata.opf` describe a folder, so they count only when
+the folder holds one book. For ebooks, files that share a name
+(`Title.epub`, `Title.mobi`) are one book, and any other ebook in the folder
+makes both files count for none. An audiobook folder is one book; its disc
+folders are not searched. A loose audiobook in a library root reads only the OPF
+named after it.
+
+- **OPF** (OPF 2 and 3, with any namespace prefix or none): title, authors
+  (creators with the role `aut` or none), narrators (role `nrt`, or a Calibre
+  `#narrators` column), description, publisher, date, language, subjects, the
+  first series with its position, ISBN, ASIN and work ids. Calibre writes an
+  identifier as `opf:scheme="OPENLIBRARY"` in OPF 2 and as `openlibrary:OL45804W`
+  in OPF 3.
+- **JSON**, flat or nested under `metadata`: `title`, `authors`, `narrators`,
+  `series` (the first, as `Name #1.5`), `genres`, `publishedYear`,
+  `publishedDate`, `publisher`, `description`, `isbn`, `asin`, `language`.
+  `subtitle`, `tags`, `chapters`, `explicit` and `abridged` are not read.
+
+Text may be UTF-8, UTF-16, or for OPF any encoding the file declares; anything
+else is read as Windows-1252. A file that is not valid, is over 8 MiB, or is a
+symlink is logged with its path and ignored. A file that exists but cannot be
+read keeps what it last said, since that is no sign that its values are gone, and
+is tried again on the next scan. Ignore files hide info files as they hide media.
+
+### Noticing a change
+
+`book_info_files` holds a fingerprint of each book's info files (name, size and
+modification time) and work id tags. The walk records the info files in each
+folder it lists, so a rescan costs one `lstat` per info file and nothing for a
+book without any. A different fingerprint sends the book through a full read. A
+book without a row has none, so adding the first info file is noticed too,
+whatever its date.
+
+The row also keeps what an audiobook's tags said. When only an info file
+changed, the book is written from that and its stored file rows, without probing
+the audio. The first info file of a book scanned without one still probes it
+once, because its tags were not kept.
+
+A manga chapter reads only an OPF file named after it.
 
 ## Reading the tags
 
@@ -107,6 +174,8 @@ write are in `internal/scanner/audiobook_tags.go`:
   `composer` that names someone other than the tagged authors: some files put
   the author in `performer` and the narrator in `composer`. When both name
   only authors, the book is read by its author and `performer` is used.
+- ISBN: the first of `isbn`, `isbn13` and `isbn10`, with or without a separator,
+  that holds a valid one.
 - Genres: when any `tmp_genreN` tag is present, those tags are the genres, one
   each, with a trailing `;` or `,` dropped. Otherwise `genre` splits on `/` and
   `;` when it holds either, and on `,` when not. The comma split keeps the
@@ -138,7 +207,8 @@ fields they leave empty. The code is `parseAudiobookPath` and
   `Author/Series/Title`. Deeper folders are ignored, so a library laid out
   `Genre/Author/Title` reads the genre as the author and the author as the
   series, as Audiobookshelf does.
-- The title folder gives up, in this order: an ASIN in brackets
+- The title folder gives up, in this order: work id tags
+  (`{openlibrary-OL45804W}`, `{hardcover-123}`), an ASIN in brackets
   (`[B0015T963C]`), trailing narrators in braces (`{Narrator}`), the series
   position (only below a series folder), and a leading year (`1995 - ` or
   `(1995) - `). What remains is the title.
@@ -154,6 +224,16 @@ fields they leave empty. The code is `parseAudiobookPath` and
   only when the folder names the same series. A loose file in a library root
   has no folders: only its title, from its file name, falls back.
 
+The work id tags are Silo's own; Audiobookshelf would read one at the end of the
+name as the narrator. They are removed even when their value is not a work id.
+An ebook takes them from its file name, then from its folder when that holds no
+other book.
+
+Audiobookshelf's default precedence, highest first, is `metadata.json`, OPF,
+its text and NFO files, audio tags, folder names. Silo's is the same without the
+text and NFO files, except that an OPF named after the book comes first.
+Audiobookshelf reads any OPF in the folder; Silo reads the two names above.
+
 A title from the path goes through the same cleanup as a title from a file
 name (dots and underscores read as spaces, `audiobook` and `unabridged`
 suffixes dropped), which Audiobookshelf does not do. Audiobookshelf's optional
@@ -168,8 +248,8 @@ author and narrator and its tags or folders its year.
 
 ## Reading the tags again
 
-A scan skips a book whose files match their stored size and modification
-time (`audiobookFolderShouldSkip`), so a change to how tags are read reaches
+A scan skips a book whose files and [info files](#noticing-a-change) match
+their stored size and modification time (`audiobookFolderShouldSkip`), so a change to how tags are read reaches
 an unchanged book only when someone asks for it. A metadata refresh marks its
 scan so the scanner reads books again as if their files had changed:
 `scanner.WithAudiobookTagReread` names one book, and the scan skips every
@@ -224,7 +304,8 @@ enricher (`internal/audiobooks/enrichment_refresh.go`).
   An ignored book is left alone.
 - `reset` mode clears the match (`Enricher.ResetMatchTx`): provider IDs, work
   ids, author and narrator credits, the fields a match owns, artwork a provider
-  supplied, the field locks, and the enrichment state. It does so inside the
+  supplied, the field locks, and the enrichment state. Work ids the files name
+  stay. It does so inside the
   scanner transaction that writes the book's re-read tags
   (`scanner.WithAudiobookTagRereadReset`), after the files were read, so a
   scan that fails or is canceled leaves the book as it was. A cleared cached
@@ -313,8 +394,32 @@ answer whose edition ids contradict the item's (same key, different value)
 names another edition: its claims are dropped, and it neither stores nor
 deletes any. A reset, an Identify (the admin naming the book; the answers it
 fetches supply the claims again), and the clearing of a provisional item's
-provider IDs remove every claim; an item merge moves the source's claims for
-keys the target lacks.
+provider IDs remove every claim a match supplied; an item merge moves the
+source's claims for keys the target lacks.
+
+### Work ids from files
+
+A book's own files can name its work: an identifier in an info file, else one in
+an EPUB's package document, else a tag in the file or folder name. An
+OpenLibrary edition key (`OL...M`) is not a work id. Calibre's Hardcover plugin
+writes the slug under `hardcover` and the id under `hardcover-id`; only a number
+that is not also the slug counts.
+
+Such a claim has `source` and `evidence` `file` (`bookid.SourceFile`), and it
+outranks a provider's. `ApplyWorkClaimsTx` never replaces or deletes it, and
+ignores an answer whose source is `file`. A reset, an Identify and the clearing of
+provisional IDs keep it: the files still make the claim, and the next read would
+put it back. The way to change it is to change the file. In a merge the source's
+files move to the target, so their claims replace a provider's there.
+
+An item can have several files, such as an EPUB and a MOBI.
+`book_info_files.work_ids` keeps what each names, and
+`catalog.SyncFileWorkClaimsTx` sets the item's claims to what its present files
+name, the last one read winning. A file without an id therefore does not remove
+another's. A claim goes at the next read of a file that no longer names it, or
+when the scan marks the file missing, which is how a tag taken out of a renamed
+folder goes. A provider's claim that the file's replaced comes back with the next
+metadata answer.
 
 Because work keys never reach a plugin, an admin can no longer search for or
 look up a book by a Hardcover id.

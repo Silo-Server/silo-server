@@ -280,6 +280,10 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	if err != nil {
 		return fmt.Errorf("parse manga file %s: %w", filePath, err)
 	}
+	// A chapter reads only an OPF file named after it. Its folder holds a
+	// series, which metadata.opf and metadata.json do not describe.
+	own := filepath.Join(filepath.Dir(filePath), ebookTitleFromPath(filePath)+".opf")
+	parsed.applyInfo(bookInfoSource{paths: []string{own}}.read(ctx, nil).info)
 	if parsed.Title == "" {
 		parsed.Title = ebookDisplayTitleFromPath(filePath)
 	}

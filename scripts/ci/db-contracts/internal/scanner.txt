@@ -1,0 +1,8 @@
+# An audiobook's metadata.json and folder tag set its metadata and work id, an
+# edited or removed one is noticed without probing the audio again, and a broken
+# one does not lose the book.
+./internal/scanner TestAudiobookInfoFilesDB
+
+# The same for an ebook's OPF files. A folder of several books gives none of them
+# its metadata.opf or tag, and an unreadable file keeps what it last said.
+./internal/scanner TestEbookInfoFilesDB

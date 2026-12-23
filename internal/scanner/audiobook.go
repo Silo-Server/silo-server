@@ -1,14 +1,17 @@
 package scanner
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -89,6 +92,7 @@ type parsedAudiobook struct {
 	SeriesPosition string
 	Year           int
 	ASIN           string
+	ISBN           string
 	Overview       string
 	Genres         []string
 	Publisher      string
@@ -98,6 +102,14 @@ type parsedAudiobook struct {
 	// UnreadableParts lists audio files ffprobe rejected as damaged. The
 	// book is indexed from its other parts.
 	UnreadableParts []string
+	// WorkIDs are the work ids its info files or its folder name give.
+	WorkIDs map[string]string
+	// tags is what the audio tags alone say. info is what the info files say,
+	// already applied to the fields above, and previousInfo what they said
+	// when the book was last read.
+	tags         bookInfo
+	info         bookInfoRead
+	previousInfo bookInfo
 }
 
 // parsedAudiobookFile is one audio file belonging to a parsed audiobook.
@@ -136,10 +148,13 @@ type parsedAudiobookFile struct {
 // allowedPaths is the inventory accepted by discovery, including ignore rules.
 // A nil inventory allows every audio file in the folder. walked, when set, is
 // what the walk read of the folder (audiobookWalkedBook.partsOrRelist).
-func parseAudiobookFolder(ctx context.Context, ffprobePath string, folderPath string, libraryRoots []string, allowedPaths map[string]bool, walked *audiobookWalkedBook) (*parsedAudiobook, error) {
+// infoFiles are the info files the walk saw, and stored what the last read of
+// this book's stored, nil for none.
+func parseAudiobookFolder(ctx context.Context, ffprobePath string, folderPath string, libraryRoots []string, allowedPaths map[string]bool, walked *audiobookWalkedBook, infoFiles bookInfoListing, stored *storedBookInfo) (*parsedAudiobook, error) {
 	var book *parsedAudiobook
 	err := walked.partsOrRelist(folderPath, allowedPaths, func(parts []string) (err error) {
-		book, err = parseAudiobookParts(ctx, ffprobePath, folderPath, libraryRoots, parts)
+		info := audiobookInfoSource(folderPath, parts, infoFiles).read(ctx, stored)
+		book, err = parseAudiobookParts(ctx, ffprobePath, folderPath, libraryRoots, parts, info)
 		return err
 	})
 	return book, err
@@ -209,12 +224,12 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 //     otherwise the disc-folder then filename order they arrive in.
 //   - Book tags come from the first part. In a multi-file book whose title
 //     tags name the parts ("Chapter 01"), the album tag is the book title.
-//     The book's path fills what the tags leave empty
-//     (applyFilesystemFallbacks).
+//     The info files (info) win over the tags, and the book's path fills what
+//     both leave empty (describe).
 //   - A part keeps its embedded chapters; a part of a multi-file book without
 //     them gets one chapter named after its file, even when it is the only
 //     readable part.
-func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, libraryRoots, audioFiles []string) (*parsedAudiobook, error) {
+func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, libraryRoots, audioFiles []string, info bookInfoRead) (*parsedAudiobook, error) {
 	book := &parsedAudiobook{}
 	parts, err := probeAudiobookParts(ctx, ffprobePath, folderPath, audioFiles, book)
 	if err != nil {
@@ -267,7 +282,7 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, li
 			book.Title = strings.TrimSpace(bookTags["album"])
 		}
 	}
-	book.applyFilesystemFallbacks(folderPath, libraryRoots, audioFiles)
+	book.describe(book.tagInfo(), info, folderPath, libraryRoots, audioFiles)
 
 	book.Files = make([]parsedAudiobookFile, len(parts))
 	for i, p := range parts {
@@ -334,6 +349,11 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 	}
 	b.Title = audiobookTagTitle(tags["title"], tags["album"], b.Series, b.SeriesPosition)
 	b.ASIN = firstNonEmpty(tags["asin"], tags["audible_asin"], tags["com.audible.asin"])
+	for _, key := range []string{"isbn", "isbn13", "isbn-13", "isbn_13", "isbn10", "isbn-10", "isbn_10"} {
+		if b.ISBN = normalizeEbookISBN(tags[key]); b.ISBN != "" {
+			break
+		}
+	}
 	// ffprobe reports an M4B's long description (ldes) as "synopsis" and the
 	// short one (desc, at most 255 characters) as "description".
 	b.Overview = firstNonEmpty(tags["synopsis"], tags["description"], tags["summary"], tags["comment"], tags["©cmt"])
@@ -348,7 +368,67 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 	b.Genres = parseGenresFromTags(tags)
 }
 
-// applyFilesystemFallbacks fills the fields the tags left empty from the
+// tagInfo is the book's description as populateFromTags left it.
+func (b *parsedAudiobook) tagInfo() bookInfo {
+	return bookInfo{
+		Title: b.Title, Authors: b.Authors, Narrators: b.Narrators, Description: b.Overview,
+		Publisher: b.Publisher, Date: b.ReleaseDate, Year: b.Year, Language: b.Language,
+		ISBN: b.ISBN, ASIN: b.ASIN, Series: b.Series, SeriesIndex: b.SeriesPosition, Genres: b.Genres,
+	}
+}
+
+// describe sets the book's fields from its sources in order of trust: its info
+// files, its tags, then its path.
+func (b *parsedAudiobook) describe(tags bookInfo, info bookInfoRead, folderPath string, libraryRoots, audioFiles []string) {
+	b.tags, b.info = tags, info
+	merged := info.info
+	merged.fill(tags)
+	b.Title, b.Authors, b.Narrators, b.Overview = merged.Title, merged.Authors, merged.Narrators, merged.Description
+	b.Publisher, b.ReleaseDate, b.Year, b.Language = merged.Publisher, merged.Date, merged.Year, merged.Language
+	b.ISBN, b.ASIN, b.Series, b.SeriesPosition = merged.ISBN, merged.ASIN, merged.Series, merged.SeriesIndex
+	b.Genres, b.WorkIDs = merged.Genres, fillWorkIDs(merged.WorkIDs, info.tagIDs)
+	b.Author, b.Narrator = "", ""
+	if len(b.Authors) > 0 {
+		b.Author = b.Authors[0]
+	}
+	if len(b.Narrators) > 0 {
+		b.Narrator = b.Narrators[0]
+	}
+	b.applyFilesystemFallbacks(folderPath, libraryRoots, audioFiles)
+}
+
+// redescribedAudiobook is a book whose info files changed and whose audio
+// files did not: its parts and tags are what the last read stored, so nothing
+// is probed. It returns nil when that read stored no tags.
+func redescribedAudiobook(ctx context.Context, folderPath string, libraryRoots []string, unchanged *unchangedAudiobook, infoFiles bookInfoListing) *parsedAudiobook {
+	if unchanged.stored == nil || unchanged.stored.tags == nil {
+		return nil
+	}
+	files := slices.Clone(unchanged.files)
+	slices.SortStableFunc(files, func(a, b *models.MediaFile) int {
+		return cmp.Compare(a.PresentationPartIndex, b.PresentationPartIndex)
+	})
+	book := &parsedAudiobook{UnreadableParts: unchanged.rejected}
+	for _, file := range files {
+		part := parsedAudiobookFile{
+			Path: file.FilePath, Duration: file.Duration, PreciseDuration: file.PreciseDuration,
+			AudioDetails: file.AudioDetails, Bitrate: file.Bitrate, CodecAudio: file.CodecAudio,
+			Container: file.Container, AudioChannels: file.AudioChannels,
+			Size: file.FileSize, ModifiedAt: *file.FileModifiedAt,
+		}
+		for _, ch := range file.Chapters {
+			part.Chapters = append(part.Chapters, ChapterInfo{
+				Index: ch.Index, Title: ch.Title, StartSeconds: ch.StartSeconds, EndSeconds: ch.EndSeconds, Source: ch.Source,
+			})
+		}
+		book.Files = append(book.Files, part)
+	}
+	info := audiobookInfoSource(folderPath, unchanged.parts, infoFiles).read(ctx, unchanged.stored)
+	book.describe(*unchanged.stored.tags, info, folderPath, libraryRoots, unchanged.parts)
+	return book
+}
+
+// applyFilesystemFallbacks fills the fields the info files and tags left empty from the
 // book's path, as Audiobookshelf's default metadata precedence does (folder
 // structure first, audio tags over it): parseAudiobookPath reads the authors,
 // narrators, series and its position, year, ASIN, and title. A series
@@ -413,7 +493,7 @@ func deriveAudiobookTitleFromFilesystem(folderPath, folderTitle string, audioFil
 }
 
 func cleanAudiobookFilesystemTitle(title string) string {
-	cleaned := strings.TrimSpace(title)
+	cleaned, _ := bookid.CutWorkTags(title)
 	cleaned = audiobookFilesystemTitleNumericIDRE.ReplaceAllString(cleaned, "")
 	cleaned = strings.NewReplacer(".", " ", "_", " ").Replace(cleaned)
 	for {

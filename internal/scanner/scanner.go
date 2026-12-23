@@ -660,9 +660,13 @@ func walkLogicalTree(
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
-		// Only publish the final walk, so both maps use the winning alias.
-		sidecars.metadata.merge(walk.sidecars.metadata)
-		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		// Only publish the final walk, so every map uses the winning alias.
+		if mode == walkModeEbook {
+			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
+		} else {
+			sidecars.metadata.merge(walk.sidecars.metadata)
+			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+		}
 	}
 	return nil
 }
@@ -940,7 +944,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		w.recordFailure(ctx, "read directory", logicalPath, physicalPath, err)
 		return nil
 	}
-	if w.sidecars != nil {
+	if w.sidecars != nil && w.mode != walkModeEbook {
 		w.mu.Lock()
 		w.sidecars.record(logicalPath, entries)
 		w.mu.Unlock()
@@ -957,7 +961,8 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	// allocate their own backing array instead of racing on childRules.
 	childRules = childRules[:len(childRules):len(childRules)]
 
-	var localFiles []string
+	var localFiles, bookInfoNames []string
+	recordsBookInfo := w.sidecars != nil && w.mode == walkModeEbook
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
@@ -965,6 +970,10 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		name := entry.Name()
 		childLogical := filepath.Join(logicalPath, name)
 		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
+			continue
+		}
+		if recordsBookInfo && !entry.IsDir() && isBookInfoName(name) {
+			bookInfoNames = append(bookInfoNames, name)
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -1000,9 +1009,12 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
 		}
 	}
-	if len(localFiles) > 0 {
+	if len(localFiles) > 0 || len(bookInfoNames) > 0 {
 		w.mu.Lock()
 		w.files = append(w.files, localFiles...)
+		if recordsBookInfo {
+			w.sidecars.bookInfo.add(logicalPath, bookInfoNames)
+		}
 		w.mu.Unlock()
 	}
 	return nil

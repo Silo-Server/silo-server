@@ -3,6 +3,7 @@ package scanner
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -101,11 +102,13 @@ type audiobookWalkedDisc struct {
 type audiobookInventory struct {
 	seen  map[string]bool
 	walks []map[string]*audiobookWalkedBook
+	info  bookInfoListing
 }
 
 func newAudiobookInventory(seen map[string]bool, scans []audiobookRootScan) audiobookInventory {
-	inventory := audiobookInventory{seen: seen}
+	inventory := audiobookInventory{seen: seen, info: make(bookInfoListing)}
 	for _, scan := range scans {
+		maps.Copy(inventory.info, scan.info)
 		if len(scan.books) > 0 {
 			inventory.walks = append(inventory.walks, scan.books)
 		}

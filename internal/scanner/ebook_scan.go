@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -63,9 +65,10 @@ func (s *Scanner) ScanEbookFolder(ctx context.Context, folder *models.MediaFolde
 type ebookRootScan struct {
 	root         string
 	files        []string
-	fileOnly     bool     // explicit single-file scan; index it but never reconcile a subtree
-	rootErr      error    // root stat failed, or the root is not a directory
-	walkFailures []string // logical paths within the subtree the walk could not read or resolve
+	info         bookInfoListing // the info files in each folder the walk read
+	fileOnly     bool            // explicit single-file scan; index it but never reconcile a subtree
+	rootErr      error           // root stat failed, or the root is not a directory
+	walkFailures []string        // logical paths within the subtree the walk could not read or resolve
 }
 
 // failed reports whether the walk under this root is known to be incomplete.
@@ -92,7 +95,7 @@ func collectEbookRootScans(ctx context.Context, folderID int, roots, libraryRoot
 		if cleanRoot == "" || cleanRoot == "." {
 			continue
 		}
-		scan := ebookRootScan{root: cleanRoot}
+		scan := ebookRootScan{root: cleanRoot, info: make(bookInfoListing)}
 		info, statErr := fspath.Stat(cleanRoot)
 		switch {
 		case statErr != nil:
@@ -111,7 +114,7 @@ func collectEbookRootScans(ctx context.Context, folderID int, roots, libraryRoot
 			rules, ignored, scan.rootErr = scanRootIgnoreRules(cleanRoot, libraryRoots)
 		}
 		if scan.rootErr == nil && !ignored {
-			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, nil, fspath.ReadDirBatched); err != nil {
+			if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, walkModeEbook, visitedPhysicalDirs, rules, &scan.files, &scan.walkFailures, &walkSidecars{bookInfo: scan.info}, fspath.ReadDirBatched); err != nil {
 				return nil, err
 			}
 		}
@@ -181,9 +184,18 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	// walk partially failed: indexing is additive and safe, only the
 	// destructive reconciliation below is restricted to cleanly walked roots.
 	var candidates []string
+	infoSources := make(map[string]bookInfoSource)
+	listing := make(bookInfoListing)
 	for i := range scans {
 		candidates = append(candidates, scans[i].files...)
+		maps.Copy(listing, scans[i].info)
+		if scans[i].fileOnly {
+			for _, file := range scans[i].files {
+				infoSources[file] = listedEbookInfoSource(ctx, file, folder.Paths)
+			}
+		}
 	}
+	folders := newEbookFolders(candidates)
 
 	if len(candidates) == 0 {
 		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
@@ -220,7 +232,7 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, &files, groupLocks, candidate.skipState); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, candidate, &skipped, &files, groupLocks); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -267,8 +279,12 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 			}
 		}
 		for _, p := range batch {
+			info, listed := infoSources[p]
+			if !listed {
+				info = ebookInfoSource(p, listing, folders.alone(p))
+			}
 			select {
-			case ch <- ebookScanCandidate{path: p, skipState: skipState}:
+			case ch <- ebookScanCandidate{path: p, info: info, skipState: skipState}:
 			case <-ctx.Done():
 				close(ch)
 				wg.Wait()
@@ -539,6 +555,7 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 			missing++
 		}
 	}
+	s.dropWorkClaimsOfMissingFiles(ctx, folder.ID)
 
 	var trashed, removedMemberships, deletedItems int
 	if librarykind.IsEbook(folder.Type) {
@@ -580,7 +597,8 @@ func reportEbookScanProgress(ctx context.Context, folderID int, total, processed
 
 // reconcileEbookFileWithSkipState indexes one ebook file, or skips it when it
 // is unchanged. A non-nil files counts the file when its row is written.
-func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {
+func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, candidate ebookScanCandidate, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
+	filePath, skipState := candidate.path, candidate.skipState
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -590,21 +608,14 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 	size := info.Size()
 	modifiedAt := normalizeFileModifiedAt(info.ModTime())
-	if sidecarPath := ebookOPFSidecarPath(filePath); sidecarPath != "" {
-		if sidecarInfo, statErr := fspath.Stat(sidecarPath); statErr == nil {
-			sidecarModifiedAt := normalizeFileModifiedAt(sidecarInfo.ModTime())
-			if sidecarModifiedAt.After(modifiedAt) {
-				modifiedAt = sidecarModifiedAt
-			}
-		}
-	}
 
 	var isUnchanged bool
 	var skipErr error
-	if skipState != nil {
-		_, isUnchanged = unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt)
-	} else {
-		_, isUnchanged, skipErr = s.ebookFileShouldSkip(ctx, folder, filePath, size, modifiedAt)
+	if skipState == nil {
+		skipState, skipErr = s.loadEbookFileSkipState(ctx, folder, filePath)
+	}
+	if _, isUnchanged = unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt); isUnchanged {
+		isUnchanged = candidate.info.unchanged(skipState[filePath][0].infoFingerprint)
 	}
 	if skipErr != nil {
 		slog.WarnContext(ctx, "ebook scan: skip-check failed, falling through", "component", "scanner",
@@ -623,6 +634,16 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if err != nil {
 		return fmt.Errorf("parse ebook file %s: %w", filePath, err)
 	}
+	stored, err := s.fileRepo.loadBookInfo(ctx, folder.ID, filePath)
+	if err != nil {
+		return err
+	}
+	read := candidate.info.read(ctx, stored)
+	if stored != nil {
+		parsed.previousInfo = stored.info
+	}
+	parsed.applyInfo(read.info)
+	parsed.WorkIDs = fillWorkIDs(parsed.WorkIDs, read.tagIDs)
 	if parsed.Title == "" {
 		parsed.Title = ebookDisplayTitleFromPath(filePath)
 	}
@@ -701,6 +722,13 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if parsed.ISBN != "" {
 		if err := insertEbookISBNProviderID(ctx, s.fileRepo.Pool(), contentID, parsed.ISBN); err != nil {
 			return fmt.Errorf("upsert ebook ISBN provider id: %w", err)
+		}
+	}
+	// Last of the writes, so a read that failed halfway is not recorded and the
+	// next scan reads the info files again.
+	if stored != nil || read.fingerprint != "" || len(parsed.WorkIDs) > 0 {
+		if err := s.storeEbookInfo(ctx, folder.ID, filePath, contentID, read, parsed.WorkIDs); err != nil {
+			return err
 		}
 	}
 	if err := s.enqueueEbookEnrichment(ctx, contentID); err != nil {
@@ -783,16 +811,21 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	}
 }
 
-func (s *Scanner) ebookFileShouldSkip(ctx context.Context, folder *models.MediaFolder, filePath string, size int64, modifiedAt time.Time) (string, bool, error) {
+func (s *Scanner) loadEbookFileSkipState(ctx context.Context, folder *models.MediaFolder, filePath string) (ebookSkipState, error) {
 	if s.fileRepo == nil || s.itemRepo == nil {
-		return "", false, nil
+		return nil, nil
 	}
-	state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{filePath})
-	if err != nil {
-		return "", false, err
-	}
-	contentID, unchanged := unchangedEbookFile(state[filePath], filePath, size, modifiedAt)
-	return contentID, unchanged, nil
+	return s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{filePath})
+}
+
+// storeEbookInfo records what an ebook's info files and name gave.
+func (s *Scanner) storeEbookInfo(ctx context.Context, folderID int, filePath, contentID string, read bookInfoRead, workIDs map[string]string) error {
+	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
+			return fmt.Errorf("lock ebook item %s: %w", contentID, err)
+		}
+		return storeBookInfoTx(ctx, tx, folderID, filePath, contentID, read, workIDs, nil)
+	})
 }
 
 // upsertEbookMediaItem resolves or creates the media item for the file and
@@ -938,6 +971,7 @@ func ebookItemHasCuratedMetadata(item *models.MediaItem) bool {
 // an admin locked as it is, even when it is empty.
 func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	item.Type = "ebook"
+	applyBookInfoToItem(item, &book.info, &book.previousInfo)
 	locked := func(field int) bool { return slices.Contains(item.LockedFields, field) }
 	if !locked(lockedFieldName) {
 		if title := strings.TrimSpace(book.Title); title != "" {
@@ -1036,7 +1070,7 @@ func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, 
 
 // ebookGroupKeyVersion versions the ebookContentGroupKey scheme. Bump it
 // whenever the key shape changes so rows keyed under an older scheme are
-// reprocessed and re-keyed (see ebookFileShouldSkip) instead of silently never
+// reprocessed and re-keyed (see unchangedEbookFile) instead of silently never
 // matching sibling-format lookups again.
 const ebookGroupKeyVersion = 2
 
@@ -1167,9 +1201,11 @@ func ebookTitleFromPath(filePath string) string {
 
 // ebookDisplayTitleFromPath is ebookTitleFromPath as text for people: a
 // non-UTF-8 file name reads through fspath.Display, so the title and the
-// group key built from it never hold reserved code points.
+// group key built from it never hold reserved code points. Work id tags
+// ("{openlibrary-OL45804W}") are not part of the title.
 func ebookDisplayTitleFromPath(filePath string) string {
-	return fspath.Display(ebookTitleFromPath(filePath))
+	title, _ := bookid.CutWorkTags(fspath.Display(ebookTitleFromPath(filePath)))
+	return title
 }
 
 // ebookAuthorFromPath recovers an author for libraries that shelve books as
