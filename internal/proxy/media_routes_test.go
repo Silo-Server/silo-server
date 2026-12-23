@@ -1,15 +1,31 @@
 package proxy
 
 import (
+	"flag"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Silo-Server/silo-server/internal/noderouting"
+	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
+
+var updateRouteManifest = flag.Bool("update-route-manifest", false, "update checked-in route manifest")
+
+func TestMediaRouteManifest(t *testing.T) {
+	declareProxyMediaRoutes()
+	makeRouter := func() chi.Routes {
+		return NewServer(testRuntime(), nodesessions.NewReportingTracker("", "", "")).router()
+	}
+	assertMediaManifest(t, []chi.Routes{makeRouter(), makeRouter()}, proxyMediaRoutes, "testdata/media_routes.txt")
+}
 
 func TestProxyTokenRoutesEnforceCommittedProxyEgress(t *testing.T) {
 	const secret = "proxy-route-secret"
@@ -95,5 +111,33 @@ func TestProxyTokenRoutesEnforceCommittedProxyEgress(t *testing.T) {
 	siblingResponse := socketProxyRequest(t, siblingServer.Client(), http.MethodGet, siblingServer.URL+"/stream/direct/"+proxyToken, nil)
 	if siblingResponse.status != http.StatusServiceUnavailable {
 		t.Fatalf("sibling proxy status = %d, want 503; body = %q", siblingResponse.status, siblingResponse.body)
+	}
+}
+
+func assertMediaManifest(t *testing.T, fixtures []chi.Routes, declared []streamtelemetry.MediaRoute, path string) {
+	t.Helper()
+	actual, err := streamtelemetry.BuildRouteManifest(fixtures, declared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *updateRouteManifest {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(actual), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != actual {
+		t.Fatalf("route manifest changed; inspect it and run go test . -update-route-manifest")
+	}
+	for _, route := range declared {
+		if !route.Enrolled || route.Capture == nil {
+			t.Fatalf("proxy route not fully enrolled: %s %s", route.Method, route.Pattern)
+		}
 	}
 }

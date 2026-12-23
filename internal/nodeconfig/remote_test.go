@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"sync"
 	"testing"
@@ -109,9 +110,13 @@ func TestRemoteServesTheDocumentsStreamTokenKeys(t *testing.T) {
 		t.Fatal("a key rotation replaced the Config, which makes handlers refuse work in flight")
 	}
 
-	// A failed poll keeps the keys the proxy holds.
-	core.fail(errCoreDown)
-	if err := remote.ForceReload(t.Context()); err == nil || len(remote.StreamTokenKeys()) != 2 {
-		t.Fatal("a failed read dropped the keys")
+	// A failed poll keeps the keys the proxy holds. A throttled one does not
+	// report the node's key rejected, which would take a healthy node out of
+	// routing.
+	for _, failure := range []error{errCoreDown, &nodecontrol.StatusError{Path: nodecontrol.PathConfig, Status: http.StatusTooManyRequests}} {
+		core.fail(failure)
+		if err := remote.ForceReload(t.Context()); err == nil || len(remote.StreamTokenKeys()) != 2 || remote.KeyRejected() {
+			t.Fatalf("after %v: error %v, %d keys, key rejected %v; want an error and nothing changed", failure, err, len(remote.StreamTokenKeys()), remote.KeyRejected())
+		}
 	}
 }

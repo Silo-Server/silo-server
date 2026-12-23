@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // Under a healthy library root, a symlink into a lost mount says nothing about
@@ -41,5 +42,32 @@ func TestPreflightPlaybackFileKeepsFilesBehindDanglingLinks(t *testing.T) {
 				t.Fatalf("marked ids = %v, want %v", marker.ids, tc.wantMarked)
 			}
 		})
+	}
+}
+
+// With the requested version on an offline drive, a start that leaves the
+// version to the server plays the one on a healthy drive, and marks nothing
+// missing.
+func TestStartPlaybackV2PlaysAnotherVersionWhenRequestedOneIsOutOfReach(t *testing.T) {
+	offline := filepath.Join(t.TempDir(), "unmounted")
+	source := v3HandlerFixtureFile(t)
+	alternate := lowerAlternateFileV3(source)
+	source.FilePath = filepath.Join(offline, "Movie", "movie.mp4")
+
+	marker := &recordingMissingMarker{roots: []string{offline}}
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.MissingMarker = marker
+
+	response := startPlaybackDecisionV2(t, handler, marshalV3StartRequest(t, v3HandlerStartRequest()))
+
+	plan := response.PlaybackPlan
+	if plan == nil || plan.EffectiveMediaFileID != alternate.ID || plan.RequestedMediaFileID != source.ID {
+		t.Fatalf("terminal = %#v, plan = %#v, want version %d in place of %d", response.Terminal, plan, alternate.ID, source.ID)
+	}
+	if len(marker.ids) != 0 {
+		t.Fatalf("marked ids = %v, want none", marker.ids)
 	}
 }

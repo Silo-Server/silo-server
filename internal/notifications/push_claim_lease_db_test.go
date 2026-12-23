@@ -359,3 +359,30 @@ func (h *pushLeaseHarness) checkRelayErrorCode(t *testing.T, id, code string) {
 		t.Errorf("attempt lost the relay error code %q", code)
 	}
 }
+
+// A phone registered again under another profile, or another account's profile
+// of the same ID, no longer gets the old owner's queued push.
+func TestPushReassignedBeforeReplayDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	h.relay = func(*http.Request) (*http.Response, error) {
+		t.Error("the old owner's push was sent")
+		return relayResponse(http.StatusOK, "{}"), nil
+	}
+	_, other := seedPushScopeAccounts(t, h.pool, h.prefix+"-other")
+	for name, owner := range map[string]struct {
+		account int
+		profile string
+	}{
+		"profile": {h.account, "sibling"},
+		"account": {other, "default"},
+	} {
+		attempt := h.claim(t, h.prefix+"-"+name)
+		if _, err := h.pool.Exec(t.Context(), `UPDATE push_devices SET user_id=$2, profile_id=$3 WHERE id=$1`, h.device.ID, owner.account, owner.profile); err != nil {
+			t.Fatal(err)
+		}
+		row := h.sender.processAttempt(t.Context(), attempt)
+		if row == nil || row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || *row.UpstreamReason != "device_reassigned" {
+			t.Fatalf("%s: %+v, want the push failed as device_reassigned", name, row)
+		}
+	}
+}

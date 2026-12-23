@@ -99,3 +99,70 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 		t.Fatal("the wrong secrets that revoked a pairing left the node it created")
 	}
 }
+
+// The address commit is refused when the node's key or address changed after
+// the check, and a confirmation enables the node only at the URL its check
+// reached: a check that raced either change proved nothing about the node the
+// server would now send media work to.
+func TestCommitAddressFencedDB(t *testing.T) {
+	pool := nodeKeyTestPool(t)
+	ctx := t.Context()
+	store, repo, admin := NewPairingStore(pool, testDataCipher(t)), NewRepository(pool), NewAdminConfigurationStore(pool)
+	now := time.Now()
+	p, secret, err := store.Mint(ctx, MintPairingInput{CoreURL: "http://192.0.2.10:8090", Name: "pairing test", BinarySHA256: "ab"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanupPairing(t, store, repo, p.ID)
+	redeem := func() int {
+		t.Helper()
+		redeemed, err := store.Redeem(ctx, RedeemInput{ID: p.ID, Secret: secret, InstallID: "install-a", Port: 8100}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return redeemed.NodeID
+	}
+	nodeID := redeem()
+	observe := func() (seen NodeAddress, keyCiphertext string) {
+		t.Helper()
+		mode, nodeURL, envManaged, err := store.NodeAddressMode(ctx, nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, keyCiphertext, err = store.NodeCheckKey(ctx, nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NodeAddress{Mode: mode, URL: nodeURL, EnvManagedURL: envManaged}, keyCiphertext
+	}
+
+	seen, staleKey := observe()
+	redeem() // rotates the key
+	checked := nodeKeyTestURL("paired")
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: checked, KeyCiphertext: staleKey, Seen: seen}, now); !errors.Is(err, ErrNodeKeyChanged) {
+		t.Fatalf("commit with a stale key = %v, want ErrNodeKeyChanged", err)
+	}
+	seen, key := observe()
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: checked, KeyCiphertext: key, Seen: seen}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	// An administrator sets the URL while another check is in flight.
+	seen, _ = observe()
+	adminURL := nodeKeyTestURL("paired-admin")
+	if _, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &adminURL}, func(int64) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: key, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
+		t.Fatalf("commit after the URL changed during the check = %v, want ErrNodeAddressChanged", err)
+	}
+	if err := store.ConfirmAndEnable(ctx, p.ID, nodeID, VerifiedNode{URL: checked, KeyCiphertext: key}, now); !errors.Is(err, ErrNodeAddressChanged) {
+		t.Fatalf("confirm after the URL changed = %v, want ErrNodeAddressChanged", err)
+	}
+	if node, err := repo.GetByID(ctx, nodeID); err != nil || node.Enabled || node.URL != adminURL {
+		t.Fatalf("after the refusals the node is %+v (%v), want disabled at the administrator's URL", node, err)
+	}
+	if err := store.ConfirmAndEnable(ctx, p.ID, nodeID, VerifiedNode{URL: adminURL, KeyCiphertext: key}, now); err != nil {
+		t.Fatalf("confirm at the administrator's URL: %v", err)
+	}
+}

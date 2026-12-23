@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -170,5 +171,33 @@ func TestProxyAuthorizeRefusalIsNotTheProxysOwn(t *testing.T) {
 	}
 	if rejected := f.rejected.Load(); rejected != 0 {
 		t.Fatalf("a refused viewer told the proxy its key was rejected %d time(s)", rejected)
+	}
+}
+
+// A proxy that spends its authorize budget, which viewers without a
+// credential can make it do, is still answered on every other proxy route:
+// the revocation sync, relay permits and the download budget each spend
+// another budget.
+func TestProxyAuthorizeFloodLeavesTheOtherRoutesTheirBudgets(t *testing.T) {
+	served := &proxyAuthorities{decision: &ProxyAuthorizeResponse{Refusal: &ProxyGrantRefusal{Status: http.StatusUnauthorized, Code: "unauthorized"}}}
+	f := newProxyRouteFixture(t, served.options())
+	now := time.Now()
+	f.server.now = func() time.Time { return now }
+	for _, route := range proxyRoutes {
+		calls, want := 1, http.StatusOK
+		switch route.path {
+		case PathProxyAuthorize:
+			// First in proxyRoutes: the flood runs before the others are asked.
+			calls, want = proxyAuthorizeBurst+1, http.StatusTooManyRequests
+		case PathProxyArtifactMissing:
+			continue
+		}
+		var status int
+		for range calls {
+			status = f.serve(2, f.proxyKey, http.MethodPost, route.path, route.body, nil).Code
+		}
+		if status != want {
+			t.Errorf("%s after %d calls: %d, want %d", route.path, calls, status, want)
+		}
 	}
 }

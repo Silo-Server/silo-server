@@ -10,6 +10,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/capability"
 
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
@@ -55,6 +56,12 @@ type seqFakeClient struct {
 func (c *seqFakeClient) Manifest() *pluginv1.PluginManifest { return c.manifest }
 func (c *seqFakeClient) AuthProvider(string) (*pluginhost.AuthProviderClient, error) {
 	return nil, nil
+}
+
+// NetworkAccessProvider answers a client that holds no ingress token, as one
+// of a process the host has since replaced holds none that is current.
+func (c *seqFakeClient) NetworkAccessProvider(string) (*pluginhost.NetworkAccessProviderClient, error) {
+	return &pluginhost.NetworkAccessProviderClient{}, nil
 }
 
 func (h *seqFakeHost) Start(_ context.Context, req pluginhost.StartRequest) (pluginClient, error) {
@@ -311,5 +318,40 @@ func TestResidentSupervisorNewGenerationNeverAdoptsInFlightOlderLaunch(t *testin
 	}
 	if len(stopped) != 1 || stopped[0] != 1 {
 		t.Fatalf("stopped seqs = %v, want the adopted generation 1 process (seq 1) stopped exactly once", stopped)
+	}
+}
+
+// A provider call that was in flight while its process was replaced must not
+// publish what the old process answered: the origin it names is no longer
+// served, and the origin check and node health read this status.
+func TestNetworkAccessLateRPCDoesNotRestoreRevokedOrReplacedStatus(t *testing.T) {
+	f := newResidentFixture(t, ResidentOptions{})
+	f.host.open()
+	broker := netaccess.NewBroker()
+	f.service.SetNetworkAccessStatusSink(broker)
+	f.service.StartResidents(t.Context())
+	waitState(t, f.service, 5, "running", running)
+	old, err := broker.Issue(5, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := NetworkAccessProvider{InstallationID: 5, CapabilityID: "stub", Provider: "stub"}
+
+	f.service.applyNetworkAccess(t.Context(), provider, func(context.Context, *pluginhost.NetworkAccessProviderClient) (*pluginv1.NetworkAccessStatus, error) {
+		// The answer arrives, then the process is replaced before the caller
+		// can publish it.
+		broker.Revoke(5, old)
+		fresh, err := broker.Issue(5, "stub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		broker.ReportFor(5, fresh, netaccess.Status{InstallationID: 5, Provider: "stub", State: netaccess.StateDisconnected})
+		return &pluginv1.NetworkAccessStatus{State: netaccess.StateConnected, Origin: "https://old.example.test"}, nil
+	})
+	if got, ok := broker.Status.Get(5); !ok || got.State != netaccess.StateDisconnected {
+		t.Fatalf("status after the late answer = %+v %v, want the replacement's", got, ok)
+	}
+	if origins := broker.Status.ConnectedOrigins(); len(origins) != 0 {
+		t.Fatalf("the replaced process's origin is advertised: %v", origins)
 	}
 }

@@ -451,3 +451,26 @@ func deliveryRecipients(t *testing.T, pool *pgxpool.Pool, where string) []string
 	}
 	return profiles
 }
+
+// A profile that muted the series gets no delivery, so no channel sees the
+// episode. The mute of a profile with the same ID on another account mutes
+// nobody here.
+func TestFanoutSkipsProfilesThatMutedTheSeries(t *testing.T) {
+	pool := inboxPageDB(t)
+	c := seedAccessCatalog(t, pool)
+	seedFanoutEvent(t, pool, c, []string{"open", "muted"})
+	s := &System{Interests: NewInterestRepository(pool)}
+	if err := s.MuteSeries(t.Context(), 1, "muted", c.series); err != nil {
+		t.Fatalf("MuteSeries: %v", err)
+	}
+	if err := s.MuteSeries(t.Context(), 2, "open", c.series); err != nil {
+		t.Fatalf("MuteSeries on another account: %v", err)
+	}
+
+	if _, err := newAccessFanoutWorker(pool, scopeByProfile{"open": {}, "muted": {}}).processBatch(t.Context()); err != nil {
+		t.Fatalf("processBatch: %v", err)
+	}
+	if got := deliveryRecipients(t, pool, `true`); !slices.Equal(got, []string{"open"}) {
+		t.Fatalf("deliveries = %v, want only open", got)
+	}
+}

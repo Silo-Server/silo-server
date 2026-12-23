@@ -100,6 +100,19 @@ func TestReplaceFailedIsScopedToRequesterDatabase(t *testing.T) {
 	if _, err := repo.GetRequest(ctx, "mine-other-title"); err != nil {
 		t.Fatalf("other title's failed row: %v, want kept", err)
 	}
+
+	// Failed requests did not count against the quota of one, and the
+	// re-request now fills it.
+	if _, err := repo.CreateRequest(ctx, CreateRequestRecord{
+		ID:        "over-quota",
+		Input:     CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 606, Title: "Over quota"},
+		Status:    StatusPending,
+		Outcome:   OutcomeActive,
+		Requester: Viewer{UserID: 1},
+		Quota:     &QuotaCheck{UserID: 1, WindowStart: time.Now().Add(-time.Hour), MaxRequests: 1},
+	}); !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("request over the quota: err = %v, want ErrQuotaExceeded", err)
+	}
 }
 
 func TestApproveTwiceSubmitsOnce(t *testing.T) {

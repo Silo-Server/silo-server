@@ -1130,3 +1130,32 @@ func TestProxiedSegmentCompletionRequiresDownstreamAcknowledgement(t *testing.T)
 		t.Fatalf("acknowledged segment = %d, want 7", got)
 	}
 }
+
+// A source the core withdraws ends the session reading it: the process stops
+// and nothing is served from it again.
+func TestWithdrawnSourceEndsItsSession(t *testing.T) {
+	const transportID = "withdrawn-transport"
+	server := newTestServer(t)
+	useFakeFFmpeg(t, server, "#!/bin/sh\nwhile :; do sleep 0.1; done\n")
+	coreOf(server).resolve(transportID, resolutionOf(*nativeTransportCard("viewer", transportID)))
+	session, err := server.reconstructLost(requestWithToken(transportID, "relay-token"), transportID, 5)
+	if err != nil || session == nil {
+		t.Fatalf("set up running job: session = %v, err = %v", session, err)
+	}
+	t.Cleanup(func() { _ = session.CloseProcess() })
+	opened := sourcesOf(server).opened
+	if len(opened) != 1 {
+		t.Fatalf("sources opened = %d, want 1", len(opened))
+	}
+
+	opened[0].cancel(&nodesource.StatusError{Op: "renew", Status: http.StatusGone})
+
+	select {
+	case <-session.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the process still runs after the core withdrew its source")
+	}
+	if server.hostsSession(transportID) {
+		t.Fatal("the node still serves a session whose source was withdrawn")
+	}
+}

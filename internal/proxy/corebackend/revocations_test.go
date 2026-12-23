@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -402,4 +403,29 @@ func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
 		t.Fatalf("the late answer was served: %+v, want 410", refusal)
 	}
 	mustRefuse(t, grants, "play-1", "token", http.StatusGone)
+}
+
+// On a proxy with more recent ids than one sync call lists, an open
+// response's id and login go out in the first call, so a later call that
+// fails cannot leave them unasked and the response streaming after a stop or a
+// revoked login. The login comes from the response itself: the grant that
+// authorized it leaves the cache long before the response ends.
+func TestReconcileListsOpenResponsesFirst(t *testing.T) {
+	core := newSyncCore()
+	streams := playback.NewOpenStreams()
+	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
+	now := time.Now()
+	for i := range nodecontrol.MaxProxySyncEntries + 500 {
+		rev.recent["recent-"+strconv.Itoa(i)] = recentID{lastUse: now}
+	}
+	_, release := streams.Watch(playback.OpenStream{SessionID: "open-1", UserID: 7, LoginSessionID: "login-1"})
+	defer release()
+	core.set(func(c *syncCore) { c.syncErr = errors.New("context deadline exceeded") })
+	_ = rev.Reconcile(t.Context())
+	if len(core.requests) == 0 || !slices.Contains(core.requests[0].Sessions, "open-1") {
+		t.Fatal("the open response's session was not in the first sync call")
+	}
+	if login := (nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "login-1"}); !slices.Contains(core.requests[0].Logins, login) {
+		t.Fatalf("logins in the first sync call = %v, want the open response's", core.requests[0].Logins)
+	}
 }

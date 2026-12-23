@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -98,5 +99,34 @@ func TestRebindOrphanedRouterServersDatabase(t *testing.T) {
 	}
 	if again, err := repo.RebindOrphanedIntegrations(ctx); err != nil || len(again) != 0 {
 		t.Fatalf("second rebind = %v, %v, want nothing", again, err)
+	}
+}
+
+// A delete that runs after the plugin is installed again but before the
+// lifecycle hook rebinds the server must not fail requests the reinstalled
+// plugin still tracks: the delete rebinds the server and refuses as for any
+// bound server with live requests.
+func TestDeleteReinstalledRouterServerRebindsFirstDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 10, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "seerr", "seerr", 10)
+	insertLifecycleRequest(t, repo, "tracked", 1, 101, StatusQueued)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_request_targets (request_id, integration_id, quality, status, download_phase)
+		VALUES ('tracked', 'seerr', '1080p', 'downloading', 'downloading')`); err != nil {
+		t.Fatal(err)
+	}
+	uninstallRouterPlugin(t, pool, 10)
+	installRouterPlugin(t, pool, 20, "silo.requests.seerr", "seerr")
+
+	if err := repo.DeleteIntegration(ctx, "seerr"); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("delete reinstalled server: err = %v, want ErrInvalidState", err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM media_request_targets WHERE request_id = 'tracked'`).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "downloading" {
+		t.Fatalf("tracked target = %s, want downloading", status)
 	}
 }

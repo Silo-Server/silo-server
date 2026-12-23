@@ -463,3 +463,53 @@ func TestQueuedPushStopsWhenTheRegisteringLoginEndsDB(t *testing.T) {
 		t.Fatalf("relay calls after the revoke = %d, want 1", relayed.Load())
 	}
 }
+
+// Retirement needs no login session: the installation key is its only proof.
+// Another key leaves the phone registered, and the phone's own key stops its
+// deliveries.
+func TestRetireApplePushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
+	repo, pool := newPushDeviceTestRepo(t)
+	key := func(fill string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat(fill, 32)))
+	}
+	cmd := ApplePushCommand{UserID: 7, ProfileID: "profile", InstallationKey: key("k"), Generation: 1, ApplePushRegistrationInput: validApplePushInput()}
+	if _, err := repo.ApplyApplePush(t.Context(), cmd, testPushCipher(t)); err != nil {
+		t.Fatal(err)
+	}
+	requireRetireNeedsKey(t, pool, func(installationKey string) error {
+		_, err := repo.RetireApplePush(t.Context(), ApplePushRetirement{DeviceID: cmd.DeviceID, InstallationKey: installationKey, Generation: 2})
+		return err
+	}, key("k"), key("x"))
+}
+
+func TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
+	repo, pool := newPushDeviceTestRepo(t)
+	key := func(fill string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat(fill, 32)))
+	}
+	cmd := AndroidPushCommand{UserID: 7, ProfileID: "default", DeviceID: "phone", InstallationKey: key("k"), Generation: 1, Token: strings.Repeat("a", 64), PushMode: PushModePrivatePush}
+	if _, err := repo.ApplyAndroidPush(t.Context(), cmd, testPushCipher(t)); err != nil {
+		t.Fatal(err)
+	}
+	requireRetireNeedsKey(t, pool, func(installationKey string) error {
+		_, err := repo.RetireAndroidPush(t.Context(), AndroidPushRetirement{DeviceID: cmd.DeviceID, InstallationKey: installationKey, Generation: 2})
+		return err
+	}, key("k"), key("x"))
+}
+
+func requireRetireNeedsKey(t *testing.T, pool *pgxpool.Pool, retire func(installationKey string) error, own, other string) {
+	t.Helper()
+	registered := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM push_devices WHERE enabled`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := retire(other); !errors.Is(err, ErrPushInstallationProof) || registered() != 1 {
+		t.Fatalf("retirement with another key = %v with %d phones registered, want ErrPushInstallationProof and 1", err, registered())
+	}
+	if err := retire(own); err != nil || registered() != 0 {
+		t.Fatalf("retirement = %v with %d phones registered, want 0", err, registered())
+	}
+}

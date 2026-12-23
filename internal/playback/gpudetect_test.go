@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 type hwAccelTestEnv struct {
@@ -304,5 +306,20 @@ func TestResolveHWAccelWithFFmpegDarwinAllowsH264OnlyVideoToolbox(t *testing.T) 
 	}
 	if ok, _ := videoToolboxSupportsTargetCodec(ffmpeg.path, "hevc"); ok {
 		t.Fatal("HEVC target unexpectedly accepted without hevc_videotoolbox")
+	}
+}
+
+// A hardware tone-map recipe never retries as a software encode, for a live
+// start or a download: changing only the encoder would drop the conversion
+// graph and publish an unconverted picture tagged SDR.
+func TestStartupRetryKeepsHardwareToneMapBackend(t *testing.T) {
+	setupHWAccelTest(t)
+	opts := TranscodeOpts{HWAccel: transcodeHWVideoToolbox, SourceVideoCodec: "hevc", TargetCodecVideo: "h264"}
+	if got := StartupRetryHWAccel(opts); got != transcodeHWNone {
+		t.Fatalf("ordinary VideoToolbox retry = %q, want %q", got, transcodeHWNone)
+	}
+	opts.ToneMapMode = tonemap.ModeHardware
+	if got := StartupRetryHWAccel(opts); got != transcodeHWVideoToolbox {
+		t.Fatalf("hardware tone-map retry = %q, want %q", got, transcodeHWVideoToolbox)
 	}
 }

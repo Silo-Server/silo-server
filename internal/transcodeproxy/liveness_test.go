@@ -182,3 +182,44 @@ func TestDoNodeFailsHungBodyRead(t *testing.T) {
 		}
 	})
 }
+
+// TestDoNodeKeepsCallWhenOneProbeIsLost pins the retry: a live node whose first
+// probe goes unanswered (a lost packet) but answers the retry keeps its call.
+func TestDoNodeKeepsCallWhenOneProbeIsLost(t *testing.T) {
+	shortLiveness(t)
+	var probes atomic.Int32
+	retried := make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/health" {
+			switch probes.Add(1) {
+			case 1:
+				<-r.Context().Done()
+				return
+			case 2:
+				close(retried)
+			}
+			_, _ = io.WriteString(w, "{}")
+			return
+		}
+		// Answer only once the lost probe has been retried.
+		select {
+		case <-retried:
+		case <-r.Context().Done():
+			return
+		}
+		_, _ = io.WriteString(w, "segment")
+	}))
+	t.Cleanup(node.Close)
+
+	resp, err := nodeGet(t, boundedContext(t), node.URL)
+	if err != nil {
+		t.Fatalf("live node with one lost probe failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if got := probes.Load(); got < 2 {
+		t.Fatalf("probes = %d, want the lost probe retried", got)
+	}
+	if _, known := notAnswering.Load(nodepool.NormalizeNodeURL(node.URL)); known {
+		t.Fatal("a node that answered the retry is remembered as hung")
+	}
+}
