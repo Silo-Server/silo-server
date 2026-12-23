@@ -142295,6 +142295,18 @@
       "value": "Отдалечено"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Медията се предава през директна връзка между устройството и този сървър."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

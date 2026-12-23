@@ -652,6 +652,11 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
   return totals;
 }
 
+/** True when the session's media travels over Silo Direct, which is not direct play. */
+export function isSiloDirectSession(session: Pick<AdminSession, "media_transport">): boolean {
+  return session.media_transport === "direct";
+}
+
 /**
  * Whether the route column says anything a row's location doesn't: some
  * session runs on or streams through a proxy or transcode node, uses a

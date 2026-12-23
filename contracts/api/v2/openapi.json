@@ -23895,6 +23895,14 @@
             "description": "Episode or item title, as admin playback history names it; empty when the item is no longer in the catalog",
             "type": "string"
           },
+          "media_transport": {
+            "description": "Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions.",
+            "enum": [
+              "regular",
+              "direct"
+            ],
+            "type": "string"
+          },
           "media_type": {
             "description": "episode, or the catalog item type; empty when unknown",
             "type": "string"
@@ -24272,6 +24280,10 @@
           },
           "lifecycle_events": {
             "description": "The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq",
+            "type": "boolean"
+          },
+          "media_transport": {
+            "description": "Rows may carry media_transport",
             "type": "boolean"
           },
           "network_access_route": {

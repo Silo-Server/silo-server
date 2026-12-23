@@ -130807,6 +130807,18 @@
       "value": "远程"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "媒体通过设备与此服务器之间的直接连接传输。"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

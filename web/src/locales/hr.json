@@ -154013,6 +154013,18 @@
       "value": "Udaljeno"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Mediji se prenose izravnom vezom između uređaja i ovog poslužitelja."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

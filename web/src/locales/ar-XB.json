@@ -148885,6 +148885,18 @@
       "value": "\u200F\u202ERemote\u202C"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo Direct\u202C"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMedia travels over a direct connection between the device and this server.\u202C"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

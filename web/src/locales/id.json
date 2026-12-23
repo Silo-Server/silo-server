@@ -129871,6 +129871,18 @@
       "value": "Jarak jauh"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media dikirim melalui koneksi langsung antara perangkat dan server ini."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

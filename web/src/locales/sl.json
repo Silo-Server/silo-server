@@ -166085,6 +166085,18 @@
       "value": "Oddaljeno"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Mediji potujejo prek neposredne povezave med napravo in tem strežnikom."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

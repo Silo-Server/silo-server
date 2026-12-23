@@ -153718,6 +153718,18 @@
       "value": "Remota"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "El contenido viaja por una conexión directa entre el dispositivo y este servidor."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
