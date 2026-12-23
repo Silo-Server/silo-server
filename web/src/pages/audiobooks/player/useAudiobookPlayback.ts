@@ -565,13 +565,17 @@ export function useAudiobookPlayback({
       reportRef.current(target);
       return;
     }
-    if (samePart && !canSeekAnywhereRef.current) {
-      // A forward-only stream reaches the new position only by starting again.
+    if (samePart) {
+      // The loaded stream cannot seek there: it is forward-only, still loading
+      // or over. Start again. The old stream's timeline stays until the new
+      // plan arrives, so another seek before then also starts again.
+      pausedAtRef.current = null;
       setSourceRevision((revision) => revision + 1);
+    } else {
+      timelineOffsetSecondsRef.current = 0;
+      canSeekAnywhereRef.current = true;
     }
     pendingLocalSeekRef.current = local;
-    timelineOffsetSecondsRef.current = 0;
-    canSeekAnywhereRef.current = true;
     autoPlayPendingRef.current = autoPlay;
     setBuffered(null);
     setActiveFileIndex(index);

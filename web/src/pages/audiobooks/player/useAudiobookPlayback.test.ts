@@ -371,10 +371,16 @@ describe("useAudiobookPlayback", () => {
       progress_persistence: "client",
     });
 
-    // A chapter picked on the book page.
+    const lastStart = () => JSON.parse(String(startCalls().at(-1)?.[1]?.body)).start_position;
+
+    // A chapter picked on the book page, then a seek before its stream loads.
     startAt(500);
     await flushAsyncWork();
-    expect(JSON.parse(String(startCalls()[2]?.[1]?.body))).toMatchObject({ start_position: 500 });
+    expect(lastStart()).toBe(500);
+    startAt(100);
+    act(() => onPlayback.mock.lastCall?.[0].seekTo(200));
+    await flushAsyncWork();
+    expect(lastStart()).toBe(200);
 
     // Smart rewind on resume: the stream it starts must play.
     const play = vi.spyOn(audio, "play").mockResolvedValue(undefined);
@@ -383,7 +389,7 @@ describe("useAudiobookPlayback", () => {
     vi.advanceTimersByTime(60_000);
     act(() => onPlayback.mock.lastCall?.[0].togglePlay());
     await flushAsyncWork();
-    expect(startCalls()).toHaveLength(4);
+    expect(lastStart()).toBeLessThan(200);
     play.mockClear();
     fireEvent.loadedMetadata(audio);
     expect(play).toHaveBeenCalledOnce();
