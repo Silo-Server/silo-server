@@ -2863,7 +2863,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
 	}
-	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
+	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, playbackEnd{}) }
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
 		// actually played. Abort without history or a provider notice.
@@ -6134,7 +6134,7 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 		}
 		if sessionRollbackErr != nil {
 			slog.ErrorContext(r.Context(), "protocol v3 replacement rollback failed", "session", sessionID, "error", sessionRollbackErr)
-			_ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID, "")
+			_ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID, playbackEnd{})
 		}
 		if errors.Is(err, playback.ErrReplanSupersededV3) {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "A newer replacement plan is already active")

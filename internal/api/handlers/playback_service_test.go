@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -74,7 +75,7 @@ func newPlaybackServiceFixture(t *testing.T) *playbackServiceFixture {
 // stopAttemptAs ends a session's attempt row the way a server-side end does.
 func stopAttemptAs(h *PlaybackHandler, sessionID, stopID string) {
 	ctx := context.Background()
-	claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID).finish(ctx, sessionID, "")
+	claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID, playback.StopMetadata{}).finish(ctx, sessionID, "")
 }
 
 func assertPlaybackOperationError(t *testing.T, err error, status int, code string) {
@@ -233,7 +234,7 @@ func TestNativePlaybackStopFinalizesAfterSenderDisconnects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, first, err := attempts.StopAttempt(t.Context(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 900})
+	receipt, first, err := attempts.StopAttempt(t.Context(), f.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 900}, playback.StopMetadata{})
 	if err != nil || !first {
 		t.Fatalf("accept stop: %+v, %v", receipt, err)
 	}
@@ -396,7 +397,7 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 	stopID := uuid.NewString()
-	if _, first, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil || !first {
+	if _, first, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil, playback.StopMetadata{}); err != nil || !first {
 		t.Fatalf("seed stop: first=%v err=%v", first, err)
 	}
 	if _, err := f.manager.GetSession(f.session.ID); err != nil {
@@ -409,7 +410,7 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("replay left the live session serving: %v", err)
 	}
-	receipt, first, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
+	receipt, first, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
 	if err != nil || first || !receipt.Finalized {
 		t.Fatalf("receipt after replay = %+v first=%v err=%v", receipt, first, err)
 	}
@@ -424,12 +425,12 @@ func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
 			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 			remoteStop := uuid.NewString()
-			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, remoteStop, &playback.ProgressSampleV3{Sequence: 9, Position: 900}); err != nil {
+			if _, _, err := store.StopAttempt(context.Background(), f.session.ID, remoteStop, &playback.ProgressSampleV3{Sequence: 9, Position: 900}, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 			f.handler.handleExpiredSession(f.session)
 			synctest.Wait()
-			receipt, _, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
+			receipt, _, err := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -523,7 +524,7 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
 	stopID := uuid.NewString()
-	if _, _, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil); err != nil {
+	if _, _, err := store.StopAttempt(context.Background(), f.session.ID, stopID, nil, playback.StopMetadata{}); err != nil {
 		t.Fatal(err)
 	}
 	// Hold the claim as a dead replica would, then replay under a bounded
@@ -541,12 +542,12 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); err != nil {
 		t.Fatalf("a replay that lost the claim must not tear the session down: %v", err)
 	}
-	if replay, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil); replay.Finalized {
+	if replay, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{}); replay.Finalized {
 		t.Fatalf("a replay that lost the claim finalized the receipt: %+v", replay)
 	}
 	// Once the lease lapses the next replay finishes the job exactly once.
 	// Rewrite the stored receipt with an already-expired lease, as time would.
-	receipt, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
+	receipt, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
 	receipt.FinalizingUntil = time.Now().Add(-time.Second)
 	if err := store.RecordStopReceipt(context.Background(), f.session.ID, receipt); err != nil {
 		t.Fatal(err)
@@ -558,7 +559,7 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	if _, err := f.manager.GetSession(f.session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("finalization did not run after the lease lapsed: %v", err)
 	}
-	finalized, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil)
+	finalized, _, _ := store.StopAttempt(context.Background(), f.session.ID, uuid.NewString(), nil, playback.StopMetadata{})
 	if !finalized.Finalized {
 		t.Fatalf("receipt not finalized: %+v", finalized)
 	}
@@ -840,7 +841,7 @@ func nativeTerminateRaceCases(t *testing.T) []nativeEndRaceCase {
 			if err := f.manager.StopSession(f.session.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
+			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -852,7 +853,7 @@ func nativeTerminateRaceCases(t *testing.T) []nativeEndRaceCase {
 				t.Fatal(err)
 			}
 			f.handler.PlanStoreV3 = &lostClaimReplyPlanStoreV3{MemoryPlanStoreV3: memory}
-			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
+			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 			// The end is finalized: a later stop replays it and writes nothing.
@@ -1169,4 +1170,53 @@ func (s *failingReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID stri
 	}
 	s.okReads--
 	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}
+
+// brokenAttemptStoreV3 fails attempt reads, or the stop itself.
+type brokenAttemptStoreV3 struct {
+	*playback.MemoryPlanStoreV3
+	readFails bool
+}
+
+func (s brokenAttemptStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	if s.readFails {
+		return nil, errors.New("read failed")
+	}
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}
+
+func (brokenAttemptStoreV3) StopAttempt(context.Context, string, string, *playback.ProgressSampleV3, playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
+	return playback.StopReceiptV3{}, false, errors.New("reply lost")
+}
+
+// TestAdminEndWithUnknownWinnerRecordsNoCause: when the attempt could not be
+// read or stopped, another end may already have won it, so neither a terminate
+// nor a confirmed stop may claim its cause.
+func TestAdminEndWithUnknownWinnerRecordsNoCause(t *testing.T) {
+	meta := playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")
+	for name, end := range map[string]func(f *playbackServiceFixture) error{
+		"terminate": func(f *playbackServiceFixture) error {
+			return f.handler.endSessionAsAdmin(context.Background(), f.session.ID, meta)
+		},
+		"confirmed stop": func(f *playbackServiceFixture) error {
+			f.handler.recordRealtimeStoppedSession(context.Background(), f.session, meta)
+			return nil
+		},
+	} {
+		for _, readFails := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/readFails=%v", name, readFails), func(t *testing.T) {
+				f := newPlaybackServiceFixture(t)
+				admin := &recordingPlaybackAdminStore{}
+				f.handler.AdminStore = admin
+				f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+				f.handler.PlanStoreV3 = brokenAttemptStoreV3{MemoryPlanStoreV3: f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), readFails: readFails}
+				if err := end(f); err != nil {
+					t.Fatal(err)
+				}
+				if len(admin.history) != 1 || admin.history[0].EndReason != PlaybackEndTerminated || admin.history[0].EndMetadata != (playback.StopMetadata{}) {
+					t.Fatalf("admin history = %+v, want one terminated row without a cause", admin.history)
+				}
+			})
+		}
+	}
 }

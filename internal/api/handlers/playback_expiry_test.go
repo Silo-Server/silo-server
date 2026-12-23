@@ -62,7 +62,7 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			if tc.retried {
 				// The expiry stopped the attempt, and its finalizer died
 				// before recording the play.
-				if _, _, err := progressStore.StopAttempt(ctx, f.session.ID, expiredStopID(f.session.ID), nil); err != nil {
+				if _, _, err := progressStore.StopAttempt(ctx, f.session.ID, expiredStopID(f.session.ID), nil, playback.StopMetadata{}); err != nil {
 					t.Fatal(err)
 				}
 			}

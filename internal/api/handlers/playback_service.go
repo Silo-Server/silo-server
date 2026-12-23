@@ -589,7 +589,7 @@ func (h *PlaybackHandler) StopPlaybackV2(ctx context.Context, caller PlaybackCal
 	if command.Position != nil {
 		final = &playback.ProgressSampleV3{Sequence: command.Sequence, Position: *command.Position, IsPaused: command.IsPaused}
 	}
-	receipt, first, err := store.StopAttempt(ctx, sessionID, command.StopID, final)
+	receipt, first, err := store.StopAttempt(ctx, sessionID, command.StopID, final, playback.StopMetadata{})
 	switch {
 	case errors.Is(err, playback.ErrInvalidStopIDV3):
 		return PlaybackMutationView{}, playbackOperationError(http.StatusBadRequest, "bad_request", "A canonical stop_id is required")
@@ -638,7 +638,7 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 		// receipt is re-read each round so the lease judged is the one the
 		// store holds now, not the one read before the winner claimed.
 		for {
-			if replay, _, err := store.StopAttempt(ctx, sessionID, receipt.StopID, nil); err == nil {
+			if replay, _, err := store.StopAttempt(ctx, sessionID, receipt.StopID, nil, playback.StopMetadata{}); err == nil {
 				if replay.Finalized {
 					return replay
 				}
@@ -687,7 +687,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
 		h.releaseLocalPreparation(sessionID)
 	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
+	end := endForStop(sessionID, receipt)
 	accepted := receipt.Accepted
 	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
@@ -696,7 +696,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		position, paused = accepted.Position, accepted.IsPaused
 	}
 	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, end, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
 		}
@@ -744,14 +744,14 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		// where the play started.
 		applyAttemptPlanFacts(session, record, fromLiveRow)
 	}
-	result := h.recordStopHistory(ctx, session, reason)
+	result := h.recordStopHistory(ctx, session, end)
 	if result.WatchStateErr != nil {
 		return "", result.WatchStateErr
 	}
 	// The copy on another replica is dropped without telling providers, so
 	// the end recorded here does, unless its caller tells them itself.
 	if !leaveProviderNotice(ctx, result) {
-		h.notifyStoppedSession(ctx, session, result, reason)
+		h.notifyStoppedSession(ctx, session, result, end.Reason)
 	}
 	return result.HistoryID, nil
 }

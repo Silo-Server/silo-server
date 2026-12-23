@@ -56,7 +56,7 @@ func TestDeniedSessionMediaAnswersByHowTheSessionEnded(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			claimNativeEnd(context.Background(), store, deny, sessionID, tc.stopID(sessionID)).finish(context.Background(), sessionID, "")
+			claimNativeEnd(context.Background(), store, deny, sessionID, tc.stopID(sessionID), playback.StopMetadata{}).finish(context.Background(), sessionID, "")
 			var plans playback.PlanStoreV3 = store
 			if tc.storeDown {
 				plans = identityDownPlanStore{store}

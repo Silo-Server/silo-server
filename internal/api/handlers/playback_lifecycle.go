@@ -105,8 +105,9 @@ type playbackLifecycleStore interface {
 	// is false when nothing changed.
 	ConfirmLifecyclePause(ctx context.Context, sessionID string, paused bool, receivedSequence int64) (LifecycleTransition, bool, error)
 	// RecordEnd ends the session's lifecycle and records its admin history
-	// row in one transaction. The row takes the reason of the end that
-	// stopped the lifecycle first, which may be an earlier one than entry's.
+	// row in one transaction. The row takes the reason, cause and note of
+	// the end that stopped the lifecycle first, which may be an earlier one
+	// than entry's.
 	// ok is true only for the end that moved an announced session to
 	// stopped.
 	RecordEnd(ctx context.Context, entry AdminPlaybackHistoryEntry, frontend string) (LifecycleTransition, bool, error)
@@ -219,24 +220,25 @@ func (s *PGPlaybackAdminStore) RecordEnd(ctx context.Context, entry AdminPlaybac
 	err = tx.QueryRow(ctx, `
 		INSERT INTO playback_session_lifecycle
 			(session_id, frontend, state, end_reason, seq, user_id, profile_id, media_file_id,
-			 requested_media_file_id, started_at, updated_at)
-		VALUES ($1, $2, 'stopped', $3, nextval('playback_session_lifecycle_seq'), $4, $5, $6, $6, $7::timestamptz, NOW())
+			 requested_media_file_id, started_at, updated_at, end_cause, end_note)
+		VALUES ($1, $2, 'stopped', $3, nextval('playback_session_lifecycle_seq'), $4, $5, $6, $6, $7::timestamptz, NOW(), $8, $9)
 		ON CONFLICT (session_id) DO UPDATE SET
 			-- The number is taken under the row lock, not with the VALUES:
 			-- a pause that commits while this waits must stay lower.
 			state = 'stopped', end_reason = EXCLUDED.end_reason,
+			end_cause = EXCLUDED.end_cause, end_note = EXCLUDED.end_note,
 			seq = nextval('playback_session_lifecycle_seq'), updated_at = NOW()
 		WHERE playback_session_lifecycle.state <> 'stopped'
 		RETURNING seq, updated_at, xmax = 0`,
 		entry.SessionID, frontend, string(entry.EndReason), entry.UserID, entry.ProfileID, entry.MediaFileID,
-		entry.StartedAt).Scan(&t.Seq, &t.At, &inserted)
+		entry.StartedAt, nullableString(entry.EndMetadata.Cause), nullableString(entry.EndMetadata.Note)).Scan(&t.Seq, &t.At, &inserted)
 	won := err == nil && !inserted
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another end stopped the lifecycle first; the history row records
-		// its reason.
+		// its reason, cause and note.
 		var reason string
-		if err = tx.QueryRow(ctx, `SELECT seq, updated_at, end_reason FROM playback_session_lifecycle WHERE session_id = $1`,
-			entry.SessionID).Scan(&t.Seq, &t.At, &reason); err == nil {
+		if err = tx.QueryRow(ctx, `SELECT seq, updated_at, end_reason, COALESCE(end_cause, ''), COALESCE(end_note, '') FROM playback_session_lifecycle WHERE session_id = $1`,
+			entry.SessionID).Scan(&t.Seq, &t.At, &reason, &entry.EndMetadata.Cause, &entry.EndMetadata.Note); err == nil {
 			t.EndReason = PlaybackEndReason(reason)
 		}
 	}

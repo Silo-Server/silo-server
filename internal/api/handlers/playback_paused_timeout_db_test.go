@@ -191,8 +191,13 @@ func TestPausedTimeoutSweepEndsPausedSessionsDB(t *testing.T) {
 			t.Fatalf("%s: stop id = %q, want the paused timeout's", name, got)
 		}
 		var state string
-		if err := f.pool.QueryRow(t.Context(), `SELECT state FROM playback_session_lifecycle WHERE session_id = $1`, session).Scan(&state); err != nil {
+		var cause *string
+		if err := f.pool.QueryRow(t.Context(), `SELECT lc.state, h.end_cause FROM playback_session_lifecycle lc
+			LEFT JOIN admin_playback_history h ON h.session_id = lc.session_id::text WHERE lc.session_id = $1`, session).Scan(&state, &cause); err != nil {
 			t.Fatal(err)
+		}
+		if cause == nil || *cause != playback.EndCausePausedTimeout {
+			t.Fatalf("%s: end cause = %v, want the paused timeout", name, cause)
 		}
 		if rows, reason := f.history(t, session); rows != 1 || reason != string(PlaybackEndExpired) || state != "stopped" {
 			t.Fatalf("%s: %d history rows ending %s, lifecycle %s; want one expired and stopped", name, rows, reason, state)

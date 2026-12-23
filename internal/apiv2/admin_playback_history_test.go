@@ -3,6 +3,9 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -78,5 +81,34 @@ func adminPlaybackHistoryFixtureCases() []fixtureCase {
 func adminPlaybackHistoryDetailFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "get_admin_playback_history_entry_ok", operationID: opGetAdminPlaybackHistoryEntry, method: http.MethodGet, path: Prefix + "/admin/playback-history/sess-9007199254740993", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminPlaybackHistoryEntry", scenario: "Administrator playback history entry returns delivered route facts and source file metadata for one finalized session."},
+	}
+}
+
+type fakeAdminTerminate struct{ reason string }
+
+func (*fakeAdminTerminate) AdminTerminateAvailable() bool { return true }
+
+func (f *fakeAdminTerminate) Terminate(_ context.Context, in handlers.AdminTerminateInput) (handlers.AdminTerminateView, error) {
+	f.reason = in.Reason
+	return handlers.AdminTerminateView{SessionID: in.SessionID, DurableState: handlers.AdminTerminateDurableStopped, Delivery: handlers.AdminTerminateDeliveryNone}, nil
+}
+
+// TestTerminateReasonLimitCountsCharacters: the reason is limited to 1024
+// characters in any script, and a longer one is refused before anything ends.
+func TestTerminateReasonLimitCountsCharacters(t *testing.T) {
+	deps := pilotDeps(nil, nil)
+	svc := &fakeAdminTerminate{}
+	deps.AdminPlaybackTerminate = svc
+	h := newTestHandler(t, deps)
+	send := func(reason string) *httptest.ResponseRecorder {
+		return do(t, h, http.MethodPost, Prefix+"/admin/sessions/sess-1/terminate", `{"reason":"`+reason+`"}`, bearer(adminToken))
+	}
+	requireProblem(t, send(strings.Repeat("語", 1025)), TypeValidationFailed)
+	if svc.reason != "" {
+		t.Fatal("a refused reason still ended the session")
+	}
+	longest := strings.Repeat("語", 1024)
+	if rec := send(longest); rec.Code != http.StatusOK || svc.reason != longest {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -146,7 +146,7 @@ func TestPreparedPartyActivationDB(t *testing.T) {
 			}
 			h.LifecycleViews = interruptPartyStart{afterStart: func() {
 				if scenario == "stop before dispatch" {
-					_, _, err := h.PlanStoreV3.(playback.ProgressStoreV3).StopAttempt(ctx, r.SessionID, uuid.NewString(), nil)
+					_, _, err := h.PlanStoreV3.(playback.ProgressStoreV3).StopAttempt(ctx, r.SessionID, uuid.NewString(), nil, playback.StopMetadata{})
 					if err != nil {
 						t.Fatal(err)
 					}

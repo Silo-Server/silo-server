@@ -48,7 +48,7 @@ func (r finishHistoryReplica) holdCopy(t *testing.T, session playback.Session, p
 
 // expire finalizes this replica's copy the way idle cleanup does.
 func (r finishHistoryReplica) expire(session *playback.Session) {
-	r.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", "")
+	r.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", playbackEnd{})
 }
 
 func compatFinishSession() playback.Session {

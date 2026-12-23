@@ -22,12 +22,12 @@ func TestMemoryPlanStoreStopOnce(t *testing.T) {
 	if _, err := store.ApplyProgress(ctx, sessionID, ProgressSampleV3{Sequence: 2, Position: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.StopAttempt(ctx, sessionID, "nope", nil); !errors.Is(err, ErrInvalidStopIDV3) {
+	if _, _, err := store.StopAttempt(ctx, sessionID, "nope", nil, StopMetadata{}); !errors.Is(err, ErrInvalidStopIDV3) {
 		t.Fatalf("invalid id: %v", err)
 	}
 	stopID := uuid.NewString()
 	final := ProgressSampleV3{Sequence: 3, Position: 30}
-	receipt, first, err := store.StopAttempt(ctx, sessionID, stopID, &final)
+	receipt, first, err := store.StopAttempt(ctx, sessionID, stopID, &final, StopMetadata{})
 	if err != nil || !first || receipt.StopID != stopID || *receipt.Accepted != final {
 		t.Fatalf("first: %+v %v %v", receipt, first, err)
 	}
@@ -35,7 +35,7 @@ func TestMemoryPlanStoreStopOnce(t *testing.T) {
 	if err := store.RecordStopReceipt(ctx, sessionID, receipt); err != nil {
 		t.Fatal(err)
 	}
-	replay, first, err := store.StopAttempt(ctx, sessionID, uuid.NewString(), &ProgressSampleV3{Sequence: 9})
+	replay, first, err := store.StopAttempt(ctx, sessionID, uuid.NewString(), &ProgressSampleV3{Sequence: 9}, StopMetadata{})
 	if err != nil || first || replay != receipt {
 		t.Fatalf("replay: %+v %v %v", replay, first, err)
 	}
@@ -54,7 +54,7 @@ func TestMemoryPlanStoreStopOnce(t *testing.T) {
 	if _, err := store.ApplyProgress(ctx, other, last); err != nil {
 		t.Fatal(err)
 	}
-	if r, first, err := store.StopAttempt(ctx, other, uuid.NewString(), &ProgressSampleV3{Sequence: 6}); err != nil || !first || *r.Accepted != last {
+	if r, first, err := store.StopAttempt(ctx, other, uuid.NewString(), &ProgressSampleV3{Sequence: 6}, StopMetadata{}); err != nil || !first || *r.Accepted != last {
 		t.Fatalf("older final: %+v %v %v", r, first, err)
 	}
 }

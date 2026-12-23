@@ -108,7 +108,7 @@ func testReplacementAfterActivation(t *testing.T, pool *pgxpool.Pool, store *Pos
 		}
 	}
 	for id, unplayed := range map[string]bool{record.SessionID: false, duplicate.SessionID: true} {
-		receipt, first, err := store.StopAttempt(ctx, id, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20})
+		receipt, first, err := store.StopAttempt(ctx, id, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20}, playback.StopMetadata{})
 		if err != nil || receipt.Unplayed != unplayed || first == unplayed || (receipt.Accepted == nil) != unplayed {
 			t.Fatalf("stop = %+v, first=%v err=%v", receipt, first, err)
 		}

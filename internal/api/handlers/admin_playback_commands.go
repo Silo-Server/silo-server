@@ -365,16 +365,22 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 
 	deadline := boundedPlaybackControlDeadline(in.DeadlineMS)
 	command.DeadlineMS = int(deadline / time.Millisecond)
+	// An unanswered stop still did what the administrator asked; an
+	// unanswered pause or resume ended a play nobody asked to end.
+	cause := playback.EndCauseAdminStop
+	if requiresLivePlaybackControl(in.Name) {
+		cause = playback.EndCauseAdminCommandUnconfirmed
+	}
 	fallback := func() {
 		h.playback.forgetRealtimeCommand(in.CommandID)
-		err := h.endSessionForAdmin(in.SessionID)
+		err := h.endSessionForAdmin(in.SessionID, playback.AdminStopMetadata(cause, in.Reason))
 		// The ledger goes only once the session is gone. A stop that failed
 		// leaves the session live, and its applied-once ordering with it.
 		if err == nil || errors.Is(err, playback.ErrSessionNotFound) {
 			h.dropCommandLedger(in.SessionID)
 		}
 	}
-	h.playback.rememberRealtimeCommand(in.CommandID, in.SessionID, in.Name)
+	h.playback.rememberRealtimeCommand(in.CommandID, in.SessionID, in.Name, in.Reason)
 	result := h.playback.CommandDispatcher.DispatchToSession(command, deadline, fallback)
 	if result.DispatchErr == nil {
 		return AdminPlaybackDeliveryDispatched, nil

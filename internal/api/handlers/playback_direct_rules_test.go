@@ -340,7 +340,7 @@ func TestDirectReplanHonorsAStopDuringTheWait(t *testing.T) {
 			t.Fatalf("concurrent replan: %v", err)
 		}
 		store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-		if _, _, err := store.StopAttempt(ctx, started.SessionID, adminStopID(started.SessionID), nil); err != nil {
+		if _, _, err := store.StopAttempt(ctx, started.SessionID, adminStopID(started.SessionID), nil, playback.StopMetadata{}); err != nil {
 			t.Fatal(err)
 		}
 	}}

@@ -79,7 +79,7 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 	if expired, err := store.ExpireIdleAttempt(ctx, session, stopID, time.Now().Add(time.Minute)); err != nil || expired {
 		t.Fatalf("second expire = %v, %v; want false", expired, err)
 	}
-	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil)
+	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil, playback.StopMetadata{})
 	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 5 {
 		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 5", receipt, first, err)
 	}
@@ -91,7 +91,7 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 func TestLatePlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
 	for name, end := range map[string]func(context.Context, *pgxpool.Pool, *Postgres, string) error{
 		"stopped": func(ctx context.Context, _ *pgxpool.Pool, attempts *Postgres, session string) error {
-			_, _, err := attempts.StopAttempt(ctx, session, uuid.NewString(), nil)
+			_, _, err := attempts.StopAttempt(ctx, session, uuid.NewString(), nil, playback.StopMetadata{})
 			return err
 		},
 		"expired": func(ctx context.Context, pool *pgxpool.Pool, _ *Postgres, session string) error {
@@ -221,7 +221,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	// the first replica still has an accepted heartbeat to persist.
 	final := playback.ProgressSampleV3{Sequence: 3, Position: 900}
 	stopID := "c2c87108-1bb1-4d1b-b25d-c37d928a9bd7"
-	if _, first, err := attempts.StopAttempt(ctx, session, stopID, &final); err != nil || !first {
+	if _, first, err := attempts.StopAttempt(ctx, session, stopID, &final, playback.StopMetadata{}); err != nil || !first {
 		t.Fatalf("stop was not accepted: first=%v, %v", first, err)
 	}
 	if err := store.SetProgress(ctx, attempt.ProfileID, mediaID, final.Position, duration, thresholds); err != nil {
@@ -351,7 +351,7 @@ func TestProgressAttemptMatchesTheFullReadDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("complete")
-	if _, _, err := store.StopAttempt(ctx, session, uuid.NewString(), nil); err != nil {
+	if _, _, err := store.StopAttempt(ctx, session, uuid.NewString(), nil, playback.StopMetadata{}); err != nil {
 		t.Fatal(err)
 	}
 	check("stopped")
@@ -435,7 +435,7 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	if !moved.After(paused) {
 		t.Fatal("a seek while paused kept the earlier time")
 	}
-	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 5, Position: 210})
+	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 5, Position: 210}, playback.StopMetadata{})
 	if err != nil || !first || receipt.Accepted == nil || receipt.Accepted.Position != 210 {
 		t.Fatalf("stop = %+v first=%v err=%v", receipt, first, err)
 	}
@@ -448,7 +448,7 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, _, err = store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20})
+	receipt, _, err = store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20}, playback.StopMetadata{})
 	if err != nil || !receipt.PlayedAt.Equal(attempt.CreatedAt) {
 		t.Fatalf("stop without a heartbeat is ordered at %v (%v), want the start at %v", receipt.PlayedAt, err, attempt.CreatedAt)
 	}

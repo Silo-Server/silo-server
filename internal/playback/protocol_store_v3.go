@@ -108,6 +108,9 @@ type StopReceiptV3 struct {
 	// or its start. It orders the stop's position against other sessions, on
 	// whichever server finishes it. A stop an older server sealed has none.
 	PlayedAt time.Time `json:"played_at,omitzero"`
+	// StopMetadata is what the winning stop recorded of its cause. A receipt
+	// an older server wrote has none, which is unknown.
+	StopMetadata
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -123,8 +126,9 @@ type ProgressStoreV3 interface {
 	// StopAttempt is a compare-and-set on stopped_at. The first stop wins: it
 	// records stopID, applies the optional final sample when newer, and
 	// returns first=true with the accepted sample. Every later call, with any
-	// stop id, returns the stored receipt with first=false.
-	StopAttempt(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error)
+	// stop id, returns the stored receipt with first=false. meta is stored
+	// only by the stop that wins; only an administrator's end passes any.
+	StopAttempt(ctx context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error)
 	// RecordStopReceipt stores the completed receipt (history id, accepted
 	// sample) on a stopped row after the stop writer has run, so replayed
 	// stops return what the first one produced.
@@ -858,7 +862,7 @@ func (s *MemoryPlanStoreV3) ReleaseMultipartHold(_ context.Context, sessionID st
 	return nil
 }
 
-func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
+func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3, meta StopMetadata) (StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return StopReceiptV3{}, false, ErrInvalidStopIDV3
 	}
@@ -876,7 +880,7 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		return receipt, false, nil
 	}
 	now := time.Now()
-	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt, PlayedAt: record.acceptedSampleAt}
+	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt, PlayedAt: record.acceptedSampleAt, StopMetadata: meta}
 	if receipt.PlayedAt.IsZero() {
 		receipt.PlayedAt = record.CreatedAt
 	}
