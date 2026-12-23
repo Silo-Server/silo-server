@@ -43,6 +43,7 @@ const loaded = {
   isFetching: false,
 };
 let update: () => Promise<unknown>;
+let capabilities: () => Promise<unknown>;
 
 beforeEach(() => {
   Element.prototype.hasPointerCapture ??= () => false;
@@ -56,10 +57,11 @@ beforeEach(() => {
     },
   );
   update = () => Promise.resolve({});
+  capabilities = () => Promise.resolve({ access_group_assignment: true });
   mocks.groups.mockReturnValue(loaded);
   mocks.v2.mockReset().mockImplementation((operation: string) => {
     if (operation === LIST) return Promise.resolve({ items: [guestsCode] });
-    if (operation === CAPABILITIES) return Promise.resolve({ access_group_assignment: true });
+    if (operation === CAPABILITIES) return capabilities();
     if (operation === UPDATE) return update();
     return Promise.resolve({});
   });
@@ -158,4 +160,16 @@ it("never shows a group whose name failed to load as the default, and still crea
   await userEvent.click(screen.getByRole("button", { name: "Create" }));
   await waitFor(() => expect(sentBody(CREATE)).toBeDefined());
   expect(sentBody(CREATE)).not.toHaveProperty("access_group_id");
+});
+
+it("warns when it can't tell whether codes take a group, and offers the groups after a retry", async () => {
+  capabilities = () => Promise.reject(new Error("unavailable"));
+  renderTab();
+  await userEvent.click(await screen.findByRole("button", { name: "Create code" }));
+  const dialog = screen.getByRole("dialog");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/will use the default group/);
+  capabilities = () => Promise.resolve({ access_group_assignment: true });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+  expect(await within(dialog).findByRole("combobox")).toBeEnabled();
+  expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 });

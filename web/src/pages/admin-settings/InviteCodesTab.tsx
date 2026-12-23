@@ -10,7 +10,7 @@ import {
   useUpdateInviteCode,
   useTopUpInviteCode,
   useDeleteInviteCode,
-  useInviteCodeGroupsSupported,
+  useInviteCodeGroupsSupport,
 } from "@/hooks/queries/admin/inviteCodes";
 import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
@@ -64,14 +64,19 @@ export default function InviteCodesTab() {
   const [createOpen, setCreateOpen] = useState(false);
   const [topUpCode, setTopUpCode] = useState<InviteCode | null>(null);
   const [groupCode, setGroupCode] = useState<InviteCode | null>(null);
-  const groupsSupported = useInviteCodeGroupsSupported();
-  const groupsQuery = useAccessGroups({ enabled: groupsSupported });
-  const groups: InviteCodeGroups = {
-    list: groupsQuery.data,
-    failed: groupsQuery.isError,
-    retrying: groupsQuery.isFetching,
-    retry: () => void groupsQuery.refetch(),
-  };
+  const support = useInviteCodeGroupsSupport();
+  const groupsQuery = useAccessGroups({ enabled: support.supported });
+  const groups: InviteCodeGroups = support.failed
+    ? { list: undefined, failed: true, retrying: support.retrying, retry: support.retry }
+    : {
+        list: groupsQuery.data,
+        failed: groupsQuery.isError,
+        retrying: groupsQuery.isFetching,
+        retry: () => void groupsQuery.refetch(),
+      };
+  // A server without the feature gets no group UI. An unknown answer gets the
+  // failure notice, so nobody creates a default-group code unaware.
+  const showGroups = support.supported || support.failed;
   const [confirmDeleteCode, setConfirmDeleteCode] = useState<InviteCode | null>(null);
 
   function handleToggleCode(code: InviteCode) {
@@ -153,7 +158,7 @@ export default function InviteCodesTab() {
             </DialogHeader>
             <CreateInviteCodeForm
               groups={groups}
-              groupsSupported={groupsSupported}
+              showGroups={showGroups}
               onClose={() => setCreateOpen(false)}
             />
           </DialogContent>
@@ -192,12 +197,10 @@ export default function InviteCodesTab() {
           })}
         </div>
       )}
-      {groupsSupported && groups.failed && !groups.list && (
-        <InviteCodeGroupsFailed groups={groups} />
-      )}
+      {showGroups && groups.failed && !groups.list && <InviteCodeGroupsFailed groups={groups} />}
       <InviteCodeList
         codes={codes}
-        groups={groupsSupported ? groups : null}
+        groups={support.supported ? groups : null}
         onCopy={(code) => void handleCopy(code.code)}
         onToggle={handleToggleCode}
         onTopUp={setTopUpCode}
@@ -219,11 +222,11 @@ export default function InviteCodesTab() {
 
 function CreateInviteCodeForm({
   groups,
-  groupsSupported,
+  showGroups,
   onClose,
 }: {
   groups: InviteCodeGroups;
-  groupsSupported: boolean;
+  showGroups: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -278,7 +281,7 @@ function CreateInviteCodeForm({
           required
         />
       </div>
-      {groupsSupported &&
+      {showGroups &&
         (groups.failed && !groups.list ? (
           <div role="alert" className="text-sm">
             {t("web.admin.settings.inviteCodes.group.defaultOnly", {

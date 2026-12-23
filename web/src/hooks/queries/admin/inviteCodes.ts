@@ -26,14 +26,23 @@ export function useAdminInviteCodes() {
   return { ...query, data: query.data?.pages.flatMap((page) => page.items) };
 }
 
-/** Whether this server lets a code name the access group its signups join. */
-export function useInviteCodeGroupsSupported(): boolean {
-  const { data } = useQuery({
+/**
+ * Whether this server lets a code name the access group its signups join.
+ * `failed` means the server has not answered yet and the last read failed; it
+ * stays set while a retry runs, when React Query already reports loading.
+ */
+export function useInviteCodeGroupsSupport() {
+  const { data, errorUpdateCount, isFetching, refetch } = useQuery({
     queryKey: adminKeys.inviteCodeCapabilities(),
     queryFn: () => v2("GET /api/v2/admin/invite-codes/capabilities"),
     staleTime: ADMIN_STALE_TIME,
   });
-  return data?.access_group_assignment === true;
+  return {
+    supported: data?.access_group_assignment === true,
+    failed: data === undefined && errorUpdateCount > 0,
+    retrying: isFetching,
+    retry: () => void refetch(),
+  };
 }
 
 export function useCreateInviteCode() {
