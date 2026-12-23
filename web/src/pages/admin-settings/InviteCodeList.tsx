@@ -37,7 +37,7 @@ const CODE_ACTION_CLASS = cn(CARD_ACTION_CLASS, "min-w-fit");
 
 export interface InviteCodeListProps {
   codes: InviteCode[];
-  /** Null when this server has no access groups on codes. */
+  /** Null unless this server is known to have access groups on codes. */
   groups: InviteCodeGroups | null;
   onCopy: (code: InviteCode) => void;
   onToggle: (code: InviteCode) => void;

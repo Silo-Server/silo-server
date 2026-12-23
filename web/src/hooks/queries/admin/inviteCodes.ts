@@ -28,8 +28,9 @@ export function useAdminInviteCodes() {
 
 /**
  * Whether this server lets a code name the access group its signups join.
- * `failed` means the server has not answered yet and the last read failed; it
- * stays set while a retry runs, when React Query already reports loading.
+ * `pending` means the first read is still running. `failed` means the server
+ * has not answered yet and the last read failed; it stays set while a retry
+ * runs, when React Query already reports loading.
  */
 export function useInviteCodeGroupsSupport() {
   const { data, errorUpdateCount, isFetching, refetch } = useQuery({
@@ -39,6 +40,7 @@ export function useInviteCodeGroupsSupport() {
   });
   return {
     supported: data?.access_group_assignment === true,
+    pending: data === undefined && errorUpdateCount === 0,
     failed: data === undefined && errorUpdateCount > 0,
     retrying: isFetching,
     retry: () => void refetch(),

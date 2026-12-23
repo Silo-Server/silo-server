@@ -173,3 +173,17 @@ it("warns when it can't tell whether codes take a group, and offers the groups a
   expect(await within(dialog).findByRole("combobox")).toBeEnabled();
   expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("holds back creating a code until it knows whether codes take a group", async () => {
+  let answer = (_: unknown) => {};
+  capabilities = () => new Promise((resolve) => (answer = resolve));
+  renderTab();
+  await userEvent.click(await screen.findByRole("button", { name: "Create code" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("combobox")).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Create" })).toBeDisabled();
+  // A server without the feature: no picker, and codes can be created.
+  answer({});
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create" })).toBeEnabled());
+  expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
+});

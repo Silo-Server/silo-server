@@ -66,17 +66,25 @@ export default function InviteCodesTab() {
   const [groupCode, setGroupCode] = useState<InviteCode | null>(null);
   const support = useInviteCodeGroupsSupport();
   const groupsQuery = useAccessGroups({ enabled: support.supported });
-  const groups: InviteCodeGroups = support.failed
-    ? { list: undefined, failed: true, retrying: support.retrying, retry: support.retry }
-    : {
+  // Another page may have loaded the groups already; they count only once the
+  // server is known to take one.
+  const groups: InviteCodeGroups = support.supported
+    ? {
         list: groupsQuery.data,
         failed: groupsQuery.isError,
         retrying: groupsQuery.isFetching,
         retry: () => void groupsQuery.refetch(),
+      }
+    : {
+        list: undefined,
+        failed: support.failed,
+        retrying: support.retrying,
+        retry: support.retry,
       };
-  // A server without the feature gets no group UI. An unknown answer gets the
-  // failure notice, so nobody creates a default-group code unaware.
-  const showGroups = support.supported || support.failed;
+  // A server without the feature gets no group UI. Until it answers, the create
+  // form shows the picker loading, or the failure notice, so nobody creates a
+  // default-group code unaware.
+  const showGroups = support.supported || support.pending || support.failed;
   const [confirmDeleteCode, setConfirmDeleteCode] = useState<InviteCode | null>(null);
 
   function handleToggleCode(code: InviteCode) {
@@ -235,6 +243,7 @@ function CreateInviteCodeForm({
   const [maxUses, setMaxUses] = useState("10");
   const [groupId, setGroupId] = useState<string | null>(null);
   const createMutation = useCreateInviteCode();
+  const groupsLoading = showGroups && !groups.list && !groups.failed;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -299,7 +308,7 @@ function CreateInviteCodeForm({
       <Button
         type="submit"
         className={cn("w-full", TOUCH_FIELD_CLASS)}
-        disabled={createMutation.isPending}
+        disabled={createMutation.isPending || groupsLoading}
       >
         {createMutation.isPending
           ? t("web.admin.settings.inviteCodes.form.creating")
