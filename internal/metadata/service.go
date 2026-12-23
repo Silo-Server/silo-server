@@ -2064,8 +2064,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// library's language. Local sidecars hold the same titles in any
 		// language, so only remote providers are asked.
 		//
-		// While a provider is failing this waits for the item's retry: a rival
-		// known only by its English title could be missing from the results.
+		// After a temporary provider failure this waits for the item's retry: a
+		// rival known only by its English title could be missing. A permanent
+		// failure doesn't hold it back, as in the library-language search.
 		englishSearchFailed := false
 		tryEnglishTitles := func(attempt *matchAttempt) {
 			query := searchQuery

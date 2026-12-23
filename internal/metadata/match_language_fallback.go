@@ -29,8 +29,8 @@ func needsEnglishTitles(language string) bool {
 
 // addEnglishTitles merges the results of an English search for the attempt's
 // identity into its candidates and reports whether that changed them. The
-// library-language results stay first and candidates are still named in the
-// library's language, so an English title only becomes one more title to match.
+// library-language results stay first, so a candidate they hold keeps its name
+// and the English title only becomes one more title to match.
 //
 // A result without a canonical provider ID is left out: nothing ties it to the
 // library-language result for the same work, so it would pose as a rival.
