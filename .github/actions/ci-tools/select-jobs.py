@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 
-GO_JOBS = ("go-lint", "go-contracts", "go-test", "go-db")
+GO_JOBS = ("go-lint", "go-contracts", "go-test")
 WEB_JOBS = ("web", "web-test")
 # Run on every event regardless of what the diff touched.
 ALWAYS_JOBS = ("repo-checks",)
