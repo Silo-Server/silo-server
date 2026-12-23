@@ -383,6 +383,9 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 			}
 		}
 		ids := naming.GroupProviderIDs(file, root, "")
+		if manual {
+			ids = naming.CorrectedProviderIDs(kind, ids, forced)
+		}
 		group.TmdbID = tmdb.observe(stored.TmdbID, ids.TmdbID, forced.TmdbID)
 		group.ImdbID = imdb.observe(stored.ImdbID, ids.ImdbID, forced.ImdbID)
 		group.TvdbID = tvdb.observe(stored.TvdbID, ids.TvdbID, forced.TvdbID)

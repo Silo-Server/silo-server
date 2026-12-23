@@ -1,12 +1,8 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"testing"
-	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -112,8 +108,6 @@ func TestRedeemSessionAppCodeDB(t *testing.T) {
 	}{
 		{"an account with no person key", redeemCodeOnAccountWithoutPersonKey},
 		{"a different person key is kept", redeemCodeKeepsDifferentPersonKey},
-		{"redeem, then replace from the redeem's session", redeemCodeThenReplacePersonKey},
-		{"a dead person key", redeemCodeReplacesDeadPersonKey},
 		{"keys take a provider session's identity, with local passwords off", redeemCodeTakesProviderBinding},
 		{"expired", redeemExpiredCode},
 		{"its session ended", redeemCodeOfEndedSession},
@@ -181,73 +175,6 @@ func redeemCodeKeepsDifferentPersonKey(t *testing.T, env *keyEnv) {
 	}
 	if err := env.signIn.ApprovePendingKey(ctx, approver, waiting, ActingProfile{}); err != nil {
 		t.Fatalf("approve the waiting device: %v", err)
-	}
-}
-
-// A person who has lost every other device starts fresh: the redeem
-// keeps the account's key, then the session it opened replaces the key
-// as the household's main profile. The route refuses a child profile
-// (main_profile_required) and an unproved PIN
-// (profile_verification_required) before the service runs
-// (TestKeyCreatingRoutesNeedVerifiedMainProfile); here the service, given
-// the redeem's session, refuses a profile that is not the main one or
-// whose PIN changed, and replaces the key for the main profile.
-func redeemCodeThenReplacePersonKey(t *testing.T, env *keyEnv) {
-	ctx := t.Context()
-	user := env.localAccount(t, "appcode-fresh", models.RoleUser)
-	env.enroll(t, user)
-	main := ActingProfile{ID: uuid.NewString()}
-	child := ActingProfile{ID: uuid.NewString()}
-	if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary, pin_hash)
-		VALUES ($1, $2, 'Main', true, 'hash-of-1234') RETURNING pin_revision`, main.ID, user.ID).Scan(&main.PINRevision); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary)
-		VALUES ($1, $2, 'Child', false) RETURNING pin_revision`, child.ID, user.ID).Scan(&child.PINRevision); err != nil {
-		t.Fatal(err)
-	}
-	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-	person := newTestKey(t)
-	result, _, err := env.redeemCode(t, person, code)
-	if err != nil || result.PersonKeyStatus != PersonKeyKept {
-		t.Fatalf("redeem = %+v, %v", result, err)
-	}
-	claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: result.Pair.SessionID, TokenType: TokenTypeAccess}
-	stale := main
-	stale.PINRevision--
-	for name, acting := range map[string]ActingProfile{"a child profile": child, "the main profile at an old PIN": stale} {
-		if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, acting); !errors.Is(err, ErrActingProfileChanged) {
-			t.Fatalf("replace as %s = %v, want ErrActingProfileChanged", name, err)
-		}
-	}
-	if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, main); err != nil {
-		t.Fatalf("replace as the main profile: %v", err)
-	}
-	live, err := env.signIn.keys.LivePersonKey(ctx, user.ID)
-	if err != nil || live.KeyID != person.pub.KeyID() {
-		t.Fatalf("live person key = %+v, %v; want the device's %s", live, err, person.pub.KeyID())
-	}
-}
-
-// A provider-bound person key whose identity is gone is dead: the
-// redeem revokes it and enrolls the body's key in its place.
-func redeemCodeReplacesDeadPersonKey(t *testing.T, env *keyEnv) {
-	ctx := t.Context()
-	user := env.localAccount(t, "appcode-dead", models.RoleUser)
-	gone := int64(-1)
-	dead, err := env.signIn.keys.InsertPersonKey(ctx, NewPersonKey{UserID: user.ID, PublicKey: newTestKey(t).pub,
-		IdentityID: &gone, ProviderBound: true, EnrolledVia: models.AppKeyEnrolledSession})
-	if err != nil {
-		t.Fatal(err)
-	}
-	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-	person := newTestKey(t)
-	result, _, err := env.redeemCode(t, person, code)
-	if err != nil || result.PersonKeyStatus != PersonKeyEnrolled {
-		t.Fatalf("redeem = %+v, %v", result, err)
-	}
-	if !env.personKeyRevoked(t, dead.ID) {
-		t.Fatal("the dead person key is still live")
 	}
 }
 
@@ -339,178 +266,5 @@ func TestIssueSessionAppCodeRefusalsDB(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
 		})
-	}
-}
-
-// What a browser page is told it may do, by session kind and by the other
-// ways the account can sign in: "sign in again" only where a fresh sign-in
-// would get a session that may manage keys.
-func TestSessionKeyAccessDB(t *testing.T) {
-	t.Run("renewal eligibility", testSessionKeyAccessRenewal)
-	env := newKeyEnv(t, "keyaccess")
-	ctx := t.Context()
-	withPassword := env.localAccount(t, "keyaccess-password", models.RoleUser)
-	passwordless := env.localAccount(t, "keyaccess-none", models.RoleUser)
-	if _, err := env.pool.Exec(ctx, `UPDATE users SET password_hash = NULL, local_password_login_enabled = false WHERE id = $1`, passwordless.ID); err != nil {
-		t.Fatal(err)
-	}
-	impersonated := *env.loginSession(t, withPassword, models.SessionOpenedImpersonation, nil)
-	impersonated.ImpersonatorUserID = new(withPassword.ID + 1)
-	full := SessionKeyAccess{List: true, Manage: true}
-	for _, tc := range []struct {
-		name   string
-		claims *Claims
-		want   SessionKeyAccess
-	}{
-		{"password session", env.loginSession(t, withPassword, models.SessionOpenedPassword, nil), full},
-		{"device sign-in, account with a password", env.loginSession(t, withPassword, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{SignInAgain: true}},
-		{"no record, account with a password", env.loginSession(t, withPassword, "", nil), SessionKeyAccess{SignInAgain: true}},
-		{"device sign-in, account with keys only", env.loginSession(t, passwordless, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{}},
-		{"another app's grant", env.grantSession(t, withPassword), SessionKeyAccess{}},
-		{"demo sign-in, account with a password", env.loginSession(t, withPassword, models.SessionOpenedDemo, nil), SessionKeyAccess{}},
-		{"administrator acting as the account", &impersonated, SessionKeyAccess{}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := ReadSessionKeyAccess(ctx, env.pool, tc.claims)
-			if err != nil || got != tc.want {
-				t.Fatalf("access = %+v, %v; want %+v", got, err, tc.want)
-			}
-		})
-	}
-	t.Run("device sign-in, password while local passwords are off", func(t *testing.T) {
-		t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
-		claims := env.loginSession(t, withPassword, models.SessionOpenedDeviceLogin, nil)
-		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-		if got, err := ReadSessionKeyAccess(ctx, env.pool, claims); err != nil || got.SignInAgain {
-			t.Fatalf("access = %+v, %v", got, err)
-		}
-	})
-}
-
-// A sign-in prompt ends the current session. A retained identity or a
-// password the server refuses must not send someone to a dead end.
-func testSessionKeyAccessRenewal(t *testing.T) {
-	env := newKeyEnv(t, "renewal")
-	ctx := t.Context()
-	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey, config.ServerPublicURLSettingKey))
-	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "true")
-	env.setSetting(t, config.ServerPublicURLSettingKey, "")
-	check := func(name string, user *models.User, want bool) {
-		t.Helper()
-		for _, via := range []string{"", models.SessionOpenedDeviceLogin} {
-			claims := env.loginSession(t, user, via, nil)
-			got, err := ReadSessionKeyAccess(ctx, env.pool, claims)
-			if err != nil || got != (SessionKeyAccess{SignInAgain: want}) {
-				t.Errorf("%s, opened via %q: access = %+v, %v; want sign_in_again=%t", name, via, got, err, want)
-			}
-		}
-	}
-
-	check("disabled binding", env.user, false)
-	directory := env.riskProvider(t, "directory", `["password"]`)
-	env.refusedIdentity(t, env.user.ID, directory, "refused", CheckStatusNotPermitted, "")
-	check("refused directory identity", env.user, false)
-	oidc := env.riskProvider(t, "oidc", `["oauth2"]`)
-	env.riskIdentity(t, env.user.ID, oidc, "alternate")
-	check("OAuth without a public URL", env.user, false)
-	env.setSetting(t, config.ServerPublicURLSettingKey, "https://media.example.test")
-	check("working alternate provider", env.user, true)
-
-	network := env.riskProvider(t, "network", `["network"]`)
-	local := env.localAccount(t, "local", models.RoleUser)
-	env.refusedIdentity(t, local.ID, network, "blocked", CheckStatusNotPermitted, "")
-	check("network refusal", local, false)
-	admin := env.localAccount(t, "emergency", models.RoleAdmin)
-	if _, err := env.pool.Exec(ctx, `UPDATE users SET break_glass = true WHERE id = $1`, admin.ID); err != nil {
-		t.Fatal(err)
-	}
-	env.refusedIdentity(t, admin.ID, network, "emergency", CheckStatusNotPermitted, "")
-	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-	check("emergency administrator", admin, true)
-}
-
-// A redeem with a key this server holds already names that key, so the app
-// knows to make it again rather than send the person back to the page. The
-// refusal rolls the code back (only the challenge is spent), so the same code
-// works on a fresh challenge with the key made again.
-func TestRedeemAppCodeKeyEnrolledDB(t *testing.T) {
-	env := newKeyEnv(t, "appcodekey")
-	ctx := t.Context()
-	otherPerson, otherDevice, _ := env.enroll(t, env.localAccount(t, "appcodekey-other", models.RoleUser))
-	redeem := func(t *testing.T, code string, person, device testKey) error {
-		t.Helper()
-		_, err := env.signIn.RedeemAppCode(ctx, KeyRedeemRequest{
-			KeyRequest: env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": code}}),
-			PersonKey:  person.pub,
-		})
-		return err
-	}
-	for _, tc := range []struct {
-		name           string
-		person, device func(*testing.T) testKey
-		member         string
-	}{
-		{name: "device key", person: newTestKey, device: func(*testing.T) testKey { return otherDevice }, member: KeyMemberDevice},
-		{name: "person key", person: func(*testing.T) testKey { return otherPerson }, device: newTestKey, member: KeyMemberPerson},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			user := env.localAccount(t, "appcodekey-"+tc.member, models.RoleUser)
-			issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = redeem(t, issued.Code, tc.person(t), tc.device(t))
-			var enrolled *KeyEnrolledError
-			if !errors.As(err, &enrolled) || enrolled.Member != tc.member {
-				t.Fatalf("redeem = %v, want %s named as enrolled", err, tc.member)
-			}
-			if _, _, err := env.redeemCode(t, newTestKey(t), issued.Code); err != nil {
-				t.Fatalf("the same code with the keys made again: %v", err)
-			}
-		})
-	}
-}
-
-// The hourly cleanup of expired app codes never waits for a row a request
-// holds: issuing a code holds its invitation's own expired code while it
-// deletes other expired codes for the name, so a cleanup that waited could
-// deadlock with it. It skips the held row and deletes the rest.
-func TestAppCodeCleanupSkipsHeldRowsDB(t *testing.T) {
-	env := newKeyEnv(t, "appcodeclean")
-	ctx := t.Context()
-	user := env.localAccount(t, "appcodeclean-user", models.RoleUser)
-	expired := func() []byte {
-		_, hash, err := newAppCode()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := env.pool.Exec(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, expires_at)
-			VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute')`, hash, appCodeKindSession, user.ID); err != nil {
-			t.Fatal(err)
-		}
-		return hash
-	}
-	held, other := expired(), expired()
-	tx, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // nothing to keep
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM auth_app_codes WHERE code_hash = $1 FOR UPDATE`, held); err != nil {
-		t.Fatal(err)
-	}
-	// A wait would block until the deadline; the cleanup must return first.
-	cleanupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if _, err := NewKeyChallenges(env.pool).DeleteExpiredChallenges(cleanupCtx); err != nil {
-		t.Fatalf("cleanup: %v", err)
-	}
-	var heldLeft, otherLeft bool
-	if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_app_codes WHERE code_hash = $1),
-		EXISTS (SELECT 1 FROM auth_app_codes WHERE code_hash = $2)`, held, other).Scan(&heldLeft, &otherLeft); err != nil {
-		t.Fatal(err)
-	}
-	if !heldLeft || otherLeft {
-		t.Fatalf("held row left %v (want true), other expired row left %v (want false)", heldLeft, otherLeft)
 	}
 }

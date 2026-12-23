@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 
 import type { IntroSkipMode, PlayerTimeRange } from "../types";
 
-export const INTRO_PROMPT_SECONDS = 5;
+const INTRO_PROMPT_SECONDS = 5;
 export const PLAYBACK_PAUSE_GRACE_MS = 1_500;
 
 const INTRO_PROMPT_MS = INTRO_PROMPT_SECONDS * 1_000;
