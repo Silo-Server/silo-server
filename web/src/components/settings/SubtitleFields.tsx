@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from "react";
 import { namedLanguageOptionsFor } from "@/lib/languageOptions";
-import { ColorPalette } from "@/components/settings/ColorPalette";
 import { PercentInput } from "@/components/settings/PercentInput";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { Label } from "@/components/ui/label";
@@ -26,6 +25,56 @@ import {
   POSITION_OPTIONS,
 } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+
+interface ColorPaletteProps {
+  colors: { hex: string; label: string }[];
+  selected: string;
+  onChange: (hex: string) => void;
+  disabled?: boolean;
+  labelId?: string;
+  descriptionId?: string;
+}
+
+function ColorPalette({
+  colors,
+  selected,
+  onChange,
+  disabled,
+  labelId,
+  descriptionId,
+}: ColorPaletteProps) {
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelId}
+      aria-describedby={descriptionId}
+      className={`flex flex-wrap gap-2 ${disabled ? "opacity-40" : ""}`}
+    >
+      {colors.map((color) => {
+        const isSelected = color.hex.toLowerCase() === selected.toLowerCase();
+        return (
+          <button
+            key={color.hex}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            data-slot="color-swatch"
+            title={color.label}
+            aria-label={color.label}
+            onClick={() => onChange(color.hex)}
+            disabled={disabled}
+            // The selected mark sits on the page, past a gap, so it stays
+            // visible whatever the swatch's own color is.
+            className={`h-7 w-7 rounded-full transition-transform hover:scale-110 ${
+              isSelected ? "ring-primary ring-offset-background ring-2 ring-offset-2" : ""
+            } ${color.hex === "#000000" ? "inset-ring inset-ring-white/20" : ""}`}
+            style={{ backgroundColor: color.hex }}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 interface SettingRowProps {
   label: string;
