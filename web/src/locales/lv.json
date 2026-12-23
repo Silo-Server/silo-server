@@ -156028,6 +156028,18 @@
       "value": "Attāla"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Multivide tiek pārsūtīta pa tiešu savienojumu starp ierīci un šo serveri."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

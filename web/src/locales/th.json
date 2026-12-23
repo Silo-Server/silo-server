@@ -131375,6 +131375,18 @@
       "value": "ระยะไกล"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "สื่อส่งผ่านการเชื่อมต่อโดยตรงระหว่างอุปกรณ์กับเซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

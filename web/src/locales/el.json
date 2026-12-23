@@ -142465,6 +142465,18 @@
       "value": "Απομακρυσμένη"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Τα μέσα μεταφέρονται μέσω απευθείας σύνδεσης μεταξύ της συσκευής και αυτού του διακομιστή."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

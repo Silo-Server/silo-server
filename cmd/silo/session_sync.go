@@ -62,6 +62,7 @@ func buildLiveSessionSync(s *playback.Session, reportingNode string) worker.Sess
 		AdaptationReasons:       s.AdaptationReasons,
 		Subtitle:                s.Subtitle,
 		RoutingNetworkProvider:  s.RoutingNetworkProvider,
+		MediaTransport:          s.MediaTransport,
 		RoutingWorkload:         s.RoutingWorkload,
 		RoutingExecution:        s.RoutingExecution,
 		RoutingExecutionNodeID:  s.RoutingExecutionNodeID,
