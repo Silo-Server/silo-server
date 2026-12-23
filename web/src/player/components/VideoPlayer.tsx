@@ -34,7 +34,8 @@ import { usePlaybackRealtime } from "../hooks/usePlaybackRealtime";
 import { useWatchProgress } from "../hooks/useWatchProgress";
 import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import type { PlaybackSessionEndReason } from "../player-fetch";
-import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
+import { useKeyboardShortcuts, type RemoteControls } from "../hooks/useKeyboardShortcuts";
+import { REMOTE_BACK_KEYS } from "@/hooks/useRemoteBackKey";
 import { usePlayerFullscreenRoot } from "../context/PlayerFullscreenContext";
 import { usePlayerIssueReport } from "../context/PlayerIssueReportContext";
 import { isNativeVideoFullscreen, isPlayerFullscreen, toggleFullscreen } from "../utils/fullscreen";
@@ -43,6 +44,7 @@ import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
 import { useSubtitleTracks } from "../hooks/useSubtitleTracks";
 import { useASSSubtitles } from "../hooks/useASSSubtitles";
 import { usePGSSubtitles } from "../hooks/usePGSSubtitles";
+import type { BrowserEngineOutput } from "../engine";
 import type { EngineCapabilities } from "../engine/capabilities";
 import {
   pageOriginProtocol,
@@ -185,7 +187,9 @@ function pillKey(
   if (isEditingOrInMenu) return null;
 
   const isSelect = event.key === "Enter" || event.key === " ";
-  const isBack = event.key === "Escape" || event.key === "BrowserBack";
+  // Every key a remote sends as Back, so Backspace dismisses the pill rather
+  // than leaving the player.
+  const isBack = REMOTE_BACK_KEYS.has(event.key) || event.key === "BrowserBack";
   if (!isSelect && !isBack) return null;
 
   // Select belongs to the focused control: Space on Play/Pause or Seek must
@@ -661,6 +665,7 @@ export function VideoPlayer({
   // Box under the <video> that holds the browser decode engine's canvas.
   const engineSurfaceRef = useRef<HTMLDivElement>(null);
   const [browserEngineActive, setBrowserEngineActive] = useState(false);
+  const [browserOutput, setBrowserOutput] = useState<BrowserEngineOutput>();
   // The element showing the picture: the engine's visible canvas layer while
   // it decodes, otherwise the <video> itself.
   const getAmbientSource = useCallback((): HTMLVideoElement | HTMLCanvasElement | null => {
@@ -1758,20 +1763,23 @@ export function VideoPlayer({
     setDuration(mediaDuration);
   }, []);
 
-  const rememberPendingSeek = useCallback((seconds: number) => {
+  const rememberPendingSeek = useCallback((seconds: number | null) => {
     pendingSeekTimeRef.current = seconds;
+    if (seconds === null) roomIssuedSeekRef.current = null;
     setPendingSeekTime(seconds);
   }, []);
 
   // A refused reanchor never reaches its target. Resume relative skips from
   // the surviving stream unless a newer seek has already replaced the target.
-  const releasePendingSeek = useCallback((seconds: number) => {
-    if (pendingSeekTimeRef.current !== seconds) return;
-    pendingSeekTimeRef.current = null;
-    setPendingSeekTime(null);
-    const video = videoRef.current;
-    if (video) setCurrentTime(toMediaTime(video.currentTime, timelineOffsetRef.current));
-  }, []);
+  const releasePendingSeek = useCallback(
+    (seconds: number) => {
+      if (pendingSeekTimeRef.current !== seconds) return;
+      rememberPendingSeek(null);
+      const video = videoRef.current;
+      if (video) setCurrentTime(toMediaTime(video.currentTime, timelineOffsetRef.current));
+    },
+    [rememberPendingSeek],
+  );
 
   // This viewer's newest room seek request the room has not run yet: the
   // origin of the next relative skip and the position the controls show (see
@@ -3358,6 +3366,31 @@ export function VideoPlayer({
             // new load.
             const failedLoads = new WeakSet<object>();
             hls.on(Hls.Events.ERROR, (_event, data) => {
+              // hls.js already moved the element past the hole. Follow that
+              // landing only when the hole started at our outstanding seek.
+              if (
+                !destroyed &&
+                hlsRef.current === hls &&
+                !data.fatal &&
+                data.details === Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE &&
+                data.bufferInfo
+              ) {
+                // The jump can start just inside a buffered range, where
+                // len is the amount left in that range at the old position.
+                const { end, len, nextStart } = data.bufferInfo;
+                const from = end - len;
+                const target = unheldPendingSeek();
+                const offset = timelineOffsetRef.current;
+                if (
+                  target !== null &&
+                  Math.abs(toPlayerTime(target, offset) - from) < 0.001 &&
+                  nextStart !== undefined &&
+                  nextStart > from &&
+                  video.currentTime >= nextStart
+                ) {
+                  rememberPendingSeek(toMediaTime(video.currentTime, offset));
+                }
+              }
               if (data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR && data.stats)
                 failedLoads.add(data.stats);
               // A load error (refused, reset, HTTP failure) is the transport
@@ -3540,7 +3573,9 @@ export function VideoPlayer({
       } else {
         const routeInput = originalRouteInputRef.current;
         const route =
-          routeInput.browserEngine && routeInput.plan.delivery === "original_http"
+          routeInput.plan.delivery === "original_http" &&
+          (routeInput.browserEngine ||
+            routeInput.plan.decision_reason === "client_managed_dynamic_range")
             ? resolveOriginalPlaybackRoute({
                 plan: routeInput.plan,
                 streamUrl: effectiveStreamUrl,
@@ -3549,7 +3584,7 @@ export function VideoPlayer({
                   videoCodecs: [],
                   audioCodecs: [],
                 },
-                engine: routeInput.browserEngine,
+                engine: routeInput.browserEngine ?? null,
                 audioTracks: routeInput.audioTracks,
                 navigationProtocol: pageOriginProtocol(
                   (
@@ -3590,6 +3625,9 @@ export function VideoPlayer({
               video,
               surface,
               source: { ...route.source, startSeconds: Math.max(0, streamStartPosition()) },
+              onOutput: (output) => {
+                if (!destroyed) setBrowserOutput(output);
+              },
               onMediaData: (request, bytes, first, last, spans) => {
                 if (!destroyed) meter.received((reads[request] ??= {}), bytes, first, last, spans);
               },
@@ -3690,6 +3728,7 @@ export function VideoPlayer({
         engineSession.destroy();
         engineSession = null;
         setBrowserEngineActive(false);
+        setBrowserOutput(undefined);
         setEngineTransportRevision((revision) => revision + 1);
       }
       if (hls) {
@@ -3791,10 +3830,16 @@ export function VideoPlayer({
     // Until an original file's clock origin is known the element has no media;
     // its events are load resets. They must not settle a held seek or move the
     // shown position off where playback is heading.
-    const resolveSeekAt = (actualTime: number) =>
-      directPlayOriginPendingRef.current
-        ? { currentTime: pendingSeekTime ?? subtitleFetchAnchorRef.current, pendingSeekTime }
-        : resolvePendingSeekTime(actualTime, pendingSeekTime);
+    const resolveSeekAt = (actualTime: number) => {
+      // A seeked event can arrive before React renders a gap jump from hls.js.
+      const target = pendingSeekTimeRef.current;
+      if (directPlayOriginPendingRef.current) {
+        return { currentTime: target ?? subtitleFetchAnchorRef.current, pendingSeekTime: target };
+      }
+      const resolved = resolvePendingSeekTime(actualTime, target);
+      if (resolved.pendingSeekTime !== target) rememberPendingSeek(resolved.pendingSeekTime);
+      return resolved;
+    };
     // The media reached the viewer's held room request: the controls follow
     // the media again.
     const releaseHeldSeekAt = (actualTime: number) => {
@@ -3806,9 +3851,6 @@ export function VideoPlayer({
       releaseHeldSeekAt(nextTime);
       const resolved = resolveSeekAt(nextTime);
       setCurrentTime(resolved.currentTime);
-      if (resolved.pendingSeekTime !== pendingSeekTime) {
-        setPendingSeekTime(resolved.pendingSeekTime);
-      }
       // A correction's reloaded media is playing. How long it took to load
       // becomes the lead for the next reload.
       if (
@@ -3833,7 +3875,6 @@ export function VideoPlayer({
       releaseHeldSeekAt(seekedTime);
       const resolved = resolveSeekAt(seekedTime);
       setCurrentTime(resolved.currentTime);
-      setPendingSeekTime(resolved.pendingSeekTime);
       // Reloading a stream can finish an older native seek. It does not settle
       // the requested seek. Readiness is still evaluated: the sync hook checks
       // the actual media position against the room's seek target, and the
@@ -3992,13 +4033,11 @@ export function VideoPlayer({
       video.removeEventListener("ended", onVideoEnded);
       video.removeEventListener(MEDIA_ENDED_EVENT, onVideoEnded);
     };
-    // Listener behavior depends on pending seek reconciliation. Watch-together
-    // deps are intentionally narrowed to the primitives the handlers read so
-    // room snapshot churn doesn't re-subscribe every listener.
+    // Keep room snapshot churn from re-subscribing every listener.
   }, [
     applyElementDuration,
     holdRoomSeek,
-    pendingSeekTime,
+    rememberPendingSeek,
     reportConnectionLost,
     reportCurrentPlanFailure,
     resetRoomCatchupRate,
@@ -4098,7 +4137,23 @@ export function VideoPlayer({
     };
   }, []);
 
-  const focusTransportAfterIntroPrompt = useCallback(() => {
+  // Controls that fade out keep focus, and Enter would then press a button the
+  // viewer cannot see. Hidden controls stop taking pointer events, which is
+  // the one signal that is already true while they are still fading.
+  useEffect(() => {
+    if (controlsVisible) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== containerRef.current &&
+      containerRef.current?.contains(active) &&
+      getComputedStyle(active).pointerEvents === "none"
+    ) {
+      active.blur();
+    }
+  }, [controlsVisible]);
+
+  const focusTransport = useCallback(() => {
     resetControlsTimer();
     window.setTimeout(() => {
       containerRef.current
@@ -4111,15 +4166,15 @@ export function VideoPlayer({
     if (!selectActiveIntroPrompt()) return false;
     // A press on the prompt is the viewer's seek; automatic skips are not.
     resetStillWatchingStreak();
-    focusTransportAfterIntroPrompt();
+    focusTransport();
     return true;
-  }, [focusTransportAfterIntroPrompt, selectActiveIntroPrompt]);
+  }, [focusTransport, selectActiveIntroPrompt]);
 
   const dismissIntroPrompt = useCallback(() => {
     if (!dismissActiveIntroPrompt()) return false;
-    focusTransportAfterIntroPrompt();
+    focusTransport();
     return true;
-  }, [dismissActiveIntroPrompt, focusTransportAfterIntroPrompt]);
+  }, [dismissActiveIntroPrompt, focusTransport]);
 
   const introPromptVisible = activeIntroPrompt !== null;
   // Only a timed prompt takes focus and claims Enter/Space/Escape from the rest
@@ -4229,6 +4284,7 @@ export function VideoPlayer({
   const { brightness } = useSubtitleBrightnessSetting();
   const activeDynamicRange = resolveWebSubtitleDynamicRange({
     browserEngineActive,
+    browserEngineOutput: browserOutput?.dynamicRange,
     plan,
     displaySupportsHdr: hdrOutput || hdrVideoOutput,
     isWebKit: typeof navigator !== "undefined" && isWebKitEngine(navigator.userAgent),
@@ -5327,6 +5383,29 @@ export function VideoPlayer({
   }, [handleMutedChange, muted]);
 
   // -- Keyboard shortcuts --
+  const markerEditing = markerEditor.editing;
+  const remoteControls = useMemo<RemoteControls>(
+    () => ({
+      container: containerRef,
+      visible: controlsVisible,
+      reveal: resetControlsTimer,
+      focusTransport,
+      back: () => {
+        // An open menu closes on Escape by itself; Back must not also leave.
+        // Nor while markers are edited, which would throw the draft away.
+        if (hasOpenPlayerMenu() || markerEditing) return;
+        void handleExit();
+      },
+    }),
+    [
+      controlsVisible,
+      focusTransport,
+      handleExit,
+      hasOpenPlayerMenu,
+      markerEditing,
+      resetControlsTimer,
+    ],
+  );
   useKeyboardShortcuts(
     videoRef,
     handleFullscreenToggle,
@@ -5338,6 +5417,7 @@ export function VideoPlayer({
     // too, so the shortcut does nothing rather than reject.
     browserEngineActive ? undefined : handleTogglePiP,
     displayMode === "foreground",
+    remoteControls,
   );
 
   // The id is the plan's own quality label, handed back to the server verbatim.
@@ -5552,9 +5632,9 @@ export function VideoPlayer({
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const pillHadFocus = active?.closest('[data-buffering-prompt="true"]') != null;
       answerBufferingPill(answer);
-      if (pillHadFocus) focusTransportAfterIntroPrompt();
+      if (pillHadFocus) focusTransport();
     },
-    [answerBufferingPill, focusTransportAfterIntroPrompt],
+    [answerBufferingPill, focusTransport],
   );
   // Select and Back reach the pill from the player root, as for intro skip.
   const bufferingPillKind = bufferingPill?.kind;
@@ -5972,6 +6052,8 @@ export function VideoPlayer({
   return (
     <div
       ref={containerRef}
+      // Arrow keys stay on the player instead of reaching the page behind it.
+      data-nav-scope={isDetached ? undefined : ""}
       className={
         displayMode === "postroll"
           ? `player-container fixed start-6 top-6 z-[60] aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10 transition-opacity duration-700 lg:start-12 lg:top-1/2 lg:-translate-y-1/2 ${hasEnded ? "pointer-events-none opacity-0" : "cursor-pointer"}`
@@ -6540,6 +6622,7 @@ export function VideoPlayer({
           currentSourceVersion={effectiveVersion}
           requestedVersion={selectedVersion}
           browserEngine={browserEngineActive}
+          browserOutput={browserOutput}
           onClose={() => setShowPlaybackInfo(false)}
         />
       )}

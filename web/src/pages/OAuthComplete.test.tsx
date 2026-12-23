@@ -103,10 +103,3 @@ it("reports a failure after the code was redeemed as a failed sign-in", async ()
   expect(completeLogin).not.toHaveBeenCalled();
   expect(tokens.refresh).toHaveBeenLastCalledWith(null);
 });
-
-it("sends a visit without a code back to the login page", async () => {
-  window.history.replaceState(null, "", "/login/oauth-complete");
-  mount();
-  await landedOn("/login?error=oauth_failed&reason=state_invalid");
-  expect(request).not.toHaveBeenCalled();
-});

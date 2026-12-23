@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,6 +15,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -420,9 +422,16 @@ export default function ActionBar({
   const playbackController = useWatchPlaybackController();
   const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const suspended = useContext(DialogPortalsSuspended);
+  const [overflowRequested, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageRequested, setManageOpen] = useState(false);
+  if (suspended && (overflowRequested || manageRequested)) {
+    setOverflowOpen(false);
+    setManageOpen(false);
+  }
+  const overflowOpen = !suspended && overflowRequested;
+  const manageOpen = overflowOpen && manageRequested;
   const [managePosition, setManagePosition] = useState<{ left: number; top: number } | null>(null);
   const manageMenuId = useId();
   const manageTriggerRef = useRef<HTMLButtonElement>(null);
@@ -451,16 +460,17 @@ export default function ActionBar({
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
-  const playText = compactMobile ? (
-    <>
-      <span className="detail-full-label">{displayedPlayLabel}</span>
-      <span className="detail-short-label">
-        {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
-      </span>
-    </>
-  ) : (
-    displayedPlayLabel
-  );
+  const playText =
+    compactMobile && reportKind !== "series" ? (
+      <>
+        <span className="detail-full-label">{displayedPlayLabel}</span>
+        <span className="detail-short-label">
+          {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
+        </span>
+      </>
+    ) : (
+      displayedPlayLabel
+    );
 
   // A thin bar in the pill's bottom padding, under the label, so the label
   // stays on the solid accent. The fill is the label color (it reads wherever
@@ -1162,7 +1172,13 @@ export default function ActionBar({
   return (
     <div className="detail-action-bar space-y-2.5" data-compact-mobile={compactMobile || undefined}>
       {/* ── Primary actions ──────────────────────────────────── */}
-      <div className="detail-primary-actions flex flex-wrap items-center gap-3">
+      {/* A remote arriving on the page starts on Play, not on Back, and coming
+          back up to this row returns to the button it left. */}
+      <div
+        data-nav-default
+        data-nav-group
+        className="detail-primary-actions flex flex-wrap items-center gap-3"
+      >
         {/* ── Play button ────────────────────────────────────── */}
         {primaryAction ? (
           <PrimaryActionButton action={primaryAction} />
@@ -1251,7 +1267,7 @@ export default function ActionBar({
             variant="glass"
             onClick={onToggleWatched}
             disabled={isUpdatingWatched}
-            className={`${responsivePrimaryActionClass} h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
+            className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >
             <Check className="size-[18px]" />
             {compactMobile ? (
@@ -1480,7 +1496,10 @@ export default function ActionBar({
           three nowrap trigger buttons) inflates the auto-sized hero column
           past narrow viewports, clipping the whole info column. */}
       {hasStreamControls && (
-        <div className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          data-nav-group
+          className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2"
+        >
           {versions && hasMultipleVersions && selectedVersion && onSelectVersion && (
             <VersionDropdown
               versions={versions}

@@ -247,13 +247,17 @@ type ItemDetail struct {
 	Studios          []string     `json:"studios"`
 	Networks         []string     `json:"networks"`
 	Countries        []string     `json:"countries,omitempty"`
-	LockedFields     []int        `json:"locked_fields,omitempty"`
-	FirstAirDate     *string      `json:"first_air_date,omitempty"`
-	LastAirDate      *string      `json:"last_air_date,omitempty"`
-	ReleaseDate      *string      `json:"release_date,omitempty"`
-	AirTime          *string      `json:"air_time,omitempty"`
-	AirTimezone      *string      `json:"air_timezone,omitempty"`
-	ShowStatus       string       `json:"show_status,omitempty"`
+	// CustomTags are the movie's or series' custom tags, non-nil once
+	// AttachCustomTags loaded them for a viewer who curates the item's
+	// metadata and nil otherwise. /api/v1 never carries them (json:"-").
+	CustomTags   []string `json:"-"`
+	LockedFields []int    `json:"locked_fields,omitempty"`
+	FirstAirDate *string  `json:"first_air_date,omitempty"`
+	LastAirDate  *string  `json:"last_air_date,omitempty"`
+	ReleaseDate  *string  `json:"release_date,omitempty"`
+	AirTime      *string  `json:"air_time,omitempty"`
+	AirTimezone  *string  `json:"air_timezone,omitempty"`
+	ShowStatus   string   `json:"show_status,omitempty"`
 
 	// Presigned image URLs.
 	PosterURL         string `json:"poster_url,omitempty"`
@@ -617,6 +621,8 @@ type FileVersion struct {
 	// replaced. Jellyfin PlaybackInfo leaves such versions out. Neither the v1
 	// nor the v2 view carries the flag.
 	Unreadable bool `json:"-"`
+	// LibraryID is the library the file is in. No view carries it.
+	LibraryID int `json:"-"`
 }
 
 // SetMarkers refreshes the marker projection without rebuilding file metadata.
@@ -763,6 +769,9 @@ type SeasonUserData struct {
 	LastHDR         *bool   `json:"last_hdr,omitempty"`
 	LastCodecVideo  *string `json:"last_codec_video,omitempty"`
 	LastEditionKey  *string `json:"last_edition_key,omitempty"`
+	// FilePositionSeconds is the position inside LastFileID for a multipart
+	// item (see userstore.WatchProgress). Only the Jellyfin layer reads it.
+	FilePositionSeconds *float64 `json:"-"`
 }
 
 // WatchDetail is the playback-oriented payload for /watch/{id}.
@@ -805,6 +814,19 @@ type WatchDetail struct {
 	PosterThumbhash   string `json:"-"`
 	BackdropURL       string `json:"-"`
 	BackdropThumbhash string `json:"-"`
+	// files are the rows Versions was built from.
+	files []*models.MediaFile
+}
+
+// File returns the media file behind one of the detail's versions as the
+// detail read it, or nil when it read none with that ID.
+func (d *WatchDetail) File(id int) *models.MediaFile {
+	for _, file := range d.files {
+		if file != nil && file.ID == id {
+			return file
+		}
+	}
+	return nil
 }
 
 func (d ItemDetail) MarshalJSON() ([]byte, error) {
@@ -1913,7 +1935,7 @@ func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID strin
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -3857,7 +3879,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -4106,6 +4128,7 @@ func (s *DetailService) newWatchDetail(
 		Credits:          credits,
 		Recap:            recap,
 		Preview:          preview,
+		files:            files,
 	}
 }
 
@@ -4707,6 +4730,7 @@ func (s *DetailService) buildPlaybackInfoWithOptions(
 		}
 		versions = append(versions, FileVersion{
 			FileID:                   f.ID,
+			LibraryID:                f.MediaFolderID,
 			FileName:                 fspath.Display(filepath.Base(f.FilePath)),
 			FilePath:                 f.FilePath,
 			Resolution:               f.Resolution,
@@ -5638,9 +5662,18 @@ type EpisodeOrderSummary struct {
 	CustomArrangement bool
 }
 
+// ownEpisodeOrder matches a series_episode_orders row (alias o) that sets an
+// episode order of its own: metadata.EpisodeOrderSettings.isDefault negated.
+const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`
+
+// renumberingEpisodeOrder matches a series_episode_orders row (alias o) whose
+// seasons need not be TMDB's: another order than the provider's default,
+// another layout than its seasons, or another provider than TMDB. A row that
+// only sets file_order changes file matching, not the seasons.
+const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
+
 // episodeOrderSummary reads the series' own episode order; nil while it
-// follows its library or on a read failure, which only hides the label. The
-// WHERE clause is metadata.EpisodeOrderSettings.isDefault negated.
+// follows its library or on a read failure, which only hides the label.
 func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string) *EpisodeOrderSummary {
 	if s.itemRepo == nil || s.itemRepo.pool == nil {
 		return nil
@@ -5652,11 +5685,24 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		           SELECT 1 FROM episodes e
 		           WHERE e.series_id = o.series_id AND e.provider_season_number IS NOT NULL)
 		FROM series_episode_orders o
-		WHERE o.series_id = $1
-		  AND (o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`, seriesID).
+		WHERE o.series_id = $1 AND `+ownEpisodeOrder, seriesID).
 		Scan(&o.Provider, &o.OrderID, &o.OrderName, &o.Layout, &o.FileOrder, &o.CustomArrangement)
 	if err != nil {
 		return nil
 	}
 	return &o
+}
+
+// AttachCustomTags loads a movie's or series' custom tags into detail, for a
+// viewer who curates its metadata. Other item types carry none.
+func (s *DetailService) AttachCustomTags(ctx context.Context, detail *ItemDetail) error {
+	if s == nil || s.itemRepo == nil || detail == nil || (detail.Type != AdminCatalogTypeMovie && detail.Type != AdminCatalogTypeSeries) {
+		return nil
+	}
+	tags, err := s.itemRepo.CustomTags(ctx, detail.ContentID)
+	if err != nil {
+		return err
+	}
+	detail.CustomTags = nonNilStringSlice(tags)
+	return nil
 }

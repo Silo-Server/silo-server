@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import os from "os";
+import { playerLicenses } from "./scripts/player-licenses";
 import { configDefaults } from "vitest/config";
 
 /// <reference types="vitest" />
@@ -22,8 +23,7 @@ const BROTLI_QUALITY_MAX = 11;
 const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
-// Exported for vite.config.test.ts.
-export function brotliQualityForAsset(fileName: string, byteLength: number): number {
+function brotliQualityForAsset(fileName: string, byteLength: number): number {
   if (
     fileName.endsWith(".js") &&
     byteLength >= BROTLI_FAST_JS_MIN_BYTES &&
@@ -39,7 +39,6 @@ export function brotliQualityForAsset(fileName: string, byteLength: number): num
 // TODO: make each one VM-safe (see the TODO in the file) and empty this list.
 const THREADS_TESTS = [
   "src/api/v2/request.deadline.test.ts",
-  "src/lib/pointerCapability.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",
   "src/hooks/queries/authCore.v2.test.ts",
@@ -501,6 +500,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      playerLicenses(__dirname),
       catalogParts(),
       extraTextOutOfLaunchBundle(),
       react(),
@@ -542,6 +542,16 @@ export default defineConfig(({ mode }) => {
     },
     worker: {
       format: "es",
+      rollupOptions: {
+        output: {
+          banner: (chunk) =>
+            chunk.moduleIds.some(
+              (id) => id.includes("/mediabunny/") || id.includes("/engine/wasm/"),
+            )
+              ? "/*! Player licenses and corresponding source: /licenses/player.txt */"
+              : "",
+        },
+      },
     },
     optimizeDeps: {
       // jassub spawns its own module worker with import.meta.url paths; the

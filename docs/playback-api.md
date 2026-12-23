@@ -31,7 +31,14 @@ and `allowed` is `true`; a server without playback wired answers
 server instance UUID that diagnostics also report. `protocol_versions` is
 `[3]`. `features` is the v3 server feature set plus `sequenced_progress_v1`,
 `fixed_media_file_v1`, `marker_segments_v1`, `trickplay_v1`,
-`bandwidth_probe_v1` and `connection_speed_v1`. With `connection_speed_v1` the
+`bandwidth_probe_v1`, `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
+The v3 features `explicit_codec_lists_v1` and `codec_managed_dynamic_range_v1`
+indicate support for authoritative per-delivery codec lists and codec-specific
+presentation claims on original files. With `h264_8bit_only_v1`, a web
+delivery can exclude High 10 copies while another plays them. The start and
+replan requests keep their existing shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
+
+With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin
 the request arrived on, with `X-Forwarded-Proto` and `X-Forwarded-Host`
 counted only from a trusted proxy. A reverse proxy that rewrites `Host` to a
@@ -86,10 +93,43 @@ served from a remote node can take a different one. `media_path=true`, the form
 picks the egress that the direct-play routing policy would use for the
 caller's network or provider path. When that is a proxy, the answer is `307` to
 the proxy's `/stream/bandwidth-probe/{token}?size=N` with a two-minute token
-valid only for probes; the proxy applies the same limits. When the API serves
+valid only for probes on that proxy; another proxy answers `403`, and that
+proxy answers `503` while it cannot confirm its own identity. The API does not
+send probes to such a proxy, so a `503` is brief; ask the API for a new probe.
+The proxy applies the same limits. When the API serves
 direct play, it sends the bytes itself. When a proxy-only policy has no proxy
 that serves probes, the answer is `503 dependency_unavailable`, never a
 measurement of the API path.
+
+### Parallel speed measurement
+
+With `parallel_bandwidth_probe_v1`, Android can compare one connection with
+four during a manual test. The initial GET still measures one connection.
+The node serving the bytes confirms support with the response header
+`Silo-Probe-Group: supported`. Without that header, use the single result.
+This allows a server to route to an older proxy during an upgrade.
+
+For the parallel phase, repeat the final GET on four connections with the
+same fresh, canonical, nonzero UUID in `Silo-Probe-Group`. Use the selected
+proxy URL directly when redirected. Keep the same authentication policy on
+each GET. Each successful response echoes the UUID. A redirect, refusal or
+missing echo on any member invalidates the comparison.
+
+On each node, overlapping requests with the same account and UUID hold one
+slot until the last request ends. The first reserves four equal shares, each
+at most 250,000,000 bytes. If the ten minute window expires while a group
+is active, each new member must fit the current byte allowance. Refunds for
+unsent bytes and unused shares apply only to the window that reserved them.
+A fifth request or a different size in an active group gets 429. The limits
+above therefore allow at most 16 simultaneous downloads per node and eight
+per account. Each download still counts towards actual egress.
+
+Android requests up to 200 MB for each of the five transfers, with 3 seconds
+for the baseline and 7 seconds for the parallel phase. Only the single
+connection rate goes to the results endpoint and playback planner. The
+combined rate is local to the client.
+
+### Web scheduling
 
 The web app reads the connection endpoint as soon as a profile is active, when
 a tab hidden for a minute or more is shown again, after the browser reports a
@@ -232,6 +272,10 @@ playback-quality ceiling) before answering `source_unreadable`.
 Season episode listings mark such files with `unreadable: true` (see
 [Catalog API](catalog-api.md#episode-files)).
 
+A start whose requested file can't be found because its storage may be offline
+tries the other versions in the same way, and answers `404` when none of them
+plays. Listings don't mark these files.
+
 The web player retries an interrupted START with the identical body, including
 when response headers arrived but reading the body failed. Its 60-second retry
 budget includes backoff and response-body reads; each request gets at most
@@ -247,7 +291,8 @@ Transcoding and delivery changes remain available for that file. If it cannot
 play, the server returns an adaptation refusal instead of substituting another
 version with a potentially different timeline. Omitted or `true` retains the
 existing alternate-version behavior. The choice is persisted with the attempt
-and cannot be relaxed by a replan.
+and cannot be relaxed by a replan. A multipart resume can open another part of the
+same version ([multipart video](progress-api.md#multipart-video)).
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed
@@ -327,8 +372,8 @@ its place, or the room changes selection.
 
 Progress accepts `{installation_id, sequence, position, is_paused}`. `sequence`
 is a positive 64-bit integer the client allocates once per sample for the
-session. The server applies it with a compare-and-set on the attempt row
-(`UPDATE ... WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
+session. The server applies it with a compare-and-set on the attempt row (it
+locks and updates the row only `WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
 higher sequence wins even when `position` moves backward, and no in-memory
 session is required: any replica accepts progress for any live attempt. The
 receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
@@ -346,16 +391,28 @@ receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
 | Attempt ended after 30 minutes without playback progress | 410 `playback_session_ended`, `reason: "no_progress"` |
 | Attempt already stopped otherwise, or unknown | 404 |
 
-An applied sample is persisted through the shared progress writers (resume
-position, scrobbles), from the live session when this replica holds it and from
-the attempt row otherwise. The writers run after the compare-and-set and the
-resume position is last-write-wins, so after writing, the server re-reads the
-row and rewrites if a newer sample landed meanwhile (on this or another
-replica); the stored resume position ends at the row's latest sample. A
-replayed sample persists again, since the client retried because the first
-reply was lost. An attempt started with `progress_persistence: "client"`
+The server persists an applied sample from the live session when this replica
+holds it and from the attempt row otherwise. It checks for a newer sequence
+after writing. A replay retries persistence in case the first write failed,
+using the original acceptance time. Retrying an older heartbeat therefore
+cannot replace a newer seek or completion from another device. A late stop
+doesn't either
+([which session keeps the resume point](progress-api.md#which-session-keeps-the-resume-point)).
+An idle or
+paused session that expires without reporting progress leaves the resume
+point alone. The exception is an expiry whose attempt row is missing or
+cannot be read: the server then records the play from its own copy, which
+can save the starting position as progress. It never replaces anything saved
+since the play started, and saves no position for a part of a multipart item.
+An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
+
+For multipart movies and split episodes, list `multipart_item_timeline_v1` in
+`client_features` at start and leave out `start_position` to resume. The server
+opens the right part and saves progress and history for the whole item.
+Report positions within the playing file, including the final sample on stop.
+See [multipart video](progress-api.md#multipart-video) for resume and completion.
 
 Stop accepts `{installation_id, stop_id}` plus an optional final sample
 `{sequence, position, is_paused}`; `sequence` and `position` appear together or
@@ -472,6 +529,16 @@ id); clients never retry automatically and treat `429` as drop.
 | HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}` (or `.../st/{st}/segment/{name}`, resolved from a path-reference playlist); `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
+| CJK subtitle font | GET `/api/v2/subtitle-fonts/cjk/{region}` |
+
+A client that draws subtitle text itself but has no Chinese, Japanese or Korean glyphs can
+read the server's Noto Sans CJK. `GET /api/v2/capabilities/subtitle-fonts`
+(`getSubtitleFontsCapability`) lists the regional forms in `cjk_regions` and the file's size
+in `cjk_size_bytes`; `state` is `not_configured` on a server without the font. The server's
+container image includes it. `getCJKSubtitleFont` answers an OpenType collection with that
+region's face first, for renderers that only draw a collection's first face. Every region
+has the same characters. The file is about 19 MB, so fetch it only for a track that needs
+it, and keep it.
 
 A text subtitle the API sends whole (a sidecar, a downloaded subtitle, or a
 conversion) carries a weak `ETag` of its bytes; a `GET` whose `If-None-Match`
@@ -499,9 +566,10 @@ API, progressive URLs use the query parameter and HLS URLs normally use the
 can omit a copy of the reference on each line.
 
 The API keeps `?st=` for an attempt that lists `hls_variable_substitution_v1`
-or sets `client_playback_context.output.sink_type` to `cast`. Variable substitution
-names the reference once in the playlist. The Android Cast sender reads it from the
-query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+or sets `client_playback_context.output.sink_type` to `cast`. For an attempt that
+lists the feature, a long playlist names the reference once. Without it, a Cast
+playlist repeats the reference on each segment URI. The Android Cast sender reads
+it from the query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
 When a media proxy serves a signed HLS URL directly, it uses
 `/stream/transcode/{token}/master.m3u8` even for Cast.
 
@@ -610,13 +678,30 @@ events never label a sidecar by its file name, for any viewer.
 
 Stop, session expiry or abort, and admin stop or terminate write the
 Redis key `silo:streamauth:<session_id>` with a TTL equal to the stream token
-lifetime. The API checks it before it serves or reconstructs a session, the
-proxy checks it on every token-verified serve, and every relay to a transcode
-node checks it before forwarding, as the API does before a node rebuilds a
-session, so a still-valid token cannot revive a session on any replica. Lookups are cached in
-process for two seconds. When Redis is unavailable the check fails open with a
-warning: serving never waits on Redis. A deployment without Redis keeps the
+lifetime. The API checks it before it serves or reconstructs a session, and
+before it relays to a transcode node or lets one rebuild a session, so a
+still-valid token cannot revive a session on any replica. A proxy reads no
+markers: it asks the API about the sessions it serves about once a second
+and refuses or ends the denied ones
+([revocation sync](architecture/proxy-nodes.md#revocation-sync)). The API caches a "not
+denied" lookup in process for two seconds and keeps a denial. When Redis is
+unavailable or takes over a second to answer, the check fails open with a
+warning. An answer that arrives later still refuses the next request. A stop
+waits at most two seconds for a marker that does not land, so while Redis stalls other servers
+can serve the session until it lands. Every 15 seconds each API server also compares
+the recent stops recorded in PostgreSQL with their markers, refuses a
+session whose marker is missing, and writes it again. A deployment without Redis keeps the
 token TTL as its bound.
+
+A direct-play or progressive response that is already being written when the
+marker is written is ended too: at once on the API server that writes the
+marker, within about two seconds on any other API server (each rereads the
+markers of its open responses every two seconds), and on a proxy at its next
+revocation sync. The response breaks off short of its declared length, or
+without its final chunk. The client sees a network error, and its retry gets the answer below.
+The same happens to a response authorized by a login session's own access
+token when the account's login sessions are revoked
+([restart-resilient playback](architecture/restart-resilient-playback.md)).
 
 A media request the marker refuses (stream, HLS manifest and segment, subtitle
 sidecar, font bundle) gets no bytes, and its status says what the player does

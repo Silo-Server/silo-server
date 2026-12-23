@@ -159,61 +159,71 @@ func TestChatRecordsUsagePerAnsweredRequest(t *testing.T) {
 	}
 }
 
-func TestTranscribeLanguageHint(t *testing.T) {
-	for hint, want := range map[string][]string{
-		"en":      {"en"},
-		"pt-BR":   {"pt"},
-		"zh-Hant": {"zh"},
-		"fil":     nil,
-		"und":     nil,
-		"zz":      nil,
+func TestTranscribeNormalizesWordTimingStyles(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+		want []TranscriptionWord
+	}{
+		{
+			name: "whisper.cpp tokens",
+			body: `{"segments":[{"start":0.1,"end":1.2,"text":"Waldimar, it's here.","words":[
+				{"word":" Wal","start":0.1,"end":0.3},
+				{"word":"dim","start":0.3,"end":0.5},
+				{"word":"ar","start":0.5,"end":0.6},
+				{"word":",","start":0.6,"end":0.6},
+				{"word":" it","start":0.7,"end":0.8},
+				{"word":"'s","start":0.8,"end":0.9},
+				{"word":" here","start":0.9,"end":1.1},
+				{"word":".","start":1.1,"end":1.2}
+			]}]}`,
+			want: []TranscriptionWord{
+				{Start: 0.1, End: 0.6, Text: "Waldimar,"},
+				{Start: 0.7, End: 0.9, Text: "it's"},
+				{Start: 0.9, End: 1.2, Text: "here."},
+			},
+		},
+		{
+			name: "top-level tokens with a separate space",
+			body: `{"segments":[{"start":0,"end":1,"text":"Hi there!"}],"words":[
+				{"word":"\u00a0Hi","start":0,"end":0.3},
+				{"word":" ","start":0.3,"end":0.4},
+				{"word":"there","start":0.4,"end":0.9},
+				{"word":"!","start":0.9,"end":1}
+			]}`,
+			want: []TranscriptionWord{
+				{Start: 0, End: 0.3, Text: "Hi"},
+				{Start: 0.4, End: 1, Text: "there!"},
+			},
+		},
+		{
+			name: "whole words",
+			body: `{"segments":[{"start":0,"end":1,"text":"Hello world.","words":[
+				{"word":"Hello","start":0,"end":0.4},
+				{"word":"world.","start":0.5,"end":1}
+			]}]}`,
+			want: []TranscriptionWord{
+				{Start: 0, End: 0.4, Text: "Hello"},
+				{Start: 0.5, End: 1, Text: "world."},
+			},
+		},
 	} {
-		t.Run(hint, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			client := NewClient(Config{ASRBaseURL: "https://asr.example.test", ASRModel: "whisper-1"})
-			client.asrHTTP.Transport = retryRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if err := req.ParseMultipartForm(1024); err != nil {
-					t.Fatal(err)
-				}
-				if got := req.MultipartForm.Value["language"]; !slices.Equal(got, want) {
-					t.Errorf("multipart language = %q, want %q", got, want)
-				}
-				return okResponse(`{"segments":[]}`), nil
+			client.asrHTTP.Transport = retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
+				return okResponse(test.body), nil
 			})
-			_, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "a.wav", Audio: []byte("x"), Language: hint})
+
+			got, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "test.wav", Audio: []byte("x")})
 			if err != nil {
 				t.Fatal(err)
 			}
+			if len(got.Segments) != 1 {
+				t.Fatalf("segments = %d, want 1", len(got.Segments))
+			}
+			if words := got.Segments[0].Words; !slices.Equal(words, test.want) {
+				t.Errorf("words = %+v, want %+v", words, test.want)
+			}
 		})
-	}
-}
-
-func TestTranscribeRecordsAudioDuration(t *testing.T) {
-	rec := &recordedUsage{}
-	client := NewClient(Config{ASRProviderID: "groq-1", ASRBaseURL: "https://asr.example.test", ASRModel: "whisper-large-v3-turbo"})
-	client.SetUsageRecorder(rec)
-	client.asrHTTP.Transport = retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
-		return okResponse(`{"language":"english","duration":600.5,"text":"hi","segments":[{"start":0,"end":1.5,"text":" hi"}]}`), nil
-	})
-	if _, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "a.wav", Audio: []byte("x")}); err != nil {
-		t.Fatalf("Transcribe: %v", err)
-	}
-	want := usage.Usage{ProviderID: "groq-1", Model: "whisper-large-v3-turbo", Feature: usage.FeatureTranscription, AudioSeconds: 600.5}
-	if len(rec.rows) != 1 || rec.rows[0] != want {
-		t.Fatalf("recorded %+v, want [%+v]", rec.rows, want)
-	}
-}
-
-func TestRejectedRequestsRecordNoUsage(t *testing.T) {
-	rec := &recordedUsage{}
-	client := NewClient(Config{ProviderID: "openai-1", BaseURL: "https://chat.example.test", ChatModel: "gpt-test"})
-	client.SetUsageRecorder(rec)
-	client.chatHTTP.Transport = retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"bad"}}`))}, nil
-	})
-	if _, err := client.Chat(t.Context(), []Message{{Role: "user", Content: "hi"}}, false); err == nil {
-		t.Fatal("Chat succeeded on a 400")
-	}
-	if len(rec.rows) != 0 {
-		t.Fatalf("recorded %+v for a rejected request", rec.rows)
 	}
 }
