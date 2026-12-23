@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -373,7 +376,21 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, id("episode"), id("linked"))
 	batchEquivExec(t, pool, `UPDATE media_files SET episode_id = $1 WHERE content_id = $2`, id("episode"), id("linked"))
 
-	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	provider := pgstore.NewPostgresProvider(pool)
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(provider)
+	list := func(req CatalogRequest, viewer AccessFilter) ([]string, int) {
+		t.Helper()
+		req.Limit = 50
+		result, err := resolver.Resolve(ctx, req, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(result.Items))
+		for _, item := range result.Items {
+			got = append(got, item.ContentID)
+		}
+		return got, result.Total
+	}
 	for _, tc := range []struct {
 		name   string
 		filter AccessFilter
@@ -382,26 +399,45 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 		{"no ceiling", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}}, []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}},
 		{"1080p", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}, MaxPlaybackQuality: "1080p"}, []string{id("both"), id("linked")}},
 		{"1080p in every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("closed"), id("linked")}},
-		{"1080p, own records", AccessFilter{MaxPlaybackQuality: "1080p"}.ForPersonalRecords(), []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}},
 	} {
 		// Search builds its own access filter, and a sorted one re-checks the
 		// ceiling in an outer query.
 		in4K := QueryDefinition{MediaScope: "movie", LibraryIDs: []int{uhd}, Sort: QuerySort{Field: "title", Order: "asc"}}
 		for name, req := range map[string]CatalogRequest{
-			"listing": {Source: CatalogSourceQuery, Query: in4K, Limit: 50},
-			"search":  {Source: CatalogSourceQuery, Query: in4K, SearchQuery: "Ceilingtest", Limit: 50, CursorPaging: true},
+			"listing": {Source: CatalogSourceQuery, Query: in4K},
+			"search":  {Source: CatalogSourceQuery, Query: in4K, SearchQuery: "Ceilingtest", CursorPaging: true},
 		} {
-			result, err := resolver.Resolve(ctx, req, tc.filter)
-			if err != nil {
-				t.Fatalf("%s, %s: %v", tc.name, name, err)
+			if got, total := list(req, tc.filter); !slices.Equal(got, tc.want) || total != len(tc.want) {
+				t.Errorf("%s, %s = %v (total %d), want %v", tc.name, name, got, total, tc.want)
 			}
-			got := make([]string, 0, len(result.Items))
-			for _, item := range result.Items {
-				got = append(got, item.ContentID)
-			}
-			if !slices.Equal(got, tc.want) || result.Total != len(tc.want) {
-				t.Errorf("%s, %s = %v (total %d), want %v", tc.name, name, got, result.Total, tc.want)
-			}
+		}
+	}
+
+	// What a profile picked or watched itself stays.
+	picked, profile := id("uhd"), uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'capped')`, profile, userID)
+	batchEquivExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, now())`, userID, profile, picked)
+	batchEquivExec(t, pool, `INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, now())`, userID, profile, picked)
+	store, err := provider.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collection, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: profile, Name: "Picked"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddCollectionItem(ctx, collection.ID, picked, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []CatalogSource{CatalogSourceFavorites, CatalogSourceWatchlist, CatalogSourceUserCollection} {
+		viewer := AccessFilter{UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p"}
+		if got, _ := list(CatalogRequest{Source: source, CollectionID: collection.ID, CursorPaging: true}, viewer); !slices.Equal(got, []string{picked}) {
+			t.Errorf("%s of a 1080p viewer = %v, want %s", source, got, picked)
 		}
 	}
 

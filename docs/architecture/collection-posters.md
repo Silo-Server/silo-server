@@ -112,9 +112,9 @@ counts the members the collection's catalog page lists for it (manga chapters ex
 `catalog.CollectionsShownToViewer` applies it. A collection is left out for that viewer when it
 has members and the viewer can open none, or when its count could not be read; it never falls back
 to the stored count. Whether a smart collection has members is counted live, not taken from its
-cache, except for the viewer described next. A collection empty for everyone stays listed. This covers the library Collections tab,
-server collections and Jellyfin BoxSets (list, by ID, detail and session-authorized images).
-Unrestricted viewers and the admin collection routes keep the stored count.
+cache, except for the viewer described next. A collection empty for everyone stays listed. This
+covers the library Collections tab, server collections and Jellyfin BoxSets (list, by ID, detail
+and session-authorized images). Unrestricted viewers and the admin collection routes keep the stored count.
 
 A viewer whose only limit is a playback-quality ceiling gets its numbers without that extra
 work, except on Jellyfin, where every viewer is counted live. The list itself reads them
@@ -122,8 +122,9 @@ work, except on Jellyfin, where every viewer is counted live. The list itself re
 that counts them anyway, and a smart collection shows the count `SmartCountRefresher` keeps in
 `library_collection_quality_counts` for each ceiling some account, profile or access group sets. A
 kept count is used only beside the `item_count_cached` it was counted with, and is as old as that
-one. Without it the collection is counted live. A 1080p copy added to another library reaches the
-kept count with the next hourly recount, and the collection's page at once.
+one. Without it the collection is counted live. While some viewer has a ceiling, a scan recounts
+every smart collection, not only those that draw from the scanned library, because a 1080p copy
+added to one library lets a movie of another play.
 
 ## Personal collections
 

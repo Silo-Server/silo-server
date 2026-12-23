@@ -1,4 +1,4 @@
--- +goose Up
+-- +goose NO TRANSACTION
 -- A listing for a viewer with a playback-quality ceiling leaves out a movie
 -- that has no present file the viewer may play. Looking up every movie's files
 -- made such listings several times slower, so the answer is stored on the
@@ -15,15 +15,21 @@
 -- still running the previous version during an update.
 -- catalog.SmartCountRefresher repairs what they miss, and fills the columns
 -- shortly after this migration. Until then every movie is listed, as before.
+--
+-- Each statement commits on its own. One transaction would hold the membership
+-- table while it waits for media_files, which deadlocks with a scan on another
+-- server. Every statement can run again after an interruption.
+
+-- +goose Up
 ALTER TABLE public.media_item_libraries
-    ADD COLUMN movie_1080p_libraries integer[],
-    ADD COLUMN movie_2160p_libraries integer[];
+    ADD COLUMN IF NOT EXISTS movie_1080p_libraries integer[],
+    ADD COLUMN IF NOT EXISTS movie_2160p_libraries integer[];
 
 -- The rank playback compares with a ceiling (access.QualityAllowed): 1080p is 3
 -- and 2160p is 4. An unknown resolution ranks 0 and plays under any ceiling.
 -- The trimmed characters are catalog.SQLTrimSpaceChars.
 -- +goose StatementBegin
-CREATE FUNCTION public.playback_quality_rank(resolution text)
+CREATE OR REPLACE FUNCTION public.playback_quality_rank(resolution text)
 RETURNS integer
 LANGUAGE sql IMMUTABLE PARALLEL SAFE
 AS $$
@@ -35,7 +41,7 @@ $$;
 
 -- The membership rows whose stored values differ from their movie's files, with
 -- the values they should have.
-CREATE VIEW public.stale_movie_quality AS
+CREATE OR REPLACE VIEW public.stale_movie_quality AS
 SELECT mil.content_id, mil.media_folder_id, wanted.within_1080p, wanted.within_2160p
 FROM public.media_item_libraries mil
 JOIN public.media_items mi ON mi.content_id = mil.content_id
@@ -56,7 +62,7 @@ WHERE wanted.within_1080p IS DISTINCT FROM mil.movie_1080p_libraries
 -- row another transaction holds, which could deadlock, but leaves it to the
 -- repair.
 -- +goose StatementBegin
-CREATE FUNCTION public.refresh_movie_quality(item_id text)
+CREATE OR REPLACE FUNCTION public.refresh_movie_quality(item_id text)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -81,7 +87,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.refresh_movie_quality_of_row()
+CREATE OR REPLACE FUNCTION public.refresh_movie_quality_of_row()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -97,25 +103,29 @@ END;
 $$;
 -- +goose StatementEnd
 
--- Deferred to the commit, so that the membership rows are locked only briefly
--- and never before the rows a scan or merge goes on to lock.
+-- Deferred to the commit, so that they see the transaction's final files, and
+-- two transactions that change one movie at the same time rarely miss each other.
+DROP TRIGGER IF EXISTS media_items_movie_quality ON public.media_items;
 CREATE CONSTRAINT TRIGGER media_items_movie_quality
 AFTER UPDATE OF type ON public.media_items
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 WHEN (OLD.type IS DISTINCT FROM NEW.type AND 'movie' IN (OLD.type, NEW.type))
 EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 
+DROP TRIGGER IF EXISTS media_item_libraries_movie_quality ON public.media_item_libraries;
 CREATE CONSTRAINT TRIGGER media_item_libraries_movie_quality
 AFTER INSERT OR UPDATE OF content_id, media_folder_id ON public.media_item_libraries
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 
+DROP TRIGGER IF EXISTS media_files_movie_quality_insert ON public.media_files;
 CREATE CONSTRAINT TRIGGER media_files_movie_quality_insert
 AFTER INSERT ON public.media_files
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 WHEN (NEW.content_id IS NOT NULL AND NEW.missing_since IS NULL)
 EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 
+DROP TRIGGER IF EXISTS media_files_movie_quality_update ON public.media_files;
 CREATE CONSTRAINT TRIGGER media_files_movie_quality_update
 AFTER UPDATE OF content_id, media_folder_id, resolution, missing_since ON public.media_files
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
@@ -125,6 +135,7 @@ WHEN (OLD.content_id IS DISTINCT FROM NEW.content_id
       OR (OLD.missing_since IS NULL) <> (NEW.missing_since IS NULL))
 EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 
+DROP TRIGGER IF EXISTS media_files_movie_quality_delete ON public.media_files;
 CREATE CONSTRAINT TRIGGER media_files_movie_quality_delete
 AFTER DELETE ON public.media_files
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
@@ -136,21 +147,21 @@ EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 -- repeats the condition). Hardly any file is above 2160p, so that column needs
 -- none. content_id stays out: with it, the planner looks each title of an
 -- ordinary listing up here, once per library the viewer may use.
-CREATE INDEX idx_media_item_libraries_movie_1080p
+CREATE INDEX IF NOT EXISTS idx_media_item_libraries_movie_1080p
     ON public.media_item_libraries (media_folder_id)
     WHERE movie_1080p_libraries IS NULL OR movie_1080p_libraries > '{}';
 ANALYZE public.media_item_libraries;
 
 -- +goose Down
-DROP TRIGGER media_files_movie_quality_delete ON public.media_files;
-DROP TRIGGER media_files_movie_quality_update ON public.media_files;
-DROP TRIGGER media_files_movie_quality_insert ON public.media_files;
-DROP TRIGGER media_item_libraries_movie_quality ON public.media_item_libraries;
-DROP TRIGGER media_items_movie_quality ON public.media_items;
-DROP FUNCTION public.refresh_movie_quality_of_row();
-DROP FUNCTION public.refresh_movie_quality(text);
-DROP VIEW public.stale_movie_quality;
-DROP FUNCTION public.playback_quality_rank(text);
+DROP TRIGGER IF EXISTS media_files_movie_quality_delete ON public.media_files;
+DROP TRIGGER IF EXISTS media_files_movie_quality_update ON public.media_files;
+DROP TRIGGER IF EXISTS media_files_movie_quality_insert ON public.media_files;
+DROP TRIGGER IF EXISTS media_item_libraries_movie_quality ON public.media_item_libraries;
+DROP TRIGGER IF EXISTS media_items_movie_quality ON public.media_items;
+DROP FUNCTION IF EXISTS public.refresh_movie_quality_of_row();
+DROP FUNCTION IF EXISTS public.refresh_movie_quality(text);
+DROP VIEW IF EXISTS public.stale_movie_quality;
+DROP FUNCTION IF EXISTS public.playback_quality_rank(text);
 ALTER TABLE public.media_item_libraries
-    DROP COLUMN movie_1080p_libraries,
-    DROP COLUMN movie_2160p_libraries;
+    DROP COLUMN IF EXISTS movie_1080p_libraries,
+    DROP COLUMN IF EXISTS movie_2160p_libraries;

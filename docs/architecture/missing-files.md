@@ -154,10 +154,9 @@ filter values several times slower, so the answer is kept on the membership row 
   sort order until a page is full.
 - Triggers on `media_files`, `media_item_libraries` and `media_items.type` keep both columns, so
   every writer is covered, including a node still on an older version. They run as the transaction
-  commits: earlier, the membership rows they lock could deadlock with the rows a scan or merge locks
-  next. The rank they compare is `playback_quality_rank`, the SQL form of `access.QualityAllowed`.
-  Changing that rule needs a migration that replaces the function, and the repair then updates the
-  columns.
+  commits, so they see its final files. The rank they compare is `playback_quality_rank`, the SQL
+  form of `access.QualityAllowed`. Changing that rule needs a migration that replaces the function,
+  and the repair then updates the columns.
 - `SmartCountRefresher` repairs both columns 15 seconds after startup and every hour, by comparing
   every movie with its files (the `stale_movie_quality` view). That also fills them after the update
   that adds them. Until then every movie is listed, as before that update.

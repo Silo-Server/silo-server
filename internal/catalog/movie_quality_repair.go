@@ -15,26 +15,35 @@ import (
 // membership row. The first run after the migration that adds the columns fills
 // them.
 func repairMovieQuality(ctx context.Context, pool *pgxpool.Pool) error {
-	// It holds many rows, so it must not wait for one.
-	tag, err := pool.Exec(ctx, `
-		WITH stale AS MATERIALIZED (
-			SELECT * FROM stale_movie_quality
-		), free AS MATERIALIZED (
-			SELECT content_id, media_folder_id
-			FROM media_item_libraries mil JOIN stale USING (content_id, media_folder_id)
-			FOR NO KEY UPDATE OF mil SKIP LOCKED
-		)
-		UPDATE media_item_libraries mil
-		SET movie_1080p_libraries = stale.within_1080p, movie_2160p_libraries = stale.within_2160p
-		FROM stale JOIN free USING (content_id, media_folder_id)
-		WHERE mil.content_id = stale.content_id AND mil.media_folder_id = stale.media_folder_id`)
-	if err != nil {
-		return fmt.Errorf("updating stored movie quality: %w", err)
+	var repaired int64
+	// A file that changes while the statement runs can get the older answer, so
+	// it runs again until nothing is left to correct.
+	for range 3 {
+		// It holds many rows, so it must not wait for one.
+		tag, err := pool.Exec(ctx, `
+			WITH stale AS MATERIALIZED (
+				SELECT * FROM stale_movie_quality
+			), free AS MATERIALIZED (
+				SELECT content_id, media_folder_id
+				FROM media_item_libraries mil JOIN stale USING (content_id, media_folder_id)
+				FOR NO KEY UPDATE OF mil SKIP LOCKED
+			)
+			UPDATE media_item_libraries mil
+			SET movie_1080p_libraries = stale.within_1080p, movie_2160p_libraries = stale.within_2160p
+			FROM stale JOIN free USING (content_id, media_folder_id)
+			WHERE mil.content_id = stale.content_id AND mil.media_folder_id = stale.media_folder_id`)
+		if err != nil {
+			return fmt.Errorf("updating stored movie quality: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			break
+		}
+		repaired += tag.RowsAffected()
 	}
-	if tag.RowsAffected() == 0 {
+	if repaired == 0 {
 		return nil
 	}
-	slog.InfoContext(ctx, "repaired stored movie quality", "component", "catalog", "memberships", tag.RowsAffected())
+	slog.InfoContext(ctx, "repaired stored movie quality", "component", "catalog", "memberships", repaired)
 	// Autovacuum may not notice a change this small a part of the table, but a
 	// listing of a 4K library is planned from how much of it plays.
 	if _, err := pool.Exec(ctx, `ANALYZE media_item_libraries`); err != nil {

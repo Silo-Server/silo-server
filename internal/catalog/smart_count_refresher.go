@@ -79,6 +79,13 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 	if len(libraryIDs) == 0 {
 		return 0, 0
 	}
+	// A 1080p copy added to one library changes which movies of another play
+	// under a playback-quality ceiling, so with one in use, all are counted.
+	if r != nil && r.Pool != nil {
+		if ceilings, err := r.ceilingsInUse(ctx); err != nil || len(ceilings) > 0 {
+			libraryIDs = nil
+		}
+	}
 	return r.refreshMatching(ctx, libraryIDs)
 }
 
