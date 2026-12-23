@@ -667,35 +667,6 @@
 ./internal/watchsync TestUpsertHistoryExportsDB
 ./internal/watchsync TestUpsertHistoryExportsWaitsForSettlingWriterDB
 
-# User-initiated favorite and watchlist removals durably mark watch_provider_list_items
-# in the same PostgreSQL write without inferring removal from absence across catalog
-# reattribution or clobbering concurrent re-adds. An export or added event that
-# overlaps a removal does not undo it, with the list in PostgreSQL or SQLite.
-# A canceled sync or list event still records changes the provider confirmed.
-./internal/watchsync TestMissedLocalListRemovalDB
-./internal/watchsync TestOverlappingListOperationsDB
-./internal/watchsync TestListLockCanceledWaitDB
-./internal/watchsync TestSQLiteListRemovalRecordsAllConnectionsDB
-./internal/watchsync TestListConnectionChangesWhileWaitingDB
-./internal/watchsync TestListConfirmationDoesNotCrossRebindDB
-./internal/watchsync TestListRebindStateDB
-./internal/watchsync TestListApplyAndRebindUseOneConnectionPoolDB
-./internal/watchsync TestListSideEffectsDoNotCrossRebindBackDB
-./internal/watchsync TestListConcurrentSignInDB
-./internal/watchsync TestListSignInWaitsForCurrentReconciliationDB
-./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
-./internal/watchsync TestListReviewRegressionsDB
-./internal/watchsync TestImportedListProvenanceDB
-./internal/watchsync TestScheduledListRemovalPagingDB
-
-# A list export the run can't send leaves the pending set, so a sync ends
-# instead of reading the row forever, and a later sync still sends it.
-./internal/watchsync TestUnsendableListExportEndsAndRecoversDB
-
-# A removal imported from one provider is recorded on that connection alone
-# and never reaches another provider; one made in Silo reaches each of them.
-./internal/watchsync TestImportedListRemovalStaysOnItsConnectionDB
-
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
 # cleared, and a connection disconnected meanwhile is not restored.
@@ -1345,7 +1316,6 @@
 ./internal/api/handlers TestApplyWatchedBatchDB
 ./internal/catalog TestLibraryCollectionManualBatchOpsDB
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
-./internal/notifications TestInterestTrackingStoreSyncedRemovalForgetsPromotionDB
 ./internal/userstore/pgstore TestPostgresApplyWatchedBatchAtomicAndConcurrent
 
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,

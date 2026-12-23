@@ -1760,7 +1760,7 @@ const upsertedListItemPresent = `(EXCLUDED.local_present AND (
 				))`
 
 // UpsertListItemStates clears a removal marker when a provider listing
-// confirms the item is present. A local read alone cannot confirm a re-add.
+// confirms the observed version. A local read alone cannot confirm a re-add.
 func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
 	for _, state := range states {
 		if _, err := r.upsertListItemState(ctx, state, false); err != nil {
@@ -1805,7 +1805,8 @@ func (r *PostgresRepository) upsertListItemState(ctx context.Context, state List
 			last_removed_remote_at = COALESCE(EXCLUDED.last_removed_remote_at, watch_provider_list_items.last_removed_remote_at),
 			last_removed_local_at = CASE
 				WHEN `+upsertedListItemPresent+` AND EXCLUDED.remote_present
-					AND EXCLUDED.last_seen_remote_at IS NOT NULL AND NOT $19::boolean THEN NULL
+					AND EXCLUDED.last_seen_remote_at IS NOT NULL AND NOT $19::boolean
+					AND (NOT $17::boolean OR watch_provider_list_items.xmin::text = $18) THEN NULL
 				WHEN $17::boolean THEN watch_provider_list_items.last_removed_local_at
 				ELSE COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at)
 			END,

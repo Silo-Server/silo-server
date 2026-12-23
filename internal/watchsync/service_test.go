@@ -575,7 +575,7 @@ func (r *serviceFakeRepo) upsertListItemStates(states []ListItemState, handoff b
 				state.RemotePresent = state.RemotePresent || old.RemotePresent
 				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameVersion || (confirmedListing && old.LastRemovedLocalAt == nil))
 				switch {
-				case state.LocalPresent && confirmedListing && !handoff:
+				case state.LocalPresent && confirmedListing && !handoff && (!state.KeepRemoval || sameVersion):
 					state.LastRemovedLocalAt = nil
 				case state.KeepRemoval || state.LastRemovedLocalAt == nil:
 					state.LastRemovedLocalAt = old.LastRemovedLocalAt
