@@ -621,7 +621,9 @@ opening the movie from "Movies 4K" then lists only that library's versions. The 
 own records keep it: favorites, the watchlist, watch history (including the
 Jellyfin played filter) and hand-picked or imported personal collections,
 including ones another profile shares with the viewer, in their pages, counts,
-filter values and Home rows. Smart personal collections leave it out. A
+filter values and Home rows. Smart collections, server and personal, leave it
+out, and a Jellyfin favorites, played or `Ids` read under one filters the members it lists for
+that viewer, so it never returns more than the collection's item limit. A
 read by ID still answers with no playable version. People search and ranking
 count only listed movie credits. Opening the movie by ID still shows its cast.
 
