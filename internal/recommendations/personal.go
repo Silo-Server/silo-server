@@ -373,14 +373,6 @@ func countMediaType(items []ScoredItem, mediaTypes map[string]string, mediaType 
 	return count
 }
 
-func scoredItemIDs(items []ScoredItem) []string {
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		ids = append(ids, item.MediaItemID)
-	}
-	return ids
-}
-
 func mergeScoredCandidates(base []ScoredItem, extra []ScoredItem) []ScoredItem {
 	seen := make(map[string]struct{}, len(base)+len(extra))
 	merged := make([]ScoredItem, 0, len(base)+len(extra))

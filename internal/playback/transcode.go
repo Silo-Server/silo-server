@@ -318,9 +318,10 @@ type TranscodeOpts struct {
 	FFmpegLogSink   FFmpegLogSink
 
 	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
-	// delivery feature: FFmpeg's real playlist carries a credential-sized
-	// query once through EXT-X-DEFINE instead of on every segment URI. It
-	// changes playlist text only, never media bytes.
+	// delivery feature: the playlists the server builds and FFmpeg's real
+	// playlist carry a credential-sized query once through EXT-X-DEFINE
+	// instead of on every segment URI. Without it every playlist stays
+	// literal. It changes playlist text only, never media bytes.
 	HLSVariableSubstitution bool
 	// PrepareProgressSink receives PrepareFile's live encode progress. Like
 	// the log sink it is process-local and never frozen into a recipe.
@@ -438,6 +439,11 @@ type TranscodeSession struct {
 	parsedPlaylist       atomic.Pointer[parsedManifest]
 	segmentGeneration    uint64
 	segmentIncarnation   string
+	// segmentAudioRecipe is the audioRecipeKey of the run that owns the
+	// segments on disk. It is separate from opts because an audio switch
+	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
+	// the restart in flight reads or writes it.
+	segmentAudioRecipe string
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -519,6 +525,11 @@ type TranscodeSession struct {
 	// seek (see segment_prefetch.go). Guarded by mu.
 	requestFrontier int
 	segmentWaiters  map[int]int
+	// unplacedSegment is a copied segment requested before FFmpeg's playlist
+	// could place it, and unplacedSegmentAt when. The throttler reads both, and
+	// segmentWaiters, for a copy (awaitedCopySegment). Guarded by mu.
+	unplacedSegment   int
+	unplacedSegmentAt time.Time
 }
 
 // learnedStreamEnd is the last segment of an encoded transcode's media.
@@ -587,6 +598,10 @@ type SegmentProgress struct {
 	// Failed is a stopped FFmpeg that exited with an error, read with the
 	// rest so a restart cannot clear it between reads.
 	Failed bool
+	// copySegments is FFmpeg's playlist for a copy without a keyframe plan,
+	// the one ProducedHead was read from: a copied segment lasts as long as
+	// the source's keyframes make it. It is shared, so callers only read it.
+	copySegments []manifestSegmentEntry
 }
 
 // SegmentRecoveryDecision tells the segment handler whether to briefly wait
@@ -801,6 +816,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		lastPruneHighWater:     opts.StartSegmentNumber - 1,
 		requestFrontier:        opts.StartSegmentNumber - 1,
 		segmentIncarnation:     uuid.NewString(),
+		segmentAudioRecipe:     audioRecipeKey(opts),
 		hwWorkloadDevice:       hwWorkloadDevice,
 		copyPlan:               copyPlan,
 		copyGroups:             copyGroups,
@@ -1763,18 +1779,29 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 // qsvNativeDecodeActive reports whether a QSV transcode should run the native
 // zero-copy QSV decode + vpp_qsv pipeline instead of VAAPI->QSV hwmap.
 // Interlaced/unprobed streams, HDR tone-mapping, subtitle burn-in, software
-// decode, and codecs outside H.264/HEVC stay on the VAAPI->QSV pipeline.
+// decode, and codecs other than H.264 stay on the VAAPI->QSV pipeline. HEVC is
+// one of them because hevc_qsv hangs Intel GPUs on some files that the same
+// driver decodes through VAAPI (#6771, intel/vpl-gpu-rt#394).
 const (
 	transcodeCodecH265  = "h265"
 	encoderPresetMedium = "medium"
 )
 
-func isAVCOrHEVCSource(sourceCodec string) bool {
+func isAVCSource(sourceCodec string) bool {
 	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecH264, "avc", "avc1", transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+	case transcodeCodecH264, "avc", "avc1":
 		return true
 	default:
 		return false
+	}
+}
+
+func isAVCOrHEVCSource(sourceCodec string) bool {
+	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
+	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+		return true
+	default:
+		return isAVCSource(sourceCodec)
 	}
 }
 
@@ -1785,19 +1812,10 @@ func qsvNativeDecodeActive(opts TranscodeOpts) bool {
 	if opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
 		return false
 	}
-	if !opts.SourceVideoProgressive || !isAVCOrHEVCSource(opts.SourceVideoCodec) {
+	if !opts.SourceVideoProgressive || !isAVCSource(opts.SourceVideoCodec) {
 		return false
 	}
 	return qsvNativeDecoderActive(opts) && qsvVPPActive(opts)
-}
-
-func qsvNativeInputDecoder(sourceCodec string) string {
-	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
-		return "hevc_qsv"
-	default:
-		return "h264_qsv"
-	}
 }
 
 // FFmpeg's force_key_frames expression clock starts at the first encoded
@@ -1904,7 +1922,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args,
 				"-init_hw_device", "qsv=qs:hw_any,child_device="+hwDevice,
 				"-filter_hw_device", "qs",
-				"-c:v:0", qsvNativeInputDecoder(opts.SourceVideoCodec),
+				"-c:v:0", encoderH264QSV,
 				"-threads:v:0", "1",
 			)
 			if opts.sdrCaps.qsvDecodeAhead == sdrCapYes {
@@ -1930,9 +1948,13 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread &&
-				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+			fewCaptionThreads := limitCaptionThreads(opts)
+			if oneThreadToneMapDecode(opts) || oneThreadHEVCDecode(opts) || fewCaptionThreads ||
+				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
+			}
+			if fewCaptionThreads {
+				args = append(args, "-filter_threads", captionFilterThreads)
 			}
 		}
 		args = append(args, "-noautorotate")
@@ -1956,7 +1978,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// delayed the first HLS segment on Radeon, so retain auto threading.
 			if opts.sdrCaps.amdTextThreads {
 				args = append(args, "-threads:v", "1", "-filter_threads", "4")
-			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			} else if limitCaptionThreads(opts) {
+				args = append(args, "-threads:v", "1", "-filter_threads", captionFilterThreads)
+			} else if oneThreadToneMapDecode(opts) || opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -2025,6 +2049,39 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 	}
 	return args
+}
+
+// oneThreadToneMapDecode reports whether a VAAPI-decoded tone map should decode
+// on one host thread. FFmpeg otherwise starts a thread per CPU, and each one
+// keeps another 4K P010 surface of GPU memory without decoding any faster.
+// Image-based subtitles keep the extra threads: their canvas is drawn and
+// uploaded by the CPU, and one decoder thread makes FFmpeg redraw it for far
+// more frames. NVENC keeps them too, since NVDEC decodes slower with one.
+func oneThreadToneMapDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
+}
+
+// oneThreadHEVCDecode reports whether a plain HEVC transcode on QSV should
+// decode with one host thread. The GPU does the decoding, so more threads only
+// hold more surfaces: on a UHD 770 and an Arc A310, a 4K stream used about
+// twice the GPU memory and started no sooner.
+func oneThreadHEVCDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == "" && opts.SourceVideoProgressive &&
+		(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
+		isAVCOrHEVCSource(opts.SourceVideoCodec) && !isAVCSource(opts.SourceVideoCodec)
+}
+
+// captionFilterThreads is the filter thread count limitCaptionThreads selects.
+const captionFilterThreads = "2"
+
+// limitCaptionThreads reports whether text burned into a GPU-decoded picture up
+// to 1080p should run on few threads. FFmpeg downloads the picture, scales it
+// and draws the text on the CPU. With a filter thread per core, handing out a
+// picture this small costs about as much CPU time as scaling it. 4K keeps more
+// threads, which it needs to stay ahead of playback.
+func limitCaptionThreads(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == "" && textSubtitleBurnInActive(opts) && opts.SourceVideoProgressive &&
+		opts.SourceVideoHeight > 0 && opts.SourceVideoHeight <= 1080
 }
 
 // inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg
@@ -3288,13 +3345,13 @@ func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) stri
 	if fit {
 		if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
 			height, _ := scaleTargetHeight(opts.TargetResolution)
-			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + nvencOverlayScaleFilter("")
+			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 		} else {
-			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter(opts.TargetResolution)
+			mainPrefix = joinFilters(tonemap.SourceParameters(opts.ToneMapSourceKind), tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0), nvencFittedMainFilter(opts.TargetResolution))
 		}
 		postTail = nvencScaleFilter("") + "," + tonemap.HDRMetadataRemovalFilter()
 	} else {
-		mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter("")
+		mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayFormatFilter
 		postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 	}
 	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
@@ -3864,6 +3921,13 @@ func vtGPUTextSubtitleEligible(opts TranscodeOpts) bool {
 // video size to 1920x1080, keeps chroma offsets even-aligned on YUVA420P
 // overlays, and works uniformly with overlay_opencl's integer-only x/y and
 // overlay_vaapi's init-time coordinate evaluation.
+//
+// overlay_cuda draws on the main picture itself. If the fit still holds that
+// picture, FFmpeg copies it first, and the copy gets the padded height of its
+// GPU surface (1088 rows for 1080), so the frame comes out squeezed with a
+// green strip below. Converting to yuv420p after the split gives overlay_cuda
+// a picture nothing else holds. passthrough=0 makes scale_cuda write a new
+// picture even if the video is yuv420p already.
 func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTail string, fit bool) string {
 	overlayTail := joinFilters(gpuOverlay, postTail)
 	if !fit {
@@ -3876,9 +3940,14 @@ func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTai
 	if mainPrefix != "" {
 		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
 	}
+	mainPad, ownPicture := "[bsmain]", ""
+	if gpuOverlay == overlayCUDAFilter {
+		mainPad = "[bsdraw]"
+		ownPicture = "[bsmain]" + nvencOverlayFormatFilter + ":passthrough=0" + mainPad + ";"
+	}
 	return mainSplit +
 		gpuFittedSubtitleSubgraph(subInput, subUpload) +
-		"[bsmain][sub]" + overlayTail + "[vout]"
+		ownPicture + mainPad + "[sub]" + overlayTail + "[vout]"
 }
 
 // gpuFittedSubtitleSubgraph builds the CPU PGS fit-and-pad subgraph feeding
@@ -4049,14 +4118,15 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 		if nvencGPUOverlayActive(opts) {
 			// GPU composite on CUDA: normalize NV12/P010LE decoded surfaces to
 			// YUV420P (overlay_cuda takes a YUVA420P overlay only over YUV420P),
-			// composite on GPU, then convert back to NV12 for NVENC.
+			// composite on GPU, then convert back to NV12 for NVENC. A fitted
+			// graph converts to YUV420P itself, after its split.
 			fit := fitsBitmapSubtitle(opts)
 			var mainPrefix, postTail string
 			if fit {
-				mainPrefix = nvencOverlayScaleFilter(opts.TargetResolution)
+				mainPrefix = nvencFittedMainFilter(opts.TargetResolution)
 				postTail = nvencScaleFilter("")
 			} else {
-				mainPrefix = nvencOverlayScaleFilter("")
+				mainPrefix = nvencOverlayFormatFilter
 				postTail = nvencScaleFilter(opts.TargetResolution)
 			}
 			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
@@ -4291,16 +4361,19 @@ func nvencScaleFilter(res string) string {
 	return "scale_cuda=format=nv12"
 }
 
-// nvencOverlayScaleFilter converts CUDA video surfaces (nv12 or p010le) to
-// yuv420p on the GPU, the only main format overlay_cuda accepts under a
-// yuva420p overlay, optionally scaling to the target resolution in the same
-// pass.
-func nvencOverlayScaleFilter(res string) string {
-	if height, ok := scaleTargetHeight(res); ok {
-		return fmt.Sprintf("scale_cuda=w=-2:h=%d:format=yuv420p", height)
+// nvencFittedMainFilter scales CUDA video to the target resolution ahead of a
+// fitted bitmap subtitle overlay, or returns nothing when there is no target.
+func nvencFittedMainFilter(res string) string {
+	if _, ok := scaleTargetHeight(res); !ok {
+		return ""
 	}
-	return "scale_cuda=format=yuv420p"
+	return nvencScaleFilter(res)
 }
+
+// nvencOverlayFormatFilter converts CUDA video surfaces (nv12 or p010le) to
+// yuv420p on the GPU, the only main format overlay_cuda accepts under a
+// yuva420p overlay.
+const nvencOverlayFormatFilter = "scale_cuda=format=yuv420p"
 
 // filterPathReplacer escapes special characters in file paths for ffmpeg filter syntax.
 var filterPathReplacer = strings.NewReplacer(
@@ -4661,20 +4734,15 @@ func sameManifestFile(current, inherited os.FileInfo) bool {
 // at 10 ms.
 const outputPollInterval = 10 * time.Millisecond
 
-// WaitForManifest polls until the manifest is ready for playback or the timeout
-// expires. It keeps the initial request open long enough for FFmpeg to write
-// the first safe playback window instead of forcing the client to race a 503.
-func (s *TranscodeSession) WaitForManifest(timeout time.Duration) ([]byte, error) {
-	return s.waitForManifest(context.Background(), timeout, false)
-}
-
-// WaitForManifestContext is WaitForManifest that also returns ctx.Err() as
-// soon as ctx ends. It does not stop FFmpeg.
+// WaitForManifestContext polls until the manifest is ready for playback or the
+// timeout expires. It keeps the initial request open long enough for FFmpeg to
+// write the first safe playback window instead of forcing the client to race a
+// 503. It returns ctx.Err() as soon as ctx ends, and does not stop FFmpeg.
 func (s *TranscodeSession) WaitForManifestContext(ctx context.Context, timeout time.Duration) ([]byte, error) {
 	return s.waitForManifest(ctx, timeout, false)
 }
 
-// WaitForGenerationManifest is WaitForManifest for startup readiness: it
+// WaitForGenerationManifest is WaitForManifestContext for startup readiness: it
 // accepts only a manifest the current FFmpeg generation wrote. A reconstruct
 // or replacement that reuses an output directory still holds the previous
 // generation's stream.m3u8 and segments, which would otherwise report a
@@ -5399,6 +5467,9 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	if err != nil {
 		return progress
 	}
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		progress.copySegments = timeline.entries
+	}
 
 	// FFmpeg numbers segments in order, renames each finished segment into
 	// place (-hls_flags temp_file) before rewriting the playlist to list it,
@@ -5653,7 +5724,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 	segCount := syntheticSegmentCount(totalDur, segDur)
 
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery)
+	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
 
 	hlsVersion := 3
 	if initMap {
@@ -6137,13 +6208,33 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 	return true
 }
 
+// cleanSegmentsForAudioSwitch removes the manifest and every segment when next
+// emits another audio recipe than the segments on disk, and reports whether it
+// did. Segments before the restart point go too: a backward seek would replay
+// the old track, and recovery can encode any of them again. A copy session
+// can't always do that, since its recovery needs FFmpeg's playlist to list the
+// segment, so it keeps them (see cleanStaleOutputForRestart).
+//
+// The recipe is recorded before the replacement starts, so a restart that rolls
+// a failed switch back removes any segment written for the new track meanwhile.
+func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
+	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
+	s.segmentAudioRecipe = current
+	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
+		return false
+	}
+	s.cleanStaleSegments(0)
+	return true
+}
+
 // Restart kills the current ffmpeg process and starts a new one seeking to
 // the given position. startSegment sets -hls_segment_start_number so that
 // output filenames align with the expected segment numbering. Existing segment
 // files are preserved so backward seeks can reuse them, but only while the
 // replacement generation emits the same recipe; copy-mode restarts and
 // recipe-changing restarts clean the manifest and the segments at or after the
-// restart point (see cleanStaleOutputForRestart).
+// restart point (see cleanStaleOutputForRestart), and an encoded session's
+// audio switch cleans every segment (see cleanSegmentsForAudioSwitch).
 func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, startSegment int) error {
 	return s.restart(ctx, seekSeconds, startSegment, 0, false)
 }
@@ -6424,6 +6515,7 @@ func (s *TranscodeSession) restart(
 	preStartRangePrunable := opts.SegmentRetentionSeconds > 0 && s.lastPruneFloor < startSegment
 	s.lastRequestedSegment = startSegment
 	s.lastCompletedSegment = startSegment - 1
+	s.unplacedSegmentAt = time.Time{}
 	// The new run's first requests are the ones waiting at and just above
 	// its start, including those about to join it.
 	s.requestFrontier = s.waitingRunEndLocked(startSegment-1, 1)
@@ -6469,6 +6561,8 @@ func (s *TranscodeSession) restart(
 		// Segments already assembled belong to the plan, not to a run, so
 		// they stay; only the previous run's groups go.
 		opts.copyGroupPrefix = s.copyGroups.startRun(startSegment, audioRecipeKey(opts), generation)
+	} else if s.cleanSegmentsForAudioSwitch(opts) {
+		log.Printf("playback: cleaned transcode output of the previous audio track before restart at segment %d", startSegment)
 	} else if s.cleanStaleOutputForRestart(previousOpts, opts, startSegment) {
 		log.Printf("playback: cleaned stale transcode output at/after segment %d before restart (video %q -> %q)",
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
@@ -6565,7 +6659,13 @@ func (s *TranscodeSession) restart(
 	}
 	s.cmd = cmd
 	s.cancel = cancel
+	// An audio switch sets its options, then waits to restart FFmpeg behind
+	// this restart, which began with the old ones: keep the switch's.
+	latest := s.opts
 	s.opts = opts
+	s.opts.AudioTrackIndex = latest.AudioTrackIndex
+	s.opts.RequireAudioTrack = latest.RequireAudioTrack
+	s.opts.SourceAudioChannels = latest.SourceAudioChannels
 	s.running = true
 	s.restarting = nil
 	s.stdinPipe = stdinPipe
@@ -6664,16 +6764,11 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 	}
 }
 
-// WaitForOpenSegment is the opened-file counterpart to WaitForSegment. It
-// closes the stat-to-open race for HTTP serving while preserving the same
-// restart and ffmpeg-exit error contract.
-func (s *TranscodeSession) WaitForOpenSegment(name string, timeout time.Duration) (*SegmentLease, error) {
-	return s.WaitForOpenSegmentContext(context.Background(), name, timeout)
-}
-
-// WaitForOpenSegmentContext is WaitForOpenSegment that also returns ctx.Err()
-// as soon as ctx ends, so a request the client abandoned stops polling. It
-// does not stop FFmpeg.
+// WaitForOpenSegmentContext is the opened-file counterpart to WaitForSegment.
+// It closes the stat-to-open race for HTTP serving while preserving the same
+// restart and ffmpeg-exit error contract. It returns ctx.Err() as soon as ctx
+// ends, so a request the client abandoned stops polling, and does not stop
+// FFmpeg.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
@@ -7128,15 +7223,6 @@ func (s *TranscodeSession) ReportSegmentDownloaded(segNum int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reportSegmentDownloadedLocked(segNum)
-}
-
-// SegmentGeneration identifies the current ffmpeg timeline. Callers that hold
-// an open segment across a restart use it to prevent the old response from
-// advancing the replacement process's download position.
-func (s *TranscodeSession) SegmentGeneration() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.segmentGeneration
 }
 
 // ReportSegmentDownloadedForGeneration records completion only if the served

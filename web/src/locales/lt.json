@@ -2677,6 +2677,56 @@
       "value": "Nepavyko atnaujinti pranešimo"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Pateikti kūrinio 4K versijos užklausą."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4K užklausos"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Tvirtinti ir atmesti kitų žmonių užklausas."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Tvirtinti užklausas"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Paskirties vieta "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Bibliotekos aplankas"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4404,7 +4454,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Leisti kitą epizodą"
+      "value": "Leisti kitą"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -22633,6 +22683,20 @@
       "value": "Pasirinkti iš naujo"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Pasikeitė paslaugos adresas, o atsarginėje kopijoje trūksta prisijungimo duomenų, kuriuos šis serveris galėtų jai naudoti. Atkūrimo metu išvalyta arba išjungta: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Kad galėtumėte naudoti paslaugą, nustatykite ją iš naujo."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -22887,6 +22951,20 @@
     {
       "type": 0,
       "value": "Įsigalioja paleidus iš naujo: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Atkurta: "
     },
     {
       "type": 1,
@@ -24273,6 +24351,24 @@
     {
       "type": 0,
       "value": "Laikyti atsargines kopijas S3 talpykloje"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Atsarginė kopija prieš naujinimus"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Išsaugo duomenų bazę, prieš naujai versijai ją pakeičiant. Be šios kopijos po nesėkmingo naujinimo galima grįžti tik prie paskutinės naktinės arba rankinės atsarginės kopijos."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Parinktis „Naktinės atsarginės kopijos“ išjungta, todėl „Silo“ nekuria atsarginės kopijos ir prieš naujinimus."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -78241,6 +78337,12 @@
       "value": "Atmesti"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Pakartoti nepavykusias kopijas"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -78999,6 +79101,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Uždaryti kopiją"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "„Silo“ nebeseks tik šios kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ kopijos ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Jos užklausą bus galima pateikti dar kartą. Kitos kopijos ir užsakymas serveryje nepasikeis."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Uždaryti šią kopiją?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "„Silo“ nebeseks visų neįvykdytų kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ kopijų. Jų užklausas bus galima pateikti dar kartą. Pasiekiamos kopijos ir užsakymai serveryje nepasikeis."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Uždaryti šią užklausą?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -80593,6 +80749,12 @@
       "value": "Atšaukta"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopija uždaryta"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -80639,6 +80801,12 @@
     {
       "type": 0,
       "value": "Išsiųsta į serverį"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Užklausa uždaryta"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -80937,6 +81105,136 @@
       "value": "Įkeliama istorija…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Abu"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Numatyta · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kas gali keisti kiekvieną užklausos parinktį. Užrakintos parinktys atitinka serverio ir nukreipimo taisykles."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Užrakinta"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Numatyta serverio"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Užklausos parinktys"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Užklausos parinktys atnaujintos"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Teikėjas priėmė šį užsakymą. „Silo“ laukia atitinkamo bibliotekos failo."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Patikrinti užsakymą"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Užsakymas patikrintas"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Patikrinau teikėją ir įsitikinau, kad jis šio užsakymo nepriėmė."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Užsakymas bus pažymėtas kaip nepavykęs. Kitas užsakymas nebus išsiųstas."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Patikrinti teikėją ir biblioteką nesiunčiant kito užsakymo."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Pažymėti kaip atmestą"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Atmetimas patvirtintas"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Užsakymas nebeaktyvus"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Panaudotas esamas įrašas"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Užsakymas vis dar siunčiamas. Netrukus patikrinkite dar kartą."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Patikrinkite serverį tiesiogiai ir tik tada pažymėkite šį užsakymą kaip atmestą."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patvirtinti užklausos"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko patvirtinti, ar serveris priėmė šią užklausą. Patikrinkite užsakymą ir tik tada bandykite dar kartą."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -80961,6 +81259,18 @@
       "value": "Tvirtinkite, atmeskite ir stebėkite medijos užklausas."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Pateiktos prieš pereinant prie papildinio. Neužbaigtos užklausos užbaigiamos čia."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Integruotos „Silo“ sistemos užklausos"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -80979,10 +81289,136 @@
       "value": "Užklausų administravimas nepasiekiamas"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Visi suderinami profiliai"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Pasiekiami"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Naudokite numatytąją serverio paskirties vietą, kad pasirinktumėte pasiekiamus profilius."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Pasirinkite numatytąjį profilį."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Pašalinti apribojimą"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Numatytasis"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Numatytasis · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kuriuos profilius naudotojai gali naudoti ir kuris iš jų yra numatytasis. Apribojus sąrašą, nauji profiliai lieka paslėpti."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Paveldėti iš serverio"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Paskirties vietos "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " profiliai nepasiekiami"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planavimas pristabdytas. Tęskite jį, kad galėtumėte redaguoti šiuos profilius."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Pasirinkti profiliai"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serveris arba jo profiliai pasikeitė. Iš naujo nustatykite šį sąrašą ir vėl pasirinkite profilius."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Pasiekiami kokybės profiliai"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Šios taisyklės profiliai nepasiekiami. Patikrinkite serverio nustatymus."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administratoriaus rodiniai"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Viskas sutvarkyta"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Pasiekiama: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " iš "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -81003,6 +81439,26 @@
     {
       "type": 0,
       "value": "Rodyti visų paskyrų užklausas"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Suskleisti kūrinį „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Suskleisti viską"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -81037,6 +81493,26 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Išskleisti kūrinį „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Išskleisti viską"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -81123,6 +81599,12 @@
       "value": "Neišsiųsta į serverį"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Neprivaloma"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -81137,6 +81619,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Užklausta versija"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Nukreipimo taisyklė"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -81799,6 +82293,12 @@
     {
       "type": 0,
       "value": "Įklijuokite viešą sąrašą iš themoviedb.org. „Silo“ jį perskaito iš naujo maždaug kas 12 val."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Uždaryta"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -94657,6 +95157,12 @@
       "value": "Pridėti taisyklę"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Paskirties vieta"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -94809,6 +95315,20 @@
       "value": "Taisyklė"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Redaguoti taisyklę „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -94899,6 +95419,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Atitiktis"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -95061,6 +95587,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Taisyklių neatitinkantys filmai"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Taisyklių neatitinkantys serialai"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -96203,6 +96741,196 @@
       "value": "Užklausų nustatymai šiame serveryje nepasiekiami."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Naudoti pasiūlymus"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti pasiūlymų. Bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Siūlomi leidimai išsaugoti"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Papildinys pridėjo "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " leidimo nustatymą. Jis išjungtas, kol jo neįjungsite."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Papildinys pridėjo "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " leidimų nustatymus. Jie išjungti, kol jų neįjungsite."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Papildinys pridėjo "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " leidimų nustatymo. Jie išjungti, kol jų neįjungsite."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Papildinys pridėjo "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " leidimų nustatymų. Jie išjungti, kol jų neįjungsite."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administratoriams: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Administratoriai visada gali tvirtinti užklausas."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Numatytieji nustatymai visiems. Prieigos grupės ir paskyros gali nustatyti savo."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Leidimai"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti užklausų leidimų."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Įkeliami užklausų leidimai…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti užklausų leidimų. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Kol jų nenustatysite, šie leidimai išjungti visiems, išskyrus administratorius."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Pradėti nuo papildinio pasiūlymų?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -96805,6 +97533,12 @@
     {
       "type": 0,
       "value": "Filmai"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Kiekvieną versiją apdoroja pirmoji atitinkanti taisyklė. Pakeitimai išsaugomi automatiškai."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -97614,7 +98348,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Pirmiausia skiltyje "
+      "value": "Kad prijungtumėte užklausų serverį, įdiekite užklausų papildinį skiltyje "
     },
     {
       "type": 8,
@@ -97628,7 +98362,7 @@
     },
     {
       "type": 0,
-      "value": " įdiekite papildinį, kad galėtumėte prijungti „Sonarr“, „Radarr“ ar kitą užklausų serverį."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -97789,6 +98523,182 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (integruota sistema)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Užklausas tvarko"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Papildinys nusprendžia, kokias užklausas žmonės gali pateikti ir kur jos siunčiamos. Limitai ir tvirtinimas lieka „Silo“ sistemoje."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Perjungti"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Naujas užklausas tvarkys "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Esamos užklausos lieka integruotoje „Silo“ sistemoje. Neužbaigtos užklausos užbaigiamos ten."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Užklausos, pateiktos per papildinį "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", lieka jame. Jos paslėptos ir sustabdytos, kol vėl perjungsite į jį."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Užklausas tvarkys "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Kažkas kitas tai pakeitė. Patikrinkite nustatymus ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Užklausų sistema"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (neįdiegtas arba išjungtas)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“ dar negali priimti užklausų. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“ dar negali priimti užklausų."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Papildinio nustatymai"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pakeisti užklausų sistemos. Bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Užklausų sistema pakeista"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Bendrinti užklausų teikėjų el. pašto adresus"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Siųsti kiekvieno užklausą pateikusio naudotojo paskyros el. pašto adresą papildiniui „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“, kad žmones būtų galima susieti su paskyromis kitoje paslaugoje."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pakeisti el. pašto bendrinimo. Bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "El. pašto bendrinimas atnaujintas"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -99536,7 +100446,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Patvirtinimas, užklausų limitai, „Sonarr“ ir „Radarr“ serveriai bei užklausų maršrutizavimas."
+      "value": "Patvirtinimas, užklausų limitai, serveriai ir maršrutizavimas."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -110349,6 +111259,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Užklausų leidimai"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -141895,6 +142811,12 @@
       "value": "Pranešti apie problemą"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -171132,6 +172054,176 @@
       "value": "Šio profilio pateiktos užklausos, sugrupuotos pagal tai, kas vyks toliau."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Tvirtintojas"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Pasiekiami nustatymai pasikeitė. Pasirinkite iš naujo ir tik tada tęskite."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Pasirinkite parinktį"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Redaguoti parinktis"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Redaguoti kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ parinktis"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Redaguoti kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ parinktis"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti užklausos parinkčių. Bandykite dar kartą."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Šie nustatymai taikomi tik šiai užklausai."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Šioje užklausoje nėra nustatymų, kuriuos galėtumėte keisti."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kokybės profilis"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Šie nustatymai nebepasiekiami. Uždarykite šį dialogo langą ir dar kartą peržiūrėkite užklausą."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Pateikti kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ užklausą"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Užklausos pateikėjas"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Peržiūrėti kūrinio „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ užklausą"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Ši užklausa pasikeitė. Peržiūrėkite naujausius nustatymus ir tik tada patvirtinkite."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Kai kurie išsaugoti nustatymai nebepasiekiami. Peržiūrėkite dabartinius pasirinkimus ir tik tada patvirtinkite. Užrakintiems nustatymams bus taikomos sukonfigūruotos numatytosios reikšmės."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Peržiūrėkite užklaustus nustatymus ir tik tada patvirtinkite."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko atnaujinti šios užklausos."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Užklausos parinktys išsaugotos."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Pasirinko užklausos pateikėjas"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Numatytasis serverio profilis"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Nustatė jūsų administratorius"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Kad galėtumėte patvirtinti, užklausos pateikėjas turi pasirinkti naujus nustatymus puslapyje „Mano užklausos“."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -171140,6 +172232,190 @@
     {
       "type": 0,
       "value": " – Užklausos"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Prieiga"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "Užklausų:"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "per"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "d."
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Limito laikotarpio dienų skaičius"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Įveskite sveikąjį užklausų skaičių, 0 arba daugiau."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Nurodykite nuo 1 iki "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " d."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Kažkas kitas pakeitė šiuos leidimus. Įkelkite iš naujo, kad matytumėte naujausius, tada bandykite dar kartą."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Užklausų leidimai"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Kaip jūsų paskyros"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Šiam profiliui galite juos sugriežtinti. Jis niekada negaus daugiau, nei leidžia jūsų paskyra."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti užklausų leidimų."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Įkeliami užklausų leidimai…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Įkelti iš naujo"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti užklausų leidimų. Bandykite dar kartą."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Leidžiama"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Reikia patvirtinimo"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Išjungta"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Limitas"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Pasirinktinis limitas"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Be limito"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Leidžiamų užklausų skaičius"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Naujas"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -171370,6 +172646,30 @@
     {
       "type": 0,
       "value": "Būsimi sezonai"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą dėl kitos versijos"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatiškai"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Peržiūrėti užklausas"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Jūsų užklausa"
     }
   ],
   "web.requests.status.active": [
@@ -171708,6 +173008,358 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Patvirtinti"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Atmesti"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko atlikti veiksmo. Bandykite dar kartą."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Užklausų dar nėra."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Visos šio serverio užklausos, naujausios pirmiausia."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Pateikti dar vieną užklausą"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Šiai užklausai reikia parinkties, kurios ši „Silo“ versija dar nepalaiko, todėl jos čia pateikti negalima."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Pasirinkite…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Pasirinkite parinktį."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Ankstesnės užklausos"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti ankstesnių užklausų."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Pateiktos prieš tai, kai šis serveris pakeitė užklausų vykdymo būdą. Dar neužbaigtos užklausos bus užbaigtos kaip anksčiau."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Užpildykite šį lauką."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Ši forma atnaujinta. Patikrinkite pasirinkimus ir bandykite dar kartą."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti daugiau užklausų."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Įkeliamos užklausos…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Jums nėra prieinamų parinkčių."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Užklausos šiuo metu nepasiekiamos"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“ šiuo metu nepasiekiamas. Užklausas galite peržiūrėti, bet negalite jų pateikti ar keisti."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Užklausų sistema šiuo metu nepasiekiama. Užklausas galite peržiūrėti, bet negalite jų pateikti ar keisti."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Laukiama patvirtinimo"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Reikia dėmesio"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Pasiekiama"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Baigta"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Pašalinta"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Laukiama"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Vykdoma"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Eilė"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Patvirtinimo nelaukia jokia užklausa."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti užklausų."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Užklausos, laukiančios jūsų patvirtinimo, naujausios pirmiausia."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Ši užklausa pasikeitė. Peržiūrėkite ją ir bandykite dar kartą."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Užklausą pateikė "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Privaloma"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Rodomos užklausos"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įsitikinti, kad išsiųsta. Bandykite dar kartą. Dukart nebus išsiųsta."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Užklausa atnaujinta"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Atnaujinama forma…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Visos užklausos"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Laukiama patvirtinimo"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " užklausa laukia patvirtinimo"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " užklausos laukia patvirtinimo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " užklausos laukia patvirtinimo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " užklausų laukia patvirtinimo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Jūsų paskyros užklausos, naujausios pirmiausia."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Šio profilio užklausos, naujausios pirmiausia."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -171862,6 +173514,202 @@
     {
       "type": 0,
       "value": "Užklausų pasiūlymai"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Leisti užklausas"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Leisti"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Šiai užklausai reikia administratoriaus patvirtinimo."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Patvirtinimas"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Abi kopijos lauks administratoriaus patvirtinimo."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatiškai"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Paprastai patvirtinama automatiškai."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokuoti"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standartinė + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Galimos versijos arba nustatymai pasikeitė. Pasirinkite dar kartą, kad tęstumėte."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Pasirinkite versiją"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Pasirinkti sezonus"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dvi atskiros kopijos"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Jūsų serveris taip pat įtraukia · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Paveldėti"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Pasirinkus „Paveldėti“, naudojamas grupės arba serverio nustatymas. Čia nustatytas rankinis patvirtinimas vis tiek taikomas, nebent versijai aiškiai pasirinksite „Automatiškai“. Atkūrimas nesikeičia."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Privalomas"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Numatytai išjungta"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Tik pasirinkus"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Nustatykite kiekvienos versijos prieigą ir patvirtinimą, įskaitant trūkstamas kūrinių, jau esančių jūsų bibliotekoje, kopijas. Maršrutizavimas lemia, kurios versijos rodomos. Atkūrimo apribojimai nesikeičia."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Naudoti standartinį serverio profilį"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Versijos pasirinkimas nebepasiekiamas. Uždarykite šį dialogo langą ir dar kartą peržiūrėkite užklausą."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą dėl abiejų versijų"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą dėl standartinės"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą dėl 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Užklausta versija"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standartinė"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Užklausų versijos"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Viena Ultra HD kopija"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Įprasta užklausa negalima. Pasirinkite versiją, kad tęstumėte."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Įprastos taisyklės"
     }
   ],
   "web.search.boxSets": [

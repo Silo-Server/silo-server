@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -109,6 +110,26 @@ type MetadataUpdate struct {
 	StillPath          *string
 	StillSourcePath    *string
 	StillThumbhash     *string
+}
+
+// touchesSearchDocument reports whether the update changes anything but the
+// artwork fields and the locked fields, which the search document never reads.
+// It zeroes those fields on a copy and asks reflect whether any field is left,
+// so a field added to MetadataUpdate later counts as touching the document until
+// it is listed here. An empty Clear counts as no Clear; a Clear that names a
+// rating column also deletes a rating source, which feeds popularity, so any
+// entry in it counts.
+func (u *MetadataUpdate) touchesSearchDocument() bool {
+	rest := *u
+	if len(rest.Clear) == 0 {
+		rest.Clear = nil
+	}
+	rest.LockedFields = nil
+	rest.PosterPath, rest.PosterSourcePath, rest.PosterThumbhash = nil, nil, nil
+	rest.BackdropPath, rest.BackdropSourcePath, rest.BackdropThumbhash = nil, nil, nil
+	rest.LogoPath, rest.LogoSourcePath = nil, nil
+	rest.StillPath, rest.StillSourcePath, rest.StillThumbhash = nil, nil, nil
+	return !reflect.ValueOf(rest).IsZero()
 }
 
 // clears reports whether the update sets field to NULL.

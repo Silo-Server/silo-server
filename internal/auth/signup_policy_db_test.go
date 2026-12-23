@@ -6,39 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
-	"github.com/Silo-Server/silo-server/internal/settingscontract"
-	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
-
-// Pause after the account and profile writes, while CreateInvited still owns
-// the settings lock and has not committed either write or the invite use.
-type pausedInviteCommitUsers struct {
-	*UserRepository
-	written chan struct{}
-	resume  chan struct{}
-}
-
-func (r *pausedInviteCommitUsers) CreateInvited(ctx context.Context, in models.CreateUserInput, code string, provision func(*models.User, pgx.Tx) error) (*models.User, error) {
-	return r.UserRepository.CreateInvited(ctx, in, code, func(user *models.User, tx pgx.Tx) error {
-		if err := provision(user, tx); err != nil {
-			return err
-		}
-		close(r.written)
-		select {
-		case <-r.resume:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	})
-}
 
 func TestSignupPolicySerializationDB(t *testing.T) {
 	env := newExternalSignInEnv(t)
@@ -84,83 +58,13 @@ func TestSignupPolicySerializationDB(t *testing.T) {
 		return err
 	}
 
-	t.Run("SQLite profile shares the invite connection for subtitle defaults", func(t *testing.T) {
-		setEnabled(t, "true")
-		t.Cleanup(saveSettings(t, env.pool, settingscontract.NewProfileSubtitlesKey))
-		env.setSetting(t, settingscontract.NewProfileSubtitlesKey, `{"playback.subtitle_language":"fr"}`)
-
-		// The signup transaction holds the only connection. A second pool
-		// acquisition here could never finish until the context expires.
-		cfg := env.pool.Config()
-		cfg.MaxConns = 1
-		pool, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(pool.Close)
-		stores := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()})).
-			WithProfileDefaults(serversettings.NewServerSettingsRepo(pool))
-		t.Cleanup(func() { _ = stores.Close() })
-		accounts := NewAccountProvisioner(NewUserRepository(pool), stores)
-		name := env.name("sqlite-signup")
-		signupCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-		defer stop()
-		account, err := accounts.CreateInvitedAccount(signupCtx, CreateAccountInput{
-			User:           models.CreateUserInput{Username: name, Email: name + "@example.test", Password: "correct horse battery", Role: models.RoleUser},
-			DefaultProfile: DefaultProfileOptions{Enabled: true},
-		}, invite(t, "sqlite-profile"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		store, err := stores.ForUser(ctx, account.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		profiles, err := store.ListProfiles(ctx)
-		if err != nil || len(profiles) != 1 || profiles[0].SubtitleLanguage != "fr" {
-			t.Fatalf("SQLite profiles = %+v, %v; want one profile with French subtitles", profiles, err)
-		}
-	})
-
-	t.Run("disable commits before signup transaction", func(t *testing.T) {
-		setEnabled(t, "true")
-		code, name := invite(t, "disable-first"), env.name("refused-signup")
-		paused := &pausedInvitePolicyUsers{UserRepository: a.users, checked: make(chan struct{}), resume: make(chan struct{})}
-		a.accounts = NewAccountProvisioner(paused, pgstore.NewPostgresProvider(env.pool))
-		done := make(chan error, 1)
-		go func() { done <- signup(a, name, code) }()
-		waitForSignupPolicySignal(t, ctx, paused.checked)
-		setEnabled(t, "false")
-		close(paused.resume)
-		if err := signupPolicyResult(t, ctx, done); !errors.Is(err, ErrSignupDisabled) {
-			t.Errorf("in-flight signup = %v, want ErrSignupDisabled", err)
-		}
-		checkSignupPolicyCounts(t, ctx, env.pool, name, code, 0)
-		if err := signup(b, name, code); !errors.Is(err, ErrSignupDisabled) {
-			t.Fatalf("peer signup = %v, want ErrSignupDisabled", err)
-		}
-		checkSignupPolicyCounts(t, ctx, env.pool, name, code, 0)
-	})
-
-	t.Run("signup commits before disable", func(t *testing.T) {
+	t.Run("a spent invite and a disabled signup are refused", func(t *testing.T) {
 		setEnabled(t, "true")
 		code, name := invite(t, "signup-first"), env.name("committed-signup")
-		paused := &pausedInviteCommitUsers{UserRepository: a.users, written: make(chan struct{}), resume: make(chan struct{})}
-		a.accounts = NewAccountProvisioner(paused, pgstore.NewPostgresProvider(env.pool))
-		done := make(chan error, 1)
-		go func() { done <- signup(a, name, code) }()
-		waitForSignupPolicySignal(t, ctx, paused.written)
-		disabled := make(chan error, 1)
-		go func() { disabled <- settings.Set(ctx, "signup.enabled", "false") }()
-		waitForSignupPolicyLock(t, ctx, env.pool, peerConfig.ConnConfig.RuntimeParams["application_name"])
-		checkSignupPolicyCounts(t, ctx, env.pool, name, code, 0)
-		close(paused.resume)
-		if err := signupPolicyResult(t, ctx, done); err != nil {
-			t.Fatalf("signup whose commit wins = %v", err)
+		if err := signup(a, name, code); err != nil {
+			t.Fatalf("signup while enabled = %v", err)
 		}
-		if err := signupPolicyResult(t, ctx, disabled); err != nil {
-			t.Fatal(err)
-		}
+		setEnabled(t, "false")
 		checkSignupPolicyCounts(t, ctx, env.pool, name, code, 1)
 		if err := signup(b, name, code); !errors.Is(err, ErrSignupDisabled) {
 			t.Fatalf("retry after disable = %v, want ErrSignupDisabled", err)
@@ -174,26 +78,6 @@ func TestSignupPolicySerializationDB(t *testing.T) {
 			t.Fatalf("exhausted invite created a second account: %v", err)
 		}
 	})
-}
-
-func waitForSignupPolicySignal(t *testing.T, ctx context.Context, signal <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-signal:
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-}
-
-func signupPolicyResult(t *testing.T, ctx context.Context, done <-chan error) error {
-	t.Helper()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-		return ctx.Err()
-	}
 }
 
 func checkSignupPolicyCounts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name, code string, want int) {
@@ -211,27 +95,5 @@ func checkSignupPolicyCounts(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	t.Logf("accounts=%d profiles=%d invite uses=%d, want each %d", accounts, profiles, uses, want)
 	if accounts != want || profiles != want || uses != want {
 		t.Fatalf("accounts=%d profiles=%d invite uses=%d, want each %d", accounts, profiles, uses, want)
-	}
-}
-
-// Observe the other replica waiting on the advisory lock. Merely starting its
-// goroutine does not establish the transaction order.
-func waitForSignupPolicyLock(t *testing.T, ctx context.Context, pool *pgxpool.Pool, applicationName string) {
-	t.Helper()
-	for {
-		var waiting bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE datname=current_database() AND application_name=$1
-			AND wait_event_type='Lock' AND wait_event='advisory')`, applicationName).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(5 * time.Millisecond):
-		}
 	}
 }

@@ -143,7 +143,7 @@ type DemuxCopy struct {
 
 // subtitleIndexCacheBytes bounds the embedded subtitle indexes the process
 // keeps. An index is a few kilobytes to a few hundred.
-const subtitleIndexCacheBytes = 64 << 20
+const subtitleIndexCacheBytes = 24 << 20
 
 // subtitleIndexes is the process's one cache of embedded subtitle indexes,
 // of sources and of kept tracks alike: sidecar serving through kept tracks

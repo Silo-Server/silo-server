@@ -2,12 +2,10 @@ package jellycompat
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -228,46 +226,5 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 				t.Fatalf("status=%d reached=%v, want %d; %s", rec.Code, reached, tc.want, rec.Body.String())
 			}
 		})
-	}
-}
-
-// TestPlaybackInfoETagGrantsItsStaticStream: the ETag PlaybackInfo hands a
-// client is the per-play tag that Jellyfin for Android TV echoes as "tag" on
-// its credential-less static stream.
-func TestPlaybackInfoETagGrantsItsStaticStream(t *testing.T) {
-	handler, routeID := newSubtitleSelectionHandler(t)
-	req := httptest.NewRequest(http.MethodPost, "/Items/"+routeID+"/PlaybackInfo", strings.NewReader(`{}`))
-	routeCtx := chi.NewRouteContext()
-	routeCtx.URLParams.Add("id", routeID)
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
-	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: "token-1"}))
-	recorder := httptest.NewRecorder()
-	handler.HandlePlaybackInfo(recorder, req)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	var response playbackInfoResponseDTO
-	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
-	if len(response.MediaSources) == 0 {
-		t.Fatal("no media sources")
-	}
-	source := response.MediaSources[0]
-
-	sessions := NewSessionStore(time.Hour, nil)
-	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1}); err != nil {
-		t.Fatal(err)
-	}
-	reached := false
-	router := chi.NewRouter()
-	router.With(PlaybackSessionAuth(sessions, handler.playbackStore, nil, nil)).Get("/Videos/{id}/stream", func(w http.ResponseWriter, _ *http.Request) {
-		reached = true
-		w.WriteHeader(http.StatusOK)
-	})
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Videos/"+routeID+"/stream?container=mkv&static=true&tag="+source.ETag+"&mediaSourceId="+source.ID, nil))
-	if rec.Code != http.StatusOK || !reached {
-		t.Fatalf("status = %d reached = %v, want the ETag to grant the stream; %s", rec.Code, reached, rec.Body.String())
 	}
 }

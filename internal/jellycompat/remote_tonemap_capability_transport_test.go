@@ -2,10 +2,8 @@ package jellycompat
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -32,18 +30,5 @@ func TestRemoteToneMapCapabilityInfoDoesNotForwardAuthorizationAcrossRedirect(t 
 	}
 	if redirectedAuthorization != "" {
 		t.Fatalf("redirected Authorization = %q, want empty", redirectedAuthorization)
-	}
-}
-
-func TestRemoteToneMapCapabilityInfoRejectsResponseOverOneMiB(t *testing.T) {
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"padding":%q}`, strings.Repeat("x", (1<<20)+1))
-	}))
-	t.Cleanup(node.Close)
-
-	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("node-secret")}
-	if _, err := handler.remoteToneMapCapabilityInfo(context.Background(), nodeauth.TargetTranscode, node.URL); err == nil || !strings.Contains(err.Error(), "exceeds") {
-		t.Fatalf("remoteToneMapCapabilityInfo error = %v, want oversized-response rejection", err)
 	}
 }

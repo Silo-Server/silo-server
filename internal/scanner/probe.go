@@ -25,10 +25,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 )
 
-// ErrPrimaryVideoNotFound reports that FFprobe completed successfully but did
-// not describe a playable primary video stream.
-var ErrPrimaryVideoNotFound = mediaprobe.ErrPrimaryVideoNotFound
-
 // ffprobeOutput represents the top-level JSON output from ffprobe.
 type ffprobeOutput struct {
 	Format   ffprobeFormat    `json:"format"`
@@ -66,7 +62,6 @@ type ffprobeChapter struct {
 }
 
 type ffprobeSideData = mediaprobe.SideData
-type ffprobeDisp = mediaprobe.Disposition
 
 // probeLimits bounds ProbeFile's ffprobe runs. Reading a file's format,
 // streams, and chapters touches its header and index, which takes seconds
@@ -228,6 +223,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 			return nil, err
 		}
 	}
+	if err := applyPrimaryHEVCDecPicBuffering(ctx, ffprobePath, filePath, raw.Streams, forceAudioDetails, limits); err != nil {
+		return nil, err
+	}
 
 	if indexedMP4 && preverified.changed(ctx, filePath) {
 		return nil, errMP4Changed
@@ -266,6 +264,7 @@ func probeStreamMetadata(ctx context.Context, ffprobePath, filePath string, limi
 		"-print_format", "json",
 		"-show_format",
 		"-show_streams",
+		"-show_data_hash", "sha256",
 		"-show_chapters",
 	})
 	if !fspath.IsRelayed(filePath) {
@@ -601,13 +600,6 @@ func probeInputReadable(filePath string) error {
 	return nil
 }
 
-// ProbePrimaryVideoTrack runs a bounded metadata-only FFprobe and returns the
-// first playable video stream using the scanner's authoritative normalization.
-// It does not scan packets or persist any result.
-func ProbePrimaryVideoTrack(ctx context.Context, ffprobePath, filePath string) (models.VideoTrack, error) {
-	return mediaprobe.ProbePrimaryVideoTrack(ctx, ffprobePath, filePath)
-}
-
 // FFprobePathFromFFmpeg derives the sibling ffprobe binary path from a configured ffmpeg path.
 func FFprobePathFromFFmpeg(ffmpegPath string) string {
 	return mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
@@ -707,6 +699,8 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		// is used, so a later stream is never left for a backfill that would
 		// not read it either.
 		normalized.HDR10PlusUnchecked = false
+		// FFprobe reads the buffer only for the primary video stream.
+		normalized.MaxDecPicBuffering = nil
 	}
 	return VideoTrackInfo{
 		Title:               normalized.Title,
@@ -740,6 +734,7 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		BitDepth:            normalized.BitDepth,
 		PixelFormat:         normalized.PixelFormat,
 		ReferenceFrames:     normalized.ReferenceFrames,
+		MaxDecPicBuffering:  normalized.MaxDecPicBuffering,
 		HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
 	}
 }

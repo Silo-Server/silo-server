@@ -2256,7 +2256,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/profile-avatars/farm-cow.png"
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -5473,6 +5473,13 @@
               "users"
             ],
             "type": "string"
+          },
+          "settings": {
+            "description": "The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
+            "items": {
+              "$ref": "#/components/schemas/AdminBackupRestoreReportSetting"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5561,6 +5568,31 @@
           "outcome",
           "notes",
           "data"
+        ],
+        "type": "object"
+      },
+      "AdminBackupRestoreReportSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "description": "restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview",
+            "enum": [
+              "restored",
+              "cleared",
+              "needs_another_key",
+              "kept_stricter",
+              "unverified_backup",
+              "managed_by_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "status"
         ],
         "type": "object"
       },
@@ -9437,6 +9469,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "total_seconds": {
@@ -9565,14 +9598,141 @@
         ],
         "type": "object"
       },
+      "AdminDeviceAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "device_count": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "flagged_count": {
+            "description": "The account's devices that summary.flagged_devices counts",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "override_count": {
+            "description": "Saved per-device settings across the account's devices",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "profile_count": {
+            "description": "Profiles on each device, added up across the account's devices",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "email",
+          "device_count",
+          "profile_count",
+          "override_count",
+          "flagged_count"
+        ],
+        "type": "object"
+      },
+      "AdminDeviceAccountPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceAccount"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminDevicesSummary",
+            "description": "Present when the request set summary"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminDeviceActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "description": "Less than a day",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "month": {
+            "description": "From 7 to 30 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "older": {
+            "description": "More than 30 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "No known activity",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "week": {
+            "description": "A day or more, less than 7 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "week",
+          "month",
+          "older",
+          "unknown"
+        ],
+        "type": "object"
+      },
       "AdminDeviceCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "accounts": {
+            "description": "listAdminDeviceAccounts lists the accounts that have devices, with totals",
+            "type": "boolean"
+          },
           "allowed": {
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
           },
           "available": {
+            "type": "boolean"
+          },
+          "client_version": {
+            "description": "Devices here and in listAdminUserDevices carry client_version and client_build",
             "type": "boolean"
           },
           "revision": {
@@ -9740,6 +9900,14 @@
       "AdminDeviceDetail": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "connections": {
             "items": {
               "$ref": "#/components/schemas/AdminDeviceConnection"
@@ -9819,6 +9987,14 @@
       "AdminDeviceMetadata": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },
@@ -9881,6 +10057,59 @@
         ],
         "type": "object"
       },
+      "AdminDeviceOverrideCount": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "overrides": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "overrides",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "AdminDevicePlatformKind": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Device family, from device_platform; unknown when it names none",
+            "enum": [
+              "tv",
+              "mobile",
+              "tablet",
+              "desktop",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "median_overrides": {
+            "description": "Upper median of the family's override counts",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "devices",
+          "median_overrides"
+        ],
+        "type": "object"
+      },
       "AdminDeviceProfile": {
         "additionalProperties": false,
         "properties": {
@@ -9915,6 +10144,69 @@
           "profile_name",
           "override_count",
           "last_updated"
+        ],
+        "type": "object"
+      },
+      "AdminDevicesSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "description": "Accounts with a device",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/AdminDeviceActivity",
+            "description": "Devices by the age of last_updated"
+          },
+          "devices": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flagged_devices": {
+            "description": "Devices with overrides and no activity for more than 30 days, with 6 or more overrides, or with 4 or more that are at least twice their family's median",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hdr_capable": {
+            "description": "Devices whose platform or name suggests a TV",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "override_counts": {
+            "description": "How many devices have each number of overrides, most overrides first",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceOverrideCount"
+            },
+            "type": "array"
+          },
+          "platform_kinds": {
+            "description": "Device families that have a device",
+            "items": {
+              "$ref": "#/components/schemas/AdminDevicePlatformKind"
+            },
+            "type": "array"
+          },
+          "profiles": {
+            "description": "Profiles on each device, added up",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accounts",
+          "devices",
+          "profiles",
+          "flagged_devices",
+          "hdr_capable",
+          "override_counts",
+          "platform_kinds",
+          "activity"
         ],
         "type": "object"
       },
@@ -14650,6 +14942,10 @@
             "description": "Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles",
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version",
+            "type": "boolean"
+          },
           "library": {
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
@@ -14796,6 +15092,10 @@
       "AdminInsightsClientVersionRow": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept",
+            "type": "string"
+          },
           "client_name": {
             "type": "string"
           },
@@ -14925,7 +15225,7 @@
             "type": "string"
           },
           "client_versions": {
-            "description": "Up to 50 reported client versions with the most sessions; sessions without a version are left out",
+            "description": "Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsClientVersionRow"
             },
@@ -15826,6 +16126,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "remux_plays": {
@@ -15897,7 +16198,15 @@
       "AdminInsightsProblemRefusal": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported on the latest of these refusals; absent when unknown",
             "type": "string"
           },
           "count": {
@@ -15941,6 +16250,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "reason": {
@@ -15990,7 +16300,15 @@
             },
             "type": "array"
           },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported; absent when unknown",
             "type": "string"
           },
           "device_model": {
@@ -16056,6 +16374,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "season_number": {
@@ -16977,6 +17296,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "user_id": {
@@ -17090,6 +17410,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "user_id": {
@@ -18049,6 +18370,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier",
+            "type": "string"
+          },
           "client_name": {
             "type": "string"
           },
@@ -18831,7 +19156,7 @@
             ]
           },
           "countries": {
-            "description": "Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears",
+            "description": "Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged",
             "items": {
               "type": "string"
             },
@@ -22619,6 +22944,10 @@
           "available": {
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Entries carry client_build",
+            "type": "boolean"
+          },
           "client_identity": {
             "description": "Entries carry client_name and client_version",
             "type": "boolean"
@@ -22752,6 +23081,10 @@
               "string",
               "null"
             ]
+          },
+          "client_build": {
+            "description": "Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept",
+            "type": "string"
           },
           "client_ip": {
             "description": "Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt",
@@ -22952,7 +23285,7 @@
             "type": "string"
           },
           "profile_name": {
-            "description": "Profile display name at the time of playback; the profile id when none was recorded",
+            "description": "Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known",
             "type": "string"
           },
           "reporting_node": {
@@ -33701,6 +34034,14 @@
       "AdminUserDevice": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },
@@ -34713,6 +35054,10 @@
             "description": "A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation.",
             "type": "boolean"
           },
+          "installation_reset_available": {
+            "description": "resetPushDeviceInstallation is served: after a push_installation_key_mismatch refusal the app can reset its own installation and register again. Absent means false.",
+            "type": "boolean"
+          },
           "platforms": {
             "items": {
               "type": "string"
@@ -34791,6 +35136,19 @@
           "registration_id",
           "server_device_id",
           "push_mode"
+        ],
+        "type": "object"
+      },
+      "AndroidPushResetReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "reset": {
+            "description": "True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reset"
         ],
         "type": "object"
       },
@@ -36362,6 +36720,14 @@
             ],
             "type": "string"
           },
+          "image_url": {
+            "description": "Server-relative signed link to the PNG. It expires; read the catalog again for a new one.",
+            "examples": [
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          },
           "label": {
             "description": "Localized accessible name.",
             "examples": [
@@ -36370,7 +36736,8 @@
             "type": "string"
           },
           "url": {
-            "description": "Server-relative PNG path.",
+            "deprecated": true,
+            "description": "Deprecated: use image_url. Public static path, kept for released apps.",
             "examples": [
               "/profile-avatars/farm-cow.png"
             ],
@@ -59937,7 +60304,7 @@
         "additionalProperties": false,
         "properties": {
           "allow_alternate_versions": {
-            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions.",
+            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions.",
             "type": "boolean"
           },
           "audio_track_id": {
@@ -61052,7 +61419,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/profile-avatars/farm-cow.png"
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600\u0026sig=abc"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -63452,7 +63819,7 @@
             "type": "integer"
           },
           "updated_at": {
-            "description": "Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it",
+            "description": "Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched",
             "examples": [
               "2026-01-02T03:04:05.000Z"
             ],
@@ -68450,6 +68817,49 @@
         },
         "required": [
           "subtitle"
+        ],
+        "type": "object"
+      },
+      "SubtitleFontsCapability": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "cjk_regions": {
+            "description": "The regional forms getCJKSubtitleFont serves: SC (Simplified Chinese), TC (Traditional Chinese, Taiwan), HK (Traditional Chinese, Hong Kong), JP and KR. Empty unless state is available.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cjk_size_bytes": {
+            "description": "The size of the font file, the same for every region; 0 unless state is available.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "cjk_regions",
+          "cjk_size_bytes",
+          "revision",
+          "state",
+          "allowed"
         ],
         "type": "object"
       },
@@ -98227,6 +98637,184 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/devices/accounts": {
+      "get": {
+        "operationId": "listAdminDeviceAccounts",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include summary, which counts every device. A client that pages asks for it with the first page.",
+            "explode": false,
+            "in": "query",
+            "name": "summary",
+            "schema": {
+              "description": "Include summary, which counts every device. A client that pages asks for it with the first page.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeviceAccountPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read device registration and settings metadata across account stores.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/devices/capabilities": {
       "get": {
         "operationId": "getAdminDeviceCapabilities",
@@ -109057,12 +109645,12 @@
             }
           },
           {
-            "description": "Case-insensitive search across account usernames and household profile names",
+            "description": "Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)",
             "explode": false,
             "in": "query",
             "name": "search",
             "schema": {
-              "description": "Case-insensitive search across account usernames and household profile names",
+              "description": "Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)",
               "maxLength": 128,
               "type": "string"
             }
@@ -135544,12 +136132,12 @@
             }
           },
           {
-            "description": "Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID",
+            "description": "Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID",
             "explode": false,
             "in": "query",
             "name": "search",
             "schema": {
-              "description": "Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID",
+              "description": "Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID",
               "maxLength": 256,
               "type": "string"
             }
@@ -200738,6 +201326,216 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/capabilities/subtitle-fonts": {
+      "get": {
+        "operationId": "getSubtitleFontsCapability",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleFontsCapability"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Which fonts the server can give a client that draws subtitle text itself but has no glyphs for it. state is not_configured when this server has no such font installed.",
+        "tags": [
+          "playback"
+        ],
+        "x-silo-capability-for": [
+          "getCJKSubtitleFont"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "a capability read: what the server offers this caller"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/capabilities/title-allowances": {
       "get": {
         "operationId": "getTitleAllowanceCapability",
@@ -252543,7 +253341,8 @@
         ],
         "x-silo-capability-for": [
           "registerPushDevice",
-          "unregisterPushDevice"
+          "unregisterPushDevice",
+          "resetPushDeviceInstallation"
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
@@ -252727,6 +253526,180 @@
           }
         ],
         "summary": "Apply an ordered removal for the installation's current account/profile. Tombstones prevent stale registration replay.",
+        "tags": [
+          "notifications"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "reaches the person's other devices"
+          }
+        },
+        "x-silo-retry-safety": "domain_identity",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/notifications/push/devices/{device_id}/reset": {
+      "post": {
+        "description": "A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
+        "operationId": "resetPushDeviceInstallation",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it.",
+            "in": "header",
+            "name": "X-Push-Installation-Key",
+            "required": true,
+            "schema": {
+              "description": "The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it.",
+              "maxLength": 43,
+              "minLength": 43,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AndroidPushResetReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clear this account's Android installation for a device_id so an app that lost its installation key, as after a reinstall or cleared storage, can register again from any generation.",
         "tags": [
           "notifications"
         ],
@@ -263901,6 +264874,225 @@
           }
         },
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/profile-avatars/{key}": {
+      "get": {
+        "operationId": "getPresetAvatar",
+        "parameters": [
+          {
+            "description": "Preset ID and content revision.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^farm-[a-z0-9-]+\\.[0-9a-f]{32}\\.png$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exp",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Image bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Image unchanged",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed If-None-Match"
+          },
+          "404": {
+            "description": "Invalid or expired link, or a picture this server does not hold"
+          }
+        },
+        "summary": "Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "preset-avatar",
+        "x-silo-raw-reason": "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."
+      },
+      "head": {
+        "operationId": "headPresetAvatar",
+        "parameters": [
+          {
+            "description": "Preset ID and content revision.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^farm-[a-z0-9-]+\\.[0-9a-f]{32}\\.png$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exp",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Image unchanged",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed If-None-Match"
+          },
+          "404": {
+            "description": "Invalid or expired link, or a picture this server does not hold"
+          }
+        },
+        "summary": "Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "preset-avatar",
+        "x-silo-raw-reason": "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."
       }
     },
     "/api/v2/profile/export": {
@@ -286405,6 +287597,265 @@
           }
         },
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/subtitle-fonts/cjk/{region}": {
+      "get": {
+        "operationId": "getCJKSubtitleFont",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "enum": [
+                "SC",
+                "TC",
+                "HK",
+                "JP",
+                "KR"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "font/collection": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The font file",
+            "headers": {
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Last-Modified": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "font/collection": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Requested single or multipart byte range",
+            "headers": {
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Last-Modified": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Font unchanged",
+            "headers": {
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Last-Modified": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Unknown region, or this server has no such font"
+          },
+          "412": {
+            "description": "Font precondition failed"
+          },
+          "416": {
+            "description": "Requested range not satisfiable",
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read a Chinese, Japanese and Korean subtitle font: an OpenType collection whose first face draws the region's forms, for renderers that only use a collection's first face. Every region's file has the same characters. Read getSubtitleFontsCapability first.",
+        "tags": [
+          "playback"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "starting playback and playing its own streams"
+          }
+        },
+        "x-silo-raw-protocol": "subtitle-font",
+        "x-silo-raw-reason": "A font file is streamed bytes with range and conditional semantics."
       }
     },
     "/api/v2/subtitle-prefs/{series_id}": {
@@ -314589,6 +316040,9 @@
             "type": "boolean"
           },
           "copy_video_mpegts": {
+            "type": "boolean"
+          },
+          "hls_variable_substitution": {
             "type": "boolean"
           },
           "hw_accel": {

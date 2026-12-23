@@ -517,6 +517,10 @@ const (
 	// HEVC decoder as its compatible base layer. The recipe's dynamic_range is
 	// that base range, not dolby_vision.
 	decisionReasonClientDV8BaseLayerV3 = "client_dv8_base_layer"
+
+	// decisionReasonClientDV10BaseLayerV3 is the same for a Profile 10 source
+	// that the client plays through an ordinary AV1 decoder.
+	decisionReasonClientDV10BaseLayerV3 = "client_dv10_base_layer"
 )
 
 func stereoDownmixSourceChannelsV3(sourceChannels, targetChannels int, transcodeAudio bool) int {
@@ -1796,15 +1800,6 @@ func ladderRungPublishableV3(rung ladderRungV3, source SourceDescriptorV3) bool 
 		return false
 	}
 	return source.BitrateKbps > 0 && rung.BitrateKbps < source.BitrateKbps
-}
-
-func SortedTransformationNamesV3(values []TransformationV3) []string {
-	result := make([]string, 0, len(values))
-	for _, v := range values {
-		result = append(result, v.Name)
-	}
-	sort.Strings(result)
-	return result
 }
 
 func deliveryAvailableV3(request StartRequestV3, deliveryClass string) bool {
