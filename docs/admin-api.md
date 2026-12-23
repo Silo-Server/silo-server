@@ -2524,7 +2524,21 @@ was recorded still gets its row, without the item and duration only the file gav
 an attempt is finalized more than once (copies on several servers, a retried stop), the
 end that stopped the session's lifecycle first sets the reason, and `lifecycle_seq` is
 that end's sequence number on the sessions channel (null on rows recorded before
-lifecycle numbers existed). `subtitle` is the subtitle the play's plan delivered when it
+lifecycle numbers existed).
+
+`end_cause` and `end_note` say more about that same end and never come from another
+one. `end_cause` is `admin_stop` (an administrator stopped or terminated the play),
+`admin_command_unconfirmed` (the player did not confirm an administrator's pause or
+resume in time, so the server ended the play), `paused_timeout` (it stayed paused past
+the administrator's timeout) or `no_progress` (it stopped making playback progress).
+More values can be added; treat an unknown one as absent. `end_note` is the `reason` the
+administrator gave with that command, without control bytes the database refuses and
+without surrounding whitespace. Neither names the administrator. Both are absent when
+unknown: for an ordinary client stop or idle expiry, on rows recorded before they
+existed, when an older server recorded the end, and when the server could not tell which
+of several ends came first.
+
+`subtitle` is the subtitle the play's plan delivered when it
 ended, in the live session rows' shape, or null when it showed none. Of several
 finalizations, the one that ended latest decides it, even one that did not get further
 into the play, and a subtitle change on its own never moves `ended_at`. When the lifecycle
@@ -2536,7 +2550,8 @@ is also null for a server teardown the client never recovered from (an encoder e
 
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
-`stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
+`stream_decisions`, `end_reason`, `end_reason_values`, `end_cause` (which covers
+`end_note`), `end_cause_values`, `lifecycle_seq`, `route_facts`,
 `rich_filters`, `session_detail` and `series_filter`, for feature detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
@@ -3218,6 +3233,8 @@ top-level `reason`, and a player that supports it shows it with its notice
 for a stop (and for a terminate, below); a message's text and title travel in the frame's payload,
 which omits `title` when none was given
 ([control socket](architecture/playback-protocol-v3.md#25-session-liveness)).
+When the command ends the play, Playback History keeps `reason` as `end_note`: a stop,
+and a pause or resume the player did not confirm.
 
 The server keeps one ledger per playback session in the process that serves
 the session's realtime lane. With several API replicas, a command that reaches
@@ -3338,14 +3355,15 @@ With several API replicas, a terminate that reaches a replica without the
 session succeeds when it retired a transcode or remux play. The replica holding
 the session then stops serving the play's HLS when it next reads the play's
 row, which it tries every five seconds. It keeps its session copy and
-transcode until its idle sweep reaps them, lets a progressive remux
-already in flight run to its end, and records the play as expired, not as
-ended by an administrator. A stop command for a Jellyfin play still answers
+transcode until its idle sweep reaps them, and lets a progressive remux
+already in flight run to its end. Playback History records the play as ended
+by an administrator at the time of the terminate, at the last position the
+holding replica synced. A stop command for a Jellyfin play still answers
 `404` on a replica without the session. Ending a session does not revoke the
 sign-in, so the viewer can start a new play.
 
 The JSON body is required (`{}` when there is no reason) and carries an optional
-`reason`. The `200` receipt carries
+`reason`, which Playback History keeps as `end_note`. The `200` receipt carries
 `session_id`, `authority_revoked`, `already_revoked`, `durable_state`,
 `client_notified`, `delivery` (`dispatched`, `unavailable`, `failed`, `none`)
 and `command_id` when a dismissal was issued. `durable_state` reports `stopped`:

@@ -276,7 +276,8 @@ server sends them. Each event's `data` is:
   that from the list with `include_egress=true`
   ([admin-api.md](admin-api.md#session-egress)).
 - `end_reason` and `history` on `session.stopped`: the history entry the end
-  recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
+  recorded, as `GET /api/v2/admin/playback-history` returns it, including its
+  `end_cause` and `end_note`. Its figures are the
   stored ones, so a later history read agrees with the event. Its `profile_name` is
   resolved when the entry is read for the event, as that endpoint resolves it: the
   profile's current display name, the stored name when the current one is

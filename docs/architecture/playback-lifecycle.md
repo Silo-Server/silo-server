@@ -304,6 +304,23 @@ and `lifecycle_seq`, later ends record that reason, and only the first is announ
 with the history entry as stored. A teardown the client recovers from (an encoder
 exit) is not an end: it records its stretch and announces nothing.
 
+An end can also carry a cause (`end_cause`) and an administrator's note (`end_note`).
+Reason, cause and note belong to one end and are written and replaced together
+(`playbackEnd`):
+
+- For an administrator's end of a native play, cause and note are stored in the
+  attempt's stop receipt by the same compare-and-set that wins the stop. Whichever
+  server finishes it, and the sweep after it, records what the receipt holds. A receipt
+  from an older server has none, and none is recorded.
+- The paused timeout and the no-progress end are named by their stop ids. An ordinary
+  idle expiry has no cause.
+- A play without an attempt row (Jellyfin) takes the cause and note of the end that
+  stops its lifecycle first. When a server that does not hold the play terminates it,
+  that server records the end from the shared facts. The server holding the play adds
+  the watch history and the provider event when it reaps its copy.
+- When the attempt could not be read or stopped, another end may have won it, so the
+  administrator's end is recorded without cause or note.
+
 ## Sessions no server holds
 
 A purge of a live row is not an end: the client may continue on another server.
