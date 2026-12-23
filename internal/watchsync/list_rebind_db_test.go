@@ -190,7 +190,7 @@ func TestListApplyAndRebindUseOneConnectionPoolDB(t *testing.T) {
 	}()
 	// The rebind uses another repository, so PostgreSQL sees the wait.
 	key := fmt.Sprintf("%d:%q:%q", old.UserID, old.ProfileID, old.Provider)
-	waited, err := waitForListBindingDB(ctx, pool, key, rebindDone)
+	waited, err := waitForAdvisoryLockDB(ctx, pool, key, rebindDone)
 	release()
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestListApplyAndRebindUseOneConnectionPoolDB(t *testing.T) {
 	}
 }
 
-func waitForListBindingDB(ctx context.Context, pool *pgxpool.Pool, key string, done <-chan error) (bool, error) {
+func waitForAdvisoryLockDB(ctx context.Context, pool *pgxpool.Pool, key string, done <-chan error) (bool, error) {
 	poll := time.NewTicker(10 * time.Millisecond)
 	defer poll.Stop()
 	for {

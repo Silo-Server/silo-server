@@ -145,7 +145,7 @@ func (r *serviceFakeRepo) GetAuthSession(_ context.Context, id string) (DeviceAu
 }
 
 func (r *serviceFakeRepo) UpsertConnection(
-	_ context.Context,
+	ctx context.Context,
 	conn Connection,
 ) (Connection, error) {
 	if conn.ID == "" {
@@ -157,6 +157,20 @@ func (r *serviceFakeRepo) UpsertConnection(
 		if old.ProviderAccountID != conn.ProviderAccountID {
 			conn.ListBindingGeneration++
 			conn.SyncCursors = signInSyncCursors(maps.Clone(old.SyncCursors), old.ProviderAccountID, conn.ProviderAccountID)
+			_, err := r.WithRatingSyncLock(ctx, old.ID, true, func(context.Context) error {
+				r.ratingStates = slices.DeleteFunc(r.ratingStates, func(state RatingSyncState) bool {
+					return state.ConnectionID == conn.ID && state.ProviderAccountID != conn.ProviderAccountID
+				})
+				r.droppedStates = slices.DeleteFunc(r.droppedStates, func(state DroppedSyncState) bool {
+					return state.ConnectionID == conn.ID && state.ProviderAccountID != conn.ProviderAccountID
+				})
+				r.connections[key] = cloneConnectionForTest(conn)
+				return nil
+			})
+			if err != nil {
+				return Connection{}, err
+			}
+			return cloneConnectionForTest(conn), nil
 		}
 	}
 	conn = cloneConnectionForTest(conn)
@@ -828,15 +842,14 @@ func (r *serviceFakeRepo) DeleteRatingSyncStates(_ context.Context, connectionID
 	return nil
 }
 
-func (r *serviceFakeRepo) ClearRatingSyncStates(_ context.Context, connectionID, keepAccountID string) error {
-	kept := r.ratingStates[:0]
-	for _, state := range r.ratingStates {
-		if state.ConnectionID != connectionID || state.ProviderAccountID == keepAccountID {
-			kept = append(kept, state)
+func (r *serviceFakeRepo) ListDroppedEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
+	var conns []Connection
+	for _, conn := range r.connections {
+		if conn.UserID == userID && conn.ProfileID == profileID && conn.SyncDroppedEnabled {
+			conns = append(conns, cloneConnectionForTest(conn))
 		}
 	}
-	r.ratingStates = kept
-	return nil
+	return conns, nil
 }
 
 func (r *serviceFakeRepo) ListDroppedSyncStates(_ context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error) {
@@ -882,17 +895,6 @@ func (r *serviceFakeRepo) DeleteDroppedSyncStates(_ context.Context, connectionI
 			continue
 		}
 		kept = append(kept, state)
-	}
-	r.droppedStates = kept
-	return nil
-}
-
-func (r *serviceFakeRepo) ClearDroppedSyncStates(_ context.Context, connectionID, keepAccountID string) error {
-	kept := r.droppedStates[:0]
-	for _, state := range r.droppedStates {
-		if state.ConnectionID != connectionID || state.ProviderAccountID == keepAccountID {
-			kept = append(kept, state)
-		}
 	}
 	r.droppedStates = kept
 	return nil

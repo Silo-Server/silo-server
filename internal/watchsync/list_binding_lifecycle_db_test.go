@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
@@ -78,6 +80,99 @@ func (r stalledListSignIn) GetConnection(ctx context.Context, provider string, u
 func TestListConcurrentSignInDB(t *testing.T) {
 	t.Run("concurrent-sign-ins", testConcurrentListSignInsDB)
 	t.Run("disconnect-during-sign-in", testDisconnectedListSignInGetsNewIDDB)
+}
+
+func TestListSignInWaitsForCurrentReconciliationDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	config := r.pool.Config()
+	config.MinConns, config.MaxConns = 0, 1
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	repo := NewPostgresRepository(pool, r.repo.cipher)
+	registry := registryWith(t, r.account)
+	svc := NewService(repo, registry)
+	bind := func(s *Service, account string) (Connection, error) {
+		return s.persistConnection(ctx, r.conn.Provider, r.userID, r.profileID,
+			TokenSet{AccessToken: testAccessToken}, ProviderAccount{ID: account})
+	}
+	old, err := bind(svc, "account-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan struct{})
+	resume := make(chan struct{})
+	stalled := NewService(stalledListSignIn{Repository: repo, resume: func() {
+		close(read)
+		select {
+		case <-resume:
+		case <-ctx.Done():
+		}
+	}}, registry)
+	signInDone := make(chan error, 1)
+	go func() {
+		_, err := bind(stalled, "account-a")
+		signInDone <- err
+	}()
+	select {
+	case <-read:
+	case err := <-signInDone:
+		t.Fatalf("sign-in returned before reading the binding: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	active, err := bind(svc, "account-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder := NewPostgresRepository(pool, r.repo.cipher)
+	if _, err := holder.WithRatingSyncLock(ctx, active.ID, true, func(ctx context.Context) error {
+		close(resume)
+		waited, err := waitForAdvisoryLockDB(ctx, pool, active.ID, signInDone)
+		if err != nil {
+			return err
+		}
+		if !waited {
+			current, _, err := repo.GetConnectionByID(ctx, active.ID)
+			t.Fatalf("sign-in completed while reconciliation held the guard: account=%q err=%v", current.ProviderAccountID, err)
+		}
+		// The waiting switch must leave both the only pooled session and the
+		// binding guard available to work for the current account.
+		reconnected, err := bind(svc, "account-b")
+		if err != nil || !sameListBinding(active, reconnected) {
+			t.Fatalf("same-account sign-in while a switch waited: %v", err)
+		}
+		if err := repo.UpsertRatingSyncStates(ctx, []RatingSyncState{{
+			ConnectionID: active.ID, ProviderAccountID: active.ProviderAccountID,
+			MediaItemID: r.id, Kind: historyimport.KindMovie, SyncedRating: 4,
+		}}); err != nil {
+			return err
+		}
+		return repo.UpsertDroppedSyncStates(ctx, []DroppedSyncState{{
+			ConnectionID: active.ID, ProviderAccountID: active.ProviderAccountID, SeriesID: "test-series",
+		}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-signInDone; err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := repo.GetConnectionByID(ctx, old.ID)
+	if err != nil || current.ProviderAccountID != "account-a" || current.ListBindingGeneration != active.ListBindingGeneration+1 {
+		t.Fatalf("sign-in did not switch back after reconciliation: %v", err)
+	}
+	ratings, err := repo.ListRatingSyncStates(ctx, active.ID, active.ProviderAccountID, nil)
+	if err != nil || len(ratings) != 0 {
+		t.Errorf("old rating agreements after the switch: %d, %v", len(ratings), err)
+	}
+	drops, err := repo.ListDroppedSyncStates(ctx, active.ID, active.ProviderAccountID, nil)
+	if err != nil || len(drops) != 0 {
+		t.Errorf("old dropped-show agreements after the switch: %d, %v", len(drops), err)
+	}
 }
 
 func testConcurrentListSignInsDB(t *testing.T) {

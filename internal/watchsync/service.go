@@ -709,7 +709,6 @@ func (s *Service) persistConnection(
 			SyncDroppedEnabled:        true,
 		}
 	}
-	rebound := ok && conn.ProviderAccountID != "" && account.ID != "" && account.ID != conn.ProviderAccountID
 	conn.Provider = providerKey
 	conn.UserID = userID
 	conn.ProfileID = profileID
@@ -718,31 +717,7 @@ func (s *Service) persistConnection(
 	conn.ProviderUsername = account.Username
 	conn.LastError = ""
 
-	if !rebound {
-		return s.repo.UpsertConnection(ctx, conn)
-	}
-	// A switch waits for any rating reconciliation of the connection to end,
-	// so no run applies the previous account's ratings after the switch.
-	var saved Connection
-	_, err = s.repo.WithRatingSyncLock(ctx, conn.ID, true, func(ctx context.Context) error {
-		var err error
-		saved, err = s.repo.UpsertConnection(ctx, conn)
-		if err != nil {
-			return err
-		}
-		// Agreed ratings are scoped to their account, so the previous
-		// account's rows are already ignored; dropping them only after the
-		// new binding is saved means a failed save never leaves the old
-		// account without them.
-		if err := s.repo.ClearRatingSyncStates(ctx, saved.ID, saved.ProviderAccountID); err != nil {
-			slog.WarnContext(ctx, "failed to clear agreed ratings of a previous provider account", "component", "watchsync", "provider", providerKey, "connection_id", saved.ID, "error", err)
-		}
-		if err := s.repo.ClearDroppedSyncStates(ctx, saved.ID, saved.ProviderAccountID); err != nil {
-			slog.WarnContext(ctx, "failed to clear agreed drops of a previous provider account", "component", "watchsync", "provider", providerKey, "connection_id", saved.ID, "error", err)
-		}
-		return nil
-	})
-	return saved, err
+	return s.repo.UpsertConnection(ctx, conn)
 }
 
 func (s *Service) SyncDueConnections(ctx context.Context) error {

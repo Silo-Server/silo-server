@@ -682,6 +682,7 @@
 ./internal/watchsync TestListApplyAndRebindUseOneConnectionPoolDB
 ./internal/watchsync TestListSideEffectsDoNotCrossRebindBackDB
 ./internal/watchsync TestListConcurrentSignInDB
+./internal/watchsync TestListSignInWaitsForCurrentReconciliationDB
 ./internal/watchsync TestListRemovalPersistsDuringBindingWaitDB
 
 # A list export the run can't send leaves the pending set, so a sync ends

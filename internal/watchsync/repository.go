@@ -75,7 +75,6 @@ type Repository interface {
 	ListRatingSyncStates(ctx context.Context, connectionID, providerAccountID string, mediaItemIDs []string) ([]RatingSyncState, error)
 	UpsertRatingSyncStates(ctx context.Context, states []RatingSyncState) error
 	DeleteRatingSyncStates(ctx context.Context, connectionID, providerAccountID string, mediaItemIDs []string) error
-	ClearRatingSyncStates(ctx context.Context, connectionID, keepAccountID string) error
 	UpdateRatingCursors(ctx context.Context, connectionID, providerAccountID string, remove []string, set map[string]string) error
 	WithRatingSyncLock(ctx context.Context, connectionID string, wait bool, fn func(context.Context) error) (bool, error)
 	WithListSyncLock(ctx context.Context, connectionID string, kind ListKind, fn func(context.Context) error) error
@@ -85,7 +84,6 @@ type Repository interface {
 	ListDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error)
 	UpsertDroppedSyncStates(ctx context.Context, states []DroppedSyncState) error
 	DeleteDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) error
-	ClearDroppedSyncStates(ctx context.Context, connectionID, keepAccountID string) error
 	// Wrappers embedding Repository forward the optional durable party store.
 	partyStore() partyScrobbleStore
 	ListScrobbleConnections(ctx context.Context, event ScrobbleEvent, confirm bool) ([]Connection, error)
@@ -349,19 +347,42 @@ func (r *PostgresRepository) GetAuthSession(ctx context.Context, id string) (Dev
 }
 
 func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connection) (Connection, error) {
+	saved, lockID, err := r.tryUpsertConnection(ctx, conn, "")
+	for err == nil && lockID != "" {
+		// Reconciliation needs the pool to finish. Release the binding lock
+		// and transaction before waiting, then recheck the row under both
+		// guards. A disconnect may have replaced it while we waited.
+		lockedID := lockID
+		_, err = r.WithRatingSyncLock(ctx, lockedID, true, func(ctx context.Context) error {
+			var saveErr error
+			saved, lockID, saveErr = r.tryUpsertConnection(ctx, conn, lockedID)
+			return saveErr
+		})
+	}
+	return saved, err
+}
+
+// tryUpsertConnection returns the connection ID whose reconciliation must
+// finish before an account switch can proceed.
+func (r *PostgresRepository) tryUpsertConnection(ctx context.Context, conn Connection, lockedID string) (Connection, string, error) {
 	var saved Connection
+	var lockID string
 	err := r.withListBindingLock(ctx, conn, func(ctx context.Context) error {
 		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 			var id, accountID string
-			var generation int64
 			var cursors []byte
 			err := tx.QueryRow(ctx, `
-				SELECT id::text, provider_account_id, list_binding_generation, sync_cursors
+				SELECT id::text, provider_account_id, sync_cursors
 				FROM watch_provider_connections
 				WHERE provider = $1 AND user_id = $2 AND profile_id = $3 FOR UPDATE
-			`, conn.Provider, conn.UserID, conn.ProfileID).Scan(&id, &accountID, &generation, &cursors)
+			`, conn.Provider, conn.UserID, conn.ProfileID).Scan(&id, &accountID, &cursors)
+			rebound := err == nil && accountID != conn.ProviderAccountID
 			switch {
 			case err == nil:
+				if rebound && lockedID != id {
+					lockID = id
+					return nil
+				}
 				conn.ID = id
 				conn.SyncCursors = signInSyncCursors(decodeSyncCursors(cursors), accountID, conn.ProviderAccountID)
 			case errors.Is(err, pgx.ErrNoRows):
@@ -379,19 +400,26 @@ func (r *PostgresRepository) UpsertConnection(ctx context.Context, conn Connecti
 				return fmt.Errorf("read watch provider list binding: %w", err)
 			}
 			saved, err = r.upsertConnection(ctx, tx, conn)
-			if err != nil || id == "" || saved.ListBindingGeneration == generation {
+			if err != nil || !rebound {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM watch_provider_list_items WHERE connection_id = $1::uuid`, saved.ID); err != nil {
-				return fmt.Errorf("reset watch provider list state: %w", err)
+			if _, err := tx.Exec(ctx, `
+				WITH lists AS (
+					DELETE FROM watch_provider_list_items WHERE connection_id = $1::uuid
+				), ratings AS (
+					DELETE FROM watch_provider_rating_items WHERE connection_id = $1::uuid AND provider_account_id <> $2
+				)
+				DELETE FROM watch_provider_dropped_items WHERE connection_id = $1::uuid AND provider_account_id <> $2
+			`, saved.ID, saved.ProviderAccountID); err != nil {
+				return fmt.Errorf("reset rebound watch provider state: %w", err)
 			}
 			return nil
 		})
 	})
 	if err != nil {
-		return Connection{}, err
+		return Connection{}, "", err
 	}
-	return saved, nil
+	return saved, lockID, nil
 }
 
 func signInSyncCursors(cursors map[string]string, previousAccountID, accountID string) map[string]string {
@@ -400,10 +428,7 @@ func signInSyncCursors(cursors map[string]string, previousAccountID, accountID s
 	}
 	delete(cursors, pluginFavoritesCursorKey)
 	delete(cursors, pluginWatchlistCursorKey)
-	if previousAccountID != "" && accountID != "" {
-		return withoutDroppedCursors(withoutRatingCursors(cursors))
-	}
-	return cursors
+	return withoutDroppedCursors(withoutRatingCursors(cursors))
 }
 
 func (r *PostgresRepository) upsertConnection(ctx context.Context, tx pgx.Tx, conn Connection) (Connection, error) {
@@ -1214,20 +1239,6 @@ func (r *PostgresRepository) withConnectionLock(ctx context.Context, lock *conne
 	return true, fn(ctx)
 }
 
-// ClearRatingSyncStates forgets a connection's agreed ratings with every
-// provider account other than keepAccountID, used after the connection is
-// re-bound to that account.
-func (r *PostgresRepository) ClearRatingSyncStates(ctx context.Context, connectionID, keepAccountID string) error {
-	_, err := r.pool.Exec(ctx, `
-		DELETE FROM watch_provider_rating_items
-		WHERE connection_id = $1::uuid AND provider_account_id <> $2
-	`, connectionID, keepAccountID)
-	if err != nil {
-		return fmt.Errorf("clear rating sync states: %w", err)
-	}
-	return nil
-}
-
 // UpdateRatingCursors removes and sets sync cursor keys in place, only while the
 // connection is still bound to providerAccountID. Other cursor keys and every
 // other column are left alone, so a concurrent rebind or sync flow is never
@@ -1378,19 +1389,6 @@ func (r *PostgresRepository) DeleteDroppedSyncStates(ctx context.Context, connec
 	`, connectionID, providerAccountID, seriesIDs)
 	if err != nil {
 		return fmt.Errorf("delete dropped sync states: %w", err)
-	}
-	return nil
-}
-
-// ClearDroppedSyncStates forgets a connection's agreed drops with every
-// provider account other than keepAccountID, used after a rebind.
-func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connectionID, keepAccountID string) error {
-	_, err := r.pool.Exec(ctx, `
-		DELETE FROM watch_provider_dropped_items
-		WHERE connection_id = $1::uuid AND provider_account_id <> $2
-	`, connectionID, keepAccountID)
-	if err != nil {
-		return fmt.Errorf("clear dropped sync states: %w", err)
 	}
 	return nil
 }

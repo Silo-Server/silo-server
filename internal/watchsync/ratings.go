@@ -1013,7 +1013,7 @@ func (s *Service) sendRatings(ctx context.Context, conn Connection, cfg ServerCo
 }
 
 // withoutRatingCursors drops the rating read cursors, used together with
-// ClearRatingSyncStates when a connection changes provider account.
+// clearing agreed ratings when a connection changes provider account.
 func withoutRatingCursors(cursors map[string]string) map[string]string {
 	kept := make(map[string]string, len(cursors))
 	for key, value := range cursors {
