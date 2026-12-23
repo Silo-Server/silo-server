@@ -616,13 +616,15 @@ answer as follows.
   rendition and the original it falls back on share those 30 seconds. They
   cover the store's answer only: once it answers, the body streams for as long
   as it takes.
-- **Library posters.** A library's poster is selected by its verified tag. A
-  stale or missing tag gets the current poster from a session that sees the
+- **Library posters.** A database failure looking up the poster returns `500`
+  before tag or session checks. A missing library or poster returns `404`. A
+  verified current tag selects the poster without a session. A stale or
+  missing tag gets the current poster only from a session that sees the
   library (as `private, no-cache` where the server streams, and as a `302`
-  with the `no-store` set where it redirects), and `404` from any other request. A
-  versioned poster stays in storage for 76 hours after it is replaced or
-  cleared, at the default link grace; deleting a whole library is outside that
-  promise.
+  with the `no-store` set where it redirects). Otherwise it gets `404`, or
+  `500` if reading the library list fails. A versioned poster stays in
+  storage for 76 hours after it is replaced or cleared, at the default link
+  grace; deleting a whole library is outside that promise.
 - **BoxSets.** Where the server streams, a BoxSet's uploaded or collage image
   is served as the narrowest stored rendition that is at least four fifths of
   the requested width, and as the original when none is. A rendition the store

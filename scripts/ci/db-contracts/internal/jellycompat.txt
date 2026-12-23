@@ -1,3 +1,6 @@
 # Jellyfin apps would get series back when they ask a smart collection for
 # playable items, or miss a movie that ended up in a series library.
 ./internal/jellycompat TestFolderExclusionInSmartCollectionsAndSeriesLibraryDB
+# A failed library read shows as a missing poster, or tells a caller without
+# access which libraries exist.
+./internal/jellycompat TestLibraryImageReadFailuresDB

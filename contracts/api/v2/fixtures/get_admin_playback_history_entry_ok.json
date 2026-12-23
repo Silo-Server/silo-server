@@ -46,6 +46,7 @@
   "adaptation_reasons": [],
   "reporting_node": "api-1",
   "stream_location": "remote",
+  "media_transport": "direct",
   "compat_origin": null,
   "is_jellyfin_client": false,
   "routing_execution": null,

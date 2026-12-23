@@ -129447,6 +129447,18 @@
       "value": "リモート"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "メディアはデバイスとこのサーバー間の直接接続で送信されています。"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

@@ -130591,6 +130591,18 @@
       "value": "원격"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "기기와 이 서버 간의 직접 연결로 미디어를 전송하고 있어요."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

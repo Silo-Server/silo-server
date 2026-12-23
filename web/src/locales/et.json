@@ -142749,6 +142749,18 @@
       "value": "Väline"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Meedia liigub seadme ja selle serveri vahelise otseühenduse kaudu."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,

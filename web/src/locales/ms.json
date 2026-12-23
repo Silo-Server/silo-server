@@ -129737,6 +129737,18 @@
       "value": "Jauh"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media dihantar melalui sambungan terus antara peranti dengan pelayan ini."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
