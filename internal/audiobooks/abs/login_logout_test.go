@@ -48,3 +48,23 @@ func TestHandleLogout_WrongSignature_200(t *testing.T) {
 		t.Errorf("victim JTI was revoked via wrong-signature token; want untouched")
 	}
 }
+
+// TestHandleLogout_RevokesAfterClientHangsUp: an app that disconnects while
+// its logout runs is still signed out.
+func TestHandleLogout_RevokesAfterClientHangsUp(t *testing.T) {
+	for name, demo := range map[string]bool{"profile logout": false, "demo logout": true} {
+		t.Run(name, func(t *testing.T) {
+			h, store, cfg := newRefreshTestHandler(t)
+			h.deps.DemoSettings = demoSetting{on: demo}
+			access := mintAndPersistAccess(t, store, cfg, "1", "hang-up")
+			ctx, hangUp := context.WithCancel(t.Context())
+			hangUp()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/logout", nil)
+			req.Header.Set("Authorization", "Bearer "+access)
+			h.handleLogout(httptest.NewRecorder(), req)
+			if tok, _ := store.GetTokenByJTI(t.Context(), "hang-up"); tok.RevokedAt == nil {
+				t.Fatal("the token outlived a logout whose client disconnected")
+			}
+		})
+	}
+}

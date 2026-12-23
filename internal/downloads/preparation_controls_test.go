@@ -390,6 +390,60 @@ func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) m
 	}
 }
 
+func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	// Two jobs whose workers died: one on its last attempt, one before it.
+	expired := func(hash string, attempts int) string {
+		t.Helper()
+		row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, hash))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'running', attempts = $2,
+			lease_owner = 'gone', lease_expires_at = now() - interval '1 minute' WHERE id = $1`, row.ID, attempts); err != nil {
+			t.Fatal(err)
+		}
+		return row.ID
+	}
+	exhausted := expired("hash-lease-exhausted", 3)
+	eligible := expired("hash-lease-eligible", 2)
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+
+	if claimed := claimRunnable(t, repo, pool); claimed[exhausted] || !claimed[eligible] {
+		t.Fatalf("claimed %v, want only the job with an attempt left", claimed)
+	}
+
+	// A drain fails the job itself, because queue recovery waits for the pass
+	// to end, but never one its own worker is still encoding.
+	if ids, _, err := repo.FailExhaustedLeases(ctx, []string{exhausted}); err != nil || len(ids) != 0 {
+		t.Fatalf("failed %v (%v), want the caller's own job left alone", ids, err)
+	}
+	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
+	if err := m.drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var job, download string
+	if err := pool.QueryRow(ctx, `SELECT a.status, d.status FROM download_artifacts a
+		JOIN downloads d ON d.artifact_id = a.id WHERE a.id = $1`, exhausted).Scan(&job, &download); err != nil {
+		t.Fatal(err)
+	}
+	if job != ArtifactFailed || download != StatusFailed {
+		t.Fatalf("after a drain: job %q, download %q, want both failed", job, download)
+	}
+
+	// A create that read the job before it failed links its download after:
+	// nothing else in a busy pass would notice, so the link starts the job again.
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+	late := &Download{ArtifactID: exhausted}
+	if err := pool.QueryRow(ctx, `SELECT id FROM downloads WHERE artifact_id = $1 AND status = 'preparing'`, exhausted).Scan(&late.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, requeued, err := m.downloads.ConfirmArtifactLink(ctx, late); err != nil || !requeued {
+		t.Fatalf("late link requeued = (%v, %v), want the job queued again", requeued, err)
+	}
+}
+
 func TestStaleAbandonedPreparationsAreRetiredNotClaimedDB(t *testing.T) {
 	repo, pool, fileID := newArtifactTestRepo(t)
 	ctx := context.Background()
