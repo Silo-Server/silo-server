@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/bookworks"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Only queries carrying this context key are measured, excluding fixture setup,
@@ -37,7 +38,7 @@ func (bookQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pg
 	if _, ok := ctx.Value(bookQueryTraceKey{}).(*bookQueryCounts); !ok {
 		return ctx
 	}
-	return context.WithValue(ctx, bookQueryStartKey{}, bookQueryStart{time.Now(), strings.Contains(data.SQL, "literary_work")})
+	return context.WithValue(ctx, bookQueryStartKey{}, bookQueryStart{time.Now(), strings.Contains(data.SQL, "literary_work") || strings.Contains(data.SQL, "book_editions be ON")})
 }
 func (bookQueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	counts, ok := ctx.Value(bookQueryTraceKey{}).(*bookQueryCounts)
@@ -95,9 +96,6 @@ func newBookScanTestFolder(t testing.TB, pool *pgxpool.Pool, kind string) *model
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
-		// Remove works before items so no orphan test works survive the fixture.
-		_, _ = pool.Exec(ctx, `DELETE FROM literary_works WHERE work_id IN (
-   SELECT wi.work_id FROM literary_work_items wi JOIN media_item_libraries ml USING (content_id) WHERE ml.media_folder_id=$1)`, folder.ID)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1)`, folder.ID)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folder.ID)
 	})
@@ -170,7 +168,7 @@ func TestEbookScanBatchesSkipQueries(t *testing.T) {
 	paths := seedUnchangedBooks(t, pool, folder, 1001)
 	folder.Paths = []string{filepath.Dir(paths[0])}
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
+	s.SetLiteraryWorkLinker(bookworks.NewService(pool))
 	counts := &bookQueryCounts{}
 	ctx := context.WithValue(t.Context(), bookQueryTraceKey{}, counts)
 	if _, err := s.scanEbookPaths(ctx, folder, folder.Paths, true); err != nil {

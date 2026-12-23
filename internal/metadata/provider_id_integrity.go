@@ -1154,6 +1154,9 @@ func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID,
 	if err := ensureSeriesCanMove(ctx, tx, sourceID, canonicalID); err != nil {
 		return err
 	}
+	if err := catalog.MoveEditionBookTx(ctx, tx, sourceID, canonicalID); err != nil {
+		return err
+	}
 	for _, step := range mediaItemMergeSteps {
 		if _, err := tx.Exec(ctx, step.sql, mergeStepArgs(step.sql, sourceID, canonicalID)...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)

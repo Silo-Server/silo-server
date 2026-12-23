@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
@@ -28,6 +29,31 @@ type RecommendationStaler interface {
 func (s *MetadataService) SetRecommendationStaler(staler RecommendationStaler) {
 	if s != nil {
 		s.recsStaler = staler
+	}
+}
+
+// BookWorkLinker links an audiobook or ebook to its book and refreshes the
+// book. *bookworks.Service implements it.
+type BookWorkLinker interface {
+	EnsureWork(ctx context.Context, editionContentID string) (string, error)
+}
+
+// SetBookWorks installs what links audiobooks and ebooks to their books after
+// a match, Identify or refresh wrote their IDs and metadata.
+func (s *MetadataService) SetBookWorks(linker BookWorkLinker) {
+	if s != nil {
+		s.bookWorks = linker
+	}
+}
+
+// linkBook runs after the item's own write committed. A failure leaves the
+// match in place and is logged; the next scan or refresh of the book links it.
+func (s *MetadataService) linkBook(ctx context.Context, contentID, contentType string) {
+	if s.bookWorks == nil || !bookid.HasWorkIDs(contentType) {
+		return
+	}
+	if _, err := s.bookWorks.EnsureWork(ctx, contentID); err != nil {
+		slog.WarnContext(ctx, "metadata: linking the edition to its book failed", "component", "metadata", "content_id", contentID, "error", err)
 	}
 }
 

@@ -110,25 +110,19 @@ func (k Kind) EnqueueArtwork(ctx context.Context, jobs metadata.ImageCacheJobEnq
 	}
 }
 
-// WorkLinker ties an item to the literary work its other formats belong to.
+// WorkLinker links an edition to its book. *bookworks.Service implements it.
 type WorkLinker interface {
-	AutoLinkContent(ctx context.Context, contentID string) (string, bool, error)
+	EnsureWork(ctx context.Context, editionContentID string) (string, error)
 }
 
-// LinkWork links an enriched item to its literary work.
+// LinkWork links an enriched item to its book and refreshes the book.
 func (k Kind) LinkWork(ctx context.Context, linker WorkLinker, contentID string) {
 	if linker == nil || strings.TrimSpace(contentID) == "" {
 		return
 	}
-	workID, linked, err := linker.AutoLinkContent(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "book enrichment: literary work auto-link failed", "component", k.Component,
+	if _, err := linker.EnsureWork(ctx, contentID); err != nil {
+		slog.WarnContext(ctx, "book enrichment: linking the edition to its book failed", "component", k.Component,
 			"content_id", contentID, "error", err)
-		return
-	}
-	if linked {
-		slog.InfoContext(ctx, "book enrichment: literary work auto-linked", "component", k.Component,
-			"content_id", contentID, "work_id", workID)
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -69,6 +70,8 @@ type ABSCatalogEditor struct {
 	Events *evt.Hub
 	// Client fetches images by URL; nil uses a shared guarded default.
 	Client *http.Client
+	// Works refreshes the books that edited audiobooks belong to; may be nil.
+	Works bookenrich.WorkLinker
 }
 
 var (
@@ -682,6 +685,9 @@ func (e *ABSCatalogEditor) RenameSeries(ctx context.Context, seriesID, name stri
 func (e *ABSCatalogEditor) changed(ctx context.Context, contentIDs ...string) {
 	if len(contentIDs) == 0 {
 		return
+	}
+	for _, id := range contentIDs {
+		audiobookKind.LinkWork(context.WithoutCancel(ctx), e.Works, id)
 	}
 	sections.EvictResolvedListItems(contentIDs...)
 	if e.EventBus == nil && e.Events == nil {

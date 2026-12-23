@@ -706,6 +706,8 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 	// their own — their membership is keyed to having chapters, not files. Exclude
 	// them here so file-presence reconciliation never sweeps a live series; orphan
 	// series (no remaining chapters) are cleaned up separately by the manga scan.
+	// A book (type='book') has no file either. Its memberships follow its
+	// editions' through triggers on this table.
 	rows, err := tx.Query(ctx, `
 		DELETE FROM media_item_libraries mil
 		WHERE mil.media_folder_id = $1`+itemPredicate+`
@@ -719,7 +721,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 			SELECT 1
 			FROM media_items mi
 			WHERE mi.content_id = mil.content_id
-			  AND mi.type = 'manga'
+			  AND mi.type IN ('manga', 'book')
 		  )
 		RETURNING mil.content_id
 	`, args...)
@@ -802,6 +804,7 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 			FROM linked_files mf
 			WHERE mf.content_id = mi.content_id AND mf.keep_item
 		  )
+		  AND `+noBookEditionsWhere("mi.content_id")+`
 		RETURNING mi.content_id
 	`, args...)
 	if err != nil {
@@ -898,6 +901,14 @@ func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orph
 		return nil, fmt.Errorf("collecting orphans without recently missing files: %w", err)
 	}
 	return ids, nil
+}
+
+// noBookEditionsWhere is true unless the item idExpr gives is a book with
+// editions. Such a book has no file, and no library while the file removal grace
+// holds its editions, yet it is not an orphan: its last edition's delete takes
+// it along (trg_delete_empty_book_works).
+func noBookEditionsWhere(idExpr string) string {
+	return "NOT EXISTS (SELECT 1 FROM public.book_editions be WHERE be.work_content_id = " + idExpr + ")"
 }
 
 // excludeOrphansWithFiles returns the orphanIDs no media_files row links to.

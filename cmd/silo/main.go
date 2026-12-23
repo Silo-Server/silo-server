@@ -60,6 +60,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/blobgc"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/boxsets"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
@@ -91,7 +92,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/logstream"
@@ -1899,9 +1899,9 @@ func main() {
 		})
 	}
 
-	var literaryWorkService *literaryworks.Service
+	var bookWorkService *bookworks.Service
 	if deps.DB != nil {
-		literaryWorkService = literaryworks.NewService(literaryworks.NewRepository(deps.DB))
+		bookWorkService = bookworks.NewService(deps.DB)
 	}
 
 	// Step 4: Create scanner (if needed).
@@ -1918,7 +1918,7 @@ func main() {
 		configWatcher.OnChange(func(_, updated *config.Config) {
 			s.SetWorkers(updated.Scanner.Workers)
 		})
-		s.SetLiteraryWorkLinker(literaryWorkService)
+		s.SetLiteraryWorkLinker(bookWorkService)
 		s.SetEbookEnrichmentQueue(ebooks.NewEnrichmentQueue(deps.DB))
 		deps.Scanner = s
 		probeEnsurer := scanner.NewPlaybackProbeEnsurer(fileRepo, ffprobePath, cfg.Playback.FFmpegPath, 10*time.Second)
@@ -2453,6 +2453,7 @@ func main() {
 			personRepo,
 			deps.FileRepo, skippedRootRepo, staleIDRepo, rootClaimRepo,
 		)
+		metadataService.SetBookWorks(bookWorkService)
 		// Catalog merges and splits mark stale the recommendations of the
 		// profiles whose user state they moved.
 		if cfg.Recommendations.Enabled && deps.DB != nil {
@@ -2498,8 +2499,8 @@ func main() {
 			personRepo,
 			providerIDRepo,
 		)
-		audiobookEnricher.SetLiteraryWorkLinker(literaryWorkService)
-		ebookEnricher.SetLiteraryWorkLinker(literaryWorkService)
+		audiobookEnricher.SetLiteraryWorkLinker(bookWorkService)
+		ebookEnricher.SetLiteraryWorkLinker(bookWorkService)
 		mangaEnricher = manga.NewEnricher(
 			deps.DB,
 			chainRepo,
@@ -4455,12 +4456,14 @@ func main() {
 			adminjob.NewRepository(deps.DB),
 			catalogseed.NewService(deps.DB, catalog.NewPersonRepository(deps.DB), recommendations.NewRepo(deps.DB)).
 				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel).
-				WithLibraryCreated(sectionRepo.SeedNewLibrarySections),
+				WithLibraryCreated(sectionRepo.SeedNewLibrarySections).
+				WithBooks(bookWorkService.EnsureWork),
 			artifactStore,
 			itemRefreshExecutor,
 			libraryRefreshExecutor,
 			adminjob.NewLibraryDeleteExecutor(deps.FolderRepo, sectionRepo,
-				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus),
+				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus).
+				WithBookWorks(bookWorkService),
 			adminjob.NewImageCacheCleanupExecutor(deps.Blobs.Assets),
 			templateBundleApplyExecutor,
 			deps.RealtimeHub,

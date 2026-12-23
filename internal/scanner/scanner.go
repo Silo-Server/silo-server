@@ -217,8 +217,13 @@ type EbookEnrichmentQueue interface {
 	ReconcileMissing(ctx context.Context, folderID, priority, limit int) (reconciled, inspected int, wrapped bool, err error)
 }
 
+// LiteraryWorkLinker keeps the books (type 'book') that audiobooks and ebooks
+// are editions of. *bookworks.Service implements it.
 type LiteraryWorkLinker interface {
-	AutoLinkContent(ctx context.Context, contentID string) (workID string, linked bool, err error)
+	// EnsureWork links an edition whose data is committed to its book.
+	EnsureWork(ctx context.Context, editionContentID string) (string, error)
+	// RefreshPending refreshes books that lost the edition they showed.
+	RefreshPending(ctx context.Context) error
 }
 
 func (s *Scanner) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {

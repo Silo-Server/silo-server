@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // PgRepository implements JobRepository and ContentReader on PostgreSQL.
@@ -314,14 +315,15 @@ func (r *PgRepository) CountMissingFields(ctx context.Context, itemContentID, la
 // season overview, or an episode overview that has source text in another
 // language and no localized value. Each row's own language decides, so a
 // series in the target language still qualifies for its other-language
-// episodes.
+// episodes. An edition linked to a book is left out: readers see the book's
+// text, and translating both would cost twice.
 func (r *PgRepository) LibraryItemsMissing(ctx context.Context, libraryID int, language string) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT mi.content_id
 		FROM media_items mi
 		JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = $1
 		LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
-		WHERE (
+		WHERE `+catalog.LinkedEditionExclusionWhere("mi")+` AND ((
 				lower(btrim(COALESCE(mi.default_metadata_language, ''))) <> lower($2)
 				AND ((COALESCE(mi.overview, '') <> '' AND COALESCE(l.overview, '') = '')
 				  OR (COALESCE(mi.tagline, '') <> '' AND COALESCE(l.tagline, '') = ''))
@@ -337,7 +339,7 @@ func (r *PgRepository) LibraryItemsMissing(ctx context.Context, libraryID int, l
 				LEFT JOIN episode_localizations el ON el.episode_content_id = e.content_id AND el.language = $2
 				WHERE e.series_id = mi.content_id
 				  AND lower(btrim(COALESCE(e.default_metadata_language, ''))) <> lower($2)
-				  AND COALESCE(e.overview, '') <> '' AND COALESCE(el.overview, '') = '')
+				  AND COALESCE(e.overview, '') <> '' AND COALESCE(el.overview, '') = ''))
 		ORDER BY COALESCE(NULLIF(mi.sort_title, ''), mi.title), mi.content_id
 	`, libraryID, language)
 	if err != nil {

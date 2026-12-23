@@ -875,7 +875,8 @@ func (r *FolderRepository) DeleteWithStats(
 			SELECT 1 FROM media_item_libraries other
 			WHERE other.content_id = mil.content_id
 			AND other.media_folder_id <> $1
-		)`, id).Scan(&orphanTotal); err != nil {
+		)
+		AND `+noBookEditionsWhere("mil.content_id"), id).Scan(&orphanTotal); err != nil {
 		return nil, fmt.Errorf("counting orphaned items: %w", err)
 	}
 
@@ -921,6 +922,7 @@ func (r *FolderRepository) DeleteWithStats(
 					WHERE other.content_id = media_items.content_id
 					AND other.media_folder_id <> $2
 				)
+				AND `+noBookEditionsWhere("media_items.content_id")+`
 				RETURNING content_id`, ids, id)
 			if e != nil {
 				return e
@@ -1167,6 +1169,7 @@ func (r *FolderRepository) collectOrphanBatch(ctx context.Context, folderID, lim
 			WHERE other.content_id = mil.content_id
 			AND other.media_folder_id <> $1
 		)
+		AND `+noBookEditionsWhere("mil.content_id")+`
 		LIMIT $2`, folderID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("finding orphaned items: %w", err)

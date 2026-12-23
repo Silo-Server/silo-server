@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abssocket"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -233,6 +234,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 			FFprobePath: deps.FFprobePath,
 			EventBus:    deps.EventBus,
 			Events:      deps.Events,
+			Works:       bookworks.NewService(deps.Pool),
 		}
 	}
 

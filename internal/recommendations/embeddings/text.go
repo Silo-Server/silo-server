@@ -64,9 +64,9 @@ func BuildEmbeddingText(item *models.MediaItem) string {
 		parts = append(parts, fmt.Sprintf(`"%s"`, item.Tagline))
 	}
 
-	if item.Type == "audiobook" || item.Type == "ebook" {
+	if item.Type == "book" || item.Type == "audiobook" || item.Type == "ebook" {
 		// Books credit authors (kind=7). Audiobooks also credit narrators
-		// (kind=8); ebooks do not. Cast/director/writer don't apply. Keep
+		// (kind=8), and a book those of its audiobooks; ebooks do not. Cast/director/writer don't apply. Keep
 		// the SQL canonical_text builder in recommendations/repo.go in sync
 		// with this shape.
 		var authors, narrators []models.ItemPerson
@@ -75,7 +75,7 @@ func BuildEmbeddingText(item *models.MediaItem) string {
 			case models.PersonKindAuthor:
 				authors = append(authors, p)
 			case models.PersonKindNarrator:
-				if item.Type == "audiobook" {
+				if item.Type != "ebook" {
 					narrators = append(narrators, p)
 				}
 			}
@@ -180,6 +180,8 @@ func mediaTypeLabel(t string) string {
 		return "audiobook"
 	case "ebook":
 		return "ebook"
+	case "book":
+		return "book"
 	default:
 		return "movie"
 	}
