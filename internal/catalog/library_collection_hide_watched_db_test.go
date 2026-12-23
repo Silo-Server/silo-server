@@ -347,17 +347,21 @@ func TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB(t *testing.T) 
 		batchEquivExec(t, f.pool, `INSERT INTO media_items (content_id, type, title, status, genres, year, created_at) VALUES ($1, 'movie', $1, 'released', '{}', 2000, $2::timestamptz)`, id, title.catalog)
 		batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, $3::timestamptz)`, id, library, title.library)
 	}
-	definition := json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","library_ids":[%d],"sort":{"field":"added_at","order":"desc"}}`, library))
-	ids := map[bool]string{}
-	for _, hideWatched := range []bool{false, true} {
-		c, err := f.repo.Create(ctx, CreateLibraryCollectionInput{
-			LibraryID: library, Slug: fmt.Sprintf("%s-dates-%t", f.movies[0], hideWatched), Title: "dates", CollectionType: "smart",
-			Visibility: "visible", HideWatched: hideWatched, QueryDefinition: definition,
-		})
-		if err != nil {
-			t.Fatal(err)
+	// A capped collection picks its members before the switch hides any, so it
+	// reads them through a different query than an uncapped one.
+	ids := map[string]map[bool]string{"uncapped": {}, "capped": {}}
+	for kind, limit := range map[string]string{"uncapped": "", "capped": `,"limit":3`} {
+		definition := json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","library_ids":[%d],"sort":{"field":"added_at","order":"desc"}%s}`, library, limit))
+		for _, hideWatched := range []bool{false, true} {
+			c, err := f.repo.Create(ctx, CreateLibraryCollectionInput{
+				LibraryID: library, Slug: fmt.Sprintf("%s-dates-%s-%t", f.movies[0], kind, hideWatched), Title: "dates", CollectionType: "smart",
+				Visibility: "visible", HideWatched: hideWatched, QueryDefinition: definition,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids[kind][hideWatched] = c.ID
 		}
-		ids[hideWatched] = c.ID
 	}
 	// A request with a sort of its own, as a source order request gets, reads
 	// the catalog dates with the switch on or off; these read the query's.
@@ -365,23 +369,25 @@ func TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB(t *testing.T) 
 		"cursor": {Limit: 10, CursorPaging: true},
 		"offset": {Limit: 10},
 	} {
-		t.Run(name, func(t *testing.T) {
-			order := map[bool][]string{}
-			for hideWatched, id := range ids {
-				req := req
-				req.Source, req.CollectionID = CatalogSourceLibraryCollection, id
-				result, err := f.resolver.Resolve(ctx, req, f.other)
-				if err != nil {
-					t.Fatal(err)
+		for kind, byFlag := range ids {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				order := map[bool][]string{}
+				for hideWatched, id := range byFlag {
+					req := req
+					req.Source, req.CollectionID = CatalogSourceLibraryCollection, id
+					result, err := f.resolver.Resolve(ctx, req, f.other)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, item := range result.Items {
+						order[hideWatched] = append(order[hideWatched], item.ContentID)
+					}
 				}
-				for _, item := range result.Items {
-					order[hideWatched] = append(order[hideWatched], item.ContentID)
+				if !slices.Equal(order[true], order[false]) {
+					t.Fatalf("with the switch on %v, off %v", order[true], order[false])
 				}
-			}
-			if !slices.Equal(order[true], order[false]) {
-				t.Fatalf("with the switch on %v, off %v", order[true], order[false])
-			}
-		})
+			})
+		}
 	}
 }
 

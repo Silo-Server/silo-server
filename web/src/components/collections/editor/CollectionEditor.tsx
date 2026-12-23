@@ -139,8 +139,9 @@ async function collectionTitlesIn(collectionId: string, libraryId: number, signa
  * server collection holds. Reads each saved library's titles only while an
  * untick is pending, all of them, since a title past the first page of a kept
  * library still shows. A collection that hides watched titles leaves the
- * administrator's own out of those reads, so every member is also read the way
- * an administrator sees it, which doesn't change as titles are watched.
+ * administrator's own out of those reads, so its movies, series and episodes are
+ * also read the way an administrator sees them, which doesn't change as titles
+ * are watched. That read has no books, so a finished one goes unnamed.
  */
 function useUntickWarning(
   collectionId: string | undefined,
@@ -186,7 +187,9 @@ function useUntickWarning(
   saved.forEach((libraryId, index) => {
     if (chosen.includes(libraryId)) return;
     for (const item of titlesOf[index] ?? []) {
-      if (!kept.has(item.content_id)) onlyRemoved.set(item.content_id, item.title);
+      // The catalog's own title comes first and is in the viewer's language.
+      if (!kept.has(item.content_id) && !onlyRemoved.has(item.content_id))
+        onlyRemoved.set(item.content_id, item.title);
     }
   });
   if (onlyRemoved.size === 0) return null;

@@ -186,6 +186,14 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 		return nil, err
 	} else if ok {
 		def, baseAccess, display = merged, access, ""
+		if isEpisodeCatalogScope(def.MediaScope) && !catalogRequestHasOverlay(req) {
+			// As in displayedMembersExecutor: a source keeps a jump off
+			// episode_catalog_entries, which is slow for a mostly watched
+			// collection.
+			executor := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
+			executor.SourceWhere = cursorTruePredicate
+			return resolveCollectionExecutorCursor(ctx, executor, req, def, access)
+		}
 	}
 	if !catalogRequestHasOverlay(req) && strings.TrimSpace(display) == "" {
 		after := req.After

@@ -202,6 +202,12 @@ func displayedMembersExecutor(base QueryExecutor, def QueryDefinition, display s
 			if sort != (QuerySort{}) {
 				merged.Sort = sort
 			}
+			if isEpisodeCatalogScope(def.MediaScope) {
+				// PreviewPage would read a query without a source from
+				// episode_catalog_entries, where a profile that has watched most
+				// of what matches costs a scan of its history per episode.
+				base.SourceWhere = cursorTruePredicate
+			}
 			return &base, merged, nil
 		}
 	}

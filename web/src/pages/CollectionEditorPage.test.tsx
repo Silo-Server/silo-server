@@ -646,19 +646,25 @@ describe("unticking a server collection's library", () => {
       library_ids: ["1", "2"],
       hide_watched: true,
     });
-    members = [ALIEN.content_id, TOTORO.content_id];
+    members = [ALIEN.content_id, HEAT.content_id, TOTORO.content_id];
     // The profile watched Totoro, so every catalog read of the collection leaves it out.
+    // The catalog localizes Heat's title; the administrator listing doesn't.
     v2Recorder.answer("POST /api/v2/catalog/query", (call: RecordedCall) => {
       const body = call.body as { collection_id?: string; library_id?: string };
       if (!body.collection_id) return catalogAnswer(call);
       return {
-        items: body.library_id === "2" ? [] : [catalogItem(ALIEN)],
+        items: [catalogItem(body.library_id === "2" ? { ...HEAT, title: "Hitze" } : ALIEN)],
         page: { has_more: false },
         effective_sort: { field: "position", order: "asc" },
       };
     });
     v2Recorder.answer("GET /api/v2/admin/catalog/items", {
-      items: [{ ...TOTORO, type: "movie", library_ids: ["2"], versions: [] }],
+      items: [HEAT, TOTORO].map((title) => ({
+        ...title,
+        type: "movie",
+        library_ids: ["2"],
+        versions: [],
+      })),
       page: { has_more: false },
     });
     const user = userEvent.setup();
@@ -669,7 +675,7 @@ describe("unticking a server collection's library", () => {
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Kids" }));
     await user.keyboard("{Escape}");
     expect(await screen.findByText(/only in Kids/)).toHaveTextContent(
-      "1 title is only in Kids: My Neighbor Totoro. They'll stop showing when you save.",
+      "2 titles are only in Kids: Hitze, My Neighbor Totoro. They'll stop showing when you save.",
     );
   });
 });
