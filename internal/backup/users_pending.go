@@ -34,9 +34,9 @@ type pendingItems struct {
 	filter  contentFilter
 	visible map[string]bool
 	p       *pendingCompare
-	// known is which of the account's ids this server holds, and their
-	// provider ids. unmatched counts ids it lacks that a restore would try
-	// to match by provider id (itemResolver.find), which a preview does not.
+	// known is which of the account's ids this server holds, and what the
+	// others match by provider id. unmatched counts the ids a restore finds
+	// here only that way (itemResolver.find), which a preview leaves out.
 	known     *itemResolver
 	unmatched int
 }
@@ -69,7 +69,7 @@ func (p *pendingItems) ResolveAll(ctx context.Context, ids []string) (map[string
 			p.visible[id] = ok[id]
 		}
 		for _, id := range todo {
-			if _, matchable := matchRecord(p.known.refs[id]); !p.visible[id] && !p.known.present[id] && matchable {
+			if p.known.matched[id] != "" {
 				p.unmatched++
 			}
 		}
