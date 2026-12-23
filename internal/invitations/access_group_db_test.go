@@ -1,0 +1,178 @@
+package invitations
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// groupInvite creates a group and an invitation into it that expires after ttl.
+func (e *joinEnv) groupInvite(t *testing.T, label string, ttl time.Duration) (int64, *models.Invitation) {
+	t.Helper()
+	group, err := access.NewGroupStore(e.pool).Create(t.Context(), access.CreateGroupInput{Name: e.name(label), MaxPlaybackQuality: "original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM access_groups WHERE id = $1`, group.ID)
+	})
+	inv, err := e.svc.repo.Create(t.Context(), e.groupInput(group.ID, ttl), HashToken(e.name(label)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return group.ID, inv
+}
+
+func (e *joinEnv) groupInput(groupID int64, ttl time.Duration) models.CreateInvitationInput {
+	return models.CreateInvitationInput{Role: roleUser, AccessGroupID: &groupID, InvitedBy: int64(e.inviter),
+		ExpiresAt: time.Now().Add(ttl), Delivery: string(DeliveryLink)}
+}
+
+func TestAccessGroupDeleteKeepsLiveInvitationGroupDB(t *testing.T) {
+	for name, remove := range map[string]func(*access.GroupStore, context.Context, int64, access.GroupPrecondition) error{
+		"conditional":    (*access.GroupStore).DeleteConditional,
+		"moving members": (*access.GroupStore).DeleteMovingMembers,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newJoinEnv(t)
+			groups := access.NewGroupStore(e.pool)
+			groupID, inv := e.groupInvite(t, "live", time.Hour)
+
+			err := remove(groups, t.Context(), groupID, access.GroupPrecondition{Any: true})
+			stored, getErr := e.svc.repo.GetByID(t.Context(), inv.ID)
+			if getErr != nil {
+				t.Fatal(getErr)
+			}
+			if err == nil || stored.AccessGroupID == nil || *stored.AccessGroupID != groupID || stored.RevokedAt != nil {
+				t.Fatalf("delete with a live invitation: err=%v, group=%v, revoked=%v; want a refusal that leaves the invitation alone", err, stored.AccessGroupID, stored.RevokedAt)
+			}
+
+			// Accepted and revoked invitations are history and do not block.
+			if err := e.svc.repo.Revoke(t.Context(), inv.ID); err != nil {
+				t.Fatal(err)
+			}
+			accepted, err := e.svc.repo.Create(t.Context(), e.groupInput(groupID, time.Hour), HashToken(e.name("accepted")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.pool.Exec(t.Context(), `UPDATE invitations SET accepted_at = now() WHERE id = $1`, accepted.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := remove(groups, t.Context(), groupID, access.GroupPrecondition{Any: true}); err != nil {
+				t.Fatalf("delete with only accepted and revoked invitations: %v", err)
+			}
+		})
+	}
+}
+
+func TestAccessGroupDeleteRevokesExpiredInvitationDB(t *testing.T) {
+	e := newJoinEnv(t)
+	groupID, inv := e.groupInvite(t, "expired", -time.Hour)
+	if err := access.NewGroupStore(e.pool).DeleteMovingMembers(t.Context(), groupID, access.GroupPrecondition{Any: true}); err != nil {
+		t.Fatal(err)
+	}
+	if resent, err := e.svc.repo.Resend(t.Context(), inv.ID, e.groupInput(groupID, time.Hour), HashToken(e.name("resent"))); !errors.Is(err, ErrNotClaimable) {
+		t.Fatalf("resend after the group's delete = %+v, %v; want ErrNotClaimable", resent, err)
+	}
+	stored, err := e.svc.repo.GetByID(t.Context(), inv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.RevokedAt == nil {
+		t.Fatal("expired invitation was not revoked with its group")
+	}
+	if _, err := e.svc.repo.Create(t.Context(), e.groupInput(groupID, time.Hour), HashToken(e.name("gone"))); !errors.Is(err, access.ErrGroupNotFound) {
+		t.Fatalf("create into the deleted group = %v; want ErrGroupNotFound", err)
+	}
+}
+
+// A resend that has locked the group finishes before the delete, which then
+// refuses. Locking the invitation first would deadlock the two.
+func TestAccessGroupDeleteWaitsForResendDB(t *testing.T) {
+	e := newJoinEnv(t)
+	groupID, inv := e.groupInvite(t, "race", -time.Hour)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	resendPool, deletePool := e.namedPool(t, "resend"), e.namedPool(t, "delete")
+
+	// Hold the invitation row so the resend stops between its two locks.
+	gate, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := gate.Exec(ctx, `SELECT id FROM invitations WHERE id = $1 FOR UPDATE`, inv.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	var resent *models.Invitation
+	resendDone, deleteDone := make(chan error, 1), make(chan error, 1)
+	go func() {
+		var err error
+		resent, err = NewRepository(resendPool).Resend(ctx, inv.ID, e.groupInput(groupID, time.Hour), HashToken(e.name("resent")))
+		resendDone <- err
+	}()
+	e.waitForLock(ctx, t, "resend")
+	go func() {
+		deleteDone <- access.NewGroupStore(deletePool).DeleteMovingMembers(ctx, groupID, access.GroupPrecondition{Any: true})
+	}()
+	e.waitForLock(ctx, t, "delete")
+	if err := gate.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	resendErr, deleteErr := <-resendDone, <-deleteDone
+	if resendErr != nil {
+		t.Fatalf("resend = %v", resendErr)
+	}
+	// PostgreSQL ending a deadlock by failing the delete is not a refusal.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](deleteErr); ok {
+		t.Fatalf("delete failed in the database: %v", pgErr)
+	}
+	if deleteErr == nil || resent.AccessGroupID == nil || *resent.AccessGroupID != groupID {
+		t.Fatalf("delete = %v, resent invitation's group = %v; want a refusal and group %d", deleteErr, resent.AccessGroupID, groupID)
+	}
+	stored, err := e.svc.repo.GetByID(ctx, resent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.AccessGroupID == nil || *stored.AccessGroupID != groupID {
+		t.Fatalf("resent invitation's group after the delete = %v, want %d", stored.AccessGroupID, groupID)
+	}
+}
+
+// namedPool is a pool whose sessions waitForLock can find.
+func (e *joinEnv) namedPool(t *testing.T, label string) *pgxpool.Pool {
+	t.Helper()
+	cfg := e.pool.Config()
+	cfg.ConnConfig.RuntimeParams["application_name"] = label + "-" + e.suffix
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// waitForLock returns once a session of the labelled pool waits for a lock.
+func (e *joinEnv) waitForLock(ctx context.Context, t *testing.T, label string) {
+	t.Helper()
+	for {
+		var waiting bool
+		if err := e.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event_type = 'Lock')`, label+"-"+e.suffix).Scan(&waiting); err != nil {
+			t.Fatalf("waiting for the %s to block: %v", label, err)
+		}
+		if waiting {
+			return
+		}
+		runtime.Gosched()
+	}
+}

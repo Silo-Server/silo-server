@@ -316,6 +316,9 @@
 ./internal/invitations TestEmailedInvitationLinkReplacementDB
 ./internal/invitations TestInvitationAtomicConcurrentAccept
 ./internal/invitations TestInvitationAtomicRollbackAndExpiry
+./internal/invitations TestAccessGroupDeleteKeepsLiveInvitationGroupDB
+./internal/invitations TestAccessGroupDeleteRevokesExpiredInvitationDB
+./internal/invitations TestAccessGroupDeleteWaitsForResendDB
 ./internal/invitations TestJoinWithAppCodeDB
 ./internal/invitations TestJoinWithAppCodeRefusalsDB
 ./internal/invitations TestJoinWithAppCodeConcurrentRedeemDB
