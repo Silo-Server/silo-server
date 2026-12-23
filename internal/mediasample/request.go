@@ -79,16 +79,11 @@ type Window struct {
 	// verifyKeyframes checks the window that replaces an empty H.264 list
 	// against its packet times: a sample whose keyframe did not decode, or
 	// after whose keyframe a stretch without video packets starts before
-	// the sample, counts as filled. It is set only by the samples fallback,
-	// never sent to another node.
+	// the sample, counts as filled. The window keeps the container's
+	// keyframe flags, since ffmpeg's parser clears the flag of a packet it
+	// cannot read. It is set only by the samples fallback, never sent to
+	// another node.
 	verifyKeyframes bool
-	// containerKeyframes keeps the container's keyframe flags in a verified
-	// window's packet log. FFmpeg's parser otherwise clears the flag of a
-	// packet it cannot read, or does not take for a keyframe, and a lost
-	// keyframe leaves no trace. It also corrects a whole file that flags
-	// ordinary pictures as keyframes, so it stays on when the list only
-	// logged dropped keyframes.
-	containerKeyframes bool
 }
 
 // Samples decodes, for each time, the video keyframe at or before it, and

@@ -223,7 +223,7 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 	// missing PTS from the stream's later DTS before decoding; packets that
 	// carry one keep it.
 	demuxFlags := "+genpts"
-	if req.Window.containerKeyframes {
+	if req.Window.verifyKeyframes {
 		demuxFlags += "+noparse"
 	}
 	args = append(args,

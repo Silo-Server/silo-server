@@ -306,18 +306,17 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			// H.264 can lose open-GOP keyframes without a message (see
 			// above), and a keyframes-only window loses the same ones, so
 			// the window decodes the reference pictures. Damage to the file
-			// empties a list too, with or without a message, so the window
-			// also checks what it decoded against the packets it read
-			// (verifyKeyframes). It goes by the container's keyframe flags,
-			// except when only a dropped keyframe explains the empty list:
-			// then the file is whole, even if its flags are wrong.
+			// empties a list too, so the window also checks what it decoded
+			// against the packets it read (verifyKeyframes), unless the list
+			// only logged dropped keyframes. Such a file is taken to be
+			// whole, and the check would refuse one whose keyframe flags or
+			// packet times are a little off.
 			h264 := header.info.VideoCodec == "h264"
 			if !loggedDrop && !h264 {
 				return result, failure
 			}
-			window.verifyKeyframes = h264
+			window.verifyKeyframes = h264 && (!loggedDrop || damaged)
 			window.referencePictures = h264
-			window.containerKeyframes = h264 && (!loggedDrop || damaged)
 			listFailure = failure
 		}
 	}
@@ -436,8 +435,7 @@ func droppedKeyframe(line string) bool {
 }
 
 // invalidDataMessage is what ffmpeg logs when a demuxer or decoder refuses a
-// packet, such as a keyframe whose data was lost. An intact file's dropped
-// keyframe (see droppedKeyframe) comes without it.
+// packet, such as a keyframe whose data was lost.
 const invalidDataMessage = "Invalid data found when processing input"
 
 // watchInvalidData returns a log handler that sets *seen once ffmpeg logs

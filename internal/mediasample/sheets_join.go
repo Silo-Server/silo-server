@@ -80,7 +80,7 @@ const maxVideoGapSeconds = 2.0
 // decoder dropped keyframes over skipped pictures (see droppedKeyframe):
 // such a file is whole, and a sample showing the keyframe a few seconds
 // before its own is a usable preview. A list keeps maxFilledShare, so too
-// many drops still send it to the window. So does a verified window: it
+// many drops still send it to the window. A verified window keeps it too: it
 // skips no reference pictures, so a drop there means damage.
 const maxDroppedKeyframeShare = 0.15
 
@@ -673,7 +673,9 @@ func (a *sheetAssembler) finish() ([]Sheet, SheetFrames, *AttemptError) {
 	if a.droppedKeyframes && !a.sampled && !a.verifyKeyframes {
 		share = maxDroppedKeyframeShare
 	}
-	if limit := max(1, int(share*float64(len(a.times)))); a.filled > limit {
+	limit := max(1, int(share*float64(len(a.times))))
+	nothingVerified := a.verifyKeyframes && a.filled == len(a.times)
+	if a.filled > limit || nothingVerified {
 		return fail(ReasonEmpty, fmt.Errorf("ffmpeg decoded frames for only %d of %d samples", len(a.times)-a.filled, len(a.times)))
 	}
 	return a.sheets, SheetFrames{Decoded: len(a.times) - a.filled, Filled: a.filled, Refined: a.refined}, nil
