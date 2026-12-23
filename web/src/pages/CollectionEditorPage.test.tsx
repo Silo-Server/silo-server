@@ -639,6 +639,39 @@ describe("unticking a server collection's library", () => {
       "1 title is only in Kids: My Neighbor Totoro. They'll stop showing when you save.",
     );
   });
+
+  it("still names titles the collection hides because this profile watched them", async () => {
+    v2Recorder.answer("GET /api/v2/admin/collections/{id}", {
+      ...adminCollection,
+      library_ids: ["1", "2"],
+      hide_watched: true,
+    });
+    members = [ALIEN.content_id, TOTORO.content_id];
+    // The profile watched Totoro, so every catalog read of the collection leaves it out.
+    v2Recorder.answer("POST /api/v2/catalog/query", (call: RecordedCall) => {
+      const body = call.body as { collection_id?: string; library_id?: string };
+      if (!body.collection_id) return catalogAnswer(call);
+      return {
+        items: body.library_id === "2" ? [] : [catalogItem(ALIEN)],
+        page: { has_more: false },
+        effective_sort: { field: "position", order: "asc" },
+      };
+    });
+    v2Recorder.answer("GET /api/v2/admin/catalog/items", {
+      items: [{ ...TOTORO, type: "movie", library_ids: ["2"], versions: [] }],
+      page: { has_more: false },
+    });
+    const user = userEvent.setup();
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    // The row has its year, which only the administrator listing answers.
+    expect(await screen.findByText(/^1988/)).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: /^Titles from:/ }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Kids" }));
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText(/only in Kids/)).toHaveTextContent(
+      "1 title is only in Kids: My Neighbor Totoro. They'll stop showing when you save.",
+    );
+  });
 });
 
 describe("title search", () => {
