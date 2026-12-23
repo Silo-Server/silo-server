@@ -239,11 +239,12 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 	terminated := recordedEnd{"terminated", playback.EndCauseAdminStop, "House rules"}
 	for _, tc := range []struct {
 		name            string
-		remote          bool    // the ending server holds no copy
-		holders         int     // other servers that do
-		position        float64 // the reporting copy's, synced to the shared row
-		mediaOnly       bool    // the ending server's copy saw no reports
-		mediaSyncs      bool    // a copy that saw no reports synced last
+		remote          bool                // the ending server holds no copy
+		holders         int                 // other servers that do
+		position        float64             // the reporting copy's, synced to the shared row
+		mediaOnly       bool                // the ending server's copy saw no reports
+		lastSync        *worker.SessionSync // another copy's, after the reporting copy's a second ago
+		rewound         bool                // that copy's is the newer report, at the start
 		lateReport      bool
 		writeFails      bool
 		policy          string // changes the stored progress policy, so the play stays out of watch history and providers
@@ -252,10 +253,13 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 	}{
 		{name: "held here", position: 1200, lateReport: true, want: terminated, watched: 1},
 		{name: "held here, no progress yet", want: terminated},
-		{name: "held here, reports taken elsewhere", mediaOnly: true, mediaSyncs: true, holders: 1, position: 1200, want: terminated, watched: 1},
+		{name: "held here, reports taken elsewhere", mediaOnly: true, lastSync: &worker.SessionSync{}, holders: 1, position: 1200, want: terminated, watched: 1},
 		{name: "held elsewhere", remote: true, holders: 1, position: 1200, lateReport: true, want: terminated, watched: 1},
 		{name: "held elsewhere, client silent", remote: true, holders: 1, position: 1200, want: terminated, watched: 1},
-		{name: "held elsewhere, media served by a third server", remote: true, mediaSyncs: true, holders: 1, position: 1200, want: terminated, watched: 1},
+		{name: "a copy no report reached syncs last", remote: true, lastSync: &worker.SessionSync{}, position: 1200, want: terminated, watched: 1},
+		{name: "a copy with an older report syncs last", remote: true, lastSync: &worker.SessionSync{PositionSeconds: 100, PositionUpdatedAt: time.Now().Add(-time.Hour)},
+			position: 1200, want: terminated, watched: 1},
+		{name: "back at the start", remote: true, lastSync: &worker.SessionSync{PositionUpdatedAt: time.Now().Add(time.Hour)}, position: 1200, rewound: true, want: terminated},
 		{name: "copies on two servers, below the minimum resume", remote: true, holders: 2, position: 5, want: terminated},
 		{name: "held by no server", remote: true, position: 1200, want: terminated, watched: 1},
 		{name: "no progress yet", remote: true, holders: 1, want: terminated},
@@ -276,14 +280,15 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 				}
 			}
 			if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_sessions_sync
-				(session_id, user_id, profile_id, media_file_id, play_method, started_at, position_seconds, compat_origin, last_sync_at)
-				VALUES ($1, $2, 'p-1', $3, 'transcode', NOW() - interval '1 hour', $4, TRUE, NOW())`, play.ID, f.account, f.file, tc.position); err != nil {
+				(session_id, user_id, profile_id, media_file_id, play_method, started_at, position_seconds, position_updated_at, compat_origin, last_sync_at)
+				VALUES ($1, $2, 'p-1', $3, 'transcode', NOW() - interval '1 hour', $4, NOW() - interval '1 second', TRUE, NOW())`, play.ID, f.account, f.file, tc.position); err != nil {
 				t.Fatal(err)
 			}
-			if tc.mediaSyncs {
-				if err := worker.NewReconciler(f.pool, "media", nil).ReconcileNodeSessions(t.Context(), "media", []worker.SessionSync{{
-					SessionID: play.ID, UserID: f.account, ProfileID: "p-1", MediaFileID: f.file, PlayMethod: "transcode",
-					StartedAt: play.StartedAt, UpdatedAt: time.Now(), PositionUpdatedAt: play.StartedAt, IsJellyfinCompat: true}}); err != nil {
+			if tc.lastSync != nil {
+				sync := *tc.lastSync
+				sync.SessionID, sync.UserID, sync.ProfileID, sync.MediaFileID, sync.PlayMethod = play.ID, f.account, "p-1", f.file, "transcode"
+				sync.StartedAt, sync.UpdatedAt, sync.IsJellyfinCompat = play.StartedAt, time.Now(), true
+				if err := worker.NewReconciler(f.pool, "other", nil).ReconcileNodeSessions(t.Context(), "other", []worker.SessionSync{sync}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -321,6 +326,15 @@ func TestJellyfinAdminEndCauseDB(t *testing.T) {
 				server().sessionMgr.(*playback.SessionManager).FinishDetached(t.Context(), late)
 			}
 			f.wantEnd(t, play.ID, tc.want)
+			wantPosition := tc.position
+			if tc.rewound {
+				wantPosition = 0
+			}
+			var position float64
+			if err := f.pool.QueryRow(t.Context(), `SELECT watched_seconds FROM admin_playback_history WHERE session_id = $1`, play.ID).Scan(&position); err != nil ||
+				(!tc.lateReport && position != wantPosition) {
+				t.Errorf("recorded position = %v, %v; want %v", position, err, wantPosition)
+			}
 			var watched int
 			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != tc.watched {
 				t.Errorf("watch history rows = %d, %v; want %d", watched, err, tc.watched)
