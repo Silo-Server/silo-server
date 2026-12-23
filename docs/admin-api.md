@@ -3235,7 +3235,9 @@ for a stop (and for a terminate, below); a message's text and title travel in th
 which omits `title` when none was given
 ([control socket](architecture/playback-protocol-v3.md#25-session-liveness)).
 When the command ends the play, Playback History keeps `reason` as `end_note`: a stop,
-and a pause or resume the player did not confirm.
+and a pause or resume the player did not confirm. It does not when the player's own
+stop is recorded first, which can happen while the player carries out an administrator's
+stop: the play then shows as `stopped`, without `end_cause` and `end_note`.
 
 The server keeps one ledger per playback session in the process that serves
 the session's realtime lane. With several API replicas, a command that reaches
