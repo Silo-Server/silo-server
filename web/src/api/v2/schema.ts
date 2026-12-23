@@ -24816,7 +24816,7 @@ export interface components {
       imdb_id?: string | null;
       /** @description Null clears the stored date */
       last_air_date?: string | null;
-      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. A non-empty array answers 422 with locked_fields, or when unlock_fields names the same lock. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
+      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. A non-empty array answers 422 with locked_fields, when unlock_fields names the same lock, or for an unknown lock number. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
       lock_fields?: number[] | null;
       /** @description Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks */
       locked_fields?: number[] | null;
@@ -24862,7 +24862,7 @@ export interface components {
       tmdb_id?: string | null;
       /** @description TheTVDB ID, stored trimmed; an empty string clears it */
       tvdb_id?: string | null;
-      /** @description Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored */
+      /** @description Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored. A non-empty array answers 422 with locked_fields or for an unknown lock number */
       unlock_fields?: number[] | null;
       /** Format: int64 */
       year?: number | null;
