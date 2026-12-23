@@ -736,10 +736,7 @@ func (s *CatalogService) installTargetFromPackage(ctx context.Context, repositor
 
 func (s *CatalogService) fetchChecksumForBinary(ctx context.Context, checksumsURL, binaryURL string) (string, error) {
 	const maxPluginChecksumBytes = 1 << 20
-	data, err := fetchPackageResourceLimited(ctx, s.httpClient, checksumsURL, "this plugin's checksum file", maxPluginChecksumBytes)
-	if errors.Is(err, errPackageResourceTooLarge) {
-		return "", packageError(err, "The plugin's checksum file exceeds the 1 MiB size limit.")
-	}
+	data, err := s.fetchCatalogMetadata(ctx, checksumsURL, "this plugin's checksum file", maxPluginChecksumBytes)
 	if err != nil {
 		return "", err
 	}

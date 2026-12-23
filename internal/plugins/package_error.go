@@ -55,24 +55,30 @@ func AsPackageError(err error) (*PackageError, bool) {
 	return packageErr, true
 }
 
-// fetchPackageResource GETs a plugin archive or binary, refusing a body over
-// maxPluginDownloadBytes with a PackageError that names the limit. Catalog
-// indexes and checksum files have separate limits. subject names the
-// download for the admin, such as "the plugin". An
-// unreachable host, 429, 5xx or a cut-off body is a transient PackageError;
-// an address that isn't a valid http or https link, or any other status, is
-// a permanent one. A body that sends nothing for packageFetchReadIdleTimeout
-// counts as cut off. A canceled ctx returns its own error, not a PackageError.
+// maxPluginDownloadBytes caps a downloaded plugin archive or binary, as an
+// upload is.
+const maxPluginDownloadBytes = 256 << 20
+
+// fetchPackageResource GETs a plugin archive of up to maxPluginDownloadBytes.
+// subject names it for the admin, such as "the plugin". An unreachable host,
+// 429, 5xx or a cut-off body is a transient PackageError; an address that
+// isn't a valid http or https link, any other status, or a body over the
+// limit is a permanent one. A body that sends nothing for
+// packageFetchReadIdleTimeout counts as cut off. A canceled ctx returns its
+// own error, not a PackageError.
 func fetchPackageResource(ctx context.Context, client *http.Client, rawURL, subject string) ([]byte, error) {
 	data, err := fetchPackageResourceLimited(ctx, client, rawURL, subject, maxPluginDownloadBytes)
-	if errors.Is(err, errPackageResourceTooLarge) {
-		return nil, packageError(err, "The download of %s exceeds the %d MiB size limit.", subject, maxPluginDownloadBytes>>20)
-	}
-	return data, err
+	return data, pluginDownloadError(err, subject)
 }
 
-// Match the package size accepted by plugin uploads.
-const maxPluginDownloadBytes = 256 << 20
+// pluginDownloadError names the limit when err is a plugin download over
+// maxPluginDownloadBytes, and is err otherwise.
+func pluginDownloadError(err error, subject string) error {
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return packageError(err, "The download of %s exceeds the %d MiB size limit.", subject, maxPluginDownloadBytes>>20)
+	}
+	return err
+}
 
 // errPackageResourceTooLarge is the cause when a body exceeds the limit given
 // to fetchPackageResourceLimited.
@@ -148,8 +154,9 @@ func hasNoStore(h http.Header) bool {
 
 // fetchPackageFile downloads rawURL to an unlinked temporary file in dir, so a
 // plugin of any size takes no memory, and returns it with its SHA-256. The
-// caller closes the file, which frees its space. maxBytes > 0 caps the body.
-func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64, dir string) (_ *os.File, _ [sha256.Size]byte, err error) {
+// caller closes the file, which frees its space. It caps the body as
+// fetchPackageResource does.
+func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject, dir string) (_ *os.File, _ [sha256.Size]byte, err error) {
 	var checksum [sha256.Size]byte
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, checksum, fmt.Errorf("create plugin directory %q: %w", dir, err)
@@ -167,8 +174,8 @@ func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject 
 		return nil, checksum, fmt.Errorf("unlink plugin download file: %w", err)
 	}
 	hash := sha256.New()
-	if _, err := fetchPackageBody(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxBytes, packageResourceValidator{}, io.MultiWriter(file, hash)); err != nil {
-		return nil, checksum, err
+	if _, err := fetchPackageBody(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxPluginDownloadBytes, packageResourceValidator{}, io.MultiWriter(file, hash)); err != nil {
+		return nil, checksum, pluginDownloadError(err, subject)
 	}
 	hash.Sum(checksum[:0])
 	return file, checksum, nil
