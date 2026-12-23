@@ -2,6 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"net/http"
+	"strings"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 )
@@ -43,4 +46,27 @@ func (f *fakeAdminAccessGroups) DeleteAdminAccessGroup(_ context.Context, _ int6
 	f.guard = guard
 	f.writes++
 	return nil
+}
+
+func TestInvitationAccessGroupProblems(t *testing.T) {
+	for name, tc := range map[string]struct {
+		problem  *Problem
+		status   int
+		detail   string
+		location string
+	}{
+		"one invitation":  {problem: groupProblem(t.Context(), &access.GroupUsedByInvitationsError{Count: 1}), status: http.StatusConflict, detail: "1 pending invitation uses"},
+		"two invitations": {problem: groupProblem(t.Context(), &access.GroupUsedByInvitationsError{Count: 2}), status: http.StatusConflict, detail: "2 pending invitations use"},
+		"unknown group":   {problem: invitationProblem(access.ErrGroupNotFound, false), status: http.StatusUnprocessableEntity, location: "body.access_group_id"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var location string
+			if len(tc.problem.Errors) == 1 {
+				location = tc.problem.Errors[0].Location
+			}
+			if tc.problem.Status != tc.status || !strings.HasPrefix(tc.problem.Detail, tc.detail) || location != tc.location {
+				t.Fatalf("problem = %+v; want %d %q at %q", tc.problem, tc.status, tc.detail, tc.location)
+			}
+		})
+	}
 }

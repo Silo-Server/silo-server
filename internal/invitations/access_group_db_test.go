@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -35,6 +34,12 @@ func (e *joinEnv) groupInput(groupID int64, ttl time.Duration) models.CreateInvi
 		ExpiresAt: time.Now().Add(ttl), Delivery: string(DeliveryLink)}
 }
 
+// refusedForInvitations reports a refusal for want live invitations.
+func refusedForInvitations(err error, want int) bool {
+	used, ok := errors.AsType[*access.GroupUsedByInvitationsError](err)
+	return ok && errors.Is(err, access.ErrGroupUsedByInvitations) && used.Count == want
+}
+
 func TestAccessGroupDeleteKeepsLiveInvitationGroupDB(t *testing.T) {
 	for name, remove := range map[string]func(*access.GroupStore, context.Context, int64, access.GroupPrecondition) error{
 		"conditional":    (*access.GroupStore).DeleteConditional,
@@ -50,7 +55,7 @@ func TestAccessGroupDeleteKeepsLiveInvitationGroupDB(t *testing.T) {
 			if getErr != nil {
 				t.Fatal(getErr)
 			}
-			if err == nil || stored.AccessGroupID == nil || *stored.AccessGroupID != groupID || stored.RevokedAt != nil {
+			if !refusedForInvitations(err, 1) || stored.AccessGroupID == nil || *stored.AccessGroupID != groupID || stored.RevokedAt != nil {
 				t.Fatalf("delete with a live invitation: err=%v, group=%v, revoked=%v; want a refusal that leaves the invitation alone", err, stored.AccessGroupID, stored.RevokedAt)
 			}
 
@@ -132,11 +137,7 @@ func TestAccessGroupDeleteWaitsForResendDB(t *testing.T) {
 	if resendErr != nil {
 		t.Fatalf("resend = %v", resendErr)
 	}
-	// PostgreSQL ending a deadlock by failing the delete is not a refusal.
-	if pgErr, ok := errors.AsType[*pgconn.PgError](deleteErr); ok {
-		t.Fatalf("delete failed in the database: %v", pgErr)
-	}
-	if deleteErr == nil || resent.AccessGroupID == nil || *resent.AccessGroupID != groupID {
+	if !refusedForInvitations(deleteErr, 1) || resent.AccessGroupID == nil || *resent.AccessGroupID != groupID {
 		t.Fatalf("delete = %v, resent invitation's group = %v; want a refusal and group %d", deleteErr, resent.AccessGroupID, groupID)
 	}
 	stored, err := e.svc.repo.GetByID(ctx, resent.ID)
