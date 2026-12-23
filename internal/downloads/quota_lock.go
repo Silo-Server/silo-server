@@ -21,9 +21,10 @@ const downloadQuotaLockClassID = 0x646c6f61 // "dloa"
 // holds. Each try opens a database session.
 const quotaLockPoll = 100 * time.Millisecond
 
-// lockSessionTimeout bounds opening an advisory lock's session, and releasing
-// it when the caller's own context has ended.
-const lockSessionTimeout = 5 * time.Second
+// quotaLockConnectTimeout bounds opening a quota lock's session, which holds
+// one of the few places in quotaLocks.sessions meanwhile. A connect_timeout in
+// DATABASE_URL replaces it.
+const quotaLockConnectTimeout = 5 * time.Second
 
 // quotaLocks admits this server's callers of WithUserQuotaLock.
 type quotaLocks struct {
@@ -87,23 +88,25 @@ func (r *Repository) tryUserQuotaLock(ctx context.Context, userID int, fn func(c
 		return false, ctx.Err()
 	}
 	defer func() { <-r.quota.sessions }()
-	return tryWithSessionLock(ctx, r.pool, downloadQuotaLockClassID, userID, fn)
+	config := r.pool.Config().ConnConfig
+	if config.ConnectTimeout == 0 {
+		config.ConnectTimeout = quotaLockConnectTimeout
+	}
+	return tryWithSessionLock(ctx, config, downloadQuotaLockClassID, userID, fn)
 }
 
-// tryWithSessionLock runs fn while a database session of its own, outside
-// pool, holds an advisory lock. fn runs its queries through the pool, which a
-// held pooled connection could exhaust (database.max_connections may be 1). It
+// tryWithSessionLock runs fn while a session of its own, opened with config,
+// holds an advisory lock. fn runs its queries through the pool, which a held
+// pooled connection could exhaust (database.max_connections may be 1). It
 // returns false without running fn when another session holds the lock.
-func tryWithSessionLock(ctx context.Context, pool *pgxpool.Pool, classID, objID int, fn func(context.Context) error) (bool, error) {
-	connectCtx, cancel := context.WithTimeout(ctx, lockSessionTimeout)
-	session, err := pgx.ConnectConfig(connectCtx, pool.Config().ConnConfig)
-	cancel()
+func tryWithSessionLock(ctx context.Context, config *pgx.ConnConfig, classID, objID int, fn func(context.Context) error) (bool, error) {
+	session, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {
 		return false, fmt.Errorf("opening advisory lock session: %w", err)
 	}
 	locked := false
 	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockSessionTimeout)
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		// Closing the session releases the lock, whatever state a canceled
 		// caller left it in, but may return before PostgreSQL has. Unlock
@@ -115,7 +118,9 @@ func tryWithSessionLock(ctx context.Context, pool *pgxpool.Pool, classID, objID 
 		}
 		_ = session.Close(releaseCtx)
 	}()
-	if err := session.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, $2)`, classID, objID).Scan(&locked); err != nil {
+	// The session sits idle while fn runs. A server that ends idle sessions
+	// would drop the lock with it.
+	if err := session.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, $2) FROM set_config('idle_session_timeout', '0', false)`, classID, objID).Scan(&locked); err != nil {
 		return false, fmt.Errorf("taking advisory lock: %w", err)
 	}
 	if !locked {

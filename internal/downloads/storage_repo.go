@@ -151,7 +151,7 @@ func (r *ArtifactRepository) ReadyBytesByLocation(ctx context.Context) (map[int]
 // advisory lock. It returns false without running fn when another replica
 // holds it. The lock is held on a dedicated session for the length of fn.
 func (r *ArtifactRepository) WithMaintenanceLock(ctx context.Context, fn func(context.Context) error) (bool, error) {
-	return tryWithSessionLock(ctx, r.pool, storageMaintenanceLockClassID, storageMaintenanceLockObjID, fn)
+	return tryWithSessionLock(ctx, r.pool.Config().ConnConfig, storageMaintenanceLockClassID, storageMaintenanceLockObjID, fn)
 }
 
 // storageSampleUntracked is the reconciliation half of a storage sample.
