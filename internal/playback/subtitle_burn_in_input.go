@@ -91,28 +91,9 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 	ctx, cancel := context.WithTimeout(ctx, stageSubtitleTimeout)
 	defer cancel()
 
-	idx, err := SubtitleIndexes().Index(ctx, opts.InputPath)
+	idx, track, err := burnInSubtitleTrack(ctx, opts)
 	if err != nil {
 		return stagedBurnInSubtitle{}, err
-	}
-	// In a Matroska file the index lists the subtitle tracks FFmpeg makes
-	// streams of, in track order (isSubtitleTrack), so a track's ordinal among
-	// them is FFmpeg's s:N, which SubtitleTrackIndex names. An MP4 file's
-	// index leaves out subtitle tracks FFmpeg lists, such as closed captions,
-	// so its ordinals can name another track. The codec check refuses a file
-	// where the two disagree anyway.
-	if idx.Container != embeddedsub.ContainerMatroska {
-		return stagedBurnInSubtitle{}, fmt.Errorf("subtitle burn-in: %s tracks are not staged", idx.Container)
-	}
-	if opts.SubtitleTrackIndex < 0 || opts.SubtitleTrackIndex >= len(idx.Tracks) {
-		return stagedBurnInSubtitle{}, fmt.Errorf("subtitle burn-in: index has no subtitle track %d", opts.SubtitleTrackIndex)
-	}
-	track := &idx.Tracks[opts.SubtitleTrackIndex]
-	if codec := track.FFmpegCodec(); opts.SubtitleCodec == "" || !strings.EqualFold(codec, opts.SubtitleCodec) {
-		return stagedBurnInSubtitle{}, fmt.Errorf("subtitle burn-in: index track %d is %q, plan names %q", opts.SubtitleTrackIndex, codec, opts.SubtitleCodec)
-	}
-	if track.Unsupported != "" {
-		return stagedBurnInSubtitle{}, fmt.Errorf("%w: %s", embeddedsub.ErrUnsupported, track.Unsupported)
 	}
 
 	dir, err := os.MkdirTemp(opts.OutputDir, stagedSubtitleDirPrefix)
@@ -130,6 +111,40 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 	slog.InfoContext(ctx, "burn-in subtitle staged", "component", "playback", "playback_session_id", opts.LogSessionID(),
 		"subtitle_track", opts.SubtitleTrackIndex, "duration_ms", time.Since(started).Milliseconds())
 	return staged, nil
+}
+
+// burnInSubtitleTrack finds the burn-in track of opts in the source's index.
+func burnInSubtitleTrack(ctx context.Context, opts TranscodeOpts) (*embeddedsub.Index, *embeddedsub.Track, error) {
+	idx, err := SubtitleIndexes().Index(ctx, opts.InputPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	// In a Matroska file the index lists the subtitle tracks FFmpeg makes
+	// streams of, in track order (isSubtitleTrack), so a track's ordinal among
+	// them is FFmpeg's s:N, which SubtitleTrackIndex names. An MP4 file's
+	// index leaves out subtitle tracks FFmpeg lists, such as closed captions,
+	// so its ordinals can name another track. The codec check refuses a file
+	// where the two disagree anyway.
+	if idx.Container != embeddedsub.ContainerMatroska {
+		return nil, nil, fmt.Errorf("subtitle burn-in: %s tracks are not staged", idx.Container)
+	}
+	if opts.SubtitleTrackIndex < 0 || opts.SubtitleTrackIndex >= len(idx.Tracks) {
+		return nil, nil, fmt.Errorf("subtitle burn-in: index has no subtitle track %d", opts.SubtitleTrackIndex)
+	}
+	track := &idx.Tracks[opts.SubtitleTrackIndex]
+	if codec := track.FFmpegCodec(); !sameSubtitleCodec(codec, opts.SubtitleCodec) {
+		return nil, nil, fmt.Errorf("subtitle burn-in: index track %d is %q, plan names %q", opts.SubtitleTrackIndex, codec, opts.SubtitleCodec)
+	}
+	if track.Unsupported != "" {
+		return nil, nil, fmt.Errorf("%w: %s", embeddedsub.ErrUnsupported, track.Unsupported)
+	}
+	return idx, track, nil
+}
+
+// sameSubtitleCodec reports whether an index track's codec is the one the plan
+// names. A plan may call PGS by its short name.
+func sameSubtitleCodec(indexed, planned string) bool {
+	return planned != "" && (strings.EqualFold(indexed, planned) || IsPGS(indexed) && IsPGS(planned))
 }
 
 // stageBurnInSubtitleFiles writes the fonts, then the track, of a staging.

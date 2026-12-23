@@ -57,12 +57,18 @@ func WriteMKS(w io.Writer, t *Track, scale int64, packets []Packet) error {
 	if scale <= 0 {
 		return fmt.Errorf("embeddedsub: invalid timestamp scale %d", scale)
 	}
-	packets = mksPackets(t, packets)
-	bw := bufio.NewWriterSize(w, 64<<10)
-	if _, err := bw.Write(mksHead(t, scale)); err != nil {
+	if _, err := w.Write(mksHead(t, scale)); err != nil {
 		return err
 	}
-	if err := mksClusters(packets, scale, func(c *mksCluster, _ []mksBlock) error {
+	return AppendMKS(w, t, scale, packets)
+}
+
+// AppendMKS writes more packets to a stream WriteMKS began on w, for a caller
+// that reads a track a window at a time. t and scale are the ones it was
+// begun with.
+func AppendMKS(w io.Writer, t *Track, scale int64, packets []Packet) error {
+	bw := bufio.NewWriterSize(w, 64<<10)
+	if err := mksClusters(mksPackets(t, packets), scale, func(c *mksCluster, _ []mksBlock) error {
 		return c.write(bw)
 	}); err != nil {
 		return err

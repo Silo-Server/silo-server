@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -610,6 +611,31 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want:   []string{"-filter_complex [0:v:0]bwdif=mode=send_frame:deint=interlaced[vdeint];[vdeint]null[vmain];[vmain][0:s:2]overlay=eof_action=pass,scale=-2:1080[vout]"},
 		forbid: []string{"split[bsmain]"},
+	},
+	{
+		// A pipe carries no video, so FFmpeg would squash HD captions into
+		// its 720x576 default without a canvas size.
+		name: "bitmap burn-in reads DVB from the open cue",
+		opts: TranscodeOpts{
+			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-dvb-feed", SourceVideoCodec: "h264",
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "none", SeekSeconds: 60,
+			SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "dvb_subtitle",
+			bitmapFeed: &bitmapSubtitleFeed{idx: &embeddedsub.Index{Container: embeddedsub.ContainerMatroska}, canvas: "1920x1080"},
+		},
+		want:   []string{"-i /media/movie.mkv -canvas_size 1920x1080 -itsoffset -0.000500 -protocol_whitelist pipe -f matroska -i pipe:3", "[vmain][1:s:0]overlay="},
+		forbid: []string{"[0:s:"},
+	},
+	{
+		// With a live reference the scale holds the video back until the next cue.
+		name: "bitmap burn-in VAAPI fits PGS from the open cue to one frame",
+		opts: TranscodeOpts{
+			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-pgs-feed", SourceVideoCodec: "h264",
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "vaapi", TargetResolution: "720p", SeekSeconds: 60,
+			SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+			bitmapFeed: &bitmapSubtitleFeed{idx: &embeddedsub.Index{Container: embeddedsub.ContainerMatroska}},
+		},
+		want:   []string{"split[bsmain][bsref];[bsref]trim=end_frame=1,setpts=0,split[bsref1][bsref2];[1:s:0]split[bfg][bbg]"},
+		forbid: []string{"[0:s:"},
 	},
 	{
 		// PGS scales on VAAPI first, fits and centers its canvas on CPU using

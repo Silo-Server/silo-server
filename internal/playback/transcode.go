@@ -56,6 +56,10 @@ type TranscodeOpts struct {
 	// subtitleFilterFontsDir holds the source's attached fonts when the
 	// burn-in track is staged (stageBurnInSubtitle); empty otherwise.
 	subtitleFilterFontsDir string
+	// bitmapFeed is the burn-in track of a start inside an open bitmap cue,
+	// read apart from the media file (prepareBitmapSubtitleFeed); nil
+	// otherwise.
+	bitmapFeed *bitmapSubtitleFeed
 	// OutputSubdir is the signed, root-relative reconstruction directory. Empty
 	// retains the legacy flat {session_id} layout.
 	OutputSubdir         string
@@ -762,6 +766,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		_ = os.Remove(opts.OutputDir)
 		return nil, err
 	}
+	opts.bitmapFeed = prepareBitmapSubtitleFeed(ctx, opts)
 	copyPlan, err := resolveCopyPlan(ctx, opts)
 	if err != nil {
 		releaseHWDevice()
@@ -865,13 +870,21 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	cmd.Dir = opts.OutputDir
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
 	cmd.WaitDelay = 3 * time.Second
+	feedStarted, err := opts.bitmapFeed.attach(ctx, cmd, opts.LogSessionID())
+	if err != nil {
+		cancel()
+		releaseHWDevice()
+		return nil, fmt.Errorf("create subtitle pipe: %w", err)
+	}
 
 	// Stamp the generation before the process can write anything, so every file
 	// this ffmpeg produces is strictly newer than the stamp.
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	feedStarted(err == nil)
+	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
@@ -1429,6 +1442,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		args = append(args, "-hwaccel", "cuda", "-hwaccel_device", nvencFilterDeviceAlias, "-hwaccel_output_format", "cuda",
 			high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture)
 	}
+	args = append(args, opts.bitmapFeed.inputArgs()...)
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
 	args = appendStreamSelectionArgs(args, opts)
@@ -3247,7 +3261,7 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 // appendToneMappedBitmapSubtitleArgs builds a complex graph that converts the
 // video before overlaying a bitmap subtitle and then restores encoder surfaces.
 func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []string {
-	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
+	subInput := bitmapSubtitlePad(opts)
 	var graph string
 	before, after := bitmapSubtitleScale(opts)
 	scaleBeforeOverlay := before != ""
@@ -3936,9 +3950,13 @@ func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTai
 		}
 		return "[0:v:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
 	}
-	mainSplit := "[0:v:0]split=3[bsmain][bsref1][bsref2];"
+	split := "split=3[bsmain][bsref1][bsref2];"
+	if subInput == bitmapFeedPad {
+		split = "split[bsmain][bsref];[bsref]" + bitmapFeedReferenceFilter + ",split[bsref1][bsref2];"
+	}
+	mainSplit := "[0:v:0]" + split
 	if mainPrefix != "" {
-		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
+		mainSplit = "[0:v:0]" + mainPrefix + "," + split
 	}
 	mainPad, ownPicture := "[bsmain]", ""
 	if gpuOverlay == overlayCUDAFilter {
@@ -3998,7 +4016,11 @@ func bitmapSubtitleComposite(opts TranscodeOpts, main, sub string) string {
 	if !fitsBitmapSubtitle(opts) {
 		return main + sub + "overlay=eof_action=pass"
 	}
-	return main + "split[bsmain][bsref];" +
+	split := "split[bsmain][bsref];"
+	if sub == bitmapFeedPad {
+		split = "split[bsmain][bsrefin];[bsrefin]" + bitmapFeedReferenceFilter + "[bsref];"
+	}
+	return main + split +
 		sub + "premultiply=inplace=1[bspre];" +
 		"[bspre][bsref]scale=w='min(rw,iw*rw/(ih*rdar))':h='min(rh,ih*rdar*rh/iw)':eval=frame[bsub];" +
 		"[bsmain][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:eof_action=pass:alpha=premultiplied"
@@ -4069,9 +4091,7 @@ func bitmapSubtitleGraph(opts TranscodeOpts, sub, filters, tail string) string {
 // unavailable or fails verification. See appendSubtitleBurnInArgs for the TEXT
 // path, which must stay on CPU because libass is a software renderer.
 func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
-	// [0:s:N] indexes subtitle streams only, matching the si=N semantics of
-	// the text path — SubtitleTrackIndex is the embedded subtitle ordinal.
-	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
+	subInput := bitmapSubtitlePad(opts)
 
 	var graph string
 	switch opts.HWAccel {
@@ -6474,6 +6494,11 @@ func (s *TranscodeSession) restart(
 		close(flight.done)
 		return flight.err
 	}
+	// Read before the working generation stops too, so a slow read doesn't
+	// leave the session without one.
+	feedOpts := opts
+	feedOpts.SeekSeconds = seekSeconds
+	opts.bitmapFeed = prepareBitmapSubtitleFeed(context.WithoutCancel(ctx), feedOpts)
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.
@@ -6630,12 +6655,26 @@ func (s *TranscodeSession) restart(
 	cmd.Dir = opts.OutputDir
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
 	cmd.WaitDelay = 3 * time.Second
+	feedStarted, err := opts.bitmapFeed.attach(ctx, cmd, opts.LogSessionID())
+	if err != nil {
+		cancel()
+		releaseHWDevice()
+		s.mu.Lock()
+		flight.err = err
+		s.restarting = nil
+		s.waitErr = err
+		s.mu.Unlock()
+		close(flight.done)
+		return fmt.Errorf("create subtitle pipe: %w", err)
+	}
 
 	// As in StartTranscode, stamp the generation before the process can write.
 	inheritedManifest := statManifest(opts.OutputDir)
 	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	feedStarted(err == nil)
+	if err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
