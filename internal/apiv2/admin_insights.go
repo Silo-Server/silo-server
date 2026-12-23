@@ -33,6 +33,7 @@ type AdminInsightsCapabilities struct {
 	ProfileFilter   bool `json:"profile_filter" doc:"Activity, Devices, Titles and title detail accept profile_id together with user_id"`
 	Library         bool `json:"library" doc:"The Library read (getAdminInsightsLibrary) is served"`
 	Breakdowns      bool `json:"breakdowns" doc:"Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles"`
+	ClientBuild     bool `json:"client_build,omitempty" doc:"Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version"`
 	AIUsage         bool `json:"ai_usage" doc:"The AI usage read (getAdminInsightsAI) is served"`
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
 	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
@@ -62,7 +63,7 @@ type AdminInsightsPeopleInput struct {
 	ToDate    string `query:"to_date" format:"date" doc:"Inclusive local end date (YYYY-MM-DD in tz), required when range=custom"`
 	TZ        string `query:"tz" maxLength:"128" default:"UTC" doc:"IANA timezone identifier"`
 	LibraryID ID     `query:"library_id" doc:"Restrict people stats to media belonging to this library"`
-	Search    string `query:"search" maxLength:"128" doc:"Case-insensitive search across account usernames and household profile names"`
+	Search    string `query:"search" maxLength:"128" doc:"Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)"`
 	Sort      string `query:"sort" enum:"watch_time,plays,direct_pct,completion_pct,last_seen" default:"watch_time" doc:"Sort column for accounts"`
 	Dir       string `query:"dir" enum:"asc,desc" default:"desc" doc:"Sort direction"`
 	Limit     int    `query:"limit" minimum:"1" maximum:"100" default:"50" doc:"Maximum accounts to return"`
@@ -201,7 +202,7 @@ type AdminInsightsActivityOutput struct {
 
 type AdminInsightsPersonProfile struct {
 	ProfileID        ID              `json:"profile_id"`
-	ProfileName      string          `json:"profile_name"`
+	ProfileName      string          `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	IsLive           bool            `json:"is_live"`
 	Plays            int64           `json:"plays"`
 	Sessions         int64           `json:"sessions"`
@@ -256,7 +257,7 @@ type AdminInsightsTopProfile struct {
 	UserID       ID     `json:"user_id"`
 	Username     string `json:"username"`
 	ProfileID    ID     `json:"profile_id"`
-	ProfileName  string `json:"profile_name"`
+	ProfileName  string `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	Plays        int64  `json:"plays"`
 	WatchSeconds int64  `json:"watch_seconds"`
 }
@@ -337,7 +338,7 @@ type AdminInsightsDevices struct {
 	ResolutionChanges    []AdminInsightsResolutionChange `json:"resolution_changes" doc:"Sessions delivered at a lower resolution class than their source, by source and delivered class"`
 	TopTranscoders       []AdminInsightsTranscoderRow    `json:"top_transcoders" doc:"Up to 10 clients ranked by transcoded sessions, whatever min_sessions is"`
 	BucketUnit           string                          `json:"bucket_unit" enum:"day,week,month" doc:"Bucket size of protocol_buckets"`
-	ClientVersions       []AdminInsightsClientVersionRow `json:"client_versions" doc:"Up to 50 reported client versions with the most sessions; sessions without a version are left out"`
+	ClientVersions       []AdminInsightsClientVersionRow `json:"client_versions" doc:"Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out"`
 	ProtocolBuckets      []AdminInsightsProtocolBucket   `json:"protocol_buckets" doc:"Sessions per bucket from Silo's own clients and from Jellyfin-protocol clients"`
 	Subtitles            AdminInsightsSubtitleUsage      `json:"subtitles"`
 	Audio                AdminInsightsAudioUsage         `json:"audio"`
@@ -475,7 +476,7 @@ type AdminInsightsTitleViewer struct {
 	UserID                  ID                       `json:"user_id"`
 	Username                string                   `json:"username"`
 	ProfileID               string                   `json:"profile_id"`
-	ProfileName             string                   `json:"profile_name"`
+	ProfileName             string                   `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	Plays                   int64                    `json:"plays"`
 	CompletedPlays          int64                    `json:"completed_plays"`
 	WatchSeconds            int64                    `json:"watch_seconds"`
@@ -595,6 +596,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.ProfileFilter = available
 		out.Body.Library = available
 		out.Body.Breakdowns = available
+		out.Body.ClientBuild = available
 		out.Body.AIUsage = available
 		out.Body.Problems = available
 		out.Body.ProblemsPage = available
@@ -769,7 +771,7 @@ func adminInsightsDevicesOf(res *handlers.AdminInsightsDevices) AdminInsightsDev
 	}
 	for _, v := range res.ClientVersions {
 		body.ClientVersions = append(body.ClientVersions, AdminInsightsClientVersionRow{
-			ClientName: v.ClientName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion,
+			ClientName: v.ClientName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild,
 			IsJellyfinClient: v.IsJellyfinClient, Sessions: v.Sessions, LastSeenAt: destinationInstant(v.LastSeenAt),
 		})
 	}

@@ -145,9 +145,8 @@ func (r *Resolver) Resolve(ctx context.Context, input ResolveInput) (Scope, erro
 
 	if input.EffectivePolicyOut != nil {
 		*input.EffectivePolicyOut = ResolvedUserPolicy{
-			UserID:   user.ID,
-			Policy:   effective,
-			Resolved: true,
+			UserID: user.ID, Policy: effective, Resolved: true,
+			Enabled: user.Enabled, Permissions: user.Permissions,
 		}
 	}
 	scope := Scope{

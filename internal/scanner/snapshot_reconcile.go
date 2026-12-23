@@ -15,13 +15,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
-// The four scan snapshot tables (scanned_media_groups, observed_media_locations,
-// media_group_locations and scanned_media_roots) are reconciled by directory
-// scans and seeded by single-file scans. A file scan takes the four folder locks
-// in one transaction, in root, group, location and group-location order. A directory
-// scan takes one table's folder lock per batch, upserts changed rows and, for a pruning
-// call, deletes the stored rows of one scope that the scan did not see. A full
-// scan also sweeps the first three with DeleteOutsideRoots, which takes the same
+// The three scan snapshot tables (scanned_media_groups, observed_media_locations
+// and media_group_locations) are reconciled by directory scans and seeded by
+// single-file scans. A file scan takes the three folder locks in one
+// transaction, in group, location and group-location order. A directory scan
+// takes one table's folder lock per batch, upserts changed rows and, for a
+// pruning call, deletes the stored rows of one scope that the scan did not see.
+// A full scan also sweeps them with DeleteOutsideRoots, which takes the same
 // folder lock and deletes the rows outside every library path that no file
 // inside them backs.
 // A row equal to the stored one takes no new version, no row lock and no
@@ -136,8 +136,7 @@ func snapshotJSONColumn[T any](name string, get func(*T) []byte) snapshotColumn[
 // media_folder_id), its value columns, and the path column that scopes a prune.
 type snapshotTable[T any] struct {
 	name string
-	// scopeColumn is the path column a pruning call bounds; it is empty for a
-	// table that never prunes in a scoped call (root snapshots).
+	// scopeColumn is the path column a pruning call bounds.
 	scopeColumn string
 	// scopePath reads the path a scan's scope is matched against.
 	scopePath func(*T) string
@@ -154,9 +153,7 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
 	table.upsertSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, false) + renderSnapshotUpsert(name, keySpecs, valueSpecs)
 	table.fileSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, true) + fileSnapshotConflict(name, keySpecs, valueSpecs)
-	if scopeColumn != "" {
-		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
-	}
+	table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
 	return table
 }
 
@@ -261,9 +258,6 @@ func fileSnapshotSeed(table string, keys []snapshotColumnSpec) (string, func(sna
 	// conflict the directory scan's existing count and evidence win.
 	match := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name })
 	members := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = i." + c.name })
-	if table == "scanned_media_roots" {
-		members = "f.canonical_root_path = i.root_path"
-	}
 	var aggregates string
 	if table == scannedGroupTable || table == "observed_media_locations" {
 		// A folder scan marks both the group and the location ambiguous
@@ -362,12 +356,12 @@ func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, row
 
 // reconcile makes the stored rows of folderID match rows in one batch, which
 // runs as one implicit transaction: the folder lock, the upsert of the rows that
-// differ and, when pruneScope is not empty and the table prunes, the plan
+// differ and, when pruneScope is not empty, the plan
 // setting and the delete of the stored rows at or under pruneScope that rows
 // does not hold. An empty pruneScope deletes nothing. rows may include rows
 // outside pruneScope: they are written, and the delete never reaches them.
 func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, folderID int, rows []T, pruneScope string) error {
-	prune := tb.scopeColumn != "" && pruneScope != ""
+	prune := pruneScope != ""
 	if len(rows) == 0 && !prune {
 		return nil
 	}
@@ -386,6 +380,24 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 	return nil
 }
 
+// loadedPathsCurrentSQL holds while the committed library paths of folder $1
+// equal $2, the set a scan loaded when it started (loadedPathsArg). Every delete
+// of rows outside the library's paths requires it. An edit that replaced the
+// paths while the scan ran makes them differ, and the delete then removes
+// nothing: the scan the edit enqueued does the cleanup, and the rows another scan
+// wrote under a path the stale scan never knew stay. The check shares the
+// delete's snapshot, so a path edit commits before it or after it, never between
+// the check and the delete.
+const loadedPathsCurrentSQL = `(SELECT array_agg(p.path ORDER BY p.path COLLATE "C") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]`
+
+// loadedPathsArg returns the $2 of loadedPathsCurrentSQL. The committed side
+// sorts bytewise (COLLATE "C"), which is sort.Strings' order.
+func loadedPathsArg(loadedPaths []string) []string {
+	sorted := append([]string{}, loadedPaths...)
+	sort.Strings(sorted)
+	return sorted
+}
+
 // deleteOutsideRoots deletes the stored rows of folderID whose path lies outside
 // every one of roots and that no kept file of the folder backs, in one batch: the
 // folder lock, then the delete. A scan that infers a root above its library path
@@ -393,25 +405,17 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 // roots; the media file at the row's key inside roots keeps the row, marked
 // missing or not: a file the scan could not reach keeps its row. The key columns
 // of every table this sweeps are media_files columns of the same name.
-// The delete also requires the folder's committed library paths to equal
-// loadedPaths, the set the scan loaded when it started. An edit that replaced the
-// paths while the scan ran makes them differ, and the delete then removes
-// nothing: the scan the edit enqueued does the cleanup, and the rows that scan
-// wrote under a path the stale scan never knew stay. Both reads share the
-// delete's snapshot, so a path edit commits before it or after it, never between
-// the check and the delete.
+// The delete also requires loadedPathsCurrentSQL, so a scan whose library paths
+// were replaced while it ran removes nothing.
 // roots is never empty: an empty list would put every row outside it.
 func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots, loadedPaths []string) error {
 	if len(roots) == 0 {
 		return fmt.Errorf("deleting %s outside roots: no configured roots", tb.name)
 	}
-	// The committed side sorts bytewise (COLLATE "C"), which is sort.Strings' order.
-	sorted := append([]string{}, loadedPaths...)
-	sort.Strings(sorted)
 	clauses, rootArgs := pathscope.CoverageClauses("t."+tb.scopeColumn, roots, 3)
 	// The same placeholders bind the file path's clauses: only the column differs.
 	fileClauses, _ := pathscope.CoverageClauses("f.file_path", roots, 3)
-	args := append([]any{folderID, sorted}, rootArgs...)
+	args := append([]any{folderID, loadedPathsArg(loadedPaths)}, rootArgs...)
 	batch := &pgx.Batch{}
 	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
 	batch.Queue("DELETE FROM "+tb.name+" t\n"+
@@ -420,7 +424,7 @@ func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool
 		"  AND NOT EXISTS (SELECT 1 FROM media_files f\n"+
 		"                  WHERE f.media_folder_id = $1 AND "+snapshotJoin(tb.keySpecs(), " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = t." + c.name })+"\n"+
 		"                    AND ("+strings.Join(fileClauses, " OR ")+"))\n"+
-		"  AND (SELECT array_agg(p.path ORDER BY p.path COLLATE \"C\") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]", args...)
+		"  AND "+loadedPathsCurrentSQL, args...)
 	if err := sendSnapshotBatch(ctx, pool, batch); err != nil {
 		return fmt.Errorf("deleting %s outside roots: %w", tb.name, err)
 	}
@@ -505,28 +509,5 @@ var groupLocationSnapshot = newSnapshotTable("media_group_locations", "observed_
 	},
 	[]snapshotColumn[models.MediaGroupLocation]{
 		snapshotBoolColumn("is_primary", func(l *models.MediaGroupLocation) bool { return l.IsPrimary }),
-	},
-)
-
-// scannedRootSnapshot has no scope column: root snapshots are only upserted by
-// a scan. The healthy full-scan prune of unseen roots is DeleteMissingByFolder.
-var scannedRootSnapshot = newSnapshotTable("scanned_media_roots", "",
-	func(r *models.ScannedMediaRoot) string { return r.RootPath },
-	[]snapshotColumn[models.ScannedMediaRoot]{
-		snapshotTextColumn("root_path", func(r *models.ScannedMediaRoot) string { return r.RootPath }),
-	},
-	[]snapshotColumn[models.ScannedMediaRoot]{
-		snapshotTextColumn("state", func(r *models.ScannedMediaRoot) string { return r.State }),
-		snapshotTextColumn("inferred_type", func(r *models.ScannedMediaRoot) string { return r.InferredType }),
-		snapshotTextColumn("type_confidence", func(r *models.ScannedMediaRoot) string { return r.TypeConfidence }),
-		snapshotTextColumn("title", func(r *models.ScannedMediaRoot) string { return r.Title }),
-		snapshotIntColumn("year", func(r *models.ScannedMediaRoot) int { return r.Year }),
-		snapshotTextColumn("tmdb_id", func(r *models.ScannedMediaRoot) string { return r.TmdbID }),
-		snapshotTextColumn("imdb_id", func(r *models.ScannedMediaRoot) string { return r.ImdbID }),
-		snapshotTextColumn("tvdb_id", func(r *models.ScannedMediaRoot) string { return r.TvdbID }),
-		snapshotIntColumn("observed_file_count", func(r *models.ScannedMediaRoot) int { return r.ObservedFileCount }),
-		snapshotTextColumn("sample_file_path", func(r *models.ScannedMediaRoot) string { return r.SampleFilePath }),
-		snapshotJSONColumn("evidence_json", func(r *models.ScannedMediaRoot) []byte { return r.EvidenceJSON }),
-		snapshotTextColumn("override_source", func(r *models.ScannedMediaRoot) string { return r.OverrideSource }),
 	},
 )

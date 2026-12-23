@@ -177,6 +177,8 @@ type AdminInsightsProblemSession struct {
 	ProfileID             string    `json:"profile_id"`
 	ProfileName           string    `json:"profile_name"`
 	ClientName            string    `json:"client_name"`
+	ClientVersion         string    `json:"client_version"`
+	ClientBuild           string    `json:"client_build"`
 	DevicePlatform        string    `json:"device_platform"`
 	DeviceModel           string    `json:"device_model"`
 	PlayMethod            string    `json:"play_method"` // the evidence plan's route; empty when unknown
@@ -204,6 +206,8 @@ type AdminInsightsProblemRefusal struct {
 	ProfileID      string    `json:"profile_id"`
 	ProfileName    string    `json:"profile_name"`
 	ClientName     string    `json:"client_name"`
+	ClientVersion  string    `json:"client_version"` // the latest attempt's
+	ClientBuild    string    `json:"client_build"`   // the latest attempt's
 	DevicePlatform string    `json:"device_platform"`
 	DeviceModel    string    `json:"device_model"`
 }
@@ -391,8 +395,9 @@ details AS (
 		COALESCE(CASE WHEN ep.content_id IS NOT NULL THEN 'episode' ELSE mi.type END, '') AS media_type,
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(sm.title, '') AS series_title,
 		ep.season_number, ep.episode_number, h.user_id, COALESCE(u.username, '') AS user_name,
-		h.profile_id, COALESCE(NULLIF(h.profile_name, ''), h.profile_id) AS profile_name,
-		BTRIM(h.client_name) AS client_name, BTRIM(h.device_platform) AS device_platform, s.device_model,
+		h.profile_id, {HISTORY_PROFILE_NAME} AS profile_name,
+		BTRIM(h.client_name) AS client_name, BTRIM(h.client_version) AS client_version, BTRIM(h.client_build) AS client_build,
+		BTRIM(h.device_platform) AS device_platform, s.device_model,
 		ev.method AS play_method, COALESCE(ev.reasons, '{}') AS adaptation_reasons, h.end_reason,
 		ev.played_ms, ev.stall_total_ms, ev.stall_count,
 		CASE WHEN ev.failed THEN ev.failure_classification END AS failure_classification
@@ -405,6 +410,7 @@ details AS (
 		LIMIT 1
 	) ev ON TRUE
 	LEFT JOIN users u ON u.id = h.user_id
+	{HISTORY_PROFILE_JOIN}
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
@@ -696,6 +702,8 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{DEVICE_MATCH}", deviceMatch,
 		"{PLAN_MATCH}", strings.Join(planMatch, " AND "),
 		"{HEAVY}", insightsProblemsHeavySQL,
+		"{HISTORY_PROFILE_JOIN}", adminProfileJoinSQL("h", q.profilesOutsidePostgres),
+		"{HISTORY_PROFILE_NAME}", adminHistoryProfileNameSQL,
 		"{GROUP_KEY}", insightsProblemsGroupKeySQL(groupBy),
 		"{SESSIONS}", sessions,
 		"{PROBLEM_MATCH}", problemMatch,
@@ -745,6 +753,8 @@ attempts AS (
 		CASE WHEN (r.reason = 'no_alternate_version' AND r.settings_dependent) OR r.reason = ANY({POLICY}::text[]) THEN 'policy'
 			WHEN r.reason = ANY({UNSUPPORTED}::text[]) THEN 'not_supported' ELSE 'fault' END AS kind,
 		COALESCE(BTRIM(r.client_name), '') AS client_name,
+		COALESCE(BTRIM(r.client_version), '') AS client_version,
+		COALESCE(BTRIM(r.client_build), '') AS client_build,
 		COALESCE(BTRIM(r.device_platform), '') AS device_platform,
 		COALESCE(BTRIM(r.device_model), '') AS device_model,
 		r.refused_at
@@ -753,7 +763,9 @@ attempts AS (
 ),
 grouped AS (
 	SELECT user_id, profile_id, media_item_id, reason, kind, client_name, device_platform, device_model,
-		count(*) AS count, max(refused_at) AS last_at, max(id) AS id
+		count(*) AS count, max(refused_at) AS last_at, max(id) AS id,
+		(array_agg(client_version ORDER BY refused_at DESC, id DESC))[1] AS client_version,
+		(array_agg(client_build ORDER BY refused_at DESC, id DESC))[1] AS client_build
 	FROM attempts
 	GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
 ),
@@ -776,10 +788,10 @@ recent_refusals AS (
 refusal_details AS (
 	SELECT g.*, COALESCE(CASE WHEN ep.content_id IS NOT NULL THEN 'episode' ELSE mi.type END, '') AS media_type,
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(u.username, '') AS user_name,
-		COALESCE(pn.profile_name, g.profile_id) AS profile_name
+		{PROFILE_NAME} AS profile_name
 	FROM recent_refusals g
 	LEFT JOIN users u ON u.id = g.user_id
-	LEFT JOIN LATERAL ({PROFILE_NAME}) pn ON TRUE
+	{PROFILE_JOIN}
 	LEFT JOIN media_items mi ON mi.content_id = g.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = g.media_item_id
 ),
@@ -855,6 +867,7 @@ func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{WHERE}", strings.Join(conds, " AND "),
 		"{GROUP_KEY}", groupKey,
 		"{PROFILE_NAME}", insightsProfileNameSQL("g"),
+		"{PROFILE_JOIN}", insightsProfileJoinSQL("g", q.profilesOutsidePostgres),
 		"{MAX_CLIENTS}", strconv.Itoa(insightsProblemsMaxClients),
 		"{REFUSAL_MATCH}", fmt.Sprintf("($%[1]d::text = '' OR kind = $%[1]d)", arg(q.RefusalKind)),
 		"{MAX_REFUSALS}", fmt.Sprintf("$%d", arg(q.RefusalsLimit+1)),

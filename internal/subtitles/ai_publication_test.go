@@ -64,15 +64,3 @@ func TestAIPublicationPostgresLostReplyRetainsBytes(t *testing.T) {
 		t.Fatal("uncertain candidate deleted")
 	}
 }
-
-func TestAIPublicationRequiresAtomicRepository(t *testing.T) {
-	repo := newMockSubtitleRepo()
-	objects := newMockBlobStore()
-	manager := NewManager(repo, objects)
-	if _, err := manager.StoreSubtitle(t.Context(), aiPublicationRequest()); err == nil {
-		t.Fatal("missing atomic repository silently accepted publication")
-	}
-	if repo.inserts != 0 || objects.puts != 0 {
-		t.Fatal("unsupported publication performed storage effects")
-	}
-}

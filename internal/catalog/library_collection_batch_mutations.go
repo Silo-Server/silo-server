@@ -46,7 +46,7 @@ func manualItemLookup(ctx context.Context, tx pgx.Tx, id string, legacyLibraryID
 }
 
 func (l ManualItemLookup) AccessibleIDs(ctx context.Context, ids []string) (map[string]bool, error) {
-	return ensureAccessibleIDs(ctx, l.tx, ids, AccessFilter{AllowedLibraryIDs: l.libraryIDs})
+	return ensureAccessibleIDs(ctx, l.tx, ids, AccessFilter{AllowedLibraryIDs: l.libraryIDs}, false)
 }
 
 func (l ManualItemLookup) ResolveExternalRefs(ctx context.Context, req overlays.ExternalRefBatch) (overlays.ExternalRefMatches, error) {

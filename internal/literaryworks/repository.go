@@ -191,6 +191,19 @@ func (r *Repository) GetMatchItem(ctx context.Context, contentID string) (MatchI
 	return items[0], nil
 }
 
+// inSomeLibrary reports whether the item is a member of any library. An
+// edition in none (one the file removal grace holds, or a fresh row not yet
+// published) is not offered as a match and does not start one; its existing
+// work link stays, so it is grouped again when its file returns.
+func (r *Repository) inSomeLibrary(ctx context.Context, contentID string) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, errors.New("literary works repository requires a database pool")
+	}
+	var in bool
+	err := r.pool.QueryRow(ctx, `SELECT `+catalog.InSomeLibraryWhere("$1::text"), contentID).Scan(&in)
+	return in, err
+}
+
 func (r *Repository) ListMatchCandidates(ctx context.Context, source MatchItem, limit int) ([]MatchItemWithWork, error) {
 	items, _, err := r.listMatchCandidatesPage(ctx, source, limit, nil, nil)
 	return items, err
@@ -333,8 +346,10 @@ func buildMatchCandidateQuery(source MatchItem, limit int, after *matchCandidate
 	candidates := strings.Join(branches, "\n\t\tUNION\n")
 
 	// Outer predicates applied once to the UNION-ed candidate ids. The
-	// ignored-decision NOT EXISTS is always present.
-	outerWhere := `NOT EXISTS (
+	// library membership and ignored-decision checks are always present: an
+	// edition in no library (held by the file removal grace) is not offered.
+	outerWhere := catalog.InSomeLibraryWhere("mi.content_id") + `
+		AND NOT EXISTS (
 			SELECT 1 FROM literary_work_match_decisions d
 			WHERE d.decision = 'ignored'
 			  AND (
@@ -685,7 +700,8 @@ func (r *Repository) UnlinkItem(ctx context.Context, workID, contentID string) e
 
 // autoLinkItems adds editions without overriding manual links or ignored pairs.
 // The first two items are the source and chosen match; both must belong to the
-// selected work before adding the remaining candidates.
+// selected work, and be in a library, before adding the remaining candidates.
+// An edition that left every library since it was selected is not linked.
 func (r *Repository) autoLinkItems(ctx context.Context, workID string, items []LinkItemParams) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -710,6 +726,7 @@ func (r *Repository) autoLinkItems(ctx context.Context, workID string, items []L
 					OR (d.target_content_id=$2 AND d.source_content_id=wi.content_id)
 				)
 			)
+			AND `+catalog.InSomeLibraryWhere("$2::text")+`
 			ON CONFLICT (content_id) DO NOTHING
 		`, workID, item.ContentID, item.FormatType, item.LinkSource, item.Confidence)
 		if err != nil {
@@ -719,7 +736,7 @@ func (r *Repository) autoLinkItems(ctx context.Context, workID string, items []L
 			linked = true
 		} else if i < 2 {
 			var belongs bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM literary_work_items WHERE work_id=$1 AND content_id=$2)`, workID, item.ContentID).Scan(&belongs); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM literary_work_items WHERE work_id=$1 AND content_id=$2) AND `+catalog.InSomeLibraryWhere("$2::text"), workID, item.ContentID).Scan(&belongs); err != nil {
 				return false, err
 			}
 			if !belongs {

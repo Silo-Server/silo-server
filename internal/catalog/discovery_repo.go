@@ -162,8 +162,9 @@ type UnplayedFilter struct {
 	// MinVotes is the minimum TMDB vote count; below 1 counts as 1.
 	MinVotes int
 	// MaxPlays is the maximum number of watch-history events the viewer may
-	// have for an item before it stops counting as a hidden gem. Zero (the
-	// default) keeps the strict "never started" semantics.
+	// have for an item before it stops counting as a hidden gem. A series
+	// adds up its episodes' events, so at 2 it drops out on the third episode
+	// played. Zero (the default) keeps the strict "never started" semantics.
 	MaxPlays int
 	// Limit caps the number of rows returned. Zero or negative means no limit.
 	Limit int
@@ -191,8 +192,9 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 
 	AppendTMDBRatingFloor(&conditions, &args, &argIdx, f.MinRating, f.MinVotes)
 
-	// Items the viewer has watched more than MaxPlays times are excluded.
-	// MaxPlays 0 (the default) reduces to the strict "never started" check.
+	// Items the viewer has watched more than MaxPlays times are excluded, a
+	// series by its episodes' plays together. MaxPlays 0 (the default) reduces
+	// to the strict "never started" check.
 	if f.MaxPlays > 0 {
 		conditions = append(conditions, fmt.Sprintf(`(
 			SELECT COUNT(*)
@@ -201,7 +203,8 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 			  AND uwh.profile_id = $%d
 			  AND uwh.media_item_id = mi.content_id
 			  AND %s
-		) <= $%d`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2))
+		) <= $%d`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
+			seriesNotPlayedSQL(argIdx, argIdx+1, "", fmt.Sprintf("HAVING COUNT(*) > $%d", argIdx+2)))
 		args = append(args, f.UserID, f.ProfileID, f.MaxPlays)
 		argIdx += 3
 	} else {
@@ -212,7 +215,8 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 			  AND uwh.profile_id = $%d
 			  AND uwh.media_item_id = mi.content_id
 			  AND %s
-		)`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh")))
+		)`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh")),
+			seriesNotPlayedSQL(argIdx, argIdx+1, "", ""))
 		args = append(args, f.UserID, f.ProfileID)
 		argIdx += 2
 	}
@@ -241,8 +245,9 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 }
 
 // ListUnplayedHighRated returns high-rated items that the given user/profile has
-// never started watching.  "Never started" means no row in
-// user_watch_history for (user_id, profile_id, media_item_id) counts as a
+// never started watching, or with MaxPlays has started at most that often.
+// "Never started" means no row in user_watch_history for (user_id, profile_id,
+// media_item_id), or for a series no row of any of its episodes, counts as a
 // watch, regardless of completion status: plays a mark unwatched kept in
 // history do not.  Items without a known TMDB vote count are excluded.
 //
@@ -304,7 +309,8 @@ func buildForgottenFavoritesQuery(f ForgottenFavoritesFilter) (string, []any) {
 
 	AppendTMDBRatingFloor(&conditions, &args, &argIdx, 7.0, f.MinVotes)
 
-	// Items the user has never watched, or last watched before the lookback window.
+	// Items the user has never watched, or last watched before the lookback
+	// window; any episode played inside it counts for its series.
 	conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
 		SELECT 1
 		FROM user_watch_history uwh
@@ -313,7 +319,9 @@ func buildForgottenFavoritesQuery(f ForgottenFavoritesFilter) (string, []any) {
 		  AND uwh.media_item_id = mi.content_id
 		  AND uwh.watched_at >= NOW() - make_interval(days => $%d)
 		  AND %s
-	)`, argIdx, argIdx+1, argIdx+2, HistoryCountsAsWatchedSQL("uwh")))
+	)`, argIdx, argIdx+1, argIdx+2, HistoryCountsAsWatchedSQL("uwh")),
+		seriesNotPlayedSQL(argIdx, argIdx+1,
+			fmt.Sprintf("AND uwh.watched_at >= NOW() - make_interval(days => $%d)", argIdx+2), ""))
 	args = append(args, f.UserID, f.ProfileID, f.LookbackDays)
 	argIdx += 3
 

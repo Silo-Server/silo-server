@@ -51,6 +51,12 @@ func (t *ActivityLogCleanupTask) DefaultTriggers() []taskmanager.TriggerConfig {
 func (t *ActivityLogCleanupTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Pruning activity logs")
 	deleted := activitylog.CleanupOnce(ctx, t.pool, t.store, t.pm)
+	if t.pm != nil {
+		progress.Report(50, "Replacing activity log indexes")
+		if err := activitylog.ReplaceIndexes(ctx, t.pool, t.pm); err != nil {
+			return fmt.Errorf("replacing activity log indexes: %w", err)
+		}
+	}
 	progress.Report(100, fmt.Sprintf("Pruned %d activity log rows", deleted))
 	return nil
 }

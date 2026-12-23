@@ -19,26 +19,38 @@ import (
 // range extensions) even though its pixel format was yuv420p10le, and every
 // Intel VAAPI/QSV hardware decoder refused it with "No support for codec hevc
 // profile 4", so no Intel node advertised hardware tone mapping. Software
-// decoding accepts Rext and hid the regression from the software smoke.
-// TestDecodeProbeFixtureIsMain10 pins the profile.
+// decoding accepts Rext and hid the regression from the software smoke, so
+// check the profile when you replace this fixture.
 const decodeProbeFixtureBitDepth = 10
 
 const decodeProbeFixtureBase64 = "AAAAAUABDAH//wIgAAADALAAAAMAAAMAPAjAkAAAAAFCAQECIAAAAwCwAAADAAADADygCAgEBNiAjuRZFL/y5/E/rAWoEBAQBAAAAAFEAcBy8FMkAAAAAU4BBTJHVkrcXExDP5TvxRE80UOoAQAAAwABAwAAAwABAgADX/8LAAADAAADAAErEAwDkSsBDf////+AAAAAASgBrxAgmwzKq+iGPv/9kz4R2XADPFSQkYVLvPxAuVCAAuhvgvlhUQRRzuAARkAHHgAADpgAAAMAATcAAAMADvgAAAMAY0A="
 
-// softwareSmokeArgs builds a single-frame software conversion command for the
-// embedded decoder fixture and selected filter.
-func softwareSmokeArgs(fixturePath string, kind SourceKind, filterName string) []string {
-	return []string{
-		ffmpegHideBannerArg, ffmpegLogLevelArg, ffmpegErrorLogLevel,
-		"-f", codecHEVC, "-i", fixturePath,
-		"-vf", SoftwareFilter(kind, filterName),
-		"-frames:v", "1", "-c:v", "libx264", "-f", "null", "-",
+// smokeConversion describes the full path for one source kind. A group
+// may share its input only with conversions that open the same device.
+type smokeConversion struct {
+	input          []string
+	graph, encoder string
+	groupable      bool
+}
+
+func (c smokeConversion) args() []string {
+	return append(c.input, "-vf", c.graph, "-frames:v", "1", "-c:v", c.encoder, "-f", "null", "-")
+}
+
+func softwareSmoke(fixturePath string, kind SourceKind, filterName string) smokeConversion {
+	return smokeConversion{
+		input: []string{ffmpegHideBannerArg, ffmpegLogLevelArg, ffmpegErrorLogLevel, "-f", codecHEVC, "-i", fixturePath},
+		graph: SoftwareFilter(kind, filterName), encoder: "libx264",
+		groupable: filterName == SoftwareFilterSilo || filterName == SoftwareFilterBT2390,
 	}
 }
 
-// hardwareSmokeArgs builds a single-frame decode, conversion, and encode
-// command for one hardware backend, device, and source kind.
+// hardwareSmokeArgs checks a single device before a multi-device probe.
 func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind SourceKind) []string {
+	return hardwareSmoke(fixturePath, backend, filter, hardwareDevice, kind).args()
+}
+
+func hardwareSmoke(fixturePath, backend, filter, hardwareDevice string, kind SourceKind) smokeConversion {
 	device := firstDevice(hardwareDevice)
 	if device == "" && backend != BackendNVENC && backend != BackendVideoToolbox {
 		device = defaultDRIRenderDevice
@@ -60,17 +72,17 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 		if cudaDevice == "" {
 			cudaDevice = "0"
 		}
-		base = append(base, CUDAInitDeviceArgs("cu", cudaDevice)...)
-		base = append(base, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		base = append(base, CUDADecodeDeviceArgs("cu", cudaDevice)...)
 	case BackendVideoToolbox:
 		base = append(base, "-hwaccel", BackendVideoToolbox, "-hwaccel_output_format", "videotoolbox_vld")
 	}
-	base = append(base,
-		"-f", codecHEVC, "-i", fixturePath,
-		"-vf", hardwareSmokeFilter(backend, filter, kind, decodeProbeFixtureBitDepth),
-		"-frames:v", "1", "-c:v", hardwareEncoder(backend), "-f", "null", "-",
-	)
-	return base
+	return smokeConversion{
+		input:   append(base, "-f", codecHEVC, "-i", fixturePath),
+		graph:   hardwareSmokeFilter(backend, filter, kind, decodeProbeFixtureBitDepth),
+		encoder: hardwareEncoder(backend),
+		groupable: filter == HardwareFilterSiloCUDA || VulkanToneMaps(filter, kind) ||
+			(backend == BackendQSV && filter == HardwareFilterSiloOpenCL),
+	}
 }
 
 // hardwareSmokeFilter builds the backend-specific graph used to validate both
@@ -84,7 +96,7 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 	}
 	if backend == BackendNVENC {
 		if IsSDRSource(kind) && !CUDASupportsSDR(filter) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload_cuda"
+			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload"
 		}
 		return SourceParameters(kind) + "," + CUDAFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	}

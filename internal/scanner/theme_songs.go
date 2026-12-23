@@ -151,13 +151,6 @@ func (d *themeDiscovery) ancestorRules(directory, root string) themeIgnoreState 
 	return state
 }
 
-// discoverThemeSongs follows the local conventions theme.<audio-extension> and
-// theme-music/<audio-file>. It never imports these files into media_files.
-func discoverThemeSongs(ctx context.Context, directory string, roots []string, ffprobe string, cached map[string]themesongs.File) ([]themesongs.File, error) {
-	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
-	return d.discover(ctx, directory, cached)
-}
-
 func (d *themeDiscovery) discover(ctx context.Context, directory string, cached map[string]themesongs.File) ([]themesongs.File, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
