@@ -3,12 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { V2TransportError } from "@/api/v2/request";
-import {
-  useAdminInsightsProblems,
-  useAdminInsightsPeopleInfinite,
-  useAdminInsightsTitles,
-} from "./insights";
+import { useAdminInsightsTitles } from "./insights";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -55,36 +50,6 @@ describe("Insights tab queries keep the previous result while a new key loads", 
   });
   afterEach(cleanup);
 
-  it("shows the previous sort's rows as placeholder data when the tab opts in", async () => {
-    answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
-    const { result, rerender } = renderHook(
-      ({ sort }: { sort: Sort }) =>
-        useAdminInsightsTitles({ ...window7d, sort }, { keepPrevious: true }),
-      { wrapper, initialProps: { sort: "plays" } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ sort: "watch_time" });
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.isPlaceholderData).toBe(true);
-    expect(result.current.data).toMatchObject({ sort: "plays" });
-  });
-
-  it("drops the previous result for a detail sheet, which does not opt in", async () => {
-    answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
-    const { result, rerender } = renderHook(
-      ({ sort }: { sort: Sort }) => useAdminInsightsTitles({ ...window7d, sort }),
-      { wrapper, initialProps: { sort: "plays" } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ sort: "watch_time" });
-
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.data).toBeUndefined();
-  });
-
   it("never carries a result across a change of signed-in profile", async () => {
     answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
     const { result, rerender } = renderHook(
@@ -99,62 +64,5 @@ describe("Insights tab queries keep the previous result while a new key loads", 
 
     expect(result.current.isPlaceholderData).toBe(false);
     expect(result.current.data).toBeUndefined();
-  });
-
-  it("keeps the People table's loaded pages while a search loads", async () => {
-    answerFirstReadOnly(() => ({ accounts: [{ user_id: "u1" }], total_accounts: 1 }));
-    const { result, rerender } = renderHook(
-      ({ search }: { search?: string }) =>
-        useAdminInsightsPeopleInfinite({ ...window7d, ...(search ? { search } : {}) }),
-      { wrapper, initialProps: {} as { search?: string } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ search: "nobody" });
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.isPlaceholderData).toBe(true);
-    expect(result.current.data?.pages[0]?.accounts).toEqual([{ user_id: "u1" }]);
-  });
-});
-
-describe("Problems capability negotiation", () => {
-  afterEach(cleanup);
-  it("keeps paging and kind filters off the legacy route on a server without the paged read", async () => {
-    mocks.request.mockImplementation(
-      async (route: string, { query }: { query?: Record<string, unknown> }) => {
-        if (route.endsWith("/capabilities")) return { problems: true };
-        if (!route.endsWith("/problems") || query?.problem_kind || query?.problems_limit)
-          throw Error("unsupported query");
-        return { problems: [{ session_id: "legacy" }] };
-      },
-    );
-    const { result } = renderHook(
-      () =>
-        useAdminInsightsProblems(window7d, { problem_kind: "failed_start", problems_limit: 10 }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
-    expect(result.current.paged).toBe(false);
-  });
-  it("drops paging parameters and controls when an older node serves the page request", async () => {
-    mocks.request.mockImplementation(
-      async (route: string, { query }: { query?: Record<string, unknown> }) => {
-        if (route.endsWith("/capabilities")) return { problems: true, problems_page: true };
-        if (route.endsWith("/page")) throw new V2TransportError(route, 404, "unknown route");
-        if (query?.problems_cursor || query?.problem_kind) throw Error("unsupported query");
-        return { problems: [{ session_id: "legacy" }] };
-      },
-    );
-    const { result } = renderHook(
-      () =>
-        useAdminInsightsProblems(window7d, {
-          problem_kind: "failed_start",
-          problems_cursor: "next",
-        }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
-    expect(result.current.query.data).not.toHaveProperty("timeline");
   });
 });

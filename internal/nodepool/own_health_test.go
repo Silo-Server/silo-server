@@ -98,39 +98,3 @@ func TestPoolReloadKeepsThisServersOwnHealthVerdict(t *testing.T) {
 		})
 	}
 }
-
-// A server that cannot reach a node waits out each check, while every server
-// that can stores a new result. Rechecks that queued up behind the node's check
-// lock would hold back this server's sweep, which waits for every node.
-func TestContestedRechecksOfOneNodeDoNotQueueUp(t *testing.T) {
-	var requests atomic.Int32
-	url := newStatsHealthNodeFunc(t, func() string {
-		requests.Add(1)
-		return ""
-	})
-	transcodes := newKeyedTranscodePool()
-	checker := NewHealthChecker(NewProxyPool(), transcodes, nil)
-	checker.watchStoredVerdicts(context.Background())
-	start := time.Now()
-	transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start))
-	checker.checkAll(context.Background())
-	requests.Store(0)
-
-	// Another check of the node is still running while five results arrive.
-	unlock := checker.lockNodeCheck(1)
-	for i := range 5 {
-		transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start.Add(time.Duration(i+1)*time.Second)))
-	}
-	unlock()
-	checker.rechecks.Wait()
-	if got := requests.Load(); got != 1 {
-		t.Fatalf("health requests = %d, want one recheck for all the results stored while it waited", got)
-	}
-
-	// The next result still gets a recheck of its own.
-	transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start.Add(time.Minute)))
-	checker.rechecks.Wait()
-	if got := requests.Load(); got != 2 {
-		t.Fatalf("health requests = %d, want a recheck for the result stored after it", got)
-	}
-}

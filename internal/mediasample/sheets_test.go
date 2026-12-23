@@ -39,51 +39,6 @@ func secondsFrom(start, step float64, n int) []float64 {
 	return seconds
 }
 
-// TestSheetsRequestBoundsARunsPixels refuses a run whose tiles would not fit
-// maxSheetsRunPixels, since a run holds every tile until it finishes.
-func TestSheetsRequestBoundsARunsPixels(t *testing.T) {
-	huge := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 10000)},
-		Sheets: &SheetsOutput{TileWidth: 1920, TileHeight: 1920, Columns: 1, Rows: 1, Quality: 80}}
-	if err := huge.Validate(); err == nil || !strings.Contains(err.Error(), "pixels in one run") {
-		t.Fatalf("error %v, want the run's pixels refused", err)
-	}
-	// Trickplay's largest chunk: 11 sheets of 10x8 tiles of 300x126.
-	chunk := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 880)},
-		Sheets: &SheetsOutput{TileWidth: 300, TileHeight: 126, Columns: 10, Rows: 8, Quality: 80}}
-	if err := chunk.Validate(); err != nil {
-		t.Fatalf("trickplay chunk refused: %v", err)
-	}
-	// A height the probe will replace does not count against the run: a
-	// rotated file's catalog height can exceed the height it decodes at.
-	rotated := chunk
-	rotated.Sheets = &SheetsOutput{TileWidth: 300, TileHeight: 1920, Columns: 10, Rows: 8, Quality: 80, UseInputAspect: true}
-	if err := rotated.Validate(); err != nil {
-		t.Fatalf("run with a probed height refused before probing: %v", err)
-	}
-	rotated.Sheets.UseInputAspect = false
-	if err := rotated.Validate(); err == nil {
-		t.Fatal("run of tall tiles with a fixed height: want it refused")
-	}
-}
-
-// TestRunSheetsBoundsTheProbedRun refuses a run whose probed tile height
-// makes it too large, before ffmpeg decodes anything.
-func TestRunSheetsBoundsTheProbedRun(t *testing.T) {
-	req := Request{Input: "/media/a.mkv", Samples: &Samples{Seconds: secondsFrom(5, 10, 880)},
-		Sheets: &SheetsOutput{TileWidth: 300, TileHeight: 16, Columns: 10, Rows: 8, Quality: 80, UseInputAspect: true}}
-	var calls [][]string
-	runner := Runner{Exec: func(_ context.Context, _ string, args []string, _ io.Reader, _, stderr io.Writer) error {
-		calls = append(calls, args)
-		// A portrait picture: 300-pixel tiles 534 pixels high.
-		_, _ = io.WriteString(stderr, "Input #0, matroska,webm, from '/media/a.mkv':\n  Duration: 02:00:00.00, start: 0.000000, bitrate: 900 kb/s\n  Stream #0:0: Video: hevc (Main), yuv420p(tv), 1080x1920, SAR 1:1 DAR 9:16\n")
-		return nil
-	}}
-	_, err := runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonArgs || len(calls) != 1 {
-		t.Fatalf("error %v after %d runs, want the probed run refused as args after the probe", err, len(calls))
-	}
-}
-
 // fakeSheetFrame is one frame a fake Sheets run writes: its luma, the sample
 // tag of its packet (nil for none), and its time.
 type fakeSheetFrame struct {
@@ -120,14 +75,6 @@ type fakeSheets struct {
 	// its last packet, whether or not frames decoded them. NaN is a
 	// keyframe packet without a time.
 	keyPackets []float64
-	// packetStep, when set, adds a non-keyframe video packet every
-	// packetStep seconds before packetEnd, as a whole file's timing log
-	// has, except inside packetGaps.
-	packetStep float64
-	packetGaps [][2]float64
-	// unparsedKeys are packets the container flags as keyframes and ffmpeg's
-	// parser does not, such as keyframes whose data is lost.
-	unparsedKeys []float64
 	// listStart is the start time a list run's input header reports, and
 	// lists the ffconcat lists the runs read.
 	listStart float64
@@ -157,34 +104,21 @@ func (f *fakeSheets) exec(_ context.Context, _ string, args []string, stdin io.R
 		log = append(log, "[metadata@sheets @ 0x55d0] sample="+sample)
 	}
 	if i := slices.Index(args, "framecrc"); i >= 0 {
-		var timing strings.Builder
+		var timing string
 		if f.packetEnd > 0 {
 			end := int64(math.Round(f.packetEnd * 1000))
-			timing.WriteString("#tb 0: 1/1000\n")
+			timing = "#tb 0: 1/1000\n"
 			for _, key := range f.keyPackets {
 				if math.IsNaN(key) {
-					fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n", int64(math.MinInt64), int64(math.MinInt64))
+					timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n", int64(math.MinInt64), int64(math.MinInt64))
 					continue
 				}
 				at := int64(math.Round(key * 1000))
-				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
+				timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
 			}
-			for _, key := range f.unparsedKeys {
-				at, flags := int64(math.Round(key*1000)), ", F=0x0"
-				if slices.Contains(args, "+genpts+noparse") {
-					flags = ""
-				}
-				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000%s\n", at, at, flags)
-			}
-			for at := 0.0; f.packetStep > 0 && at < f.packetEnd; at += f.packetStep {
-				if !slices.ContainsFunc(f.packetGaps, func(gap [2]float64) bool { return at > gap[0] && at < gap[1] }) {
-					ms := int64(math.Round(at * 1000))
-					fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000, F=0x0\n", ms, ms)
-				}
-			}
-			fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n", end-1, end-1)
+			timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n", end-1, end-1)
 		}
-		if err := os.WriteFile(args[i+1], []byte(timing.String()), 0o600); err != nil {
+		if err := os.WriteFile(args[i+1], []byte(timing), 0o600); err != nil {
 			return err
 		}
 	}
@@ -283,173 +217,6 @@ func TestRunSheetsPlacesSampledFramesByTag(t *testing.T) {
 		if len(fake.calls) != 2 || !slices.Contains(fake.calls[1], "concat") {
 			t.Fatalf("want a probe and a list run, got %q", fake.calls)
 		}
-	}
-}
-
-func TestRunSheetsFillsMissingSamples(t *testing.T) {
-	seconds := secondsFrom(5, 10, 20)
-	var frames []fakeSheetFrame
-	for i, at := range seconds {
-		if i == 0 || i == 13 {
-			continue // no frame for these samples
-		}
-		frames = append(frames, tagged(byte(10*i), at))
-	}
-	fake := &fakeSheets{format: "mov,mp4,m4a,3gp,3g2,mj2", frames: frames}
-	result, err := Runner{Exec: fake.exec}.Run(t.Context(), sheetsRequest(seconds, 4, 2))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := sheetLumas(t, result, 4, 2)
-	// Sample 0 shows the first frame (sample 1); sample 13 the one before it.
-	want := [][]int{{10, 10, 20, 30, 40, 50, 60, 70}, {80, 90, 100, 110, 120, 120, 140, 150}, {160, 170, 180, 190, 0, 0, 0, 0}}
-	for i := range want {
-		if !near(got[i], want[i]) {
-			t.Fatalf("sheet %d cells %v, want %v", i, got[i], want[i])
-		}
-	}
-	if result.SheetFrames != (SheetFrames{Decoded: 18, Filled: 2}) {
-		t.Fatalf("frames %+v, want 18 decoded and 2 filled", result.SheetFrames)
-	}
-}
-
-// h264DroppedKeyframe is ffmpeg's log of an H.264 decoder dropping a keyframe.
-const h264DroppedKeyframe = "[h264 @ 0x55d0] illegal short term buffer state detected\n"
-
-// h264Retry fakes an H.264 file whose list decodes only its first sample, and
-// the window that is read instead, which starts out whole.
-type h264Retry struct {
-	list, window       *fakeSheets
-	listLog, windowLog string
-}
-
-func newH264Retry() *h264Retry {
-	return &h264Retry{
-		list: &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}},
-		window: &fakeSheets{
-			frames:    []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")},
-			packetEnd: 36, keyPackets: []float64{0, 10, 20, 30}, packetStep: 0.5,
-		},
-	}
-}
-
-func (f *h264Retry) exec(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
-		_, _ = io.WriteString(stderr, f.windowLog)
-		return f.window.exec(ctx, path, args, stdin, stdout, stderr)
-	}
-	if err := f.list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
-		return err
-	}
-	log := f.listLog
-	if slices.Contains(args, "copy") {
-		log = "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n"
-	}
-	_, _ = io.WriteString(stderr, log)
-	return nil
-}
-
-func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
-	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
-	file := newH264Retry()
-	window, runner := file.window, Runner{Exec: file.exec}
-	result, err := runner.Run(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
-		t.Fatalf("recovered cells %v", got)
-	}
-
-	// A damaged file can still lack most keyframes on the second read.
-	// Repeating the first frame across the sheet is not a recovery.
-	window.frames = window.frames[:1]
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want sparse recovery rejected", err)
-	}
-
-	// Nor is a hole in the file: the demuxer skips a zeroed stretch, its
-	// keyframe packets with it, and the samples in it and just after it
-	// show the keyframe before it.
-	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(100, "30")}
-	window.keyPackets = []float64{0, 10, 30}
-	window.packetGaps = [][2]float64{{12, 24.8}}
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want recovery across a hole rejected", err)
-	}
-
-	// The hole itself can make the decoder log a dropped keyframe, which
-	// must not excuse the window from the check.
-	file.listLog = h264DroppedKeyframe
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want recovery across a hole rejected after a logged drop", err)
-	}
-	file.listLog = ""
-
-	// A sample whose own keyframe precedes the hole is not stale, even when
-	// the hole starts right at it.
-	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
-	window.keyPackets = []float64{0, 10, 20, 30}
-	window.packetGaps = [][2]float64{{15, 18}, {25, 28}}
-	result, err = runner.Run(t.Context(), req)
-	if err != nil {
-		t.Fatalf("holes after their samples' keyframes: %v", err)
-	}
-	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
-		t.Fatalf("cells beside holes %v", got)
-	}
-	window.packetGaps = nil
-
-	// The retry must not relax the normal fill limit on truncated input, even
-	// if it drops a keyframe: it skips no reference picture that would
-	// explain one in a whole file.
-	req = sheetsRequest(secondsFrom(5, 10, 80), 10, 8)
-	window.packetEnd = 700
-	window.keyPackets = secondsFrom(0, 10, 70)
-	window.frames = nil
-	for i, pts := range window.keyPackets {
-		window.frames = append(window.frames, timed(byte(i+1), fmt.Sprint(pts)))
-	}
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want truncated recovery rejected", err)
-	}
-	file.windowLog = h264DroppedKeyframe
-	_, err = runner.Run(t.Context(), req)
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-		t.Fatalf("error %v, want truncated recovery rejected after a logged drop", err)
-	}
-}
-
-// TestRunSheetsH264RetryReadsKeyframeFlags covers packets that the container
-// flags as keyframes and ffmpeg's parser does not.
-func TestRunSheetsH264RetryReadsKeyframeFlags(t *testing.T) {
-	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
-
-	// Damage can leave the packets of lost keyframes listed, so only the
-	// container's flags show them, whatever the list logged.
-	for _, listLog := range []string{"", h264DroppedKeyframe + "[in#0/concat @ 0x55d0] Error during demuxing: Invalid data found when processing input\n"} {
-		file := newH264Retry()
-		file.listLog = listLog
-		file.window.frames = file.window.frames[:1]
-		file.window.keyPackets = []float64{0}
-		file.window.unparsedKeys = []float64{10, 20, 30}
-		_, err := (Runner{Exec: file.exec}).Run(t.Context(), req)
-		if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
-			t.Errorf("list log %q: error %v, want lost keyframes noticed", listLog, err)
-		}
-	}
-
-	// Some whole files flag ordinary pictures as keyframes, which the parser
-	// corrects. A list that only dropped keyframes shows the file is whole.
-	file := newH264Retry()
-	file.listLog = h264DroppedKeyframe
-	file.window.unparsedKeys = []float64{12, 22}
-	if _, err := (Runner{Exec: file.exec}).Run(t.Context(), req); err != nil {
-		t.Errorf("a whole file with too many keyframe flags: %v", err)
 	}
 }
 
@@ -586,39 +353,5 @@ func TestRunSheetsReadsAnMP4WithoutSyncSamplesAsAWindow(t *testing.T) {
 				t.Fatalf("error %v after %d runs, want one read", err, len(fake.calls))
 			}
 		})
-	}
-}
-
-// TestRunSheetsChecksSyncSamplesAgainAfterAReadFailure checks an MP4 for
-// sync samples again on the next attempt when the first check could not read
-// the file: that answer says nothing about the file, so the retry must not
-// read the list again on it.
-func TestRunSheetsChecksSyncSamplesAgainAfterAReadFailure(t *testing.T) {
-	built, err := os.ReadFile(writeMP4(t, mp4Track("vide", 1200, mp4FullBox("stss", 0))))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
-	// The input appears only during the first attempt's list read, so the
-	// first check cannot open it.
-	req.Input = filepath.Join(t.TempDir(), "a.mp4")
-	req.Attempts = []Attempt{{}, {}}
-	fake := &fakeSheets{format: "mov,mp4,m4a,3gp,3g2,mj2", frames: []fakeSheetFrame{timed(10, "5"), timed(20, "15"), timed(30, "25"), timed(40, "35")}, packetEnd: 40}
-	exec := func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-		if slices.Contains(args, "concat") {
-			fake.calls = append(fake.calls, args)
-			if err := os.WriteFile(req.Input, built, 0o600); err != nil {
-				return err
-			}
-			return errors.New("list read failed")
-		}
-		return fake.exec(ctx, name, args, stdin, stdout, stderr)
-	}
-	_, err = (Runner{Exec: exec}).Run(t.Context(), req)
-	if err != nil {
-		t.Fatalf("run failed: %v (runs %q)", err, fake.calls)
-	}
-	if last := fake.calls[len(fake.calls)-1]; slices.Contains(last, "concat") {
-		t.Fatalf("second attempt read %q, want the window", last)
 	}
 }

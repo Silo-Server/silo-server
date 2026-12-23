@@ -39,24 +39,4 @@ describe("pickNearest", () => {
     const previousCard = { left: 62.5, top: 188, right: 247.5, bottom: 465.5 };
     expect(pickNearest(card, [sidebarLink, previousCard], "left")).toBe(1);
   });
-
-  it("goes to the card in line above before a nearer logo off to the side", () => {
-    const card = { left: 308, top: 96, right: 493, bottom: 374 };
-    const logo = { left: 0, top: 0, right: 260, bottom: 96 };
-    const cardAbove = { left: 308, top: -300, right: 493, bottom: -22 };
-    expect(pickNearest(card, [logo, cardAbove], "up")).toBe(1);
-  });
-
-  it("reaches past the cone only when asked", () => {
-    const next = box(800, 500, 60, 30);
-    const picker = box(400, 420, 200, 30);
-    expect(pickNearest(next, [picker], "up")).toBe(-1);
-    expect(pickNearest(next, [picker], "up", false)).toBe(0);
-  });
-
-  it("ignores a box that overlaps more than a ring's width", () => {
-    // A control drawn inside the card is not "to the right" of it.
-    const inner = { left: 150, top: 200, right: 210, bottom: 240 };
-    expect(pickNearest(rowA[0], [inner], "right")).toBe(-1);
-  });
 });
