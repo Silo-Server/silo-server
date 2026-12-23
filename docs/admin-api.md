@@ -4396,7 +4396,7 @@ identifies the acting administrator. Actor filters use
 | Action | Operation | `changes` |
 | --- | --- | --- |
 | `user.created`, `user.updated`, `user.deleted` | account administration | allowlisted identity and policy fields |
-| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields |
+| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields; a delete that revoked expired invitations adds `expired_invitations_revoked` (after) |
 | `user.impersonation_started` | `impersonateAdminUser` | `impersonation_session_id` (after) |
 | `user.impersonation_ended` | `endImpersonation` | `impersonation_session_id` (before) |
 | `user.ownership_transferred` | `transferAdminUserOwnership`; target is the new Owner | `owner_user_id` |

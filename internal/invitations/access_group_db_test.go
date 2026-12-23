@@ -3,12 +3,15 @@ package invitations
 import (
 	"context"
 	"errors"
+	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -80,7 +83,10 @@ func TestAccessGroupDeleteKeepsLiveInvitationGroupDB(t *testing.T) {
 func TestAccessGroupDeleteRevokesExpiredInvitationDB(t *testing.T) {
 	e := newJoinEnv(t)
 	groupID, inv := e.groupInvite(t, "expired", -time.Hour)
-	if err := access.NewGroupStore(e.pool).DeleteMovingMembers(t.Context(), groupID, access.GroupPrecondition{Any: true}); err != nil {
+	target := strconv.FormatInt(groupID, 10)
+	ctx, _ := audittest.Context(t, e.pool, audittest.Request{Method: http.MethodDelete, Pattern: "/api/v2/admin/access-groups/{id}",
+		Path: "/api/v2/admin/access-groups/" + target, UserID: &e.inviter, OptIn: true})
+	if err := access.NewGroupStore(e.pool).DeleteMovingMembers(ctx, groupID, access.GroupPrecondition{Any: true}); err != nil {
 		t.Fatal(err)
 	}
 	if resent, err := e.svc.repo.Resend(t.Context(), inv.ID, e.groupInput(groupID, time.Hour), HashToken(e.name("resent"))); !errors.Is(err, ErrNotClaimable) {
@@ -92,6 +98,10 @@ func TestAccessGroupDeleteRevokesExpiredInvitationDB(t *testing.T) {
 	}
 	if stored.RevokedAt == nil {
 		t.Fatal("expired invitation was not revoked with its group")
+	}
+	revoked := audittest.One(t, e.pool, "access_group.deleted", "access_group", target).Change(t, "expired_invitations_revoked")
+	if got := audittest.Value(revoked.After); got != "1" {
+		t.Fatalf("audited revoked invitations = %s, want 1", got)
 	}
 	if _, err := e.svc.repo.Create(t.Context(), e.groupInput(groupID, time.Hour), HashToken(e.name("gone"))); !errors.Is(err, access.ErrGroupNotFound) {
 		t.Fatalf("create into the deleted group = %v; want ErrGroupNotFound", err)
