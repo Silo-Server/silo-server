@@ -43,6 +43,7 @@ type AdminPlaybackHistoryFilter struct {
 	SourceVideoCodec string `json:",omitempty"`
 	SubtitleBurnIn   *bool  `json:",omitempty"`
 	StreamLocation   string `json:",omitempty"`
+	MediaTransport   string `json:",omitempty"`
 	AdaptationReason string `json:",omitempty"`
 	LibraryID        int    `json:",omitempty"`
 	// SeriesID keeps attempts of any episode of one series: episode rows
@@ -124,6 +125,7 @@ type AdminPlaybackHistoryRow struct {
 	AdaptationReasons        []string
 	ReportingNode            *string
 	StreamLocation           *string
+	MediaTransport           *string
 	CompatOrigin             *bool
 	IsJellyfinClient         bool
 	RoutingExecution         *string
@@ -260,6 +262,9 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	if filter.StreamLocation != "" {
 		add("h.stream_location = ", strings.ToLower(strings.TrimSpace(filter.StreamLocation)))
 	}
+	if filter.MediaTransport != "" {
+		add("h.media_transport = ", filter.MediaTransport)
+	}
 	if filter.AdaptationReason != "" {
 		args = append(args, filter.AdaptationReason)
 		conditions = append(conditions, fmt.Sprintf("$%d = ANY(h.adaptation_reasons)", len(args)))
@@ -344,6 +349,7 @@ func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
 		h.adaptation_reasons,
 		h.reporting_node,
 		h.stream_location,
+		h.media_transport,
 		h.compat_origin,
 		h.routing_execution,
 		h.routing_execution_node_id,
@@ -413,7 +419,7 @@ func scanAdminPlaybackHistoryRow(rows pgx.Rows) (AdminPlaybackHistoryRow, error)
 		&row.TargetVideoCodec, &row.TargetResolution, &row.TargetAudioCodec,
 		&row.TargetAudioChannels, &row.OutputContainer, &row.OutputProtocol,
 		&row.TargetBitrateKbps, &row.TranscodeHWAccel, &row.ToneMapMode,
-		&row.AdaptationReasons, &row.ReportingNode, &row.StreamLocation,
+		&row.AdaptationReasons, &row.ReportingNode, &row.StreamLocation, &row.MediaTransport,
 		&row.CompatOrigin, &row.RoutingExecution, &row.RoutingExecutionNodeID,
 		&row.RoutingExecutionNodeName, &row.RoutingEgress, &row.RoutingEgressNodeID,
 		&row.RoutingEgressNodeName, &row.RouteFactsRecorded,

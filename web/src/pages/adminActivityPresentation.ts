@@ -653,7 +653,7 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
 }
 
 /** True when the session's media travels over Silo Direct, which is not direct play. */
-export function isSiloDirectSession(session: Pick<AdminSession, "media_transport">): boolean {
+export function isSiloDirectSession(session: { media_transport?: string | null }): boolean {
   return session.media_transport === "direct";
 }
 
