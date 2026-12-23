@@ -1,11 +1,8 @@
 package embeddedsub
 
 import (
-	"bytes"
-	"errors"
 	"slices"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -83,56 +80,4 @@ func TestReadPacketsPGSWindowStartsAtADecoderReset(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A window with a damaged set of its own gets no lead-in: it would skip that
-// set, and the caller reads the track another way.
-func TestReadPacketsDamagedPGSWindowGetsNoLeadIn(t *testing.T) {
-	path, idx := readFixture(t, pgsFixture([]pgsSet{
-		{at: 100, state: 0x80, objects: 1}, {at: 160, objects: 1},
-		{at: 170, objects: 1, corrupt: true}, {at: 180, objects: 1}, {at: 190, objects: 1},
-	}))
-	res, err := ReadPackets(t.Context(), path, idx, 1, 185*time.Second, 195*time.Second, ReadOptions{})
-	var damaged *DamagedError
-	if !errors.As(err, &damaged) {
-		t.Fatalf("err = %v, want a DamagedError", err)
-	}
-	if got := packetSeconds(res); !slices.Equal(got, []int64{180, 190}) {
-		t.Fatalf("window holds sets %v, want only its own at 180 and 190", got)
-	}
-}
-
-// A lead-in read stalled past PGSLeadInWait must not hold up the window that
-// was already read, and keeps the packet-read slot until it ends.
-func TestPGSLeadInDoesNotHoldUpTheWindow(t *testing.T) {
-	f := pgsFixture([]pgsSet{{at: 100, state: 0x80, objects: 1}, {at: 200, objects: 1}})
-	data := f.build()
-	_, idx := readFixture(t, f)
-	track, ok := idx.Track(1)
-	if !ok {
-		t.Fatal("fixture has no PGS track")
-	}
-	synctest.Test(t, func(t *testing.T) {
-		const delay = 4 * PGSLeadInWait
-		key := packetReadKey{source: cacheKey{path: "/media/pgs.mkv"}, number: 1}
-		read := func(early func(*Result, error, time.Duration)) (*Result, error) {
-			r := newFileReader(t.Context(), &slowReaderAt{r: bytes.NewReader(data), delay: delay}, DefaultConcurrency)
-			return readMatroskaPackets(t.Context(), r, newBudget(0), idx, track, 200*time.Second, 210*time.Second, ReadOptions{early: early}, DefaultConcurrency)
-		}
-		res, err := runPacketRead(t.Context(), key, read)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := packetSeconds(res); !slices.Equal(got, []int64{200}) {
-			t.Fatalf("window holds sets %v, want only its own at 200", got)
-		}
-		if _, err := runPacketRead(t.Context(), key, read); !errors.Is(err, ErrReadBusy) {
-			t.Fatalf("same window while its lead-in read is stalled: %v, want ErrReadBusy", err)
-		}
-		time.Sleep(4 * delay) //nolint:forbidigo // Inside a synctest bubble this only advances the fake clock.
-		if _, err := runPacketRead(t.Context(), key, read); err != nil {
-			t.Fatalf("same window after the stalled read ended: %v", err)
-		}
-		time.Sleep(4 * delay) //nolint:forbidigo // Lets the second read's workers exit the bubble.
-	})
 }

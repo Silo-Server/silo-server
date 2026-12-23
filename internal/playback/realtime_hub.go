@@ -36,10 +36,9 @@ type RealtimeRegistration struct {
 
 // RealtimeHub stores one active realtime connection per playback session.
 type RealtimeHub struct {
-	mu                   sync.RWMutex
-	connections          map[string]*sessionLane
-	onInitialRegister    func()
-	onRegisterLaneLookup func(sessionID string, lane *sessionLane)
+	mu                sync.RWMutex
+	connections       map[string]*sessionLane
+	onInitialRegister func()
 
 	// laneObserver, when set, learns that a session's lane was opened (or
 	// taken over by a new connection) and that it closed. It runs after the
@@ -79,9 +78,6 @@ func (h *RealtimeHub) Register(sessionID string, conn RealtimeConnection) *Realt
 	observer := h.laneObserver
 	h.mu.Unlock()
 
-	if h.onRegisterLaneLookup != nil {
-		h.onRegisterLaneLookup(sessionID, lane)
-	}
 	lane.mu.Lock()
 	if lane.closed {
 		lane.mu.Unlock()

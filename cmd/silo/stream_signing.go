@@ -7,6 +7,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 const (
@@ -72,7 +73,7 @@ func (k *streamSigningKeeper) maintain(ctx context.Context) error {
 // run does a pass every streamSigningRefreshEvery, and at each wake, until
 // ctx ends.
 func (k *streamSigningKeeper) run(ctx context.Context, wake <-chan struct{}) {
-	ticker := time.NewTicker(streamSigningRefreshEvery)
+	ticker := pace.NewTicker(streamSigningRefreshEvery)
 	defer ticker.Stop()
 	for {
 		select {

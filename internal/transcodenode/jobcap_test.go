@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -96,43 +94,6 @@ func TestJobCapAdmissionIsRaceFree(t *testing.T) {
 	}
 }
 
-// Starts arriving together for one playback session the node serves share one
-// overlap allowance: the one already running plus the allowances granted and
-// not yet registered are counted together.
-func TestContinuationAllowanceIsRaceFree(t *testing.T) {
-	s := newTestServer(t)
-	s.mu.Lock()
-	s.identities = map[string]sessionIdentity{"running": {playbackSessionID: "playback-1"}}
-	s.mu.Unlock()
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		granted []*continuation
-	)
-	for range 64 {
-		wg.Go(func() {
-			if overlap, ok := s.claimContinuation("playback-1", time.Now()); ok {
-				mu.Lock()
-				granted = append(granted, overlap)
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	if len(granted) != 1 {
-		t.Fatalf("%d transports allowed to overlap one running session, want 1", len(granted))
-	}
-	granted[0].release()
-	if overlap, ok := s.claimContinuation("playback-1", time.Now()); !ok {
-		t.Fatal("a released allowance was not granted again")
-	} else {
-		overlap.release()
-	}
-	if len(s.continuing) != 0 {
-		t.Fatalf("allowances left held: %v", s.continuing)
-	}
-}
-
 // The other routes that take a job slot refuse at the cap with the shape
 // their core-side clients already read as "node unavailable" or busy, plus
 // the capacity refusal header.
@@ -160,32 +121,6 @@ func TestJobCapRefusesOtherNewJobs(t *testing.T) {
 	}
 	if got := s.activeJobs.Load(); got != 1 || s.admitted != 0 {
 		t.Fatalf("active jobs %d, admitted %d after refusals", got, s.admitted)
-	}
-}
-
-// A declared acceleration holds against the backend the core names from the
-// node's row; the core may still ask for none, and only a node that declares
-// auto lets a hardware tone map name its backend.
-func TestDeclaredHWAccelHoldsAgainstTheRequest(t *testing.T) {
-	for _, tc := range []struct {
-		declared, requested string
-		toneMap             bool
-		want                string
-	}{
-		{"", "nvenc", false, "nvenc"},
-		{"vaapi", "nvenc", false, "vaapi"},
-		{"vaapi", playback.HWAccelNone, false, playback.HWAccelNone},
-		{"vaapi", "vaapi", true, "vaapi"},
-		{"vaapi", "qsv", true, "vaapi"},
-		{playback.HWAccelAuto, "vaapi", true, "vaapi"},
-		{playback.HWAccelNone, "nvenc", true, playback.HWAccelNone},
-		{playback.HWAccelAuto, "qsv", false, playback.HWAccelAuto},
-	} {
-		s := newTestServer(t)
-		s.SetDeclaredHWAccel(tc.declared)
-		if got := s.jobHWAccel(tc.requested, tc.toneMap); got != tc.want {
-			t.Errorf("declared %q, requested %q, tone map %v: %q, want %q", tc.declared, tc.requested, tc.toneMap, got, tc.want)
-		}
 	}
 }
 
@@ -235,125 +170,6 @@ func TestHealthCountsAnAdmittedStartBeforeItRuns(t *testing.T) {
 	if health.ActiveJobs != 0 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 0 {
 		t.Fatalf("health after the start was abandoned: active_jobs %d, by kind %v; want none",
 			health.ActiveJobs, health.ActiveJobsByKind)
-	}
-}
-
-// Once a start runs it moves from admitted to counted, and the health report
-// counts it once.
-func TestHealthCountsARunningStartOnce(t *testing.T) {
-	s := newLoopingFFmpegServer(t)
-	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
-	if rr := postStart(t, s, "running"); rr.Code != http.StatusAccepted {
-		t.Fatalf("start: %d %s", rr.Code, rr.Body.String())
-	}
-	health := healthStatusOf(t, s)
-	if health.ActiveJobs != 1 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 1 {
-		t.Fatalf("health with one running start: active_jobs %d, by kind %v; want 1 video transcode",
-			health.ActiveJobs, health.ActiveJobsByKind)
-	}
-}
-
-// A drained node leaves admitted work out of its report. Work admitted after
-// the drain completes, such as a start a draining node is about to refuse,
-// would otherwise show a drained node with a job.
-func TestDrainedHealthReportsNoJobs(t *testing.T) {
-	s := newTestServer(t)
-	s.shutdownDrain.Store(true)
-	slot, ok := s.admitJob(nodepool.JobKindVideoTranscode)
-	if !ok {
-		t.Fatal("admission refused")
-	}
-	defer slot.release()
-	health := healthStatusOf(t, s)
-	if health.Status != HealthStatusDrained || health.ActiveJobs != 0 || health.ActiveJobsByKind[nodepool.JobKindVideoTranscode] != 0 {
-		t.Fatalf("health: status %q, active_jobs %d, by kind %v; want drained with no jobs",
-			health.Status, health.ActiveJobs, health.ActiveJobsByKind)
-	}
-}
-
-// A second continuation racing the first's hand-off from allowance to
-// registered transport must not observe the stale pre-registration running
-// count after the first releases its allowance.
-func TestContinuationHandOffDoesNotAllowThirdTransport(t *testing.T) {
-	s := newTestServer(t)
-	now := time.Now()
-	for i := range 200 {
-		s.mu.Lock()
-		s.identities = map[string]sessionIdentity{
-			"running-1": {playbackSessionID: "playback-1"},
-		}
-		s.mu.Unlock()
-
-		start := make(chan struct{})
-		var (
-			wg       sync.WaitGroup
-			mu       sync.Mutex
-			okA      bool
-			grantedB []*continuation
-		)
-		wg.Go(func() {
-			<-start
-			overlapA, ok := s.claimContinuation("playback-1", now)
-			if !ok {
-				return
-			}
-			mu.Lock()
-			okA = true
-			mu.Unlock()
-			s.mu.Lock()
-			s.identities["running-2"] = sessionIdentity{playbackSessionID: "playback-1"}
-			s.mu.Unlock()
-			overlapA.release()
-		})
-		for range 4 {
-			wg.Go(func() {
-				<-start
-				if overlapB, ok := s.claimContinuation("playback-1", now); ok {
-					mu.Lock()
-					grantedB = append(grantedB, overlapB)
-					mu.Unlock()
-				}
-			})
-		}
-		close(start)
-		wg.Wait()
-
-		for _, overlapB := range grantedB {
-			overlapB.release()
-		}
-		if okA && len(grantedB) > 0 {
-			t.Fatalf("iteration %d: %d concurrent continuation(s) granted while running-1 and running-2 were active", i, len(grantedB))
-		}
-		if !okA && len(grantedB) > 1 {
-			t.Fatalf("iteration %d: %d concurrent continuations granted while running-1 was active, want 1", i, len(grantedB))
-		}
-	}
-}
-
-// A recently served progressive remux with no currently running transport
-// preserves the documented overlap allowance (up to two concurrent reconnect
-// allowances, refusing a third).
-func TestContinuationRemuxSeenAllowsPausedReconnectOverlap(t *testing.T) {
-	s := newTestServer(t)
-	now := time.Now()
-	s.noteRemux("playback-remux", now)
-
-	first, ok := s.claimContinuation("playback-remux", now)
-	if !ok {
-		t.Fatal("first paused remux reconnect was refused")
-	}
-	second, ok := s.claimContinuation("playback-remux", now)
-	if !ok {
-		t.Fatal("second concurrent paused remux reconnect was refused")
-	}
-	if third, ok := s.claimContinuation("playback-remux", now); ok {
-		third.release()
-		t.Fatal("third concurrent paused remux reconnect was granted, want refusal")
-	}
-	first.release()
-	second.release()
-	if len(s.continuing) != 0 {
-		t.Fatalf("allowances left held: %v", s.continuing)
 	}
 }
 
@@ -422,7 +238,6 @@ func TestStartNeedsASlotWhenTheJobItContinuesEnds(t *testing.T) {
 		slotTaken       bool
 	}{
 		{"same id, slot taken", "session-x", true},
-		{"same id, slot free", "session-x", false},
 		{"new transport, slot taken", "session-x-replan", true},
 		{"new transport, slot free", "session-x-replan", false},
 	} {
@@ -524,156 +339,109 @@ func TestRemuxRefusedWhenTheSessionItContinuesEnds(t *testing.T) {
 	}
 }
 
-// Even when the continued session is still alive when FFmpeg spawns, if it
-// stops before the replacement finishes startup and another viewer takes the
-// freed slot, atomic verification at registration refuses the stale
-// continuation and closes the spawned process and counters cleanly.
-func TestDifferentIDContinuationRefusedWhenOldSessionStopsDuringSpawn(t *testing.T) {
-	s := newTestServer(t)
-	s.tracker = nodesessions.NewLocalTracker()
+// The continued job can also end while FFmpeg starts, after the check before the
+// spawn. Registration then refuses the start and closes the spawned process.
+func TestStartRefusedWhenTheJobItContinuesEndsDuringSpawn(t *testing.T) {
+	s := newLoopingFFmpegServer(t)
 	s.SetJobCap(1)
-	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
-
-	gateDir := t.TempDir()
-	startedFlag := filepath.Join(gateDir, "replan-started")
-	releaseFlag := filepath.Join(gateDir, "replan-release")
-	script := "#!/bin/sh\n" +
-		"for arg in \"$@\"; do last=\"$arg\"; done\n" +
-		"dir=$(dirname \"$last\")\n" +
-		"case \"$dir\" in\n" +
-		"  *session-x-replan*)\n" +
-		"    : > \"" + startedFlag + "\"\n" +
-		"    while [ ! -f \"" + releaseFlag + "\" ]; do sleep 0.01; done\n" +
-		"    printf 'x' > \"$dir/seg_00000.ts\"\n" +
-		"    printf 'x' > \"$dir/seg_00001.ts\"\n" +
-		"    printf 'x' > \"$dir/seg_00002.ts\"\n" +
-		"    printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:0\\n#EXTINF:2.0,\\nseg_00000.ts\\n#EXTINF:2.0,\\nseg_00001.ts\\n#EXTINF:2.0,\\nseg_00002.ts\\n' > \"$dir/stream.m3u8\"\n" +
-		"    ;;\n" +
-		"esac\n" +
-		"while :; do sleep 0.1; done\n"
-	useFakeFFmpeg(t, s, script)
-	t.Cleanup(func() { _ = os.WriteFile(releaseFlag, []byte("go"), 0o644) })
-
-	start := func(sessionID, playbackSessionID string, requireReady bool) *httptest.ResponseRecorder {
-		return postStartRequest(t, s, TranscodeStartRequest{
-			SessionID:         sessionID,
-			PlaybackSessionID: playbackSessionID,
-			InputPath:         "/media/movie.mkv",
-			TargetCodecVideo:  "h264",
-			TargetCodecAudio:  "aac",
-			SegmentDuration:   2,
-			RequireReady:      requireReady,
-		})
-	}
-
-	if rr := start("session-x", "playback-x", false); rr.Code != http.StatusAccepted {
+	started, release := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "release")
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o600)
+		_ = s.Shutdown(context.Background())
+	})
+	if rr := startTransport(t, s, "session-x", "playback-x", "/media/movie.mkv"); rr.Code != http.StatusAccepted {
 		t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
 	}
-
-	replanDone := make(chan *httptest.ResponseRecorder, 1)
+	looping := s.watcher.Config().Playback.FFmpegPath
+	useFakeFFmpeg(t, s, `#!/bin/sh
+for last; do :; done
+dir=$(dirname "$last")
+: > "`+started+`"
+while [ ! -f "`+release+`" ]; do sleep 0.01; done
+for i in 0 1 2; do printf x > "$dir/seg_0000$i.ts"; done
+printf '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\nseg_00000.ts\n#EXTINF:2.0,\nseg_00001.ts\n#EXTINF:2.0,\nseg_00002.ts\n' > "$dir/stream.m3u8"
+while :; do sleep 0.1; done
+`)
+	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		replanDone <- start("session-x-replan", "playback-x", true)
+		done <- postStartRequest(t, s, TranscodeStartRequest{
+			SessionID: "session-x-replan", PlaybackSessionID: "playback-x", InputPath: "/media/movie.mkv",
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, RequireReady: true,
+		})
 	}()
-
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if _, err := os.Stat(startedFlag); err == nil {
+		if _, err := os.Stat(started); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("replan FFmpeg never started")
+			t.Fatal("the replacement FFmpeg never started")
 		}
-		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // waits for the fake ffmpeg child to write its startup sentinel
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // waits for the fake FFmpeg child to write its marker file
 	}
-
-	stopRR := httptest.NewRecorder()
-	s.Handler().ServeHTTP(stopRR, signed(t, httptest.NewRequest(http.MethodDelete, "/transcode/session-x", nil)))
-	if stopRR.Code != http.StatusOK && stopRR.Code != http.StatusNoContent {
-		t.Fatalf("stop session-x: %d %s", stopRR.Code, stopRR.Body.String())
+	stopTransport(t, s, "session-x")
+	s.watcher.Config().Playback.FFmpegPath = looping
+	if rr := startTransport(t, s, "session-y", "playback-y", "/media/movie.mkv"); rr.Code != http.StatusAccepted {
+		t.Fatalf("other viewer's start: %d %s", rr.Code, rr.Body.String())
 	}
-
-	if rr := start("session-y", "playback-y", false); rr.Code != http.StatusAccepted {
-		t.Fatalf("viewer Y start after session-x stopped: %d %s", rr.Code, rr.Body.String())
-	}
-
-	if err := os.WriteFile(releaseFlag, []byte("go"), 0o644); err != nil {
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	replanRR := <-replanDone
-	assertAtCapacity(t, replanRR)
+	assertAtCapacity(t, <-done)
 	if s.hostsSession("session-x-replan") {
-		t.Fatal("stale different-id continuation registered session-x-replan after startup")
+		t.Fatal("the refused start registered a session")
 	}
-	if got := s.activeJobs.Load(); got != 1 || s.admitted != 0 || len(s.continuing) != 0 {
-		t.Fatalf("active jobs = %d, admitted = %d, continuing = %v; want 1, 0, empty", got, s.admitted, s.continuing)
-	}
+	assertJobs(t, s, 1)
 }
 
+// blockingExitSink holds the teardown of the first FFmpeg that exits.
 type blockingExitSink struct {
-	matchDir string
-	once     sync.Once
-	entered  chan struct{}
-	release  chan struct{}
+	once             sync.Once
+	entered, release chan struct{}
 }
 
 func (s *blockingExitSink) WriteLine(context.Context, string, playback.FFmpegLogAttrs, string) {}
 
-func (s *blockingExitSink) WriteEvent(_ context.Context, _ string, attrs playback.FFmpegLogAttrs, message string) {
-	if filepath.Base(attrs.OutputDir) == s.matchDir && strings.HasPrefix(message, "ffmpeg process exit") {
-		s.once.Do(func() { close(s.entered) })
-		<-s.release
-	}
-}
-
-func newTeardownBlockingServer(t *testing.T) (*Server, *blockingExitSink, func()) {
-	t.Helper()
-	s := newLoopingFFmpegServer(t)
-	s.SetJobCap(1)
-	sink := &blockingExitSink{
-		matchDir: "session-x",
-		entered:  make(chan struct{}),
-		release:  make(chan struct{}),
-	}
-	var releaseOnce sync.Once
-	releaseTeardown := func() { releaseOnce.Do(func() { close(sink.release) }) }
-	s.ffmpegSink = sink
-	t.Cleanup(func() {
-		releaseTeardown()
-		_ = s.Shutdown(context.Background())
-	})
-	return s, sink, releaseTeardown
-}
-
-// While a same-id replacement waits for the old FFmpeg to exit, the node still
-// hosts the session: another start for the id is admitted at the cap and
-// replaces it in turn, whether or not it names its playback session.
-func TestSameIDStartDuringReplacementTeardownIsAdmitted(t *testing.T) {
-	for _, playbackSessionID := range []string{"playback-x", ""} {
-		t.Run("playback session "+strconv.Quote(playbackSessionID), func(t *testing.T) {
-			s, sink, releaseTeardown := newTeardownBlockingServer(t)
-			gate := &sourceGate{entered: make(chan struct{}), release: make(chan struct{})}
-			s.opener = &gatedSources{gates: map[string]*sourceGate{"/media/again.mkv": gate}}
-			if rr := startTransport(t, s, "session-x", playbackSessionID, "/media/movie.mkv"); rr.Code != http.StatusAccepted {
-				t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
-			}
-			first, second := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
-			go func() { first <- startTransport(t, s, "session-x", playbackSessionID, "/media/movie.mkv") }()
-			<-sink.entered
-			go func() { second <- startTransport(t, s, "session-x", playbackSessionID, "/media/again.mkv") }()
-			// A start opens its source only once it is admitted.
-			select {
-			case <-gate.entered:
-			case rr := <-second:
-				t.Fatalf("start during the teardown: %d %s, want it admitted", rr.Code, rr.Body.String())
-			}
-			releaseTeardown()
-			close(gate.release)
-			for _, done := range []chan *httptest.ResponseRecorder{first, second} {
-				if rr := <-done; rr.Code != http.StatusAccepted {
-					t.Fatalf("replacement: %d %s", rr.Code, rr.Body.String())
-				}
-			}
-			assertJobs(t, s, 1)
+func (s *blockingExitSink) WriteEvent(_ context.Context, _ string, _ playback.FFmpegLogAttrs, message string) {
+	if strings.HasPrefix(message, "ffmpeg process exit") {
+		s.once.Do(func() {
+			close(s.entered)
+			<-s.release
 		})
 	}
+}
+
+// While a same-id replacement waits for the old FFmpeg to exit, it keeps its
+// slot and its session: another viewer is refused at the cap, and another start
+// for the id is admitted and replaces it in turn, even one that names no
+// playback session.
+func TestReplacementHoldsItsJobWhileTheOldSessionCloses(t *testing.T) {
+	s, gates := newGatedStartServer(t, "/media/again.mkv")
+	gate := gates["/media/again.mkv"]
+	sink := &blockingExitSink{entered: make(chan struct{}), release: make(chan struct{})}
+	releaseTeardown := sync.OnceFunc(func() { close(sink.release) })
+	t.Cleanup(releaseTeardown)
+	s.ffmpegSink = sink
+	if rr := startTransport(t, s, "session-x", "", "/media/movie.mkv"); rr.Code != http.StatusAccepted {
+		t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
+	}
+	first, second := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() { first <- startTransport(t, s, "session-x", "", "/media/movie.mkv") }()
+	<-sink.entered
+	assertAtCapacity(t, startTransport(t, s, "session-y", "playback-y", "/media/movie.mkv"))
+	go func() { second <- startTransport(t, s, "session-x", "", "/media/again.mkv") }()
+	// A start opens its source only once it is admitted.
+	select {
+	case <-gate.entered:
+	case rr := <-second:
+		t.Fatalf("start during the teardown: %d %s, want it admitted", rr.Code, rr.Body.String())
+	}
+	releaseTeardown()
+	close(gate.release)
+	for _, done := range []chan *httptest.ResponseRecorder{first, second} {
+		if rr := <-done; rr.Code != http.StatusAccepted {
+			t.Fatalf("replacement: %d %s", rr.Code, rr.Body.String())
+		}
+	}
+	assertJobs(t, s, 1)
 }

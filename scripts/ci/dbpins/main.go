@@ -9,7 +9,8 @@
 //
 // Each package runs against its own copy of the database (see clone.go), so
 // the database must have no other sessions; -shared runs every package
-// against it directly instead.
+// against it directly instead. -unit also runs every package's tests without a
+// database (see unit.go).
 //
 // Usage (the repository root is the cwd; SILO_TEST_DATABASE_URL names a
 // migrated, disposable database):
@@ -43,27 +44,30 @@ const (
 	apiv2Package  = "./internal/apiv2"
 )
 
-// packageWeights records approximate total CPU-seconds per package so sharding
-// balances runners without splitting moderate packages across every shard, and
-// heavy packages start first on isolated databases.
+// packageWeights records approximate total CPU-seconds per package, counting
+// the compile of its tests where that is large, so sharding balances runners
+// without splitting moderate packages across every shard, and heavy packages
+// start first on isolated databases.
 var packageWeights = map[string]int{
-	backupPackage:                234,
-	"./internal/catalog":         109,
-	"./internal/auth":            64,
-	"./internal/scanner":         62,
-	"./internal/api/handlers":    48,
-	"./internal/metadata":        44,
-	"./cmd/silo":                 26,
-	"./internal/notifications":   24,
-	"./internal/recommendations": 24,
-	"./internal/downloads":       16,
-	"./internal/trickplay":       12,
-	apiv2Package:                 10,
+	backupPackage:                   105,
+	"./internal/api/handlers":       55,
+	"./internal/metadata":           30,
+	"./internal/catalog":            27,
+	"./internal/auth":               23,
+	"./internal/scanner":            23,
+	"./cmd/silo":                    20,
+	"./internal/jellycompat":        15,
+	"./internal/notifications":      11,
+	"./internal/playback/planstore": 11,
+	apiv2Package:                    9,
+	"./internal/historyimport":      6,
 }
 
+// isAPIV2Group reports whether the package is internal/apiv2 or imports it.
 func isAPIV2Group(dir string) bool {
 	switch dir {
-	case apiv2Package, "./cmd/silo", "./internal/api":
+	case apiv2Package, "./cmd/silo", "./internal/api", "./cmd/apiv2-contract-diff", "./cmd/apiv2-openapi",
+		"./internal/contractspec", "./internal/plugins/eventcontract":
 		return true
 	default:
 		return false
@@ -104,6 +108,7 @@ func runMain() int {
 	flag.Var(&lists, "list", "file naming the pinned tests; repeat to run several lists in one pass")
 	shared := flag.Bool("shared", false, "run every package against SILO_TEST_DATABASE_URL instead of a copy of it")
 	shard := flag.String("shard", "all", "package shard to run: all or index/total (one-based)")
+	unit := flag.Bool("unit", false, "also run the shard's share of every package's tests, without a database")
 	flag.Parse()
 	if len(lists) == 0 {
 		lists = listFlag{"scripts/ci/db-pins.txt"}
@@ -114,7 +119,8 @@ func runMain() int {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", err)
 		return 1
 	}
-	pins, err = selectShard(pins, *shard)
+	allPins := pins
+	pins, err = selectShard(allPins, *shard)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "dbpins:", err)
 		return 1
@@ -136,6 +142,20 @@ func runMain() int {
 	// lets them exit before sweeping any leftover database copies.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	var units unitTests
+	compile := compileBinaries
+	if *unit {
+		if template == "" || *shared {
+			fmt.Fprintln(os.Stderr, "dbpins: -unit needs SILO_TEST_DATABASE_URL and cannot run with -shared")
+			return 1
+		}
+		if err := units.runUnlisted(ctx, moduleName, allPins, *shard); err != nil {
+			fmt.Fprintf(os.Stderr, "dbpins: %v\n", err)
+			return 1
+		}
+		compile = units.compile
+	}
 
 	var (
 		res     *results
@@ -161,7 +181,7 @@ func runMain() int {
 			fmt.Fprintf(os.Stderr, "dbpins: %v\n", setupErr)
 			return 1
 		}
-		res, waitErr, readErr = runParallelPins(ctx, pins, moduleName, template, run, max(1, runtime.NumCPU()))
+		res, waitErr, readErr = runParallelPins(ctx, pins, moduleName, template, run, max(1, runtime.NumCPU()), compile)
 	}
 	if readErr != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", readErr)
@@ -170,6 +190,9 @@ func runMain() int {
 
 	report, problems := summarizeRun(res, pins, moduleName, waitErr)
 	fmt.Print(report)
+	if units.failed {
+		fmt.Println("\n::error::a test failed without a database; its output is above the database tests")
+	}
 	if len(problems) > 0 {
 		fmt.Printf("\n::error::%d problem(s) running the pins in %s; a missing or skipped test fails like a failing one\n", len(problems), strings.Join(lists, " and "))
 		for _, problem := range problems {
@@ -178,6 +201,9 @@ func runMain() int {
 		return 1
 	}
 	fmt.Printf("\ndbpins: all %d pins passed\n", len(pins))
+	if units.failed {
+		return 1
+	}
 	return 0
 }
 
@@ -302,31 +328,20 @@ func parseList(data string) ([]pin, error) {
 var slowPinWeights = map[string]int{
 	"TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB":     24,
 	"TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB": 22,
-	"TestUserRestoreDB":                                                   20,
-	"TestFullRestoreOntoAnotherServerDB":                                  16,
-	"TestRestorePluginProvisioningDB":                                     15,
-	"TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB": 15,
-	"TestNodeWritesReachEveryCredentialRegistryDB":                        15,
-	"TestBeforeUpgradeRetriesDB":                                          11,
-	"TestPreparedReplacementRefusesAStaleGuardUnderTheLockDB":             10,
-	"TestEpisodeExactTierCursorAndPlanPostgres":                           9,
-	"TestLocalArtworkChildrenDB":                                          8,
-	"TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB":      7,
-	"TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB":       7,
-	"TestEncryptedS3RoundTripDB":                                          7,
-	"TestPreparedPartyActivationDB":                                       7,
-	"TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB":                   6,
-	"TestFullRestoreOntoTheSameServerDB":                                  6,
-	"TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB":                 6,
-	"TestSelectiveRestoreDB":                                              6,
-	"TestCatalogOverlaySummariesBreakTiesLikeSections":                    6,
-	"TestOverlaySummariesReadWinnersFromRankIndexDB":                      6,
-	"TestPlayableTargetResolverResumesDeepInsideLongSeries":               6,
-	"TestSearchOptimizedAccuracyPostgres":                                 6,
-	"TestRecentTVListNewestReadsRecentArrivalsOnly":                       6,
-	"TestFullRestoreKeepsTheLiveAccountIDSequenceDB":                      5,
-	"TestBackupCommandsReadS3DB":                                          5,
-	"TestBeforeMigrateBackupOnAnOldSchemaDB":                              4,
+	"TestUserRestoreDB":                                   20,
+	"TestFullRestoreOntoAnotherServerDB":                  16,
+	"TestRestorePluginProvisioningDB":                     15,
+	"TestNodeWritesReachEveryCredentialRegistryDB":        15,
+	"TestBeforeUpgradeRetriesDB":                          11,
+	"TestEncryptedS3RoundTripDB":                          7,
+	"TestPreparedPartyActivationDB":                       7,
+	"TestFullRestoreOntoTheSameServerDB":                  6,
+	"TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB": 6,
+	"TestSelectiveRestoreDB":                              6,
+	"TestOverlaySummariesReadWinnersFromRankIndexDB":      6,
+	"TestRecentTVListNewestReadsRecentArrivalsOnly":       6,
+	"TestBackupCommandsReadS3DB":                          5,
+	"TestBeforeMigrateBackupOnAnOldSchemaDB":              4,
 }
 
 type pkgChunk struct {
@@ -337,19 +352,17 @@ type pkgChunk struct {
 
 // Spread packages across runners after validating both complete lists. When 3+
 // shards run and apiv2-importing packages are present alongside others, shard 1
-// runs those packages alone so it restores the dedicated go-test-apiv2 cache
-// while shards 2..N never compile internal/apiv2. Remaining packages only split
-// when a single package exceeds the per-shard target weight, avoiding redundant
-// compilation of moderate packages across every runner.
+// runs those packages alone, so shards 2..N never compile internal/apiv2.
+// Remaining packages only split when a single package exceeds the per-shard
+// target weight, avoiding redundant compilation of moderate packages across
+// every runner.
 func selectShard(pins []pin, shard string) ([]pin, error) {
 	if shard == "all" {
 		return pins, nil
 	}
-	part, total, _ := strings.Cut(shard, "/")
-	number, errNumber := strconv.Atoi(part)
-	count, errCount := strconv.Atoi(total)
-	if errNumber != nil || errCount != nil || number < 1 || number > count {
-		return nil, fmt.Errorf("invalid shard %q: want all or index/total", shard)
+	number, count, err := parseShard(shard)
+	if err != nil {
+		return nil, err
 	}
 	var apiv2Pins, otherPins []pin
 	for _, p := range pins {
@@ -377,6 +390,19 @@ func selectShard(pins []pin, shard string) ([]pin, error) {
 		return nil, fmt.Errorf("shard %s has no tests", shard)
 	}
 	return group, nil
+}
+
+func parseShard(shard string) (number, count int, err error) {
+	if shard == "all" {
+		return 1, 1, nil
+	}
+	part, total, _ := strings.Cut(shard, "/")
+	number, errNumber := strconv.Atoi(part)
+	count, errCount := strconv.Atoi(total)
+	if errNumber != nil || errCount != nil || number < 1 || number > count {
+		return 0, 0, fmt.Errorf("invalid shard %q: want all or index/total", shard)
+	}
+	return number, count, nil
 }
 
 func packShards(pins []pin, workerCount int) [][]pin {

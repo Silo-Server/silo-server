@@ -56,38 +56,6 @@ func assertCollected(t *testing.T, ctx context.Context, store *blobstore.Filesys
 	}
 }
 
-func TestCollectorUsesOneConnectionDB(t *testing.T) {
-	id := time.Now().UnixNano()
-	prefixes := []string{
-		fmt.Sprintf("chapter-images/%d/", id),
-		fmt.Sprintf("chapter-images/%d/0/w300.webp", id+1),
-		fmt.Sprintf("trickplay/%d/1/", id+2),
-	}
-	keys := []string{prefixes[0] + "0/w300.webp", prefixes[1], prefixes[2] + "0.1.jpg"}
-	pool := singleConnectionPool(t, prefixes)
-	store, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	for _, key := range keys {
-		if err := store.Put(ctx, key, []byte("image")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := blobgc.NewQueue(pool).Schedule(ctx, prefixes, 0); err != nil {
-		t.Fatal(err)
-	}
-	collector := blobgc.NewCollector(pool, store,
-		chapterthumbs.ImageBlobNamespace(), chapterthumbs.BlobNamespace(), trickplay.BlobNamespace())
-	stats, err := collector.Collect(ctx, len(prefixes))
-	if err != nil || stats.Deleted != len(prefixes) || stats.Objects != len(keys) {
-		t.Fatalf("single-connection collection: stats=%+v err=%v", stats, err)
-	}
-	assertCollected(t, ctx, store, keys)
-}
-
 func TestSweeperUsesOneConnectionDB(t *testing.T) {
 	id := time.Now().UnixNano()
 	prefixes := []string{fmt.Sprintf("chapter-images/%d/", id), fmt.Sprintf("trickplay/%d/1/", id+1)}

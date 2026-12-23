@@ -324,7 +324,7 @@ func (m *ArtifactManager) Ensure(ctx context.Context, file *models.MediaFile, fo
 
 // ensureResolved persists a target whose executor policy and capability recipe
 // were already frozen. Keeping discovery separate lets quota-serialized callers
-// avoid holding a database lock transaction across remote probes.
+// avoid holding a database lock across remote probes.
 func (m *ArtifactManager) ensureResolved(ctx context.Context, file *models.MediaFile, format string, target playback.PrepareTarget) (*Artifact, error) {
 	a, err := m.newArtifact(file, format, target)
 	if err != nil {
@@ -613,6 +613,19 @@ func (m *ArtifactManager) triggerDrain() {
 		// on the entire queue drain, ffmpeg encodes included.
 		go kick()
 	}
+}
+
+// HasWork reports whether RunOnce or Cleanup has anything to do: a preparation
+// or a waiting download to move along, a remote copy to delete, or periodic
+// storage maintenance, the most frequent of the timed sweeps.
+func (m *ArtifactManager) HasWork(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	due := m.lastStorageSweep.IsZero() || time.Since(m.lastStorageSweep) >= storageMaintenanceInterval
+	m.mu.Unlock()
+	if due {
+		return true, nil
+	}
+	return m.repo.HasQueuedWork(ctx)
 }
 
 // RunOnce repairs queue state and drains pending work before probing ready
