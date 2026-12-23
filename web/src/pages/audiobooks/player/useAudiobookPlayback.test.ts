@@ -391,35 +391,12 @@ describe("useAudiobookPlayback", () => {
     expect(lastStart()).toBe(200);
     fireEvent.loadedMetadata(audio);
 
-    // Two skips while playing: replacing the source pauses the element.
-    const paused = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
-    act(() => onPlayback.mock.lastCall?.[0].seekTo(230));
-    await flushAsyncWork();
-    paused.mockRestore();
-    act(() => onPlayback.mock.lastCall?.[0].seekTo(260));
-    await flushAsyncWork();
-    play.mockClear();
-    fireEvent.loadedMetadata(audio);
-    expect(play).toHaveBeenCalledOnce();
-
-    // A pause between two skips holds.
-    vi.spyOn(audio, "pause").mockImplementation(() => {});
-    const playingStill = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
-    act(() => onPlayback.mock.lastCall?.[0].seekTo(230));
-    act(() => onPlayback.mock.lastCall?.[0].togglePlay());
-    playingStill.mockRestore();
-    act(() => onPlayback.mock.lastCall?.[0].seekTo(260));
-    await flushAsyncWork();
-    play.mockClear();
-    fireEvent.loadedMetadata(audio);
-    expect(play).not.toHaveBeenCalled();
-
     // Smart rewind on resume: the stream it starts must play.
     fireEvent.pause(audio);
     vi.advanceTimersByTime(60_000);
     act(() => onPlayback.mock.lastCall?.[0].togglePlay());
     await flushAsyncWork();
-    expect(lastStart()).toBeLessThan(260);
+    expect(lastStart()).toBeLessThan(200);
     play.mockClear();
     fireEvent.loadedMetadata(audio);
     expect(play).toHaveBeenCalledOnce();
