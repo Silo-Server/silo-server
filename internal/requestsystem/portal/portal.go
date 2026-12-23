@@ -4,7 +4,6 @@
 package portal
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -85,9 +84,9 @@ type Access interface {
 	// WithinRatingLimits returns which titles are within the viewer's rating
 	// limit.
 	WithinRatingLimits(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
-	// WithinCeiling reports whether a title with this rating is within the
-	// viewer's rating limit, false for one without.
-	WithinCeiling(ctx context.Context, viewer mediarequests.Viewer, rating string) (bool, error)
+	// WithinCeiling reports which of these ratings are within the viewer's
+	// rating limit, false for an empty one.
+	WithinCeiling(ctx context.Context, viewer mediarequests.Viewer, ratings ...string) ([]bool, error)
 	// OpenTitles returns which titles the built-in system has an open request for.
 	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 }
@@ -568,14 +567,14 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	return s.titles(ctx, system, viewer, asked)
 }
 
-// titles answers for titles whose rating is known, or taken from a request for
-// them.
+// titles answers for titles whose rating is known, or taken from the requests
+// for them.
 func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, asked []rated) ([]Title, error) {
 	titles := make([]*pluginv1.RequestTitle, len(asked))
 	for i, one := range asked {
 		titles[i] = one.title
 	}
-	found, err := s.records.TitleRecords(ctx, system.Owner, titles)
+	found, err := s.titleRecords(ctx, system, titles)
 	if err != nil {
 		return nil, err
 	}
@@ -594,13 +593,9 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 		return nil, err
 	}
 	keys := []mediarequests.WatchlistKey{}
-	for i, title := range titles {
-		if silosOwn(title.GetMediaType()) {
+	for _, title := range titles {
+		if requestsystem.LooksUp(title.GetMediaType()) {
 			keys = append(keys, titleKey(title))
-			continue
-		}
-		for _, record := range found[i] {
-			asked[i].rating = cmp.Or(asked[i].rating, own.sources[record.GetId()].ContentRating)
 		}
 	}
 	builtIn, err := s.access.OpenTitles(ctx, keys)
@@ -615,25 +610,58 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
-		out[i].BuiltInOpen = silosOwn(title.GetMediaType()) && builtIn[titleKey(title)]
+		// Editions of a book can be rated apart, so each request is held to
+		// its own rating.
+		within := slices.Repeat([]bool{suitable[i]}, len(found[i]))
+		if allowed && !requestsystem.LooksUp(title.GetMediaType()) && len(found[i]) > 0 {
+			if within, err = s.recordsWithin(ctx, viewer, own, found[i]); err != nil {
+				return nil, err
+			}
+			suitable[i] = suitable[i] || asked[i].rating == "" && !slices.Contains(within, false)
+		}
+		out[i].BuiltInOpen = requestsystem.LooksUp(title.GetMediaType()) && builtIn[titleKey(title)]
 		out[i].Requestable = suitable[i] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
-		for _, record := range found[i] {
-			shown := s.show(own, grants, record)
-			if shown == nil {
-				// Someone else asked. What is on its way is no secret; who
-				// asked and why it was declined is.
-				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED || !suitable[i] {
-					continue
-				}
-				shown = &Record{RequestRecord: &pluginv1.RequestRecord{
-					Title: record.GetTitle(), Seasons: record.GetSeasons(), Phase: record.GetPhase(), Label: record.GetLabel(), Parts: record.GetParts(),
-				}}
-			}
-			out[i].Records = append(out[i].Records, shown)
-		}
+		out[i].Records = s.showTitle(own, grants, found[i], within)
 	}
 	return out, nil
+}
+
+// titleRecords returns the requests for each title.
+func (s *Service) titleRecords(ctx context.Context, system *System, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error) {
+	found, err := s.records.TitleRecords(ctx, system.Owner, titles)
+	if err != nil {
+		return nil, err
+	}
+	for i, title := range titles {
+		if !requestsystem.LooksUp(title.GetMediaType()) {
+			// The records share one of the IDs the client gave, which may be
+			// those of two titles.
+			found[i] = slices.DeleteFunc(found[i], func(record *pluginv1.RequestRecord) bool { return !requestsystem.SameTitle(title, record.GetTitle()) })
+		}
+	}
+	return found, nil
+}
+
+// showTitle returns what the viewer may see of a title's requests. within says
+// which are within their rating limit.
+func (s *Service) showTitle(own reach, grants held, records []*pluginv1.RequestRecord, within []bool) []*Record {
+	var out []*Record
+	for i, record := range records {
+		shown := s.show(own, grants, record)
+		if shown == nil {
+			// Someone else asked. What is on its way is no secret; who asked
+			// and why it was declined is.
+			if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED || !within[i] {
+				continue
+			}
+			shown = &Record{RequestRecord: &pluginv1.RequestRecord{
+				Title: record.GetTitle(), Seasons: record.GetSeasons(), Phase: record.GetPhase(), Label: record.GetLabel(), Parts: record.GetParts(),
+			}}
+		}
+		out = append(out, shown)
+	}
+	return out
 }
 
 // Action is one thing a person wants done.
@@ -675,7 +703,7 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	}
 	if action.Kind == kindCreate {
 		req.Title = &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: action.ExternalIDs}
-		if silosOwn(action.MediaType) {
+		if requestsystem.LooksUp(action.MediaType) {
 			req.Title.ExternalIds = map[string]string{"tmdb": strconv.Itoa(action.TMDBID)}
 		}
 	} else {

@@ -96,6 +96,19 @@ func (l layers) same(other layers) bool {
 type Policy struct {
 	admin  bool
 	layers map[Key]layers
+	// group and account say which of the two the request limits of each scope
+	// set themselves. That overrules what a scope around it says of a media type.
+	group, account speaks
+}
+
+// speaks says whether request limits set an approval and a limit.
+type speaks struct{ approval, limit bool }
+
+func speaksOf(approval requests.ApprovalMode, limit requests.LimitMode) speaks {
+	return speaks{
+		approval: approval != "" && approval != requests.ApprovalModeInherit,
+		limit:    limit != "" && limit != requests.LimitModeInherit,
+	}
 }
 
 // allowance is one permission after its layers. A nil limit is none.
@@ -145,9 +158,10 @@ func (p Policy) WiderThan(live Policy) bool {
 	wider := func(k Key) bool {
 		if k.Permission == requestsystem.PermissionRequest {
 			// What such a setting comes to depends on the request settings and
-			// limits beneath it, which are compared elsewhere. Any difference
-			// may be a wider one.
-			return !p.layers[k].same(live.layers[k])
+			// limits beneath it. What those come to is compared elsewhere, and
+			// here only whether they overrule it. Any difference may be a wider
+			// one.
+			return p.group != live.group || p.account != live.account || !p.layers[k].same(live.layers[k])
 		}
 		for _, primary := range []bool{true, false} {
 			mine, theirs := p.allowance(k, primary), live.allowance(k, primary)

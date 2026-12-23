@@ -267,4 +267,8 @@ func TestAvailableOfAnUntrackedTypeDB(t *testing.T) {
 	w.exec(`UPDATE request_system_records SET media_type = 'music', external_ids = '{"musicbrainz": "1"}', content_rating = 'PG' WHERE id = $1`, w.record)
 	w.must("requester", "available", "here")
 	w.expect("nothing to look for in the library", w.who, "request.fulfilled")
+	rows, err := w.system.Deliveries.RecentUnread(t.Context(), w.who.AccountID, w.who.ProfileID, 1)
+	if err != nil || len(rows) != 1 || notifications.BuildNotificationDisplay(rows[0]).Title != "Film is now available" {
+		t.Fatalf("the notice does not name the title: %+v, %v", rows, err)
+	}
 }

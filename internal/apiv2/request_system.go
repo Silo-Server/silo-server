@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
@@ -82,7 +81,7 @@ type RequestSystemTitleRef struct {
 // title is the title the reference names, or a problem at the location in.
 func (ref RequestSystemTitleRef) title(in string) (*pluginv1.RequestTitle, *Problem) {
 	out := &pluginv1.RequestTitle{MediaType: ref.MediaType, ExternalIds: ref.ExternalIDs}
-	if ref.MediaType == contract.MediaMovie || ref.MediaType == contract.MediaSeries {
+	if requestsystem.LooksUp(ref.MediaType) {
 		if ref.TMDBID <= 0 {
 			return nil, validationProblem(in+".tmdb_id", "required", "A movie or series is named by its tmdb_id.")
 		}
@@ -398,7 +397,7 @@ func requestSystemStateOf(title portal.Title) RequestSystemTitleState {
 // requestSystemRefOf is how a client names the title.
 func requestSystemRefOf(title *pluginv1.RequestTitle) RequestSystemTitleRef {
 	out := RequestSystemTitleRef{MediaType: title.GetMediaType()}
-	if out.MediaType == contract.MediaMovie || out.MediaType == contract.MediaSeries {
+	if requestsystem.LooksUp(out.MediaType) {
 		out.TMDBID, _ = strconv.Atoi(title.GetExternalIds()["tmdb"])
 	} else {
 		out.ExternalIDs = title.GetExternalIds()

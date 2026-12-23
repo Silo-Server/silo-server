@@ -17,10 +17,6 @@ import (
 // Silo looks movies and series up itself. Titles of any other type come from
 // the plugin, which finds them, names them and says how they are rated.
 
-func silosOwn(mediaType string) bool {
-	return mediaType == contract.MediaMovie || mediaType == contract.MediaSeries
-}
-
 // types are the media types there can be requests of, with those the plugin
 // took once and no longer does.
 func (s *System) types() []string {
@@ -39,7 +35,7 @@ type rated struct {
 func (s *Service) withinLimits(ctx context.Context, viewer Viewer, titles []rated) ([]bool, error) {
 	var own []mediarequests.WatchlistKey
 	for _, one := range titles {
-		if silosOwn(one.title.GetMediaType()) {
+		if requestsystem.LooksUp(one.title.GetMediaType()) {
 			own = append(own, titleKey(one.title))
 		}
 	}
@@ -50,15 +46,33 @@ func (s *Service) withinLimits(ctx context.Context, viewer Viewer, titles []rate
 			return nil, err
 		}
 	}
-	out := make([]bool, len(titles))
+	ratings := make([]string, len(titles))
 	for i, one := range titles {
-		if silosOwn(one.title.GetMediaType()) {
-			out[i] = within[titleKey(one.title)]
-		} else if out[i], err = s.access.WithinCeiling(ctx, viewer.Viewer, one.rating); err != nil {
+		ratings[i] = one.rating
+	}
+	var out []bool
+	if len(own) < len(titles) {
+		if out, err = s.access.WithinCeiling(ctx, viewer.Viewer, ratings...); err != nil {
 			return nil, err
+		}
+	} else {
+		out = make([]bool, len(titles))
+	}
+	for i, one := range titles {
+		if requestsystem.LooksUp(one.title.GetMediaType()) {
+			out[i] = within[titleKey(one.title)]
 		}
 	}
 	return out, nil
+}
+
+// recordsWithin is withinLimits for requests, by the rating each was made with.
+func (s *Service) recordsWithin(ctx context.Context, viewer Viewer, own reach, records []*pluginv1.RequestRecord) ([]bool, error) {
+	titles := make([]rated, len(records))
+	for i, record := range records {
+		titles[i] = rated{record.GetTitle(), own.sources[record.GetId()].ContentRating}
+	}
+	return s.withinLimits(ctx, viewer, titles)
 }
 
 // wanted is the title of a create as Silo or the plugin knows it.
@@ -75,7 +89,7 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 	if !slices.Contains(system.MediaTypes, action.MediaType) {
 		return nil, nil, ErrUnsupported
 	}
-	if !silosOwn(action.MediaType) {
+	if !requestsystem.LooksUp(action.MediaType) {
 		return s.foundTitle(ctx, system, viewer, action)
 	}
 	title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(action.MediaType), action.TMDBID)
@@ -136,7 +150,7 @@ func (s *Service) foundTitle(ctx context.Context, system *System, viewer Viewer,
 	if err != nil {
 		return nil, nil, err
 	}
-	if !within {
+	if !within[0] {
 		return nil, nil, ErrForbidden
 	}
 	return &wanted{title: match.GetTitle(), source: requestsystem.Source{
@@ -147,14 +161,14 @@ func (s *Service) foundTitle(ctx context.Context, system *System, viewer Viewer,
 // checkTitleAccess checks that the viewer may ask for more of a title they
 // requested before.
 func (s *Service) checkTitleAccess(ctx context.Context, viewer Viewer, title *pluginv1.RequestTitle, rating string) error {
-	if key := titleKey(title); silosOwn(title.GetMediaType()) {
+	if key := titleKey(title); requestsystem.LooksUp(title.GetMediaType()) {
 		return s.access.CheckTitleAccess(ctx, viewer.Viewer, key.MediaType, key.TMDBID)
 	}
 	if err := s.access.CheckRequestAccess(ctx, viewer.Viewer); err != nil {
 		return err
 	}
 	within, err := s.access.WithinCeiling(ctx, viewer.Viewer, rating)
-	if err == nil && !within {
+	if err == nil && !within[0] {
 		err = ErrForbidden
 	}
 	return err
@@ -190,7 +204,7 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, mediaType, query, p
 	if err != nil {
 		return nil, "", err
 	}
-	if silosOwn(mediaType) || !slices.Contains(system.MediaTypes, mediaType) {
+	if requestsystem.LooksUp(mediaType) || !slices.Contains(system.MediaTypes, mediaType) {
 		return nil, "", ErrUnsupported
 	}
 	if !system.Ready {

@@ -136,6 +136,32 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 }
 
 // The first answer is the answer, and a commit outranks a failure to say so.
+// A repeated request for a title the plugin finds is told by the IDs the client
+// sent, whatever the plugin knew beside them, also when one of them is TMDB's.
+func TestRepeatedRequestForAFoundTitleDB(t *testing.T) {
+	w := newWorld(t)
+	who, key := w.person(basic()), uuid.NewString()
+	asked := map[string]string{"tmdb": "10", "house": "a"}
+	sent := request(waiting)
+	sent.Title = &pluginv1.RequestTitle{MediaType: "collection", ExternalIds: asked}
+	found := request(waiting)
+	found.Title = &pluginv1.RequestTitle{MediaType: "collection", ExternalIds: map[string]string{"tmdb": "10", "house": "a", "other": "b"}, Name: "Collection"}
+
+	start, err := w.store.StartAction(t.Context(), w.owner, action(who, create, found, key), requestsystem.Source{AskedIDs: asked}, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := w.must(start.Token, creating(found))
+	got, err := w.store.Answered(t.Context(), w.owner, action(who, create, sent, key), requestsystem.Source{})
+	if err != nil || !slices.Equal(got.GetDone().GetRecordIds(), []string{made.GetId()}) {
+		t.Fatalf("a repeated request = %v, %v; want the first one's answer", got, err)
+	}
+	sent.Title.ExternalIds = map[string]string{"tmdb": "10", "house": "z"}
+	if _, err := w.store.Answered(t.Context(), w.owner, action(who, create, sent, key), requestsystem.Source{}); !errors.Is(err, requestsystem.ErrKeyReused) {
+		t.Fatalf("another title under the same key = %v", err)
+	}
+}
+
 func TestFinishActionKeepsTheFirstResultDB(t *testing.T) {
 	w := newWorld(t)
 	who := w.person(basic())

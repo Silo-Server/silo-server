@@ -9,6 +9,8 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
+
+	"github.com/Silo-Server/silo-server/internal/bookid"
 )
 
 // Limits of one call and one record. The contract names the first three; the
@@ -42,6 +44,13 @@ func validKey(s string) bool {
 	return s != "" && len(s) <= maxKeyBytes && s == strings.TrimSpace(s) && !strings.ContainsRune(s, 0)
 }
 
+// LooksUp reports whether Silo looks titles of this media type up itself, by
+// their TMDB ID. Any other type is the plugin's to find, even one it names by a
+// TMDB ID too.
+func LooksUp(mediaType string) bool {
+	return mediaType == contract.MediaMovie || mediaType == contract.MediaSeries
+}
+
 // TitleKeys returns the lookup keys of a title, sorted, one per external ID.
 // A title it cannot use has none.
 func TitleKeys(title *pluginv1.RequestTitle) []string {
@@ -57,7 +66,8 @@ func TitleKeys(title *pluginv1.RequestTitle) []string {
 		if !validKey(provider) || strings.Contains(provider, ":") || !validKey(id) {
 			return nil
 		}
-		keys = append(keys, mediaType+":"+provider+":"+id)
+		// The same ISBN can be written with ten digits or with hyphens.
+		keys = append(keys, mediaType+":"+provider+":"+bookid.CanonicalProviderID(provider, id))
 	}
 	slices.Sort(keys)
 	return keys

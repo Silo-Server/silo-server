@@ -48,8 +48,6 @@ type person struct {
 	blocked  bool
 	closed   bool
 	request  requests.EffectivePolicy
-	group    *requests.GroupLimit
-	own      *requests.UserLimit
 	policy   Policy
 	narrowed Narrowing
 	declared []Declared
@@ -143,16 +141,18 @@ func scanPerson(line pgx.CollectableRow) (*person, error) {
 	if grouped {
 		groupPolicy = &access.GroupPolicy{RequestsAllowed: *groupAllows}
 	}
+	var ownLimit *requests.UserLimit
 	if own.limit != nil {
-		out.own = &requests.UserLimit{LimitMode: requests.LimitMode(*own.limit), MaxRequests: own.max, WindowDays: own.days,
+		ownLimit = &requests.UserLimit{LimitMode: requests.LimitMode(*own.limit), MaxRequests: own.max, WindowDays: own.days,
 			ApprovalMode: requests.ApprovalMode(*own.approval)}
 	}
+	var groupLimit *requests.GroupLimit
 	if grouped && group.limit != nil {
-		out.group = &requests.GroupLimit{LimitMode: requests.LimitMode(*group.limit), MaxRequests: group.max, WindowDays: group.days,
+		groupLimit = &requests.GroupLimit{LimitMode: requests.LimitMode(*group.limit), MaxRequests: group.max, WindowDays: group.days,
 			ApprovalMode: requests.ApprovalMode(*group.approval)}
 	}
 	allowed := access.ApplyGroupPolicy(&user, groupPolicy).RequestsAllowed
-	out.request = requests.LayeredPolicy(settings, allowed, out.group, out.own, out.admin)
+	out.request = requests.LayeredPolicy(settings, allowed, groupLimit, ownLimit, out.admin)
 	out.blocked, out.closed = out.blocked || out.request.Blocked, !out.request.RequestsEnabled
 
 	var rows []row
@@ -168,6 +168,12 @@ func scanPerson(line pgx.CollectableRow) (*person, error) {
 	}
 	out.declared, out.types = system.Permissions, knownTypes(system.Names)
 	policy, profiles := divide(rows, out.admin, grouped)
+	if groupLimit != nil {
+		policy.group = speaksOf(groupLimit.ApprovalMode, groupLimit.LimitMode)
+	}
+	if ownLimit != nil {
+		policy.account = speaksOf(ownLimit.ApprovalMode, ownLimit.LimitMode)
+	}
 	out.policy, out.narrowed = policy, profiles[out.ProfileID]
 	return &out, nil
 }
@@ -229,24 +235,16 @@ func (p *person) requesting(mediaType string) holding {
 		// holds an administrator back.
 		set.server, set.group = Setting{}, Setting{}
 	}
-	layers := []struct {
-		approval requests.ApprovalMode
-		limit    requests.LimitMode
-		own      Setting
-	}{{own: set.server}, {own: set.group}, {own: set.account}}
-	if p.group != nil {
-		layers[1].approval, layers[1].limit = p.group.ApprovalMode, p.group.LimitMode
-	}
-	if p.own != nil {
-		layers[2].approval, layers[2].limit = p.own.ApprovalMode, p.own.LimitMode
-	}
 	var said Setting // what the settings for the type come to
-	for _, layer := range layers {
+	for _, layer := range []struct {
+		speaks
+		own Setting
+	}{{own: set.server}, {p.policy.group, set.group}, {p.policy.account, set.account}} {
 		// The limits of a nearer scope speak for every type.
-		if layer.approval != "" && layer.approval != requests.ApprovalModeInherit {
+		if layer.approval {
 			said.Level = LevelInherit
 		}
-		if layer.limit != "" && layer.limit != requests.LimitModeInherit {
+		if layer.limit {
 			said.LimitMode = requests.LimitModeInherit
 		}
 		if layer.own.Level.set() {

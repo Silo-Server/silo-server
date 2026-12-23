@@ -2,6 +2,7 @@ package requestsystem_test
 
 import (
 	"context"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -100,6 +101,25 @@ func TestRetryCreatesOnlyForItsRequesterDB(t *testing.T) {
 	w.invalid(w.act(helper, retry, record), creating(request(waiting)))
 	if again := w.must(w.act(who, retry, record), creating(request(waiting))); again.GetAccountId() != record.GetAccountId() {
 		t.Fatalf("the new request is %v", again)
+	}
+}
+
+// Asking again for a title the plugin found keeps what Silo was told of it: a
+// request without its rating is hidden from everyone with a rating limit.
+func TestAskingAgainKeepsTheRatingDB(t *testing.T) {
+	w := newWorld(t)
+	who, album := w.person(basic()), request(waiting)
+	album.Title = &pluginv1.RequestTitle{MediaType: "music", ExternalIds: map[string]string{"house": "a"}, Name: "Album"}
+	told := requestsystem.Source{ImageURL: "https://covers.example.test/1", ContentRating: "PG"}
+	start, err := w.store.StartAction(t.Context(), w.owner, action(who, create, album, uuid.NewString()), told, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := w.must(start.Token, creating(album))
+	again := w.must(w.act(who, retry, first), creating(album))
+	kept, err := w.store.Sources(t.Context(), w.owner, []string{again.GetId()})
+	if err != nil || !reflect.DeepEqual(kept[again.GetId()], told) || again.GetId() == first.GetId() {
+		t.Fatalf("the new request has %+v, %v; want %+v", kept[again.GetId()], err, told)
 	}
 }
 

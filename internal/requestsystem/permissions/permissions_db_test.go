@@ -498,6 +498,22 @@ func TestRequestRuleComparedDB(t *testing.T) {
 	if !open.WiderThan(closed) || closed.WiderThan(read()) || open.WiderThan(open) {
 		t.Fatal("a setting that turns series off is not told from none")
 	}
+
+	// An approval or a limit of the account's own overrules what the server
+	// says of a type. Without it the same settings allow more, though the
+	// request limits alone come to the same.
+	w.server(true, false, 5)
+	w.set(account(who))
+	w.set(scope{}, limited(say("request", movie, allowed), 50, 7))
+	loose := read()
+	for _, own := range []string{`'inherit', NULL, NULL, 'manual'`, `'custom', 5, 7, 'inherit'`} {
+		w.exec(`INSERT INTO request_user_limits (user_id, limit_mode, max_requests, window_days, approval_mode) VALUES ($1, `+own+`)`, who.AccountID)
+		strict := read()
+		if !loose.WiderThan(strict) || strict.WiderThan(read()) {
+			t.Errorf("without %s of its own the account is not seen to be allowed more", own)
+		}
+		w.exec(`DELETE FROM request_user_limits WHERE user_id = $1`, who.AccountID)
+	}
 }
 
 // actFor starts a create for the movie fresh will number next.

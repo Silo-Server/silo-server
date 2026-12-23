@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
@@ -192,7 +193,8 @@ func ResolveProviderIDsOn(ctx context.Context, q rowQuerier, aliases []ProviderA
 	mediaTypes, providers, ids := make([]string, len(aliases)), make([]string, len(aliases)), make([]string, len(aliases))
 	for i, alias := range aliases {
 		keys[i], mediaTypes[i] = alias.Key, alias.MediaType
-		providers[i], ids[i] = strings.ToLower(strings.TrimSpace(alias.Provider)), strings.TrimSpace(alias.ProviderID)
+		providers[i] = strings.ToLower(strings.TrimSpace(alias.Provider))
+		ids[i] = bookid.CanonicalProviderID(providers[i], strings.TrimSpace(alias.ProviderID)) // as the catalog stores it
 	}
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT r.key, mi.content_id

@@ -232,7 +232,7 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 	for _, t := range titles {
 		byID[t.id] = t
 		t.knowledge.reported = copies{}
-		if mediaType := t.request.GetMediaType(); t.delivered && (mediaType == mediaMovie || mediaType == mediaSeries) {
+		if t.delivered && requestsystem.LooksUp(t.request.GetMediaType()) {
 			t.knowledge.reported[something] = true
 		}
 	}

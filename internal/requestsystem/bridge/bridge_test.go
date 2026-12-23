@@ -46,6 +46,7 @@ type both struct {
 	left      []int    // titles reported as off the watchlist
 	watchlist bool
 	room      int             // requests the profile has left
+	full      string          // a media type with no room of its own
 	before    map[int]bool    // titles the profile asked the built-in system for
 	ofPlugins map[string]bool // keys of titles it asked any plugin for
 }
@@ -70,8 +71,8 @@ func (b *both) RequestedBefore(_ context.Context, _ mediarequests.Viewer, titles
 	}
 	return out, nil
 }
-func (b *both) HasRoom(context.Context, portal.Viewer, string) (bool, error) {
-	return len(b.acted) < b.room, nil
+func (b *both) HasRoom(_ context.Context, _ portal.Viewer, mediaType string) (bool, error) {
+	return len(b.acted) < b.room && mediaType != b.full, nil
 }
 func (b *both) RequestQueuedWatchlistTitles(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) error {
 	for _, title := range titles {
@@ -187,12 +188,15 @@ func record(tmdb int, phase pluginv1.RequestPhase, approval pluginv1.RequestAppr
 
 // Older clients read the plugin's requests in the states they know. A title
 // that was deleted after it arrived leaves their list: they would show it as
-// on its way for good.
+// on its way for good. So does one for a type they do not know, though the
+// plugin names it by a TMDB ID.
 func TestOlderClientsReadStates(t *testing.T) {
+	collection := record(10, waiting, pending)
+	collection.Title.MediaType = "collection"
 	b := &both{library: map[int]string{5: "content"}, records: map[int][]*portal.Record{
 		1: {record(1, waiting, pending)}, 2: {record(2, waiting, granted)}, 3: {record(3, working, granted)},
 		5: {record(5, phaseDone, granted)}, 6: {record(6, phaseEnded, declined)}, 7: {record(7, phaseEnded, granted)}, 8: {record(8, phaseRemoved, granted)},
-		9: {record(9, pluginv1.RequestPhase_REQUEST_PHASE_ATTENTION, granted)},
+		9: {record(9, pluginv1.RequestPhase_REQUEST_PHASE_ATTENTION, granted)}, 10: {collection},
 	}, oldList: []*mediarequests.Request{{ID: "77", TMDBID: 77, Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive, CreatedAt: time.Unix(1004, 0)}}}
 	got, err := b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 50})
 	if err != nil {
@@ -371,6 +375,14 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	if err := b.service().RequestQueuedWatchlistTitles(t.Context(), me, queue); err != nil || len(b.acted) != 2 {
 		t.Fatalf("with 2 requests left: asked %d times, %v", len(b.acted), err)
 	}
+
+	// Movies with no room left of their own do not hold back a series.
+	b.room, b.full, b.acted = 9, "movie", nil
+	mixed := append(slices.Clone(queue), mediarequests.WatchlistTitle{MediaType: mediarequests.MediaTypeSeries, TMDBID: 20})
+	if err := b.service().RequestQueuedWatchlistTitles(t.Context(), me, mixed); err != nil || len(b.acted) != 1 || b.acted[0].TMDBID != 20 {
+		t.Fatalf("with no movies left: asked for %v, %v; want the series", b.acted, err)
+	}
+	b.full = ""
 
 	// The built-in system does not know what a plugin was asked for.
 	b.inactive = true

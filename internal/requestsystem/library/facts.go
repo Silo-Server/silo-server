@@ -367,7 +367,7 @@ func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle, e
 			continue
 		}
 		into := &books
-		if out[i].mediaType == mediaMovie || out[i].mediaType == mediaSeries {
+		if requestsystem.LooksUp(out[i].mediaType) {
 			into = &aliases
 		}
 		for provider, id := range title.GetExternalIds() {

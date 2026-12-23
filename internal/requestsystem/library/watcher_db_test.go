@@ -379,3 +379,25 @@ func TestOtherTypesDB(t *testing.T) {
 	w.pass(Grace)
 	w.news("after the grace", book)
 }
+
+// A plugin may write an ISBN with ten digits or hyphens. The catalog keeps
+// thirteen digits.
+func TestBookIsFoundByAnyFormOfItsISBNDB(t *testing.T) {
+	w := newWorld(t)
+	books := w.library("ebooks")
+	stored := &pluginv1.RequestTitle{MediaType: "ebook", ExternalIds: map[string]string{"isbn": "9780306406157"}}
+	w.file(books, w.item(books, stored), "")
+	written := []string{"0-306-40615-2", "978-0-306-40615-7", "9780306406157"}
+	for i, facts := range w.ask(requestsystem.Person{}, bookWith(written[0]), bookWith(written[1]), bookWith(written[2])).GetTitles() {
+		if !facts.GetPresent() {
+			t.Errorf("not found by %s", written[i])
+		}
+		if !requestsystem.SameTitle(bookWith(written[i]), stored) {
+			t.Errorf("%s names another title", written[i])
+		}
+	}
+}
+
+func bookWith(isbn string) *pluginv1.RequestTitle {
+	return &pluginv1.RequestTitle{MediaType: "ebook", ExternalIds: map[string]string{"isbn": isbn}, Name: "Book"}
+}

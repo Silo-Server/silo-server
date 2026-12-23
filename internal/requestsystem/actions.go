@@ -278,7 +278,7 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 	same.ActToken, same.TitleSeasons, same.TitleFacts = "", nil, nil // looked up, like the title's name
 	// A title's name and other IDs come from lookups that can change or fail.
 	asked := source.AskedIDs
-	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" && asked == nil {
+	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" && LooksUp(same.GetTitle().GetMediaType()) {
 		asked = map[string]string{"tmdb": tmdb}
 	}
 	if asked != nil && same.GetTitle() != nil {
@@ -296,12 +296,16 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 
 func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *action, lease time.Duration) (ActionStart, error) {
 	if next.kind != kindCreate {
+		// A new request made by asking again is for the same title, so it has
+		// the same picture and rating.
+		//
 		// An older client does not say which revision it showed; the current
 		// one is the closest. Nobody saw a later one than there is.
 		var current int64
 		err := tx.QueryRow(ctx, `
-			SELECT revision, title_keys FROM request_system_records WHERE plugin_id = $1 AND capability_id = $2 AND id = $3`,
-			owner.PluginID, owner.CapabilityID, next.recordID).Scan(&current, &next.titleKeys)
+			SELECT revision, title_keys, poster_path, image_url, content_rating FROM request_system_records
+			WHERE plugin_id = $1 AND capability_id = $2 AND id = $3`, owner.PluginID, owner.CapabilityID, next.recordID).
+			Scan(&current, &next.titleKeys, &next.source.PosterPath, &next.source.ImageURL, &next.source.ContentRating)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return ActionStart{}, fmt.Errorf("reading the record of an action: %w", err)
 		}

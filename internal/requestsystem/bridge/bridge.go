@@ -166,7 +166,7 @@ func requestOf(record *portal.Record) *mediarequests.Request {
 	}
 	ids := record.GetTitle().GetExternalIds()
 	tmdb, _ := strconv.Atoi(ids["tmdb"])
-	if tmdb <= 0 { // such a client knows movies and series by it, and nothing else
+	if tmdb <= 0 || !requestsystem.LooksUp(record.GetTitle().GetMediaType()) { // all such a client knows
 		return nil
 	}
 	account, _ := strconv.Atoi(record.GetAccountId())
@@ -649,8 +649,8 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer media
 			if err != nil {
 				return answer(err)
 			}
-			if !room {
-				return nil
+			if !room { // of this media type; another can have its own limit
+				continue
 			}
 			if _, err := s.RequestFromWatchlist(ctx, viewer, t); err != nil {
 				return err

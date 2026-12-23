@@ -40,7 +40,7 @@ func (c Cursor) Encode() string {
 const deliveryRowSelect = `
 	SELECT d.id, d.release_event_id, d.user_id, d.profile_id, d.library_id, d.series_id, d.episode_id,
 	       d.type, d.reason_flags, d.status, d.read_at, d.delivered_at, d.created_at,
-	       COALESCE(s.title, '') AS series_title,
+	       COALESCE(s.title, CASE WHEN d.type = 'request.fulfilled' THEN d.reason_flags ->> 'title' END, '') AS series_title,
 	       COALESCE(e.title, '') AS episode_title,
 	       e.season_number, e.episode_number,
 	       COALESCE(s.poster_path, '') AS poster_path,

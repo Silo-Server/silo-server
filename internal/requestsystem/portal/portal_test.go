@@ -1,6 +1,7 @@
 package portal_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ type desk struct {
 	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
 	ceiling      string                              // the only rating the viewer may see
 	rating       string                              // of every record
+	ratings      map[string]string                   // of some records, by ID
 	finds        []*pluginv1.RequestTitleMatch       // what the plugin finds
 	looked       []*pluginv1.FindRequestTitlesRequest
 	source       requestsystem.Source // of the last action
@@ -59,8 +61,12 @@ func (d *desk) Active(context.Context) (*portal.System, error) { return d.system
 func (d *desk) Plugin(context.Context, requestsystem.Owner) (requestsystem.Plugin, error) {
 	return finder{desk: d}, nil
 }
-func (d *desk) WithinCeiling(_ context.Context, _ mediarequests.Viewer, rating string) (bool, error) {
-	return d.ceiling == "" || rating == d.ceiling, nil
+func (d *desk) WithinCeiling(_ context.Context, _ mediarequests.Viewer, ratings ...string) ([]bool, error) {
+	out := make([]bool, len(ratings))
+	for i, rating := range ratings {
+		out[i] = d.ceiling == "" || rating == d.ceiling
+	}
+	return out, nil
 }
 
 // finder is the plugin as a source of titles.
@@ -93,7 +99,7 @@ func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error
 func (d *desk) Sources(_ context.Context, _ requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error) {
 	out := map[string]requestsystem.Source{}
 	for _, id := range ids {
-		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: d.rating}
+		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: cmp.Or(d.ratings[id], d.rating)}
 	}
 	return out, nil
 }
@@ -740,6 +746,40 @@ func TestTitlesOfAnyType(t *testing.T) {
 		}
 		if _, err := s.Act(t.Context(), viewer(requester, "one"), again); (err == nil) != open {
 			t.Errorf("limit %s, asking for more: %v", ceiling, err)
+		}
+	}
+}
+
+// A profile with a rating limit learns of someone else's request only when
+// that one is within it, whatever else shares an ID or was asked for with it.
+func TestLimitedProfileSeesNoEditionAboveItsLimit(t *testing.T) {
+	d, s := newDesk()
+	d.system.MediaTypes, d.ceiling, d.ratings = []string{"music"}, "PG", map[string]string{"adult": "R", "family": "PG", "unrelated": "PG"}
+	edition := func(id string, ids map[string]string) *pluginv1.RequestRecord {
+		return &pluginv1.RequestRecord{Id: id, AccountId: "9", ProfileId: "else", Phase: pluginv1.RequestPhase_REQUEST_PHASE_WORKING,
+			Title: &pluginv1.RequestTitle{MediaType: "music", ExternalIds: ids, Name: id}}
+	}
+	d.records = []*pluginv1.RequestRecord{
+		edition("family", map[string]string{"album": "1", "press": "a"}), edition("adult", map[string]string{"album": "1", "press": "b"}),
+		edition("unrelated", map[string]string{"album": "2", "press": "c"}),
+	}
+	for name, tc := range map[string]struct {
+		ids  map[string]string
+		want []string
+	}{
+		"two editions of one album": {map[string]string{"album": "1"}, []string{"family"}},
+		"the IDs of two titles":     {map[string]string{"album": "1", "press": "c"}, nil},
+	} {
+		cards, err := s.Titles(t.Context(), viewer(requester, "one"), []*pluginv1.RequestTitle{{MediaType: "music", ExternalIds: tc.ids}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, record := range cards[0].Records {
+			got = append(got, record.GetTitle().GetName())
+		}
+		if !slices.Equal(got, tc.want) || cards[0].Requestable {
+			t.Errorf("%s: shown %v, requestable %v; want %v and not", name, got, cards[0].Requestable, tc.want)
 		}
 	}
 }

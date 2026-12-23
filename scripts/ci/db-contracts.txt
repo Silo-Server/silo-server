@@ -2852,6 +2852,7 @@
 ./internal/requestsystem TestCommitAndDeletionTakeTurnsDB
 ./internal/requestsystem TestConcurrentWritersDoNotDeadlockDB
 ./internal/requestsystem TestRepeatedKeyAfterACrashDB
+./internal/requestsystem TestRepeatedRequestForAFoundTitleDB
 ./internal/requestsystem TestFinishActionKeepsTheFirstResultDB
 ./internal/requestsystem TestConcurrentKeyRunsOnceDB
 ./internal/requestsystem TestDueClaimsDB
@@ -2864,6 +2865,7 @@
 ./internal/requestsystem TestWithdrawingKeepsTheSlotDB
 ./internal/requestsystem TestRecordsRememberTheAppDB
 ./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
+./internal/requestsystem TestAskingAgainKeepsTheRatingDB
 ./internal/requestsystem TestTitleArrivesBeforeApprovalDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
 ./internal/requestsystem/assembly TestWaitersDB
@@ -2904,6 +2906,7 @@
 ./internal/requestsystem/library TestFactsQueriesDB
 ./internal/requestsystem/library TestCompleteDB
 ./internal/requestsystem/library TestOtherTypesDB
+./internal/requestsystem/library TestBookIsFoundByAnyFormOfItsISBNDB
 ./internal/requestsystem/notices TestNoticeOncePerKeyDB
 ./internal/requestsystem/notices TestNoticeAudienceDB
 ./internal/requestsystem/notices TestAvailableNeedsAccessDB

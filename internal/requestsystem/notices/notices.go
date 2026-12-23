@@ -235,7 +235,9 @@ func (n *Notifier) delivery(ctx context.Context, person requestsystem.Person, ab
 		RecordID: about.id, DedupeKey: req.GetDedupeKey(), Kind: req.GetKind(), Message: req.GetText(),
 		MediaType: about.title.GetMediaType(), Title: about.title.GetName(), Year: about.title.GetYear(),
 	}
-	said.TMDBID, _ = strconv.Atoi(about.title.GetExternalIds()["tmdb"])
+	if requestsystem.LooksUp(said.MediaType) {
+		said.TMDBID, _ = strconv.Atoi(about.title.GetExternalIds()["tmdb"])
+	}
 	if req.GetAudience() != audienceApprovers {
 		// The types existing clients know speak to the requester.
 		switch req.GetKind() {

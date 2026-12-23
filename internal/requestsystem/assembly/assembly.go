@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
@@ -99,12 +98,12 @@ func (a *Assembly) WithinRatingLimit(ctx context.Context, person requestsystem.P
 		return false, errStarting
 	}
 	viewer := mediarequests.Viewer{UserID: person.AccountID, ProfileID: person.ProfileID}
-	switch title.GetMediaType() {
-	case contract.MediaMovie, contract.MediaSeries:
+	if requestsystem.LooksUp(title.GetMediaType()) {
 		tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
 		return service.WithinRatingLimit(ctx, viewer, mediarequests.MediaType(title.GetMediaType()), tmdb)
 	}
-	return service.WithinCeiling(ctx, viewer, rating)
+	within, err := service.WithinCeiling(ctx, viewer, rating)
+	return err == nil && within[0], err
 }
 
 // grants adapts the permission store to the portal.
