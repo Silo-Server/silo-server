@@ -74,7 +74,7 @@ func TestLocalArtworkConflictRebindUsesTheOwnersLocksDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			frenchPoster := cachedPath(moved, "poster")
-			if err := localizations.Upsert(ctx, &models.MediaItemLocalization{ContentID: moved, Language: "fr", PosterPath: frenchPoster}); err != nil {
+			if err := localizations.Upsert(ctx, &models.MediaItemLocalization{ContentID: moved, Language: "fr", PosterPath: frenchPoster, PosterSourcePath: "https://example.org/fr.jpg"}); err != nil {
 				t.Fatal(err)
 			}
 			translated := "Résumé."
@@ -102,7 +102,7 @@ func TestLocalArtworkConflictRebindUsesTheOwnersLocksDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if french == nil || french.Title != "Le Film" || french.Overview != translated || french.OverviewSource != models.LocalizationSourceAI || french.PosterPath != frenchPoster {
+			if french == nil || french.Title != "Le Film" || french.Overview != translated || french.OverviewSource != models.LocalizationSourceAI || french.PosterPath != frenchPoster || french.PosterSourcePath != "https://example.org/fr.jpg" {
 				t.Errorf("French row after the merge = %+v, want the owner's title and the moved item's translation and poster", french)
 			}
 		})

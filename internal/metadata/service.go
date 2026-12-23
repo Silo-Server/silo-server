@@ -3877,9 +3877,14 @@ func (s *MetadataService) mergeAndPersist(
 		copiesOf := accumulator
 		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
 			copiesOf = nil
-		} else if existingLoc != nil && !req.enrichmentOnly && !fetchedText.TitleIsFallback && strings.TrimSpace(fetchedText.Title) != "" {
-			// A refresh in another language can have filled this title
-			// (persistLocalizedTitles). This library's own replaces it.
+		} else if existingLoc != nil && !req.enrichmentOnly && !fetchedText.TitleIsFallback && strings.TrimSpace(fetchedText.Title) != "" &&
+			slices.ContainsFunc(localizedTitles(providerTitles, canonicalLanguage), func(sent catalog.LocalizedTitle) bool {
+				return sent.Language == existingLoc.Language && sent.Title == existingLoc.Title
+			}) {
+			// The stored title is the one the providers send, which a refresh in
+			// another language fills in (persistLocalizedTitles). This library's
+			// own, which an NFO can supply, replaces it. Any other title came
+			// from a library in this language and follows the merge mode.
 			existingLoc.Title, existingLoc.SortTitle = "", ""
 		}
 		loc := buildItemLocalizationRecord(
@@ -3907,7 +3912,10 @@ func (s *MetadataService) mergeAndPersist(
 		// replace what they sent.
 		replace := mergeMode == MergeReplaceUnlocked && !req.localReapply
 		if err := s.persistLocalizedTitles(ctx, item, providerTitles, req.Language, replace); err != nil {
-			return nil, err
+			// The item is stored by now, and its people and library membership
+			// come next. The next refresh tries the titles again.
+			slog.WarnContext(ctx, "metadata: storing localized titles failed", "component", "metadata",
+				"content_id", contentID, "error", err)
 		}
 	}
 

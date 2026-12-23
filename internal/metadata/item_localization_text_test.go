@@ -226,4 +226,7 @@ func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
 	check("French library's match", map[string]string{"fr": "Titre NFO"})
 	refresh(ModeManualRefresh, "en", "The Show")
 	check("English refresh after it", map[string]string{"fr": "Titre NFO"})
+	// Another French library, which has no NFO.
+	refresh(ModeScheduledRefresh, "fr", "La Série")
+	check("second French library's scheduled refresh", map[string]string{"fr": "Titre NFO"})
 }
