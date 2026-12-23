@@ -136,3 +136,20 @@ func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
 		t.Fatalf("error %v lost one of its two causes", err)
 	}
 }
+
+// Moving only public storage must not depend on writing to the private storage
+// that stays, nor report its refusal as the new storage's.
+func TestPublicOnlyMoveLeavesPrivateStoreUnwritten(t *testing.T) {
+	newStore := func(identity string) *memoryStore {
+		return &memoryStore{identity: identity, objects: map[string][]byte{}}
+	}
+	source, target := newStore("s3|https://old.example|old|"), newStore("s3|https://new.example|shared|")
+	private := &failingTargetStore{memoryStore: newStore("s3|https://private.example|shared|"), putErr: s3client.ErrAccessDenied}
+	stage := stagedTarget{ID: "public-only", Policy: PolicyPreserveUploads, SourceIdentity: source.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{settingArtworkBackend: blobstore.BackendS3, settingPrivateBucket: "shared"}}
+	service := New(nil, stagedSettings(t, stage), nil, source, private)
+	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
+	service.openPrivate = func(map[string]string) blobstore.Store { return private }
+	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}, func(adminjob.StorageTransitionProgress) {}); err != nil {
+		t.Fatalf("public-only move failed on the private storage that stays: %v", err)
+	}
+}

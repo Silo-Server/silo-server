@@ -901,7 +901,13 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 		if req.Policy == PolicyFresh && (!publicChanged || !privateChanged) && !storageNamespacesOverlap(target.Identity(), targetPrivate.Identity()) && len(namespaceProbes(target.Identity(), targetPrivate.Identity())) != 0 {
 			return nil, errUnverifiedTargetNamespace
 		}
-		if err := ensureNamespacesDistinct(ctx, target, targetPrivate, "target public and private storage locations overlap"); err != nil {
+		// The check writes to its second store. Keep that the one that changes: a
+		// store already in use needs no write test and isn't the destination.
+		reader, writer := target, targetPrivate
+		if !privateChanged {
+			reader, writer = targetPrivate, target
+		}
+		if err := ensureNamespacesDistinct(ctx, reader, writer, "target public and private storage locations overlap"); err != nil {
 			return nil, err
 		}
 	}
