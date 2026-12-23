@@ -172,13 +172,22 @@ func TestPlanCopySegmentsReusesOnlyCurrentStartTimes(t *testing.T) {
 	InvalidateHWProbeCache()
 	check(5)
 	replace(opts.InputPath)
+	// One change during the probe reads the new source. A source that keeps
+	// changing is refused.
+	duringProbe = func() {
+		duringProbe = nil
+		replace(opts.InputPath)
+	}
+	check(7)
+	check(7)
+	replace(opts.InputPath)
 	duringProbe = func() { replace(opts.InputPath) }
 	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
-		t.Fatalf("source changed during probe: plan %v, error %v", plan, err)
+		t.Fatalf("source kept changing during probe: plan %v, error %v", plan, err)
 	}
 	duringProbe = nil
-	check(7)
-	check(7)
+	check(11)
+	check(11)
 
 	// The source can also change after loading the index on a cache hit.
 	afterIndex = func() { replace(opts.InputPath) }
@@ -889,6 +898,17 @@ func TestPlannedRestartFollowsTheSourceBytes(t *testing.T) {
 	replace("original")
 	if err := plan.checkSource(t.Context(), path); err != nil {
 		t.Errorf("a new inode ended the session: %v", err)
+	}
+	// A mount that reports a wrong ctime for a moment changes it back while
+	// the restart is still probing the file.
+	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
+		probeInputStart = func(context.Context, TranscodeOpts) (float64, error) { return 0, nil }
+		replace("original")
+		return 0, nil
+	}
+	replace("original")
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("a change during the recheck ended the session: %v", err)
 	}
 	replace("replaced")
 	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {

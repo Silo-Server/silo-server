@@ -119,17 +119,23 @@ func ResolveCopySeekAnchor(
 		case <-probeCtx.Done():
 			return copySeekAnchor{}, probeCtx.Err()
 		}
-		seconds, segment, err := resolveCopySeekAnchor(probeCtx, resolvedFFmpegPath, inputPath, requestedSeekSeconds, segmentDuration)
-		anchor := copySeekAnchor{seconds: seconds, segment: segment}
-		if err == nil && revision != "" {
+		anchor, err := rereadCopySource(func() (copySeekAnchor, error) {
+			seconds, segment, err := resolveCopySeekAnchor(probeCtx, resolvedFFmpegPath, inputPath, requestedSeekSeconds, segmentDuration)
+			if err != nil || revision == "" {
+				return copySeekAnchor{seconds: seconds, segment: segment}, err
+			}
 			// A replacement can finish while FFmpeg opens or reads the input.
-			current, statErr := copySeekRevision(probeCtx, inputPath)
-			if statErr != nil {
-				return copySeekAnchor{}, fmt.Errorf("resolve copy seek anchor: recheck source: %w", statErr)
+			current, err := copySeekRevision(probeCtx, inputPath)
+			if err != nil {
+				return copySeekAnchor{}, fmt.Errorf("resolve copy seek anchor: recheck source: %w", err)
 			}
-			if current != revision {
-				return copySeekAnchor{}, errors.New("resolve copy seek anchor: input changed during probe")
+			if current != cacheKey.revision {
+				cacheKey.revision = current
+				return copySeekAnchor{}, fmt.Errorf("resolve copy seek anchor: %w during the probe", errCopySourceChanged)
 			}
+			return copySeekAnchor{seconds: seconds, segment: segment}, nil
+		})
+		if err == nil && revision != "" {
 			copySeekAnchorCacheMu.Lock()
 			if len(copySeekAnchorCache) >= maxCopySeekAnchorCacheEntries {
 				clear(copySeekAnchorCache)

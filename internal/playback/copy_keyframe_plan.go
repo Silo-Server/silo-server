@@ -143,7 +143,7 @@ func checkCopySource(ctx context.Context, path, expected string) error {
 		return err
 	}
 	if revision != expected {
-		return fmt.Errorf("%w: the source file changed", ErrKeyframePlanChanged)
+		return fmt.Errorf("%w: %w", ErrKeyframePlanChanged, errCopySourceChanged)
 	}
 	return nil
 }
@@ -257,6 +257,10 @@ func resumeKeyframe(keys []float64, origin, inputStart float64) (int, bool) {
 // planFromKeyframeIndex plans a session's segments from its source's keyframe
 // index. A failed read or probe leaves the decision open for the next try.
 func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
+	return rereadCopySource(func() (*copySegmentPlan, error) { return planFromKeyframeIndexOnce(ctx, opts) })
+}
+
+func planFromKeyframeIndexOnce(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
 	idx, err := loadKeyframeIndex(ctx, opts.InputPath)
 	if err != nil {
 		// The caller went away during the read, which says nothing about

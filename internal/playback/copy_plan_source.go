@@ -26,6 +26,26 @@ func copySourceIdentity(idx keyframes.Index) string {
 	return copyRevision(fmt.Sprintf("%x:%x:%x", file.ModTime.UnixNano(), file.Size, idx.Sample))
 }
 
+// maxCopySourceReads bounds the reads of a source whose revision changes
+// while it is read, so a file still being written is refused.
+const maxCopySourceReads = 3
+
+// errCopySourceChanged reports a source whose revision changed during a read.
+var errCopySourceChanged = errors.New("the source file changed")
+
+// rereadCopySource repeats a read that ends with errCopySourceChanged. A
+// network mount can report a wrong change time for a moment, and chown or a
+// backup can touch it, so one change does not mean the file is being replaced.
+// A read must check the revision it used, so its result never mixes two files.
+func rereadCopySource[T any](read func() (T, error)) (T, error) {
+	for reads := 1; ; reads++ {
+		result, err := read()
+		if reads == maxCopySourceReads || !errors.Is(err, errCopySourceChanged) {
+			return result, err
+		}
+	}
+}
+
 type copyObservation struct {
 	revision string
 	// file is the cache key from a successful recheck after a metadata change.
@@ -86,6 +106,10 @@ func (p *copySegmentPlan) checkSource(ctx context.Context, path string) error {
 // Return the exact version checked by this run. A concurrent restart can
 // verify a newer revision before this run needs to reject a bad index.
 func (p *copySegmentPlan) checkedFile(ctx context.Context, path string) (keyframes.Version, error) {
+	return rereadCopySource(func() (keyframes.Version, error) { return p.checkFileOnce(ctx, path) })
+}
+
+func (p *copySegmentPlan) checkFileOnce(ctx context.Context, path string) (keyframes.Version, error) {
 	if fspath.IsRelayed(path) {
 		// A relay serves one granted size and modification time and has no
 		// local revision to compare.
