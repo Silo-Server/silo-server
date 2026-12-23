@@ -105,30 +105,44 @@ it("creates a code in the chosen group, and names no group for the default", asy
   await waitFor(() => expect(sentBody(CREATE)).toMatchObject({ access_group_id: "2" }));
 });
 
-it("clears a code's group with null, and drops a refusal once the choice changes or the dialog closes", async () => {
+async function openChangeDialog() {
+  await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
+  return screen.getByRole("dialog");
+}
+
+async function saveRefused(dialog: HTMLElement) {
+  await pickGroup("Family (default)");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await within(dialog).findByText("refused by the server");
+}
+
+it("clears a code's group with null, and drops a refusal once the choice changes", async () => {
   update = () => Promise.reject(new Error("refused by the server"));
   renderTab();
-  await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
-  await pickGroup("Family (default)");
-  await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  let dialog = screen.getByRole("dialog");
-  expect(await within(dialog).findByText("refused by the server")).toBeInTheDocument();
+  const dialog = await openChangeDialog();
+  await saveRefused(dialog);
   expect(sentBody(UPDATE)).toEqual({ access_group_id: null });
-
-  await userEvent.keyboard("{Escape}");
-  await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
-  dialog = screen.getByRole("dialog");
-  expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
-  expect(within(dialog).getByRole("combobox")).toHaveTextContent("Guests");
-  await pickGroup("Family (default)");
-  await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  await within(dialog).findByText("refused by the server");
-
   await pickGroup("Guests");
   expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
+});
+
+it("reopens on the code's own group, without the last refusal", async () => {
+  update = () => Promise.reject(new Error("refused by the server"));
+  renderTab();
+  await saveRefused(await openChangeDialog());
+  await userEvent.keyboard("{Escape}");
+  const dialog = await openChangeDialog();
+  expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole("combobox")).toHaveTextContent("Guests");
+});
+
+it("stays open while a group change is being saved", async () => {
   let answer = (_: unknown) => {};
   update = () => new Promise((resolve) => (answer = resolve));
-  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  renderTab();
+  const dialog = await openChangeDialog();
+  await pickGroup("Family (default)");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await userEvent.keyboard("{Escape}");
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   answer({});
