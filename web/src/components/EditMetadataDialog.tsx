@@ -289,10 +289,9 @@ function EditMetadataForm({
 
     if (fieldLockMap && lockOverrides.size > 0) {
       // Only the locks changed here, so one another editor set stays.
-      const stored = new Set(item.locked_fields ?? []);
-      const changed = [...lockOverrides].filter(([field, locked]) => locked !== stored.has(field));
-      const added = changed.filter(([, locked]) => locked).map(([field]) => field);
-      const removed = changed.filter(([, locked]) => !locked).map(([field]) => field);
+      const stored = item.locked_fields ?? [];
+      const added = [...lockedFields].filter((field) => !stored.includes(field));
+      const removed = stored.filter((field) => !lockedFields.has(field));
       if (added.length > 0) data.lock_fields = added;
       if (removed.length > 0) data.unlock_fields = removed;
     }

@@ -188,18 +188,18 @@ func TestSeasonEpisodeEditsKeepTitleDetailsDB(t *testing.T) {
 func TestLockChangesKeepConcurrentLocksDB(t *testing.T) {
 	ctx := context.Background()
 	f := newArtworkLockFixture(t, "lock-changes")
+	const stored = fieldOverviewLocked // held before both edits
 	for _, tc := range []struct {
 		name, table, id string
 		update          func(context.Context, string, *MetadataUpdate) error
-		stored          int // held before both edits
 		first, second   int // each editor's added lock
 	}{
-		{"series", "media_items", f.seriesID, f.details.UpdateMediaItemMetadata, fieldOverviewLocked, fieldPosterLocked, fieldBackdropLocked},
-		{"season", "seasons", f.season.ContentID, f.details.UpdateSeasonMetadata, fieldOverviewLocked, fieldPosterLocked, fieldBackdropLocked},
-		{"episode", "episodes", f.episode.ContentID, f.details.UpdateEpisodeMetadata, fieldOverviewLocked, fieldNameLocked, fieldStillLocked},
+		{"series", "media_items", f.seriesID, f.details.UpdateMediaItemMetadata, fieldPosterLocked, fieldBackdropLocked},
+		{"season", "seasons", f.season.ContentID, f.details.UpdateSeasonMetadata, fieldPosterLocked, fieldBackdropLocked},
+		{"episode", "episodes", f.episode.ContentID, f.details.UpdateEpisodeMetadata, fieldNameLocked, fieldStillLocked},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := tc.update(ctx, tc.id, &MetadataUpdate{LockedFields: &[]int{tc.stored}}); err != nil {
+			if err := tc.update(ctx, tc.id, &MetadataUpdate{LockedFields: &[]int{stored}}); err != nil {
 				t.Fatal(err)
 			}
 			// The first editor's write holds the row until the second waits on it.
@@ -213,7 +213,7 @@ func TestLockChangesKeepConcurrentLocksDB(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				done <- tc.update(ctx, tc.id, &MetadataUpdate{LockFields: []int{tc.second}, UnlockFields: []int{tc.stored}})
+				done <- tc.update(ctx, tc.id, &MetadataUpdate{LockFields: []int{tc.second}, UnlockFields: []int{stored}})
 			}()
 			waitForLockWaiter(t, f.pool, tx.Conn().PgConn().PID())
 			if err := tx.Commit(ctx); err != nil {

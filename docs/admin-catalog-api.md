@@ -571,9 +571,9 @@ art, which have no lock of their own, and on a series every season and episode
 image too. A season also accepts the name, overview and release-date
 locks, which cover its title, overview and air date; an episode also accepts
 those and the runtime lock. Any other number on those targets is dropped without an error:
-`10` locks on the parent series, and their numbers can't lock because
-refreshes find the rows by them. Each row's locks are its own, so clearing a
-series' locks leaves its seasons' and episodes' in place.
+`10` locks on the parent series, and their numbers can't lock because refreshes
+find the rows by them. Each row's locks are its own, so clearing a series' locks
+leaves its seasons' and episodes' in place.
 
 Sending `locked_fields` replaces the whole list, so it drops a lock another
 editor set since the caller read the item. `lock_fields` and `unlock_fields` add
@@ -583,11 +583,11 @@ nothing. A `422` answers either one sent with `locked_fields`, a lock named in
 both, and a number that is no `MetadataField`. The admin catalog capabilities
 report `lock_changes` where they are accepted.
 
-A correction that
-replaces the show, by an Identify or a corrected NFO, clears the season and
-episode locks, resets the values they held and empties the title details above;
-an Identify that confirms the same show keeps them. A locked title or overview
-shows in every language unless a manual or AI translation of the overview exists.
+A correction that replaces the show, by an Identify or a corrected NFO, clears
+the season and episode locks, resets the values they held and empties the title
+details above; an Identify that confirms the same show keeps them. A locked
+title or overview shows in every language unless a manual or AI translation of
+the overview exists.
 
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
