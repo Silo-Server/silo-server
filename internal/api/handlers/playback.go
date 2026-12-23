@@ -1836,18 +1836,10 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.tm.CloseTranscodeSession(session.ID, "")
 		return
 	}
-	if ended := h.playEndedElsewhere(ctx, session); ended != "" {
+	if session.IsJellyfinCompat && h.playEndedElsewhere(ctx, session.ID) {
 		// A Jellyfin play has no attempt row; its history row says another
 		// replica already ended it (a stop, a method switch), so this copy
 		// must not record a later expiry over that end.
-		if ended == PlaybackEndTerminated && !compatCopyWithoutProgress(session) {
-			// A replica without the session records an administrator's end
-			// in the admin log only, so the play's watch history and
-			// provider event are still this copy's, unless they were written.
-			if result := h.persistStopAndHistory(ctx, session); !result.AlreadyRecorded {
-				h.notifyStoppedSession(ctx, session, result, ended)
-			}
-		}
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		h.closeTranscodeForSession(session)
 		return
@@ -1897,25 +1889,22 @@ type historyEndReader interface {
 	HistoryEndReason(ctx context.Context, sessionID string) (PlaybackEndReason, error)
 }
 
-// playEndedElsewhere is the definite end the admin log already holds for a
-// Jellyfin session: a stop, a replacement, a termination or an abort. It is
-// empty without one, and after a failed read: the expiry then records as before.
-func (h *PlaybackHandler) playEndedElsewhere(ctx context.Context, session *playback.Session) PlaybackEndReason {
+// playEndedElsewhere reports whether the admin log already holds a definite
+// end for the session: a stop, a replacement, a termination or an abort.
+// A failed read reports false: the expiry then records as before.
+func (h *PlaybackHandler) playEndedElsewhere(ctx context.Context, sessionID string) bool {
 	reader, ok := h.AdminStore.(historyEndReader)
-	if !ok || !session.IsJellyfinCompat {
-		return ""
+	if !ok {
+		return false
 	}
-	reason, err := reader.HistoryEndReason(ctx, session.ID)
+	reason, err := reader.HistoryEndReason(ctx, sessionID)
 	if err != nil {
-		slog.WarnContext(ctx, "failed to read a session's recorded end", "component", "api", "session", session.ID, "error", err)
-		return ""
+		slog.WarnContext(ctx, "failed to read a session's recorded end", "component", "api", "session", sessionID, "error", err)
+		return false
 	}
 	// An earlier expiry is not the play's end: an older copy may have expired
 	// first, and this copy can still record further progress over it.
-	if reason == PlaybackEndExpired {
-		return ""
-	}
-	return reason
+	return reason != "" && reason != PlaybackEndExpired
 }
 
 // handleFinishedSession records a play that another playback frontend ended

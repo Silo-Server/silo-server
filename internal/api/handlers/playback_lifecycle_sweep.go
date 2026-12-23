@@ -469,15 +469,6 @@ func (h *PlaybackHandler) endReportedPlay(ctx context.Context, pool *pgxpool.Poo
 // endLifecycleWith is endLifecycleFromFacts with the session's facts
 // completed by fill, when it is not nil.
 func (h *PlaybackHandler) endLifecycleWith(ctx context.Context, pool *pgxpool.Pool, sessionID string, end playbackEnd, now time.Time, fill func(*playback.Session)) {
-	if err := h.recordEndFromFacts(ctx, sessionID, end, fill); err != nil {
-		backOffLifecycleEnd(ctx, pool, sessionID, now)
-	}
-}
-
-// recordEndFromFacts records the end from the session's shared facts. The
-// error is a failed history write; a session with no facts left records
-// nothing.
-func (h *PlaybackHandler) recordEndFromFacts(ctx context.Context, sessionID string, end playbackEnd, fill func(*playback.Session)) error {
 	var session *playback.Session
 	var fromLiveRow bool
 	var err error
@@ -486,7 +477,7 @@ func (h *PlaybackHandler) recordEndFromFacts(ctx context.Context, sessionID stri
 	} else {
 		reader, ok := h.AdminStore.(liveSessionReader)
 		if !ok {
-			return nil
+			return
 		}
 		session, err = reader.LiveSession(ctx, sessionID)
 	}
@@ -494,7 +485,7 @@ func (h *PlaybackHandler) recordEndFromFacts(ctx context.Context, sessionID stri
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "lifecycle sweep could not read a session's start", "component", "api", "session", sessionID, "error", err)
 		}
-		return nil
+		return
 	}
 	// Without the attempt, the subtitle is the one the row last synced, and
 	// counts from then, or from the play's start when the row has no sync
@@ -524,5 +515,7 @@ func (h *PlaybackHandler) recordEndFromFacts(ctx context.Context, sessionID stri
 		// credits its own listening instead.
 		session.Watch.Restore(watch)
 	}
-	return h.recordAdminEnd(ctx, session, end, subtitleAt)
+	if err := h.recordAdminEnd(ctx, session, end, subtitleAt); err != nil {
+		backOffLifecycleEnd(ctx, pool, sessionID, now)
+	}
 }

@@ -243,8 +243,7 @@ var _ compatAdminEnder = (*playback.SessionManager)(nil)
 // whether or not this replica holds the session; a direct play keeps its
 // row. When the surface ended a play whose session another replica holds,
 // the end took effect and is not reported as an unknown session; it is
-// recorded here from the shared facts, because the replica holding the
-// session only finds the play over when it reaps its copy.
+// recorded here in full (recordRemoteCompatEnd).
 //
 // meta is recorded when this end wins.
 func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string, meta playback.StopMetadata) error {
@@ -266,10 +265,7 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 		end := claim.end(sessionID, playbackEnd{Reason: PlaybackEndTerminated, StopMetadata: meta})
 		err := h.stopPlaybackSessionByID(ctx, sessionID, end)
 		if compatEnded && errors.Is(err, playback.ErrSessionNotFound) {
-			recordCtx, cancel := lifecycleContext(ctx)
-			defer cancel()
-			// A failed write is logged; the holder then records its expiry.
-			_ = h.recordEndFromFacts(recordCtx, sessionID, end, nil)
+			h.recordRemoteCompatEnd(context.WithoutCancel(ctx), sessionID, end)
 			return nil
 		}
 		return err
@@ -280,6 +276,24 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 		}
 		return err
 	}
+}
+
+// recordRemoteCompatEnd records an administrator's end of a Jellyfin play
+// another replica holds, from the shared facts: its history, watch history and
+// provider event, as a client's stop that reaches this replica would. The
+// holder finds the recorded end when it reaps its copy, and only drops it.
+func (h *PlaybackHandler) recordRemoteCompatEnd(ctx context.Context, sessionID string, end playbackEnd) {
+	session := &playback.Session{ID: sessionID, IsJellyfinCompat: true, Position: playback.PositionUnknown}
+	h.fillDetachedSession(ctx, session, time.Time{})
+	if session.UserID == 0 {
+		return // nothing left that says whose play it was
+	}
+	if compatCopyWithoutProgress(session) {
+		// recordStopHistory leaves such a play to a copy that saw progress,
+		// which would record an expiry over the administrator's end.
+		_ = h.recordAdminStopHistory(ctx, session, end)
+	}
+	h.recordStoppedSession(ctx, session, end)
 }
 
 // ErrSessionEndedByAdmin means the server already ended the session for an

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -204,51 +205,81 @@ func TestPlaybackEndCauseDB(t *testing.T) {
 	})
 }
 
+// failingEndStore loses the write that records an end.
+type failingEndStore struct{ *PGPlaybackAdminStore }
+
+func (failingEndStore) RecordEnd(context.Context, AdminPlaybackHistoryEntry, string) (LifecycleTransition, bool, error) {
+	return LifecycleTransition{}, false, errors.New("write failed")
+}
+
 // TestJellyfinAdminEndCauseDB covers an administrator's end of a Jellyfin
-// play, which has no attempt row. Ended on a server that does not hold it, the
-// play is recorded at once, and the holder that later reaps its copy neither
-// records an expiry over that end nor loses the play's watch history.
+// play, which has no attempt row. The server that ends it records the whole
+// end, so nothing is owed by a holder, which may run an older release, or be
+// gone. Only a failed write leaves the end to the holder's expiry.
 func TestJellyfinAdminEndCauseDB(t *testing.T) {
-	for _, where := range []string{"held here", "held elsewhere"} {
-		t.Run(where, func(t *testing.T) {
+	terminated := recordedEnd{"terminated", playback.EndCauseAdminStop, "House rules"}
+	for _, tc := range []struct {
+		name            string
+		remote          bool    // the ending server holds no copy
+		holders         int     // other servers that do
+		position        float64 // the copy's, synced to the shared row
+		lateReport      bool
+		writeFails      bool
+		want            recordedEnd
+		watched, pauses int
+	}{
+		{name: "held here", position: 1200, lateReport: true, want: terminated, watched: 1},
+		{name: "held elsewhere", remote: true, holders: 1, position: 1200, lateReport: true, want: terminated, watched: 1},
+		{name: "held elsewhere, client silent", remote: true, holders: 1, position: 1200, want: terminated, watched: 1},
+		{name: "copies on two servers, below the minimum resume", remote: true, holders: 2, position: 5, want: terminated},
+		{name: "held by no server", remote: true, position: 1200, want: terminated, watched: 1},
+		{name: "no progress yet", remote: true, holders: 1, want: terminated},
+		{name: "failed write", remote: true, holders: 1, position: 1200, writeFails: true, want: recordedEnd{reason: "expired"}, watched: 1, pauses: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			f := newEndCauseFixture(t)
 			play := f.jellyfinPlay(t, time.Second)
-			holder := f.server()
+			if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_sessions_sync
+				(session_id, user_id, profile_id, media_file_id, play_method, started_at, position_seconds, compat_origin, last_sync_at)
+				VALUES ($1, $2, 'p-1', $3, 'transcode', NOW() - interval '1 hour', $4, TRUE, NOW())`, play.ID, f.account, f.file, tc.position); err != nil {
+				t.Fatal(err)
+			}
 			scrobbler := &recordingPlaybackWatchScrobbler{}
-			holder.WatchScrobbler = scrobbler
-			sessions := holder.sessionMgr.(*playback.SessionManager)
-			sessions.RegisterReconstructed(&play)
-			if err := sessions.UpdateProgress(play.ID, 1200, false); err != nil {
-				t.Fatal(err)
+			server := func() *PlaybackHandler {
+				h := f.server()
+				h.WatchScrobbler = scrobbler
+				return h
 			}
-			held, err := sessions.GetSession(play.ID)
-			if err != nil {
-				t.Fatal(err)
+			ending := server()
+			if tc.writeFails {
+				ending.AdminStore = failingEndStore{NewPGPlaybackAdminStore(f.pool, nil)}
 			}
-			ending := holder
-			if where == "held elsewhere" {
-				ending = f.server()
+			sessions := ending.sessionMgr.(*playback.SessionManager)
+			sessions.SetCompatAdminEnd(func(context.Context, string) bool { return true })
+			held := play
+			held.Position = tc.position
+			if !tc.remote {
+				sessions.RegisterReconstructed(&held)
 			}
-			ending.sessionMgr.(*playback.SessionManager).SetCompatAdminEnd(func(context.Context, string) bool { return true })
 			if err := ending.endSessionAsAdmin(t.Context(), play.ID, playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")); err != nil {
 				t.Fatal(err)
 			}
-			want := recordedEnd{"terminated", playback.EndCauseAdminStop, "House rules"}
-			f.wantEnd(t, play.ID, want)
-			if ending != holder {
-				holder.expireSessionCopy(t.Context(), held)
-				f.wantEnd(t, play.ID, want)
+			for range tc.holders {
+				held := held
+				server().expireSessionCopy(t.Context(), &held)
 			}
-			// The client's own stop report arrives after the end.
-			held.Position = 1300
-			sessions.FinishDetached(t.Context(), *held)
-			f.wantEnd(t, play.ID, want)
+			if tc.lateReport {
+				late := held
+				late.Position += 100
+				server().sessionMgr.(*playback.SessionManager).FinishDetached(t.Context(), late)
+			}
+			f.wantEnd(t, play.ID, tc.want)
 			var watched int
-			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != 1 {
-				t.Errorf("watch history rows = %d, %v; want 1", watched, err)
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1`, f.account).Scan(&watched); err != nil || watched != tc.watched {
+				t.Errorf("watch history rows = %d, %v; want %d", watched, err, tc.watched)
 			}
-			if len(scrobbler.stops) != 1 || len(scrobbler.pauses) != 0 {
-				t.Errorf("provider events = %d stops, %d pauses; want one stop", len(scrobbler.stops), len(scrobbler.pauses))
+			if len(scrobbler.stops) != 1 || len(scrobbler.pauses) != tc.pauses {
+				t.Errorf("provider events = %d stops, %d pauses; want 1 and %d", len(scrobbler.stops), len(scrobbler.pauses), tc.pauses)
 			}
 		})
 	}
