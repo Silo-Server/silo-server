@@ -960,8 +960,8 @@ func (m *ArtifactManager) prepareLimit() int {
 //
 // claim receives the IDs this pool is running and must not return one of
 // them: a running job whose lease lapsed (its heartbeat kept failing through a
-// database outage) is claimable again, and a second run of it would encode the
-// same output path beside the first.
+// database outage) is claimable again while it has attempts left, and a second
+// run of it would encode the same output path beside the first.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact)) error {
 	var (
@@ -1112,8 +1112,9 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 			// recovery (here or on another node) reclaims it.
 			return
 		case hbCtx.Err() != nil:
-			// We lost the lease mid-encode: another worker now owns the job, or
-			// an administrator paused or canceled it.
+			// We lost the lease mid-encode: another worker now owns the job, it
+			// was failed as out of attempts, or an administrator paused or
+			// canceled it.
 			slog.WarnContext(ctx, "download artifact encode aborted; lease lost or job stopped", "component", "downloads", "artifact_id", a.ID)
 			return
 		case errors.Is(err, ErrStorageFull):
@@ -1300,7 +1301,7 @@ func (m *ArtifactManager) publish(ctx context.Context, d *Download) {
 }
 
 // heartbeatLoop extends the job's lease until ctx is done. If the lease is lost
-// (another worker stole it, or the row is gone) it calls cancel to abort the
+// (another worker stole or failed it, or the row is gone) it calls cancel to abort the
 // encode so two workers never write the same output path. A transient DB error
 // is retried on the next tick rather than aborting a healthy encode.
 func (m *ArtifactManager) heartbeatLoop(ctx context.Context, cancel context.CancelFunc, id string) {
