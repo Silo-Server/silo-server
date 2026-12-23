@@ -1152,6 +1152,7 @@ GET /api/v2/recommendations/watch-tonight/cards	non-media
 POST /api/v2/request-system/actions	non-media
 GET /api/v2/request-system/requests	non-media
 GET /api/v2/request-system/requests/{id}	non-media
+GET /api/v2/request-system/search	non-media
 GET /api/v2/request-system/status	non-media
 POST /api/v2/request-system/titles	non-media
 POST /api/v2/requests	non-media
@@ -2455,6 +2456,7 @@ GET /api/v2/recommendations/watch-tonight/cards	non-media
 POST /api/v2/request-system/actions	non-media
 GET /api/v2/request-system/requests	non-media
 GET /api/v2/request-system/requests/{id}	non-media
+GET /api/v2/request-system/search	non-media
 GET /api/v2/request-system/status	non-media
 POST /api/v2/request-system/titles	non-media
 POST /api/v2/requests	non-media

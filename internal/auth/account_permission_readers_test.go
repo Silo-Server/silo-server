@@ -107,6 +107,7 @@ var accountPermissionReaders = map[string]string{
 	"internal/apiv2/admin_request_permissions.go:requestPermissionCatalogOutput":      requestPermission,
 	"internal/apiv2/admin_request_permissions_household.go:profileRequestPermissions": requestPermission,
 	"internal/requestsystem/permissions/catalog.go:AcceptSuggestions":                 requestPermission,
+	"internal/requestsystem/permissions/resolve.go:scanPerson":                        requestPermission,
 	"internal/requestsystem/permissions/catalog.go:readCatalog":                       requestPermission,
 	"internal/requestsystem/permissions/settings.go:checkSettings":                    requestPermission,
 	"internal/requestsystem/rules.go:arrived":                                         requestPermission,
