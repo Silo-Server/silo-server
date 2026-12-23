@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 // pgCheckViolation is the SQLSTATE Postgres returns when CREATE … PARTITION OF
@@ -74,7 +76,7 @@ func NewManager(pool *pgxpool.Pool, table string, granularity Granularity, creat
 // only once a day or have no schedule. A backup overlapping every such run would
 // otherwise keep the next partition from ever being created.
 func (m *Manager) KeepAhead(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
+	ticker := pace.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
