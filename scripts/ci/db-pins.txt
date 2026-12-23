@@ -211,6 +211,10 @@
 # once, and a profile's own collections resolve nobody.
 ./internal/api/handlers TestPersonalCollectionOwnerLookupBudgetDB
 
+# Favorites and watchlist cards: a page's episodes check their series' access
+# in one statement.
+./internal/api/handlers TestEpisodeCardsCheckSeriesAccessOnceDB
+
 # Viewer access: the account, its access group, the profile and its viewer
 # preferences cost one batch, and answer what reading each on its own does.
 ./internal/policy TestViewerResolverBatchedReadsMatchEachDB

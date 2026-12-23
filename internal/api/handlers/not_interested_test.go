@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -181,6 +182,58 @@ func episodeCardContextOf(c CollectionItemView) string {
 		return strconv.Itoa(*n)
 	}
 	return c.SeriesID + " " + c.SeriesTitle + " S" + num(c.SeasonNumber) + "E" + num(c.EpisodeNumber)
+}
+
+// Cards for a list's episodes check their series' access in one statement,
+// however many episodes there are, and an episode of a series the viewer
+// cannot open still gets no card.
+func TestEpisodeCardsCheckSeriesAccessOnceDB(t *testing.T) {
+	setup, traced, counter := newCountedPools(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("card-access-%d", time.Now().UnixNano())
+	series, episode, movie := prefix+"-series", prefix+"-s2e3", prefix+"-movie"
+	hidden, hiddenEpisode := prefix+"-hidden", prefix+"-hidden-e1"
+	tv, movies := seedListEpisodeCatalog(t, setup, series, episode, movie)
+	t.Cleanup(func() {
+		_, _ = setup.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+	})
+	second := prefix + "-s2e4"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Hidden')`, []any{hidden}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{hidden, movies}},
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 2, 4, ''), ($3, $4, 1, 1, '')`, []any{second, series, hiddenEpisode, hidden}},
+	} {
+		if _, err := setup.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	h := NewPersonalDataHandler(nil, catalog.NewItemRepository(traced))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(traced))
+	viewer := PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}}
+	statements := func(ids, want []string) int {
+		t.Helper()
+		counter.reset()
+		cards, err := h.ResolveCards(ctx, viewer, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, card := range cards {
+			got = append(got, card.ContentID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("cards of %v = %v, want %v", ids, got, want)
+		}
+		return counter.reset()
+	}
+	one := statements([]string{episode}, []string{episode})
+	three := statements([]string{episode, hiddenEpisode, second}, []string{episode, second})
+	if one != three {
+		t.Errorf("three episodes took %d statements, one took %d; want the same", three, one)
+	}
 }
 
 // An item the file removal grace holds is in no library. An unrestricted
