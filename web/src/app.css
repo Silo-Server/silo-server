@@ -2776,21 +2776,29 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed)) {
     scrollbar-gutter: stable;
   }
+  /* The audiobook player opens over a page that may still scroll, and the
+     page's scrollbar would show beside it. */
+  :root:has(.audiobook-player) {
+    overflow: hidden;
+  }
   /* Nothing on the page can paint over that space, a dialog's dimmed backdrop
      included; only the root's own colour shows there. Dim it along with the
-     page (the overlays are black at 50%). */
+     page: the shared overlays are black at 50%, two of them stack to 75%, and
+     an overlay of its own strength says so in `data-page-dim`. */
   :root:is([data-admin-shell], [data-app-shell]) {
-    background-color: var(--background);
+    background-color: color-mix(in srgb, var(--background), black var(--page-dim, 0%));
     transition: background-color var(--duration-fast) var(--ease-default);
   }
-  :root:is([data-admin-shell], [data-app-shell]):has(
-      :is(
-        [data-slot="dialog-overlay"],
-        [data-slot="alert-dialog-overlay"],
-        [data-slot="sheet-overlay"]
-      )[data-state="open"]
-    ) {
-    background-color: color-mix(in srgb, var(--background) 50%, black);
+  :root:has([data-slot$="-overlay"][data-state="open"]) {
+    --page-dim: 50%;
+  }
+  :root:has([data-page-dim="70"][data-state="open"]) {
+    --page-dim: 70%;
+  }
+  :root:has(
+    [data-slot$="-overlay"][data-state="open"] ~ [data-slot$="-overlay"][data-state="open"]
+  ) {
+    --page-dim: 75%;
   }
   :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
     body[data-scroll-locked] {

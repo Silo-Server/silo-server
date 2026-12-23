@@ -28,7 +28,11 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { buildQueryCatalogHref, parseCatalogSearchParams } from "@/pages/catalogSearchParams";
+import {
+  buildQueryCatalogHref,
+  isCatalogSearchLanding,
+  parseCatalogSearchParams,
+} from "@/pages/catalogSearchParams";
 import { prefetchCatalog } from "@/pages/catalogRoute";
 import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
@@ -147,10 +151,7 @@ export default function Layout({ children }: LayoutProps) {
   const hasDesktopSidebar = window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
   const isSearchLandingRoute =
     location.pathname === "/catalog" &&
-    (() => {
-      const state = parseCatalogSearchParams(new URLSearchParams(location.search));
-      return state.source === "query" && !state.q;
-    })();
+    isCatalogSearchLanding(parseCatalogSearchParams(new URLSearchParams(location.search)));
   const isRecommendationsRoute = location.pathname === "/recommendations";
   const isCalendarRoute = location.pathname === "/calendar";
   // The Requests hub, its Discover row pages, and its studio/network/genre
@@ -470,11 +471,11 @@ export default function Layout({ children }: LayoutProps) {
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
+            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none max-[359px]:px-2 lg:hidden ${
               mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
             }`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 max-[359px]:gap-1">
               <SheetTrigger asChild>
                 <button
                   className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
@@ -484,7 +485,7 @@ export default function Layout({ children }: LayoutProps) {
                 </button>
               </SheetTrigger>
               <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px]" />
+                <SiloBrand className="h-10 w-[94px] max-[359px]:w-20" />
               </ViewTransitionLink>
             </div>
             <div className="flex items-center gap-2 max-[359px]:gap-1">

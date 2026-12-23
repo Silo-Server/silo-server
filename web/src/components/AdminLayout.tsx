@@ -163,7 +163,7 @@ function AdminLayoutContent() {
           </div>
           <div className="flex items-center gap-1">
             <AdminSearchButton onClick={() => setCommandOpen(true)} />
-            <ServerActivity className="h-11 w-11" />
+            <ServerActivity className="max-lg:h-11 max-lg:w-11" />
           </div>
         </div>
 
@@ -244,7 +244,7 @@ function AdminSearchButton({ onClick }: { onClick: () => void }) {
       title={t("web.admin.shell.search.title", { shortcut: SEARCH_SHORTCUT_LABEL })}
       className="text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:ring-ring/60 border-border/70 bg-surface/70 flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
     >
-      <Search className="h-4 w-4" aria-hidden="true" />
+      <Search className="h-5 w-5" aria-hidden="true" />
     </button>
   );
 }
