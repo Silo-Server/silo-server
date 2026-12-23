@@ -317,8 +317,8 @@ function MarkerEditorForm({
     setEdits((prev) => {
       const next = { ...prev[kind], ...typed };
       // A field put back to its stored value is no longer an edit.
-      if (next.start === stored[kind].start) delete next.start;
-      if (next.end === stored[kind].end) delete next.end;
+      if (typed.start === stored[kind].start) delete next.start;
+      if (typed.end === stored[kind].end) delete next.end;
       return { ...prev, [kind]: next };
     });
     setError(null);
@@ -327,6 +327,7 @@ function MarkerEditorForm({
   const handleSave = () => {
     const body: SetMarkersRequest = {};
     for (const kind of MARKER_KINDS) {
+      if (Object.keys(edits[kind] ?? {}).length === 0) continue; // untouched
       const { start: startStr, end: endStr } = fieldsFor(kind);
       const original = data[kind];
       const hadValue = original.start != null || original.end != null;
