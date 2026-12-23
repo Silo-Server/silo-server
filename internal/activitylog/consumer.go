@@ -43,7 +43,7 @@ func NewConsumer(pool *pgxpool.Pool, streamHub *logstream.Hub) *Consumer {
 
 // Run persists entries from ch until ctx ends, then flushes what is already
 // buffered; see logstream.Drain for retries and drops.
-func (c *Consumer) Run(ctx context.Context, ch <-chan LogEntry) {
+func (c *Consumer) Run(ctx context.Context, ch <-chan *LogEntry) {
 	logstream.Drain[LogEntry]{
 		Stream:   logstream.StreamAudit,
 		Size:     c.batchSize,

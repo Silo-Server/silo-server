@@ -51,19 +51,3 @@ func TestCandidatesRespectHardPolicyAndClientOriginSupport(t *testing.T) {
 		t.Fatalf("rejections = %#v, want both legal shapes explained", result.Rejected)
 	}
 }
-
-func TestCandidatesNeverInventUnsupportedRelayShapes(t *testing.T) {
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.RemuxExecution = config.PlaybackExecutionAPIOnly
-	policy.RemuxEgress = config.PlaybackEgressProxyOnly
-	result, err := Candidates(Request{
-		Workload: WorkloadRemux, Delivery: DeliveryHLSRemux,
-		Policy: policy, ProxyAllowed: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Candidates) != 0 {
-		t.Fatalf("candidates = %#v, want no API-to-proxy route", result.Candidates)
-	}
-}

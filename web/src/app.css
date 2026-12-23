@@ -495,6 +495,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 }
 
+/* A controller sends no keys, so after a click the browser leaves the ring off
+   anything a menu or dialog focuses itself (see gamepadInput.ts). */
+:root[data-controller] :focus:not(:focus-visible, [tabindex="-1"][role="dialog"], main) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* Forced colors (Windows High Contrast) drops box-shadows and background
    images and replaces author colours with the user's palette, but keeps the
    system colours an author sets. These rules are unlayered so they beat the

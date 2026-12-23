@@ -76,6 +76,7 @@ type AdminDeviceCapabilitiesOutputBody struct {
 	Capability
 	Available     bool `json:"available"`
 	ClientVersion bool `json:"client_version,omitempty" doc:"Devices here and in listAdminUserDevices carry client_version and client_build"`
+	Accounts      bool `json:"accounts,omitempty" doc:"listAdminDeviceAccounts lists the accounts that have devices, with totals"`
 }
 
 // postgresTimestampLayouts covers what `timestamptz::text` and `timestamp::text`
@@ -128,6 +129,7 @@ func registerAdminDevices(reg *Registry) {
 		out := new(AdminDeviceCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminDevices != nil && reg.deps.AdminDevices.AdminDevicesAvailable()
 		out.Body.ClientVersion = out.Body.Available
+		out.Body.Accounts = out.Body.Available
 		return out, nil
 	})
 	Register(reg, op("", "listAdminDevices"), func(ctx context.Context, in *AdminDevicesInput) (*AdminDevicesOutput, error) {
@@ -169,6 +171,7 @@ func registerAdminDevices(reg *Registry) {
 		}
 		return &AdminDevicesOutput{Body: Paginated(items, next)}, nil
 	})
+	registerAdminDeviceAccounts(reg, cursors, op("/accounts", "listAdminDeviceAccounts"))
 	Register(reg, op("/{user_id}/{device_id}", "getAdminDevice"), func(ctx context.Context, in *AdminDeviceInput) (*AdminDeviceOutput, error) {
 		if reg.deps.AdminDevices == nil || !reg.deps.AdminDevices.AdminDevicesAvailable() {
 			return nil, unavailable("administrator devices")

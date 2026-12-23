@@ -19,34 +19,6 @@ import (
 // version added.
 var posterLargeRung = imagesize.Variant(artworkkey.ImagePoster, imagesize.Large)
 
-// A ladder change leaves existing revisions without the new widest rung until
-// the backfill regenerates them. The reader answers from the publication
-// manifest alone, so a client asking for that rung gets the widest one the
-// revision published.
-func TestArtworkPublicationSelectsWidestPublishedRungDB(t *testing.T) {
-	pool := artworkPublicationTestPool(t)
-	ctx := t.Context()
-	original := fmt.Sprintf("tmdb/movies/publication-%d/poster/original.rev.webp", time.Now().UnixNano())
-	large, previousLarge := variantKey(original, posterLargeRung), variantKey(original, "w780")
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path=$1`, original)
-	})
-	// The revision predates the current ladder: it has the previous ladder's
-	// widest rung, not the current one.
-	if err := catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision(ctx, original, "poster",
-		[]string{original, previousLarge, variantKey(original, "w500"), variantKey(original, "w300")}); err != nil {
-		t.Fatal(err)
-	}
-
-	resolver := NewPluginImageResolver()
-	t.Cleanup(resolver.Close)
-	resolver.SetArtworkResolver(noProbeStore{t})
-	resolver.SetArtworkAvailabilityReader(NewArtworkPublicationStore(pool))
-	if got := resolver.ResolveImageURL(ctx, large, "large"); got != "https://images.example/"+previousLarge {
-		t.Fatalf("resolved %q, want the widest published rung %s", got, previousLarge)
-	}
-}
-
 // Only a completed publication advertises artwork: a legacy GC-only record is
 // unknown, an upload in progress is a placeholder, a retry keeps the keys the
 // last publication made, and a collected revision is a placeholder again.

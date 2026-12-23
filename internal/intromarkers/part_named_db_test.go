@@ -71,10 +71,11 @@ func TestPartNamedEpisodeJoinsItsSeasonGroupPostgres(t *testing.T) {
 	exec(`UPDATE media_files SET presentation_part_total = 2 WHERE id = $1`, split)
 
 	repo := NewRepository(pool)
-	candidates, _, err := repo.ListEligibleCandidatePage(ctx, &episodeCandidateCursor{seasonID: prefix}, 1)
+	page, err := repo.ListEligibleCandidatePage(ctx, &episodeCandidateCursor{seasonID: prefix}, 1, seasonCheckRules{analysisHashes: []string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	candidates := page.candidates
 	got := candidateIDs(candidates)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {

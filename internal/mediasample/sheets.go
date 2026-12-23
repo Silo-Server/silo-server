@@ -139,8 +139,8 @@ type sheetsToneMap struct {
 }
 
 // buildSheetsGraph returns the video chain of a Sheets output for frames
-// decoded on accel (empty for software), converting HDR as toneMap says when
-// the output asks for tone mapping.
+// decoded on accel (empty for software), which intel says is an Intel GPU,
+// converting HDR as toneMap says when the output asks for tone mapping.
 //
 // Software and VideoToolbox frames are scaled first, tone mapped if asked,
 // and converted once:
@@ -161,10 +161,12 @@ type sheetsToneMap struct {
 //	scale_vaapi=w=min(iw\,4W):h=min(ih\,4H):format=nv12,hwdownload,format=nv12,scale=W:H:flags=area:out_range=full:…
 //	scale_cuda=w=min(iw\,4W):h=min(ih\,4H):interp_algo=bilinear:format=p010,hwdownload,format=p010le,scale=W:H:flags=area,<software tone map>,scale=out_range=full:…
 //
+// On Intel, scale_vaapi also takes intelFrameCopy.
+//
 // Every chain ends by giving each frame a "sample" entry of -1 unless its
 // packet already carries one, so metadata=print logs every frame and the
 // log lines up with the raw frames on stdout (see sheets_join.go).
-func buildSheetsGraph(out SheetsOutput, accel string, toneMap sheetsToneMap) (string, error) {
+func buildSheetsGraph(out SheetsOutput, accel string, intel bool, toneMap sheetsToneMap) (string, error) {
 	hdr := out.ToneMap != nil
 	gpuToneMaps := false
 	var filters []string
@@ -180,7 +182,7 @@ func buildSheetsGraph(out SheetsOutput, accel string, toneMap sheetsToneMap) (st
 			filters = append(filters, vaapiToneMap)
 			gpuToneMaps = true
 		}
-		filters = append(filters, gpuScaleFilter(out, accel, format), download)
+		filters = append(filters, gpuScaleFilter(out, accel, intel, format), download)
 	}
 	software := ""
 	if hdr && !gpuToneMaps {
@@ -202,16 +204,30 @@ func buildSheetsGraph(out SheetsOutput, accel string, toneMap sheetsToneMap) (st
 	return strings.Join(filters, ","), nil
 }
 
+// intelFrameCopy makes scale_vaapi write a new frame even when the frame
+// already has the size and format asked for. It would otherwise pass the
+// decoder's own surface through, and hwdownload would wait on that surface
+// while the decoder closes at the end of the input: Intel's driver then reads
+// the decoder's freed context and ffmpeg crashes (intel/media-driver#2091).
+// Naming any output color property turns the pass-through off. Left is where
+// ffmpeg takes 4:2:0 chroma to be when a file does not say. A source sited
+// elsewhere has its color shifted by less than a pixel when the GPU scales it.
+const intelFrameCopy = ":out_chroma_location=left"
+
 // gpuScaleFilter scales GPU surfaces of accel to gpuScaleFactor times the
 // tile, or the frame's own size if that is smaller, into format, ready for
 // hwdownload. The commas inside min() are escaped from the graph parser.
-func gpuScaleFilter(out SheetsOutput, accel, format string) string {
+func gpuScaleFilter(out SheetsOutput, accel string, intel bool, format string) string {
 	w := fmt.Sprintf("min(iw\\,%d)", gpuScaleFactor*out.TileWidth)
 	h := fmt.Sprintf("min(ih\\,%d)", gpuScaleFactor*out.TileHeight)
 	if accel == hwAccelNVENC {
 		return "scale_cuda=w=" + w + ":h=" + h + ":interp_algo=bilinear:format=" + format
 	}
-	return "scale_vaapi=w=" + w + ":h=" + h + ":format=" + format
+	filter := "scale_vaapi=w=" + w + ":h=" + h + ":format=" + format
+	if intel {
+		filter += intelFrameCopy
+	}
+	return filter
 }
 
 // prepareSheets settles the video chain of a sheet attempt before ffmpeg
@@ -221,7 +237,7 @@ func gpuScaleFilter(out SheetsOutput, accel, format string) string {
 // signal; without them the attempt fails as unsupported, so a Dolby Vision
 // base makes no sheets rather than green and magenta ones. Otherwise an
 // attempt takes the best-effort chain, which CUDA lacks.
-func (r Runner) prepareSheets(ctx context.Context, req Request, attempt Attempt, resolver *toneMapResolver) (string, *AttemptError) {
+func (r Runner) prepareSheets(ctx context.Context, req Request, attempt Attempt, hw hardwareDecode, resolver *toneMapResolver) (string, *AttemptError) {
 	accel := ""
 	if attempt.Hardware {
 		accel = r.HWAccel
@@ -247,7 +263,8 @@ func (r Runner) prepareSheets(ctx context.Context, req Request, attempt Attempt,
 		}
 		toneMap.software = software
 	}
-	graph, err := buildSheetsGraph(*req.Sheets, accel, toneMap)
+	intel := accel == hwAccelQSV || (accel == hwAccelVAAPI && r.isIntelVAAPI(hw.Device))
+	graph, err := buildSheetsGraph(*req.Sheets, accel, intel, toneMap)
 	if err != nil {
 		return "", &AttemptError{Reason: ReasonArgs, Err: err}
 	}

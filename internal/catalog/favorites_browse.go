@@ -216,6 +216,12 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 		argIdx++
 	}
 
+	// With no library named or allowed, a favorite must still be in a library:
+	// one held only by the file removal grace is gone from its library pages.
+	if f.LibraryID <= 0 && f.AllowedLibraryIDs == nil {
+		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+	}
+
 	if len(f.DisabledLibraryIDs) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			`NOT EXISTS (SELECT 1 FROM media_item_libraries mil_dis

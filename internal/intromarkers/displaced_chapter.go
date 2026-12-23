@@ -2,7 +2,6 @@ package intromarkers
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -64,7 +63,7 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 		})
 	}
 	if err != nil {
-		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", c.FileID, err))
+		summary.addFileError(c, err)
 		a.logger.WarnContext(ctx, "reconciling unmatched intro failed", "file_id", c.FileID, "algorithm", *m.Algorithm, "error", err)
 		return err
 	}
