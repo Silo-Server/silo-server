@@ -156,8 +156,9 @@ export function rereadProfileChoice(): void {
  *
  * Its own PIN proof counts only while that profile is still the remembered one.
  * The browser can bring a closed tab back with its sessionStorage, and picking
- * another profile since then has locked this one again. A browser that asks who
- * is watching remembers no profile to compare with.
+ * another profile since then has locked this one again. The remembered proof is
+ * then the newer one: the PIN may have changed. A browser that asks who is
+ * watching remembers no profile to compare with.
  */
 function readProfileValues(scope: ProfileScope, epoch: string): ProfileValues {
   const read = (from: (key: string) => string | null): ProfileValues =>
@@ -165,11 +166,12 @@ function readProfileValues(scope: ProfileScope, epoch: string): ProfileValues {
   const tabEpoch = getSession(TAB_PROFILE_EPOCH_KEY);
   if (tabEpoch === epoch) {
     const own = read((key) => getSession(`${TAB_PROFILE_PREFIX}${key}`));
-    const lockedAgain =
-      scope === "shared" &&
-      own.get(STORAGE_KEYS.PROFILE_TOKEN) !== null &&
-      own.get(STORAGE_KEYS.PROFILE_ID) !== getRaw(STORAGE_KEYS.PROFILE_ID);
-    return lockedAgain ? read(() => null) : own;
+    const proof = own.get(STORAGE_KEYS.PROFILE_TOKEN) ?? null;
+    if (scope === "tab" || proof === null) return own;
+    if (own.get(STORAGE_KEYS.PROFILE_ID) !== getRaw(STORAGE_KEYS.PROFILE_ID)) {
+      return read(() => null);
+    }
+    return own.set(STORAGE_KEYS.PROFILE_TOKEN, getRaw(STORAGE_KEYS.PROFILE_TOKEN) ?? proof);
   }
   const provenElsewhere = tabEpoch !== null && getRaw(STORAGE_KEYS.PROFILE_TOKEN) !== null;
   if (scope === "tab" || provenElsewhere) return read(() => null);

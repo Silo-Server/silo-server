@@ -252,6 +252,11 @@ describe("AuthProvider profile at launch", () => {
     tab.unmount();
     const closed = saveTab();
 
+    // While it is the last pick, the tab opens it, with the proof of a PIN changed since.
+    pickInAnotherTab(parent, "newer-proof");
+    enterTab(closed);
+    expect(getProfileToken()).toBe("newer-proof");
+
     pickInAnotherTab(kid, null);
     enterTab(closed);
     launch();
