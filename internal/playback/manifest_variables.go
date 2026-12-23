@@ -58,14 +58,15 @@ func manifestQuery(rawQuery string) (string, error) {
 	return query, nil
 }
 
-// minRewrittenURISavings is the per-URI saving below which a playlist the
-// server rewrites (FFmpeg's real playlist, a relayed node playlist) keeps the
-// literal form. Only a credential-sized value (a signed stream token or an
-// account token, hundreds of bytes) is worth substituting there; short
-// queries such as the Jellyfin-compatibility source_timeline flag stay
-// literal for clients that may not support EXT-X-DEFINE. The decision depends
-// on the value alone, never on how many segments the playlist lists yet, so a
-// growing EVENT playlist keeps one form from its first fetch to its last.
+// minRewrittenURISavings is the per-URI saving below which a playlist keeps
+// the literal form even for a client that negotiated
+// hls_variable_substitution_v1. Only a credential-sized value (a signed stream
+// token or an account token, hundreds of bytes) is worth a version 8 playlist.
+// A playlist the server rewrites (FFmpeg's real playlist, a relayed node
+// playlist) decides on this value alone, never on how many segments it lists
+// yet, so a growing EVENT playlist keeps one form from its first fetch to its
+// last. One the server builds must also save
+// minManifestQuerySubstitutionSavings in total.
 const minRewrittenURISavings = 64
 
 // PlaylistSizeWarnBytes is the rendered-playlist size above which a served
