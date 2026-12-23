@@ -661,8 +661,9 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 // position.
 //
 // The condition starts with the part that is the same for every viewer, written
-// so that the 1080p column's index and statistics apply: in a library where
-// little plays, a listing then starts from the titles that do.
+// as the condition of the 1080p column's partial index, so that the index and
+// the column's statistics apply: in a library where little plays, a listing then
+// starts from the titles that do.
 func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
 	column := membership + ".movie_1080p_libraries"
 	switch access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) {
@@ -680,6 +681,10 @@ func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int)
 			if !intInSlice(id, libraries.disabled) {
 				usable = append(usable, id)
 			}
+		}
+		if len(usable) == 1 {
+			// The row is of that library, so only its own files count.
+			return column + " IS NULL"
 		}
 		return fmt.Sprintf("(%[1]s AND (%[2]s IS NULL OR %[2]s && $%[3]d::int[]))", playsSomewhere, column, bind(usable))
 	case len(libraries.disabled) > 0:

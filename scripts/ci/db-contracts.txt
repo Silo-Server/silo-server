@@ -16,6 +16,7 @@
 ./internal/catalog TestMovieQualityCeilingDB
 ./internal/catalog TestStoredMovieQualityFollowsFilesDB
 ./internal/catalog TestStoredMovieQualityConcurrentWritesDB
+./internal/catalog TestStoredMovieQualityRetryDB
 ./internal/jellycompat TestStoredCollectionMembersFollowTheQualityCeilingDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
