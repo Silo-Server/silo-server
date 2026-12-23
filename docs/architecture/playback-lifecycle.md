@@ -316,8 +316,8 @@ Reason, cause and note belong to one end and are written and replaced together
   idle expiry has no cause.
 - A play without an attempt row (Jellyfin) takes the cause and note of the end that
   stops its lifecycle first. When a server that does not hold the play terminates it,
-  that server records the end from the shared facts. The server holding the play adds
-  the watch history and the provider event when it reaps its copy.
+  that server records the whole end from the shared facts: history, watch history and
+  provider event. The server holding the play only drops its copy.
 - When the attempt could not be read or stopped, another end may have won it, so the
   administrator's end is recorded without cause or note.
 

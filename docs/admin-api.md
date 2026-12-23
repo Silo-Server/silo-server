@@ -2533,7 +2533,8 @@ resume in time, so the server ended the play), `paused_timeout` (it stayed pause
 the administrator's timeout) or `no_progress` (it stopped making playback progress).
 More values can be added; treat an unknown one as absent. `end_note` is the `reason` the
 administrator gave with that command, without control bytes the database refuses and
-without surrounding whitespace. Neither names the administrator. Both are absent when
+without surrounding whitespace. Neither names the administrator. API keys with
+`admin:monitor:read` read both. Both are absent when
 unknown: for an ordinary client stop or idle expiry, on rows recorded before they
 existed, when an older server recorded the end, and when the server could not tell which
 of several ends came first.
@@ -3358,7 +3359,10 @@ row, which it tries every five seconds. It keeps its session copy and
 transcode until its idle sweep reaps them, and lets a progressive remux
 already in flight run to its end. Playback History records the play as ended
 by an administrator at the time of the terminate, at the last position the
-holding replica synced. A stop command for a Jellyfin play still answers
+holding replica synced, up to 15 seconds old. That record is best effort: if
+the server stops or the write fails after it ended the play, the play still
+ends, but history later shows it as expired, without `end_cause` and
+`end_note`. A stop command for a Jellyfin play still answers
 `404` on a replica without the session. Ending a session does not revoke the
 sign-in, so the viewer can start a new play.
 
