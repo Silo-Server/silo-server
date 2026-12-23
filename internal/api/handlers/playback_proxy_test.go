@@ -181,32 +181,34 @@ func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 }
 
 // TestRelayToTranscodeNodeRefusesAnOversizedManifest covers the two playlists
-// the node's own size limit can't: one from a node that predates it, and one
-// that only the stream token added here makes too large. Both answer 400, not
-// the 502 of a failed node.
+// the node's own size limit can't: one that only the stream token added here
+// makes too large, and one from a node that predates the limit, which the
+// relay has to hold to encode it for a client that refuses identity. Both
+// answer 400, not the 502 of a failed node.
 func TestRelayToTranscodeNodeRefusesAnOversizedManifest(t *testing.T) {
 	const secret = "proxy-test-secret"
+	token, err := streamtoken.Sign(streamtoken.Claims{SessionID: "public", MediaPath: "/" + strings.Repeat("m", 4000)}, secret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
-		name, mediaPath string
-		node            http.HandlerFunc
+		name, query, acceptEncoding string
+		node                        http.HandlerFunc
 	}{
-		{name: "node predates the limit", mediaPath: "/media/movie.mkv", node: func(w http.ResponseWriter, _ *http.Request) {
+		{name: "token makes it too large", query: "?st=" + token, node: func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, "#EXTM3U\n"+strings.Repeat("#EXTINF:2,\ns.ts\n", 50_000))
+		}},
+		{name: "node predates the limit", acceptEncoding: "br, identity;q=0", node: func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Length", "800000000")
 			_, _ = io.WriteString(w, "#EXTM3U\n")
-		}},
-		{name: "token makes it too large", mediaPath: "/" + strings.Repeat("m", 4000), node: func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "#EXTM3U\n"+strings.Repeat("#EXTINF:2,\ns.ts\n", 50_000))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			node := httptest.NewServer(tc.node)
 			defer node.Close()
-			token, err := streamtoken.Sign(streamtoken.Claims{SessionID: "public", MediaPath: tc.mediaPath}, secret, time.Hour)
-			if err != nil {
-				t.Fatal(err)
-			}
 			handler := &PlaybackHandler{JWTSecret: secret, NodeKeys: nodeauthtest.SameKey(secret)}
-			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, "/playback/transcode/public/master.m3u8?st="+token, nil), "session_id", "public")
+			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, "/playback/transcode/public/master.m3u8"+tc.query, nil), "session_id", "public")
+			req.Header.Set("Accept-Encoding", tc.acceptEncoding)
 			rr := httptest.NewRecorder()
 			if err := handler.relayToTranscodeNode(rr, req, node.URL, "/transcode/remote/master.m3u8"); err != nil {
 				t.Fatalf("relay error = %v", err)
