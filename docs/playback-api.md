@@ -31,7 +31,8 @@ and `allowed` is `true`; a server without playback wired answers
 server instance UUID that diagnostics also report. `protocol_versions` is
 `[3]`. `features` is the v3 server feature set plus `sequenced_progress_v1`,
 `fixed_media_file_v1`, `marker_segments_v1`, `trickplay_v1`,
-`bandwidth_probe_v1`, `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
+`bandwidth_probe_v1`, `periodic_progress_v1`
+([progress API](progress-api.md#playback-origin-uploads)), `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
 The v3 features `explicit_codec_lists_v1` and `codec_managed_dynamic_range_v1`
 indicate support for authoritative per-delivery codec lists and codec-specific
 presentation claims on original files. With `h264_8bit_only_v1`, a web

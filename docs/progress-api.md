@@ -184,3 +184,11 @@ timeline and reports the global book position through
 `POST /api/v2/sync/progress`. Session progress and stop
 ([playback API](playback-api.md)) still sequence the session itself; they do not
 carry the book position for these attempts.
+
+When `features` in `GET /api/v2/playback/capabilities` lists
+`periodic_progress_v1`, a player sets `periodic: true` on the saves it makes on
+a timer while playback runs on. It leaves the field out when a seek, pause, stop
+or edit caused the save. The field doesn't change what is saved. It lets other
+clients refresh their lists less often while something plays
+([progress sync events](realtime-api.md#progress-sync-events)). A server without
+the feature rejects the field with `422`.

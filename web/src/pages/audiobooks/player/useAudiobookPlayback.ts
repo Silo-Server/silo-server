@@ -15,7 +15,7 @@ import { mediaElementReleased } from "@/player/bandwidth-probe";
 import { usePlayerConfig } from "@/player/context/PlayerConfigContext";
 import { replanV2 } from "@/player/lifecycle-v2";
 import { sendSessionProgress, stopSequencedSession } from "@/player/session-mutations";
-import { startPlaybackV2 } from "@/player/start-v2";
+import { playbackCapabilitiesV2, startPlaybackV2 } from "@/player/start-v2";
 import { randomUUID } from "@/lib/uuid";
 import { describePlanTerminal } from "@/player/playback-errors";
 import {
@@ -278,7 +278,14 @@ export function useAudiobookPlayback({
   const failedPlanKeyRef = useRef<string | null>(null);
   const timelineOffsetSecondsRef = useRef(0);
   const canSeekAnywhereRef = useRef(true);
-  const reportRef = useRef<(pos: number, final?: boolean) => void>(() => {});
+  const reportRef = useRef<(pos: number, final?: boolean, periodic?: boolean) => void>(() => {});
+  // Whether the server accepts a mark on timer saves (periodic_progress_v1).
+  const marksPeriodicRef = useRef(false);
+  // Whether the next timer save may be marked. Not a start's first save, which
+  // can hold a newly chosen position, nor the save after a failed one: the
+  // failed save can have held a seek, or been refused for its mark by a server
+  // still on an older version.
+  const canMarkNextRef = useRef(false);
   const reportSessionRef = useRef<(pos: number, isPaused: boolean, keepalive?: boolean) => void>(
     () => {},
   );
@@ -490,22 +497,28 @@ export function useAudiobookPlayback({
   );
 
   useEffect(() => {
-    reportRef.current = (posSeconds: number, final = false) => {
+    reportRef.current = (posSeconds: number, final = false, periodic = false) => {
       // A loading or refused start has no playback to persist. UI seek/pause
       // events must not create a Continue Listening entry for it.
       if (!sessionIdRef.current || !planRef.current) return;
       // Unmounting for a profile switch reports after the next profile is
       // active, so name the profile the player belongs to.
       const profileId = config.getProfileId();
+      const marked = periodic && marksPeriodicRef.current && canMarkNextRef.current;
+      canMarkNextRef.current = true;
       reportProgress(
         {
           contentId,
           positionSeconds: Math.floor(safeNumber(posSeconds)),
           durationSeconds: Math.floor(safeNumber(duration)),
+          ...(marked && { periodic: true }),
         },
         profileId
           ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
           : null,
+        () => {
+          canMarkNextRef.current = false;
+        },
       );
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
@@ -592,6 +605,7 @@ export function useAudiobookPlayback({
 
     const playbackAttemptId = randomUUID();
     playbackAttemptIdRef.current = playbackAttemptId;
+    canMarkNextRef.current = false;
     planRef.current = null;
     attemptedPlanKeysRef.current = [];
     attemptCountRef.current = 1;
@@ -657,6 +671,9 @@ export function useAudiobookPlayback({
       }
 
       startedSessionId = adoptPlan(decision, playbackAttemptId);
+      // The start just read these, so this comes from memory.
+      const capabilities = await playbackCapabilitiesV2(config).catch(() => null);
+      marksPeriodicRef.current = capabilities?.features.includes("periodic_progress_v1") ?? false;
     })().catch((err) => {
       if (!canceled) {
         // The start never produced a session, so the failure has no v2 attempt
@@ -835,7 +852,7 @@ export function useAudiobookPlayback({
   useEffect(() => {
     if (!playing) return;
     const id = window.setInterval(() => {
-      reportRef.current(currentTimeRef.current);
+      reportRef.current(currentTimeRef.current, false, true);
     }, REPORT_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [playing]);

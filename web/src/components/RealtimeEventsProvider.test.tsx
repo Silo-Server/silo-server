@@ -18,7 +18,7 @@ import {
   useRealtimeEventsActions,
   type RealtimeEventsActionsContextValue,
 } from "./realtimeEventsContext";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -1273,6 +1273,97 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
     // A playback tick must not restart every page of the favorites picker.
     expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
+  });
+
+  // An audiobook player reports every 10 seconds. Refetching the open library
+  // each time reloaded its list, letters and count for as long as a book played.
+  // A seek, a cleared resume position and a final save send the same event
+  // without the timer mark, so they aren't delayed.
+  it("refreshes open catalog views at an interval while a book plays, and at once for any other save", async () => {
+    const queryClient = new QueryClient();
+    const plain = JSON.stringify([{ groups: [], sort: { field: "title", order: "asc" } }]);
+    const unwatched = JSON.stringify([
+      {
+        groups: [{ rules: [{ field: "watched", op: "is", value: false }] }],
+        sort: { field: "title", order: "asc" },
+      },
+    ]);
+    const list = (query_fingerprint: string, offset: number) =>
+      catalogKeys.list({ source: "query", library_id: 7, query_fingerprint, limit: 60, offset });
+    const holding = { items: [{ content_id: "book-1" }] };
+    const without = { items: [{ content_id: "book-2" }] };
+    const reads: string[] = [];
+    const open = (name: string, queryKey: readonly unknown[], data: unknown) => {
+      queryClient.setQueryData(queryKey, data);
+      const observer = new QueryObserver(queryClient, {
+        queryKey,
+        queryFn: () => {
+          reads.push(name);
+          return data;
+        },
+        staleTime: Infinity,
+      });
+      onTestFinished(observer.subscribe(() => {}));
+    };
+    open("page with the book", list(plain, 0), holding);
+    open("page without it", list(plain, 60), without);
+    open("unwatched page without it", list(unwatched, 0), without);
+    open("letters", catalogKeys.letters({ library_id: 7, query_fingerprint: plain }), {});
+    open("count", catalogKeys.count({ library_id: 7, query_fingerprint: plain }), 2);
+    open("unwatched count", catalogKeys.count({ library_id: 7, query_fingerprint: unwatched }), 1);
+    open("groups", catalogKeys.audiobookGroups(7, "author", "name", ""), {});
+    open("book", catalogKeys.itemDetail("book-1"), { content_id: "book-1" });
+    const closedPage = list(plain, 120);
+    queryClient.setQueryData(closedPage, holding);
+
+    await renderProvider(queryClient);
+    const report = async (extra: object, waitMs: number) => {
+      await act(async () => {
+        FakeWebSocket.instances[0]?.emitMessage({
+          type: "event",
+          channel: "user_state",
+          event: "user_state.changed",
+          data: { profile_id: "profile-1", content_id: "book-1", change: "progress", ...extra },
+        });
+        await vi.advanceTimersByTimeAsync(waitMs);
+      });
+    };
+
+    await report({}, 10_000);
+    expect(reads).toContain("page with the book");
+    expect(reads).toContain("unwatched page without it");
+
+    reads.length = 0;
+    queryClient.setQueryData(closedPage, holding);
+    await report({ periodic: true }, 10_000);
+    // A page nobody has open is stale at once, so it opens with the position.
+    expect(queryClient.getQueryState(closedPage)?.isInvalidated).toBe(true);
+    await report({ periodic: true }, 10_000);
+    await report({ periodic: true }, 9_000);
+    expect(reads).toEqual(["book", "book", "book"]);
+
+    reads.length = 0;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect([...reads].sort()).toEqual([
+      "groups",
+      "page with the book",
+      "unwatched count",
+      "unwatched page without it",
+    ]);
+
+    // A seek between two timer saves, however close, isn't held back by them.
+    await report({ periodic: true }, 300);
+    reads.length = 0;
+    await report({}, 100);
+    await report({ periodic: true }, 700);
+    expect(reads).toContain("page with the book");
+
+    reads.length = 0;
+    await report({ played: true }, 700);
+    expect(reads).toContain("unwatched page without it");
+    expect(reads).toContain("groups");
   });
 
   it.each([

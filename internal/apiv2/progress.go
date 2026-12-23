@@ -60,6 +60,7 @@ type ProgressSyncItem struct {
 	PositionMs     int64    `json:"position_ms" minimum:"0" doc:"Playback position in milliseconds" example:"1325500"`
 	DurationMs     int64    `json:"duration_ms" minimum:"0" doc:"Known runtime in milliseconds; 0 when unknown" example:"5400000"`
 	ForceOverwrite bool     `json:"force_overwrite,omitempty" doc:"Write the position as given instead of merging it with the stored one" example:"false"`
+	Periodic       bool     `json:"periodic,omitempty" doc:"With periodic_progress_v1: true for a save the player makes on its timer while playback runs on. Leave it out for a save made by a seek, pause, stop or edit" example:"true"`
 	UpdatedAt      *Instant `json:"updated_at,omitempty" doc:"Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched" example:"2026-01-02T03:04:05.000Z"`
 }
 
@@ -210,6 +211,7 @@ func (reg *Registry) syncProgress(ctx context.Context, in *ProgressSyncInput) (*
 			Position:       float64(item.PositionMs) / 1000,
 			Duration:       float64(item.DurationMs) / 1000,
 			ForceOverwrite: item.ForceOverwrite,
+			Periodic:       item.Periodic,
 		}
 		if item.UpdatedAt != nil {
 			t := item.UpdatedAt.Time

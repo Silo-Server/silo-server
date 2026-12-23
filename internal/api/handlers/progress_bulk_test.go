@@ -16,12 +16,13 @@ import (
 
 type bulkProgressStore struct {
 	userstore.UserStore
-	profiles []string
-	items    []string
-	watched  map[string]bool // items whose stored progress is already watched
-	stale    map[string]bool // dated writes the store rejects as older
-	latched  []string
-	unmarked map[string]bool // items marked unwatched after a stale completion
+	profiles  []string
+	items     []string
+	watched   map[string]bool // items whose stored progress is already watched
+	stale     map[string]bool // dated writes the store rejects as older
+	latched   []string
+	unmarked  map[string]bool // items marked unwatched after a stale completion
+	positions map[string]float64
 }
 
 func (s *bulkProgressStore) UpdateProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
@@ -172,8 +173,8 @@ func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string,
 }
 
 func (s *bulkProgressStore) GetProgress(_ context.Context, _, item string) (*userstore.WatchProgress, error) {
-	if s.watched[item] {
-		return &userstore.WatchProgress{MediaItemID: item, Completed: true}, nil
+	if s.watched[item] || s.positions[item] > 0 {
+		return &userstore.WatchProgress{MediaItemID: item, Completed: s.watched[item], PositionSeconds: s.positions[item]}, nil
 	}
 	return nil, nil
 }
@@ -192,13 +193,18 @@ func (s *bulkProgressStore) LatchCompletion(_ context.Context, _, item string, _
 // finished movie off the watchlist. So does an offline completion older than
 // the stored progress. A snapshot short of the threshold, one for an item
 // already watched (a retried final snapshot), an older offline write short of
-// the threshold, and a completion from before a mark unwatched do not.
+// the threshold, and a completion from before a mark unwatched do not. The
+// items' realtime events say the same, so other clients show a finished item at
+// once.
 func TestSyncProgressReportsWatchedItems(t *testing.T) {
 	store := &bulkProgressStore{watched: map[string]bool{"already-watched": true}, stale: map[string]bool{"older-offline": true, "older-partial": true, "unmarked-since": true},
 		unmarked: map[string]bool{"unmarked-since": true}}
 	h := NewProgressHandler(&bulkProgressProvider{store: store})
 	observer := &recordingCompletionObserver{}
 	h.CompletionObserver = observer
+	h.EventsHub = evt.NewHub("test", nil)
+	events, unsubscribe := h.EventsHub.Subscribe()
+	defer unsubscribe()
 	at := time.Now().Add(-time.Hour)
 	out, err := h.SyncProgress(t.Context(), 17, "profile", []ProgressSyncUpdate{
 		{MediaItemID: "finished", Position: 3500, Duration: 3600, ForceOverwrite: true},
@@ -223,8 +229,73 @@ func TestSyncProgressReportsWatchedItems(t *testing.T) {
 	if len(observer.calls) != 1 || !slices.Equal(observer.calls[0], want) {
 		t.Fatalf("completion reports = %v, want one report %v", observer.calls, want)
 	}
+	var played []string
+	for range out {
+		select {
+		case env := <-events:
+			var p userStateEventPayload
+			if err := json.Unmarshal(env.Data, &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.Played != nil {
+				if !*p.Played {
+					t.Fatalf("event for %s says played=false", p.ContentID)
+				}
+				played = append(played, p.ContentID)
+			}
+		default:
+			t.Fatalf("published fewer than %d events", len(out))
+		}
+	}
+	if !slices.Equal(played, want) {
+		t.Fatalf("events with played = %v, want %v", played, want)
+	}
 	// Latching marks an item watched, so only a completion may ask for it.
 	if want := []string{"older-offline", "unmarked-since"}; !slices.Equal(store.latched, want) {
 		t.Fatalf("latched completions = %v, want %v", store.latched, want)
+	}
+}
+
+// TestSyncProgressPeriodicEvents: other clients hold back their refresh for an
+// event marked periodic, so a save that finishes the item or puts it in or out
+// of In Progress must not carry the mark, whatever its client says.
+func TestSyncProgressPeriodicEvents(t *testing.T) {
+	store := &bulkProgressStore{
+		watched:   map[string]bool{"credits": true, "rewatch-finished": true, "rewatch-started": true},
+		positions: map[string]float64{"playing": 600, "seek": 600, "rewatch-finished": 3200, "finished": 3200},
+	}
+	h := NewProgressHandler(&bulkProgressProvider{store: store})
+	h.EventsHub = evt.NewHub("test", nil)
+	events, unsubscribe := h.EventsHub.Subscribe()
+	defer unsubscribe()
+	updates := []ProgressSyncUpdate{
+		{MediaItemID: "playing", Position: 610, Periodic: true},
+		{MediaItemID: "too-early", Position: 1, Periodic: true},
+		{MediaItemID: "credits", Position: 3500, Periodic: true},
+		{MediaItemID: "seek", Position: 300},
+		{MediaItemID: "first-position", Position: 610, Periodic: true},
+		{MediaItemID: "rewatch-started", Position: 610, Periodic: true},
+		{MediaItemID: "rewatch-finished", Position: 3500, Periodic: true},
+		{MediaItemID: "finished", Position: 3500, Periodic: true},
+		{MediaItemID: "finished-before-resumable", Position: 3500, Periodic: true},
+	}
+	for i := range updates {
+		updates[i].Duration, updates[i].ForceOverwrite = 3600, true
+	}
+	if _, err := h.SyncProgress(t.Context(), 17, "profile", updates); err != nil {
+		t.Fatal(err)
+	}
+	var periodic []string
+	for range updates {
+		var p userStateEventPayload
+		if err := json.Unmarshal((<-events).Data, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Periodic {
+			periodic = append(periodic, p.ContentID)
+		}
+	}
+	if want := []string{"playing", "too-early", "credits"}; !slices.Equal(periodic, want) {
+		t.Fatalf("periodic events = %v, want %v", periodic, want)
 	}
 }

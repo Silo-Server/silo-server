@@ -25,7 +25,12 @@ import {
   watchlistKeys,
 } from "./keys";
 import { sectionShowsWholeList } from "./homeRowLimit";
+import { getQueryKeyItemId, isSharedCatalogView, queryKeyStartsWith } from "./mediaQueryKeys";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
+import {
+  progressMayChangeCatalogView,
+  scheduleProgressCatalogRefresh,
+} from "./progressCatalogRefresh";
 import {
   activeCatalogQueryMatchesLibrary,
   activeSectionQueryMatchesLibrary,
@@ -50,6 +55,12 @@ interface InvalidateMediaSurfaceOptions {
   skipSimilarItems?: boolean;
   // Progress has a separate Home refresh and does not change favorites.
   progressOnly?: boolean;
+  /**
+   * The item only moved its resume position. Catalog views on screen wait for
+   * the shared refresh (scheduleProgressCatalogRefresh), as a player reports
+   * its position every few seconds. Needs itemId.
+   */
+  deferCatalogViews?: boolean;
   // Items already found related to itemId, such as through a watch detail
   // dropped since (dropInactiveWatchDetail), which was the only link from an
   // episode to its series.
@@ -237,52 +248,6 @@ export function isItemDetailQueryKey(queryKey: unknown, itemId: string) {
       queryKey[3] === "detail") ||
       (queryKey[0] === "items" && queryKey[1] === "detail" && queryKey[2] === itemId))
   );
-}
-
-function queryKeyStartsWith(queryKey: readonly unknown[], prefix: readonly unknown[]) {
-  return (
-    prefix.length <= queryKey.length &&
-    prefix.every((part, index) => {
-      const candidate = queryKey[index];
-      if (Object.is(part, candidate)) return true;
-      if (
-        typeof part !== "object" ||
-        part === null ||
-        typeof candidate !== "object" ||
-        candidate === null
-      ) {
-        return false;
-      }
-      return JSON.stringify(part) === JSON.stringify(candidate);
-    })
-  );
-}
-
-// Only these shapes are narrowed by itemId. episodeKeys.byItem is left out on
-// purpose: it is invalidated only through watchedKeys, and mapping it here
-// would change which episode lists a refresh touches.
-function getQueryKeyItemId(queryKey: readonly unknown[]): string | undefined {
-  if (!Array.isArray(queryKey) || queryKey.length < 2) return undefined;
-  if (
-    queryKey[0] === "items" &&
-    (queryKey[1] === "detail" || queryKey[1] === "watchDetail" || queryKey[1] === "markers") &&
-    typeof queryKey[2] === "string"
-  ) {
-    return queryKey[2];
-  }
-  // A series' season list, season detail and episodes are keyed by series.
-  if (
-    queryKey[0] === "catalog" &&
-    (queryKey[1] === "items" || queryKey[1] === "series") &&
-    typeof queryKey[2] === "string"
-  ) {
-    return queryKey[2];
-  }
-  // ratingKeys.list() shares the ["ratings", x] shape; "list" is not an item ID.
-  if (queryKey[0] === "ratings" && typeof queryKey[1] === "string" && queryKey[1] !== "list") {
-    return queryKey[1];
-  }
-  return undefined;
 }
 
 // The item whose episodes or seasons a cached list query holds: an episode
@@ -538,11 +503,31 @@ export async function invalidateMediaSurfaceQueries(
     !cacheHasItemDetail(queryClient, options.itemId)
       ? { ...options, refreshItemKeyedLists: true, listOwnerIds: itemKeyedListOwners(queryClient) }
       : options;
-  const matches = (query: Query) =>
-    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds);
+  const deferredFor = options.deferCatalogViews ? relatedIds : undefined;
+  if (deferredFor) scheduleProgressCatalogRefresh(queryClient, deferredFor, sweepMediaQueries);
+  await sweepMediaQueries(
+    queryClient,
+    (query) =>
+      shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds) &&
+      // A view nobody is looking at is marked stale right away: that costs no
+      // request, and it opens with the new position.
+      !(
+        deferredFor &&
+        isSharedCatalogView(query.queryKey) &&
+        (query.isActive() || !progressMayChangeCatalogView(query, deferredFor))
+      ),
+    options.skipFirstReadHold,
+  );
+}
+
+async function sweepMediaQueries(
+  queryClient: QueryClient,
+  matches: (query: Query) => boolean,
+  skipFirstReadHold = false,
+) {
   const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
-    !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
+    !skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
   await queryClient.invalidateQueries({
     predicate: (query) =>
       matches(query) &&
@@ -759,6 +744,10 @@ export function scheduleMediaSurfaceInvalidation(
     progressOnly: existing
       ? Boolean(existing.options.progressOnly && options.progressOnly)
       : options.progressOnly,
+    // A completion or a stop coalesced with plain reports must show at once.
+    deferCatalogViews: existing
+      ? Boolean(existing.options.deferCatalogViews && options.deferCatalogViews)
+      : options.deferCatalogViews,
     watchedKeys: [...(existing?.options.watchedKeys ?? []), ...(options.watchedKeys ?? [])],
     // A later event without a series (one whose lookup failed, say) mustn't
     // drop the series an earlier event for the same item named.

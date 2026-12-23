@@ -323,6 +323,46 @@ func TestNativePlaybackStopPublishesSavedProgressToProfile(t *testing.T) {
 	}
 }
 
+// An audiobook player saves its own progress through progress sync, whose
+// events don't say that the play ended. An Audiobookshelf session keeps its own
+// progress too, but its close publishes the event itself.
+func TestClientOwnedPlaybackStopPublishesWatchState(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
+		ID: 100, ContentID: "book-1", Duration: 3600,
+	}}
+	f.handler.EventsHub = evt.NewHub("playback-test", nil)
+	events, unsubscribe := f.handler.EventsHub.Subscribe()
+	t.Cleanup(unsubscribe)
+
+	session := &playback.Session{
+		ID: f.session.ID, UserID: f.caller.UserID, ProfileID: f.caller.ProfileID,
+		MediaFileID: 100, Position: 900, DisableProgressPersistence: true,
+	}
+	f.handler.recordStopHistory(t.Context(), session, PlaybackEndStopped)
+	select {
+	case event := <-events:
+		t.Fatalf("finishing an Audiobookshelf session published %s", event.Event)
+	default:
+	}
+
+	stop := withNativeStop(t.Context(), session.ID, playback.StopReceiptV3{StopID: "c2c87108-1bb1-4d1b-b25d-c37d928a9bd7"})
+	f.handler.recordStopHistory(stop, session, PlaybackEndStopped)
+	select {
+	case event := <-events:
+		var payload userStateEventPayload
+		if err := jsonv2.Unmarshal(event.Data, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.ContentID != "book-1" || payload.ProfileID != f.caller.ProfileID || !payload.PlaybackStopped {
+			t.Fatalf("unexpected stop event: %+v", payload)
+		}
+	default:
+		t.Fatal("client-owned stop did not publish a watch-state event")
+	}
+}
+
 func TestCompatibilityPlaybackStopPublishesV2WatchState(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}

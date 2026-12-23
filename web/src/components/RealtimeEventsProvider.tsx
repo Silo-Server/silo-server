@@ -100,6 +100,8 @@ interface UserStatePayload {
   content_id?: string;
   series_id?: string;
   playback_stopped?: boolean;
+  /** A player's timer save while playback ran on. */
+  periodic?: boolean;
   change:
     | "progress"
     | "favorite"
@@ -611,6 +613,9 @@ function handleUserStateEvent(
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
           progressOnly: payload.change === "progress",
+          // A player saves every few seconds while it runs on. Anything else, such
+          // as a seek or a cleared position, shows at once.
+          deferCatalogViews: payload.change === "progress" && payload.periodic === true,
         }
       : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );
