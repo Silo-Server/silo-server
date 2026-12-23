@@ -91,7 +91,7 @@ func TestEmbeddedAvatarLabels(t *testing.T) {
 
 func TestCatalogArtwork(t *testing.T) {
 	seen := map[string]bool{}
-	for _, category := range Catalog("en").Categories {
+	for _, category := range Catalog("en", nil).Categories {
 		for _, preset := range category.Presets {
 			if seen[preset.ID] || preset.URL != "/profile-avatars/"+preset.ID+".png" || Reference("p", preset.ID) != PresetPrefix+preset.ID {
 				t.Fatalf("invalid or duplicate preset %v", preset)

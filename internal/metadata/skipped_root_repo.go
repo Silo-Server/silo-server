@@ -15,7 +15,7 @@ import (
 const (
 	// skippedReasonSeriesInMovieLibrary marks roots holding TV episodes dropped
 	// into a strict movie library. The movie match queue durably excludes files
-	// beneath such roots (see movieQueueFileEligibleCond); deleting the row
+	// beneath such roots (see movieQueueFileBaseEligibleCond); deleting the row
 	// makes the files eligible for matching again.
 	skippedReasonSeriesInMovieLibrary = models.SkippedRootSeriesInMovieLibrary
 	// skippedReasonMissingFolderIDs marks roots whose folder names carry no

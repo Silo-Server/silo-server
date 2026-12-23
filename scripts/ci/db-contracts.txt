@@ -1171,6 +1171,9 @@
 ./internal/requests TestWithdrawIgnoresFailedTargetsDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
+./internal/downloads TestDownloadStartsFinishOnASmallPoolDB
+./internal/downloads TestPreparedMonitorSyncFinishesOnAOneConnectionPoolDB
+./internal/downloads TestQuotaLockHoldersAndWaitersLeaveThePoolFreeDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
 ./internal/downloads TestRegistrationRefusesAFileOfAnotherTitleDB
 ./internal/downloads TestDownloadClientAddressesDB
@@ -2732,8 +2735,8 @@
 # paths before an edit deletes nothing for the removed path, so it cannot take
 # the files or snapshots the scan of the edit wrote under the new one, even when
 # the edit commits after the scan listed the files to delete. A full scan writes
-# the root and group snapshots it inferred above its library folder, a subtree
-# scan leaves the root and group snapshots above its scope alone, and one
+# the group snapshots it inferred above its library folder, a subtree scan
+# leaves the group snapshots above its scope alone, and one
 # Reconcile stamps all its rows with one time.
 ./internal/scanner TestSnapshotReconcileDB
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
@@ -2766,7 +2769,6 @@
 ./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
 ./internal/scanner TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
-./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
 ./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB

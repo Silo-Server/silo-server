@@ -806,6 +806,7 @@ func registerAll(reg *Registry) {
 	registerUserLibraries(reg)
 	registerPolicyCapability(reg)
 	registerArtwork(reg)
+	registerPresetAvatars(reg)
 	registerItemPosters(reg)
 	registerAdminRequestPoster(reg)
 	registerBranding(reg)

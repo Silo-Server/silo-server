@@ -1073,11 +1073,6 @@ func (r *fakeSkippedRootRepo) Delete(_ context.Context, folderID int, rootPath s
 	return nil
 }
 
-type fakeScannedRootRepo struct {
-	mu    sync.Mutex
-	roots map[string]*models.ScannedMediaRoot
-}
-
 type fakeScannedGroupRepo struct {
 	mu     sync.Mutex
 	groups map[string]*models.ScannedMediaGroup
@@ -1107,22 +1102,6 @@ func (r *fakeScannedGroupRepo) setGroup(group *models.ScannedMediaGroup) {
 	r.groups[key] = &cp
 }
 
-func newFakeScannedRootRepo() *fakeScannedRootRepo {
-	return &fakeScannedRootRepo{roots: make(map[string]*models.ScannedMediaRoot)}
-}
-
-func (r *fakeScannedRootRepo) Get(_ context.Context, folderID int, rootPath string) (*models.ScannedMediaRoot, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%s", folderID, rootPath)
-	root, ok := r.roots[key]
-	if !ok {
-		return nil, nil
-	}
-	cp := *root
-	return &cp, nil
-}
-
 // ---------------------------------------------------------------------------
 // Test helpers
 // ---------------------------------------------------------------------------
@@ -1135,7 +1114,6 @@ type testHarness struct {
 	rootClaimRepo    *fakeRootClaimRepo
 	groupClaimRepo   *fakeGroupClaimRepo
 	skippedRootRepo  *fakeSkippedRootRepo
-	scannedRootRepo  *fakeScannedRootRepo
 	scannedGroupRepo *fakeScannedGroupRepo
 }
 
@@ -1147,7 +1125,6 @@ func newTestHarness() *testHarness {
 		rootClaimRepo:    newFakeRootClaimRepo(),
 		groupClaimRepo:   newFakeGroupClaimRepo(),
 		skippedRootRepo:  newFakeSkippedRootRepo(),
-		scannedRootRepo:  newFakeScannedRootRepo(),
 		scannedGroupRepo: newFakeScannedGroupRepo(),
 	}
 	h.service = &MetadataService{
@@ -1157,7 +1134,6 @@ func newTestHarness() *testHarness {
 		rootClaimRepo:    h.rootClaimRepo,
 		groupClaimRepo:   h.groupClaimRepo,
 		skippedRootRepo:  h.skippedRootRepo,
-		scannedRootRepo:  h.scannedRootRepo,
 		scannedGroupRepo: h.scannedGroupRepo,
 	}
 	return h

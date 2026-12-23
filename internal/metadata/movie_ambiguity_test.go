@@ -35,8 +35,7 @@ func newMovieAliasHarness(t *testing.T) (*testHarness, *models.MediaFile, *movie
 		ID: 10, Type: "movies", Enabled: true, Paths: []string{"/movies"}, MetadataLanguage: "en",
 	}}}
 	path := "/movies/Lantern Voyage (2020)/Another Story (2020).mkv"
-	_, assignments := naming.InferRootAssignments([]string{path}, "movies", 10, nil, "/movies")
-	identity := naming.InferGroupIdentity(path, "movies", assignments[path])
+	identity := naming.InferGroupIdentity(path, "movies", naming.NewRootInference("movies", "/movies").Add(path))
 	if identity.State != "ambiguous" {
 		t.Fatalf("fixture must have a title conflict: %+v", identity)
 	}
