@@ -32,7 +32,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import {
-  ChangeInviteCodeGroupForm,
+  ChangeInviteCodeGroupDialog,
   InviteCodeGroupSelect,
   InviteCodeGroupsFailed,
   RetryGroupsButton,
@@ -64,9 +64,8 @@ export default function InviteCodesTab() {
   const [createOpen, setCreateOpen] = useState(false);
   const [topUpCode, setTopUpCode] = useState<InviteCode | null>(null);
   const [groupCode, setGroupCode] = useState<InviteCode | null>(null);
-  const [groupBusy, setGroupBusy] = useState(false);
   const groupsSupported = useInviteCodeGroupsSupported();
-  const groupsQuery = useAccessGroups();
+  const groupsQuery = useAccessGroups({ enabled: groupsSupported });
   const groups: InviteCodeGroups = {
     list: groupsQuery.data,
     failed: groupsQuery.isError,
@@ -135,32 +134,11 @@ export default function InviteCodesTab() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={groupCode !== null}
-        onOpenChange={(open) => {
-          // A refusal shows in the dialog, so it stays open until the server answers.
-          if (!open && !groupBusy) setGroupCode(null);
-        }}
-      >
-        <DialogContent className={TOUCH_DIALOG_CLOSE_CLASS}>
-          <DialogHeader>
-            <DialogTitle>{t("web.admin.settings.inviteCodes.group.changeTitle")}</DialogTitle>
-            <DialogDescription className="break-words">
-              {t("web.admin.settings.inviteCodes.group.changeDescription", {
-                code: groupCode?.code ?? "",
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          {groupCode && (
-            <ChangeInviteCodeGroupForm
-              code={groupCode}
-              groups={groups}
-              onBusy={setGroupBusy}
-              onClose={() => setGroupCode(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ChangeInviteCodeGroupDialog
+        code={groupCode}
+        groups={groups}
+        onClose={() => setGroupCode(null)}
+      />
 
       <div className="flex justify-end">
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -300,9 +278,8 @@ function CreateInviteCodeForm({
           required
         />
       </div>
-      {/* A group already picked stays visible even if the list goes away. */}
-      {(groupsSupported || groupId !== null) &&
-        (groups.failed && !groups.list && groupId === null ? (
+      {groupsSupported &&
+        (groups.failed && !groups.list ? (
           <div role="alert" className="text-sm">
             {t("web.admin.settings.inviteCodes.group.defaultOnly", {
               retry: (chunks) => <RetryGroupsButton groups={groups}>{chunks}</RetryGroupsButton>,

@@ -105,20 +105,33 @@ it("creates a code in the chosen group, and names no group for the default", asy
   await waitFor(() => expect(sentBody(CREATE)).toMatchObject({ access_group_id: "2" }));
 });
 
-it("clears a code's group with null, and drops a refusal once the choice changes", async () => {
+it("clears a code's group with null, and drops a refusal once the choice changes or the dialog closes", async () => {
   update = () => Promise.reject(new Error("refused by the server"));
   renderTab();
   await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
   await pickGroup("Family (default)");
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  const dialog = screen.getByRole("dialog");
+  let dialog = screen.getByRole("dialog");
   expect(await within(dialog).findByText("refused by the server")).toBeInTheDocument();
   expect(sentBody(UPDATE)).toEqual({ access_group_id: null });
 
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(await screen.findByRole("button", { name: /Change access group/ }));
+  dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole("combobox")).toHaveTextContent("Guests");
+  await pickGroup("Family (default)");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await within(dialog).findByText("refused by the server");
+
   await pickGroup("Guests");
   expect(within(dialog).queryByText("refused by the server")).not.toBeInTheDocument();
-  update = () => Promise.resolve({});
+  let answer = (_: unknown) => {};
+  update = () => new Promise((resolve) => (answer = resolve));
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  answer({});
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
@@ -130,4 +143,5 @@ it("never shows a group whose name failed to load as the default, and still crea
   await userEvent.click(screen.getByRole("button", { name: "Create code" }));
   await userEvent.click(screen.getByRole("button", { name: "Create" }));
   await waitFor(() => expect(sentBody(CREATE)).toBeDefined());
+  expect(sentBody(CREATE)).not.toHaveProperty("access_group_id");
 });

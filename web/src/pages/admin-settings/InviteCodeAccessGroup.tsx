@@ -3,6 +3,13 @@ import type { FormEvent, ReactNode } from "react";
 
 import type { AccessGroup } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -15,7 +22,13 @@ import { useSetInviteCodeAccessGroup, type InviteCode } from "@/hooks/queries/ad
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-import { TOUCH_FIELD_CLASS, TOUCH_SELECT_CLASS, TOUCH_SELECT_ITEM_CLASS } from "./touchClasses";
+import {
+  TOUCH_DIALOG_CLOSE_CLASS,
+  TOUCH_FIELD_CLASS,
+  TOUCH_SELECT_CLASS,
+  TOUCH_SELECT_ITEM_CLASS,
+} from "./touchClasses";
+import { useAccessGroupName } from "./useAccessGroupName";
 
 /** The select's value for no group of its own: the server's default group. */
 const DEFAULT_VALUE = "default";
@@ -29,14 +42,6 @@ export interface InviteCodeGroups {
   retry: () => void;
 }
 
-function useDefaultGroupLabel(groups: InviteCodeGroups): string {
-  const t = useT();
-  const name = groups.list?.find((group) => group.is_default)?.name;
-  return name
-    ? t("web.admin.settings.invitations.create.defaultGroup", { name })
-    : t("web.admin.settings.invitations.create.serverDefault");
-}
-
 /** The group a code's signups join. A group whose name isn't known never reads as the default. */
 export function InviteCodeGroupName({
   groupId,
@@ -46,21 +51,16 @@ export function InviteCodeGroupName({
   groups: InviteCodeGroups;
 }) {
   const t = useT();
-  const defaultLabel = useDefaultGroupLabel(groups);
-  const group = groups.list?.find((candidate) => String(candidate.id) === groupId);
-  if (group) {
-    return (
-      <span dir="auto" className="break-words">
-        {group.name}
-      </span>
-    );
-  }
+  const name = useAccessGroupName(groups.list)(groupId ?? null);
+  if (groupId != null && name) return <span className="break-words">{name}</span>;
   if (!groups.list && !groups.failed) {
     return <span className="text-muted-foreground">{t("common.loading")}</span>;
   }
   return (
     <span className="text-muted-foreground break-words">
-      {groupId == null ? defaultLabel : t("web.admin.settings.inviteCodes.group.nameUnavailable")}
+      {groupId == null
+        ? (name ?? t("web.admin.settings.invitations.create.serverDefault"))
+        : t("web.admin.settings.inviteCodes.group.nameUnavailable")}
     </span>
   );
 }
@@ -81,7 +81,7 @@ export function InviteCodeGroupSelect({
 }) {
   const t = useT();
   const id = useId();
-  const defaultLabel = useDefaultGroupLabel(groups);
+  const defaultName = useAccessGroupName(groups.list)(null);
   const list = groups.list ?? [];
   // A code can name the default group outright, and then keeps it when another
   // group becomes the default, so that choice stays apart from "default".
@@ -107,7 +107,7 @@ export function InviteCodeGroupSelect({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={DEFAULT_VALUE} className={TOUCH_SELECT_ITEM_CLASS}>
-            {defaultLabel}
+            {defaultName ?? t("web.admin.settings.invitations.create.serverDefault")}
           </SelectItem>
           {options.map((group) => (
             <SelectItem key={group.id} value={String(group.id)} className={TOUCH_SELECT_ITEM_CLASS}>
@@ -163,61 +163,83 @@ export function RetryGroupsButton({
   );
 }
 
-/** Changes the group later signups with a code join. */
-export function ChangeInviteCodeGroupForm({
+/** Changes the group later signups with a code join. Open while `code` is set. */
+export function ChangeInviteCodeGroupDialog({
   code,
   groups,
-  onBusy,
   onClose,
 }: {
-  code: InviteCode;
+  code: InviteCode | null;
   groups: InviteCodeGroups;
-  onBusy: (busy: boolean) => void;
   onClose: () => void;
 }) {
   const t = useT();
-  const [groupId, setGroupId] = useState(code.access_group_id ?? null);
+  // Undefined until a group is picked: the code's own group.
+  const [picked, setPicked] = useState<string | null>();
   const change = useSetInviteCodeAccessGroup();
+  const groupId = picked === undefined ? (code?.access_group_id ?? null) : picked;
+
+  function close() {
+    setPicked(undefined);
+    change.reset();
+    onClose();
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (change.isPending) return;
-    onBusy(true);
-    change.mutate(
-      { id: code.id, access_group_id: groupId },
-      { onSuccess: onClose, onSettled: () => onBusy(false) },
-    );
+    if (!code || change.isPending) return;
+    change.mutate({ id: code.id, access_group_id: groupId }, { onSuccess: close });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
-      {!groups.list && groups.failed ? (
-        <InviteCodeGroupsFailed groups={groups} />
-      ) : (
-        <InviteCodeGroupSelect
-          value={groupId}
-          onChange={(next) => {
-            setGroupId(next);
-            change.reset();
-          }}
-          groups={groups}
-          disabled={change.isPending}
-        />
-      )}
-      {change.isError && (
-        <p role="alert" className="text-destructive text-sm break-words">
-          {change.error instanceof Error
-            ? change.error.message
-            : t("web.admin.settings.hooks.inviteCodes.updateFailed")}
-        </p>
-      )}
-      <Button
-        type="submit"
-        className={cn("w-full", TOUCH_FIELD_CLASS)}
-        disabled={change.isPending || !groups.list}
-      >
-        {change.isPending ? t("web.admin.access.groups.saving") : t("common.save")}
-      </Button>
-    </form>
+    <Dialog
+      open={code !== null}
+      onOpenChange={(open) => {
+        // A refusal shows in the dialog, so it stays open until the server answers.
+        if (!open && !change.isPending) close();
+      }}
+    >
+      <DialogContent className={TOUCH_DIALOG_CLOSE_CLASS}>
+        <DialogHeader>
+          <DialogTitle>{t("web.admin.settings.inviteCodes.group.changeTitle")}</DialogTitle>
+          <DialogDescription className="break-words">
+            {t("web.admin.settings.inviteCodes.group.changeDescription", {
+              code: code?.code ?? "",
+            })}
+          </DialogDescription>
+        </DialogHeader>
+        {code && (
+          <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
+            {!groups.list && groups.failed ? (
+              <InviteCodeGroupsFailed groups={groups} />
+            ) : (
+              <InviteCodeGroupSelect
+                value={groupId}
+                onChange={(next) => {
+                  setPicked(next);
+                  change.reset();
+                }}
+                groups={groups}
+                disabled={change.isPending}
+              />
+            )}
+            {change.isError && (
+              <p role="alert" className="text-destructive text-sm break-words">
+                {change.error instanceof Error
+                  ? change.error.message
+                  : t("web.admin.settings.hooks.inviteCodes.updateFailed")}
+              </p>
+            )}
+            <Button
+              type="submit"
+              className={cn("w-full", TOUCH_FIELD_CLASS)}
+              disabled={change.isPending || !groups.list}
+            >
+              {change.isPending ? t("web.admin.access.groups.saving") : t("common.save")}
+            </Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -5142,8 +5142,6 @@ export interface UpdateInviteCodeRequest {
   label?: string;
   max_uses?: number;
   enabled?: boolean;
-  /** Null: the server's default group. Omitted: unchanged. */
-  access_group_id?: string | null;
 }
 
 export interface TopUpInviteCodeRequest {

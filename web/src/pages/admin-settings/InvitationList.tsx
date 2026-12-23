@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { DeliveryLabel } from "./InvitationDisplay";
 import { STATUS_BADGES, isLinkInvitation } from "./invitationRules";
 import { MENU_ITEM_CLASS } from "./touchClasses";
+import { useAccessGroupName } from "./useAccessGroupName";
 
 /** What the invitations list needs from the tab, shared by every row. */
 export interface InvitationListProps {
@@ -65,20 +66,12 @@ const NO_GROUP = "—";
  * grouped, and a used or revoked invitation loses its group when that is deleted.
  */
 function useInvitationGroupName() {
-  const t = useT();
-  const { data: groups } = useAccessGroups();
+  const nameOf = useAccessGroupName(useAccessGroups().data);
   return (invitation: Invitation): ReactNode => {
-    if (!groups || invitation.role === "admin") return NO_GROUP;
-    if (invitation.access_group_id) {
-      const group = groups.find(({ id }) => String(id) === invitation.access_group_id);
-      return group ? <bdi>{group.name}</bdi> : NO_GROUP;
-    }
-    const fallback = groups.find((group) => group.is_default);
+    const groupId = invitation.access_group_id || null;
     const open = invitation.status === "pending" || invitation.status === "expired";
-    if (!fallback || !open) return NO_GROUP;
-    return t("web.admin.settings.invitations.create.defaultGroup", {
-      name: <bdi>{fallback.name}</bdi>,
-    });
+    if (invitation.role === "admin" || (groupId === null && !open)) return NO_GROUP;
+    return nameOf(groupId) ?? NO_GROUP;
   };
 }
 
