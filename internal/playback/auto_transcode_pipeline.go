@@ -2,11 +2,14 @@ package playback
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 )
 
 type autoTranscodeStage uint8
@@ -20,10 +23,11 @@ const (
 	autoTranscodeSoftware
 )
 
-// MaxAutoTranscodeStartupAttempts is the most FFmpeg processes one startup
-// under hw_accel=auto can wait on: one per execution path. Callers that bound
-// a whole readiness-gated start size their budget to it.
-const MaxAutoTranscodeStartupAttempts = int(autoTranscodeSoftware) + 1
+// MaxAutoTranscodeStartupStages counts full manifest waits. The hardware
+// stage can start two extra processes, one for each optional subtitle
+// filter, but they share its deadline.
+const MaxAutoTranscodeStartupStages = int(autoTranscodeSoftware) + 1
+const MaxAutoTranscodeStartupAttempts = MaxAutoTranscodeStartupStages + 2
 
 const (
 	autoTranscodePreferenceTTL  = 15 * time.Minute
@@ -63,6 +67,39 @@ type AutoTranscodePipeline struct {
 	index    int
 	enabled  bool
 	advanced bool
+
+	// A fresh catalog start may run the decoder check during launch.
+	// Direct callers of Current still get a verified path.
+	confirmHigh10 func() bool
+}
+
+// NewCatalogAutoTranscodePipeline reconsiders a catalog profile's CPU
+// decode default for a fresh local start at the beginning of a file.
+// Frozen plans, workers and reconstructed sessions use NewAutoTranscodePipeline.
+func NewCatalogAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts) *AutoTranscodePipeline {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	p := NewAutoTranscodePipeline(ctx, opts)
+	if !p.Enabled() || p.base.HWAccel != transcodeHWNVENC || !high10NVDECCandidate(p.base) {
+		return p
+	}
+	if _, preferred := p.cache.get(p.cacheKey); preferred {
+		return p
+	}
+	base := p.base
+	if !checkHigh10Source(ctx, &base) {
+		return p
+	}
+	base.SoftwareVideoDecode = false
+	base.sdrCaps.siloScaleCUDA = sdrCapYes
+	candidate := newResolvedAutoTranscodePipeline(base, p.cache)
+	if base.high10ProbeKey != "" && candidate.stages[candidate.index] == autoTranscodeFullHardware {
+		candidate.confirmHigh10 = func() bool {
+			return supportsHigh10NVDEC(ctx, base.FFmpegPath, base.HWDevice) && base.high10SourceCurrent(ctx)
+		}
+	}
+	return candidate
 }
 
 // NewAutoTranscodePipeline resolves auto once and prepares the fallback order.
@@ -79,7 +116,7 @@ func newAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts, cache *au
 	pipeline := &AutoTranscodePipeline{base: opts, cache: cache}
 	if !strings.EqualFold(strings.TrimSpace(opts.HWAccel), hwAccelAuto) ||
 		opts.ToneMapMode != "" ||
-		strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		skipsVideoHardware(opts) {
 		return pipeline
 	}
 	// Resolve with the mixed-NVENC permission so a source that already needs
@@ -93,6 +130,109 @@ func newAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts, cache *au
 		return pipeline
 	}
 	return newResolvedAutoTranscodePipeline(normalized, cache)
+}
+
+const high10AVCProfile = "high10"
+
+func high10NVDECCandidate(opts TranscodeOpts) bool {
+	if opts.SourceVideoBitDepth != 10 || normalizeCodecV3(opts.SourceVideoCodec) != transcodeCodecH264 {
+		return false
+	}
+	height, scaled := scaleTargetHeight(opts.TargetResolution)
+	return opts.FastStart && !opts.Reconstructed && opts.SeekSeconds == 0 && opts.StreamOriginSeconds == 0 &&
+		opts.StartSegmentNumber == 0 && !opts.CopySeekAnchorResolved && !opts.KeyframePlanResume && opts.KeyframePlanTimeline == nil &&
+		!opts.preparedFileEncode && !opts.gpuDecodeFailed && !opts.softwareEncode &&
+		opts.ToneMapMode == "" && !opts.SubtitleBurnIn && opts.SourceVideoProgressive &&
+		NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetBalanced &&
+		normalizeVideoProfile(opts.SourceVideoProfile) == high10AVCProfile &&
+		opts.SourceVideoWidth >= 144 && opts.SourceVideoWidth <= 4096 && opts.SourceVideoWidth%2 == 0 &&
+		opts.SourceVideoHeight >= 144 && opts.SourceVideoHeight <= 4096 && opts.SourceVideoHeight%2 == 0 &&
+		scaled && height < opts.SourceVideoHeight && opts.TargetBitrateKbps > 0 &&
+		effectiveTargetVideoCodec(opts) == transcodeCodecH264 && !fspath.IsRelayed(opts.InputPath)
+}
+
+// Keep original CPU sizing for a rotated first frame. Do the same for
+// unknown formats and stale dimensions, including when
+// the scanner has no rotation field. Read one frame for H.264 display SEI.
+func checkHigh10Source(ctx context.Context, opts *TranscodeOpts) bool {
+	// A known decoder failure applies to every file on this device. Only
+	// run a cold device probe after validating the source below.
+	if _, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice); unavailable {
+		return false
+	}
+	if opts.sdrCaps.siloScaleCUDA == sdrCapNo || !supportsHigh10CUDAFilters(ctx, opts.FFmpegPath) {
+		return false
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)
+	defer cancel()
+	source, err := fspath.StatContext(probeCtx, opts.InputPath)
+	if err != nil || !source.Mode().IsRegular() {
+		return false
+	}
+	args := append(localMediaInputRestrictions(),
+		"-v", "error", "-threads", "1", "-select_streams", "v:0", "-read_intervals", "%+#1",
+		"-show_entries", "stream=codec_name,profile,pix_fmt,width,height,field_order,color_range,color_space,color_transfer,color_primaries:stream_side_data=side_data_type:frame=width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries:frame_side_data=side_data_type",
+		"-of", "json", "-i", opts.InputPath)
+	data, err := fspath.CommandContext(probeCtx, mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath), args...).Output()
+	var media struct {
+		Streams []mediaprobe.Stream `json:"streams"`
+		Frames  []mediaprobe.Stream `json:"frames"`
+	}
+	if err != nil || json.Unmarshal(data, &media) != nil || len(media.Streams) != 1 || len(media.Frames) != 1 {
+		return false
+	}
+	stream, frame := media.Streams[0], media.Frames[0]
+	if !high10SDR(stream) || !high10SDR(frame) {
+		return false
+	}
+	for _, sd := range append(stream.SideDataList, frame.SideDataList...) {
+		// FFprobe names a stream matrix "Display Matrix" and a decoded
+		// H.264 orientation message "3x3 displaymatrix".
+		if strings.EqualFold(sd.SideDataType, "Display Matrix") || strings.EqualFold(sd.SideDataType, "3x3 displaymatrix") {
+			return false
+		}
+	}
+	if stream.CodecName != transcodeCodecH264 || normalizeVideoProfile(stream.Profile) != high10AVCProfile ||
+		stream.Width != opts.SourceVideoWidth || stream.Height != opts.SourceVideoHeight ||
+		frame.Width != stream.Width || frame.Height != stream.Height || stream.FieldOrder != "progressive" {
+		return false
+	}
+	key, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice)
+	if unavailable {
+		return false
+	}
+	opts.high10ProbeKey = key
+	opts.nvdecHigh10 = source
+	return opts.high10SourceCurrent(ctx)
+}
+
+// A library refresh can replace the input while a cold CUDA check runs
+// or between selection and the start of the child process.
+func (opts *TranscodeOpts) high10SourceCurrent(ctx context.Context) bool {
+	checkCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)
+	defer cancel()
+	info, err := fspath.StatContext(checkCtx, opts.InputPath)
+	seen := opts.nvdecHigh10
+	return err == nil && seen != nil && fspath.SameFile(seen, info) &&
+		info.Size() == seen.Size() && info.ModTime().Equal(seen.ModTime())
+}
+
+func (opts *TranscodeOpts) resetHigh10NVDEC() {
+	if opts.nvdecHigh10 != nil {
+		opts.nvdecHigh10 = nil
+		opts.high10ProbeKey = ""
+		opts.SoftwareVideoDecode = true
+		opts.nvencSoftwareDecode = true
+	}
+}
+
+// Limit the new conversion to the tested limited range SDR matrix.
+// H.264 streams often specify a matrix without primaries or transfer.
+func high10SDR(video mediaprobe.Stream) bool {
+	const bt709 = "bt709"
+	return video.PixFmt == "yuv420p10le" && video.ColorRange == "tv" && video.ColorSpace == bt709 &&
+		(video.ColorTransfer == "" || video.ColorTransfer == bt709) &&
+		(video.ColorPrimaries == "" || video.ColorPrimaries == bt709)
 }
 
 // NewResolvedAutoTranscodePipelineForTest builds an enabled pipeline as if
@@ -136,14 +276,33 @@ func (pipeline *AutoTranscodePipeline) Enabled() bool {
 // Current returns the options for the current execution path. A disabled
 // pipeline returns the options it was built from.
 func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
+	return pipeline.current(false)
+}
+
+// Only StartReadyTranscode holds the playlist back until FFmpeg has
+// proved rotation. Everyone else needs the standalone decoder check.
+func (pipeline *AutoTranscodePipeline) current(inline bool) TranscodeOpts {
 	if pipeline == nil {
 		return TranscodeOpts{}
+	}
+	if verify := pipeline.confirmHigh10; verify != nil && !inline {
+		// The source guard can already have forced CPU decode before
+		// the first launch. Never rewind a later fallback stage.
+		if pipeline.stages[pipeline.index] == autoTranscodeFullHardware && !verify() {
+			pipeline.useHigh10SoftwareDecode()
+		}
+		pipeline.confirmHigh10 = nil
+		pipeline.base.high10ProbeKey = ""
 	}
 	opts := pipeline.base
 	if !pipeline.enabled {
 		return opts
 	}
 	opts.nvencSoftwareDecode = false
+	if pipeline.stages[pipeline.index] != autoTranscodeFullHardware {
+		opts.nvdecHigh10 = nil
+		opts.high10ProbeKey = ""
+	}
 	switch pipeline.stages[pipeline.index] {
 	case autoTranscodeFullHardware:
 		opts.SoftwareVideoDecode = false
@@ -157,17 +316,18 @@ func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
 	return opts
 }
 
-// RetryOnCPUComposite keeps the current path and moves bitmap subtitle burn-in
-// to the CPU composite when cause is a failed overlay_cuda composite
-// (ErrGPUCompositeFailed), so a full-hardware stage keeps GPU decode instead
-// of advancing to CPU decode. It reports whether the next attempt changed and
-// applies once per pipeline; call it before AdvanceAfterFailure.
+// Reject the provisional decoder without remembering a failure for this
+// file. A standalone probe determines whether the device can be reused.
+func (pipeline *AutoTranscodePipeline) useHigh10SoftwareDecode() {
+	pipeline.base.resetHigh10NVDEC()
+	*pipeline = *newResolvedAutoTranscodePipeline(pipeline.base, pipeline.cache)
+}
+
+// RetryOnCPUComposite keeps GPU decoding and retries just the failed
+// subtitle stage, using the stock scaler or the CPU compositor. Each stage
+// may fall back only once per pipeline, before AdvanceAfterFailure.
 func (pipeline *AutoTranscodePipeline) RetryOnCPUComposite(cause error) bool {
-	if !pipeline.Enabled() || pipeline.base.gpuCompositeFailed || !errors.Is(cause, ErrGPUCompositeFailed) {
-		return false
-	}
-	pipeline.base.gpuCompositeFailed = true
-	return true
+	return pipeline.Enabled() && pipeline.base.retryGPUSubtitleFilter(cause)
 }
 
 // AdvanceAfterFailure selects the next safer path after FFmpeg exited before
@@ -187,6 +347,35 @@ func (pipeline *AutoTranscodePipeline) AdvanceAfterFailure(failedDevice string) 
 		pipeline.base.AvoidHWDevice = strings.TrimSpace(failedDevice)
 	}
 	return true
+}
+
+// AdvanceAfterExit skips an identical retry when the selected device
+// already required CPU decoding, for example for a Radeon bitmap overlay.
+// A second configured GPU can still run the mixed stage.
+func (pipeline *AutoTranscodePipeline) AdvanceAfterExit(failed TranscodeOpts) bool {
+	return pipeline.AdvanceAfterFailure(failed.HWDevice) && pipeline.selectDistinctRetry(failed)
+}
+
+// Device selection can move an attempt to CPU decode or full software
+// after the pipeline was built. In that case a mixed retry needs a
+// different GPU. Do not repeat an exhausted software fallback.
+func (pipeline *AutoTranscodePipeline) selectDistinctRetry(failed TranscodeOpts) bool {
+	if pipeline.stages[pipeline.index] != autoTranscodeMixed {
+		return failed.HWAccel != HWAccelNone
+	}
+	if !failed.SoftwareVideoDecode && failed.HWAccel != HWAccelNone {
+		return true
+	}
+	devices := ParseHWDeviceSet(pipeline.base.HWDevice)
+	if devices.Multi() && hwAccelBalancesRenderDevices(pipeline.base.HWAccel) {
+		for _, device := range devices.balanceCandidates(pipeline.base.HWAccel) {
+			if device != failed.HWDevice {
+				pipeline.base.AvoidHWDevice = failed.HWDevice
+				return true
+			}
+		}
+	}
+	return failed.HWAccel != HWAccelNone && pipeline.AdvanceAfterFailure(failed.HWDevice)
 }
 
 // RememberSuccess records the current path after its manifest was ready. A

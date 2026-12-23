@@ -104,6 +104,7 @@ type MediaGroupLocation struct {
 }
 
 // SeriesRootMatchQueueEntry represents one pending or parked series-root job.
+// The queue query fills its fields by position.
 type SeriesRootMatchQueueEntry struct {
 	MediaFolderID             int
 	ObservedRootPath          string
@@ -123,6 +124,7 @@ type SeriesRootMatchQueueEntry struct {
 }
 
 // SeriesRootMatchJob is the claimed work payload returned to the matcher.
+// The queue query fills its fields by position.
 type SeriesRootMatchJob struct {
 	MediaFolderID     int
 	ObservedRootPath  string
@@ -138,9 +140,23 @@ type MovieMatchJob struct {
 	File           *MediaFile
 	LeaseToken     string
 	RerunRequested bool
+	ExtrasOnly     bool
+}
+
+// MovieExtraBatch identifies the queue row handing its paths to the scanner.
+// A failed match releases its lease, so its update time identifies that attempt.
+// A batch without a file ID holds no claim: its row is gone.
+type MovieExtraBatch struct {
+	FormerOwners []string
+	UpdatedAt    time.Time
+	FolderID     int
+	FileID       int
+	LeaseToken   string
+	Paths        []string
 }
 
 // MovieMatchQueueEntry represents one pending or parked movie-file job.
+// The queue query fills its fields by position.
 type MovieMatchQueueEntry struct {
 	MediaFileID               int
 	MediaFolderID             int

@@ -28,9 +28,16 @@ func SetResolvedUserPolicy(ctx context.Context, policy ResolvedUserPolicy) conte
 // GetResolvedUserPolicy retrieves the request's resolved account policy for
 // userID if viewer access resolution already loaded it on this request.
 func GetResolvedUserPolicy(ctx context.Context, userID int) (EffectiveUserPolicy, bool) {
+	resolved, ok := GetResolvedAccount(ctx, userID)
+	return resolved.Policy, ok
+}
+
+// GetResolvedAccount is GetResolvedUserPolicy with the account facts the
+// policy was resolved from.
+func GetResolvedAccount(ctx context.Context, userID int) (ResolvedUserPolicy, bool) {
 	resolved, ok := ctx.Value(resolvedPolicyKey).(ResolvedUserPolicy)
 	if !ok || !resolved.Resolved || resolved.UserID != userID {
-		return EffectiveUserPolicy{}, false
+		return ResolvedUserPolicy{}, false
 	}
-	return resolved.Policy, true
+	return resolved, true
 }

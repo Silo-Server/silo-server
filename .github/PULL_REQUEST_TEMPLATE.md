@@ -4,25 +4,21 @@ title and body before posting. -->
 
 ## Problem
 
-Closes #NNN
-<!-- One "Closes #NNN" line per issue this change fully resolves, so GitHub closes it
-when the PR merges into main. Use "Closes Silo-Server/<repo>#NNN" for an issue in
-another repository. Delete the line when the PR only partly addresses an issue. -->
-Related issue: #NNN
-<!-- An epic, sub-issue, or partly addressed issue this work serves and that should
-stay open, or "N/A". An open issue is not required — the Problem section below must
-stand on its own — except for a feat PR from someone without triage or write access,
-which must link an issue in this repository labeled `accepted`. -->
+Related issue: N/A
+<!-- Fixes do not need an issue. Replace N/A with a relevant existing issue.
+Use "Closes #NNN" for each issue fully resolved by this PR, or
+"Closes Silo-Server/<repo>#NNN" across repositories. For a feature (feat)
+from an author without triage access, link an issue in this repository
+labeled `accepted`. -->
+
 Validation tasks: #NNN C1
 <!-- Until 1.0 ships: v1.0 board tasks and cases this change unblocks or changes,
 e.g. "unblocks #1144 C3; changes #1200 C1". Write "none" when no validation task is
 affected. -->
 
-Other clients: Apple Silo-Server/silo-apple#NNN; Android Silo-Server/silo-android#NNN; Roku N/A (reason)
-<!-- One entry each for Apple, Android, and Roku, and for Web when the web app needs
-the change but this pull request leaves it out: a parity issue or pull request link,
-or "N/A" with the reason. Write "N/A (no client-visible change)" when no client
-shows the change. See "Cross-client parity" in AGENTS.md. -->
+Other clients: N/A (no client-visible change)
+<!-- For visible changes, describe any gaps on Apple, Android, Roku and Web.
+Link existing work or explain why a client needs no change. -->
 
 A short plain-language summary: what goes wrong, who it affects, and what this
 change does about it. Details come after.

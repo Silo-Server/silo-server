@@ -161,8 +161,8 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
           }
 
           // React Router's <Link> needs the decision before its own click
-          // handler runs. Route the small set of snapshot-free navigations
-          // through the same imperative chokepoint used everywhere else.
+          // handler runs. Use regular navigation when the route or device
+          // should skip the snapshot.
           if (!shouldUseRouteViewTransition(location.pathname, resolvedPath.pathname)) {
             event.preventDefault();
             navigate(resolvedPath, { replace, state, viewTransition: false });
