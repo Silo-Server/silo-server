@@ -1249,10 +1249,22 @@ type namespaceProbe struct {
 	sourceKey string
 }
 
+// sentinelError is a failure to write or remove a namespace probe's sentinel.
+// It keeps that error apart from one on the store the probe reads from.
+type sentinelError struct{ error }
+
+func (e *sentinelError) Unwrap() error { return e.error }
+
+// ensureNamespacesDistinct checks a transition's destination, so a sentinel
+// failure is the destination's. Only that error decides the reason.
 func ensureNamespacesDistinct(ctx context.Context, source, target blobstore.Store, message string) error {
 	overlap, err := namespacesOverlapObserved(ctx, source, target)
 	if err != nil {
-		return fmt.Errorf("verify distinct storage namespaces: %w", err)
+		wrapped := fmt.Errorf("verify distinct storage namespaces: %w", err)
+		if failure, ok := errors.AsType[*sentinelError](err); ok {
+			return &targetCheckError{error: wrapped, reason: targetFailureReason(target, failure)}
+		}
+		return wrapped
 	}
 	if overlap {
 		return errors.New(message)
@@ -1302,11 +1314,9 @@ func namespaceProbes(sourceIdentity, targetIdentity string) []namespaceProbe {
 	}
 }
 
-// runNamespaceProbe marks each target failure on its own. One probe can also
-// fail on the source, whose error must not become the target's reason.
 func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, probe namespaceProbe) (visible bool, resultErr error) {
 	if err := target.Put(ctx, probe.targetKey, []byte("silo storage namespace probe")); err != nil {
-		return false, newTargetCheckError(target, fmt.Errorf("write target sentinel: %w", err))
+		return false, &sentinelError{fmt.Errorf("write target sentinel: %w", err)}
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1316,7 +1326,7 @@ func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, prob
 			cleanupErr = fmt.Errorf("deleted %d of 1 target sentinels", deleted)
 		}
 		if cleanupErr != nil {
-			resultErr = errors.Join(resultErr, newTargetCheckError(target, fmt.Errorf("target sentinel cleanup failed; delete permission is required: %w", cleanupErr)))
+			resultErr = errors.Join(resultErr, &sentinelError{fmt.Errorf("target sentinel cleanup failed; delete permission is required: %w", cleanupErr)})
 		}
 	}()
 	if _, err := source.Stat(ctx, probe.sourceKey); err == nil {

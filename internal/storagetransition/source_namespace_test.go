@@ -3,6 +3,7 @@ package storagetransition
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 // Source aliases expose the same physical objects through different prefixes.
@@ -84,7 +86,7 @@ func TestExecuteSeparatesSourceEndpointAliases(t *testing.T) {
 				case "probe_error":
 					public.statErr = errors.New("source probe failed")
 				case "cleanup_error":
-					private.deleteErr = errors.New("source cleanup failed")
+					private.deleteErr = fmt.Errorf("source cleanup failed: %w", s3client.ErrAccessDenied)
 				}
 				publicTarget := &memoryStore{identity: "s3|endpoint|new-public|", objects: make(map[string][]byte)}
 				privateTarget := &memoryStore{identity: "s3|endpoint|new-private|", objects: make(map[string][]byte)}
@@ -97,6 +99,9 @@ func TestExecuteSeparatesSourceEndpointAliases(t *testing.T) {
 				if (layout == "probe_error" || layout == "cleanup_error") && policy != PolicyFresh {
 					if err == nil || !strings.Contains(err.Error(), "source") {
 						t.Fatalf("expected source namespace probe error, got %v", err)
+					}
+					if _, ok := errors.AsType[*targetCheckError](err); ok {
+						t.Fatalf("failure between the source stores blamed on the destination: %v", err)
 					}
 					if len(publicTarget.objects) != 0 || len(privateTarget.objects) != 0 || settings.values[blobstore.IdentitySettingKey] != "" {
 						t.Fatal("failed namespace probe allowed copying or settings commit")
