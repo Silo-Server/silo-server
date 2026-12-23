@@ -350,10 +350,13 @@ DROP PROCEDURE public.backfill_movie_quality_libraries();
 -- The statistics tell the planner that this depends on the library, and the
 -- index holds the titles that play in some library (catalog.movieCeilingSQL
 -- repeats its condition). Hardly any file is above 2160p, so that column needs
--- neither. Dropping first clears an invalid index left by an interrupted run.
+-- neither. content_id stays out of the index: with it, the planner looks each
+-- title of an ordinary listing up here, once per library the viewer may use,
+-- and Recently Added takes twice as long. Dropping first clears an invalid
+-- index left by an interrupted run.
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_item_libraries_movie_1080p;
 CREATE INDEX CONCURRENTLY idx_media_item_libraries_movie_1080p
-    ON public.media_item_libraries (media_folder_id, content_id)
+    ON public.media_item_libraries (media_folder_id)
     WHERE movie_1080p_libraries IS NULL OR movie_1080p_libraries > '{}';
 CREATE STATISTICS IF NOT EXISTS public.media_item_libraries_movie_1080p (mcv)
     ON media_folder_id, movie_1080p_libraries FROM public.media_item_libraries;
