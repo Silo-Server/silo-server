@@ -42,10 +42,10 @@ const seriesRootFileEligibleSQL = `folders.enabled = true
 	  AND mi.match_ignored_at IS NULL`
 
 // seriesRootClaimableSQL holds for a row (q) with a file still to match, or
-// with any eligible file when a rerun was requested or an attempt never
-// finished. A finished attempt deletes its row or records why the match was
-// rejected, so any other attempted row belongs to a job that may have matched
-// its files and stopped before linking their episodes.
+// with any eligible file when a rerun was requested. It also holds for a file
+// without an episode when the last attempt neither completed, which deletes the
+// row, nor recorded a rejected match: that job may have matched its files and
+// stopped before linking their episodes.
 const seriesRootClaimableSQL = `EXISTS (
 			SELECT 1
 			FROM media_files mf
@@ -55,7 +55,7 @@ const seriesRootClaimableSQL = `EXISTS (
 			  AND mf.observed_root_path = q.observed_root_path
 			  AND ` + seriesRootFileEligibleSQL + `
 			  AND (q.rerun_requested OR q.lease_forced_rerun
-			    OR (q.last_attempted_at IS NOT NULL AND q.failure_kind IN ('', 'provider_transient'))
+			    OR (q.last_attempted_at IS NOT NULL AND q.failure_kind IN ('', 'provider_transient') AND mf.episode_id IS NULL)
 			    OR ` + matchQueueFileNeedsMatchSQL + `)
 		  )`
 

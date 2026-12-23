@@ -227,8 +227,8 @@ func TestUnfinishedSeriesRootJobLinksLaterDB(t *testing.T) {
 			if _, hasEpisode := linked(); !hasEpisode {
 				t.Fatal("the retried job did not link the episode")
 			}
-			// Later files find the show through the folder's owner, which only
-			// the first job records.
+			// Only the first job records the folder's owner, so it must do so
+			// before it can fail to link.
 			var owner string
 			if err := pool.QueryRow(ctx, `SELECT content_id FROM media_item_roots
 				WHERE media_folder_id = $1 AND canonical_root_path = $2`, folder, root).Scan(&owner); err != nil || owner != series {
