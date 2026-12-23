@@ -198,7 +198,10 @@ var (
 	backupScheduleRetryLimit = 10 * time.Minute
 )
 
-const backupScheduleSyncInterval = 10 * time.Minute
+const (
+	backupScheduleSyncInterval = 10 * time.Minute
+	backupScheduleReadTimeout  = 30 * time.Second
+)
 
 // syncBackupSchedule keeps the backup task's daily trigger on backup.time:
 // now, on another server's settings write (the admin event), and on this
@@ -206,8 +209,12 @@ const backupScheduleSyncInterval = 10 * time.Minute
 // retry with backoff so a temporary read error cannot leave the trigger stale.
 func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.ScheduleManager, bus cache.EventBus, watcher *nodeconfig.Watcher) {
 	request := keepSynced(ctx, func() error {
-		err := svc.SyncSchedule(context.WithoutCancel(ctx), mgr)
-		if err != nil {
+		// A database that stops answering must not hold up later syncs or
+		// shutdown.
+		readCtx, cancel := context.WithTimeout(ctx, backupScheduleReadTimeout)
+		defer cancel()
+		err := svc.SyncSchedule(readCtx, mgr)
+		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "updating the backup schedule failed; will retry", "component", "backup", "error", err)
 		}
 		return err
