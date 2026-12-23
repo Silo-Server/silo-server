@@ -73,6 +73,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/debugserver"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
@@ -128,6 +129,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -163,7 +165,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
-	"github.com/Silo-Server/silo-server/internal/workmetrics"
 	"github.com/Silo-Server/silo-server/migrations"
 	siloweb "github.com/Silo-Server/silo-server/web"
 )
@@ -958,7 +959,15 @@ func main() {
 
 	// A transcode node branches before the bootstrap: it has no DATABASE_URL
 	// or SECRET_KEY to load and takes everything else from the core.
-	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && transcodeNodeMode(*envFile) {
+	serving := !*migrateOnly && !*migrateStatus && *migrateDownTo < 0
+	transcodeNode := transcodeNodeMode(*envFile) && serving
+	// After transcodeNodeMode, which loads .env: it can set GOGC and
+	// GOMEMLIMIT, for a migration too.
+	procmem.Configure()
+	if serving {
+		go procmem.ReleaseWhenQuiet(ctx)
+	}
+	if transcodeNode {
 		runTranscodeNode()
 		return
 	}
@@ -967,10 +976,12 @@ func main() {
 	}
 	// A proxy branches before the bootstrap too: it works from its node key
 	// and the core URL alone, and never opens a database or Redis.
-	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && proxyNodeMode() {
+	if serving && proxyNodeMode() {
 		runProxyNode()
 		return
 	}
+
+	startupDone := procmem.BeginStartup()
 
 	// Step 1: Bootstrap from .env
 	bc, err := config.LoadBootstrap(*envFile)
@@ -980,7 +991,7 @@ func main() {
 	// Disposable UI environments keep the precomputed catalog and run
 	// maintenance explicitly. Never persist this switch in the database.
 	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
-	stopDebugListener, err := startBootstrapDebugListener(!*migrateOnly && !*migrateStatus && *migrateDownTo < 0)
+	stopDebugListener, err := startBootstrapDebugListener(serving)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
 	}
@@ -1437,9 +1448,7 @@ func main() {
 	// Shared Redis client for components needing raw Redis beyond the event
 	// bus (websocket handshake tickets, session listing). Nil on Redis-less
 	// deployments; consumers fall back to in-process implementations.
-	if err := workmetrics.StartQueueSampler(appCtx, pool); err != nil {
-		slog.Warn("queue metrics registration failed", "error", err)
-	}
+	startQueueMetrics(appCtx, pool)
 	apiRedisClient, apiRedisErr := cache.NewRedisClientForRole(cfg.Redis, "api")
 	if apiRedisErr != nil {
 		slog.Warn("redis client init failed; multi-node websocket tickets disabled", "error", apiRedisErr)
@@ -1542,7 +1551,11 @@ func main() {
 	ratingSources := ratingsources.NewPolicy(settingsRepo, func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
 		return metadata.DeclaredRatingSources(ctx, pool)
 	})
+	// One statement a second tells every worker below whether its durable
+	// queue holds work, in place of a poll by each.
+	workQueues := workpoll.Start(appCtx, pool)
 	deps := api.Dependencies{
+		WorkQueues:                   workQueues,
 		DemoMode:                     demomode.New(settingsRepo),
 		RatingSources:                ratingSources,
 		ShuttingDown:                 shuttingDown.Load,
@@ -1705,10 +1718,10 @@ func main() {
 	// Every API server drains the catalog item change outbox; a row in the
 	// database spaces the drains out across the cluster.
 	if mode == "integrated" || mode == "api" {
-		go realtimeHub.RunItemChangePublisher(appCtx, catalog.NewItemChangeOutbox(pool))
+		go realtimeHub.RunItemChangePublisher(appCtx, catalog.NewItemChangeOutbox(pool), workQueues)
 		// The download change outbox works the same way. The hub sends each
 		// event to every API server; V2Only keeps it from plugins.
-		go downloads.RunChangePublisher(appCtx, downloads.NewChangeOutbox(pool), func(ctx context.Context, change downloads.ChangeEvent) error {
+		go downloads.RunChangePublisher(appCtx, downloads.NewChangeOutbox(pool), workQueues, func(ctx context.Context, change downloads.ChangeEvent) error {
 			return eventsHub.PublishJSON(ctx, evt.ChannelDownloads, downloads.ChangeEventName, change,
 				evt.PublishOptions{AdminOnly: true, V2Only: true, EventID: change.EventID()})
 		})
@@ -1811,6 +1824,7 @@ func main() {
 			MediaRoots:       libraryPathProvider(catalog.NewFolderRepository(pool)),
 			DeviceSessions:   playback.HWDeviceLoadSnapshot,
 			DeviceIdentities: playback.SamplerDeviceIdentities,
+			RestUnread:       true,
 		})
 		resourceSampler.Start(appCtx)
 		deps.ResourceSampler = resourceSampler
@@ -2555,11 +2569,9 @@ func main() {
 				audiobookEnricher.SetFFmpegPath(scanner.FFmpegPathFromFFprobe(scanner.FFprobePathFromFFmpeg(cfg.Playback.FFmpegPath)))
 			}
 			if ebookEnricher != nil {
-				ebookEnricher.SetImageCacher(imageCacher)
 				ebookEnricher.SetImageCacheJobEnqueuer(imageCacheJobs)
 			}
 			if mangaEnricher != nil {
-				mangaEnricher.SetImageCacher(imageCacher)
 				mangaEnricher.SetImageCacheJobEnqueuer(imageCacheJobs)
 			}
 		}
@@ -2575,13 +2587,6 @@ func main() {
 		}
 		if seriesQueueRepo != nil {
 			matchWorker.SetSeriesRootClaimer(seriesQueueRepo, cfg.Matcher.TVSeriesRootQueueEnabled())
-			backgroundInit = append(backgroundInit, func(ctx context.Context) {
-				if cleaned, err := seriesQueueRepo.CleanupLegacySeriesGroupQueue(ctx); err != nil {
-					slog.WarnContext(ctx, "failed to clean legacy series group queue rows", "component", "app", "error", err)
-				} else if cleaned > 0 {
-					slog.InfoContext(ctx, "cleaned legacy series group queue rows", "component", "app", "count", cleaned)
-				}
-			})
 		}
 		if deps.FolderRepo != nil {
 			backgroundInit = append(backgroundInit, func(ctx context.Context) {
@@ -2868,7 +2873,7 @@ func main() {
 			libraryIngestExecutor.SetAvailabilityDetector(notificationSystem.Detector)
 		}
 		if needsWorkers {
-			notificationSystem.Start(appCtx)
+			notificationSystem.Start(appCtx, workQueues)
 			defer notificationSystem.Wait()
 		}
 	}
@@ -2877,7 +2882,7 @@ func main() {
 	// notifications are enabled) is attached to the ingest executor, so scans
 	// resumed at startup cannot complete before the detector exists.
 	if libraryScanQueue != nil {
-		libraryScanQueue.Start()
+		libraryScanQueue.Start(workQueues)
 		defer libraryScanQueue.Stop()
 	}
 
@@ -4406,7 +4411,7 @@ func main() {
 		sessionCleaner = worker.NewSessionCleaner(deps.DB, cfg.UserDB.StaleGraceSeconds)
 		sessionCleaner.EventBus = deps.EventBus
 		sessionCleaner.EventsHub = deps.EventsHub
-		sessionCleaner.Start()
+		sessionCleaner.Start(workQueues)
 		defer sessionCleaner.Stop()
 
 		var templateBundleApplyExecutor interface {
@@ -4461,7 +4466,7 @@ func main() {
 			adminJobRunner.SetBackupRestoreExecutor(backupRestoreExecutor{svc: deps.Backups})
 		}
 		adminJobRunner.SetStorageTransitionCommitted(deps.RequestServerRestart)
-		adminJobRunner.Start()
+		adminJobRunner.Start(workQueues)
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
@@ -4699,7 +4704,7 @@ func main() {
 
 		compat := jellycompat.NewServerWithDependencies(compatDeps)
 		compatServer.Store(compat)
-		compatTerminalRecoveryReady = compat.StartBackgroundTasks(context.Background())
+		compatTerminalRecoveryReady = compat.StartBackgroundTasks(context.Background(), workQueues)
 		compatSrv = compat.HTTPServer()
 		compatSrv.ReadTimeout = 30 * time.Second
 		compatSrv.WriteTimeout = 0
@@ -4757,6 +4762,7 @@ func main() {
 		errCh <- fmt.Errorf("HTTP server listen: %w", apiListenErr)
 	} else {
 		go func() {
+			startupDone()
 			slog.Info("HTTP server listening", "addr", cfg.Server.Listen)
 			if serveErr := srv.Serve(lantls.NewListener(apiListener, lanTLS.Config(), 0)); serveErr != nil && serveErr != http.ErrServerClosed {
 				errCh <- fmt.Errorf("HTTP server error: %w", serveErr)

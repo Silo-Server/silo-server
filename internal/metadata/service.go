@@ -40,10 +40,7 @@ import (
 type FileContentUpdater interface {
 	UpdateContentID(ctx context.Context, fileID int, filePath, contentID string) error
 	UnlinkContentID(ctx context.Context, fileID int, contentID string) (bool, error)
-	ReplaceContentID(ctx context.Context, oldContentID, newContentID string) (int, error)
-	FindContentIDByRootPath(ctx context.Context, folderID int, rootPath, preferredType string) (string, error)
 	FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string) (string, error)
-	FindContentIDByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, preferredType string) (string, error)
 	ListByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error)
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
@@ -64,7 +61,6 @@ type bulkSeriesEpisodeLinker interface {
 type UnmatchedFileLister interface {
 	ClaimUnmatched(ctx context.Context, limit int) ([]*models.MediaFile, error)
 	ClaimUnmatchedByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]*models.MediaFile, error)
-	MarkMatchAttempted(ctx context.Context, fileID int) error
 }
 
 // UnmatchedItemLister lists unmatched items scoped to a library subtree.
@@ -77,7 +73,6 @@ type UnmatchedItemLister interface {
 type metadataItemRepo interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 	GetByExternalID(ctx context.Context, tmdbID, imdbID, tvdbID, itemType string) (*models.MediaItem, error)
-	GetByTitleYearType(ctx context.Context, title string, year int, itemType string) (*models.MediaItem, error)
 	Upsert(ctx context.Context, item *models.MediaItem) error
 	SetStatusUnlessMatched(ctx context.Context, contentID, status string) (bool, error)
 	UpdateProvisionalArtwork(ctx context.Context, read *models.MediaItem, upd *catalog.MetadataUpdate) (bool, error)
@@ -132,8 +127,6 @@ type metadataStaleIDRepo interface {
 type metadataRefreshDebtRepo interface {
 	Get(ctx context.Context, contentID string) (*models.MetadataRefreshDebt, error)
 	GetTarget(ctx context.Context, targetType, contentID string) (*models.MetadataRefreshDebt, error)
-	UpsertDebt(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
-	UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	RequestDue(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, cooldown time.Duration) error
 	MarkFailure(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
 	MarkTargetFailure(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
@@ -152,7 +145,6 @@ type metadataLibraryRepo interface {
 	Upsert(ctx context.Context, contentID string, folderID int, firstSeenAt time.Time) error
 	GetFolderIDsForItem(ctx context.Context, contentID string) ([]int, error)
 	GetDistinctMetadataLanguagesForItem(ctx context.Context, contentID string) ([]string, error)
-	CountFoldersForItem(ctx context.Context, contentID string) (int, error)
 }
 
 // metadataRootClaimRepo defines root-claim methods used by createOrFindSkeleton
@@ -161,10 +153,6 @@ type metadataLibraryRepo interface {
 type metadataRootClaimRepo interface {
 	Get(ctx context.Context, folderID int, rootPath string) (*models.MediaItemRoot, error)
 	ClaimRoot(ctx context.Context, folderID int, rootPath, contentID string) error
-}
-
-type metadataScannedRootRepo interface {
-	Get(ctx context.Context, folderID int, rootPath string) (*models.ScannedMediaRoot, error)
 }
 
 type metadataGroupClaimRepo interface {
@@ -636,13 +624,13 @@ type MetadataService struct {
 	staleIDRepo             metadataStaleIDRepo
 	refreshDebtRepo         metadataRefreshDebtRepo
 	rootClaimRepo           metadataRootClaimRepo
-	scannedRootRepo         metadataScannedRootRepo
 	groupClaimRepo          metadataGroupClaimRepo
 	scannedGroupRepo        metadataScannedGroupRepo
 	groupOverrideRepo       metadataGroupOverrideRepo
 	observedLocationRepo    metadataObservedLocationRepo
 	localSidecars           localSidecarStore
 	dbPool                  *pgxpool.Pool
+	orderWriteSlots         chan struct{} // see lockEpisodeOrderWrites; nil without a bound
 	recsStaler              RecommendationStaler
 
 	dedupLocks         keyedDedupLocks
@@ -731,7 +719,6 @@ func NewMetadataService(
 	var itemAliasRepo *catalog.ItemAliasRepository
 	var seasonLocalizationRepo metadataSeasonLocalizationRepo
 	var episodeLocalizationRepo metadataEpisodeLocalizationRepo
-	var scannedRootRepo metadataScannedRootRepo
 	var scannedGroupRepo metadataScannedGroupRepo
 	var groupClaimRepo metadataGroupClaimRepo
 	var groupOverrideRepo metadataGroupOverrideRepo
@@ -740,9 +727,13 @@ func NewMetadataService(
 	var enrichmentState enrichmentStateStore
 	var ratingSourceRepo metadataRatingSourceRepo
 	var dbPool *pgxpool.Pool
+	var orderWriteSlots chan struct{}
 	if folderRepo != nil {
 		pool := folderRepo.Pool()
 		dbPool = pool
+		if pool != nil {
+			orderWriteSlots = make(chan struct{}, localSidecarLockSlots(pool))
+		}
 		videoRepo = catalog.NewVideoRepository(pool)
 		enrichmentState = newEnrichmentStateRepository(pool)
 		ratingSourceRepo = catalog.NewRatingSourceRepository(pool)
@@ -751,7 +742,6 @@ func NewMetadataService(
 		itemAliasRepo = catalog.NewItemAliasRepository(pool)
 		seasonLocalizationRepo = catalog.NewSeasonLocalizationRepository(pool)
 		episodeLocalizationRepo = catalog.NewEpisodeLocalizationRepository(pool)
-		scannedRootRepo = scanner.NewScannedRootRepository(pool)
 		scannedGroupRepo = scanner.NewScannedGroupRepository(pool)
 		groupClaimRepo = catalog.NewGroupClaimRepository(pool)
 		groupOverrideRepo = scanner.NewMediaGroupOverrideRepository(pool)
@@ -779,13 +769,13 @@ func NewMetadataService(
 		staleIDRepo:             staleIDRepo,
 		refreshDebtRepo:         NewRefreshDebtRepository(dbPool),
 		rootClaimRepo:           rootClaimRepo,
-		scannedRootRepo:         scannedRootRepo,
 		groupClaimRepo:          groupClaimRepo,
 		scannedGroupRepo:        scannedGroupRepo,
 		groupOverrideRepo:       groupOverrideRepo,
 		observedLocationRepo:    observedLocationRepo,
 		enrichmentState:         enrichmentState,
 		dbPool:                  dbPool,
+		orderWriteSlots:         orderWriteSlots,
 		chainCache:              make(map[string]chainCacheEntry),
 		chainCacheTTL:           60 * time.Second,
 	}
@@ -1443,13 +1433,6 @@ func (s *MetadataService) seriesChildLocalContextForContent(ctx context.Context,
 		return seriesChildLocalContext{}, err
 	}
 	return buildSeriesChildLocalContext(localCtx.primarySidecarSearchPaths, localCtx.allGroupFilePaths, roots...), nil
-}
-
-func (s *MetadataService) directorySidecarSearchPathsForFiles(ctx context.Context, files []*models.MediaFile) []string {
-	paths, _ := s.collectDirectorySidecarSearchPaths(files, func(file *models.MediaFile) (bool, error) {
-		return s.canUseObservedRootForDirectorySidecars(ctx, file.MediaFolderID, file.ObservedRootPath, file.GroupKeyVersion, file.ContentGroupKey), nil
-	})
-	return paths
 }
 
 func (s *MetadataService) collectDirectorySidecarSearchPaths(files []*models.MediaFile, usable func(*models.MediaFile) (bool, error)) ([]string, error) {
@@ -4422,27 +4405,6 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 	return nil
 }
 
-// RefreshScheduledItem re-fetches metadata for a single content item using the
-// background refresh merge policy.
-func (s *MetadataService) RefreshScheduledItem(ctx context.Context, contentID string) error {
-	return s.RefreshScheduledTarget(ctx, RefreshTargetItem, contentID)
-}
-
-// RefreshScheduledTarget re-fetches metadata for a queued item, season, or
-// episode target using the background refresh merge policy. The caller must
-// have claimed the target's debt row: the claim counted this attempt, so a
-// target that reaches its terminal attempts here reports it.
-//
-// A queued item may be the durable recovery for a viewer's trailer request
-// whose process died mid-refresh (see RequestTrailersRefresh). That request
-// consumed a week-long cooldown slot and took its release hook down with the
-// process, so this path adopts both: it carries the same failure semantics, and
-// a recovery that fails hands the slot back instead of leaving the viewer
-// blocked for a week over trailers nobody ever stored.
-func (s *MetadataService) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
-	return s.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, 0, "")
-}
-
 // RefreshScheduledTargetForLibrary keeps a saved match on the provider chain
 // chosen by the administrator. Ordinary scheduled work uses all owning libraries.
 func (s *MetadataService) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
@@ -6352,28 +6314,6 @@ func preserveCachedArtwork(providerPath, providerThumbhash, existingCachedPath, 
 		return existingCachedPath, existingThumbhash, providerPath
 	}
 	return providerPath, providerThumbhash, providerPath
-}
-
-// resolveImageURLForCache normalizes a stored image path into a downloadable
-// HTTP(S) URL suitable for the image cacher. Returns ok=false if the path is
-// empty, has no scheme, or a plugin-prefixed URL cannot be resolved.
-func (s *MetadataService) resolveImageURLForCache(ctx context.Context, path string) (string, bool) {
-	if path == "" || !strings.Contains(path, "://") {
-		return "", false
-	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return path, true
-	}
-	if s.imageResolver == nil {
-		slog.WarnContext(ctx, "metadata: cannot cache plugin image without resolver", "component", "metadata", "url", path)
-		return "", false
-	}
-	resolved := s.imageResolver.ResolveImageURL(ctx, path, "original")
-	if resolved == "" {
-		slog.WarnContext(ctx, "metadata: resolver returned empty URL for image", "component", "metadata", "url", path)
-		return "", false
-	}
-	return resolved, true
 }
 
 type episodeResultKey struct {
@@ -8435,12 +8375,6 @@ func (s *MetadataService) fileNumbersLackEpisode(ctx context.Context, seriesID s
 	return false
 }
 
-func (s *MetadataService) linkSeriesFilesToEpisodes(ctx context.Context, seriesID string) {
-	if err := s.linkSeriesFilesAndQueueStills(ctx, seriesID, false); err == nil {
-		s.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now())
-	}
-}
-
 func (s *MetadataService) ensureSeriesEpisodeLinks(ctx context.Context, seriesID string) error {
 	return s.withSeriesEpisodeWork(ctx, seriesID, func() error {
 		return s.ensureSeriesEpisodeLinksCore(ctx, seriesID)
@@ -9876,7 +9810,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	// creating an item per episode just pollutes the catalog. Record the root
 	// for admin visibility and skip skeleton creation; the movie match queue
 	// excludes files beneath such roots so they are not re-enqueued on every
-	// sync (see movieQueueFileEligibleCond). "mixed" libraries are left
+	// sync (see movieQueueFileBaseEligibleCond). "mixed" libraries are left
 	// untouched because they legitimately host series.
 	//
 	// This fires on the structural signal alone (season dir + SxxExx), even when
@@ -10450,29 +10384,6 @@ func (s *MetadataService) confirmedOwnershipItem(ctx context.Context, contentID 
 	return item, true
 }
 
-func (s *MetadataService) rebindSkeletonByProviderIDs(
-	ctx context.Context,
-	skeletonContentID string,
-	providerIDs map[string]string,
-	itemType string,
-) (string, error) {
-	if s == nil || skeletonContentID == "" {
-		return "", nil
-	}
-	unlockDedup := s.lockDedupKey(dedupKeyFromProviderIDs(itemType, providerIDs))
-	defer unlockDedup()
-	return s.rebindSkeletonByProviderIDsLocked(ctx, skeletonContentID, providerIDs, itemType)
-}
-
-func (s *MetadataService) rebindSkeletonByProviderIDsLocked(
-	ctx context.Context,
-	skeletonContentID string,
-	providerIDs map[string]string,
-	itemType string,
-) (string, error) {
-	return s.rebindItemByProviderIDsLocked(ctx, skeletonContentID, providerIDs, itemType, false, false)
-}
-
 // rebindItemByProviderIDsLocked merges the source onto the confirmed item
 // that already owns its provider IDs. With markIdentity (an Identify) the
 // merge also records the choice on that item, as reanchorContentID does.
@@ -10596,10 +10507,6 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 		}
 	}
 	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, allowMatchedSource, merge.markIdentity)
-}
-
-func (s *MetadataService) rebindSkeletonToExistingItem(ctx context.Context, fromContentID, toContentID string) error {
-	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID, false)
 }
 
 func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromContentID, toContentID string, allowMatchedSource bool) error {
@@ -11927,87 +11834,6 @@ func itemImageCacheAttribution(item *models.MediaItem, providerIDs map[string]st
 		providerContentID = item.ContentID
 	}
 	return providerID, providerContentID
-}
-
-// cacheItemImages downloads, processes, and uploads item images to S3
-// concurrently. Failures are logged and the original CDN URL is preserved.
-func (s *MetadataService) cacheItemImages(ctx context.Context, item *models.MediaItem, images []RemoteImage) {
-	type imageField struct {
-		path      *string
-		thumbhash *string
-		imageType ImageType
-	}
-	fields := []imageField{
-		{&item.PosterPath, &item.PosterThumbhash, ImagePoster},
-		{&item.BackdropPath, &item.BackdropThumbhash, ImageBackdrop},
-		{&item.LogoPath, nil, ImageLogo},
-	}
-
-	type cacheJob struct {
-		field       imageField
-		url         string
-		downloadURL string
-		providerID  string
-	}
-
-	// Prepare jobs, resolving plugin URLs upfront.
-	var jobs []cacheJob
-	for _, f := range fields {
-		url := *f.path
-		downloadURL, ok := s.resolveImageURLForCache(ctx, url)
-		if !ok {
-			continue
-		}
-
-		providerID := findProviderID(images, url)
-		if providerID == "" {
-			providerID = "unknown"
-		}
-		jobs = append(jobs, cacheJob{field: f, url: url, downloadURL: downloadURL, providerID: providerID})
-	}
-
-	// Cache all images concurrently.
-	type cacheResult struct {
-		idx    int
-		result *CacheImageResult
-	}
-	results := make(chan cacheResult, len(jobs))
-	var wg sync.WaitGroup
-	for i, job := range jobs {
-		wg.Add(1)
-		go func(idx int, j cacheJob) {
-			defer wg.Done()
-			r, err := s.imageCacher.CacheImage(ctx, CacheImageRequest{
-				SourceURL:   j.downloadURL,
-				ProviderID:  j.providerID,
-				ContentType: pluralContentType(item.Type),
-				ContentID:   findContentID(item, j.providerID),
-				ImageType:   j.field.imageType,
-			})
-			if err != nil {
-				slog.WarnContext(ctx, "metadata: image cache failed, keeping CDN URL", "component", "metadata",
-					"url", j.url, "error", err)
-				return
-			}
-			results <- cacheResult{idx: idx, result: r}
-		}(i, job)
-	}
-	wg.Wait()
-	close(results)
-
-	for cr := range results {
-		j := jobs[cr.idx]
-		if j.field.imageType == ImagePoster {
-			// Keep the provider-origin path the cache rewrite erases below:
-			// outbound notification embeds build public provider-CDN poster
-			// URLs from it (local storage URLs never leave the server).
-			item.PosterSourcePath = j.url
-		}
-		*j.field.path = CachedImageOriginalPath(cr.result)
-		if j.field.thumbhash != nil && cr.result.Thumbhash != "" {
-			*j.field.thumbhash = cr.result.Thumbhash
-		}
-	}
 }
 
 // findProviderID returns the ProviderID of the RemoteImage matching the given URL.

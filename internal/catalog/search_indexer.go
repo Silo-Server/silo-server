@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -1689,17 +1691,61 @@ func countCatalogSearchEligibleDocuments(ctx context.Context, q *pgxpool.Pool, i
 	return count, nil
 }
 
+// catalogSearchTitleVariants returns the spellings of a title a search may use,
+// for the title_variants attribute. Meilisearch splits words at apostrophes and
+// spaces and counts a query word that spans a split as a typo, and a search
+// drops every hit with more typos than its best one
+// (meilisearchKeywordMatchCount). So "queens gambit" and "bladerunner" need
+// variants spelled that way to find "The Queen's Gambit" and "Blade Runner".
 func catalogSearchTitleVariants(doc catalogSearchDocument) []string {
-	variants := []string{
-		doc.Title,
-		doc.SortTitle,
-		doc.OriginalTitle,
-		normalizeTitleForComparison(doc.Title),
-		normalizeTitleForComparison(doc.SortTitle),
-		normalizeTitleForComparison(doc.OriginalTitle),
-	}
-	for _, alias := range doc.Aliases {
-		variants = append(variants, alias, normalizeTitleForComparison(alias))
+	var variants []string
+	for _, title := range slices.Concat([]string{doc.Title, doc.SortTitle, doc.OriginalTitle}, doc.Aliases) {
+		// normalizeTitleForComparison turns number words into digits, and the
+		// query is sent as typed, so each spelling is indexed both ways.
+		unquoted := titleApostrophes.Replace(title)
+		variants = append(variants, title, normalizeTitleForComparison(title), unquoted, normalizeTitleForComparison(unquoted))
+		// Episodes outnumber every other type, and each joined word is a new
+		// word in the index, so they get none.
+		if doc.Type != browseTypeEpisode {
+			variants = append(variants, joinedTitleWordVariants(unquoted)...)
+		}
 	}
 	return compactNonEmptyStrings(variants)
+}
+
+// titleApostrophes removes apostrophes and the marks typed for them, so
+// "Queen's" reads "Queens".
+var titleApostrophes = strings.NewReplacer("'", "", "`", "", "\u00b4", "", "\u2018", "", "\u2019", "", "\u02bc", "", "\u2032", "", "\uff07", "")
+
+// joinedTitleWordMinRunes is the shortest word joined to its neighbor. A search
+// matches its last word as a prefix, so joining short words or stopwords would
+// make everyday words match unrelated titles: "these" would match "The Sea" as
+// "thesea".
+const joinedTitleWordMinRunes = 3
+
+// joinedTitleWordVariants returns one variant for each pair of adjacent title
+// words, with the pair written as one word between its neighbors, so both
+// "bladerunner" and "bladerunner 2099" match "Blade Runner 2099" in order.
+func joinedTitleWordVariants(title string) []string {
+	words := strings.FieldsFunc(strings.ToLower(foldSearchDiacritics(title)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	joinable := func(word string) bool {
+		return utf8.RuneCountInString(word) >= joinedTitleWordMinRunes && word != "and" && !fuzzyStopwords[word] && !hasOnlyDigits(word)
+	}
+	var variants []string
+	for i := 0; i+1 < len(words); i++ {
+		if !joinable(words[i]) || !joinable(words[i+1]) {
+			continue
+		}
+		near := []string{words[i] + words[i+1]}
+		if i > 0 {
+			near = slices.Insert(near, 0, words[i-1])
+		}
+		if i+2 < len(words) {
+			near = append(near, words[i+2])
+		}
+		variants = append(variants, strings.Join(near, " "))
+	}
+	return variants
 }

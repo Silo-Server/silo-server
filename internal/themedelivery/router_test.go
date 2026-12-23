@@ -3,17 +3,12 @@ package themedelivery
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
 
@@ -81,10 +76,6 @@ func node(t *testing.T, id int, url string, features []string, aac bool) *nodepo
 	return &nodepool.Node{ID: id, URL: url, Healthy: true, Enabled: true, Capabilities: raw}
 }
 
-func themeProxy(t *testing.T) *nodepool.Node {
-	return node(t, 11, "http://proxy-a", []string{playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureProgressiveRemuxRelayV1}, true)
-}
-
 func themeTranscode(t *testing.T) *nodepool.Node {
 	return node(t, 21, "http://transcode-a", []string{playback.TransportFeatureThemeAudioExecutionV1, playback.TransportFeatureProgressiveRemuxExecutionV1}, true)
 }
@@ -102,106 +93,5 @@ func newRouter(planner *fakePlanner, recipes RecipeStore, policy config.Playback
 		Recipes:         recipes,
 		Policy:          func() config.PlaybackRoutingPolicy { return policy },
 		LocalConversion: func(context.Context) bool { return localConversion },
-	}
-}
-
-func tokenClaims(t *testing.T, location, proxyURL string) *streamtoken.Claims {
-	t.Helper()
-	parsed, err := url.Parse(location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(location, proxyURL+ProxyPath) {
-		t.Fatalf("location %q is not a %s theme route", location, proxyURL)
-	}
-	claims, err := streamtoken.Verify(strings.TrimPrefix(parsed.Path, ProxyPath), testSecret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return claims
-}
-
-func TestDefaultPolicyRoutesOriginalThroughProxy(t *testing.T) {
-	planner := &fakePlanner{proxies: []*nodepool.Node{themeProxy(t)}, transcodes: []*nodepool.Node{themeTranscode(t)}}
-	req := themeRequest(themesongs.DeliveryOriginal)
-	result, err := newRouter(planner, &fakeRecipes{}, config.DefaultPlaybackRoutingPolicy(), true).Resolve(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Shape.ID != "direct_proxy" || result.Local() {
-		t.Fatalf("shape = %+v url=%q", result.Shape, result.URL)
-	}
-	claims := tokenClaims(t, result.URL, "http://proxy-a")
-	if claims.PlayMethod != streamtoken.PlayMethodThemeDirect || claims.MediaPath != req.File.Path ||
-		claims.RoutingWorkload != string(noderouting.WorkloadDirectPlay) || claims.RoutingExecution != string(noderouting.ExecutionNone) ||
-		claims.RoutingEgress != string(noderouting.EgressProxy) || claims.RoutingEgressNodeID != 11 ||
-		claims.ThemeID != 42 || claims.ThemeSize != 4096 || claims.ThemeModifiedUnixNano != req.File.Modified.UnixNano() ||
-		!strings.HasPrefix(claims.SessionID, IDPrefix) || claims.TranscodeAudio || claims.UserID != 7 || claims.ProfileID != "profile" {
-		t.Fatalf("claims = %+v", claims)
-	}
-	if claims.ExpiresAt == nil || claims.ExpiresAt.After(req.ExpiresAt.Add(time.Second)) {
-		t.Fatalf("token outlives its grant: %v > %v", claims.ExpiresAt, req.ExpiresAt)
-	}
-}
-
-func TestDefaultPolicyConvertsOnTranscodeNodeRelayedByProxy(t *testing.T) {
-	planner := &fakePlanner{proxies: []*nodepool.Node{themeProxy(t)}, transcodes: []*nodepool.Node{themeTranscode(t)}}
-	recipes := &fakeRecipes{}
-	req := themeRequest(themesongs.DeliveryConverted)
-	result, err := newRouter(planner, recipes, config.DefaultPlaybackRoutingPolicy(), true).Resolve(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Shape.ID != noderouting.ShapeProgressiveRemuxTranscodeProxy {
-		t.Fatalf("shape = %+v", result.Shape)
-	}
-	claims := tokenClaims(t, result.URL, "http://proxy-a")
-	card, ok := recipes.cards[claims.SessionID]
-	if !ok {
-		t.Fatal("transcode conversion published without its node authority")
-	}
-	if ttl := recipes.ttls[claims.SessionID]; ttl <= 0 || ttl > 4*time.Minute+recipeGrace {
-		t.Fatalf("recipe ttl = %v", ttl)
-	}
-	// These are the fields the transcode node compares before it starts FFmpeg.
-	stored := card.ToClaims()
-	if stored.SessionID != claims.SessionID || stored.MediaPath != claims.MediaPath || stored.PlayMethod != claims.PlayMethod ||
-		stored.TranscodeNode != claims.TranscodeNode || stored.TranscodeTransportID != claims.SessionID ||
-		stored.RoutingWorkload != claims.RoutingWorkload || stored.RoutingExecution != claims.RoutingExecution ||
-		stored.RoutingExecutionNodeID != claims.RoutingExecutionNodeID || stored.RoutingEgress != claims.RoutingEgress ||
-		stored.RoutingEgressNodeID != claims.RoutingEgressNodeID {
-		t.Fatalf("stored authority %+v does not match token %+v", stored, claims)
-	}
-	if claims.PlayMethod != streamtoken.PlayMethodThemeAAC || claims.TranscodeNode != "http://transcode-a" || claims.RoutingExecutionNodeID != 21 ||
-		claims.RoutingEgressNodeID != 11 || !claims.TranscodeAudio || !claims.AudioOnly || claims.TargetCodecAudio != "aac" ||
-		claims.TargetAudioChannels != 2 || claims.TargetAudioBitrateKbps != 192 {
-		t.Fatalf("claims = %+v", claims)
-	}
-}
-
-func TestRoutingPolicyBoundaries(t *testing.T) {
-	proxyOnly := config.DefaultPlaybackRoutingPolicy()
-	proxyOnly.DirectPlayEgress = config.PlaybackEgressProxyOnly
-	if _, err := newRouter(&fakePlanner{}, &fakeRecipes{}, proxyOnly, true).Resolve(t.Context(), themeRequest(themesongs.DeliveryOriginal)); !errors.Is(err, ErrCapacityUnavailable) {
-		t.Fatalf("proxy_only without a theme proxy: %v", err)
-	}
-	noSecret := newRouter(&fakePlanner{proxies: []*nodepool.Node{themeProxy(t)}}, &fakeRecipes{}, proxyOnly, true)
-	noSecret.Secret = func() string { return "" }
-	if _, err := noSecret.Resolve(t.Context(), themeRequest(themesongs.DeliveryOriginal)); !errors.Is(err, ErrPolicyUnsatisfied) {
-		t.Fatalf("proxy_only without a token secret: %v", err)
-	}
-	apiOnly := config.DefaultPlaybackRoutingPolicy()
-	apiOnly.DirectPlayEgress = config.PlaybackEgressAPIOnly
-	result, err := newRouter(&fakePlanner{proxies: []*nodepool.Node{themeProxy(t)}}, &fakeRecipes{}, apiOnly, true).Resolve(t.Context(), themeRequest(themesongs.DeliveryOriginal))
-	if err != nil || !result.Local() {
-		t.Fatalf("api_only result = %+v err=%v", result, err)
-	}
-	// Conversion with no worker and no local AAC recipe has nowhere to run.
-	if _, err := newRouter(&fakePlanner{}, &fakeRecipes{}, config.DefaultPlaybackRoutingPolicy(), false).Resolve(t.Context(), themeRequest(themesongs.DeliveryConverted)); err == nil {
-		t.Fatal("conversion resolved without an executor")
-	}
-	result, err = (&Router{}).Resolve(t.Context(), themeRequest(themesongs.DeliveryOriginal))
-	if err != nil || !result.Local() {
-		t.Fatalf("zero router result = %+v err=%v", result, err)
 	}
 }

@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getAccessToken, setAccessToken } from "../api/client";
 import { restoreUserSession } from "../api/v2/account";
-import {
-  clearStoredImpersonationAdminSession,
-  loadStoredImpersonationAdminSession,
-  saveStoredImpersonationAdminSession,
-} from "./impersonationSession";
 
 describe("impersonationSession", () => {
   beforeEach(() => {
@@ -53,41 +48,6 @@ describe("impersonationSession", () => {
 
     sessionStorage.clear();
     localStorage.clear();
-  });
-
-  it("round-trips preserved admin tokens and return path", () => {
-    saveStoredImpersonationAdminSession({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
-
-    expect(loadStoredImpersonationAdminSession()).toEqual({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
-  });
-
-  it("stores and clears the preserved admin session in localStorage to match auth scope", () => {
-    saveStoredImpersonationAdminSession({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
-
-    expect(localStorage.getItem("impersonation_admin_session")).toBe(
-      JSON.stringify({
-        accessToken: "admin-access",
-        refreshToken: "admin-refresh",
-        returnPath: "/admin/users/42",
-      }),
-    );
-    expect(sessionStorage.getItem("impersonation_admin_session")).toBeNull();
-
-    clearStoredImpersonationAdminSession();
-
-    expect(localStorage.getItem("impersonation_admin_session")).toBeNull();
   });
 
   it("validates a stored admin session without mutating global auth state", async () => {

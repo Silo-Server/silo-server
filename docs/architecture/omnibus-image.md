@@ -216,6 +216,13 @@ another account holds: the kernel would report that account's name for Silo's
 processes, and PostgreSQL's peer authentication maps the process's user name to
 the database role.
 
+`svc-postgres` sets `MALLOC_TRIM_THRESHOLD_` and `MALLOC_MMAP_THRESHOLD_` to
+4194304 (4 MiB) unless the container sets them. glibc otherwise raises both, up
+to 32 and 64 MiB, as a process frees large blocks, and each of Silo's long-lived
+connections keeps memory its backend needed once. Lower values slow queries
+down: at 128 KiB a backend returned its planning memory after each query and
+took it from the kernel again for the next one, and 1 MiB was no faster.
+
 PostgreSQL listens only on `/run/postgresql`. The `silo` role is the cluster's
 superuser and authenticates by peer, so no database password exists. Silo needs
 the superuser role for `POSTGRES_TUNE`, which uses `ALTER SYSTEM`, and its

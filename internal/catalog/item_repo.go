@@ -1348,14 +1348,6 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 	return out, nil
 }
 
-// GetByTitleYearType finds a media item by exact title, year, and type match.
-// Used for dedup when external IDs are not available.
-// Returns ErrItemNotFound if no match.
-func (r *ItemRepository) GetByTitleYearType(ctx context.Context, title string, year int, itemType string) (*models.MediaItem, error) {
-	query := `SELECT ` + itemColumns + ` FROM media_items WHERE title = $1 AND year = $2 AND type = $3 LIMIT 1`
-	return scanItem(r.pool.QueryRow(ctx, query, title, year, itemType))
-}
-
 // Delete removes a media item by its content ID and returns S3 image
 // directory paths that should be cleaned up by the caller.
 func (r *ItemRepository) Delete(ctx context.Context, contentID string) ([]string, error) {
@@ -1948,6 +1940,15 @@ func scoreFuzzyTitleVariant(query string, queryTokens [][]rune, rawTitle string)
 	for i, token := range queryTokens {
 		matches[i] = bestFuzzyTokenMatch(token, titleTokens, joinedTitleTokens)
 	}
+	// The last word may still be being typed, so it also matches the start of
+	// a title word, as in the exact search: "g" for "Gate". That costs one
+	// edit, so "ravens gate" ranks "Raven's Gate" above "Raven's Gateway".
+	// Both rank above "Raven's Old Gate", because a title containing the query
+	// unbroken comes first, as it does in the exact search.
+	last := len(queryTokens) - 1
+	if (!matches[last].ok || matches[last].distance > 1) && beginsFuzzyToken(queryTokens[last], titleTokens) {
+		matches[last] = fuzzyTokenMatch{distance: 1, ok: true}
+	}
 	matched := make([]bool, len(queryTokens))
 	for i := 0; i < len(queryTokens); i++ {
 		if i+1 < len(queryTokens) && (!matches[i].ok || !matches[i+1].ok) && fuzzyTokensJoinable(queryTokens[i], queryTokens[i+1]) {
@@ -2018,15 +2019,28 @@ func bestFuzzyTokenMatch(token []rune, words, joined [][]rune) fuzzyTokenMatch {
 	return best
 }
 
+// beginsFuzzyToken reports whether a title word starts with token.
+func beginsFuzzyToken(token []rune, titleTokens [][]rune) bool {
+	return slices.ContainsFunc(titleTokens, func(word []rune) bool {
+		return len(word) >= len(token) && slices.Equal(word[:len(token)], token)
+	})
+}
+
 // bestFuzzyPairMatch matches two adjacent query words against one term split
 // into two parts, each part within its own word's typo allowance. Splitting
 // keeps a short word from being dropped: "ed wood" does not match "Wood", nor
-// "a spider" match "Spider".
+// "a spider" match "Spider". A word too short for a typo limits the pair to
+// one, or the other word's typos would hide that the short word is missing:
+// "ravens g" matched "Ravens' Big" as "ravensbi" and "g".
 func bestFuzzyPairMatch(first, second []rune, terms [][]rune) fuzzyTokenMatch {
 	firstEdits, secondEdits := fuzzyTokenMaxEdits(first), fuzzyTokenMaxEdits(second)
-	best := firstEdits + secondEdits + 1
+	maxEdits := firstEdits + secondEdits
+	if firstEdits == 0 || secondEdits == 0 {
+		maxEdits = min(maxEdits, 1)
+	}
+	best := maxEdits + 1
 	for _, term := range terms {
-		if absInt(len(term)-len(first)-len(second)) > firstEdits+secondEdits {
+		if absInt(len(term)-len(first)-len(second)) > maxEdits {
 			continue
 		}
 		for split := max(0, len(first)-firstEdits); split <= min(len(term), len(first)+firstEdits); split++ {
@@ -2039,7 +2053,7 @@ func bestFuzzyPairMatch(first, second []rune, terms [][]rune) fuzzyTokenMatch {
 			}
 		}
 	}
-	return fuzzyTokenMatch{distance: best, ok: best <= firstEdits+secondEdits}
+	return fuzzyTokenMatch{distance: best, ok: best <= maxEdits}
 }
 
 func joinAdjacentFuzzyTokens(tokens [][]rune) [][]rune {
@@ -2597,6 +2611,27 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
+// appendItemAccessConditions adds what a viewer's access demands of item mi. It
+// adds nothing for a viewer who may see every item.
+func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
+}
+
+// EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
+// read, whose existence needs no second read: a viewer who may see every item
+// costs no query.
+func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
+	var conditions []string
+	var args []any
+	argIdx := 1
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
+	if len(conditions) == 0 && filter.AllowedLibraryIDs == nil {
+		return nil
+	}
+	return r.EnsureAccessible(ctx, contentID, filter)
+}
+
 func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {
 	var conditions []string
 	var args []any
@@ -2606,8 +2641,7 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 	args = append(args, contentID)
 	argIdx++
 
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
 }

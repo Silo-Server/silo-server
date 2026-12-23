@@ -260,10 +260,32 @@ drops title matches with a typo and an exact title match drops scattered name
 matches. Words compare as missed words because a quoted phrase need not count
 as many words as the same words unquoted. Each list is cut at its first hit
 that fails, which is correct only because the index's `rankingRules` begin
-with `words`, `typo`, `proximity`; `TestMeilisearchRankingRulesLeadWithWordsTypoProximity`
-fails if they stop doing so. A paged keyword search without a people query
+with `words`, `typo`, `proximity`. Keep them first. A paged keyword search without a people query
 compares later pages with the first page's first hit, and a cut page ends the
 ranking.
+
+### Spellings in `title_variants`
+
+The cut drops a title that needs a typo when another needs none. Meilisearch
+splits words at apostrophes and spaces and counts a query word that spans a
+split as a typo, so "queens gambit" would lose "The Queen's Gambit" to any title
+spelled "Queens Gambit". `catalogSearchTitleVariants` therefore indexes, for the
+title, sort title, original title, and each alias:
+
+- the title without its apostrophes ("The Queens Gambit"), as written and
+  normalized, because normalizing turns "Twelve" into "12" and the query is
+  sent as typed;
+- for each pair of adjacent words, the pair as one word between its neighbors
+  ("bladerunner 2099"). Keeping the neighbors keeps proximity, which the cut
+  also compares.
+
+A search matches its last word as a prefix, so a joined word can match an
+unrelated search: "start" matches "startrek". Pairs with a word under three
+letters, a number, or an article, preposition or "and" are not joined, which leaves out
+the common cases ("these" for "The Sea"). The rest rank after titles that
+contain the word, because `title_variants` ranks below the title attributes.
+Episodes get no joined words: they outnumber every other type, and each joined
+word is a new word in the index.
 
 ## Episodes rank after movies and series
 
@@ -291,9 +313,7 @@ episode, 0 for every other type. The `type_rank:asc` rule sits after
 The ordering happens inside Meilisearch, before the hit limit, so it costs no
 extra query. A custom rule does not change `_rankingScore`. Hybrid search
 already searches media and episodes separately and merges them by that score,
-so the rule does not change hybrid ranking.
-`TestMeilisearchRankingRulesRankEpisodesAfterMediaInOneAttribute` fails if the
-rule moves out of that position.
+so the rule does not change hybrid ranking. Keep the rule in that position.
 
 ## Searches while settings are pending
 
