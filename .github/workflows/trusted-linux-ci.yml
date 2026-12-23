@@ -672,12 +672,30 @@ jobs:
         with:
           package_json_file: web/package.json
 
-      - name: Set up Node
+      # Pull requests only read main's pnpm store. setup-node would also save a
+      # copy for each one that changes the lockfile, 400 MB of a 10 GB budget,
+      # and once that is full GitHub refuses new caches for every job.
+      - &pnpm-store
+        name: Find the pnpm store
+        id: pnpm-store
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - &pnpm-store-restore
+        name: Restore the pnpm store
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
+
+      - &setup-node
+        name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
-          package-manager-cache: true
+          cache: ${{ github.event_name != 'pull_request' && 'pnpm' || '' }}
+          package-manager-cache: false
           cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install
@@ -791,13 +809,9 @@ jobs:
         with:
           package_json_file: web/package.json
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-          package-manager-cache: true
-          cache-dependency-path: web/pnpm-lock.yaml
+      - *pnpm-store
+      - *pnpm-store-restore
+      - *setup-node
 
       - name: Install
         working-directory: web
