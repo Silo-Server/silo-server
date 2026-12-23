@@ -131,14 +131,16 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 // second half is zeroed, as an incomplete download leaves it. Its sample
 // table still times every packet, so the only sign of the lost keyframes is
 // that they do not decode. The read that replaces the empty list must not
-// pass off the last intact keyframe as theirs.
+// pass off the last intact keyframe as theirs. It takes a second or two to
+// encode the clip and read it twice: only ffmpeg shows how its parser flags
+// damaged packets.
 func TestRunSheetsRejectsAnH264MP4WithZeroedData(t *testing.T) {
 	ffmpeg, _ := realFFmpeg(t)
 	clip := filepath.Join(t.TempDir(), "clip.mp4")
 	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=30",
+		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=10",
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-threads", "1",
-		"-x264-params", "keyint=30:min-keyint=30:scenecut=0:bframes=3", "-movflags", "+faststart", "-an", clip).CombinedOutput(); err != nil {
+		"-x264-params", "keyint=10:min-keyint=10:scenecut=0:bframes=3", "-movflags", "+faststart", "-an", clip).CombinedOutput(); err != nil {
 		t.Skipf("cannot generate the clip: %v: %s", err, output)
 	}
 	req := Request{Input: clip, Samples: &Samples{Seconds: secondsFrom(5, 10, 10)},

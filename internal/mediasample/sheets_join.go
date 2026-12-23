@@ -80,7 +80,8 @@ const maxVideoGapSeconds = 2.0
 // decoder dropped keyframes over skipped pictures (see droppedKeyframe):
 // such a file is whole, and a sample showing the keyframe a few seconds
 // before its own is a usable preview. A list keeps maxFilledShare, so too
-// many drops still send it to the window.
+// many drops still send it to the window. So does a verified window: it
+// skips no reference pictures, so a drop there means damage.
 const maxDroppedKeyframeShare = 0.15
 
 // sheetFramePattern matches the frame line of the sheets metadata filter:
@@ -660,13 +661,8 @@ func (a *sheetAssembler) finish() ([]Sheet, SheetFrames, *AttemptError) {
 	if a.decoded == 0 {
 		return fail(ReasonEmpty, errors.New("ffmpeg decoded no frame for any sample"))
 	}
-	if a.untimedKey && !a.sampled {
-		switch {
-		case a.droppedKeyframes:
-			return fail(ReasonEmpty, errors.New("ffmpeg dropped keyframes in a window with an untimed keyframe packet"))
-		case a.verifyKeyframes:
-			return fail(ReasonEmpty, errors.New("cannot verify a window with an untimed keyframe packet"))
-		}
+	if a.untimedKey && !a.sampled && (a.verifyKeyframes || a.droppedKeyframes) {
+		return fail(ReasonEmpty, errors.New("cannot find the lost keyframes of a window with an untimed keyframe packet"))
 	}
 	sheets := (len(a.times) + a.perSheet - 1) / a.perSheet
 	a.finalizeThrough(sheets)
@@ -674,7 +670,7 @@ func (a *sheetAssembler) finish() ([]Sheet, SheetFrames, *AttemptError) {
 		return fail(ReasonOutput, a.err)
 	}
 	share := maxFilledShare
-	if a.droppedKeyframes && !a.sampled {
+	if a.droppedKeyframes && !a.sampled && !a.verifyKeyframes {
 		share = maxDroppedKeyframeShare
 	}
 	if limit := max(1, int(share*float64(len(a.times)))); a.filled > limit {

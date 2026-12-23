@@ -315,6 +315,7 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			}
 			window.verifyKeyframes = h264
 			window.referencePictures = h264
+			window.containerKeyframes = h264 && header.info.isMP4()
 			listFailure = failure
 		}
 	}

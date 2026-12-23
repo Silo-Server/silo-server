@@ -573,14 +573,17 @@ must use the returned height and reject chunks whose geometry differs.
   after whose keyframe a stretch of more than 2 seconds without video
   packets starts before the sample (the demuxer skipping a zeroed region of
   a damaged file, which may hide the sample's own keyframe), counts as
-  filled, against the normal 10 % limit unless the window itself logs a
-  drop. A keyframe packet without a time fails the window, since it leaves
-  those samples unknown. That window also demuxes with `+noparse`: FFmpeg's
-  parser clears the keyframe flag of a packet it cannot read, so the damaged
-  keyframes of an MP4, whose sample table still times them, would otherwise
-  not count as lost. A damaged H.264 file that failed without the retry
-  still fails, after one extra read of the failing chunk's span, unless its
-  damage fits within the fill limit. Direct window reads and other codecs
+  filled, against the normal 10 % limit. A keyframe packet without a time
+  fails the window, since it leaves those samples unknown. For an MP4 that
+  window also demuxes with `+noparse`: FFmpeg's parser clears the keyframe
+  flag of a packet it cannot read, so damaged keyframes, which the sample
+  table still times, would otherwise not count as lost. Matroska keeps the
+  parser, which corrects files that flag ordinary pictures as keyframes.
+  Damage that failed a file before the retry mostly still fails it, after
+  one extra read of the failing chunk's span. It can publish when it fits
+  within the fill limit, or when a gap of under 2 seconds swallows a
+  Matroska keyframe whole: the check cannot see that one, and its samples
+  show the keyframe before their own. Direct window reads and other codecs
   still need a dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a

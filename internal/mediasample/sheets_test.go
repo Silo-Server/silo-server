@@ -125,6 +125,9 @@ type fakeSheets struct {
 	// has, except inside packetGaps.
 	packetStep float64
 	packetGaps [][2]float64
+	// damagedKeys are keyframe packets of an MP4 whose data is lost. The
+	// sample table still flags them, but ffmpeg's parser clears the flag.
+	damagedKeys []float64
 	// listStart is the start time a list run's input header reports, and
 	// lists the ffconcat lists the runs read.
 	listStart float64
@@ -165,6 +168,13 @@ func (f *fakeSheets) exec(_ context.Context, _ string, args []string, stdin io.R
 				}
 				at := int64(math.Round(key * 1000))
 				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
+			}
+			for _, key := range f.damagedKeys {
+				at, flags := int64(math.Round(key*1000)), ", F=0x0"
+				if slices.Contains(args, "+genpts+noparse") {
+					flags = ""
+				}
+				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000%s\n", at, at, flags)
 			}
 			for at := 0.0; f.packetStep > 0 && at < f.packetEnd; at += f.packetStep {
 				if !slices.ContainsFunc(f.packetGaps, func(gap [2]float64) bool { return at > gap[0] && at < gap[1] }) {
@@ -360,6 +370,20 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 		t.Fatalf("error %v, want recovery across a hole rejected after a logged drop", err)
 	}
 	listLog = ""
+
+	// An MP4 still lists the packets of the hole, so only their flags show
+	// the lost keyframes.
+	window.keyPackets = []float64{0}
+	window.damagedKeys = []float64{10, 20, 30}
+	list.format = "mov,mp4,m4a,3gp,3g2,mj2"
+	window.packetGaps = nil
+	window.frames = []fakeSheetFrame{timed(10, "0")}
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want an MP4's lost keyframes noticed", err)
+	}
+	window.damagedKeys = nil
+	list.format = "matroska,webm"
 
 	// A sample whose own keyframe precedes the hole is not stale, even when
 	// the hole starts right at it.
