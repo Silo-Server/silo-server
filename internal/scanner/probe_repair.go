@@ -87,6 +87,20 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 	return false
 }
 
+// needsPlaybackProbeRepair reports whether to reprobe a file someone is opening
+// or playing: its critical metadata is missing, or it is a Matroska file with
+// several audio tracks probed before the video track's bitrate was read from
+// its statistics tags. Without that rate, automatic quality judges the video
+// by a file rate that includes audio nobody is playing. A scan does not check
+// this, so an upgrade does not reprobe whole libraries.
+func needsPlaybackProbeRepair(file *models.MediaFile) bool {
+	if NeedsCriticalProbeRepair(file) {
+		return true
+	}
+	return strings.EqualFold(file.Container, "mkv") && len(file.AudioTracks) > 1 &&
+		len(file.VideoTracks) > 0 && file.VideoTracks[0].Bitrate <= 0 && !file.VideoTracks[0].BitrateRead
+}
+
 // chapterSourceEmbedded marks a chapter read from the file's container.
 const chapterSourceEmbedded = "embedded"
 
@@ -451,7 +465,7 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 	// One snapshot per repair: the guard and the ffprobe run must see the same
 	// binaries, or a SetFFmpegPath between them hands probeFile an empty path.
 	ffprobePath := strings.TrimSpace(e.binaries().ffprobePath)
-	if NeedsCriticalProbeRepair(file) && ffprobePath != "" {
+	if needsPlaybackProbeRepair(file) && ffprobePath != "" {
 		repaired, err := e.ensureCriticalProbe(ctx, file, ffprobePath)
 		if err != nil {
 			return file, err
@@ -488,7 +502,7 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		if err != nil {
 			return nil, err
 		}
-		if current == nil || !NeedsCriticalProbeRepair(current) {
+		if current == nil || !needsPlaybackProbeRepair(current) {
 			return current, nil
 		}
 		timeout := e.timeout
@@ -536,7 +550,7 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		writeCtx, cancelWrite := context.WithTimeout(sharedCtx, lookupTimeout)
 		defer cancelWrite()
 		return e.fileRepo.SaveProbeRepair(writeCtx, current.ID, func(latest *models.MediaFile) (*models.MediaFile, bool) {
-			if latest == nil || !sameProbeFileRevision(current, latest) || !NeedsCriticalProbeRepair(latest) {
+			if latest == nil || !sameProbeFileRevision(current, latest) || !needsPlaybackProbeRepair(latest) {
 				return nil, false
 			}
 			updated := *latest

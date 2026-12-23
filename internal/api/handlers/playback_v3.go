@@ -4401,12 +4401,16 @@ func (h *PlaybackHandler) progressiveRemuxRouteAvailableV3(ctx context.Context, 
 }
 
 // identityStreamBitrateKbpsV3 estimates the bitrate a proxy will egress for an
-// identity delivery, so bandwidth-capped proxies admit it accurately. The plan's
-// effective recipe is authoritative (a remux that downmixes audio egresses less
-// than the source); the source descriptor is the fallback.
+// identity delivery, so bandwidth-capped proxies admit it accurately. The
+// original file goes out with every track in it, so it counts whole. Otherwise
+// the plan's effective recipe is authoritative (a remux that downmixes audio
+// egresses less than the source); the source descriptor is the fallback.
 func identityStreamBitrateKbpsV3(result playback.PlannerResultV3) int {
 	if result.Plan == nil {
 		return 0
+	}
+	if result.Plan.Delivery == playback.DeliveryOriginalHTTPV3 {
+		return result.Plan.Source.SentKbps()
 	}
 	if effective := result.Plan.EffectiveRecipe.BitrateKbps; effective != nil && *effective > 0 {
 		return *effective

@@ -4921,6 +4921,7 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 			Interlaced:          vt.Interlaced,
 			FrameRate:           vt.FrameRate,
 			Bitrate:             vt.Bitrate,
+			BitrateRead:         vt.BitrateRead,
 			VideoRange:          vt.VideoRange,
 			VideoRangeType:      vt.VideoRangeType,
 			ColorRange:          vt.ColorRange,

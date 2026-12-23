@@ -694,6 +694,14 @@ func convertProbeDataForKind(raw *ffprobeOutput, audioMedia bool) *ProbeData {
 		}
 	}
 
+	// Tools that re-encode a file often copy the old statistics tags with it.
+	// A video track cannot outweigh its file, so such a rate is unknown.
+	for i := range pd.VideoTracks {
+		if pd.Bitrate > 0 && pd.VideoTracks[i].Bitrate > pd.Bitrate {
+			pd.VideoTracks[i].Bitrate = 0
+		}
+	}
+
 	pd.FormatTags = formatTags(raw)
 	chapterLimit := float64(pd.Duration)
 	if audioMedia || !hasVideoStream(raw.Streams) {
@@ -736,6 +744,7 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		Interlaced:          normalized.Interlaced,
 		FrameRate:           normalized.FrameRate,
 		Bitrate:             normalized.Bitrate,
+		BitrateRead:         normalized.BitrateRead,
 		VideoRange:          normalized.VideoRange,
 		VideoRangeType:      normalized.VideoRangeType,
 		ColorRange:          normalized.ColorRange,

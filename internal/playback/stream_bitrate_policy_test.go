@@ -1,6 +1,10 @@
 package playback
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
 
 func bitratePolicyFixtureV3() PlannerInputV3 {
 	file := detailedFixtureFileV3()
@@ -86,5 +90,52 @@ func TestServerBitrateCapPolicy(t *testing.T) {
 				t.Fatalf("AAC channels = %d (recipe %s) at %d kbps, want %d", result.TargetAudioChannels, optionalIntV3(result.Plan.EffectiveRecipe.AudioChannels), result.TargetAudioBitrateKbps, tt.channels)
 			}
 		})
+	}
+}
+
+// Auto compares the link with the video, not with a file rate that dozens of
+// audio tracks can double. A viewer's cap still counts everything that is sent.
+func TestAutoBitrateLeavesOutAudioTracks(t *testing.T) {
+	tests := []struct {
+		name             string
+		video, audioEach int
+		capKbps          int
+		want             PlayMethod
+	}{
+		{name: "video rate known", video: 78_000, want: PlayDirect},
+		{name: "video rate from the audio rates", audioEach: 2_300, want: PlayDirect},
+		{name: "no track rates", want: PlayTranscode},
+		{name: "implausible audio rates", audioEach: 4_000, want: PlayTranscode},
+		{name: "cap counts the audio", video: 78_000, capKbps: 100_000, want: PlayTranscode},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := bitratePolicyFixtureV3()
+			input.Request.Capabilities.VideoDecode[0].MaxBitrateKbps = 200_000
+			input.Request.QualityPreference = QualityAutoV3
+			input.Request.BandwidthEstimateKbps = new(138_704)
+			if tt.capKbps > 0 {
+				input.Request.BandwidthCapKbps = &tt.capKbps
+			}
+			file := input.EffectiveFile
+			file.Bitrate, file.VideoTracks[0].Bitrate = 175_944, tt.video
+			for len(file.AudioTracks) < 42 {
+				file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo"})
+			}
+			for i := range file.AudioTracks {
+				file.AudioTracks[i].Bitrate = tt.audioEach
+			}
+			if result := PlanPlaybackV3(input); result.Plan == nil || result.PlayMethod != tt.want {
+				t.Fatalf("want %s: %s", tt.want, ExplainPlannerResultV3(result))
+			}
+		})
+	}
+
+	// An explicit menu step sends a fitting source as it is, unless the cap
+	// has no room for its audio.
+	source := SourceDescriptorV3{VideoCodec: "h264", Width: 1920, Height: 1080, BitrateKbps: 9_000, fileBitrateKbps: 14_000}
+	request := StartRequestV3{QualityPreference: QualityRung1080pHighV3, BandwidthCapKbps: new(10_000)}
+	if quality := ResolveQualityPolicyV3(request, source); quality.PreservesSource || quality.BitrateKbps > 10_000 {
+		t.Fatalf("1080p High over the cap = %+v, want an encode within it", quality)
 	}
 }

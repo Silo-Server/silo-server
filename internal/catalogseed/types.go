@@ -196,6 +196,8 @@ type VideoTrackRecord struct {
 	// MaxDecPicBuffering keeps probe repair from reprobing a seeded HEVC
 	// level 6 track; see models.VideoTrack.MaxDecPicBuffering.
 	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty"`
+	// BitrateRead does the same for a seeded track without a bitrate.
+	BitrateRead bool `json:"bitrate_read,omitempty"`
 }
 
 type AudioTrackRecord struct {

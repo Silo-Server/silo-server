@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -175,6 +176,38 @@ func TestPrimaryVideoTrackMissingDecPicBuffering(t *testing.T) {
 	} {
 		if got := primaryVideoTrackMissingDecPicBuffering([]models.VideoTrack{tc.track}); got != tc.want {
 			t.Errorf("%s: missing = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Opening a file repairs a Matroska row probed before the video track's own
+// bitrate was read, once, and only where other audio tracks inflate its rate.
+func TestNeedsPlaybackProbeRepairReadsVideoBitrateOnce(t *testing.T) {
+	probed := time.Now()
+	file := func(container string, audioTracks int, track models.VideoTrack) *models.MediaFile {
+		track.Codec, track.ColorRange = "h264", "tv"
+		return &models.MediaFile{
+			Container: container, Duration: 7200, FileSize: 8 << 30, ProbeSource: "local", ProbeUpdatedAt: &probed,
+			CodecVideo: "h264", CodecAudio: "ac3", Resolution: "1080p", Chapters: []models.MediaChapter{},
+			VideoTracks: []models.VideoTrack{track}, AudioTracks: make([]models.AudioTrack, audioTracks),
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		file *models.MediaFile
+		want bool
+	}{
+		{name: "never read", file: file("mkv", 2, models.VideoTrack{}), want: true},
+		{name: "read but unknown", file: file("mkv", 2, models.VideoTrack{BitrateRead: true})},
+		{name: "known", file: file("mkv", 2, models.VideoTrack{Bitrate: 8_000})},
+		{name: "one audio track", file: file("mkv", 1, models.VideoTrack{})},
+		{name: "not Matroska", file: file("mp4", 2, models.VideoTrack{})},
+	} {
+		if got := needsPlaybackProbeRepair(tc.file); got != tc.want {
+			t.Errorf("%s: repair = %v, want %v", tc.name, got, tc.want)
+		}
+		if NeedsCriticalProbeRepair(tc.file) {
+			t.Errorf("%s: a scan would reprobe the file", tc.name)
 		}
 	}
 }
