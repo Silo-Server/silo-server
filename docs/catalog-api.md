@@ -606,27 +606,30 @@ compatibility surface: an item always plays from its full accessible version lis
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
 
-A viewer with a playback-quality ceiling (`max_playback_quality`) is not offered a
-movie with no present file they may play: one within the ceiling, in a library
-they can use. Library listings and search, their filter values and letter index,
-Home and library rows (Continue Watching included, since the movie cannot be
-resumed), library collections, the calendar and Discover's upcoming titles
-(except the calendar's following, favorites and watchlist presets), and the Jellyfin
-compatibility browse, search and Latest leave such a movie out. It returns once a version
-within the ceiling arrives, on Home rows when their cached list next refreshes.
-Its files count from every library the viewer can use, so a movie listed in
-"Movies 4K" stays listed while its 1080p copy in "Movies" plays. The listing
-counts those files even with `catalog.scope_versions_to_library` on, though
-opening the movie from "Movies 4K" then lists only that library's versions. The profile's
-own records keep it: favorites, the watchlist, watch history (including the
-Jellyfin played filter) and hand-picked or imported personal collections,
-including ones another profile shares with the viewer, in their pages, counts,
-filter values and Home rows. Smart collections, server and personal, leave it
-out. Jellyfin favorites, played, Play all and Shuffle reads under a server collection draw only
-from the members it lists for that viewer, as do `Ids` reads that also filter or sort and name
-no collection. A
-read by ID still answers with no playable version. People search and ranking
-count only listed movie credits. Opening the movie by ID still shows its cast.
+For a viewer with a playback-quality ceiling (`max_playback_quality`), catalog listings omit any
+movie with no present file within the ceiling in a library the viewer can use. This applies to
+library listings and search (including their filter values and letter index), Home and library
+rows (including Continue Watching, since the movie cannot be resumed), library collections, the
+calendar and Discover's upcoming titles (except the calendar's following, favorites and watchlist
+presets), and Jellyfin compatibility browse, search and Latest. The movie returns once a version
+within the ceiling arrives (on Home rows, when their cached list next refreshes).
+
+Files count from every library the viewer can use, so a movie listed in "Movies 4K" stays listed
+while its 1080p copy in "Movies" plays. Listings still count those files when
+`catalog.scope_versions_to_library` is on, though opening the movie from "Movies 4K" then lists
+only that library's versions.
+
+The profile's own records keep movies above the ceiling: favorites, the watchlist, watch history
+(including the Jellyfin played filter), and hand-picked or imported personal collections
+(including ones another profile shares with the viewer) across their pages, counts, filter values
+and Home rows. Smart collections, both server and personal, leave them out.
+
+When a Jellyfin request names a server collection as its parent, reads of favorites, played
+titles, Play all, Shuffle, and `Ids` lists that also filter or sort return only members the
+collection lists for that viewer, leaving out movies above the ceiling. Every other read by ID,
+including an `Ids` list without a collection parent, still returns a movie above the ceiling with
+no playable version, and still shows its cast. People search counts and ranks only credits of
+listed movies.
 
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,

@@ -138,33 +138,33 @@ like any other emptied root.
 
 ## Movie quality on memberships
 
-A viewer with a playback-quality ceiling is not listed a movie with no present file
-`FileAllowedByAccess` admits. Looking those files up for each movie made listings, counts and
-filter values several times slower, so the answer is kept on the membership row they read anyway:
+Listings omit a movie for a viewer with a playback-quality ceiling when no present file passes
+`FileAllowedByAccess`. Looking up files per movie made listings, counts and filter values several
+times slower, so the result is stored on the membership row those queries already read:
 
-- `media_item_libraries.movie_1080p_libraries` is NULL when this library itself holds a present
-  file of the movie at 1080p or below, and for everything that is not a movie. Otherwise it lists
-  the libraries that do hold one, `{}` when none does. `movie_2160p_libraries` is the same for the
-  4K ceiling.
-- The viewer may play the movie when the value is NULL or names a library they can use. That
-  holds for any membership row of a library they can use, so a "Movies 4K" page needs no second
-  lookup to find the 1080p copy in "Movies". `catalog.MembershipCeilingSQL` renders it.
-- In a library of 4K releases, little may play for a viewer limited to 1080p. A partial index on the
-  1080p column lets such a listing start from the titles that do, instead of walking the catalog in
-  sort order until a page is full.
-- Triggers on `media_files`, `media_item_libraries` and `media_items.type` keep both columns, so
-  every writer is covered, including a node still on an older version. They run as the transaction
-  commits, so they see its final files. The rank they compare is `playback_quality_rank`, the SQL
-  form of `access.QualityAllowed`. Changing that rule needs a migration that replaces the function,
-  and the repair then updates the columns.
-- `SmartCountRefresher` repairs both columns 15 seconds after startup and every hour, by comparing
-  every movie with its files (the `stale_movie_quality` view). That also fills them after the update
-  that adds them. Until then every movie is listed, as before that update.
+- `media_item_libraries.movie_1080p_libraries` is NULL for non-movies and when this library holds a
+  present file of the movie allowed under 1080p. Otherwise it lists the libraries that do hold one,
+  or `{}` when none does. `movie_2160p_libraries` works the same way for the 4K ceiling.
+- The viewer may play the movie when the value is NULL or names a library they can use. That holds
+  for any membership row of a library they can use, so a "Movies 4K" page needs no second lookup to
+  find a 1080p copy in "Movies". `catalog.MembershipCeilingSQL` renders this predicate.
+- In a library of 4K releases, few movies may play for a viewer limited to 1080p. A partial index on
+  `movie_1080p_libraries` lets such a listing start from the titles that play instead of walking the
+  catalog in sort order until a page is full.
+- Triggers on `media_files`, `media_item_libraries` and `media_items.type` update both columns, so
+  every writer is covered, including a node still on an older version. They run at transaction
+  commit, so they see the transaction's final files. The rank they compare is
+  `playback_quality_rank`, the SQL form of `access.QualityAllowed`. Changing that rule requires a
+  migration that replaces the function; the repair then updates the columns.
+- `SmartCountRefresher` repairs both columns 15 seconds after startup and every hour by comparing
+  each membership row with its movie's files (via the `stale_movie_quality` view). The first run
+  after the migration fills both columns; until then they stay NULL and every movie is listed, as
+  before.
 - Between repairs a value can be out of date in two cases: two transactions change one movie's files
   and commit at the same moment, so neither sees the other, or another transaction holds the
-  membership row, which the trigger skips rather than wait and risk a deadlock. A limited viewer may
-  then miss a movie or see one that will not play, for an hour at most. Playback always checks the
-  file itself.
+  membership row, which the trigger skips rather than waiting and risking a deadlock. A viewer with
+  a ceiling may then miss a movie or see one that will not play until the next repair (hourly).
+  Playback always checks the file itself.
 
 ## Files without video
 

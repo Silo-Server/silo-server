@@ -116,15 +116,15 @@ cache, except for the viewer described next. A collection empty for everyone sta
 covers the library Collections tab, server collections and Jellyfin BoxSets (list, by ID, detail
 and session-authorized images). Unrestricted viewers and the admin collection routes keep the stored count.
 
-A viewer whose only limit is a playback-quality ceiling gets its numbers without that extra
-work, except on Jellyfin, where every viewer is counted live. The list itself reads them
-(`ListLibraryCollectionsOptions.Viewer`): stored members are counted under the ceiling in the pass
-that counts them anyway, and a smart collection shows the count `SmartCountRefresher` keeps in
-`library_collection_quality_counts` for each ceiling some account, profile or access group sets. A
-kept count is used only beside the `item_count_cached` it was counted with, and is as old as that
-one. Without it the collection is counted live. While some viewer has a ceiling, a scan recounts
-every smart collection, not only those that draw from the scanned library, because a 1080p copy
-added to one library lets a movie of another play.
+A viewer whose only limit is a playback-quality ceiling gets its numbers without that extra work,
+except on Jellyfin, where every viewer is counted live. The collection list query reads them
+directly (`ListLibraryCollectionsOptions.Viewer`): stored members are counted under the ceiling in
+the pass that counts them anyway, and smart collections use the counts `SmartCountRefresher` stores
+in `library_collection_quality_counts` for each ceiling set on an account, profile or access group.
+A stored count is used only when its `total` matches `item_count_cached`, so it is as old as that
+cached count; when no matching row exists, the collection is counted live. While any ceiling is in
+use, a scan recounts every smart collection rather than only those drawing from the scanned
+library, because a 1080p copy added to one library can make a movie in another library playable.
 
 ## Personal collections
 
