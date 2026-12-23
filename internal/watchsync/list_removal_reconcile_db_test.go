@@ -216,6 +216,10 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 	t.Run("late export error leaves a removal pending", testExportErrorAfterRemovalDB)
 	t.Run("removal after a partly accepted export", testRemovalAfterPartialExportDB)
 	t.Run("readd after a partly accepted removal", testReaddAfterPartialRemovalDB)
+	t.Run("canceled sync export", func(t *testing.T) { testCanceledListExportDB(t, false) })
+	t.Run("canceled added event", func(t *testing.T) { testCanceledListExportDB(t, true) })
+	t.Run("canceled sync removal", func(t *testing.T) { testCanceledListRemovalDB(t, false) })
+	t.Run("canceled removed event", func(t *testing.T) { testCanceledListRemovalDB(t, true) })
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -591,6 +595,8 @@ type listAccountStub struct {
 	listed map[string]time.Time // TMDB ID to when it was listed
 	// beforeExport runs ahead of each export and can fail it.
 	beforeExport func([]LocalFavorite) error
+	// beforeListItem can interrupt a batch after earlier items were accepted.
+	beforeListItem func(context.Context, LocalFavorite) error
 	// removeErr fails every removal while it is set.
 	removeErr error
 	removed   []string
@@ -628,7 +634,7 @@ func (p *listAccountStub) FetchFavoritesBatch(ctx context.Context, cfg ServerCon
 	return FavoriteImportBatch{Rows: rows}, err
 }
 
-func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+func (p *listAccountStub) ExportFavorites(ctx context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
 	if p.beforeExport != nil {
 		if err := p.beforeExport(items); err != nil {
 			return ExportResult{}, err
@@ -636,8 +642,8 @@ func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ C
 	}
 	var result ExportResult
 	for _, item := range items {
-		if item.MediaItemID == p.limitedAt {
-			return result, RateLimitedError{Provider: p.key, RetryAfter: time.Minute}
+		if err := p.listItemError(ctx, item); err != nil {
+			return result, err
 		}
 		p.listed[item.TMDBID] = item.FavoritedAt
 		result.Sent = append(result.Sent, item.MediaItemID)
@@ -645,20 +651,30 @@ func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ C
 	return result, nil
 }
 
-func (p *listAccountStub) RemoveFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+func (p *listAccountStub) RemoveFavorites(ctx context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
 	if p.removeErr != nil {
 		return ExportResult{}, p.removeErr
 	}
 	var result ExportResult
 	for _, item := range items {
-		if item.MediaItemID == p.limitedAt {
-			return result, RateLimitedError{Provider: p.key, RetryAfter: time.Minute}
+		if err := p.listItemError(ctx, item); err != nil {
+			return result, err
 		}
 		delete(p.listed, strings.TrimPrefix(item.ProviderItemKey, "tmdb:"))
 		p.removed = append(p.removed, item.MediaItemID)
 		result.Sent = append(result.Sent, item.MediaItemID)
 	}
 	return result, nil
+}
+
+func (p *listAccountStub) listItemError(ctx context.Context, item LocalFavorite) error {
+	if item.MediaItemID == p.limitedAt {
+		return RateLimitedError{Provider: p.key, RetryAfter: time.Minute}
+	}
+	if p.beforeListItem != nil {
+		return p.beforeListItem(ctx, item)
+	}
+	return nil
 }
 
 func (p *listAccountStub) FetchWatchlist(ctx context.Context, cfg ServerConfig, conn Connection) ([]RemoteFavorite, error) {

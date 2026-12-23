@@ -761,10 +761,16 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 	}
 }
 
+// Bound the writes for each provider result, even if its call was canceled
+// after the provider applied some changes.
+const listResultWriteTimeout = 10 * time.Second
+
 // recordExportedListItems records the items the provider accepted and returns
 // the others. Call it even when the export failed: a provider that takes items
 // one by one returns the ones it accepted before the failure.
 func (s *Service) recordExportedListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, result ExportResult) ([]LocalFavorite, error) {
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listResultWriteTimeout)
+	defer cancel()
 	now := s.now()
 	var unsent []LocalFavorite
 	for i, item := range items {
@@ -772,7 +778,7 @@ func (s *Service) recordExportedListItems(ctx context.Context, conn Connection, 
 			unsent = append(unsent, item)
 			continue
 		}
-		if err := s.repo.MarkListItemExported(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
+		if err := s.repo.MarkListItemExported(writeCtx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
 			return append(unsent, items[i:]...), err
 		}
 	}
@@ -783,12 +789,14 @@ func (s *Service) recordExportedListItems(ctx context.Context, conn Connection, 
 // didn't have (NotFound), and returns how many. Like recordExportedListItems,
 // it applies to a failed call too. The other rows stay pending removal.
 func (s *Service) recordRemovedListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, result ExportResult, at time.Time) (int, error) {
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listResultWriteTimeout)
+	defer cancel()
 	recorded := 0
 	for _, item := range items {
 		if sent, notFound := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); !sent && !notFound {
 			continue
 		}
-		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
+		if err := s.repo.MarkListItemRemoteRemoved(writeCtx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
 			return recorded, err
 		}
 		recorded++

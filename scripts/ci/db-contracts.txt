@@ -671,6 +671,7 @@
 # in the same PostgreSQL write without inferring removal from absence across catalog
 # reattribution or clobbering concurrent re-adds. An export or added event that
 # overlaps a removal does not undo it, with the list in PostgreSQL or SQLite.
+# A canceled sync or list event still records changes the provider confirmed.
 ./internal/watchsync TestMissedLocalListRemovalDB
 
 # A list export the run can't send leaves the pending set, so a sync ends
