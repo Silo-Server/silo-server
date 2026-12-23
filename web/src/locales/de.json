@@ -82158,6 +82158,16 @@
       "value": "Regeln konnten nicht geladen werden."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " bearbeitet derzeit keine Anfragen dieser Art. Diese Regeln werden erst verwendet, sobald sich das ändert."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

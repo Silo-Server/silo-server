@@ -53,6 +53,7 @@ type desk struct {
 	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
 	ceiling      string                              // the only rating the viewer may see
 	rating       string                              // of every record
+	kept         *conditions.Facts                   // with every record
 	ratings      map[string]string                   // of some records, by ID
 	finds        []*pluginv1.RequestTitleMatch       // what the plugin finds
 	looked       []*pluginv1.FindRequestTitlesRequest
@@ -114,7 +115,7 @@ func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error
 func (d *desk) Sources(_ context.Context, _ requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error) {
 	out := map[string]requestsystem.Source{}
 	for _, id := range ids {
-		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: cmp.Or(d.ratings[id], d.rating)}
+		out[id] = requestsystem.Source{AppKeyID: d.app, ContentRating: cmp.Or(d.ratings[id], d.rating), Facts: d.kept}
 	}
 	return out, nil
 }

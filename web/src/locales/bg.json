@@ -82534,6 +82534,20 @@
       "value": "Не можаха да се заредят правилата."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Плъгинът "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " в момента не обработва заявки от този тип. Тези правила няма да се използват, докато не започне да ги обработва."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

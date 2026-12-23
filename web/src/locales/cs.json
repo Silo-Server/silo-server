@@ -97722,6 +97722,20 @@
       "value": "Pravidla se nepodařilo načíst."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " momentálně nezpracovává žádosti tohoto typu. Tato pravidla se nebudou používat, dokud je nezačne zpracovávat."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

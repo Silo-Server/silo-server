@@ -81982,6 +81982,16 @@
       "value": "Kan de regels niet laden."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " verwerkt op dit moment geen aanvragen van dit type. Deze regels worden pas gebruikt als de plug-in dat wel doet."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

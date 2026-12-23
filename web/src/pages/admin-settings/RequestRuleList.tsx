@@ -47,7 +47,8 @@ interface RuleRowProps {
   warnings: ReactNode;
   highlighted: boolean;
   busy: boolean;
-  onEdit: () => void;
+  /** Unset when the rule cannot be edited. */
+  onEdit?: () => void;
   onToggle: (enabled: boolean) => void;
   onMove: (delta: -1 | 1) => void;
   onDelete: () => void;
@@ -72,6 +73,29 @@ function RuleRow({
       id: rule.id,
       disabled: busy,
     });
+  const text = (
+    <>
+      <span
+        className={cn(
+          "flex flex-wrap items-center gap-2 text-sm font-medium group-hover:underline",
+          !rule.enabled && "text-muted-foreground",
+        )}
+      >
+        {rule.name}
+        {!rule.enabled ? (
+          <Badge variant="secondary">{t("web.admin.settings.requests.list.off")}</Badge>
+        ) : null}
+      </span>
+      <span
+        className={cn(
+          "text-muted-foreground block text-xs leading-relaxed",
+          !rule.enabled && "opacity-70",
+        )}
+      >
+        {details}
+      </span>
+    </>
+  );
 
   return (
     <li
@@ -105,31 +129,17 @@ function RuleRow({
           {index + 1}
         </span>
         <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="focus-visible:ring-ring group block w-full rounded-sm text-start focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <span
-              className={cn(
-                "flex flex-wrap items-center gap-2 text-sm font-medium group-hover:underline",
-                !rule.enabled && "text-muted-foreground",
-              )}
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="focus-visible:ring-ring group block w-full rounded-sm text-start focus-visible:ring-2 focus-visible:outline-none"
             >
-              {rule.name}
-              {!rule.enabled ? (
-                <Badge variant="secondary">{t("web.admin.settings.requests.list.off")}</Badge>
-              ) : null}
-            </span>
-            <span
-              className={cn(
-                "text-muted-foreground block text-xs leading-relaxed",
-                !rule.enabled && "opacity-70",
-              )}
-            >
-              {details}
-            </span>
-          </button>
+              {text}
+            </button>
+          ) : (
+            text
+          )}
         </div>
         <Switch
           className="mt-0.5 shrink-0"
@@ -153,9 +163,11 @@ function RuleRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onEdit}>
-              {t("web.admin.settings.requests.shared.edit")}
-            </DropdownMenuItem>
+            {onEdit ? (
+              <DropdownMenuItem onSelect={onEdit}>
+                {t("web.admin.settings.requests.shared.edit")}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem disabled={busy || index === 0} onSelect={() => onMove(-1)}>
               {t("web.admin.settings.requests.list.moveUp")}
             </DropdownMenuItem>
@@ -200,7 +212,8 @@ export function RequestRuleList<T extends ListedRule>({
   /** The rule's RuleWarning lines, or null. */
   warnings: (rule: T) => ReactNode;
   onReorder: (ids: string[]) => void;
-  onEdit: (rule: T) => void;
+  /** Unset when the rules cannot be edited now. */
+  onEdit?: (rule: T) => void;
   onToggle: (rule: T, enabled: boolean) => void;
   onDelete: (rule: T) => void;
 }) {
@@ -252,7 +265,7 @@ export function RequestRuleList<T extends ListedRule>({
               warnings={warnings(rule)}
               highlighted={highlighted === rule.id}
               busy={busy}
-              onEdit={() => onEdit(rule)}
+              onEdit={onEdit && (() => onEdit(rule))}
               onToggle={(enabled) => onToggle(rule, enabled)}
               onMove={(delta) => onReorder(arrayMove(ids, index, index + delta))}
               onDelete={() => onDelete(rule)}

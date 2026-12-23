@@ -81678,6 +81678,16 @@
       "value": "Kurallar yüklenemedi."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " eklentisi şu anda bu türdeki istekleri işlemiyor. Eklenti bunları işleyene kadar bu kurallar kullanılmaz."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 1,

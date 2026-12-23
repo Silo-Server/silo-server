@@ -25,5 +25,13 @@ CREATE INDEX request_system_rules_order_idx ON request_system_rules (plugin_id, 
 CREATE TRIGGER request_system_rules_revision BEFORE INSERT OR UPDATE ON request_system_rules
     FOR EACH ROW EXECUTE FUNCTION advance_request_editor_revision();
 
+-- What rules match the title on (conditions.Facts), as it was when it was
+-- requested, so an approval later follows the same rules. NULL on requests from
+-- before it was kept.
+ALTER TABLE request_system_records ADD COLUMN title_facts jsonb;
+ALTER TABLE request_system_actions ADD COLUMN title_facts jsonb;
+
 -- +goose Down
+ALTER TABLE request_system_actions DROP COLUMN title_facts;
+ALTER TABLE request_system_records DROP COLUMN title_facts;
 DROP TABLE request_system_rules;

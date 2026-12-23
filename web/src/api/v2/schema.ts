@@ -29338,7 +29338,7 @@ export interface components {
       /** @description False when the request system did not say what its rules do: summary and problem are missing */
       described: boolean;
       media_types: components["schemas"]["AdminRequestRuleMediaType"][];
-      /** @description By media type. Within one, the first rule that sets something wins */
+      /** @description By media type, each in the order the request system gets them. It decides how they combine; usually the first rule that sets something wins */
       rules: components["schemas"]["AdminRequestRuleListing"][];
       /** @description False while the built-in request system runs, or a plugin that takes no rules. The other operations here then answer 409 or, for such a plugin, 501 */
       supported: boolean;
@@ -29385,6 +29385,8 @@ export interface components {
       media_type: string;
       /** @description What the request system calls it, as a heading; absent for movie and series */
       name?: string;
+      /** @description False when the request system takes no requests of this type now. Its rules are kept, and can be turned on or off, reordered and deleted, but what they set cannot be changed */
+      requestable: boolean;
     };
     AdminRequestRuleOrderInputBody: {
       /** @description Every rule of the media type, in the new order */

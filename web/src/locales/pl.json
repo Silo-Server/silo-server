@@ -98332,6 +98332,20 @@
       "value": "Nie udało się wczytać reguł."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " obecnie nie obsługuje próśb tego typu. Te reguły nie będą używane, dopóki nie zacznie ich obsługiwać."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

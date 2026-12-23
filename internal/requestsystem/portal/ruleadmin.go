@@ -72,12 +72,15 @@ func NewRuleAdmin(systems RuleSystems, store RuleStore, titles TitleLookup) *Rul
 	return &RuleAdmin{systems: systems, store: store, titles: titles}
 }
 
-// RuleMediaType is a media type rules can be made for.
+// RuleMediaType is a media type rules can be made for, or that still has some.
 type RuleMediaType struct {
 	MediaType string
 	Name      string // empty for movies and series
 	// Conditions are the kinds of condition its rules can have.
 	Conditions []string
+	// Requestable is false when the system takes no requests of this type now.
+	// Its rules are kept for when it does again.
+	Requestable bool
 }
 
 // DescribedRule is a rule with what the plugin says about it.
@@ -118,8 +121,16 @@ func (a *RuleAdmin) List(ctx context.Context, locale string) (*RuleList, error) 
 		return out, nil
 	}
 	out.Supported = true
-	for _, mediaType := range system.MediaTypes {
-		out.MediaTypes = append(out.MediaTypes, RuleMediaType{mediaType, system.MediaTypeNames[mediaType], conditions.Kinds(mediaType)})
+	mediaTypes := slices.Clone(system.MediaTypes)
+	for _, rule := range all {
+		if !slices.Contains(mediaTypes, rule.MediaType) {
+			mediaTypes = append(mediaTypes, rule.MediaType)
+		}
+	}
+	for _, mediaType := range mediaTypes {
+		out.MediaTypes = append(out.MediaTypes, RuleMediaType{
+			mediaType, system.MediaTypeNames[mediaType], conditions.Kinds(mediaType), slices.Contains(system.MediaTypes, mediaType),
+		})
 	}
 	if err := a.describeAll(ctx, system, out.Rules, locale); err != nil {
 		slog.WarnContext(ctx, "listing request rules without what they do", "component", "requests", "plugin_id", system.Owner.PluginID, "error", err)
@@ -134,11 +145,14 @@ func (a *RuleAdmin) List(ctx context.Context, locale string) (*RuleList, error) 
 func (a *RuleAdmin) describeAll(ctx context.Context, system *System, all []DescribedRule, locale string) error {
 	ctx, cancel := context.WithTimeout(ctx, describeRulesTimeout)
 	defer cancel()
-	for start := 0; start < len(all); {
-		mediaType, end := all[start].MediaType, start
+	for start, end := 0, 0; start < len(all); start = end {
+		mediaType := all[start].MediaType
 		var ofType []rules.Rule
 		for ; end < len(all) && all[end].MediaType == mediaType; end++ {
 			ofType = append(ofType, all[end].Rule)
+		}
+		if !slices.Contains(system.MediaTypes, mediaType) {
+			continue // the plugin may no longer know what it is
 		}
 		described, err := a.describe(ctx, system, mediaType, ofType, locale)
 		if err != nil {
@@ -147,7 +161,6 @@ func (a *RuleAdmin) describeAll(ctx context.Context, system *System, all []Descr
 		for i, one := range described.GetRules() {
 			all[start+i].Summary, all[start+i].Problem = one.GetSummary(), one.GetProblem()
 		}
-		start = end
 	}
 	return nil
 }
@@ -421,5 +434,5 @@ func (a *RuleAdmin) facts(ctx context.Context, system *System, title *pluginv1.R
 	if err != nil {
 		return conditions.Facts{}, err
 	}
-	return statedFacts(match.GetTitle(), match.GetContentRating()), nil
+	return *statedFacts(match.GetTitle(), match.GetContentRating()), nil
 }

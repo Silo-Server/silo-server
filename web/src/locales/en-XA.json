@@ -89674,6 +89674,20 @@
       "value": "⟦Ŕûļéš çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " đöéšñ'ţ ĥåñđļé ŕéǫûéšţš öƒ ţĥîš ţýþé ŕîĝĥţ ñöŵ. Ţĥéšé ŕûļéš ŵöñ'ţ ƀé ûšéđ ûñţîļ îţ đöéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

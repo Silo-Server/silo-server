@@ -75029,6 +75029,16 @@
       "value": "ルールを読み込めませんでした。"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "は現在、この種類のリクエストを処理していません。処理するようになるまで、これらのルールは使用されません。"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 1,

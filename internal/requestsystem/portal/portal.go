@@ -726,7 +726,7 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		if want, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
 			req.Title, req.TitleSeasons, req.TitleFacts = want.title, want.seasons, want.facts
 			want.source.AppKeyID = source.AppKeyID
-			source, about = want.source, subject{title: want.title, requester: viewer.UserID, facts: want.known, complete: true}
+			source, about = want.source, subject{title: want.title, requester: viewer.UserID, facts: want.source.Facts}
 		}
 	} else {
 		about, grants, err = s.recordToChange(ctx, system, viewer, action)
@@ -849,10 +849,11 @@ func (s *Service) recordToChange(ctx context.Context, system *System, viewer Vie
 		}
 	}
 	requester, _ := strconv.Atoi(record.GetAccountId())
-	return subject{
-		title: record.GetTitle(), requester: requester, facts: statedFacts(record.GetTitle(), rating),
-		complete: !requestsystem.LooksUp(record.GetTitle().GetMediaType()),
-	}, grants, nil
+	facts := own.sources[record.GetId()].Facts
+	if facts == nil && !requestsystem.LooksUp(record.GetTitle().GetMediaType()) {
+		facts = statedFacts(record.GetTitle(), rating)
+	}
+	return subject{title: record.GetTitle(), requester: requester, facts: facts}, grants, nil
 }
 
 func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, grants []*pluginv1.RequestGrant) (*pluginv1.RequestViewer, error) {

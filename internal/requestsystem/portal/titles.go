@@ -11,7 +11,6 @@ import (
 	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
-	"github.com/Silo-Server/silo-server/internal/requests/conditions"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
 
@@ -82,7 +81,6 @@ type wanted struct {
 	seasons []*pluginv1.RequestTitleSeason
 	facts   *pluginv1.RequestTitleFacts
 	source  requestsystem.Source
-	known   conditions.Facts // what rules match it on
 }
 
 // titleToRequest checks that the viewer may ask for the title of a create, and
@@ -112,7 +110,7 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 		return nil, nil, mediarequests.ErrAlreadyRequested
 	}
 	return &wanted{
-		title: titleOf(title), seasons: seasonsOf(title), facts: factsOf(title), source: requestsystem.Source{PosterPath: title.PosterPath}, known: title.Facts,
+		title: titleOf(title), seasons: seasonsOf(title), facts: factsOf(title), source: requestsystem.Source{PosterPath: title.PosterPath, Facts: &title.Facts},
 	}, grants, nil
 }
 
@@ -145,8 +143,8 @@ func (s *Service) foundTitle(ctx context.Context, system *System, viewer Viewer,
 	if !within[0] {
 		return nil, nil, ErrForbidden
 	}
-	return &wanted{title: match.GetTitle(), known: statedFacts(match.GetTitle(), match.GetContentRating()), source: requestsystem.Source{
-		ImageURL: match.GetImageUrl(), ContentRating: match.GetContentRating(), AskedIDs: action.ExternalIDs,
+	return &wanted{title: match.GetTitle(), source: requestsystem.Source{
+		Facts: statedFacts(match.GetTitle(), match.GetContentRating()), ImageURL: match.GetImageUrl(), ContentRating: match.GetContentRating(), AskedIDs: action.ExternalIDs,
 	}}, grants, nil
 }
 

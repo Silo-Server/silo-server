@@ -335,7 +335,7 @@ func (s *Store) AskedFor(ctx context.Context, person Person, keys []string) (map
 // Sources returns what Silo keeps with these records, by ID.
 func (s *Store) Sources(ctx context.Context, owner Owner, ids []string) (map[string]Source, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, app_key_id, poster_path, image_url, content_rating FROM request_system_records
+		SELECT id, app_key_id, poster_path, image_url, content_rating, title_facts FROM request_system_records
 		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($3)`, owner.PluginID, owner.CapabilityID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the sources of requests: %w", err)

@@ -82930,6 +82930,20 @@
       "value": "Reeglite laadimine ebaõnnestus."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei käsitle praegu seda tüüpi taotlusi. Neid reegleid hakatakse kasutama alles siis, kui see selliseid taotlusi käsitleb."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

@@ -98681,6 +98681,20 @@
       "value": "Не удалось загрузить правила."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Плагин «"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "» сейчас не обрабатывает запросы этого типа. Эти правила не будут применяться, пока он не начнёт их обрабатывать."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

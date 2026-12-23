@@ -82338,6 +82338,16 @@
       "value": "Rules could not be loaded."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " doesn't handle requests of this type right now. These rules won't be used until it does."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

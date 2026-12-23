@@ -116,7 +116,7 @@ function RulesByType({
     return (
       <>
         <RulesOfType {...ofType} system={system} fetching={fetching} />
-        {isKnownType(type.media_type) ? (
+        {type.requestable && isKnownType(type.media_type) ? (
           <RequestSystemRulePreview {...ofType} mediaType={type.media_type} />
         ) : null}
       </>
@@ -208,6 +208,11 @@ function RulesOfType({
 
   return (
     <div className="py-2">
+      {!type.requestable ? (
+        <p className="text-muted-foreground py-2 text-sm">
+          {t("web.admin.settings.requests.rules.notRequestable", { plugin })}
+        </p>
+      ) : null}
       {rules.length === 0 ? (
         <p className="text-muted-foreground py-2 text-sm">
           {t("web.admin.settings.requests.rules.empty", { media_type: mediaType })}
@@ -241,23 +246,25 @@ function RulesOfType({
             rule.problem ? <RuleWarning text={<span dir="auto">{rule.problem}</span>} /> : null
           }
           onReorder={(ids) => reorder.mutate({ mediaType, ids })}
-          onEdit={(rule) => setDialog({ kind: "edit", id: rule.id })}
+          onEdit={type.requestable ? (rule) => setDialog({ kind: "edit", id: rule.id }) : undefined}
           onToggle={(rule, enabled) => toggle.mutate({ id: rule.id, enabled })}
           onDelete={(rule) => setDeletingId(rule.id)}
         />
       )}
 
-      <div className="pt-1 pb-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setDialog(isKnownType(mediaType) ? { kind: "pick" } : { kind: "add" })}
-        >
-          <Plus aria-hidden="true" />
-          {t("web.admin.settings.requests.list.addRule")}
-        </Button>
-      </div>
+      {type.requestable ? (
+        <div className="pt-1 pb-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setDialog(isKnownType(mediaType) ? { kind: "pick" } : { kind: "add" })}
+          >
+            <Plus aria-hidden="true" />
+            {t("web.admin.settings.requests.list.addRule")}
+          </Button>
+        </div>
+      ) : null}
 
       <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
         <DialogContent className="sm:max-w-2xl [&>*]:min-w-0">

@@ -82354,6 +82354,20 @@
       "value": "Sääntöjen lataaminen epäonnistui."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Laajennus "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei tällä hetkellä käsittele tämäntyyppisiä pyyntöjä. Näitä sääntöjä ei käytetä, ennen kuin se käsittelee niitä."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

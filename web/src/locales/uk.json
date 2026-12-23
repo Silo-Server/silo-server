@@ -97551,6 +97551,16 @@
       "value": "Не вдалося завантажити правила."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " наразі не обробляє запити цього типу. Ці правила не використовуватимуться, доки це не зміниться."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

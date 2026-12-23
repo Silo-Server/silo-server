@@ -98483,6 +98483,20 @@
       "value": "Nepavyko įkelti taisyklių."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "“ šiuo metu neapdoroja šio tipo užklausų. Šios taisyklės nebus naudojamos, kol jis nepradės jų apdoroti."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

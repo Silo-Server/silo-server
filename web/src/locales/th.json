@@ -75953,6 +75953,20 @@
       "value": "โหลดกฎไม่ได้"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "ขณะนี้ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้จัดการคำขอประเภทนี้ ระบบจะไม่ใช้กฎเหล่านี้จนกว่าปลั๊กอินจะจัดการคำขอประเภทนี้"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

@@ -32,8 +32,17 @@ const list = {
   supported: true,
   described: true,
   media_types: [
-    { media_type: "movie", conditions: ["anime", "year", "requester", "keyword"] },
-    { media_type: "audiobook", name: "Audiobooks", conditions: ["year", "requester"] },
+    {
+      media_type: "movie",
+      conditions: ["anime", "year", "requester", "keyword"],
+      requestable: true,
+    },
+    {
+      media_type: "audiobook",
+      name: "Audiobooks",
+      conditions: ["year", "requester"],
+      requestable: true,
+    },
   ],
   rules: [
     { ...anime, summary: "Second server, folder /anime" },
@@ -117,6 +126,24 @@ describe("Rules for a request plugin", () => {
     expect(first).toHaveTextContent("When a movie is anime");
     expect(first).toHaveTextContent("Second server, folder /anime");
     expect(second).toHaveTextContent("Its server was removed.");
+  });
+
+  it("keeps the rules of a type the plugin stopped taking, to turn off or delete", async () => {
+    const [movies, audiobooks] = list.media_types;
+    const { user } = open({
+      [`GET ${RULES}`]: () =>
+        json({ ...list, media_types: [audiobooks, { ...movies, requestable: false }] }),
+    });
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Movies" }));
+    const rules = await screen.findByRole("list", { name: "Movie rules" });
+    expect(screen.getByText(/^The Plugin .*rules/)).toBeVisible();
+    expect(within(rules).getByRole("switch", { name: /Anime/ })).toBeEnabled();
+    expect(within(rules).queryByRole("button", { name: /^Anime/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add rule" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Title" })).toBeNull();
+    await user.click(within(rules).getByRole("button", { name: /More.*Anime/ }));
+    expect(await screen.findByRole("menuitem", { name: "Delete" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
   });
 
   it("is not there while the plugin takes no rules", async () => {

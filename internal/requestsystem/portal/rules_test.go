@@ -67,18 +67,24 @@ func TestActionsCarryTheMatchingRules(t *testing.T) {
 	if got := d.acted[0].GetRules()[1]; got.GetName() != "anime" || got.GetValues().AsMap()["server"] != "anime" || d.acted[0].GetTitleFacts().GetSeriesStatus() != "ended" {
 		t.Errorf("sent %v", d.acted[0])
 	}
-	if d.factsRead != 0 {
-		t.Error("a title that was just looked up was looked up again")
+	if d.factsRead != 0 || d.source.Facts == nil || !d.source.Facts.Anime {
+		t.Errorf("%d lookups of a title that was just looked up; kept %+v", d.factsRead, d.source.Facts)
 	}
+	// Later the request goes by what it was made with, whatever TMDB says now.
+	d.kept, d.facts = d.source.Facts, nil
 	if err := act(s, approver, decide); err != nil {
 		t.Fatal(err)
 	}
-	if got := ruleIDs(d.acted[1].GetRules()); !slices.Equal(got, []string{"mine", "anime"}) {
-		t.Errorf("an approval came with %v", got)
+	if got := ruleIDs(d.acted[1].GetRules()); !slices.Equal(got, []string{"mine", "anime"}) || d.factsRead != 0 {
+		t.Errorf("an approval came with %v after %d lookups", got, d.factsRead)
 	}
 
-	// Without its facts a title might match, so nothing is ordered. What takes
-	// a request back goes through.
+	// One from before its facts were kept is looked up. Without them it might
+	// match, so nothing is ordered. What takes a request back goes through.
+	d.kept, d.facts, d.acted = nil, &conditions.Facts{Anime: true}, nil
+	if err := act(s, approver, decide); err != nil || !slices.Equal(ruleIDs(d.acted[0].GetRules()), []string{"mine", "anime"}) {
+		t.Errorf("approval of an older request = %v, %v", d.acted, err)
+	}
 	d.facts, d.acted = nil, nil
 	if err := act(s, approver, decide); !errors.Is(err, mediarequests.ErrTitleUnavailable) || len(d.acted) != 0 {
 		t.Errorf("approval without facts = %v, %v", d.acted, err)
@@ -86,16 +92,10 @@ func TestActionsCarryTheMatchingRules(t *testing.T) {
 	if err := act(s, requester, portal.Action{ID: "cancel", Kind: cancel, RecordID: "r1"}); err != nil || len(d.acted) != 1 {
 		t.Errorf("cancel without facts = %v", err)
 	}
-	// They are not asked for when no rule needs them, or the plugin takes none.
-	d, s = start(mine, off, movieRule("new", conditions.Conditions{YearFrom: 2020}))
-	d.records[0].Title.Year = 2021
-	if err := act(s, approver, decide); err != nil || !slices.Equal(ruleIDs(d.acted[0].GetRules()), []string{"mine", "new"}) || d.factsRead != 0 {
-		t.Errorf("approval = %v, %v, %d lookups", d.acted, err, d.factsRead)
-	}
-	d, s = start(movieRule("theirs", conditions.Conditions{Anime: new(true), RequesterUserIDs: []int{approver}}))
-	d.facts = nil
-	if err := act(s, approver, decide); err != nil || len(d.acted[0].GetRules()) != 0 {
-		t.Errorf("approval with an anime rule for another account = %v, %v", d.acted, err)
+	// They are not asked for without a rule, or when the plugin takes none.
+	d, s = start(off, music)
+	if err := act(s, approver, decide); err != nil || len(d.acted[0].GetRules()) != 0 || d.factsRead != 0 {
+		t.Errorf("approval without a rule = %v, %v, %d lookups", d.acted, err, d.factsRead)
 	}
 	d, s = start(anime)
 	d.system.SupportsRules = false
@@ -290,6 +290,13 @@ func TestRuleList(t *testing.T) {
 		if list.Rules[i].Summary != want {
 			t.Errorf("rule %d: %q, want %q", i, list.Rules[i].Summary, want)
 		}
+	}
+	// Rules outlive the last server for their titles. The plugin is not asked
+	// about a type it does not take.
+	o.system.MediaTypes = []string{"music"}
+	if list, err = admin.List(t.Context(), ""); err != nil || !list.Described || len(list.MediaTypes) != 2 || !list.MediaTypes[0].Requestable ||
+		list.MediaTypes[1].MediaType != "movie" || list.MediaTypes[1].Requestable || len(list.Rules) != 3 || list.Rules[0].Summary != "" || list.Rules[2].Summary == "" {
+		t.Errorf("with movies gone: %+v, %v", list, err)
 	}
 	o.down = portal.ErrUnavailable
 	if list, err = admin.List(t.Context(), ""); err != nil || !list.Supported || list.Described || len(list.Rules) != 3 {

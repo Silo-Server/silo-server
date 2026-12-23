@@ -40,7 +40,7 @@ func fixtureRequestRules() *fakeRequestRules {
 
 func (f *fakeRequestRules) List(context.Context, string) (*portal.RuleList, error) {
 	return &portal.RuleList{Supported: true, Described: true,
-		MediaTypes: []portal.RuleMediaType{{MediaType: "series", Conditions: conditions.Kinds("series")}, {MediaType: "audiobook", Name: "Audiobooks", Conditions: conditions.Kinds("audiobook")}},
+		MediaTypes: []portal.RuleMediaType{{MediaType: "series", Conditions: conditions.Kinds("series"), Requestable: true}, {MediaType: "audiobook", Name: "Audiobooks", Conditions: conditions.Kinds("audiobook"), Requestable: true}},
 		Rules:      []portal.DescribedRule{{Rule: f.rule, Summary: "Anime Sonarr, no 4K"}},
 	}, f.err
 }

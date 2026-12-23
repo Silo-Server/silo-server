@@ -110431,6 +110431,20 @@
       "value": "تعذّر تحميل القواعد."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "لا يعالج "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " طلبات من هذا النوع حاليًا. لن تُستخدم هذه القواعد إلى أن يبدأ في معالجتها."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

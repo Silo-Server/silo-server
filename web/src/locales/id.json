@@ -74849,6 +74849,20 @@
       "value": "Aturan tidak dapat dimuat."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " saat ini tidak menangani permintaan jenis ini. Aturan ini tidak akan digunakan sampai plugin itu menanganinya."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

@@ -75667,6 +75667,24 @@
       "value": "無法載入規則。"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 目前不處理此類型的請求。在 "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 開始處理之前，不會使用這些規則。"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 1,

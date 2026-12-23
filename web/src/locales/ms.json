@@ -74837,6 +74837,20 @@
       "value": "Peraturan tidak dapat dimuatkan."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Pemalam "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak mengendalikan permintaan jenis ini buat masa ini. Peraturan ini tidak akan digunakan sehingga pemalam itu berbuat demikian."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

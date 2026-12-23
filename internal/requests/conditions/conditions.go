@@ -120,12 +120,6 @@ func (c Conditions) Matches(facts Facts, requester int) bool {
 	return len(c.Unmet(facts, requester)) == 0
 }
 
-// MatchesRequester reports whether the conditions about who asks are met. The
-// title is not needed for these.
-func (c Conditions) MatchesRequester(requester int) bool {
-	return Conditions{RequesterUserIDs: c.RequesterUserIDs, ExcludeRequesterUserIDs: c.ExcludeRequesterUserIDs}.Matches(Facts{}, requester)
-}
-
 // Unmet lists the set conditions a request fails, by key, in a fixed order.
 // Routing and the admin preview's explanation share it.
 func (c Conditions) Unmet(f Facts, requester int) []string {
@@ -365,21 +359,14 @@ func Kinds(mediaType string) []string {
 	return []string{KindYear, KindRating, KindRequester}
 }
 
-// NeedsLookup reports whether a movie or series has to be looked up to judge
-// the conditions. Its year and who asks for it are known without.
-func (c Conditions) NeedsLookup() bool {
-	c.YearFrom, c.YearTo, c.RequesterUserIDs, c.ExcludeRequesterUserIDs = 0, 0, nil, nil
-	return !c.Empty()
-}
-
 // validateMediaType refuses what Silo cannot know of a title it does not look
 // up: the rule would never match, or always.
 func validateMediaType(c Conditions, mediaType string, fields map[string]string) {
 	if mediaType == "" || mediaType == mediaMovie || mediaType == mediaSeries {
 		return
 	}
-	c.MaxContentRating = ""
-	if c.NeedsLookup() {
+	c.YearFrom, c.YearTo, c.MaxContentRating, c.RequesterUserIDs, c.ExcludeRequesterUserIDs = 0, 0, "", nil, nil
+	if !c.Empty() {
 		fields["conditions"] = "Rules for this kind of title can only match on year, rating, and who is asking."
 	}
 }

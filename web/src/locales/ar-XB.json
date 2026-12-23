@@ -86642,6 +86642,20 @@
       "value": "\u200F\u202ERules could not be loaded.\u202C"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E doesn't handle requests of this type right now. These rules won't be used until it does.\u202C"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

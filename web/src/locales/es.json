@@ -89844,6 +89844,16 @@
       "value": "No se pudieron cargar las reglas."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " no gestiona solicitudes de este tipo por ahora. Estas reglas no se usarán hasta que lo haga."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

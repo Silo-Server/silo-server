@@ -31,19 +31,19 @@ type subject struct {
 	title *pluginv1.RequestTitle
 	// requester is the account that asked, whoever acts on the request now.
 	requester int
-	facts     conditions.Facts
-	// complete is set when nothing is left to look up.
-	complete bool
+	// facts are nil for a request from before Silo kept them.
+	facts *conditions.Facts
 }
 
 // statedFacts are what is known of a title without looking it up.
-func statedFacts(title *pluginv1.RequestTitle, rating string) conditions.Facts {
-	return conditions.Facts{Year: int(title.GetYear()), ContentRating: &rating}
+func statedFacts(title *pluginv1.RequestTitle, rating string) *conditions.Facts {
+	return &conditions.Facts{Year: int(title.GetYear()), ContentRating: &rating}
 }
 
-// matchingRules returns the rules that apply to the subject. A title is looked
-// up only when a rule needs it, and one that cannot be fails the action: left
-// out, the rule would send the request to the wrong place.
+// matchingRules returns the rules that apply to the subject. A request keeps
+// the facts it was made with. A title without any is looked up, and one that
+// cannot be fails the action: left out, a rule could send the request to the
+// wrong place.
 func (s *Service) matchingRules(ctx context.Context, system *System, about subject) ([]*pluginv1.RequestRule, error) {
 	if !system.SupportsRules {
 		return nil, nil
@@ -52,16 +52,18 @@ func (s *Service) matchingRules(ctx context.Context, system *System, about subje
 	if err != nil {
 		return nil, err
 	}
-	undecided := func(rule rules.Rule) bool {
-		return rule.Enabled && rule.Conditions.MatchesRequester(about.requester) && rule.Conditions.NeedsLookup()
+	if !slices.ContainsFunc(all, func(rule rules.Rule) bool { return rule.Enabled }) {
+		return nil, nil
 	}
-	if !about.complete && slices.ContainsFunc(all, undecided) {
+	if about.facts == nil {
 		key := titleKey(about.title)
-		if about.facts, err = s.access.TitleFacts(ctx, key.MediaType, key.TMDBID); err != nil {
+		facts, err := s.access.TitleFacts(ctx, key.MediaType, key.TMDBID)
+		if err != nil {
 			return nil, err
 		}
+		about.facts = &facts
 	}
-	return ruleMessages(rules.Matching(all, about.facts, about.requester))
+	return ruleMessages(rules.Matching(all, *about.facts, about.requester))
 }
 
 // ruleMessages puts rules in the plugin's terms.

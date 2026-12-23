@@ -75501,6 +75501,16 @@
       "value": "无法加载规则。"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "目前不处理此类请求。在它开始处理之前，这些规则不会生效。"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 1,

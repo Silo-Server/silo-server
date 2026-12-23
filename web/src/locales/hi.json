@@ -81962,6 +81962,20 @@
       "value": "नियम लोड नहीं हो सके।"
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "प्लगइन "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " अभी इस प्रकार के अनुरोध नहीं संभालता। जब तक यह इन्हें संभालना शुरू नहीं करता, तब तक इन नियमों का इस्तेमाल नहीं होगा।"
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 1,

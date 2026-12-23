@@ -89952,6 +89952,16 @@
       "value": "No s’han pogut carregar les regles."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ara mateix no gestiona sol·licituds d’aquest tipus. Aquestes regles no s’utilitzaran fins que ho faci."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

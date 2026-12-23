@@ -82582,6 +82582,24 @@
       "value": "Không thể tải quy tắc."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hiện không xử lý yêu cầu thuộc loại này. Các quy tắc này sẽ không được dùng cho đến khi "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " xử lý loại yêu cầu này."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

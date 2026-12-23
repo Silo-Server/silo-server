@@ -89966,6 +89966,20 @@
       "value": "Nije moguće učitati pravila."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Dodatak "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " trenutačno ne obrađuje zahtjeve ove vrste. Ova se pravila neće koristiti dok ih dodatak ne počne obrađivati."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

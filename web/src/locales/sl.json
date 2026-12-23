@@ -97555,6 +97555,20 @@
       "value": "Pravil ni bilo mogoče naložiti."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Vtičnik "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " trenutno ne obravnava zahtev te vrste. Ta pravila se ne bodo uporabljala, dokler jih ne bo začel obravnavati."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

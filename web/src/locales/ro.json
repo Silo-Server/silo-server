@@ -89960,6 +89960,20 @@
       "value": "Nu s-au putut încărca regulile."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nu acceptă în prezent cereri de acest tip. Aceste reguli nu vor fi folosite până când pluginul nu va accepta din nou astfel de cereri."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

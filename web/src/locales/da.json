@@ -82250,6 +82250,16 @@
       "value": "Reglerne kunne ikke indlæses."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " håndterer ikke anmodninger af denne type i øjeblikket. Disse regler bruges ikke, før det gør det."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

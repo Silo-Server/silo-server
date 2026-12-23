@@ -89105,6 +89105,20 @@
       "value": "לא ניתן היה לטעון את הכללים."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא מטפל כרגע בבקשות מהסוג הזה. הכללים האלה לא יהיו בשימוש עד שהתוסף יתחיל לטפל בהן."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

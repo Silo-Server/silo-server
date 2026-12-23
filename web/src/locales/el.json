@@ -82610,6 +82610,20 @@
       "value": "Δεν ήταν δυνατή η φόρτωση των κανόνων."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " δεν χειρίζεται προς το παρόν αιτήματα αυτού του τύπου. Αυτοί οι κανόνες δεν θα χρησιμοποιούνται μέχρι να αρχίσει να τα χειρίζεται."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

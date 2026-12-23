@@ -29637,7 +29637,7 @@
             "type": "array"
           },
           "rules": {
-            "description": "By media type. Within one, the first rule that sets something wins",
+            "description": "By media type, each in the order the request system gets them. It decides how they combine; usually the first rule that sets something wins",
             "items": {
               "$ref": "#/components/schemas/AdminRequestRuleListing"
             },
@@ -29764,11 +29764,16 @@
           "name": {
             "description": "What the request system calls it, as a heading; absent for movie and series",
             "type": "string"
+          },
+          "requestable": {
+            "description": "False when the request system takes no requests of this type now. Its rules are kept, and can be turned on or off, reordered and deleted, but what they set cannot be changed",
+            "type": "boolean"
           }
         },
         "required": [
           "media_type",
-          "conditions"
+          "conditions",
+          "requestable"
         ],
         "type": "object"
       },

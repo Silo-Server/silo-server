@@ -82190,6 +82190,16 @@
       "value": "Det gick inte att läsa in reglerna."
     }
   ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hanterar inte förfrågningar av den här typen just nu. De här reglerna används inte förrän pluginet gör det."
+    }
+  ],
   "web.admin.settings.requests.rules.otherType": [
     {
       "type": 0,

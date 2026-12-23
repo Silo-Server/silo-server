@@ -45,9 +45,6 @@ func TestConditionsPerMediaType(t *testing.T) {
 			if mediaType == "music" && !offered && len(fields) == 0 {
 				t.Errorf("music: %s is accepted", kind)
 			}
-			if known := kind == KindYear || kind == KindRequester; one.NeedsLookup() == known {
-				t.Errorf("%s: NeedsLookup = %v", kind, !known)
-			}
 		}
 	}
 }
