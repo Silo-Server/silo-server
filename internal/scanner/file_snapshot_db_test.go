@@ -1133,6 +1133,41 @@ func TestScanFileFirstCorrectionKeepsSampleTitleDB(t *testing.T) {
 	}
 }
 
+// A split moves a file to another title but leaves its path alone. The old
+// title's tag must not reach the new group, where matching would follow it.
+func TestScanIgnoresTagsAFileWasCorrectedAwayFromDB(t *testing.T) {
+	for _, wrong := range []string{"Able", "Zephyr"} { // sorted before and after the right folder
+		t.Run(wrong, func(t *testing.T) {
+			root := t.TempDir()
+			moved := filepath.Join(root, wrong+" (2025) {tmdb-123}", wrong+" (2025).mkv")
+			right := filepath.Join(root, "Harbor (2025) {imdb-tt1111111}", "Harbor (2025).mkv")
+			writeRelinkTestMedia(t, moved, 1)
+			writeRelinkTestMedia(t, right, 2)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			if err := NewMediaIdentityOverrideRepository(pool).Upsert(t.Context(), models.MediaIdentityOverride{
+				MediaFolderID: folder.ID, Scope: "file", FilePath: moved, ForcedType: "movie", ForcedTitle: "Harbor", ForcedYear: 2025, ForcedImdbID: "tt1111111",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			check := func(step string) {
+				t.Helper()
+				groups := fileScanGroups(t, pool, folder.ID)
+				if len(groups) != 1 || groups[0].ImdbID != "tt1111111" || groups[0].TmdbID != "" {
+					t.Errorf("after %s want one group with only the right IMDb ID, got %+v", step, groups)
+				}
+			}
+			snapshotReconcileScan(t, scan, folder)
+			check("a full scan")
+			for _, file := range []string{moved, right} {
+				if err := scan.ScanFile(t.Context(), file, folder); err != nil {
+					t.Fatal(err)
+				}
+				check("scanning " + filepath.Base(file))
+			}
+		})
+	}
+}
+
 func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()

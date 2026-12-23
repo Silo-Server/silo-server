@@ -200,6 +200,9 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
       unmatched. When another writer matched or removed the item first, the queue row records
       an error and the retry reads the item as it now is.
   - A file identity override beats a root override.
+  - A file an admin split off to another title still has its old title's tags in its path. The
+    group stores them only if they anchor the group the file moved to
+    (`naming.CorrectedProviderIDs`). Test: `TestScanIgnoresTagsAFileWasCorrectedAwayFromDB`.
   - A location that identity overrides split across groups is not flagged ambiguous
     (`aggregateLocationState`).
 - Saving an override does not start a scan; the scanner applies it on the next one, and later

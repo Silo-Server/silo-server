@@ -2758,6 +2758,7 @@
 ./internal/scanner TestScanFileRepairsResolvedSampleDB
 ./internal/scanner TestScanFileCombinesFileCorrectionsDB
 ./internal/scanner TestScanFileKeepsSupportedProviderIDsDB
+./internal/scanner TestScanIgnoresTagsAFileWasCorrectedAwayFromDB
 ./internal/scanner TestScanFileRetriesInterruptedGroupChangeDB
 ./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestScanFileSeedsMissingCountsDB
