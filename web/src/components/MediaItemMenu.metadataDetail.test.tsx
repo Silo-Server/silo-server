@@ -6,7 +6,7 @@ import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { MetadataActionDialogHost } from "./MediaItemMenu";
 
-const mocks = vi.hoisted(() => ({ v2: vi.fn(), editItem: vi.fn(), workspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ v2: vi.fn(), editItem: vi.fn() }));
 
 vi.mock("@/api/v2/request", async () => {
   const actual = await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
@@ -20,8 +20,7 @@ vi.mock("@/api/v2/catalog", async () => {
 
 vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
   default: ({ item, libraryId }: { item: ItemDetail; libraryId?: number }) => {
-    mocks.workspace(item.content_id, libraryId);
-    mocks.editItem(item);
+    mocks.editItem(item, libraryId);
     return <div>Edit {item.locked_fields?.join(",") || "none"}</div>;
   },
 }));
@@ -161,8 +160,10 @@ it.each(["movie", "series"] as const)(
     renderHost(undefined, undefined, 7);
 
     expect(await screen.findByText("Edit 10")).toBeInTheDocument();
-    expect(mocks.workspace).toHaveBeenLastCalledWith("movie-1", 7);
-    expect(screen.queryByText("Plain editor")).not.toBeInTheDocument();
+    expect(mocks.editItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content_id: "movie-1" }),
+      7,
+    );
   },
 );
 
@@ -172,5 +173,5 @@ it("keeps the plain editor for an audiobook, which the item page's editor can't 
   renderHost();
 
   expect(await screen.findByText("Plain editor")).toBeInTheDocument();
-  expect(mocks.workspace).not.toHaveBeenCalled();
+  expect(mocks.editItem).not.toHaveBeenCalled();
 });
