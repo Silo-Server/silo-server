@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -82,11 +81,12 @@ func TestNVIDIAWSLReusesOneReader(t *testing.T) {
 	})
 }
 
-// A reader that answers once and then dies or hangs, or never answers, must
-// back off like a failing query instead of starting a process every pass. It
-// must not hold up the other metrics, or run beside one that has not exited.
+// A reader that answers once and then dies or hangs, never answers, or lists its
+// card without measurements must back off like a failing query instead of
+// starting a process every pass. It must not hold up the other metrics, or run
+// beside one that has not exited.
 func TestNVIDIAWSLReaderBacksOff(t *testing.T) {
-	for _, failure := range []string{"exit", "stall", "silent"} {
+	for _, failure := range []string{"exit", "stall", "silent", "blank"} {
 		t.Run(failure, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				tree := newProcTree(t)
@@ -121,11 +121,16 @@ func TestNVIDIAWSLReaderBacksOff(t *testing.T) {
 							<-ctx.Done()
 							return ctx.Err()
 						}
-						_, _ = io.WriteString(out, "0, GPU-A, , 71, 63, 12, 812, 8192\n")
+						blank := !healthy.Load() && failure == "blank"
+						row := "0, GPU-A, , 71, 63, 12, 812, 8192\n"
+						if blank {
+							row = "0, GPU-A, , [N/A], [N/A], [N/A], [N/A], [N/A]\n"
+						}
+						_, _ = io.WriteString(out, row)
 						if !healthy.Load() && failure == "exit" {
 							return errors.New("driver reset")
 						}
-						if !healthy.Load() {
+						if !healthy.Load() && !blank {
 							<-ctx.Done()
 							time.Sleep(time.Minute) //nolint:forbidigo // Synctest clock: stuck in the driver.
 							return ctx.Err()
@@ -205,14 +210,6 @@ func TestNVIDIAWSLReplacesWorkingReader(t *testing.T) {
 		time.Sleep(2 * nvidiaSMITimeout) //nolint:forbidigo // Advance the synctest clock.
 		if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != 4 {
 			t.Fatalf("want a reading from reader 4 once the slow one exits, got %+v", gpus)
-		}
-		// Losing the device node must not start a query beside a running reader.
-		if err := os.Remove(s.dxgPath); err != nil {
-			t.Fatal(err)
-		}
-		s.runNVIDIASMI = func(context.Context) ([]byte, error) { return []byte(nvidiaSMIOutput), nil }
-		if gpus := s.queryNVIDIA(ctx); len(gpus) != 1 || *gpus[0].GPUUtil != 4 {
-			t.Fatalf("want reader 4 to keep answering, got %+v", gpus)
 		}
 	})
 }

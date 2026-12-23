@@ -56,6 +56,11 @@ type nvidiaGPU struct {
 	MemTotalMB  *int64
 }
 
+// blank reports whether the driver listed the card but measured nothing on it.
+func (g nvidiaGPU) blank() bool {
+	return g.GPUUtil == nil && g.EncoderUtil == nil && g.DecoderUtil == nil && g.MemUsedMB == nil && g.MemTotalMB == nil
+}
+
 // videoUtil is the higher of the two fixed-function video engines, or nil when
 // the driver reported neither.
 func (g nvidiaGPU) videoUtil() *int {

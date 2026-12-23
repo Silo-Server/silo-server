@@ -79,6 +79,9 @@ func (l *nvidiaLoop) add(gpus []nvidiaGPU) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, gpu := range gpus {
+		if gpu.blank() {
+			continue // A new process may still read a card this one has lost.
+		}
 		if len(l.rows) == 0 {
 			close(l.first)
 		}
