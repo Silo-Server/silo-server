@@ -2663,6 +2663,18 @@
       "value": "Taotluste kinnitamine"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Seadistage meediatüüp siin ainult siis, kui see peab üldistest taotluste seadistustest erinema. Oma limiidiga meediatüüpi arvestatakse eraldi."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pealkirjade taotlemine"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -37012,10 +37024,58 @@
       "value": " p"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Seade"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Seadmed"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Viimati aktiivne"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Ülekirjutused"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Kasutaja"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Leidke mis tahes seade, mis on seda serverit kasutanud, ja muutke iga profiili jaoks selle esituse seadistusi."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomaalia"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Seadmed"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -37028,6 +37088,16 @@
     {
       "type": 0,
       "value": "Valige seade"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Viimati aktiivne: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -37072,6 +37142,12 @@
       "value": "Ava kasutaja"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Seadme seadistused"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -37112,6 +37188,66 @@
       "value": "Teie filtritele ei vasta ükski seade"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Mis tahes ajal"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Viimased 24 tundi"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viimane "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päev"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viimased "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päeva"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Kõik tüübid"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -37142,6 +37278,54 @@
       "value": "Palju ülekirjutusi"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Üle "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päeva tagasi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Üle "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päeva tagasi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Seadme tüüp"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -37158,6 +37342,22 @@
     {
       "type": 0,
       "value": "pole"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Kõik"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " või rohkem"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -37314,6 +37514,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kontot"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -37408,6 +37642,64 @@
             {
               "type": 0,
               "value": " seadet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Seadmeid ei õnnestunud laadida"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Rohkem seadmeid ei õnnestunud laadida"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Rohkem kasutajaid ei õnnestunud laadida"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Selle kasutaja seadmeid ei õnnestunud laadida"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kasutaja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kasutajat"
             }
           ]
         }
@@ -37570,6 +37862,54 @@
     {
       "type": 0,
       "value": "Anomaalia: ülekirjutuste muster erineb sama platvormi seadmetest või seade on passiivne"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + veel "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ülekirjutus"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ülekirjutust"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -37798,6 +38138,24 @@
     {
       "type": 0,
       "value": "Nimetu seade"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Kõik seadmed"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Vaade"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Kasutajate kaupa"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -61249,6 +61607,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lisa"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lisa seadistusse "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -61265,6 +61639,50 @@
     {
       "type": 0,
       "value": "Säilita salvestatud saladus"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Uus"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Pole lisatud"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Seadistamata"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Eemalda"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm lõpetab nende seadete kasutamise, kuni te need uuesti sisestate."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Kas eemaldada ühendus "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -67950,6 +68368,12 @@
       "value": "Reegel kustutatud"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Reegli salvestamine ebaõnnestus"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -70749,7 +71173,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Sellistele rakendustele nagu Findroid, mis avavad otseesitus- ja allalaadimislingid ilma sisse logimata. Lubab juurdepääsu 2 tunniks pärast seda, kui samalt IP-aadressilt sisse logitud rakendus taotleb selle faili esitamist. Seda saab esitada ka igaüks, kes seda IP-aadressi jagab (sama koduvõrk, mobiilsideoperaator või VPN) – lülitage see sisse ainult siis, kui kasutate mõnda sellist rakendust."
+      "value": "Sellistele rakendustele nagu Findroid, mis avavad otseesitus- ja allalaadimislinke ilma sisse logimata, ning Rivuleti vanematele versioonidele, mis laadivad subtiitreid samuti ilma sisse logimata. Lubab juurdepääsu 2 tunniks pärast seda, kui samalt IP-aadressilt sisse logitud rakendus taotleb selle faili esitamist. Faili saab esitada ka igaüks, kes seda IP-aadressi jagab (sama koduvõrk, mobiilsideoperaator või VPN) – lülitage see valik sisse ainult siis, kui kasutate mõnda neist rakendustest."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -80840,6 +81264,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kui pealkiri "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -81462,6 +81896,12 @@
     {
       "type": 0,
       "value": "Administraatorid saavad alati taotlusi kinnitada."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Kasuta üldisi seadistusi"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -82400,6 +82840,170 @@
     {
       "type": 0,
       "value": "Kuhu need lähevad"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mida see määrab"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Taotlused, millele see vastab, järgivad teie teisi reegleid ja ülaltoodud seadeid."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Reegleid rakendatakse ülevalt alla. Valiku otsustab esimene sobiv reegel, mis selle määrab, ja kõik, mida ükski reegel ei määra, järgib ülaltoodud seadeid. Muudatused salvestatakse automaatselt."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Valige, millistele taotlustele see reegel vastab ja mida see määrab."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga film järgib ülaltoodud seadeid. Lisage reegel, kui mõni film vajab teistsuguseid seadeid, näiteks anime või lastele mõeldud pealkirjad."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga sari järgib ülaltoodud seadeid. Lisage reegel, kui mõni sari vajab teistsuguseid seadeid, näiteks anime või lastele mõeldud pealkirjad."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Iga taotlus järgib ülaltoodud seadeid. Lisage reegel, kui mõni neist vajab teistsuguseid seadeid."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "See reegel kasutab valikut, mida see Silo versioon veel ei toeta, seega ei saa seda siin salvestada."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud, seega ei saa näidata, mida see reegel määrab."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Reeglid"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Reeglite laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei käsitle praegu seda tüüpi taotlusi. Neid reegleid hakatakse kasutama alles siis, kui see selliseid taotlusi käsitleb."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Reeglid: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud, seega ei saa selle pealkirja tulemust näidata."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – vastab"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testige, millistele salvestatud reeglitele pealkiri vastab ja kuidas selle taotlust käsitletaks."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Pistikprogramm "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastanud. Näidatakse ainult seda, millele need reeglid vastavad."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
