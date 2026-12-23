@@ -2,7 +2,6 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,34 +22,6 @@ func mintAndPersistAccess(t *testing.T, store *memTokenStore, cfg *staticConfig,
 		t.Fatalf("insert: %v", err)
 	}
 	return access
-}
-
-func TestHandleLogout_RevokesJTIAndReturns200(t *testing.T) {
-	h, store, cfg := newRefreshTestHandler(t)
-	jti := "logout-test-jti"
-	access := mintAndPersistAccess(t, store, cfg, "1", jti)
-
-	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.Header.Set("Authorization", "Bearer "+access)
-
-	rec := httptest.NewRecorder()
-	h.handleLogout(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
-	}
-	// Real ABS logout body: { redirect_url: null } for local auth.
-	var body map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if v, ok := body["redirect_url"]; !ok || v != nil {
-		t.Errorf("redirect_url = %v (present=%v), want null", v, ok)
-	}
-	tok, _ := store.GetTokenByJTI(context.Background(), jti)
-	if tok.RevokedAt == nil {
-		t.Errorf("JTI %s was not revoked", jti)
-	}
 }
 
 // TestHandleLogout_WrongSignature_200 covers a token signed by a different

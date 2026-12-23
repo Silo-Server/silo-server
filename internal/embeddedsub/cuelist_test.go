@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-	"unsafe"
 )
 
 // filmCues is a subtitle track shaped like a two-hour film's: a cue every
@@ -47,15 +46,4 @@ func TestCueListRoundTrip(t *testing.T) {
 	if l := packCues(nil); l.Len() != 0 || len(l.All()) != 0 {
 		t.Errorf("no cues packed to %+v", l)
 	}
-}
-
-func BenchmarkCueListAll(b *testing.B) {
-	cues := filmCues(1500)
-	l := packCues(cues)
-	b.ReportAllocs()
-	for b.Loop() {
-		l.All()
-	}
-	b.ReportMetric(float64(len(l.data))/float64(l.Len()), "packed-B/cue")
-	b.ReportMetric(float64(unsafe.Sizeof(Cue{})), "Cue-B/cue")
 }

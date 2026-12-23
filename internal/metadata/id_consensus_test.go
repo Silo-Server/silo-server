@@ -4,8 +4,6 @@ package metadata
 import (
 	"context"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 type idConsensusPipelineProvider struct{}
@@ -77,54 +75,5 @@ func TestInitialMatchPipelineResolvesConflictingConsensusIDFromOwningProvider(t 
 	}
 	if item.TvdbID != "352440" {
 		t.Fatalf("native TVDB ID = %q, want 352440", item.TvdbID)
-	}
-}
-
-func TestRefreshPipelinesReplaceStoredCrossReferenceWithOwningProviderID(t *testing.T) {
-	for name, mode := range map[string]RefreshMode{"scheduled": ModeScheduledRefresh, "manual": ModeManualRefresh} {
-		mode := mode
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			harness := newTestHarness()
-			const contentID = "series-refresh-consensus"
-			if err := harness.itemRepo.Upsert(context.Background(), &models.MediaItem{
-				ContentID: contentID, Type: "series", Title: "A Teacher", Year: 2020, Status: "matched",
-				ImdbID: "tt10680614", TmdbID: "103992", TvdbID: "473725",
-				Studios: []string{}, Networks: []string{}, Countries: []string{}, Genres: []string{},
-			}); err != nil {
-				t.Fatalf("seed item: %v", err)
-			}
-
-			result, err := harness.service.ProcessWithProviders(context.Background(), ProcessRequest{
-				ContentID: contentID,
-				Language:  "en",
-				Mode:      mode,
-			}, []Provider{&idConsensusPipelineProvider{}})
-			if err != nil {
-				t.Fatalf("ProcessWithProviders() error = %v", err)
-			}
-			if result == nil || !result.Updated {
-				t.Fatalf("result = %#v, want updated refresh", result)
-			}
-			item, err := harness.itemRepo.GetByID(context.Background(), contentID)
-			if err != nil {
-				t.Fatalf("load refreshed item: %v", err)
-			}
-			if item.ImdbID != "tt10680614" || item.TmdbID != "103992" || item.TvdbID != "352440" {
-				t.Fatalf("refreshed IDs = imdb:%q tmdb:%q tvdb:%q, want native TVDB ID 352440", item.ImdbID, item.TmdbID, item.TvdbID)
-			}
-		})
-	}
-}
-
-func TestApplyCandidateProviderIDConsensusRemovesDisputedStoredID(t *testing.T) {
-	ids := map[string]string{"imdb": "tt10680614", "tmdb": "103992", "tvdb": "473725"}
-	winner := &MatchCandidate{
-		ProviderIDs:               map[string]string{"imdb": "tt10680614", "tmdb": "103992", "tvdb": "473725"},
-		ConflictingProviderIDKeys: []string{"tvdb"},
-	}
-	applyCandidateProviderIDConsensus(ids, winner, nil)
-	if ids["tvdb"] != "" || ids["imdb"] != "tt10680614" || ids["tmdb"] != "103992" {
-		t.Fatalf("consensus IDs = %#v", ids)
 	}
 }

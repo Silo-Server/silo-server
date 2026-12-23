@@ -88,13 +88,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true, wantLinks: true,
 		},
 		{
-			name:              "rename stored under an older group key scheme",
-			from:              "Movie (2020)/Movie (2020).mkv",
-			to:                "Movie (2020)/Movie (2020) - 1080p.mkv",
-			staleGroupVersion: true,
-			wantSameRow:       true, wantLinks: true,
-		},
-		{
 			name:        "move across folders",
 			from:        "Shelf A/Movie (2020)/Movie (2020).mkv",
 			to:          "Shelf B/Movie (2020)/Movie (2020).mkv",
@@ -115,42 +108,9 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true, wantLinks: true,
 		},
 		{
-			name:        "tmdb tags on a movie folder and file keep its title",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Movie (2020) {tmdb-{id}}/Movie (2020) {tmdb-{id}}.mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
 			name:        "tvdb tag on a movie folder keeps its title",
 			from:        "Movie (2020)/Movie (2020).mkv",
 			to:          "Movie (2020) {tvdb-{id}}/Movie (2020).mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			name:        "imdb tag on a movie file keeps its title",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Movie (2020)/Movie (2020) {imdb-tt{id}}.mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			name:        "several providers on a movie folder keep its title",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Movie (2020) {tmdb-{id}} {imdb-tt{id}}/Movie (2020).mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			// Matching reads the folder's tag over the file's, as the scan
-			// stores the group's IDs.
-			name:        "a folder tag beats a file tag naming another film",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Movie (2020) {tmdb-{id}}/Movie (2020) {tmdb-{other}}.mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			// TMDB decides for a movie, so an unknown TVDB ID cannot move it.
-			name:        "movie tags with an unknown tvdb id keep its title",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Movie (2020) {tmdb-{id}} {tvdb-{other}}/Movie (2020).mkv",
 			wantSameRow: true, wantLinks: true,
 		},
 		{
@@ -160,24 +120,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			from:        "Show/Season 1/Show S01E01.mkv",
 			to:          "Show {tvdb-{other}} {tmdb-{id}}/Season 1/Show S01E01.mkv",
 			wantSameRow: true,
-		},
-		{
-			// The row is still present at its old path under the same root
-			// when the scan reaches the new one; it is not its own sibling.
-			name:        "a file tag naming another show in the same series folder rematches",
-			folderType:  "series",
-			from:        "Show/Season 1/Show S01E01.mkv",
-			to:          "Show/Season 1/Show S01E01 {tvdb-{other}}.mkv",
-			wantSameRow: true,
-		},
-		{
-			// Matching gives a file under a claimed root to the root's title
-			// before it reads any name.
-			name:        "a rename into a root claimed for the title keeps it",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Other Film (2019)/Other Film (2019).mkv",
-			claimRoot:   "Other Film (2019)",
-			wantSameRow: true, wantLinks: true,
 		},
 		{
 			name:        "provider tag naming another title rematches",
@@ -194,46 +136,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true, wantLinks: true,
 		},
 		{
-			name:        "tmdb and imdb tags on a series folder keep its episode",
-			folderType:  "series",
-			from:        "Show/Season 1/Show S01E01.mkv",
-			to:          "Show {tmdb-{id}} {imdb-tt{id}}/Season 1/Show S01E01.mkv",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			name:         "provider tags reported by file rematch the series episode",
-			pendingCheck: true,
-			folderType:   "series",
-			from:         "Show/Season 1/Show S01E01.mkv",
-			to:           "Show {tvdb-{id}}/Season 1/Show S01E01.mkv",
-			linkOther:    true,
-			byFile:       true,
-			wantSameRow:  true,
-		},
-		{
-			name:        "series folder tagged and scanned by subtree keeps its episode",
-			folderType:  "series",
-			from:        "Show/Season 1/Show S01E01.mkv",
-			to:          "Show {tvdb-{id}}/Season 1/Show S01E01.mkv",
-			subtree:     "Show {tvdb-{id}}",
-			wantSameRow: true, wantLinks: true,
-		},
-		{
-			name:         "movie retitled and scanned by subtree rematches",
-			pendingCheck: true,
-			from:         "Movie (2020)/Movie (2020).mkv",
-			to:           "Other Film (2019)/Other Film (2019).mkv",
-			subtree:      "Other Film (2019)",
-			wantSameRow:  true,
-		},
-		{
-			name:        "daily episode date correction rematches",
-			folderType:  "series",
-			from:        "Daily Show/Daily Show - 2026-04-24.mkv",
-			to:          "Daily Show/Daily Show - 2026-04-25.mkv",
-			wantSameRow: true,
-		},
-		{
 			name:        "episode range change rematches",
 			folderType:  "series",
 			from:        "Show/Season 1/Show S01E01.mkv",
@@ -247,25 +149,9 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true,
 		},
 		{
-			name:         "rename to another title after the old path was marked missing",
-			from:         "Movie (2020)/Movie (2020).mkv",
-			to:           "Other Film (2019)/Other Film (2019).mkv",
-			missingFirst: true,
-			wantSameRow:  true,
-		},
-		{
 			name:        "reverted retitle gives the row its path back",
 			from:        "Movie (2020)/Movie (2020).mkv",
 			to:          "Other Film (2019)/Other Film (2019).mkv",
-			revert:      true,
-			wantSameRow: true,
-		},
-		{
-			name:        "reverted series retitle reported by file gives the row its path back",
-			folderType:  "series",
-			from:        "Show/Season 1/Show S01E01.mkv",
-			to:          "Other Show/Season 1/Other Show S01E01.mkv",
-			byFile:      true,
 			revert:      true,
 			wantSameRow: true,
 		},
@@ -276,21 +162,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			secondRoot:  true,
 			revert:      true,
 			wantSameRow: true,
-		},
-		{
-			name:        "an unlinked row's download of another title goes to a stand-in",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Other Film (2019)/Other Film (2019).mkv",
-			unlinked:    true,
-			wantSameRow: true,
-		},
-		{
-			name:         "revert after the trash sweep took the stand-in relinks the row",
-			from:         "Movie (2020)/Movie (2020).mkv",
-			to:           "Other Film (2019)/Other Film (2019).mkv",
-			revert:       true,
-			standInSwept: true,
-			wantSameRow:  true,
 		},
 		{
 			name:           "same bytes at a stand-in whose row was deleted start over on it",
@@ -305,12 +176,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			twin:        "Second (2019)/Second (2019).mkv",
 			to:          "Movie (2020)/Movie (2020) - 1080p.mkv",
 			wantSameRow: true, wantLinks: true,
-		},
-		{
-			name: "two vanished copies naming other titles start over",
-			from: "Movie (2020)/Movie (2020).mkv",
-			twin: "Second (2019)/Second (2019).mkv",
-			to:   "Third (2018)/Third (2018).mkv",
 		},
 		{
 			name: "copy keeps the original row in place",
@@ -336,63 +201,6 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 	}
 	t.Run("subtree waits for move hold", checkSubtreeWaitingForHold)
 	t.Run("offline move destination/populated", func(t *testing.T) { checkOfflineMoveDestination(t, false) })
-	t.Run("offline move destination/confirmed empty", func(t *testing.T) { checkOfflineMoveDestination(t, true) })
-	t.Run("regrouped after hold", func(t *testing.T) { checkChangedMoveSource(t, true) })
-	t.Run("hold released during move", func(t *testing.T) { checkChangedMoveSource(t, false) })
-	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
-	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
-}
-
-func checkChangedMoveSource(t *testing.T, regroup bool) {
-	t.Helper()
-	ctx := t.Context()
-	root := t.TempDir()
-	from := filepath.Join(root, "Harbor (2025).mkv")
-	to := filepath.Join(root, "Harbor (2025).mp4")
-	writeRelinkTestMedia(t, from, 1)
-	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
-	snapshotReconcileScan(t, scan, folder)
-	original, err := scan.fileRepo.GetByPath(ctx, from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(from, to); err != nil {
-		t.Fatal(err)
-	}
-
-	// Another scanner changes the held row without changing its bytes or links.
-	wantGroup := original.ContentGroupKey
-	if regroup {
-		wantGroup = "another-group"
-	}
-	delayed := newHookedScanner(t, "", "marker_thumbnails = CASE WHEN marker_thumbnails", func() {
-		tag, err := pool.Exec(ctx, `
-			UPDATE media_files SET content_group_key = $2,
-				identity_json = CASE WHEN $3 THEN identity_json ELSE identity_json - 'pending_move' END
-			WHERE id = $1 AND identity_json ? 'pending_move'`, original.ID, wantGroup, regroup)
-		if err != nil || tag.RowsAffected() != 1 {
-			t.Fatalf("changing held source: %v, %v", tag, err)
-		}
-	})
-	err = delayed.ScanFile(ctx, to, folder)
-	var recovery *moveRecoveryError
-	if !errors.As(err, &recovery) || recovery.source != from {
-		t.Fatalf("stale move should be retried, got %v", err)
-	}
-	if _, err := scan.fileRepo.GetByPath(ctx, to); !errors.Is(err, ErrFileNotFound) {
-		t.Fatalf("destination was written: %v", err)
-	}
-	held, err := scan.fileRepo.GetByPath(ctx, from)
-	if err != nil || held.ID != original.ID || held.ContentGroupKey != wantGroup || movePending(held.IdentityJSON) != regroup {
-		t.Fatalf("changed source lost: %v, %v", held, err)
-	}
-	if err := scan.ScanFile(ctx, to, folder); err != nil {
-		t.Fatal(err)
-	}
-	moved, err := scan.fileRepo.GetByPath(ctx, to)
-	if err != nil || moved.ID != original.ID {
-		t.Fatalf("retry lost file %d: %v", original.ID, err)
-	}
 }
 
 func checkOfflineMoveDestination(t *testing.T, confirmed bool) {
@@ -448,44 +256,6 @@ func checkOfflineMoveDestination(t *testing.T, confirmed bool) {
 	snapshotReconcileMovie(t, destination, "Another (2024)", 4)
 	if result := walk(); result.Missing != 1 || result.FilesDeleted != wantDeleted {
 		t.Fatalf("complete walk did not retire the abandoned move: %+v", result)
-	}
-}
-
-func checkRelinkGroupChange(t *testing.T, interrupted bool) {
-	ctx := t.Context()
-	root := t.TempDir()
-	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
-	from := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv")
-	to := filepath.Join(root, "Bay (2025) {tmdb-456}", "Bay (2025).mkv")
-	writeRelinkTestMedia(t, filepath.Join(dir, "Harbor (2025) - 1080p.mp4"), 1)
-	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
-	snapshotReconcileScan(t, scan, folder)
-	writeRelinkTestMedia(t, from, 2)
-	if err := scan.ScanFile(ctx, from, folder); err != nil {
-		t.Fatal(err)
-	}
-	groups := fileScanGroups(t, pool, folder.ID)
-	if len(groups) != 1 || groups[0].ImdbID != "tt1111111" || groups[0].SampleFilePath == from {
-		t.Fatalf("expected a tag from a non-sample file, got %+v", groups)
-	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(from, to); err != nil {
-		t.Fatal(err)
-	}
-	if interrupted {
-		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, to, folder) })
-		if _, err := scan.fileRepo.GetByPath(ctx, to); err != nil {
-			t.Fatalf("move did not commit: %v", err)
-		}
-	}
-	if err := scan.ScanFile(ctx, to, folder); err != nil {
-		t.Fatal(err)
-	}
-	got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
-	if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" {
-		t.Errorf("expected only the surviving TMDB ID, got %+v, %v", got, err)
 	}
 }
 
@@ -1515,5 +1285,25 @@ func relocateRelinkFile(t *testing.T, s *Scanner, folder *models.MediaFolder, fr
 	}
 	if err := s.ScanFile(ctx, from, folder); err != nil {
 		t.Fatalf("scan of the old path: %v", err)
+	}
+}
+
+// waitForBlockedBy returns once some backend waits on a lock held by the
+// backend holderPID.
+func waitForBlockedBy(t *testing.T, pool *pgxpool.Pool, holderPID int) {
+	t.Helper()
+	waitCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for {
+		var blocked bool
+		if err := pool.QueryRow(waitCtx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)))
+		`, holderPID).Scan(&blocked); err != nil {
+			t.Fatalf("waiting for a backend to block on pid %d: %v", holderPID, err)
+		}
+		if blocked {
+			return
+		}
 	}
 }

@@ -583,19 +583,9 @@ func (m *SessionManager) SetLivenessGracePeriods(active, paused time.Duration) {
 	}
 }
 
-// SetExpirationHook registers a callback that runs after a session is removed
-// by stale cleanup. The hook executes outside the manager lock.
-func (m *SessionManager) SetExpirationHook(fn func(*Session)) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.expireHooks = nil
-	if fn != nil {
-		m.expireHooks = append(m.expireHooks, fn)
-	}
-}
-
-// AddExpirationHook registers an additional callback without replacing the
-// cleanup owned by another playback frontend sharing this session manager.
+// AddExpirationHook registers a callback that runs after a session is removed
+// by stale cleanup, without replacing the cleanup owned by another playback
+// frontend sharing this session manager. Hooks run outside the manager lock.
 func (m *SessionManager) AddExpirationHook(fn func(*Session)) {
 	if fn == nil {
 		return

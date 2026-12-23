@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -650,7 +651,7 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 
 	if data != nil {
 		pos := clampResumeSeconds(data.PositionSeconds, data.DurationSeconds)
-		dto.PlaybackPositionTicks = secondsToTicks(pos)
+		dto.PlaybackPositionTicks = resumeTicks(pos, data.FilePositionSeconds)
 		dto.PlayedPercentage = playedPercentage(pos, data.DurationSeconds)
 		dto.Played = data.Played
 		dto.UnplayedItemCount = data.UnplayedCount
@@ -662,7 +663,12 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 	if progress != nil {
 		pos := clampResumeSeconds(progress.PositionSeconds, progress.DurationSeconds)
 		played := dto.Played || progress.Completed
-		dto.PlaybackPositionTicks = secondsToTicks(pos)
+		inFile := progress.FilePositionSeconds
+		if data != nil && data.FilePositionSeconds != nil {
+			// The item's own data already names the part its versions open with.
+			inFile = data.FilePositionSeconds
+		}
+		dto.PlaybackPositionTicks = resumeTicks(pos, inFile)
 		dto.PlayedPercentage = playedPercentage(pos, progress.DurationSeconds)
 		dto.Played = played
 		if played {
@@ -678,6 +684,17 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 	}
 
 	return dto
+}
+
+// resumeTicks is where a client resumes. A part of a multipart item plays on its
+// own clock, so its position is the one inside the file. PlayedPercentage stays
+// the share of the whole item. A later part opens one second in at the earliest,
+// because apps take 0 as no resume point and start the first part.
+func resumeTicks(pos float64, inFile *float64) int64 {
+	if pos > 0 && inFile != nil {
+		pos = math.Max(*inFile, 1)
+	}
+	return secondsToTicks(pos)
 }
 
 // playedPercentage derives PlayedPercentage from the same clamped position

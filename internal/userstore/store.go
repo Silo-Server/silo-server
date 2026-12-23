@@ -125,7 +125,8 @@ type UserStore interface {
 	// play finished at completedAt that lost SetProgressIfNewer to a newer
 	// write, and reports whether that changed the row. The newer position and
 	// its times stay. A play at or before a mark unwatched or history removal
-	// changes nothing. Postgres also leaves out audiobooks and multipart videos.
+	// changes nothing, nor does one when the newer progress is inside a part of a
+	// multipart video. Postgres leaves out audiobooks and every multipart video.
 	LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error)
 	UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints VersionHints) error
 	MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error
