@@ -2587,13 +2587,19 @@ sibling must:
   qualify;
 - fit the estimate and any bandwidth or server cap without a reduction;
 - deliver at least as many audio channels as the conversion;
-- keep the selected subtitle without burn-in, and the selected audio track's
-  language and role. A commentary or audio description track must have the same
-  title;
+- keep the selected subtitle without burn-in. Its language, forced and SDH flags
+  must match, and its title must match exactly one such track in each file.
+  When each file has a single such track, either title can be missing. A
+  sidecar's file name isn't a title. A downloaded subtitle belongs to one file,
+  so selecting one keeps the requested file;
+- keep the selected audio track's language and role. A commentary or audio
+  description track must have the same title;
 - offer every audio language the requested file offers;
 - have a playable subtitle in the selected audio's language if the requested file
   has one, and a forced one if it has a forced one. Subtitles in other languages
-  can be missing.
+  can be missing;
+- have a route. When `playback.routing.direct_play_egress` is `proxy_only`, a
+  proxy the client can use must have room.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
@@ -2602,8 +2608,10 @@ When the server chose the audio track, the sibling's other main tracks in that
 language are tried too. Siblings are tried in the fallback order above. The
 requested file already plays, so this search plans direct play only. It checks
 no encoder, tone-mapping or node capability and reads no media file. A sibling
-whose metadata needs repair is left out, and only siblings whose metadata
-qualifies are looked for on disk, for at most two seconds together.
+whose metadata needs repair is left out. Siblings that pass the part, runtime,
+quality and bandwidth checks are looked for on disk, for at most two seconds
+together. The server cap, direct-play support, audio channels, tracks and route
+are checked afterwards, so a sibling they rule out can still use that time.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before

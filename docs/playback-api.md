@@ -750,7 +750,10 @@ the conversion. It must fit the bandwidth budget, keep the selected audio track
 and subtitle, and offer every audio language the requested version does. It must
 also have subtitles in the selected audio's language, forced ones included, where
 the requested version does; subtitles in other languages can be missing. The
-response identifies the chosen version in `effective_media_file_id`.
+selected subtitle is matched by language, flags and title, and if that leaves any
+doubt the requested version stays. It also stays when the routing policy leaves
+direct play no route. The response identifies the chosen version in
+`effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

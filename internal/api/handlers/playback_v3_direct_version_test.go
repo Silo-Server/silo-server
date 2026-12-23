@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -9,8 +10,11 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/subtitles"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
@@ -113,6 +117,78 @@ func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
 	})
 }
 
+// Subtitles alike in language and flags can hold different text, so the
+// sibling must have the selected one and not just one like it.
+func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {
+	const signs, full = "Signs & Songs", "Full Dialog"
+	runDirectVersionCasesV3(t, []directVersionCaseV3{
+		{name: "embedded title after another", subtitle: 1, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			req.SubtitleTrackIndex = new(1)
+			embeddedTitlesV3(v.source, signs, full)
+			embeddedTitlesV3(v.sibling, signs, full)
+		}},
+		{name: "external title after another", subtitle: 1, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			req.SubtitleTrackIndex, req.SubtitleTrackID = nil, playback.TrackIDV3(v.source.ID, "subtitle", 1)
+			sidecarTitlesV3(v.source, signs, full)
+			sidecarTitlesV3(v.sibling, signs, full)
+		}},
+		{name: "embedded title without a match", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, full)
+			embeddedTitlesV3(v.sibling, "", signs)
+		}},
+		{name: "external title without a match", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			sidecarTitlesV3(v.source, full)
+			sidecarTitlesV3(v.sibling, "", signs)
+		}},
+		{name: "title on two of the sibling's tracks", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, full)
+			embeddedTitlesV3(v.sibling, full, full)
+		}},
+		{name: "title on two of the requested file's tracks", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, full, full)
+			embeddedTitlesV3(v.sibling, full)
+		}},
+		{name: "only track has another title", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, full)
+			embeddedTitlesV3(v.sibling, signs)
+		}},
+		{name: "one of several untitled", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, "", signs)
+			embeddedTitlesV3(v.sibling, "")
+		}},
+		{name: "only track titled on the requested file", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, full)
+			embeddedTitlesV3(v.sibling, "")
+		}},
+		{name: "only track titled on the sibling", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			embeddedTitlesV3(v.source, "")
+			embeddedTitlesV3(v.sibling, full)
+		}},
+		{name: "sidecars titled with their file names", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			for _, file := range []*models.MediaFile{v.source, v.sibling} {
+				name := fmt.Sprintf("movie-%d.en.srt", file.ID)
+				file.ExternalSubtitles = []models.ExternalSubtitle{{Path: "/media/" + name, Language: "eng", Format: "srt", Title: name}}
+			}
+		}},
+	})
+}
+
+// embeddedTitlesV3 gives file one English subtitle track per title and no others.
+func embeddedTitlesV3(file *models.MediaFile, titles ...string) {
+	file.ExternalSubtitles, file.SubtitleTracks = nil, nil
+	for i, title := range titles {
+		file.SubtitleTracks = append(file.SubtitleTracks, models.SubtitleTrack{Index: i + 2, Language: "eng", Codec: "subrip", Title: title})
+	}
+}
+
+// sidecarTitlesV3 is embeddedTitlesV3 for sidecars.
+func sidecarTitlesV3(file *models.MediaFile, titles ...string) {
+	file.ExternalSubtitles, file.SubtitleTracks = nil, nil
+	for i, title := range titles {
+		file.ExternalSubtitles = append(file.ExternalSubtitles, models.ExternalSubtitle{Path: fmt.Sprintf("/media/%d.srt", i), Language: "eng", Format: "srt", Title: title})
+	}
+}
+
 // versionPairV3 is the requested file, whose video the client needs converted,
 // and an 8 Mbps sibling the client plays directly.
 type versionPairV3 struct{ source, sibling *models.MediaFile }
@@ -122,6 +198,8 @@ type directVersionCaseV3 struct {
 	change func(*playback.StartRequestV3, versionPairV3)
 	// want is how the requested file plays; empty means the sibling plays directly.
 	want playback.PlayMethod
+	// subtitle is the sibling's subtitle that must be selected when it plays.
+	subtitle int
 }
 
 // runDirectVersionCasesV3 plans an Auto start of each case's pair, with the
@@ -155,13 +233,70 @@ func runDirectVersionCasesV3(t *testing.T, cases []directVersionCaseV3) {
 				t.Fatalf("want file %d by %s", sibling.ID, playback.PlayDirect)
 			}
 			if tracks := plan.SelectedTracks; tracks.Audio == nil || tracks.Audio.ID != playback.TrackIDV3(sibling.ID, "audio", 0) ||
-				tracks.Subtitle == nil || tracks.Subtitle.ID != playback.TrackIDV3(sibling.ID, "subtitle", 0) {
-				t.Fatalf("selected tracks = %+v, want the sibling's audio and subtitle", tracks)
+				tracks.Subtitle == nil || tracks.Subtitle.ID != playback.TrackIDV3(sibling.ID, "subtitle", tt.subtitle) {
+				t.Fatalf("selected audio %+v and subtitle %+v, want the sibling's tracks 0 and %d", tracks.Audio, tracks.Subtitle, tt.subtitle)
 			}
 			if len(plan.AvailableQualities) < 2 {
 				t.Fatalf("qualities = %+v, want the original and lower ones", plan.AvailableQualities)
 			}
 		})
+	}
+}
+
+// A subtitle downloaded for the requested file belongs to that file, whatever
+// the sibling has.
+func TestPlanStartV3KeepsRequestedVersionForDownloadedSubtitle(t *testing.T) {
+	source, sibling := videoConversionVersionsV3(t)
+	handler, req := videoConversionStartV3(t, source, sibling)
+	repo := newMockSubtitleRepoForHandler()
+	repo.list = []subtitles.DownloadedSubtitle{
+		{ID: 1, MediaFileID: source.ID, Language: "eng", Format: subtitles.FormatSRT, ReleaseName: "Movie"},
+		{ID: 2, MediaFileID: sibling.ID, Language: "eng", Format: subtitles.FormatSRT, ReleaseName: "Movie", HearingImpaired: true},
+	}
+	handler.SubtitleRepo = perFileSubtitleRepoV3{repo}
+	req.SubtitleTrackIndex = new(0)
+	if planned := planVideoConversionStartV3(t, t.Context(), handler, req, source); planned.file.ID != source.ID {
+		t.Fatalf("planned file %d, want %d with its downloaded subtitle", planned.file.ID, source.ID)
+	}
+}
+
+// When direct play may only leave through a proxy and none can take it, the
+// conversion plays: the API host may still serve that.
+func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		planner nodepool.SessionPlanner
+		direct  bool
+	}{
+		{name: "no proxy pool"},
+		{name: "no proxy available", planner: staticNodePlannerV3{}},
+		{name: "proxy available", planner: staticNodePlannerV3{plan: nodepool.Plan{ProxyNode: directProxiesV3(1)[0]}}, direct: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := videoConversionVersionsV3(t)
+			handler, req := videoConversionStartV3(t, source, sibling)
+			handler.JWTSecret, handler.NodePlanner = "test-secret", tc.planner
+			routing := config.DefaultPlaybackRoutingPolicy()
+			routing.DirectPlayEgress = config.PlaybackEgressProxyOnly
+			ctx := withPlaybackRoutingPolicySnapshotV3(t.Context(), routing)
+			planned := planVideoConversionStartV3(t, ctx, handler, req, source)
+			if direct := planned.file.ID == sibling.ID; direct != tc.direct {
+				t.Fatalf("planned file %d by %s, want direct play %v", planned.file.ID, planned.result.PlayMethod, tc.direct)
+			}
+		})
+	}
+}
+
+// A start already moved to another file, by the bandwidth search or by resuming
+// a later part, keeps it.
+func TestPlanStartV3KeepsAnAlreadyChosenVersion(t *testing.T) {
+	requested, sibling := videoConversionVersionsV3(t)
+	chosen := *requested
+	chosen.ID = 43
+	handler, req := videoConversionStartV3(t, requested, &chosen, sibling)
+	planned, _ := handler.planStartV3(httptest.NewRequest(http.MethodPost, "/", nil), videoConversionPlanningV3(requested), req, requested, &chosen, 0)
+	if planned.file.ID != chosen.ID || planned.result.PlayMethod != playback.PlayTranscode {
+		t.Fatalf("planned file %d by %s, want %d by %s", planned.file.ID, planned.result.PlayMethod, chosen.ID, playback.PlayTranscode)
 	}
 }
 
@@ -289,11 +424,14 @@ func videoConversionStartV3(t *testing.T, source *models.MediaFile, siblings ...
 	return handler, req
 }
 
+func videoConversionPlanningV3(requested *models.MediaFile) planningV3 {
+	return planningV3{plannerRequestedFile: requested, settings: playback.PlannerSettingsV3{TranscodeEnabled: true, HardwareToneMapEnabled: true}}
+}
+
 // planVideoConversionStartV3 plans a start of source and returns the version chosen.
 func planVideoConversionStartV3(t *testing.T, ctx context.Context, handler *PlaybackHandler, req playback.StartRequestV3, source *models.MediaFile) alternateCandidateV3 {
 	t.Helper()
-	planning := planningV3{plannerRequestedFile: source, settings: playback.PlannerSettingsV3{TranscodeEnabled: true, HardwareToneMapEnabled: true}}
-	planned, warnings := handler.planStartV3(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), planning, req, source, source, 0)
+	planned, warnings := handler.planStartV3(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), videoConversionPlanningV3(source), req, source, source, 0)
 	if planned.result.Plan == nil || len(warnings) != 0 {
 		t.Fatalf("want a playable plan without warnings, got terminal %+v and %+v", planned.result.Terminal, warnings)
 	}

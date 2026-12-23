@@ -2284,7 +2284,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		req.AllowsAlternateVersions() && effectiveFile.ID == p.plannerRequestedFile.ID {
 		alternates, err := h.findAlternateFiles(ctx, alternateBase, requestAccessFilter(r))
 		if err == nil {
-			planned = h.preferDirectVersionV3(ctx, p, alternates, planned)
+			planned = h.preferDirectVersionV3(r, p, alternates, planned)
 		}
 		return planned, nil
 	}
@@ -2332,12 +2332,12 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 
 // preferDirectVersionV3 returns the first of alternates that can stand in for
 // planned, whose video the server would convert, or planned when none can. The
-// version must play directly, keep the selected tracks and the choice of
-// others, and be about as good as the conversion. planned already plays, so a
-// version whose metadata needs repair or whose file isn't there is passed over
-// rather than waited for.
-func (h *PlaybackHandler) preferDirectVersionV3(ctx context.Context, p planningV3, alternates []*models.MediaFile, planned alternateCandidateV3) alternateCandidateV3 {
-	source := planned.file
+// version must play directly over a route that is open now, keep the selected
+// tracks and the choice of others, and be about as good as the conversion.
+// planned already plays, so a version whose metadata needs repair or whose file
+// isn't there is passed over rather than waited for.
+func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, alternates []*models.MediaFile, planned alternateCandidateV3) alternateCandidateV3 {
+	ctx, source := r.Context(), planned.file
 	alternates = slices.DeleteFunc(alternates, func(file *models.MediaFile) bool {
 		descriptor := playback.SourceDescriptorFromFileV3(file, 0)
 		return source.PresentationPartIndex != file.PresentationPartIndex || source.PresentationPartTotal != file.PresentationPartTotal ||
@@ -2350,8 +2350,7 @@ func (h *PlaybackHandler) preferDirectVersionV3(ctx context.Context, p planningV
 	channels := playback.StartAudioOutcomeFromResultV3(planned.result).Channels
 	for _, file := range reachableVersionsV3(ctx, alternates) {
 		candidate := alternateCandidateV3{file: file, request: planned.request, audioIndex: remapAudioIndexV3(source, file, planned.audioIndex)}
-		subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, source, file, &candidate.request)
-		if err != nil || subtitleDropped {
+		if !selectSameSubtitleV3(source, file, &candidate.request) {
 			continue
 		}
 		input := h.directPlayInputV3(ctx, p, candidate.request, file)
@@ -2367,11 +2366,97 @@ func (h *PlaybackHandler) preferDirectVersionV3(ctx context.Context, p planningV
 		candidate.result = plan(candidate.audioIndex)
 		if candidate.result.PlayMethod == playback.PlayDirect &&
 			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
-			keepsTracksV3(planned, candidate) {
+			keepsTracksV3(planned, candidate) && h.directRouteOpenV3(r, candidate) {
 			return candidate
 		}
 	}
 	return planned
+}
+
+// directRouteOpenV3 reports whether routing can serve candidate, a direct play,
+// now. The API host always can unless the operator leaves direct play to
+// proxies; then one the client can use must have room.
+func (h *PlaybackHandler) directRouteOpenV3(r *http.Request, candidate alternateCandidateV3) bool {
+	if identityLocalFallbackAllowedV3(candidate.result, h.playbackRoutingPolicyForContextV3(r.Context())) {
+		return true
+	}
+	_, open := h.selectMediaHostV3(r, headerAuthenticatedMediaV3(candidate.request.ClientFeatures), candidate.result)
+	return open
+}
+
+// selectSameSubtitleV3 points request, which selects a subtitle of source or
+// none, at the same subtitle of target. False when target has none that is
+// surely the same.
+func selectSameSubtitleV3(source, target *models.MediaFile, request *playback.StartRequestV3) bool {
+	if request.SubtitleTrackIndex == nil && request.SubtitleTrackID == "" {
+		return true
+	}
+	index := sameSubtitleIndexV3(source, target, trackIdentityIndexV3(
+		&playback.TrackIdentityV3{ID: request.SubtitleTrackID, Index: request.SubtitleTrackIndex}, source, subtitleTrackKindV3))
+	if index < 0 {
+		return false
+	}
+	request.SubtitleTrackIndex, request.SubtitleTrackID = &index, playback.TrackIDV3(target.ID, subtitleTrackKindV3, index)
+	return true
+}
+
+// sameSubtitleIndexV3 is the combined index on target of source's subtitle at
+// index, or -1 when it can't be told from the others. Tracks alike in language
+// and forced/SDH flags can differ in content (signs and songs, full dialog),
+// so the title must match, and match one track in each file. Where each file
+// has a single such track, one without a title matches too. A downloaded
+// subtitle has no title and belongs to one file, so it matches nothing.
+func sameSubtitleIndexV3(source, target *models.MediaFile, index int) int {
+	from, to := subtitleTraitsV3(source), subtitleTraitsV3(target)
+	if index < 0 || index >= len(from) {
+		return -1
+	}
+	want := from[index]
+	alike := func(tracks []subtitleTraitV3) (variant, titled []int) {
+		for i, got := range tracks {
+			if !strings.EqualFold(got.language, want.language) || got.forced != want.forced || got.hearingImpaired != want.hearingImpaired {
+				continue
+			}
+			variant = append(variant, i)
+			if want.title != "" && strings.EqualFold(got.title, want.title) {
+				titled = append(titled, i)
+			}
+		}
+		return variant, titled
+	}
+	fromVariant, fromTitled := alike(from)
+	toVariant, toTitled := alike(to)
+	if len(fromTitled) == 1 && len(toTitled) == 1 {
+		return toTitled[0]
+	}
+	if len(fromVariant) == 1 && len(toVariant) == 1 && (want.title == "" || to[toVariant[0]].title == "") {
+		return toVariant[0]
+	}
+	return -1
+}
+
+// subtitleTraitV3 is what tells one of a file's subtitles from another.
+type subtitleTraitV3 struct {
+	language, title         string
+	forced, hearingImpaired bool
+}
+
+// subtitleTraitsV3 lists file's external and embedded subtitles by combined
+// index. A sidecar titled with its file name has no title of its own.
+func subtitleTraitsV3(file *models.MediaFile) []subtitleTraitV3 {
+	traits := make([]subtitleTraitV3, 0, len(file.ExternalSubtitles)+len(file.SubtitleTracks))
+	for _, track := range file.ExternalSubtitles {
+		title := track.Title
+		if track.TitleIsFileName() {
+			title = track.EmbeddedTitle
+		}
+		traits = append(traits, subtitleTraitV3{track.Language, strings.TrimSpace(title), track.Forced, track.HearingImpaired})
+	}
+	for _, track := range file.SubtitleTracks {
+		title := displayedSubtitleTitleV3(track.Title, track.EmbeddedTitle)
+		traits = append(traits, subtitleTraitV3{track.Language, strings.TrimSpace(title), track.Forced, track.HearingImpaired})
+	}
+	return traits
 }
 
 // directPlayInputV3 plans file for direct play only. With no transformation
