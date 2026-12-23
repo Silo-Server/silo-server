@@ -178,6 +178,7 @@ func newTestSampler(t *testing.T, tree *procTree, clock *fakeClock, opts Options
 	s := NewSampler(opts)
 	s.goos = "linux"
 	s.procDir = tree.root
+	s.dxgPath = filepath.Join(tree.root, "dxg")
 	// Point hostProcDir at a path that does not exist by default so tests are
 	// deterministic regardless of whether the machine running them happens to
 	// have a real /host/proc; tests that exercise the lxcfs override set this

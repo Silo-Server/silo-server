@@ -3,12 +3,126 @@ package nodemetrics
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 const nvidiaSMIOutput = "0, GPU-1234abcd, 00000000:03:00.0, 71, 63, 12, 812, 8192\n" +
 	"1, GPU-5678efgh, 00000000:04:00.0, 5, 0, 0, 100, 8192\n"
+
+// On WSL each launch can log a dxg error even though the query succeeds.
+// Count launches across active sampling, idle sampling and a reader waking it.
+func TestNVIDIAWSLSampling(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.writeIdleHost()
+		tree.write("dxg", "")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// The work before the GPU query must not accumulate into an
+		// interval of lag behind the reader's independent clock.
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now, RestUnread: true, DeviceSessions: func() map[string]int {
+			select {
+			case <-time.After(time.Second):
+			case <-ctx.Done():
+			}
+			return nil
+		}})
+		var starts []time.Duration
+		var stopped int
+		s.runNVIDIASMI = func(context.Context) ([]byte, error) {
+			starts = append(starts, 0)
+			return []byte(nvidiaSMIOutput), nil
+		}
+		s.runNVIDIALoop = func(ctx context.Context, interval time.Duration, _ bool, out io.Writer) error {
+			starts = append(starts, interval)
+			defer func() { stopped++ }()
+			for i := 1; ; i++ {
+				if _, err := fmt.Fprintf(out, "2, 0, GPU-A, , %d, 1, 3, 10, 20\n2, 1, GPU-B, , 5, 0, 0, 100, 8192\n", i); err != nil {
+					return err
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(interval):
+				}
+			}
+		}
+		s.Start(ctx)
+		time.Sleep(8*DefaultInterval + 2*time.Second) //nolint:forbidigo // Advance the synctest clock.
+		synctest.Wait()
+		if gpu := s.Snapshot().GPU; len(gpu) != 2 || *gpu[0].TotalBusyPct != 9 || *gpu[1].VRAMUsedMB != 100 {
+			t.Fatalf("expected the ninth reading for both GPUs, got %+v", gpu)
+		}
+		time.Sleep(demandWindow + 2*idleInterval) //nolint:forbidigo // Advance the synctest clock.
+		synctest.Wait()
+		if gpu := s.Fresh(ctx).GPU; len(gpu) != 2 || *gpu[0].TotalBusyPct != 1 {
+			t.Fatalf("expected fresh readings on wake, got %+v", gpu)
+		}
+		cancel()
+		synctest.Wait()
+		if !slices.Equal(starts, []time.Duration{DefaultInterval, idleInterval, DefaultInterval}) || stopped != 3 {
+			t.Fatalf("launch intervals = %v, stopped = %d", starts, stopped)
+		}
+	})
+}
+
+func TestNVIDIAWSLStalledReader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		tree.write("dxg", "")
+		starts := 0
+		wedged, release := context.WithCancel(t.Context())
+		defer release()
+		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, compat bool, out io.Writer) error {
+			starts++
+			if starts == 2 {
+				return errors.New("driver reset")
+			}
+			data := nvidiaSMIOutput
+			if !compat {
+				// A damaged row on the second card must not hide the first one.
+				data = "2, 0, GPU-A, , 71, 63, 12, 812, 8192\n2, 1, invalid\n"
+			}
+			if _, err := io.WriteString(out, data); err != nil {
+				return err
+			}
+			<-ctx.Done()
+			if starts == 1 {
+				<-wedged.Done() // The process does not exit immediately on cancellation.
+			}
+			return ctx.Err()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		if len(s.queryNVIDIA(ctx)) != 1 {
+			t.Fatal("missing initial reading")
+		}
+		before := time.Now()
+		if len(s.queryNVIDIA(ctx)) != 0 || time.Since(before) != nvidiaSMITimeout {
+			t.Fatal("stalled reader must time out without repeating the last reading")
+		}
+		if s.nextSampleDelay() != DefaultInterval {
+			t.Fatal("a stalled reader accelerated sampling")
+		}
+		before = time.Now()
+		if len(s.queryNVIDIA(ctx)) != 0 || time.Since(before) != nvidiaSMITimeout || starts != 1 {
+			t.Fatal("launched a second process or blocked on the first")
+		}
+		release()
+		if len(s.queryNVIDIA(ctx)) != 0 {
+			t.Fatal("unexpected reading during driver reset")
+		}
+		if gpus := s.queryNVIDIA(ctx); len(gpus) != 2 || gpus[1].UUID != "GPU-5678efgh" || starts != 3 {
+			t.Fatalf("did not recover with original query fields, starts = %d, GPUs = %+v", starts, gpus)
+		}
+	})
+}
 
 func TestParseNVIDIASMI(t *testing.T) {
 	gpus := parseNVIDIASMI([]byte(nvidiaSMIOutput))
@@ -87,4 +201,134 @@ func TestNVIDIACircuitBreakerHalfOpensAfterItsRetryInterval(t *testing.T) {
 	if calls != sourceFailureLimit+3 {
 		t.Fatalf("nvidia-smi invoked %d times, want the breaker to stop gating once it answered", calls)
 	}
+}
+
+// One card is missing. The remaining rows arrive less than one grace
+// period apart, but the whole listing takes longer than that period.
+func TestNVIDIAWSLMissingCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, _ bool, out io.Writer) error {
+			for i := 1; i <= 3; i++ {
+				if i > 1 {
+					select {
+					case <-time.After(75 * time.Millisecond):
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+				if _, err := fmt.Fprintf(out, "driver event\n4, %d, GPU-%d, , 71, 63, 12, 812, 8192\n", i, i); err != nil {
+					return err
+				}
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		start := time.Now()
+		gpus := s.queryNVIDIA(ctx)
+		if len(gpus) != 3 || gpus[2].UUID != "GPU-3" || time.Since(start) >= freshTimeout {
+			t.Fatalf("missing healthy GPU after %v: %+v", time.Since(start), gpus)
+		}
+	})
+}
+
+// Each process answers once, then fails during the next query. Its first
+// answer must not erase the previous failure or launches will never stop.
+func TestNVIDIAWSLSecondReadFails(t *testing.T) {
+	for _, failure := range []string{"exit", "stall"} {
+		t.Run(failure, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tree := newProcTree(t)
+				tree.write("dxg", "")
+				s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+				starts := 0
+				s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, compat bool, out io.Writer) error {
+					starts++
+					row := "0, GPU-A, , 71, 63, 12, 812, 8192\n"
+					if !compat {
+						row = "1, " + row
+					}
+					if _, err := io.WriteString(out, row); err != nil {
+						return err
+					}
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(time.Second):
+					}
+					if starts > sourceFailureLimit {
+						if _, err := io.WriteString(out, row); err != nil {
+							return err
+						}
+					} else if failure == "exit" {
+						return errors.New("driver reset")
+					}
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				for i := range sourceFailureLimit {
+					if len(s.queryNVIDIA(ctx)) != 1 || len(s.queryNVIDIA(ctx)) != 0 {
+						t.Fatalf("expected one reading then a failure on launch %d", i+1)
+					}
+				}
+				if len(s.queryNVIDIA(ctx)) != 0 || starts != sourceFailureLimit {
+					t.Fatalf("breaker allowed %d launches", starts)
+				}
+				time.Sleep(sourceRetryInterval) //nolint:forbidigo // Advance the synctest clock.
+				for i := range 2 {
+					if len(s.queryNVIDIA(ctx)) != 1 || starts != sourceFailureLimit+1 {
+						t.Fatalf("expected reading %d from the same reader after backoff, starts = %d", i+1, starts)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A driver reset between samples should not cost the next reading. A reader
+// that exits after every reading must not turn back into a launch every tick.
+func TestNVIDIAWSLReaderExits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tree := newProcTree(t)
+		tree.write("dxg", "")
+		s := newTestSampler(t, tree, nil, Options{Now: time.Now})
+		exit := make(chan struct{})
+		starts := 0
+		s.runNVIDIALoop = func(ctx context.Context, _ time.Duration, _ bool, out io.Writer) error {
+			starts++
+			if _, err := io.WriteString(out, "1, 0, GPU-A, , 71, 63, 12, 812, 8192\n"); err != nil {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-exit:
+				return errors.New("driver reset")
+			}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		for i := range sourceFailureLimit {
+			if len(s.queryNVIDIA(ctx)) != 1 {
+				t.Fatalf("missing reading on pass %d", i)
+			}
+			exit <- struct{}{}
+			synctest.Wait()
+		}
+		for range 3 {
+			if len(s.queryNVIDIA(ctx)) != 0 || starts != sourceFailureLimit {
+				t.Fatalf("continually restarting a broken reader: %d starts", starts)
+			}
+		}
+		s.RetrySources()
+		if len(s.queryNVIDIA(ctx)) != 1 || starts != sourceFailureLimit+1 {
+			t.Fatal("re-probe did not recover the source")
+		}
+	})
 }

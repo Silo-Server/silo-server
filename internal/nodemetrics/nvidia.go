@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -15,15 +16,8 @@ import (
 // indefinitely, and a metrics sample must never inherit that.
 const nvidiaSMITimeout = 3 * time.Second
 
-// sourceFailureLimit is how many consecutive failures retire an enrichment
-// source for the life of the process.
-//
-// A source that has failed five times running is not having a bad moment: the
-// binary is missing its driver, the container lacks the device, or the query
-// syntax is not supported by the installed version. Retrying it forever would
-// spawn a doomed subprocess every 5 seconds on every node, which costs more
-// than the signal is worth. Recovery is a node restart, which is also what
-// installing or fixing the toolkit requires.
+// sourceFailureLimit bounds consecutive failures before the source backs
+// off to one attempt per sourceRetryInterval.
 const sourceFailureLimit = 5
 
 // nvidiaSMIFields is the query column order. utilization.gpu is whole-GPU
@@ -120,11 +114,15 @@ func (b *sourceBreaker) allow(now time.Time) bool {
 	return true
 }
 
-// succeeded clears the failure count, and closes the breaker when the query
-// that succeeded was a probationary one.
-func (b *sourceBreaker) succeeded() {
+// A new reader can answer once and fail on every subsequent query. Keep
+// prior failures until it answers twice. A successful probationary query
+// must still close the breaker immediately so the next query can run.
+func (b *sourceBreaker) succeeded(firstInStream bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if firstInStream && !b.tripped {
+		return
+	}
 	b.failures = 0
 	if b.tripped {
 		b.tripped = false
@@ -171,25 +169,73 @@ func (b *sourceBreaker) reset() {
 // queryNVIDIA runs one bounded nvidia-smi query, honoring the breaker.
 func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
 	now := s.now()
+	// Count an exit between passes before deciding whether to restart.
+	if loop := s.nvidiaLoop; loop != nil && !loop.stopping && !s.restartNVIDIA.Load() {
+		select {
+		case <-loop.done:
+			s.nvidiaLoop = nil
+			s.nvidiaBreaker.failed(now, loop.err)
+		default:
+		}
+	}
 	if !s.nvidiaBreaker.allow(now) {
 		return nil
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, nvidiaSMITimeout)
 	defer cancel()
-	output, err := s.runNVIDIASMI(queryCtx)
+	previous := s.nvidiaLoop
+	gpus, err := s.readNVIDIA(ctx, queryCtx)
 	if err != nil {
 		s.nvidiaBreaker.failed(now, err)
 		return nil
 	}
-	gpus := parseNVIDIASMI(output)
 	if len(gpus) == 0 {
 		// A successful command that says nothing is as useless as a failure and
 		// is how a stale query syntax presents.
 		s.nvidiaBreaker.failed(now, errNoNVIDIARows)
 		return nil
 	}
-	s.nvidiaBreaker.succeeded()
+	firstInStream := s.nvidiaLoop != nil && s.nvidiaLoop != previous
+	s.nvidiaBreaker.succeeded(firstInStream)
 	return gpus
+}
+
+func (s *Sampler) readNVIDIA(ctx, queryCtx context.Context) ([]nvidiaGPU, error) {
+	// Only WSL needs a persistent reader. Keep the short-lived query on
+	// native Linux, including hosts without an NVIDIA toolkit.
+	_, statErr := os.Stat(s.dxgPath)
+	interval := s.sampleInterval()
+	restart := s.restartNVIDIA.Swap(false)
+	if restart {
+		s.nvidiaCompat = false
+	}
+	if loop := s.nvidiaLoop; loop != nil && (restart || loop.stopping || loop.interval != interval || statErr != nil) {
+		loop.stopping = true
+		loop.cancel()
+		select {
+		case <-loop.done:
+			s.nvidiaLoop = nil
+		case <-queryCtx.Done():
+			return nil, queryCtx.Err()
+		}
+	}
+	if statErr == nil {
+		if s.nvidiaLoop == nil {
+			s.nvidiaLoop = s.startNVIDIALoop(ctx, interval)
+		}
+		gpus, err := s.readNVIDIALoop(queryCtx)
+		if len(gpus) == 0 {
+			// Try the original query fields and seconds-based loop on the
+			// next attempt. Never fall back to an exec every five seconds.
+			s.nvidiaCompat = true
+		}
+		return gpus, err
+	}
+	output, err := s.runNVIDIASMI(queryCtx)
+	if err != nil {
+		return nil, err
+	}
+	return parseNVIDIASMI(output), nil
 }
 
 // RetrySources returns every retired enrichment source to service.
@@ -203,6 +249,7 @@ func (s *Sampler) RetrySources() {
 	if s == nil {
 		return
 	}
+	s.restartNVIDIA.Store(true)
 	s.nvidiaBreaker.reset()
 }
 

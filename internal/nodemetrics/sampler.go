@@ -2,6 +2,7 @@ package nodemetrics
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"runtime"
@@ -23,13 +24,12 @@ import (
 // that the sampling itself is not the load.
 const DefaultInterval = 5 * time.Second
 
-// A pass costs a query for the library roots, a few hundred procfs reads and,
-// on an NVIDIA host, an nvidia-smi process, which is most of what an idle
-// server would do. So with Options.RestUnread sampling slows to idleInterval
-// once nothing has read a sample for demandWindow, which covers any usual
-// Prometheus scrape interval. The next reader waits for a new sample (Fresh):
-// freshWindow to measure rates over, plus the pass, and no longer than
-// freshTimeout.
+// A pass queries library roots, reads procfs and, on NVIDIA hosts, collects
+// GPU metrics. WSL reuses a running nvidia-smi process across passes.
+// With Options.RestUnread, sampling slows to idleInterval after demandWindow
+// without a reader. That window covers typical Prometheus scrape intervals.
+// The next reader waits up to freshTimeout for Fresh to measure rates over
+// freshWindow and complete a new pass.
 const (
 	idleInterval = time.Minute
 	demandWindow = 5 * time.Minute
@@ -185,6 +185,11 @@ type Sampler struct {
 	diskProbeDone chan string
 
 	runNVIDIASMI  func(ctx context.Context) ([]byte, error)
+	runNVIDIALoop func(context.Context, time.Duration, bool, io.Writer) error
+	nvidiaCompat  bool
+	dxgPath       string
+	nvidiaLoop    *nvidiaLoop
+	restartNVIDIA atomic.Bool
 	nvidiaBreaker *sourceBreaker
 }
 
@@ -235,6 +240,8 @@ func NewSampler(opts Options) *Sampler {
 		disks:             map[string]*diskEntry{},
 		statfs:            osStatfs,
 		runNVIDIASMI:      runNVIDIASMI,
+		runNVIDIALoop:     runNVIDIALoop,
+		dxgPath:           "/dev/dxg",
 		nvidiaBreaker:     &sourceBreaker{name: "nvidia-smi"},
 	}
 	s.snapshot.Store(&Snapshot{})
@@ -315,7 +322,7 @@ func (s *Sampler) Start(ctx context.Context) {
 		s.sample(ctx)
 		// The second sample always follows the first at the normal interval:
 		// CPU and network rates need two.
-		timer := time.NewTimer(s.interval)
+		timer := time.NewTimer(s.nextSampleDelay())
 		defer timer.Stop()
 		for {
 			select {
@@ -334,13 +341,25 @@ func (s *Sampler) Start(ctx context.Context) {
 				s.rebaseline(ctx)
 			}
 			s.sample(ctx)
-			if s.rest {
-				timer.Reset(max(s.interval, idleInterval))
-			} else {
-				timer.Reset(s.interval)
-			}
+			timer.Reset(s.nextSampleDelay())
 		}
 	}()
+}
+
+// The WSL reader has its own clock. Scheduling from the end of each pass
+// would add the cost of the pass to every interval and drift behind the GPU.
+func (s *Sampler) nextSampleDelay() time.Duration {
+	if loop := s.nvidiaLoop; loop != nil && !loop.stopping && !loop.lastRead.IsZero() {
+		return time.Until(loop.lastRead.Add(loop.interval))
+	}
+	return s.sampleInterval()
+}
+
+func (s *Sampler) sampleInterval() time.Duration {
+	if s.rest {
+		return max(s.interval, idleInterval)
+	}
+	return s.interval
 }
 
 // rebaseline starts the window the next sample's rates cover. CPU, network and
