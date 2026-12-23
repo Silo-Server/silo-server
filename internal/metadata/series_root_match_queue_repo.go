@@ -424,92 +424,7 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 	if err := r.requireConfigured(); err != nil {
 		return nil, err
 	}
-	if limit <= 0 {
-		limit = 500
-	}
-	leaseToken := uuid.NewString()
-
-	rows, err := r.pool.Query(ctx, `
-		WITH candidates AS (
-			SELECT q.media_folder_id, q.observed_root_path,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
-			FROM series_root_match_queue q
-			JOIN media_folders folders ON folders.id = q.media_folder_id
-			WHERE q.state = 'pending'
-			  AND q.available_at <= NOW()
-			  AND folders.enabled = true
-			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
-			  AND EXISTS (
-				SELECT 1
-				FROM media_files mf
-				LEFT JOIN media_items mi ON mi.content_id = mf.content_id
-				WHERE mf.media_folder_id = q.media_folder_id
-				  AND mf.observed_root_path = q.observed_root_path
-				  AND (
-					lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
-					lower(trim(mf.base_type)) = 'series'
-				  )
-				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-				  AND mf.observed_root_path <> ''
-				  AND mi.match_ignored_at IS NULL
-				  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-					mf.content_id IS NULL OR mf.content_id = '' OR
-					lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-				  ))
-			  )
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		),
-		updated AS (
-			UPDATE series_root_match_queue q
-			SET last_attempted_at = NOW(),
-				attempt_count = q.attempt_count + 1,
-				available_at = NOW() + $2::interval,
-				lease_token = $3,
-				lease_forced_rerun = c.rerun_requested,
-				rerun_requested = false,
-				updated_at = NOW()
-			FROM candidates c
-			WHERE q.media_folder_id = c.media_folder_id
-			  AND q.observed_root_path = c.observed_root_path
-			RETURNING q.media_folder_id, q.observed_root_path
-		)
-		SELECT
-			u.media_folder_id,
-			u.observed_root_path,
-			COALESCE(loc.sample_file_path, '') AS sample_file_path,
-			COALESCE(loc.observed_file_count, (
-				SELECT COUNT(*)
-				FROM media_files mf
-				WHERE mf.media_folder_id = u.media_folder_id
-				  AND mf.observed_root_path = u.observed_root_path
-				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-			)) AS observed_file_count,
-			c.rerun_requested
-		FROM updated u
-		JOIN candidates c
-		  ON c.media_folder_id = u.media_folder_id
-		 AND c.observed_root_path = u.observed_root_path
-		LEFT JOIN observed_media_locations loc
-		  ON loc.media_folder_id = u.media_folder_id
-		 AND loc.observed_root_path = u.observed_root_path
-		ORDER BY u.media_folder_id ASC, u.observed_root_path ASC
-	`, limit, intervalLiteral(matchQueueClaimLease), leaseToken)
-	if err != nil {
-		return nil, fmt.Errorf("claiming series root queue rows: %w", err)
-	}
-	defer rows.Close()
-
-	jobs, err := scanSeriesRootJobs(rows)
-	if err != nil {
-		rows.Close()
-		return nil, r.releaseClaimAfterError(ctx, leaseToken, err)
-	}
-	for i := range jobs {
-		jobs[i].LeaseToken = leaseToken
-	}
-	return jobs, nil
+	return r.claim(ctx, limit, "")
 }
 
 // A season scan covers its parent show through the files in that season.
@@ -542,54 +457,38 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	if strings.TrimSpace(pathPrefix) == "" {
 		return nil, errors.New("path prefix is required")
 	}
+	pathPrefix = filepath.Clean(pathPrefix)
+	return r.claim(ctx, limit, `
+			  AND q.media_folder_id = $1
+			  AND `+seriesRootInScopeSQL+`
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
+		folderID, pathPrefix, pathPrefixLike(pathPrefix), nullTime(attemptBefore))
+}
+
+// claim leases the next limit due roots that also satisfy scope, a condition on
+// q whose placeholders are numbered from $1 to match scopeArgs. Eligibility is
+// fenced with OFFSET 0 for the reason given on the movie queue's claim.
+func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.SeriesRootMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
 	}
 	leaseToken := uuid.NewString()
-	pathPrefix = filepath.Clean(pathPrefix)
-	scopeLike := pathPrefixLike(pathPrefix)
+	n := len(scopeArgs)
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
-			FROM series_root_match_queue q
-			JOIN media_folders folders ON folders.id = q.media_folder_id
-			WHERE q.media_folder_id = $1
-			  AND q.state = 'pending'
-			  AND q.available_at <= NOW()
-			  AND folders.enabled = true
-			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
-			  AND `+seriesRootInScopeSQL+`
-			  AND EXISTS (
-				SELECT 1
-				FROM media_files mf
-				LEFT JOIN media_items mi ON mi.content_id = mf.content_id
-				WHERE mf.media_folder_id = q.media_folder_id
-				  AND mf.observed_root_path = q.observed_root_path
-				  AND (
-					lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
-					lower(trim(mf.base_type)) = 'series'
-				  )
-				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-				  AND mf.observed_root_path <> ''
-				  AND mi.match_ignored_at IS NULL
-				  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-					mf.content_id IS NULL OR mf.content_id = '' OR
-					lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-				  ))
-			  )
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.observed_root_path ASC
-			LIMIT $5
-			FOR UPDATE SKIP LOCKED
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested`+seriesRootQueueDue+scope+`
+			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
+			LIMIT $%d
+			FOR UPDATE OF q SKIP LOCKED
 		),
 		updated AS (
 			UPDATE series_root_match_queue q
 			SET last_attempted_at = NOW(),
 				attempt_count = q.attempt_count + 1,
-				available_at = NOW() + $6::interval,
-				lease_token = $7,
+				available_at = NOW() + $%d::interval,
+				lease_token = $%d,
 				lease_forced_rerun = c.rerun_requested,
 				rerun_requested = false,
 				updated_at = NOW()
@@ -617,10 +516,10 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 		LEFT JOIN observed_media_locations loc
 		  ON loc.media_folder_id = u.media_folder_id
 		 AND loc.observed_root_path = u.observed_root_path
-		ORDER BY u.observed_root_path ASC
-	`, folderID, pathPrefix, scopeLike, nullTime(attemptBefore), limit, intervalLiteral(matchQueueClaimLease), leaseToken)
+		ORDER BY u.media_folder_id ASC, u.observed_root_path ASC
+	`, n+1, n+2, n+3), append(scopeArgs, limit, intervalLiteral(matchQueueClaimLease), leaseToken)...)
 	if err != nil {
-		return nil, fmt.Errorf("claiming series root queue rows by scope: %w", err)
+		return nil, fmt.Errorf("claiming series root queue rows: %w", err)
 	}
 	defer rows.Close()
 
@@ -964,42 +863,6 @@ func (r *SeriesRootMatchQueueRepository) ListByFolder(ctx context.Context, folde
 	return out, total, nil
 }
 
-func (r *SeriesRootMatchQueueRepository) CountByFolder(ctx context.Context, folderID int) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM series_root_match_queue WHERE media_folder_id = $1
-	`, folderID).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting series root queue rows: %w", err)
-	}
-	return total, nil
-}
-
-func (r *SeriesRootMatchQueueRepository) CountStatesByFolder(ctx context.Context, folderID int) (int, int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, 0, err
-	}
-	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
-		return 0, 0, err
-	}
-	var pending, parked int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT
-			COUNT(*) FILTER (WHERE state = 'pending'),
-			COUNT(*) FILTER (WHERE state = 'parked')
-		FROM series_root_match_queue
-		WHERE media_folder_id = $1
-	`, folderID).Scan(&pending, &parked); err != nil {
-		return 0, 0, fmt.Errorf("counting series queue states: %w", err)
-	}
-	return pending, parked, nil
-}
-
 // CountStatesByFolders returns queue aggregates for every requested library in
 // one query. Libraries without rows are omitted from the result map.
 func (r *SeriesRootMatchQueueRepository) CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]MatchQueueStateCounts, error) {
@@ -1035,17 +898,6 @@ func (r *SeriesRootMatchQueueRepository) CountStatesByFolders(ctx context.Contex
 		return nil, fmt.Errorf("iterating series queue state counts: %w", err)
 	}
 	return counts, nil
-}
-
-func (r *SeriesRootMatchQueueRepository) CountByFolderAndState(ctx context.Context, folderID int, state string) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM series_root_match_queue WHERE media_folder_id = $1 AND state = $2`, folderID, state).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting series root queue state: %w", err)
-	}
-	return total, nil
 }
 
 func scanSeriesRootJobs(rows pgx.Rows) ([]models.SeriesRootMatchJob, error) {

@@ -578,10 +578,6 @@ func reportEbookScanProgress(ctx context.Context, folderID int, total, processed
 	})
 }
 
-func (s *Scanner) reconcileEbookFile(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, groupLocks *ebookGroupLocks) error {
-	return s.reconcileEbookFileWithSkipState(ctx, folder, filePath, skipped, nil, groupLocks, nil)
-}
-
 // reconcileEbookFileWithSkipState indexes one ebook file, or skips it when it
 // is unchanged. A non-nil files counts the file when its row is written.
 func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {

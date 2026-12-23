@@ -12,11 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/bookid"
 )
 
-const (
-	pluginInstallationIDSetting = "plugin_installation_id"
-	capabilityIDSetting         = "capability_id"
-)
-
 type fakePluginMetadataClient struct {
 	searchResponse *pluginv1.SearchMetadataResponse
 	response       *pluginv1.GetMetadataResponse
@@ -77,18 +72,10 @@ func TestPluginProviderAssetRequests_ForwardProviderContext(t *testing.T) {
 		episodesResp:   &pluginv1.GetEpisodesResponse{},
 	}
 
-	provider, err := NewPluginProviderWithClientFactory(map[string]string{
-		"plugin_installation_id": "1",
-		"capability_id":          "tmdb",
-	}, func(context.Context, int, string) (pluginMetadataClient, error) {
-		return client, nil
-	})
-	if err != nil {
-		t.Fatalf("NewPluginProviderWithClientFactory() error = %v", err)
-	}
+	provider := newTestPluginProvider(t, "tmdb", client)
 
 	specials := 0
-	_, err = provider.GetImages(context.Background(), ImageRequest{
+	_, err := provider.GetImages(context.Background(), ImageRequest{
 		ProviderIDs: map[string]string{
 			"tmdb": "provider-1",
 			"imdb": "tt1234567",
@@ -220,15 +207,7 @@ func TestPluginProvider_DropsLocalArtworkSources(t *testing.T) {
 		}},
 		personResp: &pluginv1.GetPersonDetailResponse{Person: &pluginv1.PersonDetailRecord{Name: "Local", PhotoPath: sidecar}},
 	}
-	provider, err := NewPluginProviderWithClientFactory(map[string]string{
-		pluginInstallationIDSetting: "1",
-		capabilityIDSetting:         "thirdparty",
-	}, func(context.Context, int, string) (pluginMetadataClient, error) {
-		return client, nil
-	})
-	if err != nil {
-		t.Fatalf("NewPluginProviderWithClientFactory() error = %v", err)
-	}
+	provider := newTestPluginProvider(t, "thirdparty", client)
 	ctx := context.Background()
 	ids := map[string]string{"thirdparty": "provider-1"}
 
@@ -308,13 +287,7 @@ func TestPluginProviderKeepsBookWorkIDsOutOfProviderIDs(t *testing.T) {
 			ProviderId: "openlibrary:OL1M", ProviderIds: returned,
 		}}},
 	}
-	provider, err := NewPluginProviderWithClientFactory(map[string]string{
-		pluginInstallationIDSetting: "1",
-		capabilityIDSetting:         "books-metadata",
-	}, func(context.Context, int, string) (pluginMetadataClient, error) { return client, nil })
-	if err != nil {
-		t.Fatal(err)
-	}
+	provider := newTestPluginProvider(t, "books-metadata", client)
 	stored := map[string]string{"isbn": "9780306406157", "books-metadata": "openlibrary:OL1M", "Hardcover": "9", "openlibrary_work": "OL2W"}
 	edition := map[string]string{"isbn": "9780306406157", "books-metadata": "openlibrary:OL1M"}
 
@@ -362,15 +335,7 @@ func TestPluginProviderSendsAndReadsISBNsAsISBN13(t *testing.T) {
 		searchResponse: &pluginv1.SearchMetadataResponse{Results: []*pluginv1.ProviderSearchResult{{Title: "Book", ProviderIds: ids}}},
 		response:       &pluginv1.GetMetadataResponse{Item: &pluginv1.MetadataItem{Title: "Book", ProviderIds: ids}},
 	}
-	provider, err := NewPluginProviderWithClientFactory(map[string]string{
-		"plugin_installation_id": "1",
-		"capability_id":          "openlibrary",
-	}, func(context.Context, int, string) (pluginMetadataClient, error) {
-		return client, nil
-	})
-	if err != nil {
-		t.Fatalf("NewPluginProviderWithClientFactory() error = %v", err)
-	}
+	provider := newTestPluginProvider(t, "openlibrary", client)
 	stored := map[string]string{"openlibrary": "OL1M", "isbn": "ISBN 0-306-40615-2"}
 	sent := map[string]string{"openlibrary": "OL1M", "isbn": "9780306406157"}
 
@@ -416,15 +381,7 @@ func TestPluginProviderReadsEpisodeLabels(t *testing.T) {
 			client := &fakePluginMetadataClient{response: &pluginv1.GetMetadataResponse{Item: &pluginv1.MetadataItem{
 				ProviderId: "lg-000030", ItemType: tt.itemType, Title: "NBA", Metadata: md,
 			}}}
-			provider, err := NewPluginProviderWithClientFactory(map[string]string{
-				pluginInstallationIDSetting: "1",
-				capabilityIDSetting:         "sportarr",
-			}, func(context.Context, int, string) (pluginMetadataClient, error) {
-				return client, nil
-			})
-			if err != nil {
-				t.Fatalf("NewPluginProviderWithClientFactory() error = %v", err)
-			}
+			provider := newTestPluginProvider(t, "sportarr", client)
 			result, err := provider.GetMetadata(context.Background(), MetadataRequest{
 				ContentType: tt.itemType, ProviderIDs: map[string]string{"sportarr": "lg-000030"},
 			})
@@ -447,4 +404,19 @@ func TestClearPreviousMatchClearsEpisodeLabels(t *testing.T) {
 	if stored.EpisodeLabels != "" {
 		t.Fatalf("EpisodeLabels = %q after clearing the previous match, want empty", stored.EpisodeLabels)
 	}
+}
+
+type staticPluginClient struct{ pluginMetadataClient }
+
+func (c staticPluginClient) MetadataProviderClient(context.Context, int, string) (pluginMetadataClient, error) {
+	return c.pluginMetadataClient, nil
+}
+
+func newTestPluginProvider(t *testing.T, capabilityID string, client pluginMetadataClient) *PluginProvider {
+	t.Helper()
+	provider, err := NewPluginProviderFromCapability(1, capabilityID, "", nil, false, nil, staticPluginClient{client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return provider
 }

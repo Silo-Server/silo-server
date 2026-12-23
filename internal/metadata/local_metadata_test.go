@@ -174,10 +174,8 @@ type deadNFOIDRemote struct {
 	searched []map[string]string
 }
 
-func (p *deadNFOIDRemote) Slug() string       { return "tmdb" }
-func (p *deadNFOIDRemote) Name() string       { return "tmdb" }
-func (p *deadNFOIDRemote) ForTypes() []string { return []string{"movie"} }
-
+func (p *deadNFOIDRemote) Slug() string { return "tmdb" }
+func (p *deadNFOIDRemote) Name() string { return "tmdb" }
 func (p *deadNFOIDRemote) Search(_ context.Context, q SearchQuery) ([]SearchResult, error) {
 	p.mu.Lock()
 	p.searched = append(p.searched, maps.Clone(q.ProviderIDs))
@@ -272,9 +270,8 @@ func TestInitialMatch_PermissionDeniedNFOIsNotAProviderFailure(t *testing.T) {
 // transientRemote fails every call as an unreachable provider does.
 type transientRemote struct{ slug string }
 
-func (p transientRemote) Slug() string       { return p.slug }
-func (p transientRemote) Name() string       { return p.slug }
-func (p transientRemote) ForTypes() []string { return []string{"movie"} }
+func (p transientRemote) Slug() string { return p.slug }
+func (p transientRemote) Name() string { return p.slug }
 func (p transientRemote) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return nil, errors.New(p.slug + ": request timeout")
 }
@@ -471,9 +468,8 @@ func TestInitialMatch_RestoredTagIDSurvivesSetReplacement(t *testing.T) {
 // gone when its details are fetched.
 type verifiesThen404s struct{}
 
-func (verifiesThen404s) Slug() string       { return "tmdb" }
-func (verifiesThen404s) Name() string       { return "tmdb" }
-func (verifiesThen404s) ForTypes() []string { return []string{"movie"} }
+func (verifiesThen404s) Slug() string { return "tmdb" }
+func (verifiesThen404s) Name() string { return "tmdb" }
 func (verifiesThen404s) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return []SearchResult{{Name: "The Thing", Year: 1982, Provider: "tmdb", ProviderIDs: map[string]string{"tmdb": "1091"}}}, nil
 }
@@ -512,9 +508,8 @@ type detailRejectsNFOID struct {
 	searched []map[string]string
 }
 
-func (*detailRejectsNFOID) Slug() string       { return "tmdb" }
-func (*detailRejectsNFOID) Name() string       { return "tmdb" }
-func (*detailRejectsNFOID) ForTypes() []string { return []string{"movie"} }
+func (*detailRejectsNFOID) Slug() string { return "tmdb" }
+func (*detailRejectsNFOID) Name() string { return "tmdb" }
 func (p *detailRejectsNFOID) Search(_ context.Context, q SearchQuery) ([]SearchResult, error) {
 	p.mu.Lock()
 	p.searched = append(p.searched, maps.Clone(q.ProviderIDs))

@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
@@ -296,4 +299,36 @@ func TestStoppedPreparationCleansUpAfterCallerCancellation(t *testing.T) {
 	if _, err = h.sessionMgr.GetSession(start.SessionID); !errors.Is(err, playback.ErrSessionNotFound) || cleanup.deletedSession != start.SessionID {
 		t.Fatalf("stopped preparation survived cleanup: %v, deleted %q", err, cleanup.deletedSession)
 	}
+}
+
+// changesStore counts the sweeps that ask about held preparations.
+type changesStore struct {
+	*playback.MemoryPlanStoreV3
+	asked atomic.Int32
+}
+
+func (s *changesStore) PartyPreparationChanges(context.Context, []string) ([]playback.PartyPreparationChange, error) {
+	s.asked.Add(1)
+	return nil, nil
+}
+
+// The shared queue poller can miss a preparation another server activates
+// between two checks. The server that holds the stream keeps asking about it
+// at the sweep's own pace, from the moment it holds it.
+func TestPreparationSweepRunsForAHeldStreamWithoutASignal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &changesStore{MemoryPlanStoreV3: playback.NewMemoryPlanStoreV3()}
+		h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+		h.PlanStoreV3 = store
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		h.StartPartyPreparationSweep(ctx, &workpoll.Poller{}) // never signals
+		time.Sleep(time.Minute)                               //nolint:forbidigo // synctest's fake clock lets the sweep settle.
+		h.trackPartyPreparation(uuid.NewString())
+		time.Sleep(5 * partyPreparationSweepInterval) //nolint:forbidigo // synctest's fake clock drives the sweep.
+		synctest.Wait()
+		if asked := store.asked.Load(); asked < 5 {
+			t.Fatalf("asked about the held stream %d times in five intervals", asked)
+		}
+	})
 }

@@ -147,7 +147,6 @@ type libraryMovieMatchQueue interface {
 	EnqueueMovieFile(ctx context.Context, fileID int) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.MovieMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)
@@ -158,7 +157,6 @@ type librarySeriesMatchQueue interface {
 	WakeRoot(ctx context.Context, folderID int, observedRootPath string) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)

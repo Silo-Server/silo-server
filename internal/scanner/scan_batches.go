@@ -136,6 +136,7 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 		})
 	}
 	stopProgress := run.logProgress(ctx)
+	stopStatistics := s.refreshImportStatistics(ctx, run)
 
 	var loadErr error
 	for paths := range slices.Chunk(primaryPaths, s.fullScanBatchSize()) {
@@ -166,7 +167,11 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
-	return errors.Join(loadErr, flushSeries())
+	// Queue the scope's series before the last statistics refresh, so the
+	// matcher never waits for it and the refresh counts their rows.
+	flushErr := flushSeries()
+	stopStatistics()
+	return errors.Join(loadErr, flushErr)
 }
 
 type seriesQueueBatchKey struct{}

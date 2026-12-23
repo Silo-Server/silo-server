@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -16,10 +17,8 @@ type erroringPersonProvider struct {
 	err  error
 }
 
-func (p erroringPersonProvider) Slug() string       { return p.slug }
-func (p erroringPersonProvider) Name() string       { return p.slug }
-func (p erroringPersonProvider) ForTypes() []string { return []string{"person"} }
-
+func (p erroringPersonProvider) Slug() string { return p.slug }
+func (p erroringPersonProvider) Name() string { return p.slug }
 func (p erroringPersonProvider) GetPersonDetail(context.Context, PersonDetailRequest) (*PersonDetailResult, error) {
 	return nil, p.err
 }
@@ -74,10 +73,8 @@ type hookPersonProvider struct {
 	detail *PersonDetailResult
 }
 
-func (p hookPersonProvider) Slug() string       { return "tmdb" }
-func (p hookPersonProvider) Name() string       { return "tmdb" }
-func (p hookPersonProvider) ForTypes() []string { return []string{"person"} }
-
+func (p hookPersonProvider) Slug() string { return "tmdb" }
+func (p hookPersonProvider) Name() string { return "tmdb" }
 func (p hookPersonProvider) GetPersonDetail(context.Context, PersonDetailRequest) (*PersonDetailResult, error) {
 	p.hook()
 	return p.detail, nil
@@ -107,4 +104,12 @@ func TestPersonRefreshKeepsAnIDCorrectionMadeDuringTheLookup(t *testing.T) {
 	if len(repo.outcomes) != 0 {
 		t.Fatalf("recorded outcomes %v, want none", repo.outcomes)
 	}
+}
+
+func (s *PersonRefreshService) refreshPersonWithProviders(
+	ctx context.Context,
+	id int64,
+	providers []Provider,
+) (*models.Person, error) {
+	return s.refreshPerson(ctx, id, func(context.Context) ([]Provider, error) { return providers, nil }, time.Time{})
 }

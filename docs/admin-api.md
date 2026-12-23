@@ -1464,10 +1464,13 @@ and its view of a media mount is the authoritative one.
 It requires an acting administrator; a secondary profile does not acquire that
 authority from being on an administrator account. It reads the immutable
 snapshot the sampler already published and never probes a device, mount,
-dependency, or worker, so it costs nothing, cannot hang whatever a mount or GPU
-query is doing, and always answers `200`. In a cluster, successive requests can
+dependency, or worker itself, so it cannot hang whatever a mount or GPU query is
+doing, and always answers `200`. In a cluster, successive requests can
 describe different API hosts. Responses use the native API's default no-store
-policy.
+policy. A host nobody has asked for five minutes samples once a minute instead of
+every five seconds. The first request after that waits for a new sample, usually
+just over half a second and at most two. If none comes in time, it gets the old
+one, with its `sampled_at` and `stale` as for any other sample.
 
 | Field | Type | Meaning |
 |---|---|---|

@@ -2351,6 +2351,9 @@
 # node_pool_changed, and another API server's through its reconciliation.
 ./cmd/silo TestNodeWritesReachEveryCredentialRegistryDB
 
+# Conditions the shared work queue poller asks for every worker.
+./cmd/silo TestWorkQueueConditionsRunDB
+
 # Transcode node control plane: the core authenticates node calls against the
 # real credential registry (a disabled node keeps its access; a proxy row, a
 # keyless or deleted node is refused), and stores a node's shipped log entries
@@ -2690,6 +2693,14 @@
 ./internal/metadata TestLocalArtworkReplayAfterDrainDB
 ./internal/metadata TestExplicitRereadStartsFreshCopyDB
 ./internal/worker TestHeartbeatWritesBuildRevisionDB
+
+# Four frequent tasks run only when these checks find work, so each check is
+# true for every row its task takes. TestMatchQueuesSkipIgnoredItemsDB covers the
+# match queues.
+./internal/autoscan TestHasDueWebhookDeliveriesDB
+./internal/downloads TestHasQueuedWorkDB
+./internal/metadata TestImageCacheHasDrainWorkDB
+./internal/scanner TestHasUnmatchedMixedDB
 
 # Admin Problems view evidence: each stored route event that carries evidence
 # folds into its plan's row, in any arrival order and once per event, and a

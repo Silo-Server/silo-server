@@ -1,6 +1,7 @@
 package autoscan
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -11,10 +12,10 @@ func TestDescriptorFromMetadataIgnoresPluginDeclaredWebhook(t *testing.T) {
 	got := DescriptorFromMetadata(map[string]any{
 		"scan_source": map[string]any{"delivery_modes": []any{"webhook"}},
 	})
-	if got.SupportsDeliveryMode(DeliveryModeWebhook) {
+	if slices.Contains(got.DeliveryModes, DeliveryModeWebhook) {
 		t.Errorf("delivery modes = %v, plugin-declared webhook must be dropped", got.DeliveryModes)
 	}
-	if !got.SupportsDeliveryMode(DeliveryModePoll) {
+	if !slices.Contains(got.DeliveryModes, DeliveryModePoll) {
 		t.Errorf("delivery modes = %v, want fallback to poll", got.DeliveryModes)
 	}
 }

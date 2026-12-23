@@ -23,9 +23,8 @@ type fakeMangaMetadataProvider struct {
 	getErr    error
 }
 
-func (f *fakeMangaMetadataProvider) Slug() string       { return f.slug }
-func (f *fakeMangaMetadataProvider) Name() string       { return f.slug }
-func (f *fakeMangaMetadataProvider) ForTypes() []string { return []string{"manga"} }
+func (f *fakeMangaMetadataProvider) Slug() string { return f.slug }
+func (f *fakeMangaMetadataProvider) Name() string { return f.slug }
 func (f *fakeMangaMetadataProvider) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	return f.results, f.searchErr
 }
