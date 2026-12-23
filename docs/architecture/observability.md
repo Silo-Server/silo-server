@@ -408,14 +408,13 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
   whole-GPU utilization, encoder and decoder utilization, and VRAM, including
   other tenants; a missing or repeatedly failing binary reports
   `source: unavailable`. Each sample runs `nvidia-smi` once, except on WSL2
-  (`/dev/dxg`), where one process stays running so the kernel does not log an
-  error on every start. There, each GPU's latest reading can be up to two
-  intervals old (under 10 seconds at the five-second pace); readings from GPUs
-  silent that long are omitted. Whole-GPU Intel sampling would need
-  `intel_gpu_top` with `CAP_PERFMON` and a permissive
-  `kernel.perf_event_paranoid`, which a default container should not get, so
-  Intel `total_busy_pct` is absent rather than zero. Every device reports its
-  `source`.
+  (`/dev/dxg`), where one process stays running because the kernel logs an error
+  on every start. There, each GPU's latest reading can be up to two intervals
+  old (under 10 seconds at the five-second pace); readings from GPUs silent that
+  long are omitted. Whole-GPU Intel sampling would need `intel_gpu_top` with
+  `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a default
+  container should not get, so Intel `total_busy_pct` is absent rather than
+  zero. Every device reports its `source`.
 - **Container scope.** `/proc/stat` and `/proc/meminfo` describe the host, so
   the sampler corrects both against the process's cgroup. Memory is the cgroup
   limit and working set without page cache, the OOM basis. CPU is the cgroup's
