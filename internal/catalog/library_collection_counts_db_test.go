@@ -92,7 +92,8 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO users(username,role,max_playback_quality) VALUES($1,'user','2160p'),($1||'b','user','1080p')`, prefix); err != nil {
 		t.Fatal(err)
 	}
-	(&SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}).RefreshLibraries(ctx, []int{library + 1})
+	refresher := &SmartCountRefresher{Pool: pool, Executor: &QueryExecutor{Pool: pool}}
+	refresher.RefreshLibraries(ctx, []int{library + 1})
 	// A count from before another server's recount is not read.
 	tag, err := pool.Exec(ctx, `UPDATE library_collection_quality_counts SET playable = 99, total = total + 1 WHERE quality = '2160p' AND collection_id = (SELECT id FROM library_collections WHERE slug = $1)`, fmt.Sprintf("%s-%d", prefix, storedCount))
 	if err != nil || tag.RowsAffected() != 1 {
@@ -139,5 +140,16 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	// Counts of a limit nobody has any more go, or they would be out of date
+	// once somebody has it again.
+	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE username LIKE $1`, prefix+"%"); err != nil {
+		t.Fatal(err)
+	}
+	refresher.RefreshLibraries(ctx, []int{library})
+	var kept int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_quality_counts qc JOIN library_collections lc ON lc.id = qc.collection_id WHERE lc.slug LIKE $1`, prefix+"%").Scan(&kept); err != nil || kept != 0 {
+		t.Errorf("%d counts are left of limits nobody has (%v)", kept, err)
 	}
 }

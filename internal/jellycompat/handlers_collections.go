@@ -1049,14 +1049,14 @@ const (
 // non-zero ChildCount but no browsable children. Resolve them via the query
 // executor; stored collections read their materialized items.
 //
-// A collection has one member list per viewer, which leaves out a movie the
-// viewer's quality ceiling rules out. Leaves (Play all, Shuffle), played,
+// The list leaves out a movie the viewer's quality ceiling rules out, as the
+// collection's page does. Leaves (Play all, Shuffle), played,
 // favorites and named-item reads draw from that list and never add to it.
 func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection) ([]string, error) {
 	if catalog.IsLiveQueryType(collection.CollectionType) {
 		return h.smartCollectionContentIDs(ctx, session, collection)
 	}
-	if pool := h.compatPool(); pool != nil {
+	if pool := h.compatPool(); pool != nil && h.resolveAccessFilter(ctx, session).MaxPlaybackQuality != "" {
 		ids, _, err := h.storedCollectionContentIDPage(ctx, session, pool, collection.ID, 0, 0)
 		return ids, err
 	}

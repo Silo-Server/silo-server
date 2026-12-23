@@ -79,21 +79,29 @@ func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs [
 	if len(libraryIDs) == 0 {
 		return 0, 0
 	}
-	// A 1080p copy added to one library changes which movies of another play
-	// under a playback-quality ceiling, so with one in use, all are counted.
-	if r != nil && r.Pool != nil {
-		if ceilings, err := r.ceilingsInUse(ctx); err != nil || len(ceilings) > 0 {
-			libraryIDs = nil
-		}
-	}
 	return r.refreshMatching(ctx, libraryIDs)
 }
 
-// refreshMatching refreshes every smart collection when libraryIDs is nil,
-// and otherwise only those drawing from one of them.
+// refreshMatching refreshes every smart collection when libraryIDs is nil or
+// some viewer has a playback-quality ceiling, and otherwise only those drawing
+// from one of libraryIDs.
 func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []int) (refreshed int, errs int) {
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
+	}
+	ceilings, err := r.ceilingsInUse(ctx)
+	if err == nil {
+		// Nothing recounts a ceiling no longer in use, and its counts would be
+		// wrong once somebody has it again.
+		_, err = r.Pool.Exec(ctx, `DELETE FROM library_collection_quality_counts WHERE quality <> ALL($1)`, ceilings)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "smart-count refresher: preparing counts by quality failed", "component", "catalog", "error", err)
+		errs++
+	}
+	if len(ceilings) > 0 {
+		// A 1080p copy added to one library lets a movie of another play.
+		libraryIDs = nil
 	}
 	rows, err := r.Pool.Query(ctx, `
 		SELECT id, query_definition
