@@ -132,7 +132,7 @@ describe("MarkerEditor", () => {
     });
   });
 
-  it("keeps unsaved edits when a background refresh fails", async () => {
+  it("keeps unsaved edits through a failed refresh and takes other changes from the next", async () => {
     answerMarkers();
     const client = renderEditor({ versions: [hd], defaultFileId: hd.file_id });
     const introStart = await screen.findByLabelText("Intro start");
@@ -144,11 +144,17 @@ describe("MarkerEditor", () => {
     });
     await act(() => client.refetchQueries());
     expect(await screen.findByText("Failed to load markers.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Intro start")).toHaveValue("0:45");
+
+    // Someone else moved the intro to 1:10-1:30 in the meantime.
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", 70));
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByLabelText("Intro end")).toHaveValue("1:30"));
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
     expect(v2Recorder.writes()[0]?.body).toEqual({
-      intro: { start_seconds: 45, end_seconds: 80 },
+      intro: { start_seconds: 45, end_seconds: 90 },
     });
   });
 });
