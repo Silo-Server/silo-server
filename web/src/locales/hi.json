@@ -2643,6 +2643,56 @@
       "value": "सूचना अपडेट नहीं की जा सकी"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "किसी टाइटल के 4K वर्शन का अनुरोध करें।"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4K में अनुरोध"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "दूसरे लोगों के अनुरोध स्वीकार और अस्वीकार करें।"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "अनुरोध स्वीकार करें"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "डेस्टिनेशन "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी फ़ोल्डर"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4338,7 +4388,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "अगला एपिसोड चलाएँ"
+      "value": "अगला टाइटल चलाएँ"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -19015,6 +19065,20 @@
       "value": "फिर से चुनें"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "किसी सेवा का पता बदल गया है और बैकअप में ऐसे क्रेडेंशियल नहीं हैं जिनका इस्तेमाल यह सर्वर उस सेवा के लिए कर सके। रीस्टोर ने साफ़ किया या बंद किया: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "। सेवा का इस्तेमाल करने के लिए उसे फिर से सेट अप करें।"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19229,6 +19293,20 @@
     {
       "type": 0,
       "value": "रीस्टार्ट के बाद लागू होने वाली सेटिंग: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "रीस्टोर किया गया: "
     },
     {
       "type": 1,
@@ -20303,6 +20381,24 @@
     {
       "type": 0,
       "value": "बैकअप S3 बकेट में रखें"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "अपग्रेड से पहले बैकअप"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "किसी नए वर्शन के डेटाबेस बदलने से पहले उसे सेव करता है। इस कॉपी के बिना, अपग्रेड विफल होने पर सिर्फ़ पिछले हर रात के या मैन्युअल बैकअप पर ही वापस जाया जा सकता है।"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "हर रात के बैकअप बंद हैं, इसलिए Silo अपग्रेड से पहले भी कोई बैकअप नहीं लेता।"
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -63556,6 +63652,12 @@
       "value": "अस्वीकार करें"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "विफल कॉपियों के लिए फिर से कोशिश करें"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -63946,6 +64048,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "कॉपी बंद करें"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo सिर्फ़ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” की इस कॉपी ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") को ट्रैक करना बंद कर देगा। इसका फिर से अनुरोध किया जा सकता है। अन्य कॉपियाँ और सर्वर पर मौजूद ऑर्डर नहीं बदलेंगे।"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "यह कॉपी बंद करें?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” की सभी बाकी कॉपियों को ट्रैक करना बंद कर देगा। उनका फिर से अनुरोध किया जा सकता है। उपलब्ध कॉपियाँ और सर्वर पर मौजूद ऑर्डर नहीं बदलेंगे।"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "यह अनुरोध बंद करें?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65176,6 +65332,12 @@
       "value": "रद्द किया गया"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "कॉपी बंद की गई"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65222,6 +65384,12 @@
     {
       "type": 0,
       "value": "सर्वर को भेजा गया"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "अनुरोध बंद किया गया"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65520,6 +65688,136 @@
       "value": "इतिहास लोड हो रहा है…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "दोनों"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "चुनें कि अनुरोध की हर सेटिंग कौन बदल सकता है। लॉक की गई सेटिंग सर्वर और रूटिंग नियमों के हिसाब से तय होती हैं।"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "लॉक"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "सर्वर डिफ़ॉल्ट"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "अनुरोध के विकल्प"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "अनुरोध के विकल्प अपडेट किए गए"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर ने यह ऑर्डर स्वीकार कर लिया है। Silo लाइब्रेरी में मेल खाती फ़ाइल का इंतज़ार कर रहा है।"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "ऑर्डर जाँचें"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "ऑर्डर जाँचा गया"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "मैंने प्रोवाइडर पर जाँच कर ली है और पुष्टि की है कि उसने यह ऑर्डर स्वीकार नहीं किया।"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "इससे ऑर्डर विफल के रूप में मार्क हो जाता है। इससे दूसरा ऑर्डर नहीं भेजा जाता।"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "दूसरा ऑर्डर भेजे बिना प्रोवाइडर और लाइब्रेरी जाँचें।"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "अस्वीकृत के रूप में मार्क करें"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "अस्वीकृति की पुष्टि हुई"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "ऑर्डर रिटायर किया गया"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "मौजूदा एंट्री का फिर से इस्तेमाल किया गया"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "ऑर्डर अभी भेजा जा रहा है। थोड़ी देर में फिर से जाँचें।"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "इस ऑर्डर को अस्वीकृत के रूप में मार्क करने से पहले सीधे सर्वर पर जाँचें।"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "अनुरोध की पुष्टि नहीं हो सकी"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo यह पुष्टि नहीं कर सका कि सर्वर ने यह अनुरोध स्वीकार किया या नहीं। फिर से कोशिश करने से पहले ऑर्डर जाँचें।"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65544,6 +65842,18 @@
       "value": "मीडिया अनुरोध स्वीकार करें, अस्वीकार करें और उन पर नज़र रखें।"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "ये अनुरोध प्लगइन पर स्विच करने से पहले किए गए थे। जो अभी भी खुले हैं, वे यहीं पूरे होंगे।"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silo के बिल्ट-इन अनुरोध"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -65562,10 +65872,132 @@
       "value": "अनुरोध एडमिनिस्ट्रेशन उपलब्ध नहीं है"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "सभी संगत प्रोफ़ाइलें"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "उपलब्ध"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "उपलब्ध प्रोफ़ाइलें चुनने के लिए सर्वर के डिफ़ॉल्ट डेस्टिनेशन का इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "कोई डिफ़ॉल्ट प्रोफ़ाइल चुनें।"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "पाबंदी हटाएँ"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "चुनें कि लोग कौन-सी प्रोफ़ाइलें इस्तेमाल कर सकते हैं और डिफ़ॉल्ट रूप से कौन-सी लागू होगी। सूची सीमित करने पर नई प्रोफ़ाइलें छिपी रहती हैं।"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "सर्वर से लें"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " के लिए प्रोफ़ाइलें उपलब्ध नहीं हैं"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "प्लानिंग रुकी हुई है। इन प्रोफ़ाइलों में बदलाव करने के लिए इसे फिर से शुरू करें।"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "चुनी गई प्रोफ़ाइलें"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "सर्वर या उसकी प्रोफ़ाइलें बदल गई हैं। यह सूची रीसेट करें और प्रोफ़ाइलें फिर से चुनें।"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "उपलब्ध क्वालिटी प्रोफ़ाइलें"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "इस नियम की प्रोफ़ाइलें उपलब्ध नहीं हैं। सर्वर की सेटिंग जाँचें।"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "एडमिन व्यू"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "कोई अनुरोध बाकी नहीं"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " में से "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " उपलब्ध"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65582,6 +66014,22 @@
     {
       "type": 0,
       "value": "सभी खातों के अनुरोध दिखाएँ"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " का विवरण छिपाएँ"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "सभी छिपाएँ"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65616,6 +66064,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " का विवरण दिखाएँ"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "सभी दिखाएँ"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65702,6 +66166,12 @@
       "value": "किसी सर्वर को नहीं भेजा गया"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "वैकल्पिक"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65716,6 +66186,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "अनुरोध किया गया वर्शन"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "रूटिंग नियम"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66256,6 +66738,12 @@
     {
       "type": 0,
       "value": "themoviedb.org से कोई सार्वजनिक सूची पेस्ट करें। Silo इसे लगभग हर 12 घंटे में फिर से पढ़ता है।"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "बंद"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78348,6 +78836,12 @@
       "value": "नियम जोड़ें"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "डेस्टिनेशन"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -78472,6 +78966,16 @@
       "value": "यह नियम"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में बदलाव करें"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78558,6 +79062,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "मिलान"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78716,6 +79226,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "बिना मिलान वाली फ़िल्में"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "बिना मिलान वाली सीरीज़"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -79906,6 +80428,164 @@
       "value": "इस सर्वर पर अनुरोध की सेटिंग उपलब्ध नहीं है।"
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "सुझाव इस्तेमाल करें"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "सुझाव सेव नहीं किए जा सके। फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "सुझाई गई अनुमतियाँ सेव की गईं"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "प्लगइन ने "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुमति सेटिंग जोड़ी है। चालू किए जाने तक यह बंद रहेगी।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "प्लगइन ने "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुमति सेटिंग जोड़ी हैं। चालू किए जाने तक ये बंद रहेंगी।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "एडमिन: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "एडमिन हमेशा अनुरोध स्वीकार कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "सभी के लिए डिफ़ॉल्ट। ऐक्सेस ग्रुप और खाते अपने विकल्प खुद सेट कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "अनुमतियाँ"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ लोड हो रही हैं…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ सेव नहीं की जा सकीं। "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "जब तक इन्हें सेट नहीं किया जाता, एडमिन को छोड़कर सभी के लिए ये अनुमतियाँ बंद रहेंगी।"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "प्लगइन के सुझावों से शुरू करें?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -80512,6 +81192,12 @@
     {
       "type": 0,
       "value": "फ़िल्में"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "हर वर्शन को पहला मेल खाता नियम संभालता है। बदलाव अपने-आप सेव होते हैं।"
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -81233,7 +81919,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr या किसी दूसरे अनुरोध सर्वर को कनेक्ट करने के लिए पहले "
+      "value": "अनुरोध सर्वर कनेक्ट करने के लिए, "
     },
     {
       "type": 8,
@@ -81247,7 +81933,7 @@
     },
     {
       "type": 0,
-      "value": " में कोई प्लगइन इंस्टॉल करें।"
+      "value": " में कोई अनुरोध प्लगइन इंस्टॉल करें।"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -81408,6 +82094,174 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (बिल्ट-इन)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "अनुरोध किससे चलाएँ"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "प्लगइन तय करता है कि लोग किन चीज़ों का अनुरोध कर सकते हैं और अनुरोध कहाँ जाते हैं। सीमाएँ और मंज़ूरी Silo में ही रहती हैं।"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "स्विच करें"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "नए अनुरोध "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " को भेजे जाएँगे।"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "मौजूदा अनुरोध Silo के बिल्ट-इन सिस्टम में ही रहेंगे। जो अभी भी खुले हैं, वे वहीं पूरे होंगे।"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " से किए गए अनुरोध "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में ही रहेंगे। वापस स्विच किए जाने तक वे छिपे और रुके रहेंगे।"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " से अनुरोध चलाएँ?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "किसी और ने इसे बदल दिया है। सेटिंग जाँचें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "अनुरोध सिस्टम"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (इंस्टॉल नहीं है या बंद है)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " पर अभी अनुरोध नहीं भेजे जा सकते। "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " पर अभी अनुरोध नहीं भेजे जा सकते।"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "प्लगइन सेटिंग"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध सिस्टम बदला नहीं जा सका। फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "अनुरोध सिस्टम बदल दिया गया"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "अनुरोध करने वालों के ईमेल पते शेयर करें"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "किसी दूसरी सेवा पर लोगों को उनके खातों से मिलाने के लिए, अनुरोध करने वाले हर व्यक्ति के खाते का ईमेल पता "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " को भेजें।"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "ईमेल शेयरिंग बदली नहीं जा सकी। फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "ईमेल शेयरिंग अपडेट की गई"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -83155,7 +84009,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "मंज़ूरी, अनुरोध की सीमाएँ, Sonarr और Radarr सर्वर, और अनुरोध रूटिंग।"
+      "value": "मंज़ूरी, अनुरोध की सीमाएँ, सर्वर और रूटिंग।"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -92674,6 +93528,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -118469,6 +119329,12 @@
       "value": "समस्या की रिपोर्ट करें"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "अनुरोध करें"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -143785,6 +144651,160 @@
       "value": "इस प्रोफ़ाइल से किए गए अनुरोध, आगे क्या होगा उसके अनुसार समूहों में।"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "अनुमोदक"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "उपलब्ध सेटिंग बदल गई हैं। आगे बढ़ने से पहले फिर से चुनें।"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "कोई विकल्प चुनें"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "विकल्प बदलें"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " के विकल्प बदलें"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " के विकल्प बदलें"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "अनुरोध के विकल्प लोड नहीं किए जा सके। फिर से कोशिश करें।"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "ये सेटिंग सिर्फ़ इस अनुरोध पर लागू होती हैं।"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "इस अनुरोध के लिए ऐसी कोई सेटिंग नहीं है जिसे आप बदल सकें।"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "क्वालिटी प्रोफ़ाइल"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "ये सेटिंग अब उपलब्ध नहीं हैं। यह डायलॉग बंद करें और अनुरोध को फिर से देखें।"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध करें"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "अनुरोधकर्ता"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " की समीक्षा करें"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "यह अनुरोध बदल गया है। मंज़ूरी देने से पहले नवीनतम सेटिंग देखें।"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "सेव की गई कुछ सेटिंग अब उपलब्ध नहीं हैं। मंज़ूरी देने से पहले मौजूदा विकल्प देखें। लॉक की गई सेटिंग में कॉन्फ़िगर किए गए डिफ़ॉल्ट इस्तेमाल होंगे।"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "मंज़ूरी देने से पहले अनुरोध की गई सेटिंग देखें।"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह अनुरोध अपडेट नहीं किया जा सका।"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "अनुरोध के विकल्प सेव किए गए।"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "अनुरोधकर्ता ने चुना"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "सर्वर डिफ़ॉल्ट"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "आपके एडमिन ने सेट किया"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "मंज़ूरी देने से पहले अनुरोधकर्ता को मेरे अनुरोध में नई सेटिंग चुननी होंगी।"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -143793,6 +144813,180 @@
     {
       "type": 0,
       "value": " - अनुरोध"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "अनुरोध प्रति"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "दिन"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "सीमा की अवधि के दिन"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "अनुरोधों की पूरी संख्या लिखें, 0 या उससे ज़्यादा।"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "1 से "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " दिन तक इस्तेमाल करें।"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "किसी और ने ये अनुमतियाँ बदल दी हैं। नई जानकारी देखने के लिए फिर से लोड करें, फिर दोबारा कोशिश करें।"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "आपके खाते जैसा ही"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "इस प्रोफ़ाइल के लिए इन्हें और सख्त किया जा सकता है। इसे कभी भी आपके खाते की अनुमति से ज़्यादा नहीं मिलता।"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ लोड हो रही हैं…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "फिर से लोड करें"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध की अनुमतियाँ सेव नहीं की जा सकीं। फिर से कोशिश करें।"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "अनुमति है"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "मंज़ूरी ज़रूरी है"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "सीमा"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "कस्टम सीमा"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "कोई सीमा नहीं"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "अनुमत अनुरोध"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "नया"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -144019,6 +145213,30 @@
     {
       "type": 0,
       "value": "आने वाले सीज़न"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "दूसरे वर्शन का अनुरोध करें"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "अनुरोध देखें"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "आपका अनुरोध"
     }
   ],
   "web.requests.status.active": [
@@ -144261,6 +145479,322 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "स्वीकार करें"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "अस्वीकार करें"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "यह पूरा नहीं हो सका। फिर से कोशिश करें।"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "अभी तक कोई अनुरोध नहीं है।"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के सभी अनुरोध, सबसे नए पहले।"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "एक और अनुरोध करें"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "इस अनुरोध के लिए एक ऐसा विकल्प चाहिए जो Silo का यह वर्शन अभी सपोर्ट नहीं करता, इसलिए इसे यहाँ से सबमिट नहीं किया जा सकता।"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "चुनें…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "कोई विकल्प चुनें।"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "पहले के अनुरोध"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "पहले के अनुरोधों की जाँच नहीं की जा सकी।"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "ये अनुरोध इस सर्वर के अनुरोध चलाने का तरीका बदलने से पहले किए गए थे। जो अब भी खुले हैं, वे पहले की तरह ही पूरे होंगे।"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "यह फ़ील्ड भरें।"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "यह फ़ॉर्म अपडेट हो गया है। अपने विकल्प जाँचें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "और अनुरोध लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "अनुरोध लोड हो रहे हैं…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "आपके लिए कोई विकल्प उपलब्ध नहीं है।"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "अनुरोध अभी उपलब्ध नहीं हैं"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " अभी उपलब्ध नहीं है। अनुरोध देखे जा सकते हैं, लेकिन नए अनुरोध नहीं किए जा सकते और मौजूदा अनुरोध बदले नहीं जा सकते।"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "अनुरोध सिस्टम अभी उपलब्ध नहीं है। अनुरोध देखे जा सकते हैं, लेकिन नए अनुरोध नहीं किए जा सकते और मौजूदा अनुरोध बदले नहीं जा सकते।"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "स्वीकृति का इंतज़ार"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "ध्यान देने की ज़रूरत है"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "उपलब्ध"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "खत्म हुआ"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "हटा दिया गया"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "इंतज़ार में"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "जारी है"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "कतार"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "कोई भी अनुरोध स्वीकृति का इंतज़ार नहीं कर रहा है।"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "अनुरोध लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "आपकी स्वीकृति का इंतज़ार कर रहे अनुरोध, सबसे नए पहले।"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "यह अनुरोध बदल गया है। इसे देखें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "अनुरोधकर्ता: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "ज़रूरी"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "दिखाए जाने वाले अनुरोध"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "पुष्टि नहीं हो सकी कि यह पूरा हुआ या नहीं। फिर से कोशिश करें। इसे दो बार नहीं भेजा जाएगा।"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "अनुरोध अपडेट किया गया"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "फ़ॉर्म अपडेट हो रहा है…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "सभी अनुरोध"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "स्वीकृति का इंतज़ार"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुरोध को स्वीकृति चाहिए"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुरोधों को स्वीकृति चाहिए"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "आपके खाते से किए गए अनुरोध, सबसे नए पहले।"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "इस प्रोफ़ाइल से किए गए अनुरोध, सबसे नए पहले।"
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -144411,6 +145945,202 @@
     {
       "type": 0,
       "value": "अनुरोध के सुझाव"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "अनुरोधों की अनुमति"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "इस अनुरोध के लिए एडमिन की मंज़ूरी ज़रूरी है।"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "मंज़ूरी"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "दोनों कॉपी एडमिन की मंज़ूरी का इंतज़ार करेंगी।"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "आम तौर पर अपने-आप मंज़ूर हो जाता है।"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "ब्लॉक करें"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "स्टैंडर्ड + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "उपलब्ध वर्शन या सेटिंग बदल गई हैं। जारी रखने के लिए फिर से चुनें।"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "कोई वर्शन चुनें"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "सीज़न चुनें"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "दो अलग-अलग कॉपी"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "आपके सर्वर ने ये भी शामिल किए · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "इनहेरिट"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "“इनहेरिट” ग्रुप या सर्वर की सेटिंग इस्तेमाल करता है। यहाँ की मैनुअल मंज़ूरी तब भी लागू रहती है, जब तक किसी वर्शन के लिए साफ़ तौर पर “ऑटोमैटिक” न चुना जाए। प्लेबैक में कोई बदलाव नहीं होता।"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "ज़रूरी"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट रूप से बंद"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ चुने जाने पर"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "हर वर्शन के लिए ऐक्सेस और मंज़ूरी सेट करें, इसमें उन टाइटल की गायब कॉपियाँ भी शामिल हैं जो पहले से आपकी लाइब्रेरी में हैं। रूटिंग से तय होता है कि कौन-से वर्शन दिखेंगे। प्लेबैक की सीमाएँ वैसी ही रहती हैं।"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "सर्वर की स्टैंडर्ड प्रोफ़ाइल इस्तेमाल करें"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "वर्शन चुनने का विकल्प अब उपलब्ध नहीं है। यह डायलॉग बंद करें और अनुरोध को फिर से देखें।"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "दोनों वर्शन का अनुरोध करें"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "स्टैंडर्ड का अनुरोध करें"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K का अनुरोध करें"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "अनुरोध किया गया वर्शन"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "स्टैंडर्ड"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "अनुरोध के वर्शन"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "एक Ultra HD कॉपी"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "सामान्य अनुरोध उपलब्ध नहीं है। जारी रखने के लिए कोई वर्शन चुनें।"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "सामान्य नियम"
     }
   ],
   "web.search.boxSets": [

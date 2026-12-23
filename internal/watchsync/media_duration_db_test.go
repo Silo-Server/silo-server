@@ -26,8 +26,9 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder) }()
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folder) }()
 	type file struct{ part, total, duration int }
-	for name, tc := range map[string]struct {
+	cases := map[string]struct {
 		files []file
 		want  float64
 	}{
@@ -38,28 +39,40 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 		"parts and the whole film":  {[]file{{1, 2, 3600}, {2, 2, 3000}, {0, 0, 6500}}, 6600},
 		"a whole film named Part 2": {[]file{{2, 0, 7200}}, 7200},
 		"nothing":                   {nil, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			movie := "duration-" + uuid.NewString()
-			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,year,genres) VALUES ($1,'movie','Split',2020,'{}')`, movie); err != nil {
+	}
+	movies := map[string]string{}
+	var ids []string
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, ids) }()
+	for name, tc := range cases {
+		movie := "duration-" + uuid.NewString()
+		movies[name], ids = movie, append(ids, movie)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,year,genres) VALUES ($1,'movie','Split',2020,'{}')`, movie); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range tc.files {
+			kind := ""
+			if file.part > 0 {
+				kind = "multipart_movie"
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, duration, presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total)
+				VALUES ($1, $2, $3, $4, $5, 'split', NULLIF($6::int, 0), NULLIF($7::int, 0))`, movie, folder, "/"+uuid.NewString()+".mkv", file.duration, kind, file.part, file.total); err != nil {
 				t.Fatal(err)
 			}
-			defer func() {
-				_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id = $1`, movie)
-				_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, movie)
-			}()
-			for _, file := range tc.files {
-				kind := ""
-				if file.part > 0 {
-					kind = "multipart_movie"
-				}
-				if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, duration, presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total)
-					VALUES ($1, $2, $3, $4, $5, 'split', NULLIF($6::int, 0), NULLIF($7::int, 0))`, movie, folder, "/"+uuid.NewString()+".mkv", file.duration, kind, file.part, file.total); err != nil {
-					t.Fatal(err)
-				}
+		}
+	}
+	// A history import reads every item's duration together, a resume import one.
+	repo := NewPostgresRepository(pool, nil)
+	together, err := repo.GetMediaDurations(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := together[movies[name]]; got != tc.want {
+				t.Errorf("duration among others = %v, want %v", got, tc.want)
 			}
-			if got, err := NewPostgresRepository(pool, nil).GetMediaDuration(ctx, movie); err != nil || got != tc.want {
-				t.Fatalf("duration = %v, %v, want %v", got, err, tc.want)
+			if got, err := repo.GetMediaDuration(ctx, movies[name]); err != nil || got != tc.want {
+				t.Errorf("duration = %v, %v, want %v", got, err, tc.want)
 			}
 		})
 	}

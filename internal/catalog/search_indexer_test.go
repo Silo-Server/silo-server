@@ -256,3 +256,29 @@ func TestCatalogSearchIndexMaintenanceChoosesRebuildSettingsOrNothing(t *testing
 		t.Fatal("applyIndexSettingsLocked() succeeded although Meilisearch failed the settings task")
 	}
 }
+
+// A search drops titles that match with more typos than its best hit, and
+// Meilisearch counts "ravens" for "Raven's" and "stonebridge" for "Stone
+// Bridge" as typos, so the index needs those spellings, in title order.
+func TestCatalogSearchTitleVariantsCoverApostrophesAndJoinedWords(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		doc  catalogSearchDocument
+		want []string
+	}{
+		{"apostrophe, article and short word", catalogSearchDocument{Type: "series", Title: "The Raven\u2019s Gate II"},
+			[]string{"The Raven\u2019s Gate II", "the raven s gate ii", "The Ravens Gate II", "the ravens gate ii", "the ravensgate ii"}},
+		{"alias", catalogSearchDocument{Type: "movie", Title: "2099", Aliases: []string{"Stone Bridge 2099"}},
+			[]string{"2099", "Stone Bridge 2099", "stone bridge 2099", "stonebridge 2099"}},
+		{"episode", catalogSearchDocument{Type: "episode", Title: "Stone Bridge's End"},
+			[]string{"Stone Bridge's End", "stone bridge s end", "Stone Bridges End", "stone bridges end"}},
+		{"number word", catalogSearchDocument{Type: "movie", Title: "Seven Stone Bridges"},
+			[]string{"Seven Stone Bridges", "7 stone bridges", "sevenstone bridges", "seven stonebridges"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := catalogSearchTitleVariants(tc.doc); !slices.Equal(got, tc.want) {
+				t.Fatalf("variants = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

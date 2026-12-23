@@ -77,7 +77,7 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 					t.Fatal(err)
 				}
 				var skipped int64
-				if err := s.reconcileEbookFile(ctx, folder, path, &skipped, newEbookGroupLocks()); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, newEbookGroupLocks(), nil); err != nil {
 					t.Fatal(err)
 				}
 			}

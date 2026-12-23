@@ -14,10 +14,8 @@ type countingPersonProvider struct {
 	calls  *atomic.Int32
 }
 
-func (p countingPersonProvider) Slug() string       { return p.slug }
-func (p countingPersonProvider) Name() string       { return p.slug }
-func (p countingPersonProvider) ForTypes() []string { return []string{"person"} }
-
+func (p countingPersonProvider) Slug() string { return p.slug }
+func (p countingPersonProvider) Name() string { return p.slug }
 func (p countingPersonProvider) GetPersonDetail(context.Context, PersonDetailRequest) (*PersonDetailResult, error) {
 	p.calls.Add(1)
 	return p.detail, nil

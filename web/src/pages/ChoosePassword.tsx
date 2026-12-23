@@ -65,7 +65,7 @@ export default function ChoosePassword() {
     setSettleFailed(false);
     try {
       await settleTemporaryPassword();
-      await continueSignIn({ password_change_required: false });
+      await continueSignIn({ ...account!, password_change_required: false });
     } catch {
       setSettleFailed(true);
     } finally {

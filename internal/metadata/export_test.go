@@ -2,7 +2,10 @@ package metadata
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -26,4 +29,26 @@ func MatchWithProvidersForTest(s *MetadataService, language string, providers ..
 
 func SetFileContentUpdaterForTest(s *MetadataService, files FileContentUpdater) {
 	s.fileRepo = files
+}
+
+func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	targetType = NormalizeRefreshTargetType(targetType)
+	contentID = strings.TrimSpace(contentID)
+	if targetType == "" || contentID == "" || reasonMask == 0 {
+		return nil
+	}
+
+	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), nil, nil)
+	if err != nil {
+		return fmt.Errorf("upserting metadata refresh debt: %w", err)
+	}
+	return nil
+}
+
+// ProcessFile matches one file outside the queue.
+func (w *MatchWorker) ProcessFile(ctx context.Context, file *models.MediaFile) {
+	w.processFileWithFolderCache(ctx, file, nil, nil)
 }

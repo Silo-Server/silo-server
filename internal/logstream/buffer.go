@@ -27,22 +27,25 @@ func countDropped(stream Stream, reason string, n int) {
 //
 // Write never blocks and never logs: a full buffer drops the entry and counts
 // it. Logging from here would re-enter the pipeline that is already failing.
+//
+// The queue holds pointers: it is sized for a burst and nearly always empty,
+// and a slot of its own for every entry would hold megabytes for good.
 type Buffer[T any] struct {
-	ch      chan T
+	ch      chan *T
 	dropped prometheus.Counter
 }
 
 // NewBuffer returns a Buffer that holds up to size entries of stream.
 func NewBuffer[T any](stream Stream, size int) *Buffer[T] {
 	return &Buffer[T]{
-		ch:      make(chan T, size),
+		ch:      make(chan *T, size),
 		dropped: droppedEntries.WithLabelValues(string(stream), DropBufferFull),
 	}
 }
 
 func (b *Buffer[T]) Write(entry T) {
 	select {
-	case b.ch <- entry:
+	case b.ch <- &entry:
 	default:
 		b.dropped.Inc()
 	}
@@ -55,6 +58,6 @@ func (b *Buffer[T]) Close() error {
 }
 
 // Chan is the consumer side of the buffer.
-func (b *Buffer[T]) Chan() <-chan T {
+func (b *Buffer[T]) Chan() <-chan *T {
 	return b.ch
 }

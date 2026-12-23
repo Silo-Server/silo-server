@@ -28,9 +28,8 @@ type aliasProvider struct {
 	detailCalls []string
 }
 
-func (p *aliasProvider) Slug() string       { return p.slug }
-func (p *aliasProvider) Name() string       { return p.slug }
-func (p *aliasProvider) ForTypes() []string { return []string{"movie", "series"} }
+func (p *aliasProvider) Slug() string { return p.slug }
+func (p *aliasProvider) Name() string { return p.slug }
 func (p *aliasProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return p.results, nil
 }
@@ -204,7 +203,7 @@ func TestValidateMatchByProviderTitleAliases(t *testing.T) {
 				results = append(results, r)
 			}
 			provider := &aliasProvider{slug: slug, aliases: tt.aliases, detailErr: tt.detailErr, idErrs: tt.idErrs}
-			candidates := NormalizeCandidates(results, "movie")
+			candidates := NormalizeCandidatesForLanguage(results, "movie", "")
 
 			winner, errs := validateMatchByProviderTitleAliases(context.Background(), tt.hints, candidates, []Provider{provider}, "en", nil)
 			gotID := ""
@@ -234,12 +233,12 @@ func TestValidateMatchByProviderTitleAliasesSharesBudgetAcrossCalls(t *testing.T
 	budget := maxTitleAliasValidationCandidates
 
 	// The first identity's two results don't list the title and spend two checks.
-	first := NormalizeCandidates([]SearchResult{seoulSpringSearchResult("111", 2023), seoulSpringSearchResult("222", 2023)}, "movie")
+	first := NormalizeCandidatesForLanguage([]SearchResult{seoulSpringSearchResult("111", 2023), seoulSpringSearchResult("222", 2023)}, "movie", "")
 	if winner, _ := validateMatchByProviderTitleAliases(context.Background(), hints, first, []Provider{provider}, "en", &budget); winner != nil {
 		t.Fatalf("first call winner = %v, want none", winner.ProviderIDs)
 	}
 	// The second identity has two results but only one check left.
-	second := NormalizeCandidates([]SearchResult{seoulSpringSearchResult("333", 2023), seoulSpringSearchResult("444", 2023)}, "movie")
+	second := NormalizeCandidatesForLanguage([]SearchResult{seoulSpringSearchResult("333", 2023), seoulSpringSearchResult("444", 2023)}, "movie", "")
 	if winner, _ := validateMatchByProviderTitleAliases(context.Background(), hints, second, []Provider{provider}, "en", &budget); winner != nil {
 		t.Fatalf("second call winner = %v, want none once the budget is short", winner.ProviderIDs)
 	}

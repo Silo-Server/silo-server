@@ -79,17 +79,19 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	if skip || sample.Holds(raw, completed) {
 		return false, false, nil
 	}
+	write := progressWrite{position: position, duration: duration, completed: completed, sample: &sample, late: sample.Paused, hints: &hints}
+	// A write that passes a hold also releases it, so it takes the longer way.
+	if !completed && sample.HoldUntil == 0 {
+		written, err := s.writeHeartbeat(ctx, profileID, mediaItemID, write)
+		return written, false, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var current bool
-	err = tx.QueryRow(ctx, `
-		SELECT TRUE FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND last_sequence = $2 AND user_id = $3 AND profile_id = $4
-		  AND stopped_at IS NULL AND expires_at > NOW()
-		FOR UPDATE`, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&current)
+	err = tx.QueryRow(ctx, lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}
@@ -102,7 +104,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
-	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed, sample: &sample, late: sample.Paused, hints: &hints})
+	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, write)
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
@@ -172,6 +174,37 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	}
 	return written && completed && !wasCompleted, tx.Commit(ctx)
 }
+
+// lockSampleAttemptSQL locks the attempt while it is live and the sample is
+// still its latest.
+const lockSampleAttemptSQL = `
+		SELECT TRUE FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND last_sequence = $2 AND user_id = $3 AND profile_id = $4
+		  AND stopped_at IS NULL AND expires_at > NOW()
+		FOR UPDATE`
+
+// writeHeartbeat writes a resume point and its file hints in one round trip:
+// the batch is one implicit transaction. The first statement waits for the
+// attempt's lock, so the second reads the history hides committed before the
+// lock was taken; the second takes the lock again itself, so it never writes
+// without it.
+func (s *PostgresUserStore) writeHeartbeat(ctx context.Context, profileID, mediaItemID string, write progressWrite) (written bool, err error) {
+	sample := write.sample
+	batch := &pgx.Batch{}
+	batch.Queue(lockSampleAttemptSQL, sample.SessionID, sample.Sequence, s.userID, profileID)
+	args := append(s.updateProgressArgs(profileID, mediaItemID, write), sample.Sequence)
+	batch.Queue(heartbeatSQL, args...).Exec(func(tag pgconn.CommandTag) error {
+		written = tag.RowsAffected() > 0
+		return nil
+	})
+	if err := s.pool.SendBatch(ctx, batch).Close(); err != nil {
+		return false, fmt.Errorf("writing playback heartbeat: %w", err)
+	}
+	return written, nil
+}
+
+// OrdersPlaybackSamples implements userstore.PlaybackSampleOrderer.
+func (s *PostgresUserStore) OrdersPlaybackSamples() bool { return true }
 
 // CommitPlaybackStop commits the replay marker alongside the history and
 // progress. History can be removed before the stop's receipt is finalized.
@@ -279,6 +312,15 @@ type progressWrite struct {
 // Explicit writes use the database clock. Only updated_at is raised to keep
 // a play visible after a history reset.
 func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(context.Context, string, ...any) (pgconn.CommandTag, error), profileID, mediaItemID string, write progressWrite) (bool, error) {
+	tag, err := exec(ctx, updateProgressSQL, s.updateProgressArgs(profileID, mediaItemID, write)...)
+	if err != nil {
+		return false, fmt.Errorf("updating progress: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// updateProgressArgs are the parameters progressUpsertSQL numbers $1 to $9.
+func (s *PostgresUserStore) updateProgressArgs(profileID, mediaItemID string, write progressWrite) []any {
 	var acceptedAt *time.Time
 	var sessionID string
 	if write.sample != nil {
@@ -297,19 +339,40 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			filePosition = hints.FilePositionSeconds
 		}
 	}
-	// `completed` is a one-way watched latch; position resets to 0 on
-	// completion so `position_seconds > 0` means "has a resume point".
-	// Position itself is last-write-wins: a deliberate backward seek is a
-	// legitimate resume point (the old GREATEST clamp made "rewind and stop"
-	// resume at the stale, later position on every client). Rewatching a
-	// completed row still re-enters Continue Watching (stored position is 0,
-	// any heartbeat replaces it) while the watched flag survives.
-	//
-	// A stop keeps its place in the order: resume_at is when its session last
-	// played, not when the stop arrived. The added microsecond keeps it apart
-	// from that session's own last heartbeat, because a tie looks like an
-	// unstamped write to clear_replaced_resume_sample.
-	tag, err := exec(ctx, `
+	return []any{
+		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil || write.always, write.stop,
+		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.late,
+	}
+}
+
+var updateProgressSQL = progressUpsertSQL("")
+
+// heartbeatSQL is updateProgressSQL for a playback sample: it writes only
+// while the attempt is live at the sample's sequence ($19).
+var heartbeatSQL = progressUpsertSQL(`
+		CROSS JOIN (
+			SELECT 1 FROM playback_v3_attempts
+			WHERE session_id = $8::text::uuid AND last_sequence = $19 AND user_id = $1 AND profile_id = $2
+			  AND stopped_at IS NULL AND expires_at > NOW()
+			FOR UPDATE
+		) attempt`)
+
+// progressUpsertSQL is the resume-point write. guard joins a condition on it.
+//
+// `completed` is a one-way watched latch; position resets to 0 on
+// completion so `position_seconds > 0` means "has a resume point".
+// Position itself is last-write-wins: a deliberate backward seek is a
+// legitimate resume point (the old GREATEST clamp made "rewind and stop"
+// resume at the stale, later position on every client). Rewatching a
+// completed row still re-enters Continue Watching (stored position is 0,
+// any heartbeat replaces it) while the watched flag survives.
+//
+// A stop keeps its place in the order: resume_at is when its session last
+// played, not when the stop arrived. The added microsecond keeps it apart
+// from that session's own last heartbeat, because a tie looks like an
+// unstamped write to clear_replaced_resume_sample.
+func progressUpsertSQL(guard string) string {
+	return `
 		WITH visible AS (
 			SELECT seed.written_at, hhi.hidden_before,
 				CASE
@@ -329,7 +392,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 		SELECT $1, $2, $3, $4, $5, $6, updated_at,
 		       CASE WHEN $10 THEN $7 + interval '1 microsecond' WHEN $9 THEN written_at ELSE COALESCE($7, 'epoch'::timestamptz) END, NULLIF($8::text, ''),
 		       $12::int, $13::text, $14::boolean, $15::text, $16::text, $17::double precision
-		FROM visible
+		FROM visible` + guard + `
 		-- A restored cutoff can lie ahead of the clock. It says nothing about
 		-- what the viewer did since the sample.
 		WHERE NOT ($18 AND COALESCE(hidden_before > $7::timestamptz AND hidden_before <= clock_timestamp(), FALSE)
@@ -355,14 +418,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			last_file_position_seconds = excluded.last_file_position_seconds
 		WHERE $9
 		   OR ($10 AND NOT (COALESCE(user_watch_progress.resume_session_id <> $8::text, $18::boolean) AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) > $7::timestamptz))
-		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz)`,
-		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil || write.always, write.stop,
-		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.late,
-	)
-	if err != nil {
-		return false, fmt.Errorf("updating progress: %w", err)
-	}
-	return tag.RowsAffected() > 0, nil
+		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz)`
 }
 
 // SetProgress accepts backward seeks just as UpdateProgress does.

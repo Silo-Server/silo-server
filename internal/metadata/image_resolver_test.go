@@ -84,7 +84,7 @@ func TestPluginImageResolverCacheLifetime(t *testing.T) {
 		t.Helper()
 		resolver := NewPluginImageResolver()
 		defer resolver.Close()
-		resolver.RegisterSource("plug", source)
+		resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: source}})
 		got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://poster.jpg", "featured")
 		if source.err == nil && got.URL != "plugin:featured:poster.jpg" {
 			t.Fatalf("resolved URL = %q", got.URL)
@@ -206,7 +206,7 @@ func TestPluginImageResolverCoalescesConcurrentBatchMisses(t *testing.T) {
 	source := &fakeExpiringImageSource{expiresAt: &expiresAt, delay: 50 * time.Millisecond}
 	resolver := NewPluginImageResolver()
 	defer resolver.Close()
-	resolver.RegisterSource("plug", source)
+	resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: source}})
 
 	const workers = 24
 	start := make(chan struct{})
@@ -263,7 +263,7 @@ func TestPluginImageResolverFollowerSurvivesLeaderCancellation(t *testing.T) {
 		source := &blockingImageSource{release: make(chan struct{})}
 		resolver := NewPluginImageResolver()
 		defer resolver.Close()
-		resolver.RegisterSource("plug", source)
+		resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: source}})
 		paths := []string{"plug://a.jpg", "plug://b.jpg"}
 
 		leaderCtx, cancelLeader := context.WithCancel(t.Context())
@@ -304,7 +304,7 @@ func TestPluginImageResolverReplacementDoesNotCacheOldFlight(t *testing.T) {
 		oldSource := &blockingImageSource{release: make(chan struct{})}
 		resolver := NewPluginImageResolver()
 		defer resolver.Close()
-		resolver.RegisterSource("plug", oldSource)
+		resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: oldSource}})
 
 		var oldResult catalog.ResolvedImageURL
 		done := make(chan struct{})

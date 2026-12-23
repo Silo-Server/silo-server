@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
@@ -113,12 +113,12 @@ const baseCandidateWhere = `
 	  AND COALESCE(mf.multi_episode_end, 0) = 0
 	  AND COALESCE(mf.presentation_part_total, 1) <= 1`
 
-// CountEligibleCandidates counts the episode files the library-wide run
-// checks.
-func (r *Repository) CountEligibleCandidates(ctx context.Context) (int, error) {
+// CountEpisodeSeasons counts the seasons ListEligibleCandidatePage pages
+// through, for progress. Counting the files instead would read them all.
+func (r *Repository) CountEpisodeSeasons(ctx context.Context) (int, error) {
 	var count int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*)`+baseCandidateFrom+baseCandidateWhere).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting intro marker candidates: %w", err)
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM seasons`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting intro marker seasons: %w", err)
 	}
 	return count, nil
 }
@@ -131,19 +131,32 @@ type episodeCandidateCursor struct {
 
 // ListEligibleCandidatePage returns the eligible episode files of the next
 // seasons, up to seasons of them, after the season at after (nil for the first
-// page). A page holds every eligible file of each season it covers, in every
+// page), leaving out the seasons whose check recorded under rules still holds.
+// A page holds every eligible file of each other season it covers, in every
 // library, so a season group and all versions of an episode always land in one
-// page. A season with no eligible file still counts toward seasons. The
-// returned cursor is nil once no seasons remain.
+// page. A season with no eligible file still counts toward seasons.
 //
-// The seasons are listed first, from the episodes index, so each page reads
-// only its own seasons' files instead of sorting the whole candidate set.
-func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
+// The page is read in one snapshot. A season's record says that what its digest
+// names was checked, so the files and stored analyses the run goes on to check
+// must be the ones the digest covers: a library whose detection is off for a
+// moment between two reads would otherwise look done.
+func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
+	var page episodeCandidatePage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return page.read(ctx, tx, after, seasons, rules)
+	})
+	return page, err
+}
+
+// read fills the page from tx. The seasons are listed first, from the episodes
+// index, so each page reads only its own seasons' files instead of sorting the
+// whole candidate set.
+func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) error {
 	from := ""
 	if after != nil {
 		from = after.seasonID
 	}
-	rows, err := r.pool.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 		SELECT season_id
 		FROM episodes
 		WHERE season_id > $1
@@ -151,30 +164,66 @@ func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episo
 		ORDER BY season_id
 		LIMIT $2`, from, seasons)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
 	}
 	seasonIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
+	}
+	page.seasons = len(seasonIDs)
+	if len(seasonIDs) == seasons {
+		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+	}
+	if rules.digest != "" && len(seasonIDs) > 0 {
+		if seasonIDs, err = page.checkSeasons(ctx, tx, seasonIDs, rules); err != nil {
+			return err
+		}
 	}
 	if len(seasonIDs) == 0 {
-		return nil, nil, nil
+		return nil
 	}
-	rows, err = r.pool.Query(ctx, baseCandidateSelect+`
+	rows, err = tx.Query(ctx, baseCandidateSelect+`
 		  AND e.season_id = ANY($1::text[])
 		ORDER BY e.season_id, mf.media_folder_id, mf.episode_id, mf.id`, seasonIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidates: %w", err)
+		return fmt.Errorf("listing intro marker candidates: %w", err)
 	}
-	candidates, err := scanCandidates(rows)
+	if page.candidates, err = scanCandidates(rows); err != nil {
+		return err
+	}
+	return page.readStates(ctx, tx, seasonIDs, rules.analysisHashes)
+}
+
+// readStates loads the stored analyses of seasonIDs under any of
+// analysisHashes (see LoadSeasonState). Each holds only what decides whether
+// it still stands: its input signature, status, and time.
+func (page *episodeCandidatePage) readStates(ctx context.Context, tx pgx.Tx, seasonIDs, analysisHashes []string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT media_folder_id, season_id, analysis_group_key, config_hash, input_signature, status, analyzed_at
+		FROM intro_season_analysis_state
+		WHERE season_id = ANY($1::text[])
+		  AND algorithm_version = $2
+		  AND config_hash = ANY($3::text[])`, seasonIDs, AlgorithmVersion, analysisHashes)
 	if err != nil {
-		return nil, nil, err
+		return fmt.Errorf("loading intro season states: %w", err)
 	}
-	var next *episodeCandidateCursor
-	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+	defer rows.Close()
+	page.states = map[seasonStateKey]SeasonState{}
+	for rows.Next() {
+		var (
+			key   seasonStateKey
+			state SeasonState
+		)
+		if err := rows.Scan(&key.group.mediaFolderID, &key.group.seasonID, &key.group.analysisGroupKey, &key.analysisHash,
+			&state.InputSignature, &state.Status, &state.AnalyzedAt); err != nil {
+			return fmt.Errorf("scanning intro season state: %w", err)
+		}
+		page.states[key] = state
 	}
-	return candidates, next, nil
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating intro season states: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error) {
@@ -456,86 +505,141 @@ func (r *Repository) IsFileInEnabledLibrary(ctx context.Context, fileID int) (bo
 	return true, nil
 }
 
+// candidateRow scans one candidate row. The JSON columns are read in the
+// driver's memory and decoded into slices each row reuses, keeping only the
+// fields detection reads: a page holds thousands of rows, and their probe
+// metadata is many times larger than what is kept of it.
+type candidateRow struct {
+	candidate                                   Candidate
+	chapters, audio, subtitles, sidecars, video pgtype.DriverBytes
+	chapterBounds                               []chapterBounds
+	audioTracks                                 []audioTrackLanguage
+	embeddedSubtitles                           []embeddedSubtitle
+	sidecarSubtitles                            []sidecarSubtitle
+	inventory                                   signatureParts
+}
+
+// destinations are the scan destinations of the candidate columns, which stay
+// valid for every row.
+func (r *candidateRow) destinations() []any {
+	c := &r.candidate
+	return []any{
+		&c.FileID,
+		&c.EpisodeID,
+		&c.SeasonID,
+		&c.MediaFolderID,
+		&c.FilePath,
+		&c.FileHash,
+		&c.FileSize,
+		&c.DurationSeconds,
+		&c.PresentationGroupKey,
+		&c.EditionKey,
+		&r.chapters,
+		&r.audio,
+		&r.subtitles,
+		&r.sidecars,
+		&c.IntroStart,
+		&c.IntroEnd,
+		&c.IntroMarkersSource,
+		&c.IntroMarkersConfidence,
+		&c.IntroMarkersAlgorithm,
+		&c.IntroMarkersDetectedAt,
+		&c.ProviderIntros,
+		&c.CreditsStart,
+		&c.CreditsEnd,
+		&c.CreditsMarkersSource,
+		&c.CreditsMarkersConfidence,
+		&c.CreditsMarkersAlgorithm,
+		&c.PreviewStart,
+		&c.MarkersSource,
+		&c.ContentID,
+		&c.ExtraID,
+		&c.SeasonNumber,
+		&c.EpisodeNumber,
+		&c.FileModifiedAt,
+		&c.MarkersInvalidatedAt,
+		&c.CodecVideo,
+		&c.CodecAudio,
+		&r.video,
+	}
+}
+
+// decode fills the candidate from the row's JSON columns.
+func (r *candidateRow) decode() error {
+	c := &r.candidate
+	c.ChaptersHash = chaptersHash(r.chapters)
+	if err := decodeReused(r.chapters, &r.chapterBounds); err != nil {
+		return fmt.Errorf("unmarshaling chapters for file %d: %w", c.FileID, err)
+	}
+	if len(r.chapterBounds) > 0 {
+		c.Chapters = make([]models.MediaChapter, len(r.chapterBounds))
+		for i, chapter := range r.chapterBounds {
+			c.Chapters[i] = models.MediaChapter{Title: chapter.Title, StartSeconds: chapter.StartSeconds, EndSeconds: chapter.EndSeconds}
+		}
+	}
+	if err := decodeReused(r.audio, &r.audioTracks); err != nil {
+		return fmt.Errorf("unmarshaling audio tracks for file %d: %w", c.FileID, err)
+	}
+	c.AudioLanguage = effectiveAudioLanguage(r.audioTracks)
+	// The bit depth only shapes a hardware decode, so a video track that
+	// does not parse leaves it unknown rather than failing the scan.
+	var video struct {
+		BitDepth    int    `json:"bit_depth"`
+		PixelFormat string `json:"pixel_format"`
+		Profile     string `json:"profile"`
+	}
+	if len(r.video) > 0 && json.Unmarshal(r.video, &video) == nil {
+		c.VideoBitDepth = models.NormalizeVideoBitDepth(video.BitDepth, video.PixelFormat, video.Profile)
+	}
+	if err := decodeReused(r.subtitles, &r.embeddedSubtitles); err != nil {
+		return fmt.Errorf("unmarshaling subtitle tracks for file %d: %w", c.FileID, err)
+	}
+	if err := decodeReused(r.sidecars, &r.sidecarSubtitles); err != nil {
+		return fmt.Errorf("unmarshaling external subtitles for file %d: %w", c.FileID, err)
+	}
+	c.SubtitleInventory = subtitleInventory(&r.inventory, r.embeddedSubtitles, r.sidecarSubtitles)
+	return nil
+}
+
+// chapterBounds are the fields of a stored models.MediaChapter detection and
+// the marker writer's chapter check read.
+type chapterBounds struct {
+	Title        string  `json:"title"`
+	StartSeconds float64 `json:"start_seconds"`
+	EndSeconds   float64 `json:"end_seconds"`
+}
+
+// decodeReused decodes a JSON array into the memory of values, which is left
+// empty when raw holds no array. It clears that memory first: the decoder
+// leaves a field an element does not name as it found it.
+func decodeReused[T any](raw []byte, values *[]T) error {
+	clear((*values)[:cap(*values)])
+	*values = (*values)[:0]
+	if len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, values)
+}
+
 // scanCandidates scans candidates from rows. A query that selects more
 // columns after the candidate columns passes their destinations as extra;
 // after the scan they hold the last row's values.
 func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 	defer rows.Close()
-	var candidates []Candidate
+	var (
+		candidates []Candidate
+		row        candidateRow
+	)
+	destinations := append(row.destinations(), extra...)
 	for rows.Next() {
-		var c Candidate
-		var chaptersJSON, audioTracksJSON, subtitleTracksJSON, externalSubtitlesJSON, videoTrackJSON []byte
-		if err := rows.Scan(append([]any{
-			&c.FileID,
-			&c.EpisodeID,
-			&c.SeasonID,
-			&c.MediaFolderID,
-			&c.FilePath,
-			&c.FileHash,
-			&c.FileSize,
-			&c.DurationSeconds,
-			&c.PresentationGroupKey,
-			&c.EditionKey,
-			&chaptersJSON,
-			&audioTracksJSON,
-			&subtitleTracksJSON,
-			&externalSubtitlesJSON,
-			&c.IntroStart,
-			&c.IntroEnd,
-			&c.IntroMarkersSource,
-			&c.IntroMarkersConfidence,
-			&c.IntroMarkersAlgorithm,
-			&c.IntroMarkersDetectedAt,
-			&c.ProviderIntros,
-			&c.CreditsStart,
-			&c.CreditsEnd,
-			&c.CreditsMarkersSource,
-			&c.CreditsMarkersConfidence,
-			&c.CreditsMarkersAlgorithm,
-			&c.PreviewStart,
-			&c.MarkersSource,
-			&c.ContentID,
-			&c.ExtraID,
-			&c.SeasonNumber,
-			&c.EpisodeNumber,
-			&c.FileModifiedAt,
-			&c.MarkersInvalidatedAt,
-			&c.CodecVideo,
-			&c.CodecAudio,
-			&videoTrackJSON,
-		}, extra...)...); err != nil {
+		row.candidate = Candidate{}
+		if err := rows.Scan(destinations...); err != nil {
 			return nil, fmt.Errorf("scanning intro marker candidate: %w", err)
 		}
-		c.ChaptersHash = chaptersHash(chaptersJSON)
-		if len(chaptersJSON) > 0 {
-			if err := json.Unmarshal(chaptersJSON, &c.Chapters); err != nil {
-				return nil, fmt.Errorf("unmarshaling chapters for file %d: %w", c.FileID, err)
-			}
+		if err := row.decode(); err != nil {
+			return nil, err
 		}
-		if len(audioTracksJSON) > 0 {
-			var tracks []models.AudioTrack
-			if err := json.Unmarshal(audioTracksJSON, &tracks); err != nil {
-				return nil, fmt.Errorf("unmarshaling audio tracks for file %d: %w", c.FileID, err)
-			}
-			c.AudioLanguage = effectiveAudioLanguage(tracks)
-		}
-		// The bit depth only shapes a hardware decode, so a video track that
-		// does not parse leaves it unknown rather than failing the scan.
-		var videoTrack models.VideoTrack
-		if len(videoTrackJSON) > 0 && json.Unmarshal(videoTrackJSON, &videoTrack) == nil {
-			c.VideoBitDepth = models.NormalizeVideoBitDepth(videoTrack.BitDepth, videoTrack.PixelFormat, videoTrack.Profile)
-		}
-		if len(subtitleTracksJSON) > 0 {
-			if err := json.Unmarshal(subtitleTracksJSON, &c.SubtitleTracks); err != nil {
-				return nil, fmt.Errorf("unmarshaling subtitle tracks for file %d: %w", c.FileID, err)
-			}
-		}
-		if len(externalSubtitlesJSON) > 0 {
-			if err := json.Unmarshal(externalSubtitlesJSON, &c.ExternalSubtitles); err != nil {
-				return nil, fmt.Errorf("unmarshaling external subtitles for file %d: %w", c.FileID, err)
-			}
-		}
-		candidates = append(candidates, c)
+		candidates = append(candidates, row.candidate)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating intro marker candidates: %w", err)
@@ -548,7 +652,9 @@ func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 // can compute the same value from mf.chapters::text.
 func chaptersHash(raw []byte) string {
 	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	var text [2 * sha256.Size]byte
+	hex.Encode(text[:], sum[:])
+	return string(text[:])
 }
 
 // CountEnabledLibraries counts the enabled libraries with marker detection on
@@ -620,18 +726,30 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 // LoadArtifact returns a file's stored artifact for key whatever its status,
 // or nil when there is none.
 func (r *Repository) LoadArtifact(ctx context.Context, fileID int, key mediaartifact.Key) (*mediaartifact.Artifact, error) {
-	return r.artifacts.Load(ctx, fileID, key)
+	artifact, err := r.artifacts.Load(ctx, fileID, key)
+	if err != nil || artifact == nil {
+		return nil, err
+	}
+	return new(unpackArtifact(*artifact)), nil
 }
 
 // LoadArtifacts returns the stored artifacts for key of the given files,
 // keyed by file ID.
 func (r *Repository) LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error) {
-	return r.artifacts.LoadMany(ctx, fileIDs, key)
+	artifacts, err := r.artifacts.LoadMany(ctx, fileIDs, key)
+	if err != nil {
+		return nil, err
+	}
+	for fileID, artifact := range artifacts {
+		artifacts[fileID] = unpackArtifact(artifact)
+	}
+	return artifacts, nil
 }
 
-// UpsertArtifact stores a complete or unusable artifact.
+// UpsertArtifact stores a complete or unusable artifact, with its payload
+// packed (see packed_payload.go).
 func (r *Repository) UpsertArtifact(ctx context.Context, a mediaartifact.Artifact) error {
-	return r.artifacts.Upsert(ctx, a)
+	return r.artifacts.Upsert(ctx, packArtifact(a))
 }
 
 // RecordArtifactFailure records a failed analysis with a backed-off retry
@@ -831,7 +949,14 @@ func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState,
 	return nil
 }
 
-func effectiveAudioLanguage(tracks []models.AudioTrack) string {
+// audioTrackLanguage is what a candidate needs of a stored
+// models.AudioTrack.
+type audioTrackLanguage struct {
+	Language string `json:"language"`
+	Default  bool   `json:"default"`
+}
+
+func effectiveAudioLanguage(tracks []audioTrackLanguage) string {
 	for _, track := range tracks {
 		if track.Default && strings.TrimSpace(track.Language) != "" {
 			return strings.TrimSpace(track.Language)
@@ -843,59 +968,6 @@ func effectiveAudioLanguage(tracks []models.AudioTrack) string {
 		}
 	}
 	return ""
-}
-
-// InputSignature identifies what a season group's analysis read. It also
-// covers when the database last invalidated each file's markers: a rematch or
-// a new modification time clears the markers the analysis wrote without
-// changing anything it reads, and must send the group back to analysis. A file
-// that was never invalidated adds nothing, so its signature is the one stored
-// before invalidation times existed.
-func InputSignature(candidates []Candidate) string {
-	parts := make([]string, 0, len(candidates))
-	for _, c := range candidates {
-		part := fmt.Sprintf("%d:%s:%d:%.3f:%s:%s",
-			c.FileID,
-			c.FileHash,
-			c.FileSize,
-			c.DurationSeconds,
-			c.EpisodeID,
-			subtitleInventorySignature(c),
-		)
-		if c.MarkersInvalidatedAt != nil {
-			part += fmt.Sprintf(":invalidated=%d", c.MarkersInvalidatedAt.UnixMicro())
-		}
-		parts = append(parts, part)
-	}
-	sort.Strings(parts)
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
-	return hex.EncodeToString(sum[:])
-}
-
-func subtitleInventorySignature(candidate Candidate) string {
-	parts := make([]string, 0, len(candidate.ExternalSubtitles)+len(candidate.SubtitleTracks))
-	for _, sub := range candidate.ExternalSubtitles {
-		parts = append(parts, fmt.Sprintf("ext:%s:%s:%s:%t:%t:%t",
-			sub.Path,
-			sub.Language,
-			sub.Format,
-			sub.Forced,
-			sub.Default,
-			sub.HearingImpaired,
-		))
-	}
-	for _, track := range candidate.SubtitleTracks {
-		parts = append(parts, fmt.Sprintf("emb:%d:%s:%s:%t:%t:%t",
-			track.Index,
-			track.Language,
-			track.Codec,
-			track.Forced,
-			track.Default,
-			track.HearingImpaired,
-		))
-	}
-	sort.Strings(parts)
-	return strings.Join(parts, ",")
 }
 
 // decodeFingerprintPayload reads a stored intro fingerprint in either payload

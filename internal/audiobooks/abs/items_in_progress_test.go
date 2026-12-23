@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -47,15 +48,64 @@ func TestItemsInProgress_Unauthenticated_401(t *testing.T) {
 	}
 }
 
-// listedProgressStore returns fixed rows from ListProgressForAudiobooks and
-// looks single rows up among them.
+// The list is the 25 most recently read unfinished books the caller can see,
+// like real ABS: newer finished or inaccessible books don't use up its places.
+func TestItemsInProgressLimitCountsOnlyListedBooks(t *testing.T) {
+	const listed = 25
+	store := &inProgressStubMediaStore{byID: map[string]*models.MediaItem{}}
+	var rows []ProgressRow
+	add := func(id string, visible, finished bool) {
+		if visible {
+			store.byID[id] = &models.MediaItem{ContentID: id, Type: "audiobook", Title: id}
+		}
+		rows = append(rows, ProgressRow{UserID: "1", ContentID: id, CurrentSeconds: 60, DurationSeconds: 600, IsFinished: finished, UpdatedAt: time.Unix(int64(1000-len(rows)), 0)})
+	}
+	for i := range listed {
+		add(fmt.Sprintf("finished-%d", i), true, true)
+	}
+	add("hidden", false, false)
+	var want []string
+	for i := range listed + 1 {
+		id := fmt.Sprintf("reading-%d", i)
+		add(id, true, false)
+		want = append(want, id)
+	}
+	want = want[:listed]
+
+	h := New(Dependencies{MediaStore: store, ProgressStore: &listedProgressStore{rows: rows}})
+	rec := dispatchABSWithParams(http.MethodGet, "/api/me/items-in-progress", nil, nil, "1", "p1", h.handleItemsInProgress)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		LibraryItems []struct {
+			ID string `json:"id"`
+		} `json:"libraryItems"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	got := make([]string, 0, len(body.LibraryItems))
+	for _, item := range body.LibraryItems {
+		got = append(got, item.ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("listed %d books %v, want the %d newest unfinished ones %v", len(got), got, listed, want)
+	}
+}
+
+// listedProgressStore returns fixed rows from ListProgressForAudiobooks, up to
+// the limit like the real store, and looks single rows up among them.
 type listedProgressStore struct {
 	fakeProgressStore
 	rows []ProgressRow
 	err  error
 }
 
-func (s *listedProgressStore) ListProgressForAudiobooks(context.Context, string, string, int) ([]ProgressRow, error) {
+func (s *listedProgressStore) ListProgressForAudiobooks(_ context.Context, _, _ string, limit int) ([]ProgressRow, error) {
+	if limit > 0 && limit < len(s.rows) {
+		return s.rows[:limit], s.err
+	}
 	return s.rows, s.err
 }
 

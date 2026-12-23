@@ -209,10 +209,12 @@ var _ userstore.WatchedBatchApplier = (*interestTrackingStore)(nil)
 var _ userstore.ItemViewerStateQueuer = (*interestTrackingStore)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStore)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStore)(nil)
+var _ userstore.ImportedWatchChecker = (*interestTrackingStore)(nil)
 var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.WatchedBatchApplier = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
+var _ userstore.ImportedWatchChecker = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
 var _ userstore.FavoritesBatchUpdater = (*interestTrackingStore)(nil)
 var _ userstore.FavoritesBatchUpdater = (*interestTrackingStoreWithDevices)(nil)
@@ -480,15 +482,9 @@ func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
 	return written, completed, err
 }
 
-var _ userstore.PlaybackReportWriter = (*interestTrackingStore)(nil)
-
-func (s *interestTrackingStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) (bool, error) {
-	before := s.currentProgressState(ctx, report.ProfileID, report.MediaItemID)
-	completed, err := userstore.SavePlaybackReport(ctx, s.UserStore, report)
-	if err == nil {
-		s.queueOnTransition(report.ProfileID, report.MediaItemID, before, progressStateFromValues(report.Position, report.Duration, report.Thresholds), time.Now())
-	}
-	return completed, err
+// OrdersPlaybackSamples answers for the wrapped store, which does the write.
+func (s *interestTrackingStore) OrdersPlaybackSamples() bool {
+	return userstore.OrdersPlaybackSamples(s.UserStore)
 }
 
 var _ userstore.PlaybackStopWriter = (*interestTrackingStore)(nil)
@@ -755,6 +751,12 @@ func (s *interestTrackingStore) VisibleHistoryTimestamps(ctx context.Context, pr
 		return userstore.VisibleHistoryTimestamps(ctx, s.UserStore, profileID, mediaItemIDs, at)
 	}
 	return visibility.VisibleHistoryTimestamps(ctx, profileID, mediaItemIDs, at)
+}
+
+// CheckImportedWatches forwards the batched import comparison; without it an
+// import writes every watch again.
+func (s *interestTrackingStore) CheckImportedWatches(ctx context.Context, profileID string, watches []userstore.ImportedWatch) ([]userstore.ImportedWatchState, error) {
+	return userstore.CheckImportedWatches(ctx, s.UserStore, profileID, watches)
 }
 
 // ItemUserFlags forwards the one-statement list and played read, reporting

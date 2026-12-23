@@ -385,7 +385,7 @@ func (f *selectiveFixture) checkRestored(t *testing.T, seed selectiveSeed, repor
 	}
 	// The restored artwork's objects are registered with the revision
 	// collector under their exact manifest.
-	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(object_keys)`, seed.artwork); n != 1 {
+	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(published_keys)`, seed.artwork); n != 1 {
 		t.Fatalf("restored artwork has %d revision registrations with its manifest, want 1", n)
 	}
 	// Each library membership is back in its own group, through its mapped
@@ -615,8 +615,9 @@ func TestRestoreNeverSendsLiveSecretsToARestoredAddressDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item := reportItem(t, report, SectionSettings, pageEmail); item.Outcome != OutcomeRestored {
-		t.Fatalf("email page = %+v", item)
+	outcomes := []ReportSetting{{enabled, SettingCleared}, {host, SettingRestored}, {password, SettingCleared}}
+	if item := reportItem(t, report, SectionSettings, pageEmail); item.Outcome != OutcomeRestored || !slices.Equal(item.Settings, outcomes) {
+		t.Fatalf("email page = %+v, want restored with settings %+v", item, outcomes)
 	}
 	for key, want := range map[string]string{host: "smtp.backup.example", password: "", enabled: "false"} {
 		if got, _ := f.settings.Get(ctx, key); got != want {
@@ -701,8 +702,10 @@ func TestRestoreLeavesOutSettingsTheEnvironmentSetsDB(t *testing.T) {
 	if report, err = f.restore(t, source.ID, preview.Digest, selection, &testFence{pool: f.pool}); err != nil {
 		t.Fatal(err)
 	}
-	if item := reportItem(t, report, SectionSettings, "general"); item.Outcome != OutcomeLeftOut || item.Reason != ReasonManagedByEnvironment {
-		t.Fatalf("general page = %+v, want left out, managed_by_environment", item)
+	outcomes := []ReportSetting{{name, SettingManagedByEnvironment}}
+	if item := reportItem(t, report, SectionSettings, "general"); item.Outcome != OutcomeLeftOut || item.Reason != ReasonManagedByEnvironment ||
+		!slices.Equal(item.Settings, outcomes) {
+		t.Fatalf("general page = %+v, want left out, managed_by_environment, with settings %+v", item, outcomes)
 	}
 }
 
