@@ -97,7 +97,7 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 	}
 }
 
-// gateChain is the ordered gate list for a class. The order is the v1
+// buildGateChain is the ordered gate list for a class. The order is the v1
 // router's authenticated group (internal/api/router.go): auth, then the
 // origin gate (what a session another app's key opened may do, from the
 // operation's OriginDecisions; it has no v1 counterpart), then the demo
@@ -112,10 +112,6 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 // request without X-Profile-Id on a household with a limited profile is
 // refused before any permission gate or handler sees it. The second result
 // names the first gate the wiring lacks.
-func gateChain(deps Dependencies, class Class, permission string, origins OriginDecisions, libraryScoped, demoRestricted, profileOptional, household bool, bucket string) ([]func(http.Handler) http.Handler, string) {
-	return buildGateChain(deps, class, permission, origins, libraryScoped, demoRestricted, profileOptional, household, bucket, false)
-}
-
 func buildGateChain(deps Dependencies, class Class, permission string, origins OriginDecisions, libraryScoped, demoRestricted, profileOptional, household bool, bucket string, mediaDelivery bool) ([]func(http.Handler) http.Handler, string) {
 	if class == ClassPublic {
 		// A public operation with a named budget runs the per-endpoint
