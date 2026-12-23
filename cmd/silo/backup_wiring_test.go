@@ -295,6 +295,11 @@ func TestEnvBackupSettingsOverlayStored(t *testing.T) {
 			env:    map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "maybe"},
 			want:   map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false"},
 		},
+		"an invalid one keeps a stored on": {
+			stored: "true",
+			env:    map[string]string{"SILO_BACKUP_BEFORE_UPGRADE": "maybe"},
+			want:   map[string]string{"backup.enabled": "true", "backup.before_upgrade": "true"},
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
