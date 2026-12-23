@@ -105,16 +105,16 @@ var errMoveDiscoveryFailed = errors.New("looking up the moved file's source fail
 // A failed repair, rejected identity write or failed move invalidates the
 // tallies that counted that file. Keep unrelated roots and groups eligible.
 type scanWriteConflicts struct {
-	mu                       sync.Mutex
-	moveSources              []string
-	rejectedPaths            []string
-	roots, locations, groups map[string]bool
+	mu                sync.Mutex
+	moveSources       []string
+	rejectedPaths     []string
+	locations, groups map[string]bool
 	// movesUnsettled reports a relink that failed before it found its
 	// source, so this walk cannot show that any held move was abandoned.
 	movesUnsettled bool
 }
 
-func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
+func (c *scanWriteConflicts) record(err error, group fileGroupAssignment) {
 	unsettled := errors.Is(err, errMoveDiscoveryFailed)
 	move, failedMove := errors.AsType[*moveRecoveryError](err)
 	if !unsettled && !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
@@ -128,12 +128,10 @@ func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssig
 		c.moveSources = append(c.moveSources, move.source)
 	}
 	if c.locations == nil {
-		c.roots = make(map[string]bool)
 		c.locations = make(map[string]bool)
 		c.groups = make(map[string]bool)
 	}
 	c.rejectedPaths = append(c.rejectedPaths, group.RepresentativePath)
-	c.roots[root] = true
 	c.locations[group.ObservedRootPath] = true
 	c.groups[group.ContentGroupKey] = true
 }
@@ -141,7 +139,7 @@ func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssig
 // A rejected file may have joined another group in this walk. Its new
 // group also has a stale tally, but other corrections at the same location
 // must still be published. Check only rejected paths after the workers finish.
-func (c *scanWriteConflicts) exclude(ctx context.Context, repo *FileRepository, folderID int, roots *rootInferenceResult, groups *groupInferenceResult) error {
+func (c *scanWriteConflicts) exclude(ctx context.Context, repo *FileRepository, folderID int, groups *groupInferenceResult) error {
 	if len(c.rejectedPaths) == 0 {
 		return nil
 	}
@@ -150,15 +148,11 @@ func (c *scanWriteConflicts) exclude(ctx context.Context, repo *FileRepository, 
 		return fmt.Errorf("checking membership after scan conflicts: %w", err)
 	}
 	for _, file := range current {
-		c.roots[file.CanonicalRootPath] = true
 		if file.ObservedRootPath != "" {
 			c.locations[file.ObservedRootPath] = true
 		}
 		c.groups[file.ContentGroupKey] = true
 	}
-	roots.Snapshots = slices.DeleteFunc(roots.Snapshots, func(r models.ScannedMediaRoot) bool {
-		return c.roots[r.RootPath]
-	})
 	groups.Locations = slices.DeleteFunc(groups.Locations, func(l models.ObservedMediaLocation) bool {
 		return c.locations[l.ObservedRootPath]
 	})

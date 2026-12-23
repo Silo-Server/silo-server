@@ -38,9 +38,6 @@ func TestScanFileKeepsSharedSnapshotsDB(t *testing.T) {
 	var lastSeen time.Time
 	check := func() {
 		t.Helper()
-		if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 3 {
-			t.Errorf("root file count = %d, want 3", got)
-		}
 		location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
 		if err != nil || location == nil {
 			t.Fatalf("read location: %v, %v", location, err)
@@ -620,7 +617,7 @@ func TestScanFileOverlappingGroupChangeDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folder.ID)); err != nil {
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_groups"), snapshotFolderLockArg(folder.ID)); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -1250,17 +1247,17 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error { return scan.ScanFile(ctx, next, folder) })
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, next, folder) })
 	after, err := scan.fileRepo.GetByPath(ctx, next)
 	if err != nil || after.ID != before.ID {
 		t.Fatalf("rename did not commit the original file row: %v", err)
 	}
 	// Retrying the pending check alone must not rewrite the file identity.
 	paths := []string{next}
-	roots := inferRootAssignments(paths, folder.Type, folder.ID, nil, folder.Paths...)
-	inferred := inferGroupAssignments(paths, folder.Type, folder.ID, roots.Assignments, nil)
+	roots := newScanRootInference(folder.Type, folder.Paths...).add(paths)
+	inferred := inferGroupAssignments(paths, folder.Type, folder.ID, roots, nil)
 	action, reasons, err := scan.processFile(ctx, next, folder, map[string]*scanStateFile{next: scanStateFromMediaFile(after)}, nil,
-		roots.Assignments[next], inferred.Assignments[next], newExternalSubtitleDirCache(folder.Type), "retry")
+		roots[next], inferred.Assignments[next], newExternalSubtitleDirCache(folder.Type), "retry")
 	if err != nil || action != actionUnchanged {
 		t.Fatalf("provider-only retry changed the file: %v %v %v", action, reasons, err)
 	}
@@ -1270,7 +1267,7 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 	if err := os.Rename(next, final); err != nil {
 		t.Fatal(err)
 	}
-	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error {
 		_, err := scan.ScanFolder(ctx, folder)
 		return err
 	})
@@ -1304,6 +1301,16 @@ func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, ta
 	if err := <-done; err == nil {
 		t.Fatal("scan succeeded while the snapshot lock was held")
 	}
+	// The canceled write is already queued on the server. Released too early,
+	// the lock would let it commit after all.
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for waiting := true; waiting; <-poll.C {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`,
+			backendPID(t, tx)).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -1317,15 +1324,12 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 	writeRelinkTestMedia(t, episode, 1)
 	writeRelinkTestMedia(t, filepath.Join(show, "Season 1", "Show S01E02.mkv"), 2)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
-	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error {
 		_, err := scan.ScanFolder(ctx, folder)
 		return err
 	})
 	if err := scan.ScanFile(ctx, episode, folder); err != nil {
 		t.Fatal(err)
-	}
-	if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
-		t.Errorf("want both episodes at the show root, got %d", got)
 	}
 	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ObservedFileCount != 2 {
 		t.Errorf("want one group with both episodes, got %+v", groups)
@@ -1342,7 +1346,7 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 		writeRelinkTestMedia(t, untagged, 1)
 		writeRelinkTestMedia(t, filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv"), 2)
 		pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
-		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error {
 			_, err := scan.ScanFolder(ctx, folder)
 			return err
 		})
@@ -1362,7 +1366,7 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 		writeRelinkTestMedia(t, clean, 1)
 		writeRelinkTestMedia(t, filepath.Join(dir, "Soul on Fire (2025).mkv"), 2)
 		pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
-		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error {
 			_, err := scan.ScanFolder(ctx, folder)
 			return err
 		})
@@ -1438,8 +1442,8 @@ func checkStaleGroupWrites(t *testing.T, scan *Scanner, folder *models.MediaFold
 		t.Fatal(err)
 	}
 	files := []string{other}
-	roots := inferRootAssignments(files, folder.Type, folder.ID, nil, folder.Paths...)
-	stale := inferGroupAssignments(files, folder.Type, folder.ID, roots.Assignments, overrides)
+	roots := newScanRootInference(folder.Type, folder.Paths...).add(files)
+	stale := inferGroupAssignments(files, folder.Type, folder.ID, roots, overrides)
 	// A subtree scan loaded the file before the move and now tries
 	// to apply the override without recording a departure.
 	for _, mode := range []string{"identity", "full upsert"} {
@@ -1448,7 +1452,7 @@ func checkStaleGroupWrites(t *testing.T, scan *Scanner, folder *models.MediaFold
 			previous.FileSize-- // Changed bytes force a fresh probe.
 		}
 		_, _, err := scan.processFile(ctx, other, folder, map[string]*scanStateFile{other: previous}, nil,
-			roots.Assignments[other], stale.Assignments[other], newExternalSubtitleDirCache(folder.Type), "")
+			roots[other], stale.Assignments[other], newExternalSubtitleDirCache(folder.Type), "")
 		if err == nil {
 			t.Errorf("stale %s write replaced a pending departure", mode)
 		}
@@ -1461,7 +1465,7 @@ func checkStaleGroupWrites(t *testing.T, scan *Scanner, folder *models.MediaFold
 	if ok, err := scan.fileRepo.RetitleMovedFile(ctx, held, target); err != nil || ok {
 		t.Fatalf("stale retitle changed the source: %v, %v", ok, err)
 	}
-	if err := seedFileSnapshots(ctx, scan.fileRepo.Pool(), folder, roots.Snapshots, stale, nil, "earlier-scan", true); err != nil {
+	if err := seedFileSnapshots(ctx, scan.fileRepo.Pool(), folder, stale, nil, "earlier-scan", true); err != nil {
 		t.Fatal(err)
 	}
 }

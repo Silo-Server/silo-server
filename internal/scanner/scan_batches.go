@@ -68,10 +68,6 @@ func (s *Scanner) newScopeRun(
 	reconcileRoots []string,
 	totalFiles int,
 ) (*scopeRun, error) {
-	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, reconcileRoots)
-	if err != nil {
-		return nil, fmt.Errorf("loading root overrides: %w", err)
-	}
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("loading identity overrides: %w", err)
@@ -86,19 +82,19 @@ func (s *Scanner) newScopeRun(
 		folder:         folder,
 		scope:          firstScope(reconcileRoots),
 		totalFiles:     totalFiles,
-		roots:          newScanRootInference(folder.Type, folder.ID, rootOverrides, folder.Paths...),
+		roots:          newScanRootInference(folder.Type, folder.Paths...),
 		groups:         newScanGroupInference(folder.Type, folder.ID, identityOverrides),
 		groupOverrides: groupOverrides,
 		subtitleCache:  subtitleCache,
 	}, nil
 }
 
-// inference returns the scope's root and group snapshots, covering every batch
+// inference returns the scope's roots and group snapshots, covering every batch
 // loaded so far.
-func (run *scopeRun) inference() (rootInferenceResult, groupInferenceResult) {
+func (run *scopeRun) inference() ([]RootObservation, groupInferenceResult) {
 	groupInference := run.groups.result()
 	applyGroupOverrides(&groupInference, run.groupOverrides)
-	return run.roots.result(), groupInference
+	return run.roots.observations(), groupInference
 }
 
 func (run *scopeRun) progress(phase, message string) ProgressUpdate {
@@ -308,7 +304,6 @@ func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile, 
 // to the scope's tallies, and reads the batch's cataloged scan state.
 func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []string) (*scanBatch, error) {
 	rootAssignments := run.roots.add(paths)
-	s.logRootInferenceDisagreements(rootAssignments)
 	groupAssignments := run.groups.add(paths, rootAssignments)
 
 	existing, err := s.fileRepo.GetScanStateByFolderAndPaths(ctx, run.folder.ID, paths)
@@ -336,7 +331,7 @@ func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob
 	action, updateReasons, processErr := s.processFileWithRetry(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
-		run.conflicts.record(processErr, batch.rootAssignments[path].RootPath, batch.groupAssignments[path])
+		run.conflicts.record(processErr, batch.groupAssignments[path])
 		run.errorCount.Add(1)
 		return
 	}
