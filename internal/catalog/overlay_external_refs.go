@@ -230,9 +230,11 @@ func (c *OverlayRefResolver) scanSluggedTMDBMatches(ctx context.Context, query s
 }
 
 // OverlayAccessScope projects a catalog AccessFilter into overlays.AccessScope.
+// A playback-quality ceiling is not an access boundary, so it does not narrow
+// the scope: rank badges keep their numbers.
 func OverlayAccessScope(f AccessFilter) overlays.AccessScope {
 	return overlays.AccessScope{
-		NarrowsCatalog:      f.NarrowsCatalog(),
+		NarrowsCatalog:      f.ForPersonalRecords().NarrowsCatalog(),
 		HasAllowedLibraries: f.AllowedLibraryIDs != nil,
 		AllowedLibraryIDs:   f.AllowedLibraryIDs,
 		DisabledLibraryIDs:  f.DisabledLibraryIDs,

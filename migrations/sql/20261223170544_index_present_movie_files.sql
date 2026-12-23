@@ -2,8 +2,9 @@
 -- A viewer with a playback-quality ceiling is not offered a movie with no
 -- present file within it, so each of their listings, counts and filter values
 -- checks the movies' files (catalog.moviePlayableUnderCeilingSQL). This index
--- holds only movie files, with the two columns the check reads, so the check
--- never reads the table or steps over episode files.
+-- holds the present files that name no episode, with the two columns the check
+-- reads, so the check skips episode files and rarely reads the table. Files of
+-- books and extras name no episode either, so they are in it too.
 
 -- +goose Up
 -- Dropping first clears an invalid index left by an interrupted run.

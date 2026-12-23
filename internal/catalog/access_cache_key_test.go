@@ -158,3 +158,14 @@ func TestAccessScopeCacheKeySeparatesPlaybackQualityCeilings(t *testing.T) {
 		t.Error("viewers with different library access share a narrowed entry")
 	}
 }
+
+// A playback-quality ceiling hides movies but is not an access boundary, so
+// rank badges keep their numbers for a viewer whose only limit is a ceiling.
+func TestOverlayAccessScopeIgnoresTheQualityCeiling(t *testing.T) {
+	if OverlayAccessScope(AccessFilter{MaxPlaybackQuality: "1080p"}).NarrowsCatalog {
+		t.Error("a quality ceiling alone narrows the overlay scope")
+	}
+	if !OverlayAccessScope(AccessFilter{MaxPlaybackQuality: "1080p", AllowedLibraryIDs: []int{1}}).NarrowsCatalog {
+		t.Error("a library limit under a ceiling does not narrow the overlay scope")
+	}
+}

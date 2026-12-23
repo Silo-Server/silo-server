@@ -496,7 +496,7 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 
 	hdLibrary, uhdLibrary := seedQualityCeilingMovies(t, pool, prefix, word)
 
-	all := []string{id("both"), id("hd-elsewhere"), id("hd-missing"), id("uhd-only")}
+	all := []string{id("both"), id("hd-elsewhere"), id("hd-linked"), id("hd-missing"), id("uhd-only")}
 	// A hand-picked collection in the 4K library holding every movie.
 	stored := prefix + "-stored"
 	batchEquivExec(t, pool, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, stored, uhdLibrary)
@@ -518,8 +518,8 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 	}{
 		{"no ceiling", AccessFilter{AllowedLibraryIDs: viewerLibraries}, all},
 		{"4k ceiling", AccessFilter{MaxPlaybackQuality: "4k", AllowedLibraryIDs: viewerLibraries}, all},
-		{"1080p ceiling", AccessFilter{MaxPlaybackQuality: "1080p", AllowedLibraryIDs: viewerLibraries}, []string{id("both")}},
-		{"1080p ceiling with every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("hd-elsewhere")}},
+		{"1080p ceiling", AccessFilter{MaxPlaybackQuality: "1080p", AllowedLibraryIDs: viewerLibraries}, []string{id("both"), id("hd-linked")}},
+		{"1080p ceiling with every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("hd-elsewhere"), id("hd-linked")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Scoping a read to the 4K library narrows which titles list, not
@@ -613,13 +613,13 @@ func assertStoredCollectionUnderCeiling(t *testing.T, pool *pgxpool.Pool, stored
 	if count != len(want) {
 		t.Errorf("stored collection count = %d, want %d", count, len(want))
 	}
-	// Its generated poster uses only the posters of members it lists.
+	// Its generated poster uses only the posters of the first members it lists.
 	sources, err := collections.ListCollectionCollageSources(t.Context(), []string{stored}, filter)
 	if err != nil {
 		t.Fatalf("stored collection collage sources: %v", err)
 	}
 	var posters []string
-	for _, member := range want {
+	for _, member := range want[:min(len(want), CollectionCollageSourceLimit)] {
 		posters = append(posters, "/"+member+".jpg")
 	}
 	got := slices.Sorted(slices.Values(sources[stored]))
@@ -641,11 +641,12 @@ func assertContentIDs(t *testing.T, name string, items []*models.MediaItem, tota
 	}
 }
 
-// seedQualityCeilingMovies seeds four movies titled "<word> <name>" with
+// seedQualityCeilingMovies seeds five movies titled "<word> <name>" with
 // content IDs "<prefix>-<name>" across a 1080p library, a 4K library and a
 // third library: "both" has a 1080p and a 4K copy, "uhd-only" only a 4K one,
 // "hd-missing" a missing 1080p copy, and "hd-elsewhere" its 1080p copy in the
-// third library.
+// third library. "hd-linked" is like "both", but its files still name an
+// episode, as after a group override turns an unmatched series into a movie.
 func seedQualityCeilingMovies(t *testing.T, pool *pgxpool.Pool, prefix, word string) (hdLibrary, uhdLibrary int) {
 	t.Helper()
 	ctx := t.Context()
@@ -674,6 +675,7 @@ func seedQualityCeilingMovies(t *testing.T, pool *pgxpool.Pool, prefix, word str
 		{"uhd-only", []file{{uhdLibrary, "2160p", false}}},
 		{"hd-missing", []file{{hdLibrary, "1080p", true}, {uhdLibrary, "2160p", false}}},
 		{"hd-elsewhere", []file{{otherLibrary, "1080p", false}, {uhdLibrary, "2160p", false}}},
+		{"hd-linked", []file{{hdLibrary, "1080p", false}, {uhdLibrary, "2160p", false}}},
 	}
 	for _, movie := range movies {
 		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $2, 'released', ARRAY[$1])`, id(movie.name), word+" "+movie.name)
@@ -683,6 +685,9 @@ func seedQualityCeilingMovies(t *testing.T, pool *pgxpool.Pool, prefix, word str
 				id(movie.name), f.library, fmt.Sprintf("/%s/%s-%d.mkv", prefix, movie.name, i), f.resolution, f.missing)
 		}
 	}
+	linked := id("hd-linked")
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, linked+"-episode", linked)
+	batchEquivExec(t, pool, `UPDATE media_files SET episode_id = $1 WHERE content_id = $2`, linked+"-episode", linked)
 
 	return hdLibrary, uhdLibrary
 }
