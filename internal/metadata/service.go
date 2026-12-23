@@ -211,7 +211,8 @@ type metadataSeasonRepo interface {
 type metadataItemLocalizationRepo interface {
 	Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error)
 	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity) (bool, error)
-	ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error
+	UpsertTitlesForIdentity(ctx context.Context, contentID string, titles []catalog.LocalizedTitle, identity catalog.ItemIdentity) error
+	ClearMatchText(ctx context.Context, contentID string, keepText bool) error
 }
 
 type metadataSeasonLocalizationRepo interface {
@@ -3066,6 +3067,10 @@ func mergePreferredTitleMetadata(accumulator, result *MetadataResult, language, 
 		return
 	}
 	if attributeAliases {
+		for _, localized := range result.LocalizedTitles {
+			localized.Provider = provider
+			accumulator.LocalizedTitles = append(accumulator.LocalizedTitles, localized)
+		}
 		if accumulator.titleAliasProviders == nil {
 			accumulator.titleAliasProviders = make(map[string]bool)
 		}
@@ -3129,6 +3134,18 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 		}
 		byProvider[provider] = append(byProvider[provider], models.MediaItemAlias{
 			ContentID: contentID, Title: alias.Title, Language: alias.Language, Kind: alias.Kind, Provider: provider,
+		})
+	}
+	// A viewer searches for the title they see. Search matches the text alone,
+	// so a title that several languages share is listed once.
+	for _, localized := range result.LocalizedTitles {
+		if slices.ContainsFunc(byProvider[localized.Provider], func(listed models.MediaItemAlias) bool {
+			return strings.EqualFold(listed.Title, localized.Title)
+		}) {
+			continue
+		}
+		byProvider[localized.Provider] = append(byProvider[localized.Provider], models.MediaItemAlias{
+			ContentID: contentID, Title: localized.Title, Language: localized.Language, Kind: titleAliasKindLocalized, Provider: localized.Provider,
 		})
 	}
 	for provider, complete := range result.titleAliasProviders {
@@ -3483,9 +3500,12 @@ func (s *MetadataService) mergeAndPersist(
 		dropForeignText(&accumulator.Tagline, &accumulator.taglineLanguage, req.Language)
 		dropForeignChildText(seasons, episodes, req.Language)
 	}
-	// Whether the providers listed any people, before the merge below folds
-	// the stored item into the accumulator.
+	// Whether the providers listed any people, and the titles they sent, before
+	// the merge below folds the stored item into the accumulator.
 	providersListPeople := len(accumulator.People) > 0
+	// The original title is its language's, for want of a localized one.
+	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
+		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
 	// The merge below replaces accumulator with the stored item, whose text is
 	// in the canonical language; a non-canonical write keeps the text it
 	// fetched in req.Language for the localization row.
@@ -3736,7 +3756,7 @@ func (s *MetadataService) mergeAndPersist(
 		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
 		}
-		clearLocalizations = &localizationClear{keepTitle: isFieldLocked(locked, FieldName), keepText: isFieldLocked(locked, FieldOverview)}
+		clearLocalizations = &localizationClear{keepText: isFieldLocked(locked, FieldOverview)}
 	}
 	// A non-canonical write puts the text in localization rows, so the base row
 	// does not show what the match read from the files: it records nothing.
@@ -3857,6 +3877,10 @@ func (s *MetadataService) mergeAndPersist(
 		copiesOf := accumulator
 		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
 			copiesOf = nil
+		} else if existingLoc != nil && !req.enrichmentOnly && !fetchedText.TitleIsFallback && strings.TrimSpace(fetchedText.Title) != "" {
+			// A refresh in another language can have filled this title
+			// (persistLocalizedTitles). This library's own replaces it.
+			existingLoc.Title, existingLoc.SortTitle = "", ""
 		}
 		loc := buildItemLocalizationRecord(
 			existingLoc, contentID, req.Language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
@@ -3875,6 +3899,15 @@ func (s *MetadataService) mergeAndPersist(
 		} else {
 			slog.InfoContext(ctx, "metadata: skipped a localization fetched under provider IDs the item no longer holds", "component", "metadata",
 				"content_id", contentID, "language", req.Language)
+		}
+	}
+
+	if s.itemLocalizationRepo != nil && (contentType == matchContentTypeMovie || contentType == matchContentTypeSeries) {
+		// A local re-apply asks no provider, so an NFO's original title doesn't
+		// replace what they sent.
+		replace := mergeMode == MergeReplaceUnlocked && !req.localReapply
+		if err := s.persistLocalizedTitles(ctx, item, providerTitles, req.Language, replace); err != nil {
+			return nil, err
 		}
 	}
 
@@ -4021,9 +4054,9 @@ func (s *MetadataService) mergeAndPersist(
 }
 
 // localizationClear is the itemWriteSteps step that empties a corrected
-// item's localized text and artwork; keepTitle and keepText hold the fields an
-// admin locked.
-type localizationClear struct{ keepTitle, keepText bool }
+// item's localized text and artwork; keepText holds the descriptions an admin
+// locked.
+type localizationClear struct{ keepText bool }
 
 // creditsUnlisted reports whether the merged item lists no credits and a lock
 // holds neither group, so the stored credits have to go.
@@ -4111,7 +4144,7 @@ func (s *MetadataService) persistItemAndProviderIDs(
 	// Without a transaction the clear goes first: if it fails, the identity
 	// stays as it was and a retry is still a correction that clears.
 	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
-		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepText); err != nil {
 			return "", err
 		}
 	}
@@ -4284,7 +4317,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if lc := steps.clearLocalizations; lc != nil {
-		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepText); err != nil {
 			return err
 		}
 	}

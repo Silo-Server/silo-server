@@ -5,6 +5,7 @@
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestExcludedCustomTagsHideTitlesPostgres
 ./internal/catalog TestCustomTagsSurviveMetadataRefreshPostgres
+./internal/catalog TestUpsertTitlesForIdentityDB
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB

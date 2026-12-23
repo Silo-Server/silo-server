@@ -473,8 +473,9 @@ so a `complete` refresh of a movie or series ends like `reset` does: every
 unlocked field other than the title and artwork, the credits and the rating
 sources get the providers' values, empty when no provider has one. Unlike
 `reset`, it keeps `locked_fields` and the values they hold. It clears only the
-base row: the localization rows keep their text in other languages, including
-text the removed match wrote, and a library whose metadata language isn't the
+base row: the localization rows keep their descriptions in other languages,
+including text the removed match wrote, and take only the titles the providers
+send for them. A library whose metadata language isn't the
 item's own keeps the base row's overview and tagline, as `reset` does. When a
 provider in the chain fails to answer (the failures that fail a reset, and also an
 enrichment provider whose key is rejected), it ends with a quick refresh instead
@@ -495,7 +496,10 @@ episode's localization row after the reset. A reset of an item pinned unmatched 
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. A season
+any refresh does, and keeps the base row's title, overview and tagline. Any
+refresh of a movie or series also stores the titles its providers send in other
+languages in those rows, unless the item's title is locked: a scheduled refresh
+fills missing ones, and a manual one replaces them. A season
 or episode is rewritten instead when its base text is in that language, or is
 only a numbered title and either no library uses the series' own language or
 the library's language is `metadata.fallback_language`. When

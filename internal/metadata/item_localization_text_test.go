@@ -34,7 +34,22 @@ func (r *fakeItemLocalizationRepo) UpsertForIdentity(_ context.Context, loc *mod
 	return true, nil
 }
 
-func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID string, keepTitle, keepText bool) error {
+func (r *fakeItemLocalizationRepo) UpsertTitlesForIdentity(_ context.Context, contentID string, titles []catalog.LocalizedTitle, _ catalog.ItemIdentity) error {
+	for _, title := range titles {
+		key := contentID + "/" + title.Language
+		row := r.rows[key]
+		if row == nil {
+			row = &models.MediaItemLocalization{ContentID: contentID, Language: title.Language}
+			r.rows[key] = row
+		}
+		if title.Replace || row.Title == "" {
+			row.Title, row.SortTitle = title.Title, title.SortTitle
+		}
+	}
+	return nil
+}
+
+func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID string, keepText bool) error {
 	if r.clearErr != nil {
 		return r.clearErr
 	}
@@ -42,9 +57,7 @@ func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID s
 		if row.ContentID != contentID {
 			continue
 		}
-		if !keepTitle {
-			row.Title, row.SortTitle = "", ""
-		}
+		row.Title, row.SortTitle = "", ""
 		if !keepText {
 			row.Overview, row.Tagline = "", ""
 		}
@@ -174,4 +187,43 @@ func modeMergeMode(mode RefreshMode) MergeMode {
 		return MergeReplaceUnlocked
 	}
 	return MergeFillEmpty
+}
+
+// A refresh in the item's own language also stores the titles the providers
+// sent in other languages. A library in one of those languages still sets its
+// own title there, which an NFO can supply, and a later refresh elsewhere
+// leaves that alone.
+func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
+	h, locs := sharedItemHarness(t, "en", "The Show", "English overview.", "")
+	h.libraryRepo.setMetadataLanguages("series-shared", []string{"en", "fr"}, nil)
+	refresh := func(mode RefreshMode, language, title string) {
+		t.Helper()
+		// Through the fold, which is where two regions' shared title was lost.
+		result := &MetadataResult{ProviderIDs: map[string]string{}}
+		foldProviderResult(result, &MetadataResult{
+			HasMetadata: true, Title: title, TitleLanguage: language, Overview: "Text.",
+			LocalizedTitles: []TitleAlias{
+				{Title: "La Série", Language: "fr-FR"}, {Title: "劇集", Language: "zh-CN"}, {Title: "劇集", Language: "zh-TW"},
+			},
+		}, language, "tmdb", false, nil)
+		refreshShared(t, h, mode, language, result)
+	}
+	check := func(step string, want map[string]string) {
+		t.Helper()
+		for language, title := range want {
+			row, err := locs.Get(t.Context(), "series-shared", language)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row == nil || row.Title != title {
+				t.Errorf("%s: %s row = %+v, want the title %s", step, language, row, title)
+			}
+		}
+	}
+	refresh(ModeManualRefresh, "en", "The Show")
+	check("English refresh", map[string]string{"fr": "La Série", "zh-Hans": "劇集", "zh-Hant": "劇集"})
+	refresh(ModeInitialMatch, "fr", "Titre NFO")
+	check("French library's match", map[string]string{"fr": "Titre NFO"})
+	refresh(ModeManualRefresh, "en", "The Show")
+	check("English refresh after it", map[string]string{"fr": "Titre NFO"})
 }

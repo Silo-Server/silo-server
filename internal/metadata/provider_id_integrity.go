@@ -503,7 +503,7 @@ type conflictMerge struct {
 // canonicalizeMediaItemReferencesTx copies them onto the item kept.
 func (m conflictMerge) clearSource(ctx context.Context, tx pgx.Tx, sourceID string) error {
 	if lc := m.clearSourceLocalizations; lc != nil {
-		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepTitle, lc.keepText)
+		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepText)
 	}
 	return nil
 }
@@ -1011,7 +1011,18 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			       poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path, created_at, NOW()
 			FROM media_item_localizations
 			WHERE content_id = $1
-			ON CONFLICT (content_id, language) DO NOTHING`},
+			-- A refresh stores titles in every language, so the target usually has
+			-- a row that holds nothing else. It takes what it lacks from the source.
+			ON CONFLICT (content_id, language) DO UPDATE SET
+				title = COALESCE(NULLIF(media_item_localizations.title, ''), EXCLUDED.title),
+				sort_title = CASE WHEN COALESCE(media_item_localizations.title, '') = ''
+					THEN EXCLUDED.sort_title ELSE media_item_localizations.sort_title END,
+				overview = COALESCE(NULLIF(media_item_localizations.overview, ''), EXCLUDED.overview),
+				overview_source = CASE WHEN COALESCE(media_item_localizations.overview, '') = ''
+					THEN EXCLUDED.overview_source ELSE media_item_localizations.overview_source END,
+				tagline = COALESCE(NULLIF(media_item_localizations.tagline, ''), EXCLUDED.tagline),
+				tagline_source = CASE WHEN COALESCE(media_item_localizations.tagline, '') = ''
+					THEN EXCLUDED.tagline_source ELSE media_item_localizations.tagline_source END`},
 	{"delete source localizations", `DELETE FROM media_item_localizations WHERE content_id = $1`},
 	{"dedupe people", `
 			DELETE FROM item_people src

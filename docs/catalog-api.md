@@ -2200,6 +2200,28 @@ support before enabling it. Provider downloads, theme videos, uploads, remote
 URLs, and HLS theme transcoding are outside this local-file capability. No V1
 route or V1 item-detail shape changes.
 
+## Localized titles
+
+A refresh of a movie or series stores the title its providers give for every
+language, not only the library's, so a profile whose metadata language differs
+from the library's reads the title released in it. Titles are never translated
+by AI. The localized title arrives in the ordinary `title` field, wherever that
+field is localized.
+
+- A region a profile can pick, such as `pt-BR` or `fr-CA`, uses its own title,
+  or the language's when it has none. Traditional Chinese (`zh-Hant`) doesn't
+  use the Simplified title.
+- The original title serves its own language when no provider has a localized
+  one.
+- With no title for the profile's language, or with the item's title locked by
+  an administrator, `title` is the item's own.
+- An item refreshed before this release gains its titles on its next refresh. A
+  scheduled refresh fills missing titles. A manual one also replaces them,
+  except in a language another of the item's libraries uses: that library's own
+  refresh sets the title there. A title the providers no longer send stays.
+
+Seasons and episodes have titles only in the languages of their libraries.
+
 ## Description translation
 
 Silo can translate descriptions with an AI model into a profile's metadata

@@ -1,10 +1,13 @@
 package catalog
 
 import (
+	"maps"
 	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // localizationTestPool opens one connection, so the temp tables a test creates
@@ -39,20 +42,16 @@ func TestClearMatchTextDB(t *testing.T) {
 			backdrop_path, backdrop_thumbhash, logo_path, overview_source, tagline_source)
 		VALUES ('fixed', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('fixed', 'de', 'Falsch', 'falsch', 'Manuell', 'Maschine', 'poster.jpg', '', '', '', 'poster.jpg', 'manual', 'ai'),
-		       ('titlelock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('textlock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('other', 'fr', 'Autre', 'autre', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'provider');
 	`); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewMediaItemLocalizationRepository(pool)
-	if err := repo.ClearMatchText(t.Context(), "fixed", false, false); err != nil {
+	if err := repo.ClearMatchText(t.Context(), "fixed", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ClearMatchText(t.Context(), "titlelock", true, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.ClearMatchText(t.Context(), "textlock", false, true); err != nil {
+	if err := repo.ClearMatchText(t.Context(), "textlock", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +61,6 @@ func TestClearMatchTextDB(t *testing.T) {
 	}{
 		{"fixed", "fr", [6]string{"", "", "", "provider", "", "provider"}},
 		{"fixed", "de", [6]string{"", "", "Manuell", "manual", "", "provider"}},
-		{"titlelock", "fr", [6]string{"Mauvais", "mauvais", "", "provider", "", "provider"}},
 		{"textlock", "fr", [6]string{"", "", "Résumé", "provider", "Accroche", "ai"}},
 		{"other", "fr", [6]string{"Autre", "autre", "Résumé", "provider", "Accroche", "provider"}},
 	} {
@@ -81,5 +79,76 @@ func TestClearMatchTextDB(t *testing.T) {
 		if got.PosterPath != wantArt || got.LogoPath != wantArt {
 			t.Errorf("%s/%s: poster = %q, logo = %q, want %q", tc.id, tc.language, got.PosterPath, got.LogoPath, wantArt)
 		}
+	}
+}
+
+// Titles the providers sent in other languages fill the item's rows without
+// touching what else a row holds, and never against a locked title or for a
+// match the item no longer has. A title locked later shows in every language.
+func TestUpsertTitlesForIdentityDB(t *testing.T) {
+	pool := localizationTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING DEFAULTS);
+		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id, locked_fields)
+		VALUES ('open', 'movie', 'The Godfather', 'matched', '{}', '238', '{}'),
+		       ('locked', 'movie', 'My Title', 'matched', '{}', '238', ARRAY[0]);
+		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, overview_source,
+			poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path)
+		VALUES ('open', 'de', '', '', 'KI-Text.', '', 'ai', '', '', '', '', ''),
+		       ('open', 'it', 'Vecchio', 'Vecchio', '', '', 'provider', '', '', '', '', ''),
+		       ('open', 'nl', 'Oud', 'Oud', '', '', 'provider', '', '', '', '', '');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewMediaItemLocalizationRepository(pool)
+	titles := []LocalizedTitle{
+		{Language: "fr", Title: "Le Parrain", SortTitle: "Parrain"}, {Language: "de", Title: "Der Pate", SortTitle: "Pate"}, {Language: "it", Title: "Il padrino", SortTitle: "padrino"},
+		{Language: "nl", Title: "The Godfather", SortTitle: "Godfather"}, {Language: "sv", Title: "The Godfather", SortTitle: "Godfather"},
+	}
+	held := ItemIdentity{Tmdb: "238"}
+	for _, step := range []struct {
+		name     string
+		id       string
+		identity ItemIdentity
+		replace  bool
+		want     map[string]string
+	}{
+		{"another identity", "open", ItemIdentity{Tmdb: "1"}, true, map[string]string{"de": "", "it": "Vecchio", "nl": "Oud"}},
+		{"locked title", "locked", held, true, map[string]string{}},
+		{"fill", "open", held, false, map[string]string{"fr": "Le Parrain", "de": "Der Pate", "it": "Vecchio", "nl": "Oud"}},
+		// Dutch and Swedish share the item's title, so neither stores it.
+		{"replace", "open", held, true, map[string]string{"fr": "Le Parrain", "de": "Der Pate", "it": "Il padrino", "nl": ""}},
+	} {
+		for i := range titles {
+			titles[i].Replace = step.replace
+		}
+		if err := repo.UpsertTitlesForIdentity(ctx, step.id, titles, step.identity); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		rows, err := repo.ListByContentID(ctx, step.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, row := range rows {
+			got[row.Language] = row.Title
+		}
+		if !maps.Equal(got, step.want) {
+			t.Errorf("%s: titles = %v, want %v", step.name, got, step.want)
+		}
+	}
+
+	german, err := repo.Get(ctx, "open", "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if german.Overview != "KI-Text." || german.OverviewSource != "ai" {
+		t.Errorf("German overview = %q from %q, want the AI text kept", german.Overview, german.OverviewSource)
+	}
+	shown := applyItemLocalization(&models.MediaItem{Title: "My Title", LockedFields: []int{fieldNameLocked}}, german)
+	if shown.Title != "My Title" || shown.Overview != "KI-Text." {
+		t.Errorf("locked item shows title %q, overview %q, want its own title and the German overview", shown.Title, shown.Overview)
 	}
 }
