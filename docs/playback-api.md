@@ -454,6 +454,16 @@ HLS media URLs in the plan are projected into the `/api/v2` namespace; the signe
 `st` reference they carry (a query parameter, or a path segment on HLS URLs) is
 unchanged.
 
+A start that loses the database while it looks up the attempt, reserves the
+stream, or saves the decision answers `503 dependency_unavailable` with
+`Retry-After` and stores no failure. Send the same body again. If the save had
+reached the database after all, that request replays the stored decision; for a
+playable one that is the `session_expired` terminal above.
+When a start holds a 90-second stream reservation that runs out before the
+decision is saved, the server usually stores and returns a `201` terminal
+instead, such as `route_preparation_failed`. When `terminal.retryable` is `true`,
+start a new attempt with a fresh ID.
+
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and
 `X-Silo-Device-Platform`) for the acting profile and refreshes its
