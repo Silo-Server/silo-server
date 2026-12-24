@@ -86,6 +86,16 @@ describe("EngineClock stopping with output latency", () => {
     expect(clock.now()).toBeCloseTo(70.1, 6);
   });
 
+  it("returns to a stop it ran past while the page was too busy to hear of it", () => {
+    clock.reset(69);
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
+    play(1.2);
+    expect(clock.now()).toBeCloseTo(71, 6);
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
+    clock.onAnchor({ contextTime: 11, mediaTime: 70, advancing: true, rate: 1 });
+    expect(clock.now()).toBeCloseTo(70, 6);
+  });
+
   it("still reaches the stop when the context is suspended before it is audible", () => {
     vi.advanceTimersByTime(100);
     expect(clock.now()).toBeCloseTo(69.9, 6);

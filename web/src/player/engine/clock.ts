@@ -67,6 +67,9 @@ export class EngineClock {
 
   onAnchor(anchor: AudioAnchor): void {
     if (!this.audible) return;
+    // Nothing past a stop has been rendered, so a reading beyond it came from a
+    // page too busy to hear of the stop in time.
+    if (!anchor.advancing) this.lastReading = Math.min(this.lastReading, anchor.mediaTime);
     this.stopped = anchor.advancing
       ? null
       : {
