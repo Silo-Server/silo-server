@@ -39,6 +39,7 @@ const GENERAL_KEYS = [
   "catalog.scope_versions_to_library",
   "catalog.show_unavailable_episodes",
   "metadata.fallback_language",
+  "metadata.localized_titles",
 ];
 
 // The server takes two-letter codes; regional variants such as pt-BR are left out.
@@ -221,6 +222,16 @@ export default function LibraryMetadataSettings() {
             onChange={(value) => form.setValue("metadata.fallback_language", value)}
             options={fallbackLanguageOptions(t)}
             restartRequired={restartKeys.has("metadata.fallback_language")}
+          />
+          <SettingField
+            label={t("web.admin.settings.libraryMetadata.general.localizedTitles.label")}
+            type="toggle"
+            description={t(
+              "web.admin.settings.libraryMetadata.general.localizedTitles.description",
+            )}
+            value={form.getValue("metadata.localized_titles") === "true" ? "true" : "false"}
+            onChange={(value) => form.setValue("metadata.localized_titles", value)}
+            restartRequired={restartKeys.has("metadata.localized_titles")}
           />
         </FieldGroup>
 

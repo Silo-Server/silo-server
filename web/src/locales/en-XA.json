@@ -79574,6 +79574,18 @@
       "value": "⟦Ĝéñéŕåļ~~~⟧"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽéš ɱöṽîé åñđ šéŕîéš ţîţļéš ƒŕöɱ þŕöṽîđéŕš îñ éṽéŕý ļåñĝûåĝé šö þŕöƒîļéš šéé åñđ šéåŕçĥ ƒöŕ ţĥéɱ îñ ţĥéîŕ öŵñ ļåñĝûåĝé. Ûšéš åƀöûţ 4 ṀƁ öƒ đåţåƀåšé šþåçé þéŕ 1,000 îţéɱš. Éẋîšţîñĝ îţéɱš ûþđåţé öñ ţĥéîŕ ñéẋţ ŕéƒŕéšĥ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé ţîţļéš îñ åļļ ļåñĝûåĝéš~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

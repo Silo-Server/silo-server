@@ -88116,6 +88116,18 @@
       "value": "Obecné"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Ukládá názvy filmů a seriálů od poskytovatelů ve všech jazycích, aby je profily viděly ve svém jazyce a mohly je v něm vyhledávat. Na každých 1 000 položek zabere asi 4 MB místa v databázi. Stávající položky se aktualizují při příštím obnovení."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Ukládat názvy ve všech jazycích"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
