@@ -87,6 +87,30 @@ func TestAuthEndpointHandlerCapsForwardedForRotationPerPeer(t *testing.T) {
 	}
 }
 
+// The listener reports a link-local proxy with its zone. A trusted one must
+// still spend the budget its forwarded clients share.
+func TestAuthEndpointHandlerCapsZonedLinkLocalPeer(t *testing.T) {
+	trusted, err := clientip.ParseCIDRs("fe80::/10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	perKey := &recordingLimiter{}
+	mw := NewMiddleware(perKey, &recordingLimiter{}, nil, true)
+	mw.cfg = DefaultConfig()
+	handler := clientip.Middleware(clientip.NewResolver(trusted))(
+		mw.AuthEndpointHandler("login")(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})))
+	req := httptest.NewRequest(http.MethodPost, "/auth/login", nil)
+	req.RemoteAddr = "[fe80::1%eth0]:40000"
+	req.Header.Set("X-Forwarded-For", "203.0.113.10")
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	want := []string{"ip:203.0.113.10", "authip:203.0.113.10:login", "authpeer:fe80::1:login"}
+	if !slices.Equal(perKey.keys, want) {
+		t.Fatalf("per-key limiter keys = %#v, want %#v", perKey.keys, want)
+	}
+}
+
 // A client over its own budget must not spend the budget it shares with the
 // other clients behind its proxy, and a request the peer budget rejects must
 // not spend the global one.
