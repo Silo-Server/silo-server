@@ -3,6 +3,8 @@ package processmetrics
 import (
 	"os"
 	"syscall"
+
+	"github.com/prometheus/procfs"
 )
 
 func maximumRSS(state *os.ProcessState) (float64, bool) {
@@ -11,5 +13,19 @@ func maximumRSS(state *os.ProcessState) (float64, bool) {
 		return 0, false
 	}
 	// Linux wait4 reports ru_maxrss in KiB.
-	return float64(usage.Maxrss) * 1024, true
+	peak := uint64(usage.Maxrss) * 1024
+	// The child's ru_maxrss starts at Silo's own peak: os/exec shares Silo's
+	// address space until execve, which carries that peak over. Only a value
+	// above it is the child's. Silo's peak never falls, so reading it here can
+	// drop a child's reading but not pass Silo's off as one. getrusage's count
+	// for Silo is approximate and can lag; VmHWM is exact.
+	self, err := procfs.Self()
+	if err != nil {
+		return 0, false
+	}
+	status, err := self.NewStatus()
+	if err != nil || status.VmHWM == 0 || peak <= status.VmHWM {
+		return 0, false
+	}
+	return float64(peak), true
 }
