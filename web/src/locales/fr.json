@@ -63395,6 +63395,12 @@
       "value": "Effacé"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Réinitialisé"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -129717,6 +129723,18 @@
       "value": "Impossible de réinitialiser vos rangées"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marqueurs manuels supprimés. La détection et les fournisseurs de marqueurs peuvent à nouveau les placer."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de réinitialiser les marqueurs"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -149388,6 +149406,24 @@
       "value": "début"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Cette action annule toutes les modifications de marqueurs faites manuellement sur cette version. Ces marqueurs restent absents jusqu’à ce que la détection ou un fournisseur de marqueurs les trouve, ce qui n’arrivera peut-être pas."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques ?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -149428,6 +149464,16 @@
     {
       "type": 0,
       "value": "aucun"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Remise en automatique : "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -50155,7 +50155,7 @@
     },
     {
       "type": 0,
-      "value": " tidak disokong), kemudian imbas pustaka. Jika nama fail sudah betul, gunakan Segar semula metadata pada halaman siri sebagai ganti."
+      "value": " tidak disokong), kemudian imbas pustaka. Jika nama fail sudah betul, gunakan Muat semula metadata pada halaman siri sebagai ganti."
     }
   ],
   "web.admin.libraries.unlinkedEpisodeFiles.empty": [
@@ -51100,6 +51100,12 @@
     {
       "type": 0,
       "value": "Dikosongkan"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ditetapkan semula"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -109151,6 +109157,18 @@
       "value": "Tidak dapat menetapkan semula baris anda"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dialih keluar. Pengesanan dan pembekal penanda boleh meletakkannya semula."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan semula penanda"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -126275,6 +126293,24 @@
       "value": "mula"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini membuang setiap perubahan penanda yang dibuat secara manual pada versi ini. Penanda itu kekal tiada sehingga pengesanan atau pembekal penanda menemuinya, dan perkara ini mungkin tidak berlaku."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126315,6 +126351,16 @@
     {
       "type": 0,
       "value": "tiada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ditetapkan semula kepada automatik"
     }
   ],
   "web.markers.history.set": [

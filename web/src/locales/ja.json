@@ -51242,6 +51242,12 @@
       "value": "クリア"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "リセット"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -109069,6 +109075,18 @@
       "value": "行をリセットできませんでした"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "手動のマーカーを削除しました。検出とマーカープロバイダーで再び設定できるようになります。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "マーカーをリセットできませんでした"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -126009,6 +126027,24 @@
       "value": "開始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "自動マーカーを使用"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "このバージョンに手動で加えられたマーカーの変更をすべて破棄します。これらのマーカーは、検出またはマーカープロバイダーによって見つかるまで失われたままになります。見つからない場合もあります。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "自動マーカーを使用しますか？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126049,6 +126085,16 @@
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "を自動にリセット"
     }
   ],
   "web.markers.history.set": [

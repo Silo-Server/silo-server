@@ -52030,6 +52030,12 @@
       "value": "ล้างแล้ว"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "รีเซ็ตแล้ว"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -110581,6 +110587,18 @@
       "value": "รีเซ็ตแถวไม่ได้"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "นำมาร์กเกอร์ที่กำหนดเองออกแล้ว การตรวจจับและผู้ให้บริการมาร์กเกอร์จะวางมาร์กเกอร์ได้อีกครั้ง"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "รีเซ็ตมาร์กเกอร์ไม่ได้"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127897,6 +127915,24 @@
       "value": "เริ่มต้น"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "ใช้เครื่องหมายอัตโนมัติ"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะละทิ้งการเปลี่ยนแปลงเครื่องหมายทั้งหมดที่มีผู้แก้ไขด้วยตนเองในเวอร์ชันนี้ เครื่องหมายเหล่านั้นจะยังคงไม่มีจนกว่าการตรวจจับหรือผู้ให้บริการเครื่องหมายจะพบ ซึ่งอาจไม่เกิดขึ้น"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "ใช้เครื่องหมายอัตโนมัติใช่ไหม"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127941,6 +127977,20 @@
     {
       "type": 0,
       "value": "ไม่มี"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "รีเซ็ต "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " เป็นอัตโนมัติแล้ว"
     }
   ],
   "web.markers.history.set": [

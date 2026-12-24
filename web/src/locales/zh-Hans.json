@@ -51502,6 +51502,12 @@
       "value": "已清除"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重置"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -110081,6 +110087,18 @@
       "value": "无法重置你的行"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "手动标记已移除。检测和标记提供商可以重新放置它们。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "无法重置标记"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127329,6 +127347,24 @@
       "value": "开始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自动标记"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "这会丢弃此版本上所有手动做出的标记更改。这些标记将一直缺失，直到检测或标记提供商找到它们，而这未必会发生。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "使用自动标记？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127369,6 +127405,20 @@
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已将"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "重置为自动"
     }
   ],
   "web.markers.history.set": [

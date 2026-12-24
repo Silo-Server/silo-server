@@ -50167,7 +50167,7 @@
     },
     {
       "type": 0,
-      "value": " tidak didukung), lalu pindai perpustakaan. Jika nama file sudah benar, gunakan Segarkan metadata di halaman serial sebagai gantinya."
+      "value": " tidak didukung), lalu pindai perpustakaan. Jika nama file sudah benar, gunakan Perbarui metadata di halaman serial sebagai gantinya."
     }
   ],
   "web.admin.libraries.unlinkedEpisodeFiles.empty": [
@@ -51112,6 +51112,12 @@
     {
       "type": 0,
       "value": "Dihapus"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Direset"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -109277,6 +109283,18 @@
       "value": "Tidak dapat mereset baris Anda"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dihapus. Deteksi dan penyedia penanda dapat menempatkannya lagi."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal mereset penanda"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -126413,6 +126431,24 @@
       "value": "awal"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini membuang semua perubahan penanda yang dibuat secara manual pada versi ini. Penanda tersebut tetap tidak ada sampai deteksi atau penyedia penanda menemukannya, dan itu mungkin tidak terjadi."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126453,6 +126489,16 @@
     {
       "type": 0,
       "value": "tidak ada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " dikembalikan ke otomatis"
     }
   ],
   "web.markers.history.set": [

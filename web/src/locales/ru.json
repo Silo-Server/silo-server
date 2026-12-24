@@ -70856,6 +70856,12 @@
       "value": "Удалено"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Сброшено"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -142199,6 +142205,18 @@
       "value": "Не удалось сбросить ваши ряды"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ручные метки удалены. Обнаружение и провайдеры меток смогут расставить их снова."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сбросить метки"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -163440,6 +163458,24 @@
       "value": "начало"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Использовать автоматические метки"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Все изменения меток, внесённые вручную в этой версии, будут отменены. Этих меток не будет, пока их не найдёт автоматическое обнаружение или провайдер меток, а этого может и не произойти."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Использовать автоматические метки?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -163480,6 +163516,16 @@
     {
       "type": 0,
       "value": "нет"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Сброшено до автоматического значения: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

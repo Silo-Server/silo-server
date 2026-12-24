@@ -69910,6 +69910,12 @@
       "value": "Очищено"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Скинуто"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -140825,6 +140831,18 @@
       "value": "Не вдалося скинути ваші ряди"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ручні мітки вилучено. Виявлення й постачальники міток можуть розставити їх знову."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося скинути мітки"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -161998,6 +162016,24 @@
       "value": "початок"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Буде відкинуто всі зміни міток, які будь-хто зробив вручну в цій версії. Цих міток не буде, доки їх не знайде виявлення або постачальник міток, а цього може й не статися."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162038,6 +162074,16 @@
     {
       "type": 0,
       "value": "немає"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Повернуто автоматичну мітку: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

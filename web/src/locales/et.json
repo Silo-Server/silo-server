@@ -57759,6 +57759,12 @@
       "value": "Eemaldatud"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Lähtestatud"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -120443,6 +120449,18 @@
       "value": "Oma ridade lähtestamine ebaõnnestus"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Käsitsi määratud markerid eemaldati. Tuvastus ja markerite teenusepakkujad saavad need uuesti paigutada."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Markerite lähtestamine ebaõnnestus"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -139053,6 +139071,24 @@
       "value": "algus"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Kasuta automaatseid märgiseid"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "See tühistab kõik selles versioonis käsitsi tehtud märgiste muudatused. Need märgised jäävad puuduma, kuni tuvastus või märgiste teenusepakkuja need leiab, mis ei pruugi juhtuda."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Kas kasutada automaatseid märgiseid?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -139093,6 +139129,16 @@
     {
       "type": 0,
       "value": "puudub"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Lähtestati automaatseks: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -51644,6 +51644,12 @@
       "value": "已清除"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重設"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -110365,6 +110371,18 @@
       "value": "無法重設你的列"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "已移除手動標記。偵測功能和標記提供者可以重新放置標記。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "無法重設標記"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -127815,6 +127833,24 @@
       "value": "開始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自動標記"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "這會捨棄此版本中所有手動進行的標記變更。這些標記會一直缺少，直到偵測功能或標記提供者找到為止，而這不一定會發生。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "要使用自動標記嗎？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127855,6 +127891,20 @@
     {
       "type": 0,
       "value": "無"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已將 "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " 重設為自動"
     }
   ],
   "web.markers.history.set": [

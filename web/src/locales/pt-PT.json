@@ -63807,6 +63807,12 @@
       "value": "Removido"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Reposto"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -130409,6 +130415,18 @@
       "value": "Não foi possível repor as suas filas"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcadores manuais removidos. A deteção e os fornecedores de marcadores podem voltar a colocá-los."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível repor os marcadores"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -150156,6 +150174,24 @@
       "value": "início"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Usar marcadores automáticos"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Esta ação descarta todas as alterações aos marcadores feitas manualmente nesta versão. Esses marcadores continuam em falta até que a deteção ou um fornecedor de marcadores os encontre, o que pode não acontecer."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Usar marcadores automáticos?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -150196,6 +150232,16 @@
     {
       "type": 0,
       "value": "nenhum"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Reposto para o modo automático: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [
