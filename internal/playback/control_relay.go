@@ -62,7 +62,9 @@ const (
 	controlRelayLaneKeyPrefix = "silo:playback:lane:"
 	// controlRelayReadyKeyPrefix keys the replica whose connection holds the
 	// lane, written and dropped with its claim. The value is the replica's id once
-	// that connection said hello, and "-" before the id until then.
+	// that connection said hello, and "-" before the id until then. It counts only
+	// while the lane key names the same replica: one too old to write it can have
+	// taken the lane since.
 	controlRelayReadyKeyPrefix = "silo:playback:lane-ready:"
 
 	// controlRelayLaneTTL bounds how long a dead replica's claim survives.
@@ -688,18 +690,21 @@ func (o *redisControlRelayOwners) Owner(ctx context.Context, sessionID string) (
 }
 
 func (o *redisControlRelayOwners) Ready(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
-	keys := make([]string, len(sessionIDs))
-	for i, id := range sessionIDs {
-		keys[i] = controlRelayReadyKeyPrefix + id
+	keys := make([]string, 0, 2*len(sessionIDs))
+	for _, id := range sessionIDs {
+		keys = append(keys, controlRelayLaneKey(id), controlRelayReadyKeyPrefix+id)
 	}
-	owners, err := o.client.MGet(ctx, keys...).Result()
+	values, err := o.client.MGet(ctx, keys...).Result()
 	if err != nil {
 		return nil, err
 	}
-	ready := make(map[string]bool, len(owners))
-	for i, value := range owners {
-		if owner, ok := value.(string); ok {
-			ready[sessionIDs[i]] = !strings.HasPrefix(owner, "-")
+	ready := make(map[string]bool, len(sessionIDs))
+	for i, id := range sessionIDs {
+		claim, _ := values[2*i].(string)
+		record, _ := values[2*i+1].(string)
+		recorded, unready := strings.CutPrefix(record, "-")
+		if _, owner, ok := strings.Cut(claim, " "); ok && owner != "" && owner == recorded {
+			ready[id] = !unready
 		}
 	}
 	return ready, nil

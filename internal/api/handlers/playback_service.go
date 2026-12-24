@@ -533,6 +533,7 @@ func (h *PlaybackHandler) forgetProgressSideEffectLock(sessionID string) {
 	// second mutex for the same session and run side effects concurrently.
 }
 
+// scrobblePauseTransitionV2 tells the watch provider about a pause or resume.
 func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *playback.Session, wasPaused bool) {
 	if sess.DisableProgressPersistence || h.WatchScrobbler == nil || wasPaused == sess.IsPaused {
 		return
@@ -551,6 +552,17 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	}
 	if owner.ViewingID != "" {
 		event.PlaybackSessionID = owner.ViewingID
+	}
+	// Last, because another server can end the play during any wait or read before
+	// it, and a pause or resume after its stop would open the play again.
+	attempt, err := h.realtimeProgressAttempt(ctx, sess.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "skipped a watch provider pause or resume: could not read whether the play ended", "component", "api",
+			"session", sess.ID, "playback_session_id", sess.ID, "error", err)
+		return
+	}
+	if attempt != nil && attempt.StoppedAt != nil {
+		return
 	}
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {

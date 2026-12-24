@@ -567,14 +567,6 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	// provider first, or it would land after this pause and leave the
 	// provider playing. The admin views above are already up to date.
 	h.waitForPlaybackStartSideEffectsV3(context.Background(), sessionID)
-	// The play can have ended on another server during the sync and the wait. An
-	// attempt that cannot be read is not known to have ended.
-	stopCtx, cancelStop := context.WithTimeout(context.Background(), 10*time.Second)
-	attempt, err = h.realtimeProgressAttempt(stopCtx, sessionID)
-	cancelStop()
-	if err == nil && attempt != nil && attempt.StoppedAt != nil {
-		return
-	}
 	if current, err := playback.ControllableSession(h.sessionMgr, sessionID); err == nil && current != nil {
 		providerCtx, cancelProvider := context.WithTimeout(context.Background(), 10*time.Second)
 		h.scrobblePauseTransitionV2(providerCtx, current, !paused)

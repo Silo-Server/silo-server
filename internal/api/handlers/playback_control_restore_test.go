@@ -23,6 +23,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -1065,11 +1066,51 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 }
 
 // Another server can end the play before a player's answer to a resume arrives, or
-// while this one is still applying it. Neither may start the play again at the
-// watch provider.
+// at any point while this one applies it. The play must not start again at the
+// watch provider, also when this server cannot read whether it ended.
 func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
-	t.Run("ended before the answer", func(t *testing.T) { testResumeAnswerOfAnEndedPlay(t, false) })
-	t.Run("ended while the answer is applied", func(t *testing.T) { testResumeAnswerOfAnEndedPlay(t, true) })
+	for name, endAt := range map[string]func(h *PlaybackHandler, store *interruptedAttemptStore, end func()){
+		"before the answer":     func(_ *PlaybackHandler, _ *interruptedAttemptStore, end func()) { end() },
+		"during the admin sync": func(h *PlaybackHandler, _ *interruptedAttemptStore, end func()) { h.SessionSyncer = syncerFunc(end) },
+		"while the provider event is prepared": func(h *PlaybackHandler, _ *interruptedAttemptStore, end func()) {
+			h.fileResolver = endingFileResolver{FilePathResolver: h.fileResolver, end: end}
+		},
+		"with the attempt unreadable after": func(h *PlaybackHandler, store *interruptedAttemptStore, end func()) {
+			h.SessionSyncer = syncerFunc(func() { end(); store.down.Store(true) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newControlRestartFixture(t, true)
+			f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
+			here, _ := f.server(NewPlaybackControlTicketStore(nil))
+			there, _ := f.server(NewPlaybackControlTicketStore(nil))
+			h := here.Playback
+			store := &interruptedAttemptStore{MemoryPlanStoreV3: f.attempts}
+			h.PlanStoreV3 = store
+			scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
+			close(scrobbler.release)
+			h.WatchScrobbler, there.Playback.WatchScrobbler = scrobbler, scrobbler
+			if _, _, err := here.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+				t.Fatal(err)
+			}
+			resume := uuid.NewString()
+			h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
+			endAt(h, store, sync.OnceFunc(func() {
+				if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+					t.Error(err)
+				}
+			}))
+			if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
+				t.Fatal(err)
+			}
+			waitConfirmedPauseStates(t, h, f.sessionID)
+			scrobbler.mu.Lock()
+			defer scrobbler.mu.Unlock()
+			if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
+				t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
+			}
+		})
+	}
 }
 
 // syncerFunc is a session sync that runs the function.
@@ -1080,40 +1121,15 @@ func (f syncerFunc) SyncNow(context.Context) error {
 	return nil
 }
 
-func testResumeAnswerOfAnEndedPlay(t *testing.T, whileApplied bool) {
-	t.Helper()
-	f := newControlRestartFixture(t, true)
-	f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
-	here, _ := f.server(NewPlaybackControlTicketStore(nil))
-	there, _ := f.server(NewPlaybackControlTicketStore(nil))
-	h := here.Playback
-	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
-	close(scrobbler.release)
-	h.WatchScrobbler, there.Playback.WatchScrobbler = scrobbler, scrobbler
-	if _, _, err := here.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
-		t.Fatal(err)
-	}
-	resume := uuid.NewString()
-	h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
-	end := sync.OnceFunc(func() {
-		if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
-			t.Error(err)
-		}
-	})
-	if whileApplied {
-		h.SessionSyncer = syncerFunc(end)
-	} else {
-		end()
-	}
-	if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatal(err)
-	}
-	waitConfirmedPauseStates(t, h, f.sessionID)
-	scrobbler.mu.Lock()
-	defer scrobbler.mu.Unlock()
-	if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
-		t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
-	}
+// endingFileResolver runs end when a file is looked up.
+type endingFileResolver struct {
+	FilePathResolver
+	end func()
+}
+
+func (r endingFileResolver) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
+	r.end()
+	return r.FilePathResolver.GetByID(ctx, id)
 }
 
 // An open socket survives a check that cannot read the attempt, unless the play
@@ -1146,7 +1162,7 @@ func TestSocketCheckClosesARevokedPlayWithoutTheAttempt(t *testing.T) {
 	waitForCondition(t, func() bool { return !h.RealtimeHub.HasLane(f.sessionID) }, "a revoked play kept its connection")
 }
 
-// interruptedAttemptStore stops answering identity reads while down is set.
+// interruptedAttemptStore stops answering attempt reads while down is set.
 type interruptedAttemptStore struct {
 	*playback.MemoryPlanStoreV3
 	down   atomic.Bool
@@ -1159,4 +1175,11 @@ func (s *interruptedAttemptStore) GetAttemptIdentity(ctx context.Context, sessio
 		return nil, errors.New("attempts unavailable")
 	}
 	return s.MemoryPlanStoreV3.GetAttemptIdentity(ctx, sessionID)
+}
+
+func (s *interruptedAttemptStore) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	if s.down.Load() {
+		return nil, errors.New("attempts unavailable")
+	}
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
 }

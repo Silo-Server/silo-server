@@ -337,6 +337,13 @@ func TestControlRelayReportsEveryReadinessChange(t *testing.T) {
 	if ready, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; ready || !recorded {
 		t.Fatalf("ready %v, recorded %v, want a record of a connection that is not ready", ready, recorded)
 	}
+	// A server too old to record readiness takes the lane; the live row decides.
+	lane := client.Get(t.Context(), "silo:playback:lane:s").Val()
+	client.Set(t.Context(), "silo:playback:lane:s", "9999999999999999 older-server", 0)
+	if _, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; recorded {
+		t.Fatal("the record of a replaced connection still counts")
+	}
+	client.Set(t.Context(), "silo:playback:lane:s", lane, 0)
 	b.hub.Unregister(unready)
 	b.applyLaneEvent(t.Context(), "s")
 	if _, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; recorded {
