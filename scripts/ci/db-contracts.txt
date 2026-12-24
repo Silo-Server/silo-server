@@ -1229,7 +1229,6 @@
 # Jellyfin item image tags: one image has one tag in every response that offers
 # it, and the tag follows the stored path only.
 ./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
-./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
 
 # Avatar writes: one writer per account at a time, one connection per write, a
 # dead lock leaves nothing a later holder cannot trust, an account delete and an

@@ -1,3 +1,7 @@
+# An episode in a Jellyfin app shows the wrong season, or the name of a season
+# from a series the viewer can't open.
+./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
+
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
