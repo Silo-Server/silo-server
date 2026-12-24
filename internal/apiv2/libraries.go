@@ -545,9 +545,15 @@ type LibraryRefreshInput struct {
 	Body *LibraryRefresh `required:"false" doc:"Absent picks a quick refresh"`
 }
 
+// LibraryProvidersInput is the getLibraryProviders request.
+type LibraryProvidersInput struct {
+	ID          ID       `path:"id" doc:"The library" example:"1"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds" example:"[\"audiobook\",\"ebook\"]"`
+}
+
 // LibraryProviders is a library's provider chain.
 type LibraryProviders struct {
-	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, in level-name order"`
+	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, or per format named in book_formats, in level-name order"`
 }
 
 // LibraryProvidersOutput is the getLibraryProviders response.
@@ -925,7 +931,7 @@ func (reg *Registry) refreshLibraryMetadata(ctx context.Context, in *LibraryRefr
 	return acceptedJob(job), nil
 }
 
-func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput) (*LibraryProvidersOutput, error) {
+func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryProvidersInput) (*LibraryProvidersOutput, error) {
 	svc, p := reg.libraryAdmin()
 	if p != nil {
 		return nil, p
@@ -934,7 +940,7 @@ func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput
 	if p != nil {
 		return nil, p
 	}
-	levels, err := svc.LibraryProviders(ctx, id)
+	levels, err := svc.LibraryProviders(ctx, id, in.BookFormats)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -976,7 +982,7 @@ func (reg *Registry) setLibraryProviders(ctx context.Context, in *LibraryProvide
 	// hides the legacy level, so carry the legacy rows across unchanged:
 	// v1 clients round-trip them, and dropping them would change which
 	// chain GetChain's legacy fallback resolves for a level left empty.
-	current, err := svc.LibraryProviders(ctx, id)
+	current, err := svc.LibraryProviders(ctx, id, nil)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -1047,21 +1053,24 @@ func (reg *Registry) libraryAdmin() (LibraryAdminService, *Problem) {
 	return reg.deps.LibraryAdmin, nil
 }
 
-// libraryProblem maps the v1 decision onto problem types: a rejected member
-// is a validation failure naming it, a bare 400 a validation failure on the
-// body, and the rest follow the status.
+// libraryProblem maps the v1 decision onto problem types: a 400 is a
+// validation failure on the member it rejects, or on the body when it names
+// none, and the rest follow the status. A conflict over one member names it
+// too, so a form can show the refusal there.
 func libraryProblem(err error) *Problem {
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // the seams return the value directly
 	if !ok {
 		return serviceProblem(err)
 	}
+	rejected := ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message}
+	if apiErr.Field != "" {
+		rejected.Location += "." + apiErr.Field
+	}
 	switch {
-	case apiErr.Field != "":
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody + "." + apiErr.Field, Code: codeInvalid, Detail: apiErr.Message})
 	case apiErr.Status == http.StatusBadRequest:
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message})
+		return NewProblem(TypeValidationFailed, validationSummary).WithErrors(rejected)
+	case apiErr.Status == http.StatusConflict && apiErr.Field != "":
+		return serviceProblem(err).WithErrors(rejected)
 	case apiErr.Status == http.StatusServiceUnavailable:
 		// v1 answers 503 when the store behind a command is not configured
 		// (delete jobs, provider chains); that is the fail-closed problem,

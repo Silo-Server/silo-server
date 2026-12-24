@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -223,7 +224,8 @@ func TestHiddenBookStillCountsForCurationDB(t *testing.T) {
 }
 
 // The provider editor lists only the formats a library holds. Saving it while
-// one is switched off keeps that format's chain for when it is back.
+// one is switched off keeps that format's chain for when it is back, and naming
+// the format reads the chain that switching it on brings.
 func TestHiddenBookFormatKeepsProviderChainDB(t *testing.T) {
 	h, pool, _ := newBookLibraryHandler(t)
 	ctx := t.Context()
@@ -237,9 +239,9 @@ func TestHiddenBookFormatKeepsProviderChainDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, view.ID) })
-	providers := func() map[string][]ChainLevelEntryView {
+	providers := func(formats ...string) map[string][]ChainLevelEntryView {
 		t.Helper()
-		levels, err := h.LibraryProviders(ctx, view.ID)
+		levels, err := h.LibraryProviders(ctx, view.ID, formats)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,9 +260,26 @@ func TestHiddenBookFormatKeepsProviderChainDB(t *testing.T) {
 	if err := h.SetLibraryProviders(ctx, view.ID, map[string][]ProviderChainEntryInput{"audiobook": chain}); err != nil {
 		t.Fatal(err)
 	}
+	if got := providers("ebook"); len(got) != 1 || len(got["ebook"]) != 1 || !got["ebook"][0].Enabled {
+		t.Fatalf("providers of ebooks while they are off %v, want their saved chain alone", got)
+	}
+	named := providers("audiobook", "ebook")
 	setFormats("audiobook", "ebook")
-	if got := providers(); len(got["audiobook"]) != 1 || len(got["ebook"]) != 1 || !got["ebook"][0].Enabled {
-		t.Fatalf("providers with ebooks back on %v, want both levels and the saved ebook chain", got)
+	if got := providers(); len(got["audiobook"]) != 1 || len(got["ebook"]) != 1 || !got["ebook"][0].Enabled || !reflect.DeepEqual(got, named) {
+		t.Fatalf("providers with ebooks back on %v, want both levels, the saved ebook chain and what naming them gave: %v", got, named)
+	}
+
+	// A format the library never held has no chain. Switching it on saves the default.
+	if view, err = createTestLibrary(t, h, pool, "books", []string{"audiobook"}); err != nil {
+		t.Fatal(err)
+	}
+	named = providers("ebook")
+	if !slices.ContainsFunc(named["ebook"], func(e ChainLevelEntryView) bool { return e.PluginInstallationID == plugin && !e.Enabled }) {
+		t.Fatalf("providers of a format without a chain %v, want the default, which has this provider disabled", named)
+	}
+	setFormats("audiobook", "ebook")
+	if got := providers(); !reflect.DeepEqual(got["ebook"], named["ebook"]) {
+		t.Fatalf("ebook providers after switching them on %v, want %v", got["ebook"], named["ebook"])
 	}
 }
 

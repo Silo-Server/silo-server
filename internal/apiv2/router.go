@@ -1109,7 +1109,7 @@ type LibraryAdminService interface {
 	RefreshLibraryMetadata(ctx context.Context, id, userID int, mode adminjob.LibraryRefreshMode) (*models.AdminJob, error)
 	UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (handlers.LibraryView, error)
 	DeleteLibraryPoster(ctx context.Context, id int) error
-	LibraryProviders(ctx context.Context, id int) (map[string][]handlers.ChainLevelEntryView, error)
+	LibraryProviders(ctx context.Context, id int, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error)
 	SetLibraryProviders(ctx context.Context, id int, levels map[string][]handlers.ProviderChainEntryInput) error
 }
 

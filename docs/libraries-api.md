@@ -16,20 +16,27 @@ which, as `audiobook` and `ebook`. It appears on books libraries only, on the
 library resource and on `GET /api/v2/user/libraries`.
 
 - `createLibrary` takes an optional `book_formats`; without it the library holds
-  both. The former types `audiobooks` and `ebooks` answer `400` on `type`.
+  both. The former types `audiobooks` and `ebooks` answer `422` with an error at
+  `body.type`.
 - `updateLibrary` replaces the list. A format left out is hidden: its books leave
   every list and cannot be opened by ID, and scans skip it. Its files, progress,
   history and added dates stay, and adding the format again shows the books.
   Adding a format also queues a scan. A book that another library shows stays
   available there, without the files of the library that hides it.
-- `book_formats` needs at least one format, and answers `400` on a library of
-  another type.
-- Changing `type` to or from `books` answers `409` unless the library is empty.
-  Changing it to `books` without `book_formats` holds both.
+- `book_formats` needs at least one format. An empty list, and any list on a
+  library of another type, answers `422` with an error at `body.book_formats`.
+- Changing `type` to or from `books` answers `409 conflict` unless the library is
+  empty. The problem's `errors` name `body.type`. Changing it to `books` without
+  `book_formats` holds both.
 
 `GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats` for the
 `books` type. `GET /api/v2/libraries/{id}/providers` lists the levels of the
 formats the library holds; saving it keeps the chain of a format that is off.
+The same read with repeated `book_formats`, as in
+`?book_formats=audiobook&book_formats=ebook`, answers one level for each format it
+names, held or not. That is the saved chain, or the default chain when none is
+saved. Switching a format on keeps the first and saves the second.
+
 `getLibraryCapabilities` reports `book_formats`, and
 `getUserLibraryCapabilities` reports `supports_book_formats`. The rules are in
 [architecture/books-library.md](architecture/books-library.md).

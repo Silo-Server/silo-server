@@ -539,9 +539,7 @@ func (h *LibraryHandler) seedMissingChainLevels(ctx context.Context, libraryID i
 	if err != nil {
 		return fmt.Errorf("read provider chain: %w", err)
 	}
-	missing := slices.DeleteFunc(slices.Clone(levels), func(level string) bool {
-		return slices.ContainsFunc(existing, func(entry metadata.ChainEntry) bool { return entry.ContentLevel == level })
-	})
+	missing := levelsWithoutChain(existing, levels)
 	if len(missing) == 0 {
 		return nil
 	}
@@ -552,6 +550,12 @@ func (h *LibraryHandler) seedMissingChainLevels(ctx context.Context, libraryID i
 		h.chainCacheInvalidator.InvalidateChainCache()
 	}
 	return nil
+}
+
+func levelsWithoutChain(chain []metadata.ChainEntry, levels []string) []string {
+	return slices.DeleteFunc(slices.Clone(levels), func(level string) bool {
+		return slices.ContainsFunc(chain, func(entry metadata.ChainEntry) bool { return entry.ContentLevel == level })
+	})
 }
 
 // publishLibraryEnabledChanged tells administrator catalog subscribers that turning the
@@ -741,11 +745,17 @@ func (h *LibraryHandler) LibraryProviderDefaults(ctx context.Context, libraryTyp
 	if h.ChainRepo == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Provider chain management is not configured")
 	}
+	return chainByLevel(h.seedDefaultChain(ctx, levels), levels), nil
+}
+
+// chainByLevel groups a provider chain by content level. Each of levels is there,
+// with or without entries.
+func chainByLevel(chain []metadata.ChainEntry, levels []string) map[string][]ChainLevelEntryView {
 	out := make(map[string][]ChainLevelEntryView, len(levels))
 	for _, level := range levels {
 		out[level] = []ChainLevelEntryView{}
 	}
-	for _, e := range h.seedDefaultChain(ctx, levels) {
+	for _, e := range chain {
 		out[e.ContentLevel] = append(out[e.ContentLevel], ChainLevelEntryView{
 			PluginInstallationID: e.PluginInstallationID,
 			CapabilityID:         e.CapabilityID,
@@ -755,7 +765,7 @@ func (h *LibraryHandler) LibraryProviderDefaults(ctx context.Context, libraryTyp
 			Local:                e.Local,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // ReorderLibraries assigns the given sort positions.
@@ -1887,34 +1897,30 @@ func (h *LibraryHandler) disabledBookLevels(ctx context.Context, id int) ([]stri
 }
 
 // LibraryProviders answers the library's provider chain grouped by content
-// level. A books library lists the levels of the formats it holds.
-func (h *LibraryHandler) LibraryProviders(ctx context.Context, id int) (map[string][]ChainLevelEntryView, error) {
+// level. A books library lists the levels of the formats it holds. Naming
+// bookFormats lists those instead, held or not: the saved chain of each, or the
+// default one that switching the format on would save.
+func (h *LibraryHandler) LibraryProviders(ctx context.Context, id int, bookFormats []string) (map[string][]ChainLevelEntryView, error) {
 	if err := h.providerChainLibrary(ctx, id, "get"); err != nil {
 		return nil, err
 	}
 	entries, err := h.ChainRepo.GetAllChainEntries(ctx, id)
-	if err == nil {
+	if err == nil && len(bookFormats) == 0 {
 		var hidden []string
-		if hidden, err = h.disabledBookLevels(ctx, id); err == nil {
-			entries = slices.DeleteFunc(entries, func(e metadata.ChainEntry) bool { return slices.Contains(hidden, e.ContentLevel) })
-		}
+		hidden, err = h.disabledBookLevels(ctx, id)
+		entries = slices.DeleteFunc(entries, func(e metadata.ChainEntry) bool { return slices.Contains(hidden, e.ContentLevel) })
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "getting provider chain", "component", "api", "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get provider chain")
 	}
-	levels := make(map[string][]chainLevelEntry)
-	for _, e := range entries {
-		levels[e.ContentLevel] = append(levels[e.ContentLevel], chainLevelEntry{
-			PluginInstallationID: e.PluginInstallationID,
-			CapabilityID:         e.CapabilityID,
-			ProviderSlug:         e.CapabilityID,
-			Priority:             e.Priority,
-			Enabled:              e.Enabled,
-			Local:                e.Local,
-		})
+	if len(bookFormats) > 0 {
+		entries = slices.DeleteFunc(entries, func(e metadata.ChainEntry) bool { return !slices.Contains(bookFormats, e.ContentLevel) })
+		if missing := levelsWithoutChain(entries, bookFormats); len(missing) > 0 {
+			entries = append(entries, h.seedDefaultChain(ctx, missing)...)
+		}
 	}
-	return levels, nil
+	return chainByLevel(entries, bookFormats), nil
 }
 
 func providerChainEntries(levels map[string][]ProviderChainEntryInput) []metadata.ChainEntry {

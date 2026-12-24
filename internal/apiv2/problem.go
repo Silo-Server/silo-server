@@ -229,7 +229,7 @@ type ProblemError struct {
 
 // Problem is the RFC 9457 Problem Details envelope every v2 error uses.
 // Every member the contract requires is required here; `errors` is present
-// only on validation problems.
+// on validation problems, and on a conflict that is about one member.
 type Problem struct {
 	Type     string         `json:"type" format:"uri" doc:"Stable problem type URI; the final segment is the problem identifier" example:"https://siloserver.org/docs/api/v2/problems/validation_failed"`
 	Title    string         `json:"title" doc:"Short summary fixed for the problem type" example:"Validation failed"`

@@ -16,7 +16,8 @@ type APIError struct {
 	Code    string
 	Message string
 	// Field names the request member a 400 bad_request rejected, so the v2
-	// listener can render it as a 422 validation problem at body.<Field>.
+	// listener can render it as a 422 validation problem at body.<Field>. The
+	// library operations also name the member a 409 is about.
 	Field string
 	// RetryAfter is the delta-seconds a 429 or a retryable 503 asks the caller
 	// to wait; zero when there is no hint. Both listeners render it as

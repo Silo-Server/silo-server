@@ -51750,7 +51750,7 @@
         "additionalProperties": false,
         "properties": {
           "levels": {
-            "description": "One entry per content level with a chain, in level-name order",
+            "description": "One entry per content level with a chain, or per format named in book_formats, in level-name order",
             "items": {
               "$ref": "#/components/schemas/ProviderChainLevel"
             },
@@ -244638,6 +244638,29 @@
               ],
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds",
+            "explode": true,
+            "in": "query",
+            "name": "book_formats",
+            "schema": {
+              "description": "Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds",
+              "examples": [
+                [
+                  "audiobook",
+                  "ebook"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "audiobook",
+                  "ebook"
+                ],
+                "type": "string"
+              },
+              "type": "array"
             }
           }
         ],
