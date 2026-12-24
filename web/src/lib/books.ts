@@ -50,6 +50,7 @@ function loneEdition(item: ItemDetail): BookEdition {
     files: item.versions.map((version) => ({
       file_id: String(version.file_id),
       file_name: version.file_name,
+      file_path: version.file_path,
       container: version.container,
       file_size: version.file_size,
       duration_seconds: audio ? version.duration : undefined,

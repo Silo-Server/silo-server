@@ -161284,6 +161284,12 @@
       "value": " د"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "لم يُعثر على ملفات كتب إلكترونية."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -164249,6 +164255,12 @@
     {
       "type": 0,
       "value": "طاقم التمثيل والعمل"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "الملفات"
     }
   ],
   "web.detail.sections.mediaLocations": [

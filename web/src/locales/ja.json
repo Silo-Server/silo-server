@@ -110629,6 +110629,12 @@
       "value": "分"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "電子書籍のファイルが見つかりません。"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -112688,6 +112694,12 @@
     {
       "type": 0,
       "value": "キャスト＆スタッフ"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "ファイル"
     }
   ],
   "web.detail.sections.mediaLocations": [

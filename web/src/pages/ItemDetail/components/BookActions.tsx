@@ -10,7 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import type { BookDetail, BookEdition, FileVersion, ItemDetail } from "@/api/types";
+import type { BookDetail, BookEdition, ItemDetail } from "@/api/types";
 import AddToCollectionDialog from "@/components/AddToCollectionDialog";
 import DownloadVersionPicker from "@/components/DownloadVersionPicker";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -25,7 +25,7 @@ import { isReaderSupportedFile } from "@/reader/FoliateBookReader";
 
 import type { BookPlayer } from "../useBookPlayer";
 import { getWatchedActionLabel } from "../watchedState";
-import { ebookFileLine } from "./bookText";
+import { fileLine, fileVersionsOf } from "./bookText";
 
 function formatListened(t: Translate, totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -48,22 +48,6 @@ function formatListened(t: Translate, totalSeconds: number): string {
 
 function canRead(edition: BookEdition): boolean {
   return edition.files.some((file) => isReaderSupportedFile(file));
-}
-
-/** The files of an edition as the download dialog lists them. */
-function downloadsOf(edition: BookEdition): FileVersion[] {
-  return edition.files.map((file) => ({
-    file_id: Number(file.file_id),
-    file_name: file.file_name,
-    container: file.container,
-    file_size: file.file_size,
-    resolution: "",
-    codec_video: "",
-    codec_audio: "",
-    hdr: false,
-    duration: 0,
-    bitrate: 0,
-  }));
 }
 
 /**
@@ -91,10 +75,15 @@ export default function BookActions({
   const t = useT();
   const { user } = useAuth();
   const [collectionsOpen, setCollectionsOpen] = useState(false);
-  const [downloadOpen, setDownloadOpen] = useState(false);
-  const downloads = useMemo(() => downloadsOf(edition), [edition]);
+  // The edition that the download dialog was opened for. It closes when the page shows another one.
+  const [downloadId, setDownloadId] = useState<string>();
+  if (downloadId && downloadId !== edition.content_id) setDownloadId(undefined);
+  const openDownload = () => setDownloadId(edition.content_id);
+  const downloads = useMemo(() => fileVersionsOf(edition), [edition]);
   const audio = edition.format === "audiobook";
   const playable = audio ? edition.files.length > 0 : canRead(edition);
+  // The server keeps an ebook's mark with one of its files.
+  const markable = !audio && (edition.files.length > 0 || edition.played);
   const downloadable = !audio && Boolean(user?.download_allowed) && edition.files.length > 0;
   const begun = audio && playable && (player.positionOf(edition) ?? 0) > 0;
   const readerHref = (id: string) =>
@@ -118,11 +107,7 @@ export default function BookActions({
     );
   } else if (downloadable) {
     mainButton = (
-      <Button
-        size="lg"
-        className="w-full gap-2 rounded-full max-md:h-11"
-        onClick={() => setDownloadOpen(true)}
-      >
+      <Button size="lg" className="w-full gap-2 rounded-full max-md:h-11" onClick={openDownload}>
         <Download className="h-4 w-4 shrink-0" />
         <span className="truncate">{t("web.detail.actions.download")}</span>
       </Button>
@@ -151,12 +136,12 @@ export default function BookActions({
             <span className="truncate">{t("web.detail.audiobook.listenFromStart")}</span>
           </Button>
         ) : null}
-        {audio ? null : <ReadMarkButton edition={edition} />}
+        {markable ? <ReadMarkButton key={edition.content_id} edition={edition} /> : null}
         {downloadable && playable ? (
           <RoundButton
             label={t("web.detail.actions.download")}
             icon={<Download className="h-4 w-4" />}
-            onClick={() => setDownloadOpen(true)}
+            onClick={openDownload}
           />
         ) : null}
         <RoundButton
@@ -174,11 +159,11 @@ export default function BookActions({
         itemTitle={item.title}
       />
       <DownloadVersionPicker
-        open={downloadOpen}
-        onOpenChange={setDownloadOpen}
+        open={downloadId === edition.content_id}
+        onOpenChange={(open) => !open && setDownloadId(undefined)}
         versions={downloads}
         title={item.title}
-        summaryBuilder={ebookFileLine}
+        summaryBuilder={fileLine}
       />
     </div>
   );
@@ -226,7 +211,7 @@ function ListenButton({ edition, player }: { edition: BookEdition; player: BookP
   const Icon = playing ? Pause : Play;
   return (
     <Button
-      onClick={() => player.toggle(edition)}
+      onClick={() => void player.toggle(edition)}
       size="lg"
       className="w-full gap-2 rounded-full max-md:h-11"
     >
@@ -363,7 +348,7 @@ function OtherFormatButton({
       variant="outline"
       className={className}
       onClick={() => {
-        player.toggle(other);
+        void player.toggle(other);
         onSelect(other);
       }}
     >

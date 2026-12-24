@@ -111973,6 +111973,12 @@
       "value": " 分鐘"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "找不到電子書檔案。"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -114080,6 +114086,12 @@
     {
       "type": 0,
       "value": "演員與工作人員"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "檔案"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -130913,6 +130913,12 @@
       "value": " דק׳"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "לא נמצאו קובצי ספר אלקטרוני."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -133341,6 +133347,12 @@
     {
       "type": 0,
       "value": "שחקנים וצוות"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "קבצים"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -132340,6 +132340,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nisu pronađene datoteke e-knjige."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134781,6 +134787,12 @@
     {
       "type": 0,
       "value": "Glumci i ekipa"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Datoteke"
     }
   ],
   "web.detail.sections.mediaLocations": [

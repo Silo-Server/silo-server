@@ -50,7 +50,7 @@ type AdminBookEdition struct {
 	DescribesNow bool     `json:"describes_now" doc:"The book shows this edition's text and cover, except in fields locked on the book"`
 }
 
-// AdminBookEditionChange is the last change that can be undone.
+// AdminBookEditionChange is a change that can be undone.
 type AdminBookEditionChange struct {
 	ID        ID      `json:"id" doc:"Sent to undoAdminBookEditionChange"`
 	Action    string  `json:"action" doc:"link, move_out or choose. Open vocabulary" example:"move_out"`
@@ -64,6 +64,7 @@ type AdminBookEditions struct {
 	Title    string                  `json:"title" example:"The Long Road"`
 	Editions []AdminBookEdition      `json:"editions" doc:"Audiobooks first, then ebooks, each the oldest first"`
 	Undo     *AdminBookEditionChange `json:"undo,omitempty" doc:"The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit"`
+	Change   *AdminBookEditionChange `json:"change,omitempty" doc:"What the request that this answers changed, for undoAdminBookEditionChange. Absent when it changed nothing or cannot be undone, and in the answer to a read or an undo. undo can then be an earlier change"`
 }
 
 type AdminBookEditionsInput struct {
@@ -133,10 +134,15 @@ func adminBookEditionsOf(book *bookworks.BookEditions) *AdminBookEditionsOutput 
 		}
 		out.Body.Editions = append(out.Body.Editions, edition)
 	}
-	if u := book.Undo; u != nil {
-		out.Body.Undo = &AdminBookEditionChange{ID: IDFromInt(u.ID), Action: u.Action, ContentID: u.EditionID, ChangedAt: NewInstant(u.At)}
-	}
+	out.Body.Undo, out.Body.Change = adminBookChangeOf(book.Undo), adminBookChangeOf(book.Change)
 	return out
+}
+
+func adminBookChangeOf(change *bookworks.BookChange) *AdminBookEditionChange {
+	if change == nil {
+		return nil
+	}
+	return &AdminBookEditionChange{ID: IDFromInt(change.ID), Action: change.Action, ContentID: change.EditionID, ChangedAt: NewInstant(change.At)}
 }
 
 func adminBookProblem(err error) *Problem {

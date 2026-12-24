@@ -175,6 +175,8 @@ interface BuildMediaItemMenuModelOptions {
 
 interface MediaItemMenuProps {
   contentId: string;
+  /** The book of an audiobook or ebook, which favorites and the watchlist hold. */
+  workId?: string;
   mediaType: MediaItemType;
   libraryId?: number;
   userState?: MediaItemUserState;
@@ -329,7 +331,8 @@ function buildMediaItemMenuModel({
       entries.push({ kind: "separator" });
     }
 
-    if (isAdmin) {
+    // The history has plays of audiobooks and ebooks, none of a book.
+    if (isAdmin && mediaType !== "book") {
       entries.push({
         kind: "action",
         key: "viewPlayHistory",
@@ -1038,6 +1041,7 @@ function MediaItemMenuDropdown({
 function MediaItemMenuEngine({
   handleRef,
   contentId,
+  workId,
   mediaType,
   libraryId,
   dismissAction,
@@ -1053,6 +1057,7 @@ function MediaItemMenuEngine({
 }: {
   handleRef: RefObject<MenuEngineHandle | null>;
   contentId: string;
+  workId?: string;
   mediaType: MediaItemType;
   libraryId?: number;
   dismissAction?: DismissHomeItemVariables;
@@ -1086,8 +1091,8 @@ function MediaItemMenuEngine({
     type: mediaType,
     user_data: currentUserState ? { played: currentUserState.played } : undefined,
   });
-  const favoriteMutation = useToggleFavorite(contentId);
-  const watchlistMutation = useToggleWatchlist(contentId);
+  const favoriteMutation = useToggleFavorite(workId ?? contentId);
+  const watchlistMutation = useToggleWatchlist(workId ?? contentId);
   const notInterestedMutation = useToggleNotInterested(contentId);
   const refreshMetadataMutation = useRefreshItemMetadata();
   const dismissHomeItemMutation = useDismissHomeItem();
@@ -1197,7 +1202,9 @@ function MediaItemMenuEngine({
       }
       case "playFromBeginning": {
         if (mediaType === "audiobook") {
-          navigate(buildMediaPlayHref({ contentId, type: mediaType, libraryId, restart: true }));
+          navigate(
+            buildMediaPlayHref({ contentId, type: mediaType, libraryId, workId, restart: true }),
+          );
           return;
         }
         playbackController.startPlayback(
@@ -1356,6 +1363,7 @@ function MediaItemMenuEngine({
 
 export default function MediaItemMenu({
   contentId,
+  workId,
   mediaType,
   libraryId,
   userState,
@@ -1692,6 +1700,7 @@ export default function MediaItemMenu({
         <MediaItemMenuEngine
           handleRef={engineRef}
           contentId={contentId}
+          workId={workId}
           mediaType={mediaType}
           libraryId={libraryId}
           dismissAction={dismissAction}

@@ -977,7 +977,7 @@
     {
       "name": "admin_book_choose",
       "operation_id": "chooseAdminBookEdition",
-      "scenario": "The chosen edition describes the book.",
+      "scenario": "The edition was chosen already. Nothing changed, so there is no change to undo, and undo is an earlier one.",
       "request": {
         "method": "PUT",
         "path": "/api/v2/admin/books/book-ol-27448/chosen-edition",
@@ -1060,7 +1060,7 @@
     {
       "name": "admin_book_link",
       "operation_id": "linkAdminBookEdition",
-      "scenario": "Linking an edition answers the book as it is now.",
+      "scenario": "Linking an edition answers the book as it is now, and names the change to undo.",
       "request": {
         "method": "PUT",
         "path": "/api/v2/admin/books/book-ol-27448/editions/1840000000000000002",

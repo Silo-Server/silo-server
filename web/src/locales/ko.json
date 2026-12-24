@@ -111327,6 +111327,12 @@
       "value": "분"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "전자책 파일이 없어요."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -113430,6 +113436,12 @@
     {
       "type": 0,
       "value": "출연진 및 제작진"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "파일"
     }
   ],
   "web.detail.sections.mediaLocations": [

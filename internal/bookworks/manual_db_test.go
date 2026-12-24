@@ -206,6 +206,12 @@ func TestChooseEditionAndUndoDB(t *testing.T) {
 	if chosen.Title != "The Long Road, Illustrated" || chosen.ShownID != second || chosen.ChosenID != second {
 		t.Fatalf("book = %+v, want it to show the chosen edition", chosen)
 	}
+	// Choosing it again changes nothing, so an undo of that request would take
+	// back the first one.
+	again := s.edited(s.service.ChooseEdition(t.Context(), Change{BookID: bookID, ContentID: second}))
+	if chosen.Change == nil || again.Change != nil || again.Undo == nil || *again.Undo != *chosen.Change {
+		t.Fatalf("changes = %+v and then %+v with undo %+v, want only the first", chosen.Change, again.Change, again.Undo)
+	}
 	s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, chosen.Undo.ID))
 	if got := s.books(); got != start {
 		t.Fatalf("books after the undo\n%s\nwant\n%s", got, start)

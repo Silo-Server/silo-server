@@ -120729,6 +120729,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Geen e-bookbestanden gevonden."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -122965,6 +122971,12 @@
     {
       "type": 0,
       "value": "Cast en crew"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Bestanden"
     }
   ],
   "web.detail.sections.mediaLocations": [

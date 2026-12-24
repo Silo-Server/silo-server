@@ -1,12 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
   leafUserData,
+  type HomeSectionItemsResponse,
   type ItemDetail,
   type LeafItemUserData,
+  type SectionItem,
   type WatchDetail,
 } from "@/api/types";
 import type { ProgressList } from "./progress";
-import { progressKeys } from "./keys";
+import { catalogKeys, progressKeys, sectionKeys } from "./keys";
+import { updateCachedEdition } from "./mediaSurfaceRefresh";
 
 export interface PlaybackProgressSnapshot {
   contentId: string;
@@ -71,6 +74,69 @@ function applySnapshotToWatchDetail(
     ...existing,
     user_data: mergeLeafProgress(existing.user_data, snapshot),
   };
+}
+
+type Card = Pick<
+  SectionItem,
+  "content_id" | "play_content_id" | "book" | "position_seconds" | "duration_seconds"
+>;
+
+/** Shows progress on the cards that name the edition: its book's card and its own Continue card. */
+function updateEditionCards(queryClient: QueryClient, editionId: string, ratio: number) {
+  const isBookCard = (card: Card) => card.book && card.play_content_id === editionId;
+  const isOwnCard = (card: Card) => card.content_id === editionId && card.duration_seconds;
+  const progressRatio = ratio > 0 && ratio < 1 ? ratio : undefined;
+  function updated(card: Card): Card {
+    if (isBookCard(card))
+      return { ...card, book: { ...card.book!, progress_ratio: progressRatio } };
+    if (isOwnCard(card)) return { ...card, position_seconds: ratio * card.duration_seconds! };
+    return card;
+  }
+  const lists = queryClient
+    .getQueryCache()
+    .findAll({ predicate: ({ queryKey: [family, kind] }) => isCardList(family, kind) });
+  for (const query of lists) {
+    const data = query.state.data as Partial<HomeSectionItemsResponse & { items: Card[] }>;
+    const cards: Card[] | undefined = data?.section?.items ?? data?.items;
+    if (!Array.isArray(cards)) continue;
+    if (!cards.some((card) => isBookCard(card) || isOwnCard(card))) continue;
+    const next = cards.map(updated);
+    // The rest of the list is as old as before, and still owes a refresh if it did.
+    const { dataUpdatedAt: updatedAt, isInvalidated } = query.state;
+    queryClient.setQueryData(
+      query.queryKey,
+      data.section
+        ? { ...data, section: { ...data.section, items: next } }
+        : { ...data, items: next },
+      { updatedAt },
+    );
+    if (isInvalidated) query.invalidate();
+  }
+}
+
+function isCardList(family: unknown, kind: unknown) {
+  return family === sectionKeys.all[0] || (family === catalogKeys.all[0] && kind === "list");
+}
+
+/**
+ * Shows how far the profile is into an audiobook or ebook on the cached page of its book and on
+ * the cards, before the server is asked again. The ratio is of the whole edition, and only an
+ * audiobook has a position.
+ */
+export function applyEditionProgress(
+  queryClient: QueryClient,
+  editionId: string,
+  ratio: number,
+  positionSeconds?: number,
+) {
+  const partWay = ratio > 0 && ratio < 1;
+  updateCachedEdition(queryClient, editionId, (edition) => ({
+    ...edition,
+    played: edition.played || ratio >= 1,
+    progress_ratio: partWay ? ratio : undefined,
+    position_seconds: partWay ? positionSeconds : undefined,
+  }));
+  updateEditionCards(queryClient, editionId, ratio);
 }
 
 export function applyPlaybackProgressToCache(

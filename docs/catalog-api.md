@@ -699,8 +699,9 @@ choice the viewer saved earlier under a sidecar's file name comes back in
 `effective_subtitle_track_signature` with that sidecar's new label, or with no
 label when that sidecar is gone.
 
-Audiobook and ebook versions keep `file_name` for every viewer, and lose only
-`file_path`. Those beta features name and open files by it.
+Audiobook and ebook versions, and the `files` of a book's `editions`, keep
+`file_name` for every viewer, and lose only `file_path`. Those beta features name
+and open files by it.
 
 ## Episode files
 

@@ -142919,6 +142919,12 @@
       "value": " хв"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Файлів електронних книг не знайдено."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -145593,6 +145599,12 @@
     {
       "type": 0,
       "value": "Актори та знімальна група"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Файли"
     }
   ],
   "web.detail.sections.mediaLocations": [

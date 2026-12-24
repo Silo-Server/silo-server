@@ -6338,6 +6338,10 @@
             "description": "The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh",
             "type": "string"
           },
+          "change": {
+            "$ref": "#/components/schemas/AdminBookEditionChange",
+            "description": "What the request that this answers changed, for undoAdminBookEditionChange. Absent when it changed nothing or cannot be undone, and in the answer to a read or an undo. undo can then be an earlier change"
+          },
           "editions": {
             "description": "Audiobooks first, then ebooks, each the oldest first",
             "items": {
@@ -37059,6 +37063,10 @@
             "type": "string"
           },
           "file_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Absent for viewers without file-path visibility",
             "type": "string"
           },
           "file_size": {

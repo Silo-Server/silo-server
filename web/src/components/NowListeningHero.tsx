@@ -118,6 +118,7 @@ function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: 
       <div className="relative size-9">
         <MediaItemMenu
           contentId={item.content_id}
+          workId={item.work_id}
           mediaType={item.type}
           libraryId={libraryId}
           userState={item.user_state}

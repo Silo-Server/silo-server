@@ -121315,6 +121315,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Ingen e-bogsfiler fundet."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -123559,6 +123565,12 @@
     {
       "type": 0,
       "value": "Medvirkende og crew"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Filer"
     }
   ],
   "web.detail.sections.mediaLocations": [

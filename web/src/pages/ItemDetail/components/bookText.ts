@@ -1,4 +1,4 @@
-import type { BookEdition } from "@/api/types";
+import type { BookEdition, FileVersion } from "@/api/types";
 import { numberText, t } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { formatHoursMinutes, formatListeningTimeLeft } from "@/lib/audiobooks/duration";
@@ -8,8 +8,6 @@ import { formatFileSize } from "@/lib/mediaFormat";
 import { readerFileFormat } from "@/reader/FoliateBookReader";
 
 import { formatPageCount, metadataLine } from "./versionFormatUtils";
-
-type EditionFile = BookEdition["files"][number];
 
 export function namesOf(people: ReadonlyArray<{ name: string }>): string {
   return joinList(people.map((person) => person.name.trim()).filter(Boolean));
@@ -31,9 +29,33 @@ export function ebookFormats(edition: BookEdition): string {
   return joinList([...new Set(formats.filter(Boolean))]);
 }
 
-/** "EPUB · 1.2 MB": a file of an ebook in the list to download from. */
-export function ebookFileLine(file: Pick<EditionFile, "file_name" | "container" | "file_size">) {
-  return metadataLine([readerFileFormat(file).toUpperCase(), formatFileSize(file.file_size)]);
+/** The files of an edition as the lists of files and of downloads take them. */
+export function fileVersionsOf(edition: BookEdition): FileVersion[] {
+  return edition.files.map((file) => ({
+    file_id: Number(file.file_id),
+    file_name: file.file_name,
+    // Only a viewer who may see where it is gets the whole path.
+    file_path: file.file_path || file.file_name,
+    container: file.container,
+    file_size: file.file_size,
+    resolution: "",
+    codec_video: "",
+    codec_audio: "",
+    hdr: false,
+    duration: file.duration_seconds ?? 0,
+    bitrate: 0,
+  }));
+}
+
+/** "EPUB · 1.2 MB", or "MP4 · 210 MB · 10 hr 24 min": a file in a list of files. */
+export function fileLine(
+  file: Pick<FileVersion, "file_name" | "container" | "file_size" | "duration">,
+) {
+  return metadataLine([
+    readerFileFormat(file).toUpperCase(),
+    formatFileSize(file.file_size),
+    file.duration ? formatHoursMinutes(file.duration) : undefined,
+  ]);
 }
 
 /** The line under an edition's name: length, publisher and year, or file formats, pages and year. */

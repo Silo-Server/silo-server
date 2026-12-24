@@ -120733,6 +120733,12 @@
       "value": " मि॰"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "कोई ईबुक फ़ाइल नहीं मिली।"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -122969,6 +122975,12 @@
     {
       "type": 0,
       "value": "कलाकार और क्रू"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "फ़ाइलें"
     }
   ],
   "web.detail.sections.mediaLocations": [

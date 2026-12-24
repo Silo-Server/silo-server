@@ -131907,6 +131907,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nenhum arquivo de ebook encontrado."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134348,6 +134354,12 @@
     {
       "type": 0,
       "value": "Elenco e equipe"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Arquivos"
     }
   ],
   "web.detail.sections.mediaLocations": [

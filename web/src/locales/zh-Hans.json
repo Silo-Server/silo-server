@@ -111665,6 +111665,12 @@
       "value": "分钟"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "未找到电子书文件。"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -113768,6 +113774,12 @@
     {
       "type": 0,
       "value": "演职人员"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "文件"
     }
   ],
   "web.detail.sections.mediaLocations": [

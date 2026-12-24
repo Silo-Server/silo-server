@@ -351,7 +351,11 @@ so no scan joins them again. What people said about the book stays with the
 others.
 
 **Undo** is for the last change of a book, within an hour, and is offered as `undo`
-to a curator who may edit every library that holds one of its editions. It puts
+to a curator who may edit every library that holds one of its editions. The answer to
+a `PUT` also has `change`, what that request changed. Offer to undo a request with
+`change`, not with `undo`: a request that changed nothing has no `change`, and its
+`undo` is an earlier one. After a move out, which has no body, read the editions. `undo`
+is that change when its `action` is `move_out` and its `content_id` the edition's. It puts
 back exactly what the change did, the books' own fields and locks included, or
 answers `409` (`changed_since`) when an edition was deleted, got another ID, or was
 linked or moved since. What a person said that is as the change left it goes back

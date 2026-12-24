@@ -121041,6 +121041,12 @@
       "value": " p"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nem található e-könyv-fájl."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -123257,6 +123263,12 @@
     {
       "type": 0,
       "value": "Szereplők és stáb"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Fájlok"
     }
   ],
   "web.detail.sections.mediaLocations": [

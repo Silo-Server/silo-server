@@ -121863,6 +121863,12 @@
       "value": " мин"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Няма намерени файлове на електронни книги."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -124123,6 +124129,12 @@
     {
       "type": 0,
       "value": "Актьори и екип"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Файлове"
     }
   ],
   "web.detail.sections.mediaLocations": [

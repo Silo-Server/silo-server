@@ -35,6 +35,8 @@ type FoundBook = Awaited<ReturnType<typeof fetchCatalogPage>>["items"][number];
 
 /** The value for every edition of the book, beside those of its editions. */
 const ALL = "all";
+/** The value after the chosen edition went away: nothing, until something is chosen again. */
+const NONE = "";
 const RESULTS = 20;
 
 function useBookSearch(text: string) {
@@ -91,8 +93,12 @@ function LinkEditionForm({
   const picked = results.find((found) => found.content_id === pickedId);
   const [editionId, setEditionId] = useState(ALL);
   const change = useChangeBook(bookId);
-  const editions = useCatalogItemDetail(picked?.content_id).data?.book?.editions ?? [];
+  const pickedBook = useCatalogItemDetail(picked?.content_id).data?.book;
+  const editions = pickedBook?.editions ?? [];
   const edition = editions.find((candidate) => candidate.content_id === editionId);
+  // A choice that went away is not made again by itself, nor replaced by another.
+  if (pickedId && !picked && search.isSuccess) setPickedId(null);
+  if (pickedBook && !edition && editionId !== ALL && editionId !== NONE) setEditionId(NONE);
   // Somebody recorded that the two are different books. Only an edition by its own ID joins then.
   const separated = bookChangeRefusal(change.error) === "separated";
   const everyEdition = separated
@@ -101,7 +107,7 @@ function LinkEditionForm({
       ? editions[0]
       : undefined
     : picked;
-  const target = edition ?? everyEdition;
+  const target = editionId === ALL ? everyEdition : edition;
 
   function pick(id: string) {
     setPickedId(id);
@@ -184,7 +190,7 @@ function LinkEditionForm({
             </>
           )}
         </div>
-        {picked && editions.length > 1 ? (
+        {picked && (editions.length > 1 || editionId === NONE) ? (
           <EditionChoice
             editions={editions}
             title={picked.title}
