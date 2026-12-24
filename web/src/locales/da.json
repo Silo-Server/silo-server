@@ -73054,6 +73054,18 @@
       "value": "Generelt"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Gemmer film- og serietitler fra udbydere på alle sprog, så profiler kan se og søge efter dem på deres eget sprog. Bruger ca. 4 MB databaseplads pr. 1.000 elementer. Eksisterende elementer får titlerne ved deres næste opdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Gem titler på alle sprog"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

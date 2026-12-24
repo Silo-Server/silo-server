@@ -88809,6 +88809,18 @@
       "value": "Bendrieji"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Išsaugo teikėjų pateiktus filmų ir serialų pavadinimus visomis kalbomis, kad profiliai juos matytų ir galėtų jų ieškoti savo kalba. Kas 1000 elementų užima apie 4 MB duomenų bazės vietos. Esami elementai atnaujinami per kitą atnaujinimą."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Išsaugoti pavadinimus visomis kalbomis"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

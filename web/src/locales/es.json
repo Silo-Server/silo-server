@@ -80429,6 +80429,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Guarda los títulos de películas y series de los proveedores en todos los idiomas para que los perfiles los vean y los busquen en su propio idioma. Usa unos 4 MB de espacio en la base de datos por cada 1000 elementos. Los elementos existentes se actualizarán la próxima vez que se refresquen."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Guardar títulos en todos los idiomas"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

@@ -66392,6 +66392,18 @@
       "value": "常规"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "保存提供商提供的所有语言的电影和剧集标题，让每个个人资料都能以自己的语言查看和搜索这些标题。每1,000个项目约占用4 MB数据库空间。现有项目会在下次刷新时更新。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "保存所有语言的标题"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

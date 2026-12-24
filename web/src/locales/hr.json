@@ -80539,6 +80539,18 @@
       "value": "Općenito"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Sprema naslove filmova i serija koje pružatelji navode na svim jezicima kako bi ih profili vidjeli i pretraživali na svojem jeziku. Zauzima oko 4 MB prostora u bazi podataka na 1000 stavki. Postojeće stavke ažuriraju se pri sljedećem osvježavanju."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Spremi naslove na svim jezicima"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

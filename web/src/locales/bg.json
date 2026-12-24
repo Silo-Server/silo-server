@@ -73302,6 +73302,18 @@
       "value": "Общи"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Запазва заглавията на филми и сериали от доставчиците на всички езици, за да могат профилите да ги виждат и търсят на своя език. Използва около 4 MB място в базата данни на 1000 елемента. Съществуващите елементи се обновяват при следващото си опресняване."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Запазване на заглавията на всички езици"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
