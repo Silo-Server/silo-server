@@ -1905,11 +1905,11 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // row's second on, ties included, holds the page, and only those rows are
 // sorted. The upper bound restates the key's comparison for the index.
 //
-// Both reads must use that index whatever the statistics say, or a page can
-// read every profile's plays or all of its own. Each asks for raw order, which
-// otherwise only the index on watched_at alone holds, and FreeRandomReads rules
-// that one out: it never visits fewer rows. CustomPlan replaces a plan kept
-// from before any item was hidden, which can read every hidden item per play.
+// Both reads must walk that index, or a page can read every profile's plays or
+// sort all of its own, so each asks for raw order. FreeRandomReads makes the
+// walk cheaper than a sort. NoSeqScan keeps the check for hidden items on its
+// key, which also prices each play visited, so the index on watched_at alone,
+// holding every profile's plays, costs more.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
 	keyset := ""
@@ -1941,7 +1941,7 @@ func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID strin
 		var err error
 		results, err = scanHistoryRows(rows)
 		return err
-	}, readtx.CustomPlan, readtx.FreeRandomReads)
+	}, readtx.FreeRandomReads, readtx.NoSeqScan)
 	if err != nil {
 		return nil, fmt.Errorf("listing history page: %w", err)
 	}
