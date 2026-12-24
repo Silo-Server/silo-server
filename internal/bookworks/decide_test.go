@@ -16,7 +16,7 @@ func seriesPosition(n float64) *float64 { return &n }
 // franchise, box sets, and the parts of one recording.
 func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 	book := func(title, author, series string, index *float64) *edition {
-		return &edition{title: title, author: personKey(author), series: series, seriesIndex: index}
+		return &edition{title: title, author: personKey(author), series: series, seriesIndex: index, inLibrary: true}
 	}
 	one, two := seriesPosition(1), seriesPosition(2)
 	tests := []struct {

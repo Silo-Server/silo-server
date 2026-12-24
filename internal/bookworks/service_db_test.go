@@ -463,8 +463,8 @@ func TestEnsureWorkKeepsBooksWithTheirEditionsDB(t *testing.T) {
 	s.exec(`UPDATE book_editions SET link_source = 'manual' WHERE edition_content_id = $1`, second)
 	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, second)
 
-	// A refresh gives the first book another ID, and new editions name the IDs
-	// that both books have.
+	// A refresh gives the first book another ID, and new editions have the ID of
+	// one book and the title of the other.
 	s.claim(first, 2, "7")
 	newRoad := s.add(book{title: "Lanterns", author: "Ada Marsh", openLibrary: 1})
 	newHarbor := s.add(book{title: "Harbor", author: "Ada Marsh"})
@@ -474,7 +474,34 @@ func TestEnsureWorkKeepsBooksWithTheirEditionsDB(t *testing.T) {
 	if got := []string{s.workOf(first), s.workOf(second)}; !slices.Equal(got, []string{road, harbor}) {
 		t.Fatalf("books of the first editions = %q, want them to keep %q", got, []string{road, harbor})
 	}
-	s.wantGroups([]string{first}, []string{newRoad}, []string{second, newHarbor})
+	// The hand-linked book is in no library, so it is not one of these.
+	s.wantGroups([]string{first}, []string{newRoad}, []string{newHarbor})
+	if s.workOf(newHarbor) == harbor {
+		t.Fatal("a title alone brought a new file to a book whose files are away")
+	}
+}
+
+// A file is replaced: its item is in no library when the new one arrives. The
+// new one gets a book by its title first, and its catalog ID from a later match.
+// Then it is the same book, with its favorites, also when the old item goes.
+func TestEnsureWorkGivesNewFileTheBookOfTheOldDB(t *testing.T) {
+	s := newShelf(t)
+	old := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
+	workID := s.ensure(old)
+	s.favorite(workID)
+	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, old)
+	replaced := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	if got := s.ensure(replaced); got == workID {
+		t.Fatal("a title alone brought a new file to a book whose files are away")
+	}
+	s.claim(replaced, 1, "7")
+	s.ensure(replaced)
+	s.wantGroups([]string{old, replaced})
+	s.exec(`DELETE FROM media_items WHERE content_id = $1`, old)
+	s.ensure(replaced)
+	if got := s.favorites(); s.workOf(replaced) != workID || !slices.Equal(got, []string{workID}) {
+		t.Fatalf("new file is in %s with favorites on %q, want both on %s", s.workOf(replaced), got, workID)
+	}
 }
 
 // When Match merges an edition into another, the favorite of its book follows

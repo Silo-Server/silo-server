@@ -2,6 +2,8 @@
 # collapse into one, or an admin's link or edit is undone.
 ./internal/bookworks TestEnsureWorkConvergesAcrossServersDB
 ./internal/bookworks TestEnsureWorkFollowsIdentifyDB
+# Replacing a file loses the favorites and ratings of its book.
+./internal/bookworks TestEnsureWorkGivesNewFileTheBookOfTheOldDB
 # Deleting or editing an edition fails while its book is being refreshed.
 ./internal/bookworks TestEnsureWorkGivesWayToOtherWritersDB
 ./internal/bookworks TestEnsureWorkJoinsEditionsOfOneBookDB

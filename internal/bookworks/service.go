@@ -170,7 +170,7 @@ func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (st
 	if err != nil || before == nil {
 		return "", err
 	}
-	if e := before.editions[editionID]; !e.takesPart() {
+	if e := before.editions[editionID]; !e.active() {
 		return e.workID, nil
 	}
 	if err := before.lock(ctx, tx); err != nil {
@@ -180,7 +180,7 @@ func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (st
 	if err != nil {
 		return "", err
 	}
-	if st == nil || !st.editions[editionID].takesPart() || !before.locked(st) {
+	if st == nil || !st.editions[editionID].active() || !before.locked(st) {
 		return "", errBooksChanged
 	}
 	return s.apply(ctx, tx, st, st.decide(), editionID)

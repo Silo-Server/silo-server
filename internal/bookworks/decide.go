@@ -139,11 +139,12 @@ type group struct {
 // applied, deciding again changes nothing.
 //
 // Editions in no library wait for their files to return. They stay with their
-// work and take no part, except that one linked by hand holds its work.
+// work and take no part, except that one linked by hand holds its work. Only
+// joinAway looks at them, to give a new file the book of the one it replaces.
 func (st *state) decide() []*group {
 	var editions []*edition
 	for _, e := range st.editions {
-		if e.takesPart() {
+		if e.active() {
 			editions = append(editions, e)
 		}
 	}
@@ -151,7 +152,7 @@ func (st *state) decide() []*group {
 		return cmp.Or(a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
 	})
 	groups := st.group(editions)
-	st.assignWorks(groups)
+	st.joinAway(groups, st.assignWorks(groups))
 	// The works that stay choose their IDs first, and one may take the ID that
 	// another gives up.
 	for again := true; again; {
@@ -171,7 +172,8 @@ func (st *state) decide() []*group {
 	return groups
 }
 
-func (e *edition) takesPart() bool { return e.inLibrary || e.linkSource == linkManual }
+// active reports whether the edition takes part.
+func (e *edition) active() bool { return e.inLibrary || e.linkSource == linkManual }
 
 // catalogs are those whose work IDs identify a book, the preferred one first.
 var catalogs = [...]string{contentid.ProviderOpenLibrary, contentid.ProviderHardcover}
@@ -338,7 +340,14 @@ func (st *state) group(editions []*edition) []*group {
 // that share what a rule looks at.
 func (st *state) edges(editions []*edition, names []workNames) []edge {
 	var edges []edge
-	add := func(r rule, a, b int) { edges = append(edges, edge{r, min(a, b), max(a, b)}) }
+	add := func(r rule, a, b int) {
+		// One linked by hand brings in no other by its folder, series or title
+		// while its files are away, but keeps what is in its work.
+		x, y := editions[a], editions[b]
+		if r < ruleFolder || x.inLibrary && y.inLibrary || x.workID == y.workID {
+			edges = append(edges, edge{r, min(a, b), max(a, b)})
+		}
+	}
 	index := make(map[string]int, len(editions))
 	type key struct {
 		rule  rule
@@ -462,10 +471,14 @@ type seeker struct {
 	groups []*group
 }
 
-// rank orders the works that one group may keep: one linked by hand, then by
+// compare orders the works that one group may keep: one linked by hand, then by
 // catalog, then the oldest. Of two in one catalog, the one with editions in
 // other groups comes last, or a refresh that moves an edition would take the
 // other's ID away.
+func (s *seeker) compare(o *seeker) int {
+	return cmp.Or(slices.Compare(s.rank(), o.rank()), s.createdAt.Compare(o.createdAt), cmp.Compare(s.id, o.id))
+}
+
 func (s *seeker) rank() []int {
 	provider, _, ok := contentid.ProviderAnchor(s.id)
 	switch {
@@ -481,7 +494,8 @@ func (s *seeker) rank() []int {
 // is about its editions, so it goes only where one of them is: with the one
 // linked by hand, else with the first in the order of seeker whose group has no
 // better work. A work without a group is merged into the one its editions join.
-func (st *state) assignWorks(groups []*group) {
+// It returns the works that groups keep.
+func (st *state) assignWorks(groups []*group) map[*group]*seeker {
 	works := make(map[string]*seeker)
 	for id, w := range st.works {
 		works[id] = &seeker{work: w}
@@ -544,9 +558,7 @@ func (st *state) assignWorks(groups []*group) {
 		}
 		return false
 	}
-	ranked := slices.SortedFunc(maps.Values(works), func(a, b *seeker) int {
-		return cmp.Or(slices.Compare(a.rank(), b.rank()), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
-	})
+	ranked := slices.SortedFunc(maps.Values(works), (*seeker).compare)
 	for _, s := range ranked {
 		place(s, make(map[*group]bool))
 	}
@@ -554,16 +566,20 @@ func (st *state) assignWorks(groups []*group) {
 		g.work = s.work
 	}
 	for _, s := range ranked {
-		if len(s.groups) == 0 || slices.ContainsFunc(s.groups, func(g *group) bool { return kept[g] == s }) {
-			continue
+		if len(s.groups) > 0 && !slices.ContainsFunc(s.groups, func(g *group) bool { return kept[g] == s }) {
+			st.dissolve(s.groups[0], s.work)
 		}
-		g := s.groups[0]
-		g.dissolve = append(g.dissolve, s.work)
-		st.taken[s.id] = false
-		// A local work takes over the catalog ID before another can.
-		if g.rename == "" && contentid.IsProviderAnchored(s.id) && !contentid.IsProviderAnchored(g.work.id) {
-			st.rename(g, s.id)
-		}
+	}
+	return kept
+}
+
+// dissolve merges w into the work of g. A local work takes over the catalog ID
+// before another can.
+func (st *state) dissolve(g *group, w *work) {
+	g.dissolve = append(g.dissolve, w)
+	st.taken[w.id] = false
+	if g.rename == "" && contentid.IsProviderAnchored(w.id) && !contentid.IsProviderAnchored(g.work.id) {
+		st.rename(g, w.id)
 	}
 }
 

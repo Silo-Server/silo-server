@@ -10,7 +10,7 @@ CREATE TABLE public.book_editions (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     link_source text NOT NULL,
     confidence double precision NOT NULL DEFAULT 1,
-    -- When the edition came to this work. A work stays with its earliest one.
+    -- When the edition came to this work. The earliest counts when they part.
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT book_editions_not_itself CHECK (edition_content_id <> work_content_id),

@@ -78,8 +78,8 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 	seen := map[string]bool{id: true}
 	var newWorks []string
 	for {
-		// An edition that takes no part leads nowhere.
-		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.takesPart() })
+		// An edition without files or a work leads nowhere.
+		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.inLibrary && e.workID == "" })
 		if len(fresh) == 0 && len(newWorks) == 0 {
 			return st, nil
 		}
