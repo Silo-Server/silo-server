@@ -209,7 +209,7 @@ export function SkippedRootsSection({
             </TableHeader>
             <TableBody>
               {pag.rows.map((root) => {
-                const rowKey = skippedRootKey(root);
+                const rowKey = skippedRootKey(root, unsupportedFiles);
                 const isExpanded = expandedKey === rowKey;
                 return (
                   <Fragment key={rowKey}>
@@ -280,7 +280,7 @@ export function SkippedRootsSection({
           />
           <DiagnosticsCardList>
             {pag.rows.map((root) => (
-              <DiagnosticsCard key={skippedRootKey(root)}>
+              <DiagnosticsCard key={skippedRootKey(root, unsupportedFiles)}>
                 <div className="space-y-1.5">
                   <h3 dir="auto" className="bidi-text font-medium break-words">
                     {unsupportedFiles ? rootName(root) : pathLeaf(root.root_path)}
@@ -359,9 +359,9 @@ function unsupportedPath(root: LibrarySkippedRoot): string {
   return root.file_count === 1 ? root.sample_file_path : root.root_path;
 }
 
-function skippedRootKey(root: LibrarySkippedRoot): string {
-  // Files left out for their type can share a folder.
-  return `${root.library_id}:${root.root_path}:${root.sample_file_path}`;
+/** Files left out for their type can share a folder, so their own path tells them apart. */
+function skippedRootKey(root: LibrarySkippedRoot, unsupportedFiles: boolean): string {
+  return `${root.library_id}:${unsupportedFiles ? root.sample_file_path : root.root_path}`;
 }
 
 /** The full paths and file count: a table row's expansion, and part of every card. */
