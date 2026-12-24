@@ -357,8 +357,13 @@ profile's saved position: a provider that keys by title would otherwise end its
 current session or go back to the old position. A finished play is still sent as
 finished.
 
-A play cut off without a final event is reported at the profile's saved position,
-or at its own last known one once an hour has passed.
+A play cut off without a final event is reported at the profile's saved position.
+The sweep uses that position only when a play the connection was told about saved
+it. After a play with scrobbling off, or a position set by hand, Simkl and MDBList
+get nothing, and any other provider gets its stop at the last position it was sent.
+
+A viewing that moves to another screen keeps one scrobble session, under the ID of
+the first screen's play. It has ended when the plays on all its screens have.
 
 An episode's `title` is its own, and its `year` is its series' year, as on
 the import side. An item whose event kind differs from its catalog kind gets

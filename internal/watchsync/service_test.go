@@ -974,6 +974,10 @@ func (r *serviceFakeRepo) recordSweptScrobble(ctx context.Context, session Scrob
 	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.Completed, session.HistoryID, lastError, stopSentAt)
 }
 
+func (r *serviceFakeRepo) latestReport(_ context.Context, session ScrobbleSession, _ string) (ScrobbleSession, bool, error) {
+	return session, true, nil
+}
+
 func (r *serviceFakeRepo) dateConfirmedScrobble(context.Context, ScrobbleSession) error { return nil }
 
 func (r *serviceFakeRepo) listEndedScrobbles(context.Context, []string, []string) ([]ScrobbleSession, error) {

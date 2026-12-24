@@ -374,7 +374,8 @@ func queryWatchProviderActivity(ctx context.Context, pool *pgxpool.Pool) ([]Watc
 				c.provider,
 				-- A session whose provider keeps the pause has no stop to send,
 				-- so it stays open after its play ends.
-				COUNT(*) FILTER (WHERE s.stop_sent_at IS NULL AND lc.state <> 'stopped')::bigint AS open_scrobbles,
+				COUNT(*) FILTER (WHERE s.stop_sent_at IS NULL AND (lc.state <> 'stopped'
+					OR s.playback_session_id IN (`+watchsync.ViewingPlaysSQL+` WHERE m.state <> 'stopped')))::bigint AS open_scrobbles,
 				COUNT(*) FILTER (WHERE s.updated_at >= now() - interval '24 hours')::bigint AS scrobbles_24h
 			FROM watch_provider_scrobble_sessions s
 			JOIN watch_provider_connections c ON c.id = s.connection_id
@@ -460,6 +461,8 @@ func watchProviderStatsTablesReady(ctx context.Context, pool *pgxpool.Pool) (boo
 		"public.watch_provider_history_exports",
 		"public.watch_provider_scrobble_sessions",
 		"public.playback_session_lifecycle",
+		"public.playback_remote_history",
+		"public.playback_v3_attempts",
 	}).Scan(&ready)
 	if err != nil {
 		return false, fmt.Errorf("checking watch provider stats tables: %w", err)

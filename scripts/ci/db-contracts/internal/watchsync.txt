@@ -3,7 +3,9 @@
 # that are still running, or loses or doubles a finished play.
 ./internal/watchsync TestListEndedScrobblesDB
 ./internal/watchsync TestScrobbleSweepDeliversAFinishedPlayDB
+./internal/watchsync TestScrobbleSweepFollowsAMovedViewingDB
 ./internal/watchsync TestScrobbleSweepKeepsAPartyPlaysDateDB
+./internal/watchsync TestScrobbleSweepKeepsAPrivatePlayPrivateDB
 ./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
 ./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
