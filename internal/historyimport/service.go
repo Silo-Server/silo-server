@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
@@ -97,8 +98,8 @@ func NewService(bgContext context.Context, repo *Repository, storeProvider users
 
 // StartBackgroundWork activates recovery and dispatch after the resolver and
 // observers have been configured. Construction must not consume persisted jobs.
-func (s *Service) StartBackgroundWork() {
-	s.backgroundOnce.Do(func() { s.startStaleRunMonitor(); s.startImportQueue() })
+func (s *Service) StartBackgroundWork(queues *workpoll.Poller) {
+	s.backgroundOnce.Do(func() { s.startStaleRunMonitor(queues); s.startImportQueue(queues) })
 }
 
 // SetLocalNetworkAccess installs the policy for server addresses users supply.
@@ -346,10 +347,6 @@ func (s *Service) addFavorite(ctx context.Context, userID int, profileID, mediaI
 		return false, fmt.Errorf("favorites import: add %s: %w", mediaItemID, err)
 	}
 	return inserted, nil
-}
-
-func (s *Service) executeRun(run *Run, provider Provider) {
-	s.executeRunWithClaim(run, provider, RunClaim{RunID: run.ID}, false)
 }
 
 func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClaim, capacityHeld bool) {

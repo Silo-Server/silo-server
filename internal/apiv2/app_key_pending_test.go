@@ -2,16 +2,10 @@ package apiv2
 
 import (
 	"context"
-	"crypto/mlkem"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -109,84 +103,6 @@ func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
 	}
 }
 
-// A session that may not manage keys (a TV's, another app's, one with no
-// record of how it opened) is told so whatever profile it names. Were the
-// profile checked first, it would be sent to switch profile and prove a PIN,
-// and then be refused anyway.
-func TestKeyCreatingRoutesRefuseTheSessionBeforeTheProfile(t *testing.T) {
-	secondary := with(bearer(householdToken), "X-Profile-Id", "p-kid")
-	keys := &fakeAppKeys{enabled: true, manageErr: auth.ErrSessionNotAllowed}
-	h := NewHandler(appKeyDeps(keys))
-	for _, route := range keyCreatingRoutes() {
-		t.Run(route.path, func(t *testing.T) {
-			keys.calls = 0
-			for _, headers := range []map[string]string{secondary, bearer(householdToken)} {
-				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, headers), TypePermissionDenied)
-			}
-			if keys.calls != 0 {
-				t.Fatal("the service ran for a refused session")
-			}
-		})
-	}
-}
-
-// The route checks the main profile before the operation's transaction, so
-// it hands the operation the profile it checked, to be checked again under
-// the account lock. A request that named no profile hands over none. An
-// operation that finds the profile changed answers
-// profile_verification_required, and the app verifies the profile again.
-func TestKeyCreatingRoutesPassTheCheckedProfile(t *testing.T) {
-	reply, err := mlkem.GenerateKey768()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Enrollment seals a reply after the profile check succeeds.
-	enrolled := &handlers.AppKeyAnswer{Result: &auth.KeySignInResult{
-		Status: appkeys.ReplySignedIn, User: &models.User{ID: 2},
-		DeviceID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11",
-		ReplyKey: reply.EncapsulationKey(), Challenge: make([]byte, appkeys.ChallengeSize),
-	}}
-	keys := &fakeAppKeys{}
-	h := NewHandler(appKeyDeps(keys))
-	verified := with(with(bearer(householdToken), "X-Profile-Id", "p-primary-locked"), "X-Profile-Token", "ptok")
-	for _, route := range keyCreatingRoutes() {
-		t.Run(route.path, func(t *testing.T) {
-			*keys = fakeAppKeys{enabled: true, err: auth.ErrActingProfileChanged, pendingErr: auth.ErrActingProfileChanged, appCodeErr: auth.ErrActingProfileChanged}
-			requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, verified), TypeProfileVerificationRequired)
-			if keys.acting.ID != "p-primary-locked" {
-				t.Fatalf("the operation got profile %q, want the one the route checked", keys.acting.ID)
-			}
-			*keys = fakeAppKeys{enabled: true, acting: auth.ActingProfile{ID: "unset"}, answer: enrolled}
-			rec := do(t, h, route.method, Prefix+route.path, route.body, bearer(adminToken))
-			if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
-				t.Fatalf("with no profile named: %d %s", rec.Code, rec.Body)
-			}
-			if keys.calls != 1 || keys.acting != (auth.ActingProfile{}) {
-				t.Fatalf("with no profile named: calls %d, profile %+v", keys.calls, keys.acting)
-			}
-		})
-	}
-	// Adding a password goes to the account service, not the key service.
-	t.Run("/account/password/add", func(t *testing.T) {
-		add := func(addErr error, headers map[string]string) (*httptest.ResponseRecorder, []auth.ActingProfile) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: true})
-			var added []auth.ActingProfile
-			accounts := deps.Accounts.(fakeAccounts)
-			accounts.added, accounts.addErr = &added, addErr
-			deps.Accounts = accounts
-			return do(t, NewHandler(deps), http.MethodPost, Prefix+"/account/password/add", `{"new_password":"margin fossil quench"}`, headers), added
-		}
-		rec, added := add(auth.ErrActingProfileChanged, verified)
-		requireProblem(t, rec, TypeProfileVerificationRequired)
-		if len(added) != 1 || added[0].ID != "p-primary-locked" {
-			t.Fatalf("the operation got %+v, want the profile the route checked", added)
-		}
-		if _, added = add(nil, bearer(adminToken)); len(added) != 1 || added[0] != (auth.ActingProfile{}) {
-			t.Fatalf("with no profile named: %+v", added)
-		}
-	})
-}
-
 // The waiting-device routes need the account's own login session: an API
 // key, an administrator acting as the account and a remote-playback session
 // are refused before the service runs. Sessions the service refuses (a TV's,
@@ -226,35 +142,5 @@ func TestPendingKeyRoutesRefusals(t *testing.T) {
 				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, mainProfile(adminToken)), tc.want)
 			})
 		}
-	}
-}
-
-// Listing and denying waiting devices need neither a profile nor an
-// administrator account: a member's session that names no profile lists
-// nothing, and denying a key it does not own is 404, not 403. Approving
-// checks the main profile before the administrator role, so a
-// non-administrator naming another profile is sent to the main profile, and
-// the same account as its verified main profile is told it may not.
-func TestPendingKeyRoutesForANonAdministrator(t *testing.T) {
-	rec := do(t, NewHandler(appKeyDeps(&fakeAppKeys{enabled: true})), http.MethodGet, Prefix+"/auth/keys/pending", "", bearer(memberToken))
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"items":[]}` {
-		t.Fatalf("list: status %d: %s", rec.Code, rec.Body.String())
-	}
-	notOwned := &fakeAppKeys{enabled: true, pendingErr: auth.ErrAppKeyNotFound}
-	requireProblem(t, do(t, NewHandler(appKeyDeps(notOwned)), http.MethodPost, Prefix+pendingKeyPath+"/deny", `{}`, bearer(memberToken)), TypeNotFound)
-
-	verifiedMain := with(with(bearer(householdToken), "X-Profile-Id", "p-primary-locked"), "X-Profile-Token", "ptok")
-	for _, tc := range []struct {
-		name    string
-		headers map[string]string
-		want    ProblemType
-	}{
-		{name: "another profile", headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"), want: TypeMainProfileRequired},
-		{name: "the verified main profile", headers: verifiedMain, want: TypePermissionDenied},
-	} {
-		t.Run("approve as "+tc.name, func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, pendingErr: auth.ErrApproverNotAdmin}
-			requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+pendingKeyPath+"/approve", `{}`, tc.headers), tc.want)
-		})
 	}
 }

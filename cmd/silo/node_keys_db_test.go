@@ -51,7 +51,7 @@ func newRegistryTestCluster(t *testing.T, pool *pgxpool.Pool, cipher *secret.Cip
 	serverB := handlers.NewNodeHandler(repo, nil, nil, nil, nil, nil, nil)
 	serverB.SetConfigurationStore(store)
 	serverB.SetNodeKeyRegistry(c.registryB)
-	serverB.StartConfigurationReconciliation(ctx)
+	serverB.StartConfigurationReconciliation(ctx, nil)
 	return c
 }
 

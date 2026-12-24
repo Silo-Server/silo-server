@@ -77,7 +77,7 @@ func ListAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath string
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	streams, _, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath))
+	streams, _, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func probeSubtitleFontStreams(ctx context.Context, inputPath, ffmpegPath string)
 	if strings.TrimSpace(inputPath) == "" {
 		return nil, -1, errors.New("subtitle fonts: input path is required")
 	}
-	return probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath))
+	return probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false)
 }
 
 func resolveFontFFmpeg(ffmpegPath string) string {
@@ -313,17 +313,22 @@ func attachmentDumpOutputArgs(videoStream int) []string {
 
 // probeFontAttachmentStreams returns the source's font attachments and the
 // index of its first video stream, or -1.
-func probeFontAttachmentStreams(ctx context.Context, inputPath string, ffprobePath string) ([]attachmentProbeStream, int, error) {
+func probeFontAttachmentStreams(ctx context.Context, inputPath, ffprobePath string, headerOnly bool) ([]attachmentProbeStream, int, error) {
 	bin := ffprobePath
 	if strings.TrimSpace(bin) == "" {
 		bin = "ffprobe"
 	}
-	cmd := fspath.CommandContext(ctx, bin,
+	args := []string{
 		"-v", "error",
 		"-show_entries", "stream=index,codec_name,codec_type,extradata_size:stream_tags=filename,mimetype",
 		"-of", "json",
-		inputPath,
-	)
+	}
+	if headerOnly {
+		// Matroska exposes attachments and stream indexes in its header.
+		// Probing media packets adds no data used by font staging.
+		args = append(args, "-nofind_stream_info")
+	}
+	cmd := fspath.CommandContext(ctx, bin, append(args, inputPath)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, -1, err

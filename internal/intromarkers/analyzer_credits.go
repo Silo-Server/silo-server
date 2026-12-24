@@ -12,14 +12,17 @@ import (
 
 // processCreditsChapters writes credits from authored chapters and copies
 // them to other versions of the same episode. Chapter credits are
-// authoritative. It needs no ffmpeg, so every run checks every file; a file
-// whose stored marker already matches is not written again. It withdraws
-// chapter credits a file's chapters no longer produce and returns the IDs of
-// those files, whose season groups must be analyzed again to replace them.
+// authoritative. It needs no ffmpeg, so it runs on every file of a season the
+// run checks; a file whose stored marker already matches is not written again.
+// It withdraws chapter credits a file's chapters no longer produce and returns
+// the IDs of those files, whose season groups must be analyzed again to
+// replace them.
 func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Candidate) (RunSummary, map[int]struct{}) {
 	summary := RunSummary{}
 	sources := map[string][]chapterSourceMarker{}
-	var unresolved []Candidate
+	// unresolved are the indexes of the files whose own chapters mark no
+	// credits.
+	unresolved := make([]int, 0, len(candidates))
 	withdrawn := map[int]struct{}{}
 	withdraw := func(candidate Candidate) {
 		if a.withdrawChapterCredits(ctx, candidate, &summary) {
@@ -27,7 +30,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range candidates {
+	for i, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn
@@ -36,7 +39,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		segment, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false)
 		if !ok {
 			if owned {
-				unresolved = append(unresolved, candidate)
+				unresolved = append(unresolved, i)
 			}
 			continue
 		}
@@ -49,7 +52,8 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range unresolved {
+	for _, index := range unresolved {
+		candidate := candidates[index]
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn
@@ -94,7 +98,7 @@ func (a *Analyzer) withdrawChapterCredits(ctx context.Context, candidate Candida
 		Algorithm:    *stored.Algorithm,
 	})
 	if err != nil {
-		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		summary.addFileError(candidate, err)
 		a.logger.WarnContext(ctx, "credits chapter marker withdrawal failed", "file_id", candidate.FileID, "algorithm", *stored.Algorithm, "error", err)
 		return false
 	}
@@ -162,28 +166,12 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 	}
 	analysisHash := CreditsAnalysisConfigHash(opts.creditsTail)
 	if !opts.force && !anyCandidateIn(group.Candidates, opts.unsettledFileIDs) {
-		// A run without tail passes also keeps off a group a tail-capable
-		// run settled, under any behavior version: its audio-only result
-		// could replace the audio and video credits written there, and that
-		// run would not come back. Changed chapters alone don't reopen such
-		// a group for it (creditsSignatureWithoutChapters).
-		hashes := []string{analysisHash}
-		if !opts.creditsTail {
-			hashes = append(hashes, creditsTailSettledHashes()...)
-		}
-		for _, hash := range hashes {
+		for _, hash := range creditsSettledHashes(opts.creditsTail) {
 			existing, err := a.repo.LoadSeasonState(ctx, state, hash)
 			if err != nil {
 				return summary, err
 			}
-			if existing == nil || !existing.settled(time.Now()) {
-				continue
-			}
-			stored, current := existing.InputSignature, state.InputSignature
-			if hash != analysisHash {
-				stored, current = creditsSignatureWithoutChapters(stored), creditsSignatureWithoutChapters(current)
-			}
-			if stored == current {
+			if creditsStateStands(existing, hash == analysisHash, state.InputSignature, time.Now()) {
 				summary.CreditsGroupsSkipped++
 				return summary, nil
 			}
@@ -315,7 +303,7 @@ func (a *Analyzer) patchCredits(ctx context.Context, candidate Candidate, segmen
 
 // creditsPatchFailed records a failed credits write in summary.
 func (a *Analyzer) creditsPatchFailed(ctx context.Context, candidate Candidate, segment Segment, err error, summary *RunSummary) {
-	summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+	summary.addFileError(candidate, err)
 	a.logger.WarnContext(ctx, "credits marker patch failed", "file_id", candidate.FileID, "algorithm", segment.Algorithm, "error", err)
 }
 

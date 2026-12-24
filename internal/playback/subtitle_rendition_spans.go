@@ -136,7 +136,7 @@ func (s *TranscodeSession) liveGenerationPlaylist() ([]byte, bool) {
 	s.mu.Lock()
 	inherited := s.inheritedManifest
 	s.mu.Unlock()
-	data, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), inherited)
+	data, _, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), inherited)
 	if err != nil {
 		return nil, false
 	}
@@ -182,7 +182,11 @@ func generationPlaylistTimeline(data []byte, start int) (durations []float64, fi
 func playlistSegmentRange(data []byte) (first, head int, found bool) {
 	first, head = -1, -1
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
-		segNum, parseErr := ParseSegmentNumber(filepath.Base(string(bytes.TrimSpace(line))))
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		segNum, parseErr := ParseSegmentNumber(filepath.Base(string(line)))
 		if parseErr != nil {
 			continue
 		}
