@@ -474,9 +474,20 @@ const (
 	// extractions failed. It is retried after partialSeasonRetryInterval
 	// even when its inputs have not changed.
 	seasonStatusPartial = "partial"
+	// seasonStatusAttempted is the status of the rows under seasonAttemptHash.
+	seasonStatusAttempted = "attempted"
 
 	partialSeasonRetryInterval = 7 * 24 * time.Hour
 )
+
+// seasonAttemptHash keys, in place of an analysis hash, the row that holds when
+// a scheduled run last started to analyze a season group for kind. It only sets
+// the order of the work (ListEpisodeSeasons, sortGroupJobs). Whether an analysis
+// still stands is decided from the rows under the analysis hashes, which an
+// attempt never touches.
+func seasonAttemptHash(kind markerKind) string {
+	return "attempt:" + kind.String()
+}
 
 // settled reports whether a stored analysis still stands for unchanged
 // inputs at now.

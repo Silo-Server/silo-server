@@ -249,7 +249,7 @@ type PlaybackHandler struct {
 	// history rows when the session itself does not carry one recovered from
 	// playback_sessions_sync.
 	ReportingNode string
-	// RemoteHistoryEnabled follows the device coordination feature gate.
+	// RemoteHistoryEnabled is set when this server coordinates Remote devices.
 	RemoteHistoryEnabled bool
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
@@ -3030,9 +3030,9 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(fullSize) {
 		_ = http.NewResponseController(w).Flush()
-		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation); ackErr != nil {
-			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
-		}
+		transcodeproxy.AcknowledgeAsync(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation, func(ackErr error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
+		})
 	}
 	return nil
 }

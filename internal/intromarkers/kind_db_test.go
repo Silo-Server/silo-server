@@ -22,8 +22,8 @@ type loadedSeasons struct {
 	patchErr error
 }
 
-func (r *loadedSeasons) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
-	page, err := r.Repository.ListEligibleCandidatePage(ctx, after, seasons, rules)
+func (r *loadedSeasons) ListEligibleCandidatePage(ctx context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error) {
+	page, err := r.Repository.ListEligibleCandidatePage(ctx, seasonIDs, rules)
 	for _, candidate := range page.candidates {
 		r.seasons[candidate.SeasonID] = true
 	}
@@ -218,6 +218,10 @@ func (e cancelingExtractor) Extract(ctx context.Context, _ Candidate) (Fingerpri
 	return Fingerprint{}, false, ctx.Err()
 }
 
+func (e cancelingExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
+	return e.Extract(ctx, candidate)
+}
+
 // Skipping unchanged seasons keeps every retry: a comparison that never ran, a
 // partial analysis that comes due, and a chapter marker that failed to write
 // all bring their season back.
@@ -265,6 +269,32 @@ func TestScheduledRunKeepsSeasonRetriesPostgres(t *testing.T) {
 		t.Fatalf("summary after writes recovered = %+v, want the chapter intro written", summary)
 	}
 	f.settle(t, "a recovered chapter write")
+}
+
+// Runs that a restart always cuts off in their first analysis still get to
+// every season group: the intros and the credits of both seasons.
+func TestInterruptedRunsReachEverySeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.analyzer.repo, f.analyzer.workers = f.repo.Repository, 1
+	const groups = 4
+	for range groups {
+		ctx, cancel := context.WithCancel(t.Context())
+		f.analyzer.extractor = cancelingExtractor{cancel: cancel}
+		_, err := f.analyzer.RunEpisodes(ctx, allMarkerKinds, nil)
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("run canceled at its first extraction: %v", err)
+		}
+	}
+	var tried int
+	// An attempt must not replace the group's analysis, which can still count on
+	// a server with other capabilities.
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM intro_season_analysis_state WHERE starts_with(season_id, $1) AND starts_with(config_hash, 'attempt:')`, f.prefix).Scan(&tried); err != nil {
+		t.Fatal(err)
+	}
+	if tried != groups {
+		t.Errorf("%d interrupted runs got to %d season groups, want each to start another", groups, tried)
+	}
 }
 
 // A probe can change chapter evidence without invalidating the audio marker.
