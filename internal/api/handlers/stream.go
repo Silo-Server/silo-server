@@ -72,9 +72,9 @@ type StreamHandler struct {
 	// PlaybackHandler's); an aborted session's attempt row is marked stopped
 	// through it. May be nil (tests / minimal setups).
 	PlanStoreV3 playback.PlanStoreV3
-	// SessionRecipeStore is the PlaybackHandler's store of header-authenticated
-	// session recipes (same instance), the only reconstruction source for a
-	// session whose URLs carry no stream token. May be nil.
+	// SessionRecipeStore is the PlaybackHandler's store of session recipes
+	// (same instance), the only reconstruction source here for a session whose
+	// URLs carry no stream token. May be nil.
 	SessionRecipeStore sessionRecipeStoreV3
 	// FinishOtherEnd is the PlaybackHandler's finisher for a stop an abort
 	// here took over (same instance). May be nil; the finish hook then
