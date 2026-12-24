@@ -471,9 +471,13 @@ func (r *LibraryCollectionRepository) ListByLibrary(ctx context.Context, library
 
 // ListAll lists the collections, of one library when libraryID is set, each
 // with its member count. A second statement counts the members, given the
-// listed IDs: PostgreSQL can then estimate how many members they hold. Counted
-// inside the listing, it assumes collections of average size, and starts
-// parallel workers for counts that finish sooner without them.
+// listed IDs, so that PostgreSQL can estimate how many members they hold from
+// its statistics. Counted inside the listing, it assumes collections of average
+// size, and starts parallel workers for counts that finish sooner without them.
+//
+// Both statements read one snapshot. A collection deleted between them would
+// otherwise count no members, and ViewerCollectionCounts would show a viewer
+// who may open none of them a collection it hides.
 func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
 	var (
 		conditions = []string{"1 = 1"}
@@ -488,7 +492,12 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	if !opts.IncludeHidden {
 		conditions = append(conditions, "lc.visibility = 'visible'")
 	}
-	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, fmt.Errorf("beginning library collection listing: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, fmt.Sprintf(`
 		SELECT %s
 		FROM library_collections lc
 		%s
@@ -503,7 +512,7 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 	if err != nil {
 		return nil, err
 	}
-	if err := r.countListedMembers(ctx, collections); err != nil {
+	if err := r.countListedMembers(ctx, tx, collections); err != nil {
 		return nil, err
 	}
 	return collections, nil
@@ -520,7 +529,7 @@ const listedMemberCountsSQL = `
 
 // countListedMembers sets the member count of each listed collection. A smart
 // one keeps its cached count.
-func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, collections []*models.LibraryCollection) error {
+func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, tx pgx.Tx, collections []*models.LibraryCollection) error {
 	stored := make(map[string]*models.LibraryCollection, len(collections))
 	ids := make([]string, 0, len(collections))
 	for _, c := range collections {
@@ -533,7 +542,7 @@ func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, co
 		return nil
 	}
 	// A cached statement's generic plan does not know which collections it counts.
-	rows, err := r.pool.Query(ctx, listedMemberCountsSQL, database.PlanPerRunArgs(r.pool, []any{ids})...)
+	rows, err := tx.Query(ctx, listedMemberCountsSQL, database.PlanPerRunArgs(r.pool, []any{ids})...)
 	if err != nil {
 		return fmt.Errorf("counting listed library collection members: %w", err)
 	}
