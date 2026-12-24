@@ -62805,13 +62805,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "คำขอ AI ด้านข้อความที่เข้าเกณฑ์ใน Silo จะใช้แพ็กเกจ ChatGPT ของคุณ คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
+      "value": "หากต้องการใช้แพ็กเกจกับคำขอ AI ด้านข้อความที่เข้าเกณฑ์ ให้เลือก “แพ็กเกจ ChatGPT” เป็นผู้ให้บริการของโมเดลข้อความ เลือกโมเดล แล้วบันทึก คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "คุณกำลังใช้แพ็กเกจ ChatGPT"
+      "value": "เชื่อมต่อแพ็กเกจ ChatGPT แล้ว"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63597,6 +63597,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อหรือจัดการบัญชี ChatGPT ในส่วนผู้ให้บริการ"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66978,16 +66984,64 @@
       "value": "ทั่วไป"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "บันทึกชื่อเรื่องของภาพยนตร์และซีรีส์จากผู้ให้บริการในทุกภาษา และบันทึกคำอธิบายในภาษาที่โปรไฟล์ของคุณใช้ การแปลด้วย AI จะเติมเฉพาะส่วนที่ขาดเท่านั้น ใช้พื้นที่ฐานข้อมูลประมาณ 5 MB ต่อ 1,000 รายการ รายการที่มีอยู่จะอัปเดตเมื่อรีเฟรชครั้งถัดไป"
+      "value": "ทุกภาษา"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "บันทึกชื่อเรื่องและคำอธิบายในภาษาอื่น"
+      "value": "ใช้พื้นที่ฐานข้อมูลประมาณ 10 MB ต่อ 1,000 รายการ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "บันทึกชื่อเรื่องและคำอธิบายจากผู้ให้บริการในภาษาที่คุณเลือก เพื่อให้แต่ละโปรไฟล์เห็นและค้นหาชื่อเรื่องในภาษาของตนเองได้ การแปลด้วย AI จะเติมเฉพาะคำอธิบายที่ขาดไปเท่านั้น รายการที่มีอยู่จะอัปเดตเมื่อรีเฟรชครั้งถัดไป"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่องและคำอธิบายในภาษาอื่น"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "แต่ละภาษาใช้พื้นที่ฐานข้อมูลประมาณ 0.5 MB ต่อ 1,000 รายการ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "เลือกอย่างน้อยหนึ่งภาษา การตั้งค่านี้จะปิดอยู่จนกว่าคุณจะเลือก"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "ภาษาที่จะบันทึก"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "เลือกภาษา"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "ภาษาที่เลือก"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

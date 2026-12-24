@@ -68273,13 +68273,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo’daki uygun metin yapay zekâ istekleri ChatGPT planınızı kullanır. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
+      "value": "Planınızı uygun metin yapay zekâ isteklerinde kullanmak için “Metin modeli” sağlayıcısı olarak “ChatGPT planı” seçeneğini belirleyin, bir model seçin ve kaydedin. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT planınızı kullanıyorsunuz"
+      "value": "ChatGPT planınız bağlandı"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69120,6 +69120,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPT hesabınızı Sağlayıcılar altında bağlayın veya yönetin."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72516,16 +72522,64 @@
       "value": "Genel"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Sağlayıcılardaki film ve dizi adlarını tüm dillerde, açıklamaları ise profillerinizin kullandığı dillerde kaydeder. Yapay zekâ çevirisi yalnızca eksik olanları tamamlar. Her 1.000 öğe için yaklaşık 5 MB veritabanı alanı kullanır. Mevcut öğeler bir sonraki yenilemede güncellenir."
+      "value": "Tüm diller"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Adları ve açıklamaları diğer dillerde kaydet"
+      "value": "1.000 öğe başına yaklaşık 10 MB veritabanı alanı kullanır."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Sağlayıcılardaki başlıkları ve açıklamaları seçtiğiniz dillerde kaydeder; böylece profiller bunları görebilir ve başlıkları kendi dillerinde arayabilir. Yapay zekâ çevirisi yalnızca eksik açıklamaları tamamlar. Mevcut öğeler bir sonraki yenilemede güncellenir."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Diğer dillerde başlıklar ve açıklamalar"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Her dil, 1.000 öğe başına yaklaşık 0,5 MB veritabanı alanı kullanır."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "En az bir dil seçin. Seçene kadar bu ayar kapalı kalır."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Kaydedilecek diller"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Dilleri seçin"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Kapalı"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Seçili diller"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

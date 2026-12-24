@@ -23,7 +23,6 @@ import { refreshAuthProviders } from "../authProviders";
 
 const ADMIN_STALE_TIME = 30_000;
 
-export type ExternalSignInCapabilities = V2Result<"GET /api/v2/auth/external-sign-in/capabilities">;
 export type AuthConnectionTestResult =
   V2Result<"POST /api/v2/admin/plugins/installations/{id}/auth-binding/test">;
 export type AuthConnectionTestStaged = NonNullable<

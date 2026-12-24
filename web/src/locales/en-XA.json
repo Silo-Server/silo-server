@@ -75121,13 +75121,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "⟦Éļîĝîƀļé ţéẋţ ÅÎ ŕéǫûéšţš îñ Šîļö ûšé ýöûŕ ÇĥåţĜÞŢ þļåñ. Ýöû çåñ ɱåñåĝé Šîļö’š åççéšš åñđ ûšåĝé ļîɱîţš îñ ÇĥåţĜÞŢ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţö ûšé ýöûŕ þļåñ ƒöŕ éļîĝîƀļé ţéẋţ ÅÎ ŕéǫûéšţš, šéļéçţ ÇĥåţĜÞŢ þļåñ åš ţĥé Ţéẋţ ɱöđéļ þŕöṽîđéŕ, çĥööšé å ɱöđéļ, åñđ šåṽé. Ýöû çåñ ɱåñåĝé Šîļö’š åççéšš åñđ ûšåĝé ļîɱîţš îñ ÇĥåţĜÞŢ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "⟦Ýöû’ŕé ûšîñĝ ýöûŕ ÇĥåţĜÞŢ þļåñ~~~~~~~~~~~~⟧"
+      "value": "⟦Ýöûŕ ÇĥåţĜÞŢ þļåñ îš çöññéçţéđ~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76028,6 +76028,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "⟦Çöññéçţ öŕ ɱåñåĝé ýöûŕ ÇĥåţĜÞŢ åççöûñţ ûñđéŕ Þŕöṽîđéŕš.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -79604,16 +79610,64 @@
       "value": "⟦Ĝéñéŕåļ~~~⟧"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "⟦Šåṽéš ɱöṽîé åñđ šéŕîéš ţîţļéš ƒŕöɱ þŕöṽîđéŕš îñ éṽéŕý ļåñĝûåĝé, åñđ đéšçŕîþţîöñš îñ ţĥé ļåñĝûåĝéš ýöûŕ þŕöƒîļéš ûšé. ÅÎ ţŕåñšļåţîöñ öñļý ƒîļļš îñ ŵĥåţ'š ɱîššîñĝ. Ûšéš åƀöûţ 5 ṀƁ öƒ đåţåƀåšé šþåçé þéŕ 1,000 îţéɱš. Éẋîšţîñĝ îţéɱš ûþđåţé öñ ţĥéîŕ ñéẋţ ŕéƒŕéšĥ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Åļļ ļåñĝûåĝéš~~~~~~⟧"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "⟦Šåṽé ţîţļéš åñđ đéšçŕîþţîöñš îñ öţĥéŕ ļåñĝûåĝéš~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûšéš åƀöûţ 10 ṀƁ öƒ đåţåƀåšé šþåçé þéŕ 1,000 îţéɱš.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽéš ţîţļéš åñđ đéšçŕîþţîöñš ƒŕöɱ þŕöṽîđéŕš îñ ţĥé ļåñĝûåĝéš ýöû çĥööšé, šö þŕöƒîļéš çåñ šéé ţĥéɱ åñđ šéåŕçĥ ţîţļéš îñ ţĥéîŕ öŵñ ļåñĝûåĝé. ÅÎ ţŕåñšļåţîöñ öñļý ƒîļļš îñ ɱîššîñĝ đéšçŕîþţîöñš. Éẋîšţîñĝ îţéɱš ûþđåţé öñ ţĥéîŕ ñéẋţ ŕéƒŕéšĥ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš åñđ đéšçŕîþţîöñš îñ öţĥéŕ ļåñĝûåĝéš~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ ļåñĝûåĝé ûšéš åƀöûţ 0.5 ṀƁ öƒ đåţåƀåšé šþåçé þéŕ 1,000 îţéɱš.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé åţ ļéåšţ öñé ļåñĝûåĝé. Ûñţîļ ýöû đö, ţĥé šéţţîñĝ šţåýš öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "⟦Ļåñĝûåĝéš ţö šåṽé~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ļåñĝûåĝéš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ~~⟧"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "⟦Šéļéçţéđ ļåñĝûåĝéš~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

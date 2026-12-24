@@ -68901,13 +68901,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silon kelvolliset tekstiä käsittelevät tekoälypyynnöt käyttävät ChatGPT-tilaustasi. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
+      "value": "Jos haluat käyttää tilaustasi kelvollisiin tekstiä käsitteleviin tekoälypyyntöihin, valitse kohdan Tekstimalli palveluksi ChatGPT-tilaus, valitse malli ja tallenna. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Käytät ChatGPT-tilaustasi"
+      "value": "ChatGPT-tilauksesi on yhdistetty"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69744,6 +69744,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Yhdistä tai hallitse ChatGPT-tiliäsi kohdassa Palvelut."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73160,16 +73166,64 @@
       "value": "Yleiset"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Tallentaa palveluista elokuvien ja sarjojen nimet kaikilla kielillä sekä kuvaukset kielillä, joita profiilisi käyttävät. Tekoälykäännös täydentää vain puuttuvat tiedot. Vie noin 5 MB tietokantatilaa 1 000 kohdetta kohden. Olemassa olevat kohteet päivittyvät, kun ne päivitetään seuraavan kerran."
+      "value": "Kaikki kielet"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Nimien ja kuvausten tallennus muilla kielillä"
+      "value": "Käyttää noin 10 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Tallentaa palveluista saatavat nimet ja kuvaukset valitsemillasi kielillä, jotta profiilit näkevät ne ja voivat hakea nimiä omalla kielellään. Tekoälykäännös täydentää vain puuttuvat kuvaukset. Olemassa olevat kohteet päivittyvät, kun ne seuraavan kerran päivitetään."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset muilla kielillä"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Kukin kieli käyttää noin 0,5 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Valitse vähintään yksi kieli. Siihen asti asetus pysyy pois päältä."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Tallennettavat kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Valitse kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valitut kielet"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

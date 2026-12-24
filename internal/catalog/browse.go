@@ -386,6 +386,9 @@ type browseQueryPlan struct {
 	limit       int
 	offset      int
 	limitArgIdx int // 1-based bound-arg index for the LIMIT param
+	// itemJoin joins a page's items back by ID for pages past the first (see
+	// pagedSQL). It is empty when the plan groups its rows.
+	itemJoin string
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -411,6 +414,12 @@ func (p browseQueryPlan) countSQL() (string, []any) {
 // fully-bound arg list. The query always asks for one extra row so callers can
 // detect whether more pages exist without coupling the sorted page fetch to an
 // exact count.
+//
+// OFFSET reads and sorts every row it skips. Past the first page the query
+// therefore picks the page's IDs first and reads the wide item columns only for
+// those, so a client paging through a large library doesn't fetch and sort every
+// earlier item in full on each request. A grouped plan keeps one step: its
+// select list aggregates the joined rows.
 func (p browseQueryPlan) pagedSQL(_ bool) (string, []any) {
 	queryLimit := p.limit
 	queryLimit++
@@ -422,13 +431,22 @@ func (p browseQueryPlan) pagedSQL(_ bool) (string, []any) {
 	args = append(args, queryLimit, p.offset)
 	offsetArgIdx := p.limitArgIdx + 1
 
-	selectList := p.selectClause
-	sql := fmt.Sprintf(
-		"SELECT %s FROM %s %s %s %s LIMIT $%d OFFSET $%d",
-		selectList, p.fromClause, p.whereClause, p.groupByClause, p.orderBy,
-		p.limitArgIdx, offsetArgIdx,
-	)
-	return sql, args
+	pageSQL := func(selectList string) string {
+		return fmt.Sprintf(
+			"SELECT %s FROM %s %s %s %s LIMIT $%d OFFSET $%d",
+			selectList, p.fromClause, p.whereClause, p.groupByClause, p.orderBy,
+			p.limitArgIdx, offsetArgIdx,
+		)
+	}
+	if p.offset == 0 || p.itemJoin == "" {
+		return pageSQL(p.selectClause), args
+	}
+	// ARRAY(subquery) keeps the subquery's order, and WITH ORDINALITY carries
+	// it to the outer query without repeating the sort expressions.
+	return fmt.Sprintf(
+		"SELECT %s FROM unnest(ARRAY(%s)) WITH ORDINALITY AS page(content_id, position) JOIN %s ORDER BY page.position",
+		p.selectClause, pageSQL("mi.content_id"), p.itemJoin,
+	), args
 }
 
 // buildBrowsePlan assembles the WHERE clause, FROM clause, args, ORDER BY, and
@@ -572,6 +590,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
+	libraryArgIdx := argIdx // meaningful only when filters.LibraryID is set
 	if filters.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = $%d", argIdx))
 		args = append(args, filters.LibraryID)
@@ -685,6 +704,15 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		selectClause += ", mi.created_at"
 	}
 
+	itemJoin := ""
+	if groupByClause == "" {
+		itemJoin = "media_items mi ON mi.content_id = page.content_id"
+		if singleLibraryNoDedup {
+			// The select list reads the item's first_seen_at in this library.
+			itemJoin += fmt.Sprintf(" JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = $%d", libraryArgIdx)
+		}
+	}
+
 	return browseQueryPlan{
 		selectClause:  selectClause,
 		fromClause:    fromClause,
@@ -696,6 +724,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		limit:         filters.Limit,
 		offset:        filters.Offset,
 		limitArgIdx:   argIdx,
+		itemJoin:      itemJoin,
 	}, false, nil
 }
 

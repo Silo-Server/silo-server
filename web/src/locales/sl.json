@@ -83488,13 +83488,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Ustrezne zahteve za besedilno umetno inteligenco v aplikaciji Silo uporabljajo vaš paket ChatGPT. Dostop aplikacije Silo in omejitve uporabe lahko upravljate v nastavitvah ChatGPT."
+      "value": "Če želite svoj paket uporabljati za ustrezne zahteve za besedilno UI, kot ponudnika za Besedilni model izberite Paket ChatGPT, izberite model in shranite. Dostop aplikacije Silo in omejitve uporabe lahko upravljate v nastavitvah ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Uporabljate svoj paket ChatGPT"
+      "value": "Vaš paket ChatGPT je povezan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84481,6 +84481,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Račun ChatGPT povežite ali upravljajte v razdelku Ponudniki."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -87947,16 +87953,64 @@
       "value": "Splošno"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Shrani naslove filmov in serij od ponudnikov v vseh jezikih ter opise v jezikih, ki jih uporabljajo vaši profili. Prevajanje z UI dopolni samo tisto, kar manjka. Porabi približno 5 MB prostora v zbirki podatkov na 1000 elementov. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
+      "value": "Vsi jeziki"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Shranjevanje naslovov in opisov v drugih jezikih"
+      "value": "Porabi približno 10 MB prostora v zbirki podatkov na 1000 elementov."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Naslove in opise ponudnikov shrani v jezikih, ki jih izberete, da jih profili lahko vidijo in iščejo naslove v svojem jeziku. Prevajanje z UI dopolni samo manjkajoče opise. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Naslovi in opisi v drugih jezikih"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Vsak jezik porabi približno 0,5 MB prostora v zbirki podatkov na 1000 elementov."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Izberite vsaj en jezik. Dokler tega ne storite, nastavitev ostane izklopljena."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jeziki za shranjevanje"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Izberite jezike"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Izklopljeno"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Izbrani jeziki"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

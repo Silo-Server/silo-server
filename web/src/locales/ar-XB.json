@@ -72729,13 +72729,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EEligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
+      "value": "\u200F\u202ETo use your plan for eligible text AI requests, select ChatGPT plan as the Text model provider, choose a model, and save. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EYou’re using your ChatGPT plan\u202C"
+      "value": "\u200F\u202EYour ChatGPT plan is connected\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -73620,6 +73620,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect or manage your ChatGPT account under Providers.\u202C"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -77108,16 +77114,64 @@
       "value": "\u200F\u202EGeneral\u202C"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "\u200F\u202ESaves movie and series titles from providers in every language, and descriptions in the languages your profiles use. AI translation only fills in what's missing. Uses about 5 MB of database space per 1,000 items. Existing items update on their next refresh.\u202C"
+      "value": "\u200F\u202EAll languages\u202C"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "\u200F\u202ESave titles and descriptions in other languages\u202C"
+      "value": "\u200F\u202EUses about 10 MB of database space per 1,000 items.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaves titles and descriptions from providers in the languages you choose, so profiles can see them and search titles in their own language. AI translation only fills in missing descriptions. Existing items update on their next refresh.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and descriptions in other languages\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach language uses about 0.5 MB of database space per 1,000 items.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose at least one language. Until you do, the setting stays off.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELanguages to save\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose languages\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected languages\u202C"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

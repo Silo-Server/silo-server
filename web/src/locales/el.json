@@ -69133,13 +69133,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Τα κατάλληλα αιτήματα AI κειμένου στο Silo χρησιμοποιούν τη συνδρομή ChatGPT σας. Μπορείτε να διαχειριστείτε την πρόσβαση του Silo και τα όρια χρήσης στις ρυθμίσεις του ChatGPT."
+      "value": "Για να χρησιμοποιείτε τη συνδρομή σας για τα κατάλληλα αιτήματα AI κειμένου, επιλέξτε «Συνδρομή ChatGPT» ως πάροχο για το «Μοντέλο κειμένου», επιλέξτε μοντέλο και αποθηκεύστε. Μπορείτε να διαχειριστείτε την πρόσβαση του Silo και τα όρια χρήσης στις ρυθμίσεις του ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Χρησιμοποιείτε τη συνδρομή ChatGPT σας"
+      "value": "Η συνδρομή ChatGPT σας συνδέθηκε"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69992,6 +69992,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Συνδέστε ή διαχειριστείτε τον λογαριασμό ChatGPT σας στην ενότητα «Πάροχοι»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73404,16 +73410,64 @@
       "value": "Γενικά"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Αποθηκεύει τους τίτλους ταινιών και σειρών από τους παρόχους σε κάθε γλώσσα και τις περιγραφές στις γλώσσες που χρησιμοποιούν τα προφίλ σας. Η μετάφραση AI συμπληρώνει μόνο όσα λείπουν. Καταλαμβάνει περίπου 5 MB χώρου στη βάση δεδομένων ανά 1.000 στοιχεία. Τα υπάρχοντα στοιχεία ενημερώνονται στην επόμενη ανανέωσή τους."
+      "value": "Όλες οι γλώσσες"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Αποθήκευση τίτλων και περιγραφών σε άλλες γλώσσες"
+      "value": "Χρησιμοποιεί περίπου 10 MB χώρου στη βάση δεδομένων ανά 1.000 στοιχεία."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Αποθηκεύει τίτλους και περιγραφές από τους παρόχους στις γλώσσες που επιλέγετε, ώστε τα προφίλ να τους βλέπουν και να αναζητούν τίτλους στη δική τους γλώσσα. Η μετάφραση με AI συμπληρώνει μόνο τις περιγραφές που λείπουν. Τα υπάρχοντα στοιχεία ενημερώνονται στην επόμενη ανανέωσή τους."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Τίτλοι και περιγραφές σε άλλες γλώσσες"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Κάθε γλώσσα χρησιμοποιεί περίπου 0,5 MB χώρου στη βάση δεδομένων ανά 1.000 στοιχεία."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τουλάχιστον μία γλώσσα. Μέχρι τότε, η ρύθμιση παραμένει ανενεργή."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Γλώσσες για αποθήκευση"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε γλώσσες"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Ανενεργό"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Επιλεγμένες γλώσσες"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

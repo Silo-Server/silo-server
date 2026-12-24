@@ -76182,13 +76182,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "As solicitações de IA de texto qualificadas no Silo usam seu plano do ChatGPT. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
+      "value": "Para usar seu plano em solicitações de IA de texto qualificadas, selecione Plano do ChatGPT como provedor do Modelo de texto, escolha um modelo e salve. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Você está usando seu plano do ChatGPT"
+      "value": "Seu plano do ChatGPT está conectado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77092,6 +77092,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conecte ou gerencie sua conta do ChatGPT em Provedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -80535,16 +80541,64 @@
       "value": "Geral"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Salva os títulos de filmes e séries fornecidos pelos provedores em todos os idiomas, e as descrições nos idiomas que seus perfis usam. A tradução por IA só preenche o que estiver faltando. Usa cerca de 5 MB de espaço no banco de dados a cada 1.000 itens. Os itens existentes recebem esses dados na próxima atualização."
+      "value": "Todos os idiomas"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Salvar títulos e descrições em outros idiomas"
+      "value": "Usa cerca de 10 MB de espaço no banco de dados a cada 1.000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salva títulos e descrições dos provedores nos idiomas que você escolher, para que os perfis possam vê-los e buscar títulos no próprio idioma. A tradução por IA apenas preenche as descrições que faltam. Os itens existentes recebem as alterações na próxima atualização."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Títulos e descrições em outros idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Cada idioma usa cerca de 0,5 MB de espaço no banco de dados a cada 1.000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Escolha pelo menos um idioma. Até lá, a opção continua desativada."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Idiomas a salvar"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Escolher idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Idiomas selecionados"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

@@ -61865,13 +61865,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Siloの対象となるテキストAIリクエストには、ChatGPTプランが使用されます。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
+      "value": "対象となるテキストAIリクエストにプランを使用するには、「テキストモデル」のプロバイダーとして「ChatGPTプラン」を選択し、モデルを選んで保存してください。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPTプランを使用しています"
+      "value": "ChatGPTプランを接続しました"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62633,6 +62633,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPTアカウントの接続と管理は「プロバイダー」で行います。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66014,16 +66020,64 @@
       "value": "一般"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "プロバイダーから取得した映画とシリーズのタイトルをすべての言語で保存し、説明は各プロフィールが使用する言語で保存します。AI翻訳は不足している分のみを補います。データベース容量を1,000項目あたり約5 MB使用します。既存の項目は次回の更新時に反映されます。"
+      "value": "すべての言語"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "他の言語でタイトルと説明を保存"
+      "value": "1,000項目あたり約10MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "選択した言語でプロバイダーのタイトルと説明を保存し、各プロフィールが自分の言語でタイトルを表示・検索できるようにします。AI翻訳は不足している説明のみを補います。既存の項目は次回の更新時に反映されます。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "他の言語のタイトルと説明"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "1言語につき、1,000項目あたり約0.5MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "言語を1つ以上選択してください。選択するまで、この設定はオフのままです。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "保存する言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "言語を選択"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "選択した言語"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

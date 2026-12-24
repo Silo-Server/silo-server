@@ -68501,13 +68501,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo में टेक्स्ट AI के योग्य अनुरोध आपके ChatGPT प्लान का इस्तेमाल करते हैं। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
+      "value": "अपने प्लान को टेक्स्ट AI के योग्य अनुरोधों में इस्तेमाल करने के लिए, टेक्स्ट मॉडल के प्रोवाइडर के रूप में “ChatGPT प्लान” चुनें, कोई मॉडल चुनें और सेव करें। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "अब आपका ChatGPT प्लान इस्तेमाल हो रहा है"
+      "value": "आपका ChatGPT प्लान कनेक्ट हो गया है"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69348,6 +69348,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "अपना ChatGPT खाता प्रोवाइडर में कनेक्ट या मैनेज करें।"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72764,16 +72770,64 @@
       "value": "सामान्य"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "प्रोवाइडरों से मिले फ़िल्मों और सीरीज़ के टाइटल हर भाषा में सेव करता है, और विवरण उन भाषाओं में जिनका इस्तेमाल आपकी प्रोफ़ाइलें करती हैं। AI अनुवाद सिर्फ़ वही भरता है जो मौजूद नहीं है। हर 1,000 आइटम पर डेटाबेस में लगभग 5 MB जगह लगती है। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+      "value": "सभी भाषाएँ"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "दूसरी भाषाओं में टाइटल और विवरण सेव करना"
+      "value": "हर 1,000 आइटम पर डेटाबेस में लगभग 10 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर से मिले टाइटल और विवरण आपकी चुनी गई भाषाओं में सेव करता है, ताकि प्रोफ़ाइलें उन्हें देख सकें और अपनी भाषा में टाइटल खोज सकें। AI अनुवाद से सिर्फ़ छूटे हुए विवरण भरे जाते हैं। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "दूसरी भाषाओं में टाइटल और विवरण"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "हर भाषा के लिए, हर 1,000 आइटम पर डेटाबेस में लगभग 0.5 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "कम से कम एक भाषा चुनें। तब तक यह सेटिंग बंद रहेगी।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "सेव की जाने वाली भाषाएँ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "भाषाएँ चुनें"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "चुनी गई भाषाएँ"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

@@ -76194,13 +76194,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Cererile AI eligibile pentru text din Silo folosesc abonamentul dvs. ChatGPT. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
+      "value": "Pentru a folosi abonamentul dvs. pentru cererile AI de text eligibile, selectați „Abonament ChatGPT” ca furnizor pentru „Model text”, alegeți un model și salvați. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Acum folosiți abonamentul dvs. ChatGPT"
+      "value": "Abonamentul dvs. ChatGPT este conectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77120,6 +77120,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conectați sau gestionați contul ChatGPT în secțiunea Furnizori."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -80563,16 +80569,64 @@
       "value": "General"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Salvează titlurile filmelor și ale serialelor de la furnizori în toate limbile, iar descrierile în limbile folosite de profilurile dvs. Traducerea AI completează doar ce lipsește. Ocupă aproximativ 5 MB din spațiul bazei de date la fiecare 1.000 de elemente. Elementele existente se actualizează la următoarea reîmprospătare."
+      "value": "Toate limbile"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Salvarea titlurilor și a descrierilor în alte limbi"
+      "value": "Folosește aproximativ 10 MB din spațiul bazei de date la 1.000 de elemente."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salvează titlurile și descrierile de la furnizori în limbile pe care le alegeți, astfel încât profilurile să le poată vedea și să caute titluri în propria limbă. Traducerea AI completează doar descrierile lipsă. Elementele existente se actualizează la următoarea reîmprospătare."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titluri și descrieri în alte limbi"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Fiecare limbă folosește aproximativ 0,5 MB din spațiul bazei de date la 1.000 de elemente."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Alegeți cel puțin o limbă. Până atunci, setarea rămâne dezactivată."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Limbi de salvat"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Alegeți limbile"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Dezactivat"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Limbi selectate"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

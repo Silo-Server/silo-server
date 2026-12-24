@@ -68645,13 +68645,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "A Silo jogosult szöveges AI-kérései az Ön ChatGPT-csomagját használják. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
+      "value": "Ha a csomagját a jogosult szöveges AI-kérésekhez szeretné használni, válassza a ChatGPT-csomag lehetőséget a Szövegmodell szolgáltatójaként, válasszon modellt, és mentse a beállításokat. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Már a ChatGPT-csomagját használja"
+      "value": "A ChatGPT-csomag csatlakoztatva van"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69488,6 +69488,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "A ChatGPT-fiókot a Szolgáltatók alatt csatlakoztathatja vagy kezelheti."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72904,16 +72910,64 @@
       "value": "Általános"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Minden nyelven menti a szolgáltatóktól kapott film- és sorozatcímeket, a leírásokat pedig a profilok által használt nyelveken. Az AI-fordítás csak a hiányzó részeket pótolja. Az adatbázisban körülbelül 5 MB helyet foglal 1000 elemenként. A meglévő elemek a következő frissítésükkor frissülnek."
+      "value": "Összes nyelv"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Címek és leírások mentése más nyelveken"
+      "value": "1000 elemenként körülbelül 10 MB adatbázis-területet foglal."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "A szolgáltatóktól származó címeket és leírásokat a kiválasztott nyelveken menti, így a profilok a saját nyelvükön láthatják őket, és ezen a nyelven kereshetnek a címek között. Az AI-fordítás csak a hiányzó leírásokat pótolja. A meglévő elemek a következő frissítésükkor frissülnek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Címek és leírások más nyelveken"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Minden nyelv 1000 elemenként körülbelül 0,5 MB adatbázis-területet foglal."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Válasszon legalább egy nyelvet. Addig a beállítás kikapcsolva marad."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Mentendő nyelvek"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Válasszon nyelveket"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Kiválasztott nyelvek"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

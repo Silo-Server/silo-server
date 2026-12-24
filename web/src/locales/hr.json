@@ -76192,13 +76192,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Odgovarajući tekstni AI zahtjevi u Silu koriste vaš plan ChatGPT. Pristupom za Silo i ograničenjima korištenja možete upravljati u postavkama ChatGPT-a."
+      "value": "Da biste svoj plan koristili za odgovarajuće tekstne AI zahtjeve, odaberite „Plan ChatGPT“ kao pružatelja za „Tekstni model“, odaberite model i spremite. Pristupom za Silo i ograničenjima korištenja možete upravljati u postavkama ChatGPT-a."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Koristite svoj plan ChatGPT"
+      "value": "Vaš plan ChatGPT je povezan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77130,6 +77130,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Povežite svoj račun ChatGPT ili njime upravljajte u odjeljku Pružatelji."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -80569,16 +80575,64 @@
       "value": "Općenito"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Sprema naslove filmova i serija koje pružatelji navode na svim jezicima te opise na jezicima koje koriste vaši profili. AI prijevod popunjava samo ono što nedostaje. Zauzima oko 5 MB prostora u bazi podataka na 1000 stavki. Postojeće stavke ažuriraju se pri sljedećem osvježavanju."
+      "value": "Svi jezici"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Spremi naslove i opise na drugim jezicima"
+      "value": "Zauzima oko 10 MB prostora u bazi podataka na 1000 stavki."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Sprema naslove i opise od pružatelja na jezicima koje odaberete kako bi ih profili mogli vidjeti i pretraživati naslove na vlastitom jeziku. AI prijevod popunjava samo opise koji nedostaju. Postojeće stavke ažuriraju se pri sljedećem osvježavanju."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Naslovi i opisi na drugim jezicima"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Svaki jezik zauzima oko 0,5 MB prostora u bazi podataka na 1000 stavki."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Odaberite barem jedan jezik. Dok to ne učinite, postavka ostaje isključena."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jezici za spremanje"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Odaberite jezike"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Isključeno"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Odabrani jezici"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

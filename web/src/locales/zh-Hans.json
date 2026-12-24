@@ -62221,13 +62221,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo中符合条件的文本AI请求将使用你的ChatGPT套餐。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
+      "value": "要将你的套餐用于符合条件的文本AI请求，请选择“ChatGPT套餐”作为“文本模型”的提供商，选择一个模型并保存。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的ChatGPT套餐"
+      "value": "你的ChatGPT套餐已连接"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63025,6 +63025,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "请在提供商下连接或管理你的ChatGPT账户。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66422,16 +66428,64 @@
       "value": "常规"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "保存提供商提供的所有语言的电影和剧集标题，以及你的个人资料所用语言的简介。AI翻译只会补充缺失的内容。每1,000个项目约占用5 MB数据库空间。现有项目会在下次刷新时更新。"
+      "value": "所有语言"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "保存其他语言的标题和简介"
+      "value": "每1,000个项目约占用10 MB数据库空间。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "按你选择的语言保存来自提供商的标题和简介，让每个个人资料都能以自己的语言查看和搜索标题。AI翻译只会补充缺失的简介。现有项目会在下次刷新时更新。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "其他语言的标题和简介"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "每种语言每1,000个项目约占用0.5 MB数据库空间。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "请至少选择一种语言。在此之前，此设置项将保持关闭。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "要保存的语言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "选择语言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "所选语言"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

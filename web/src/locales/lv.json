@@ -77307,13 +77307,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Atbilstošie Silo teksta AI pieprasījumi izmanto jūsu ChatGPT plānu. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
+      "value": "Lai izmantotu savu plānu atbilstošiem teksta AI pieprasījumiem, sadaļā „Teksta modelis” kā nodrošinātāju atlasiet „ChatGPT plāns”, izvēlieties modeli un saglabājiet. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Jūs izmantojat savu ChatGPT plānu"
+      "value": "Jūsu ChatGPT plāns ir savienots"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -78233,6 +78233,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Savienojiet vai pārvaldiet savu ChatGPT kontu sadaļā „Nodrošinātāji”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -81692,16 +81698,64 @@
       "value": "Vispārīgi"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Saglabā nodrošinātāju sniegtos filmu un seriālu nosaukumus visās valodās, kā arī aprakstus tajās valodās, ko izmanto jūsu profili. AI tulkošana aizpilda tikai to, kas trūkst. Izmanto aptuveni 5 MB datubāzes vietas uz katriem 1000 vienumiem. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
+      "value": "Visas valodas"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Saglabāt nosaukumus un aprakstus citās valodās"
+      "value": "Izmanto aptuveni 10 MB datubāzes vietas uz katriem 1000 vienumiem."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Saglabā nodrošinātāju sniegtos nosaukumus un aprakstus jūsu izvēlētajās valodās, lai profili tos varētu redzēt un meklēt nosaukumus savā valodā. AI tulkošana tikai aizpilda trūkstošos aprakstus. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Nosaukumi un apraksti citās valodās"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Katra valoda izmanto aptuveni 0,5 MB datubāzes vietas uz katriem 1000 vienumiem."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vismaz vienu valodu. Līdz tam šis iestatījums paliek izslēgts."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Saglabājamās valodas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Izvēlieties valodas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Izslēgts"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Atlasītās valodas"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

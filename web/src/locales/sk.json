@@ -83751,13 +83751,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Oprávnené textové požiadavky na AI v aplikácii Silo využívajú váš plán ChatGPT. Prístup aplikácie Silo a limity používania môžete spravovať v nastaveniach ChatGPT."
+      "value": "Ak chcete svoj plán používať na oprávnené textové požiadavky na AI, vyberte Plán ChatGPT ako poskytovateľa pre Textový model, zvoľte model a uložte zmeny. Prístup aplikácie Silo a limity používania môžete spravovať v nastaveniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Používate svoj plán ChatGPT"
+      "value": "Váš plán ChatGPT je pripojený"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84744,6 +84744,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Účet ChatGPT pripojte alebo spravujte v časti Poskytovatelia."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88210,16 +88216,64 @@
       "value": "Všeobecné"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Ukladá názvy filmov a seriálov od poskytovateľov vo všetkých jazykoch a popisy v jazykoch, ktoré používajú vaše profily. Preklad pomocou AI dopĺňa iba to, čo chýba. Zaberá približne 5 MB miesta v databáze na 1 000 položiek. Existujúce položky sa aktualizujú pri ďalšom obnovení."
+      "value": "Všetky jazyky"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Ukladať názvy a popisy v iných jazykoch"
+      "value": "Zaberie približne 10 MB miesta v databáze na každých 1 000 položiek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Ukladá názvy a popisy od poskytovateľov vo vybraných jazykoch, aby ich profily videli a mohli vyhľadávať tituly vo vlastnom jazyku. Preklad pomocou AI iba dopĺňa chýbajúce popisy. Existujúce položky sa aktualizujú pri najbližšom obnovení."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Názvy a popisy v iných jazykoch"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Každý jazyk zaberie približne 0,5 MB miesta v databáze na každých 1 000 položiek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Vyberte aspoň jeden jazyk. Dovtedy zostane toto nastavenie vypnuté."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jazyky na uloženie"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Vybrať jazyky"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Vypnuté"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Vybrané jazyky"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

@@ -68553,13 +68553,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geschikte AI-verzoeken voor tekst in Silo gebruiken je ChatGPT-abonnement. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
+      "value": "Om je abonnement te gebruiken voor geschikte AI-verzoeken voor tekst, selecteer je ChatGPT-abonnement als provider voor Tekstmodel, kies je een model en sla je op. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Je gebruikt je ChatGPT-abonnement"
+      "value": "Je ChatGPT-abonnement is verbonden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69392,6 +69392,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbind of beheer je ChatGPT-account onder Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72824,16 +72830,64 @@
       "value": "Algemeen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Slaat film- en serietitels van providers in alle talen op, en beschrijvingen in de talen die je profielen gebruiken. AI-vertaling vult alleen aan wat ontbreekt. Gebruikt ongeveer 5 MB databaseruimte per 1.000 items. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
+      "value": "Alle talen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Titels en beschrijvingen in andere talen opslaan"
+      "value": "Gebruikt ongeveer 10 MB databaseruimte per 1.000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Slaat titels en beschrijvingen van providers op in de talen die je kiest, zodat profielen ze kunnen zien en titels in hun eigen taal kunnen zoeken. AI-vertaling vult alleen ontbrekende beschrijvingen aan. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titels en beschrijvingen in andere talen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Elke taal gebruikt ongeveer 0,5 MB databaseruimte per 1.000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Kies minstens één taal. Tot je dat doet, blijft deze instelling uit."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Op te slaan talen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Talen kiezen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Uit"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Geselecteerde talen"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

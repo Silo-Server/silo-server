@@ -75326,13 +75326,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "בקשות AI מתאימות לטקסט ב-Silo משתמשות בתוכנית ChatGPT שלך. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
+      "value": "כדי להשתמש בתוכנית שלך לבקשות AI מתאימות לטקסט, יש לבחור באפשרות ”תוכנית ChatGPT” כספק של ”מודל טקסט”, לבחור מודל ולשמור. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "נעשה שימוש בתוכנית ChatGPT שלך"
+      "value": "תוכנית ChatGPT שלך מחוברת"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76256,6 +76256,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר או לנהל את חשבון ChatGPT שלך בקטע ”ספקים”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -79692,16 +79698,64 @@
       "value": "כללי"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "שמירת השמות של סרטים וסדרות מהספקים בכל השפות, ושמירת התיאורים בשפות שהפרופילים שלך משתמשים בהן. תרגום AI משלים רק את מה שחסר. נדרשים כ-5 MB של שטח במסד הנתונים לכל 1,000 פריטים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+      "value": "כל השפות"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "שמירת שמות ותיאורים בשפות אחרות"
+      "value": "נדרשים כ-10 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "שמירת כותרות ותיאורים מהספקים בשפות שנבחרו, כדי שפרופילים יוכלו לראות אותם ולחפש פריטים בשפה שלהם. תרגום AI רק משלים תיאורים חסרים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "כותרות ותיאורים בשפות אחרות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "כל שפה דורשת כ-0.5 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפה אחת לפחות. עד אז, ההגדרה תישאר כבויה."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "שפות לשמירה"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "בחירת שפות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "כבוי"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "שפות נבחרות"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

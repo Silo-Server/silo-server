@@ -68657,13 +68657,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geeignete KI-Textanfragen in Silo nutzen dein ChatGPT-Abo. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
+      "value": "Um dein Abo für geeignete KI-Textanfragen zu nutzen, wähle „ChatGPT-Abo“ als Anbieter für das Textmodell, wähle ein Modell aus und speichere. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du nutzt dein ChatGPT-Abo"
+      "value": "Dein ChatGPT-Abo ist verbunden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69496,6 +69496,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbinde oder verwalte dein ChatGPT-Konto unter „Anbieter“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72936,16 +72942,64 @@
       "value": "Allgemein"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Speichert Film- und Serientitel der Anbieter in allen Sprachen sowie Beschreibungen in den Sprachen, die deine Profile verwenden. Die KI-Übersetzung ergänzt nur, was fehlt. Belegt etwa 5 MB Datenbankspeicher pro 1.000 Einträge. Vorhandene Einträge werden bei ihrer nächsten Aktualisierung angepasst."
+      "value": "Alle Sprachen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Titel und Beschreibungen in anderen Sprachen speichern"
+      "value": "Belegt etwa 10 MB Datenbankspeicher pro 1.000 Filme und Serien."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Speichert Titel und Beschreibungen der Anbieter in den gewählten Sprachen, damit Profile sie in ihrer eigenen Sprache sehen und Titel darin suchen können. Die KI-Übersetzung ergänzt nur fehlende Beschreibungen. Vorhandene Filme und Serien werden bei ihrer nächsten Aktualisierung angepasst."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titel und Beschreibungen in weiteren Sprachen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Jede Sprache belegt etwa 0,5 MB Datenbankspeicher pro 1.000 Filme und Serien."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Wähle mindestens eine Sprache. Bis dahin bleibt die Einstellung aus."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Zu speichernde Sprachen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Sprachen wählen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Aus"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Ausgewählte Sprachen"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

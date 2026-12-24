@@ -69085,13 +69085,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Các yêu cầu AI văn bản đủ điều kiện trong Silo sẽ dùng gói ChatGPT của bạn. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
+      "value": "Để dùng gói của bạn cho các yêu cầu AI văn bản đủ điều kiện, chọn Gói ChatGPT làm nhà cung cấp cho Mô hình văn bản, chọn một mô hình rồi lưu. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Bạn đang dùng gói ChatGPT của mình"
+      "value": "Đã kết nối gói ChatGPT của bạn"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69944,6 +69944,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Kết nối hoặc quản lý tài khoản ChatGPT của bạn trong Nhà cung cấp."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73356,16 +73362,64 @@
       "value": "Chung"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Lưu tên phim và phim bộ từ các nhà cung cấp bằng mọi ngôn ngữ, cùng mô tả bằng các ngôn ngữ mà hồ sơ của bạn sử dụng. Bản dịch AI chỉ bổ sung những gì còn thiếu. Dùng khoảng 5 MB dung lượng cơ sở dữ liệu cho mỗi 1,000 mục. Các mục hiện có sẽ được cập nhật ở lần làm mới tiếp theo."
+      "value": "Tất cả ngôn ngữ"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Lưu tên và mô tả bằng ngôn ngữ khác"
+      "value": "Dùng khoảng 10 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Lưu tiêu đề và mô tả từ nhà cung cấp bằng các ngôn ngữ bạn chọn, để hồ sơ có thể xem và tìm kiếm tiêu đề bằng ngôn ngữ của mình. Bản dịch AI chỉ bổ sung những mô tả còn thiếu. Các mục hiện có sẽ được cập nhật trong lần làm mới tiếp theo."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tiêu đề và mô tả bằng ngôn ngữ khác"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Mỗi ngôn ngữ dùng khoảng 0,5 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Chọn ít nhất một ngôn ngữ. Cài đặt này sẽ vẫn tắt cho đến khi bạn chọn."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ cần lưu"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Tắt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ đã chọn"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

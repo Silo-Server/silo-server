@@ -84586,13 +84586,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Подходящие текстовые ИИ-запросы в Silo используют ваш тариф ChatGPT. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
+      "value": "Чтобы использовать тариф для подходящих текстовых ИИ-запросов, в разделе «Текстовая модель» укажите провайдера «Тариф ChatGPT», выберите модель и сохраните изменения. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Вы используете свой тариф ChatGPT"
+      "value": "Тариф ChatGPT подключён"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85579,6 +85579,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Подключить аккаунт ChatGPT или управлять им можно в разделе «Провайдеры»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -89049,16 +89055,64 @@
       "value": "Общие"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Сохраняет названия фильмов и сериалов от провайдеров на всех языках, а описания — на языках ваших профилей. ИИ-перевод только восполняет недостающее. Занимает около 5 МБ в базе данных на каждые 1000 элементов. Уже добавленные элементы обновятся при следующем обновлении метаданных."
+      "value": "Все языки"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Сохранять названия и описания на других языках"
+      "value": "Занимает около 10 МБ в базе данных на каждые 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Сохраняет названия и описания от провайдеров на выбранных вами языках, чтобы профили могли видеть их и искать по названиям на своём языке. ИИ-перевод только дополняет отсутствующие описания. Уже добавленные фильмы и сериалы получат их при следующем обновлении метаданных."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Названия и описания на других языках"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Каждый язык занимает около 0,5 МБ в базе данных на 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Выберите хотя бы один язык. До этого настройка остаётся выключенной."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Языки для сохранения"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Выберите языки"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Выкл."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Выбранные языки"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

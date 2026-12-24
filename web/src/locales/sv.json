@@ -68757,13 +68757,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Godkända AI-förfrågningar för text i Silo använder ditt ChatGPT-abonnemang. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
+      "value": "Om du vill använda ditt abonnemang för de AI-förfrågningar för text som omfattas väljer du ChatGPT-abonnemang som leverantör för Textmodell, väljer en modell och sparar. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du använder ditt ChatGPT-abonnemang"
+      "value": "Ditt ChatGPT-abonnemang är anslutet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69600,6 +69600,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Anslut eller hantera ditt ChatGPT-konto under Leverantörer."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73016,16 +73022,64 @@
       "value": "Allmänt"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Sparar film- och serietitlar från leverantörer på alla språk, och beskrivningar på de språk som dina profiler använder. AI-översättning fyller bara i det som saknas. Använder cirka 5 MB databasutrymme per 1 000 objekt. Befintliga objekt uppdateras vid nästa metadatauppdatering."
+      "value": "Alla språk"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Spara titlar och beskrivningar på andra språk"
+      "value": "Använder cirka 10 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Sparar titlar och beskrivningar från leverantörer på de språk du väljer, så att profiler kan se dem och söka efter titlar på sitt eget språk. AI-översättning fyller bara i beskrivningar som saknas. Befintliga objekt får dem vid nästa uppdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titlar och beskrivningar på andra språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Varje språk använder cirka 0,5 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Välj minst ett språk. Tills du gör det är inställningen avstängd."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Språk att spara"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Välj språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valda språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

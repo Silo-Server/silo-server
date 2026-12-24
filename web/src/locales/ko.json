@@ -62325,13 +62325,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo의 대상 텍스트 AI 요청에는 ChatGPT 요금제가 사용돼요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
+      "value": "지원되는 텍스트 AI 요청에 요금제를 사용하려면 텍스트 모델 제공자로 ChatGPT 요금제를 선택하고 모델을 고른 다음 저장하세요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT 요금제를 사용하고 있어요"
+      "value": "ChatGPT 요금제를 연결했어요"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63093,6 +63093,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "제공자에서 ChatGPT 계정을 연결하거나 관리하세요."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66470,16 +66476,64 @@
       "value": "일반"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "제공자의 영화 및 시리즈 제목은 모든 언어로, 설명은 프로필에서 사용하는 언어로 저장해요. AI 번역은 빠진 내용만 채워요. 항목 1,000개당 데이터베이스 공간을 약 5 MB 사용해요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+      "value": "모든 언어"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "다른 언어로 제목 및 설명 저장"
+      "value": "항목 1,000개당 데이터베이스 공간을 약 10 MB 사용해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "제공자의 제목과 설명을 선택한 언어로 저장해서 각 프로필이 자기 언어로 제목과 설명을 보고 제목을 검색할 수 있어요. AI 번역은 없는 설명만 채워요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "다른 언어의 제목과 설명"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "언어마다 항목 1,000개당 데이터베이스 공간을 약 0.5 MB 사용해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "언어를 하나 이상 선택하세요. 선택하기 전까지는 이 설정이 꺼진 상태로 유지돼요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "저장할 언어"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "언어 선택"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "끔"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "선택한 언어"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

@@ -69437,13 +69437,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Sobivad tekstipõhised AI-päringud kasutavad Silos teie ChatGPT paketti. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
+      "value": "Kui soovite kasutada oma paketti sobivate tekstipõhiste AI-päringute jaoks, valige jaotises „Tekstimudel“ teenusepakkujaks „ChatGPT pakett“, valige mudel ja salvestage. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Kasutate oma ChatGPT paketti"
+      "value": "Teie ChatGPT pakett on ühendatud"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -70296,6 +70296,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ühendage või hallake oma ChatGPT kontot jaotises „Teenusepakkujad“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73720,16 +73726,64 @@
       "value": "Üldine"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Salvestab teenusepakkujatelt filmide ja sarjade pealkirjad kõigis keeltes ning kirjeldused keeltes, mida teie profiilid kasutavad. AI-tõlge lisab ainult selle, mis puudub. Kasutab umbes 5 MB andmebaasiruumi 1000 üksuse kohta. Olemasolevad üksused uuenevad nende järgmisel värskendamisel."
+      "value": "Kõik keeled"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Pealkirjade ja kirjelduste salvestamine teistes keeltes"
+      "value": "Kasutab andmebaasis umbes 10 MB ruumi 1000 üksuse kohta."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salvestab teenusepakkujatelt saadud pealkirjad ja kirjeldused teie valitud keeltes, et profiilid saaksid neid näha ja pealkirju oma keeles otsida. AI-tõlge täidab ainult puuduvad kirjeldused. Olemasolevaid üksusi uuendatakse nende järgmisel värskendamisel."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Pealkirjad ja kirjeldused teistes keeltes"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Iga keel kasutab andmebaasis umbes 0,5 MB ruumi 1000 üksuse kohta."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Valige vähemalt üks keel. Kuni te seda ei tee, jääb see seadistus väljalülitatuks."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Salvestatavad keeled"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Vali keeled"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Väljas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valitud keeled"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

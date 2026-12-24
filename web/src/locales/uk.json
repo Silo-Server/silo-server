@@ -83500,13 +83500,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Відповідні текстові запити до ШІ в Silo використовують ваш план ChatGPT. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
+      "value": "Щоб використовувати свій план для відповідних текстових запитів до ШІ, виберіть «План ChatGPT» як постачальника в розділі «Текстова модель», укажіть модель і збережіть зміни. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ви використовуєте свій план ChatGPT"
+      "value": "Ваш план ChatGPT під’єднано"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84477,6 +84477,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Під’єднайте свій обліковий запис ChatGPT або керуйте ним у розділі «Постачальники»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -87959,16 +87965,64 @@
       "value": "Загальні"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Зберігає назви фільмів і серіалів від постачальників усіма мовами, а описи – мовами, якими користуються ваші профілі. Переклад за допомогою ШІ лише доповнює те, чого бракує. Займає приблизно 5 МБ місця в базі даних на кожну 1000 елементів. Для наявних елементів зміни набудуть чинності під час їх наступного оновлення."
+      "value": "Усі мови"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Зберігати назви й описи іншими мовами"
+      "value": "Займає приблизно 10 МБ у базі даних на кожні 1000 елементів."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Зберігає назви й описи від постачальників вибраними мовами, щоб профілі бачили їх і могли шукати назви своєю мовою. Переклад ШІ лише доповнює відсутні описи. Наявні елементи зміняться під час наступного оновлення."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Назви й описи іншими мовами"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Кожна мова займає приблизно 0,5 МБ у базі даних на кожні 1000 елементів."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Виберіть принаймні одну мову. Доки ви цього не зробите, параметр залишатиметься вимкненим."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Мови для збереження"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Вибрати мови"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Вимк."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Вибрані мови"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

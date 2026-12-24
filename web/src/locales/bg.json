@@ -69061,13 +69061,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Допустимите текстови заявки към ИИ в Silo използват плана ви в ChatGPT. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
+      "value": "За да използвате плана си за допустимите текстови заявки към ИИ, задайте „План на ChatGPT“ като доставчик за „Текстов модел“, изберете модел и запазете. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Използвате плана си в ChatGPT"
+      "value": "Планът ви в ChatGPT е свързан"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69920,6 +69920,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Свържете или управлявайте акаунта си в ChatGPT в секцията „Доставчици“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73332,16 +73338,64 @@
       "value": "Общи"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Запазва заглавията на филми и сериали от доставчиците на всички езици, а описанията – на езиците, които използват профилите ви. Преводът с ИИ само попълва липсващото. Използва около 5 MB място в базата данни на 1000 елемента. Съществуващите елементи се обновяват при следващото си опресняване."
+      "value": "Всички езици"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Запазване на заглавия и описания на други езици"
+      "value": "Използва около 10 MB място в базата данни на 1000 елемента."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Запазва заглавия и описания от доставчиците на избраните от вас езици, така че профилите да ги виждат и да търсят заглавия на собствения си език. Преводът с ИИ само попълва липсващите описания. Съществуващите елементи се актуализират при следващото си опресняване."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Заглавия и описания на други езици"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Всеки език използва около 0,5 MB място в базата данни на 1000 елемента."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Изберете поне един език. Дотогава настройката остава изключена."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Езици за запазване"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Изберете езици"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Изключено"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Избрани езици"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

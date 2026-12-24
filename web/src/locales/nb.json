@@ -68869,13 +68869,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kvalifiserte AI-forespørsler for tekst i Silo bruker ChatGPT-abonnementet ditt. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
+      "value": "For å bruke abonnementet ditt til kvalifiserte AI-forespørsler for tekst velger du ChatGPT-abonnement som leverandør for Tekstmodell, velger en modell og lagrer. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du bruker ChatGPT-abonnementet ditt"
+      "value": "ChatGPT-abonnementet ditt er koblet til"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69712,6 +69712,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Koble til eller administrer ChatGPT-kontoen din under Leverandører."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73128,16 +73134,64 @@
       "value": "Generelt"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Lagrer film- og serietitler fra leverandørene på alle språk, og beskrivelser på språkene profilene dine bruker. AI-oversettelse fyller bare inn det som mangler. Bruker omtrent 5 MB databaseplass per 1000 elementer. Eksisterende elementer oppdateres neste gang de hentes på nytt."
+      "value": "Alle språk"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Lagre titler og beskrivelser på andre språk"
+      "value": "Bruker omtrent 10 MB databaseplass per 1000 elementer."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Lagrer titler og beskrivelser fra leverandører på språkene du velger, slik at profiler kan se dem og søke etter titler på sitt eget språk. AI-oversettelse fyller bare inn manglende beskrivelser. Eksisterende elementer oppdateres ved neste oppdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titler og beskrivelser på andre språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Hvert språk bruker omtrent 0,5 MB databaseplass per 1000 elementer."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Velg minst ett språk. Inntil du gjør det, er innstillingen slått av."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Språk som skal lagres"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Velg språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valgte språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [

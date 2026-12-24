@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cronspec"
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
@@ -155,7 +156,7 @@ func NewWorker(engine *Engine, embeddingsCron, tasteProfilesCron, cowatchCron, r
 	}
 	w := &Worker{
 		engine:                engine,
-		cron:                  cron.New(),
+		cron:                  cron.New(cron.WithParser(cronspec.Standard)),
 		locker:                pgJobLocker{pool: engine.pool},
 		staleMarker:           engine.repo,
 		accountsMarker:        engine.repo,
