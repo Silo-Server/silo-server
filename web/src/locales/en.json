@@ -73140,6 +73140,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Saves movie and series titles from providers in every language so profiles see and search for them in their own language. Uses about 4 MB of database space per 1,000 items. Existing items update on their next refresh."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Save titles in all languages"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

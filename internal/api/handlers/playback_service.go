@@ -544,6 +544,13 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if !ok {
 		return
 	}
+	owner, err := h.playbackHistory(ctx, sess)
+	if err != nil || !owner.Writer {
+		return
+	}
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
+	}
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
@@ -643,6 +650,10 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 					return replay
 				}
 				receipt = replay
+			} else if errors.Is(err, playback.ErrSessionNotFound) {
+				// Cleanup may have reclaimed a retained stop after the other
+				// finalizer finished. There is no lease left to take over.
+				return receipt
 			}
 			if !receipt.FinalizingUntil.IsZero() && !time.Now().Before(receipt.FinalizingUntil) {
 				leaseUntil = time.Now().Add(stopFinalizationLease)

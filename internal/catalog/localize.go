@@ -56,11 +56,15 @@ func applyItemLocalization(item *models.MediaItem, loc *models.MediaItemLocaliza
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" {
-		localized.Title = loc.Title
-	}
-	if loc.SortTitle != "" {
-		localized.SortTitle = loc.SortTitle
+	// A locked title is the admin's, shown in every language as a season's or
+	// an episode's is.
+	if !slices.Contains(item.LockedFields, fieldNameLocked) {
+		if loc.Title != "" {
+			localized.Title = loc.Title
+		}
+		if loc.SortTitle != "" {
+			localized.SortTitle = loc.SortTitle
+		}
 	}
 	if loc.Overview != "" {
 		localized.Overview = loc.Overview
