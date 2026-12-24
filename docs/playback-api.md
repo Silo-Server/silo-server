@@ -70,16 +70,20 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 
 ## Remote devices
 
-A server with Remote enabled advertises `remote_devices_v1`,
-`remote_sample_time_v1`, `playback_move_v1`, `playback_group_v1` and
-`playback_launch_v1` in the
+A server with the shared playback store in PostgreSQL and stream revocation
+markers in Redis advertises `remote_devices_v1`, `remote_sample_time_v1`,
+`playback_move_v1`, `playback_group_v1` and `playback_launch_v1` in the
 playback capability response for eligible viewers. Check for these features
-before polling. The
-existing local Remote protocol still controls a single TV independently.
-The server feature defaults to off. Set `SILO_REMOTE_PLAYBACK=1` on every
-API node together after applying the migrations. The feature requires the
-shared playback store and stream revocation markers. Mixing admission policies
-across nodes can admit competing starts.
+before polling. The existing local Remote protocol still controls a single
+TV independently. Remote is always on with no off switch; a server without
+Redis does not advertise these features. With Redis, the server counts
+account stream and transcode limits in the database across API nodes.
+
+During a rolling update from a build where Remote was off, simultaneous
+starts can exceed an account's stream limit until every API node is
+updated. Until then, an older node that handles a stop during a move or for
+a follower can also record a separate watch history entry or report a stop
+to a watch provider while the viewing continues.
 
 The directory belongs to one signed in account and one verified profile.
 Each device uses its own ordinary login, bearer credential and profile

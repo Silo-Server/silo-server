@@ -1,3 +1,6 @@
 # A TV file whose first match moves it to another ID and then fails to save
 # gets no episode, and one that joined a matched show stays hidden.
 ./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
+# A Complete Refresh of a show matched by hand leaves its files out of the
+# library and out of Unmatched Items for hours.
+./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB

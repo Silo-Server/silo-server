@@ -249,7 +249,7 @@ type PlaybackHandler struct {
 	// history rows when the session itself does not carry one recovered from
 	// playback_sessions_sync.
 	ReportingNode string
-	// RemoteHistoryEnabled follows the device coordination feature gate.
+	// RemoteHistoryEnabled is set when this server coordinates Remote devices.
 	RemoteHistoryEnabled bool
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
