@@ -117,37 +117,40 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	// The second read must see what other transactions committed while this
 	// one waited for its locks.
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		// Every statement here probes indexes by ID, so one cached plan fits all
-		// values. Left to choose, PostgreSQL plans each of them again on every
-		// call, which takes three times as long as running them.
-		if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
-			return fmt.Errorf("choosing cached plans: %w", err)
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
-			return fmt.Errorf("limiting lock waits: %w", err)
-		}
-		before, err := load(ctx, dbReader{tx}, editionID)
-		if err != nil || before == nil {
-			return err
-		}
-		if e := before.editions[editionID]; !e.inLibrary {
-			workID = e.workID
-			return nil
-		}
-		if err := before.lock(ctx, tx); err != nil {
-			return err
-		}
-		st, err := load(ctx, dbReader{tx}, editionID)
-		if err != nil {
-			return err
-		}
-		if st == nil || !st.editions[editionID].inLibrary || !before.locked(st) {
-			return errBooksChanged
-		}
-		workID, err = s.apply(ctx, tx, st, st.decide(), editionID)
+		workID, err = s.ensureTx(ctx, tx, editionID)
 		return err
 	})
 	return workID, err
+}
+
+func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+	// Every statement here probes indexes by ID, so one cached plan fits all
+	// values. Left to choose, PostgreSQL plans each of them again on every
+	// call, which takes three times as long as running them.
+	if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
+		return "", fmt.Errorf("choosing cached plans: %w", err)
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
+		return "", fmt.Errorf("limiting lock waits: %w", err)
+	}
+	before, err := load(ctx, dbReader{tx}, editionID)
+	if err != nil || before == nil {
+		return "", err
+	}
+	if e := before.editions[editionID]; !e.inLibrary {
+		return e.workID, nil
+	}
+	if err := before.lock(ctx, tx); err != nil {
+		return "", err
+	}
+	st, err := load(ctx, dbReader{tx}, editionID)
+	if err != nil {
+		return "", err
+	}
+	if st == nil || !st.editions[editionID].inLibrary || !before.locked(st) {
+		return "", errBooksChanged
+	}
+	return s.apply(ctx, tx, st, st.decide(), editionID)
 }
 
 // lock takes the works, the editions and their library memberships, in that

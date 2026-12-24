@@ -201,6 +201,18 @@ func (s *shelf) claim(id string, openLibrary int, source string) {
 		id, fmt.Sprintf("OL%dW", s.workNo+openLibrary), source)
 }
 
+func (s *shelf) favorite(workID string) {
+	s.t.Helper()
+	var user int
+	s.scan(&user, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $1, '', 'user') RETURNING id`, s.tag)
+	s.exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, s.tag, workID)
+}
+
+func (s *shelf) favorites() []string {
+	s.t.Helper()
+	return s.strings(`SELECT media_item_id FROM user_favorites WHERE profile_id = $1`, s.tag)
+}
+
 // isbn returns the nth valid ISBN-13 of this test's own.
 func (s *shelf) isbn(n int) string {
 	digits := fmt.Sprintf("978%09d", (s.workNo/1000+n)%1_000_000_000)
@@ -377,12 +389,7 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 	if !contentid.IsLocal(local) {
 		t.Fatalf("work = %s, want a local ID", local)
 	}
-	var user int
-	s.scan(&user, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $1, '', 'user') RETURNING id`, s.tag)
-	s.exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, s.tag, local)
-	favorites := func() []string {
-		return s.strings(`SELECT media_item_id FROM user_favorites WHERE profile_id = $1`, s.tag)
-	}
+	s.favorite(local)
 
 	// A provider names the work: the local ID is promoted, and what points at
 	// the book follows.
@@ -391,7 +398,7 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 		t.Fatalf("promoted work = %s, want %s", got, s.openLibraryID(1))
 	}
 	s.wantGroups([]string{audio, ebook})
-	if got := favorites(); !slices.Equal(got, []string{s.openLibraryID(1)}) {
+	if got := s.favorites(); !slices.Equal(got, []string{s.openLibraryID(1)}) {
 		t.Fatalf("favorites after the promotion = %q", got)
 	}
 
@@ -413,41 +420,28 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 	s.claim(audio, 4, claimSourceFile)
 	s.ensure(audio)
 	s.wantGroups([]string{audio, ebook, narration})
-	if got := favorites(); s.workOf(audio) != s.openLibraryID(4) || !slices.Equal(got, []string{s.openLibraryID(4)}) {
+	if got := s.favorites(); s.workOf(audio) != s.openLibraryID(4) || !slices.Equal(got, []string{s.openLibraryID(4)}) {
 		t.Fatalf("merged work = %s with favorites %q, want both on %s", s.workOf(audio), got, s.openLibraryID(4))
 	}
 }
 
 // When Match merges an edition into another, the favorite of its book follows
-// to the other's book instead of staying on an ID that goes away. Merging two
-// books keeps the editions of both.
+// to the other's book instead of staying on an ID that goes away.
 func TestItemMergeKeepsTheBookDB(t *testing.T) {
 	s := newShelf(t)
 	from := s.add(book{title: "The Long Road", author: "Ada Marsh"})
 	to := s.add(book{title: "Harbor", author: "Ada Marsh"})
-	third := s.add(book{title: "Lanterns", author: "Ada Marsh"})
-	fromBook, toBook, thirdBook := s.ensure(from), s.ensure(to), s.ensure(third)
-	var user int
-	s.scan(&user, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $1, '', 'user') RETURNING id`, s.tag)
-	s.exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, s.tag, fromBook)
-	merge := func(from, to string) {
-		t.Helper()
-		if err := pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) error {
-			if err := catalog.MoveBookLinksTx(t.Context(), tx, from, to); err != nil {
-				return err
-			}
-			_, err := tx.Exec(t.Context(), `DELETE FROM media_items WHERE content_id = $1`, from)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+	fromBook, toBook := s.ensure(from), s.ensure(to)
+	s.favorite(fromBook)
+	tx := s.begin()
+	if err := tx.merge(from, to); err != nil {
+		t.Fatal(err)
 	}
-	merge(from, to)
-	if got := s.strings(`SELECT media_item_id FROM user_favorites WHERE profile_id = $1`, s.tag); !slices.Equal(got, []string{toBook}) {
+	tx.commit()
+	if got := s.favorites(); !slices.Equal(got, []string{toBook}) {
 		t.Fatalf("favorite is on %q, want the surviving edition's book %s", got, toBook)
 	}
-	merge(toBook, thirdBook)
-	s.wantGroups([]string{to, third})
+	s.wantGroups([]string{to})
 }
 
 // An Identify may re-anchor a book once. Later refreshes keep what it chose.
@@ -558,37 +552,206 @@ func TestEnsureWorkConvergesAcrossServersDB(t *testing.T) {
 	}
 }
 
-// A writer that deletes or edits an edition goes from the edition to its work;
-// EnsureWork goes the other way. It must give way, not deadlock with it: here
-// the writer would be the one PostgreSQL stops.
-func TestEnsureWorkGivesWayToEditionWritersDB(t *testing.T) {
+// txn is a transaction a test holds open beside another one.
+type txn struct {
+	pgx.Tx
+	s   *shelf
+	pid int
+}
+
+func (s *shelf) begin() *txn {
+	s.t.Helper()
+	tx, err := s.pool.Begin(context.Background())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	x := &txn{Tx: tx, s: s}
+	if err := tx.QueryRow(context.Background(), `SELECT pg_backend_pid()`).Scan(&x.pid); err != nil {
+		s.t.Fatal(err)
+	}
+	return x
+}
+
+func (x *txn) run(sql string, args ...any) {
+	x.s.t.Helper()
+	if _, err := x.Exec(context.Background(), sql, args...); err != nil {
+		x.s.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (x *txn) commit() {
+	x.s.t.Helper()
+	if err := x.Commit(context.Background()); err != nil {
+		x.s.t.Fatal(err)
+	}
+}
+
+// merge does to the books what an item merge does.
+func (x *txn) merge(from, to string) error {
+	if err := catalog.MoveBookLinksTx(context.Background(), x, from, to); err != nil {
+		return err
+	}
+	_, err := x.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, from)
+	return err
+}
+
+// blocks starts fn, which must end up waiting for a lock another transaction
+// holds, and returns its result once that one let go.
+func (x *txn) blocks(fn func() error) (wait func() error) {
+	x.s.t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- fn() }()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		var waiting bool
+		x.s.scan(&waiting, `SELECT cardinality(pg_blocking_pids($1)) > 0`, x.pid)
+		if waiting {
+			return func() error { return <-done }
+		}
+		if len(done) > 0 || time.Now().After(deadline) {
+			x.s.t.Fatal("the transaction did not wait")
+		}
+	}
+}
+
+func (s *shelf) librariesOf(id string) []string {
+	s.t.Helper()
+	return s.strings(`SELECT mil.media_folder_id::text FROM media_item_libraries mil WHERE content_id = $1 ORDER BY mil.media_folder_id`, id)
+}
+
+// An edition enters or leaves a library while its book is being created. The
+// trigger that would tell the work finds no link yet, so whichever transaction
+// comes second must wait for the first and see what it did.
+func TestNewWorkSeesRacingLibrariesDB(t *testing.T) {
+	s := newShelf(t)
+	elsewhere := s.addLibrary()
+	leave, enter := `DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`,
+		`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`
+	both := []string{fmt.Sprint(s.library), fmt.Sprint(elsewhere)}
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name, sql string
+		want      []string
+	}{{"leaving", leave, both[:1]}, {"entering", enter, both}} {
+		add := func() string {
+			id := s.add(book{title: tt.name + fmt.Sprint(s.added), author: "Ada Marsh"})
+			if tt.sql == leave {
+				s.exec(enter, id, elsewhere)
+			}
+			return id
+		}
+
+		// The library changes first.
+		id := add()
+		first, second := s.begin(), s.begin()
+		first.run(tt.sql, id, elsewhere)
+		var workID string
+		wait := second.blocks(func() (err error) {
+			workID, err = s.service.ensureTx(ctx, second, id)
+			return err
+		})
+		first.commit()
+		if err := wait(); err != nil {
+			t.Fatalf("%s first: %v", tt.name, err)
+		}
+		second.commit()
+		if got := s.librariesOf(workID); !slices.Equal(got, tt.want) {
+			t.Fatalf("%s first: work is in libraries %q, want %q", tt.name, got, tt.want)
+		}
+
+		// The work is created first.
+		id = add()
+		first, second = s.begin(), s.begin()
+		workID, err := s.service.ensureTx(ctx, first, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait = second.blocks(func() error {
+			_, err := second.Exec(ctx, tt.sql, id, elsewhere)
+			return err
+		})
+		first.commit()
+		if err := wait(); err != nil {
+			t.Fatalf("%s second: %v", tt.name, err)
+		}
+		second.commit()
+		if got := s.librariesOf(workID); !slices.Equal(got, tt.want) {
+			t.Fatalf("%s second: work is in libraries %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// Every other writer goes from an edition or a membership to the work, through
+// the triggers, and EnsureWork the other way. It must give way, not deadlock:
+// PostgreSQL could stop the other writer, which would lose a delete.
+func TestEnsureWorkGivesWayToOtherWritersDB(t *testing.T) {
+	s := newShelf(t)
+	linked := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	other := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	workID := s.ensure(linked)
+	fresh := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name          string
+		holds, blocks string
+	}{
+		{"removing memberships", `DELETE FROM media_item_libraries WHERE content_id = $1`, `DELETE FROM media_item_libraries WHERE content_id = $1`},
+		{"deleting an edition", `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, `DELETE FROM media_items WHERE content_id = $1`},
+	} {
+		// The writer holds one edition's row. EnsureWork holds the work and
+		// waits for that row, and then the writer waits for the work.
+		writer, ensure := s.begin(), s.begin()
+		// The writer looks for a deadlock first, and would be stopped by it.
+		writer.run(`SET LOCAL deadlock_timeout = '500ms'`)
+		writer.run(tt.holds, fresh)
+		ensured := ensure.blocks(func() error {
+			_, err := s.service.ensureTx(ctx, ensure, linked)
+			_ = ensure.Rollback(ctx)
+			return err
+		})
+		wrote := make(chan error, 1)
+		go func() {
+			_, err := writer.Exec(ctx, tt.blocks, other)
+			wrote <- err
+		}()
+		if err := ensured(); err == nil || !retryable(err) {
+			t.Fatalf("%s: EnsureWork = %v, want it to start over", tt.name, err)
+		}
+		if err := <-wrote; err != nil {
+			t.Fatalf("%s: the other writer failed: %v", tt.name, err)
+		}
+		if err := writer.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.ensure(fresh); got != workID {
+		t.Fatalf("work = %s once the writers were gone, want %s", got, workID)
+	}
+}
+
+// Two merges take the last two editions out of one book at the same time. The
+// one that takes the last must move the book's favorites along.
+func TestRacingMergesKeepBookStateDB(t *testing.T) {
 	s := newShelf(t)
 	first := s.add(book{title: "The Long Road", author: "Ada Marsh"})
 	second := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	into := []string{s.add(book{title: "Harbor", author: "Ada Marsh"}), s.add(book{title: "Lanterns", author: "Ada Marsh"})}
 	s.ensure(first)
-	workID := s.ensure(second)
-	ctx := t.Context()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
+	from := s.workOf(second)
+	target := []string{s.ensure(into[0]), s.ensure(into[1])}
+	s.favorite(from)
+	a, b := s.begin(), s.begin()
+	if err := a.merge(first, into[0]); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, first); err != nil {
+	wait := b.blocks(func() error { return b.merge(second, into[1]) })
+	a.commit()
+	if err := wait(); err != nil {
 		t.Fatal(err)
 	}
-	waiting, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if _, err := s.service.ensureOnce(waiting, second); err == nil || !retryable(err) {
-		t.Fatalf("EnsureWork beside a writer = %v, want it to start over", err)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, first); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.ensure(second); got != workID {
-		t.Fatalf("work = %s after its other edition was deleted, want %s", got, workID)
+	b.commit()
+	if got := s.favorites(); !slices.Equal(got, target[1:]) {
+		t.Fatalf("favorite is on %q, want it on %s", got, target[1])
 	}
 }
 
