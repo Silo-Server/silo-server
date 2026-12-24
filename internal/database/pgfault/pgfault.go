@@ -18,10 +18,10 @@ import (
 // outside it. A statement whose connection was lost may still have committed,
 // so only an idempotent operation may be repeated on the strength of this.
 //
-// A canceled caller is not an outage, and any other error PostgreSQL itself
-// reports, such as a constraint violation or a missing column, would only
-// happen again. That is narrower than the log drain's retry rule, which retries
-// whole error classes because a repeated log row costs little.
+// A canceled caller is not an outage, and neither is any other error PostgreSQL
+// itself reports: a constraint violation or a missing column happens again, and
+// a full disk or an I/O error needs an operator. The log drain has its own rule,
+// which retries those too because a repeated log row costs little.
 func Transient(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return false
@@ -51,6 +51,7 @@ func transientState(code string) bool {
 	case "25006", // read_only_sql_transaction: a pooled connection to a demoted primary
 		"40001", // serialization_failure
 		"40P01", // deadlock_detected
+		"53200", // out_of_memory
 		"53300", // too_many_connections
 		"55P03", // lock_not_available (lock_timeout)
 		"57014", // query_canceled (statement_timeout)

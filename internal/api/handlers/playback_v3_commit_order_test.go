@@ -232,16 +232,24 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 		store faultyAttemptStoreV3
 		// unplayable makes the start save a refusal instead of a plan.
 		unplayable bool
+		// reserved gives the start a stream reservation with time left on it.
+		reserved bool
 	}{
 		{name: "lookup", store: faultyAttemptStoreV3{lookupErr: shutdown}},
 		{name: "plan save", store: faultyAttemptStoreV3{saveErr: shutdown}},
 		{name: "duplicate lookup", store: faultyAttemptStoreV3{saveErr: playback.ErrPlaybackAttemptExistsV3, afterSaveErr: shutdown}},
 		{name: "refusal save", store: faultyAttemptStoreV3{saveErr: shutdown}, unplayable: true},
+		{name: "save connect timeout", store: faultyAttemptStoreV3{saveErr: context.DeadlineExceeded}, reserved: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDirectStartV3(t, &directStateV3{}, 1)
 			tc.store.PlanStoreV3 = f.handler.PlanStoreV3
 			f.handler.PlanStoreV3 = &tc.store
+			if tc.reserved {
+				f.handler.sessionMgr.(*playback.SessionManager).SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
+					return playback.SharedClaim{Release: func() {}}, nil
+				}, func(context.Context, *playback.Session) {})
+			}
 			if tc.unplayable {
 				f.request.Capabilities.VideoDecode = nil
 				f.request.ClientPlaybackContext.Deliveries = nil

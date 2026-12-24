@@ -2703,7 +2703,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		},
 		func(p startPassV3) bool { return p.storeErr })
 	if pass.storeErr {
-		return playback.DecisionResponseV3{}, playbackStoreOperationError()
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
@@ -3054,7 +3054,8 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if saveErr != nil {
 		transport.rollback()
 		abort()
-		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+		// A database connect timeout is a DeadlineExceeded too, with time left.
+		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) && !time.Now().Before(deadline) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
