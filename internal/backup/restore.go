@@ -17,6 +17,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -677,8 +679,9 @@ type DatabaseLoader interface {
 // server supplies it, or it has none and neither will the restored server,
 // whether or not this key could read the backup's, as with a web push key
 // pair Silo generates on first use. It returns those, so the outbound report
-// can name the services they belonged to. A backup taken with this key
-// changes nothing.
+// can name the services they belonged to. A separate restore leaves out only
+// what nobody can enter (writtenBySilo). A backup taken with this key changes
+// nothing.
 func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, validate ValidateOptions, cipher *secret.Cipher, replace bool, out io.Writer) (lostOwn []string, err error) {
 	if !validate.AcceptLostCredentials || m.KeyCheck == "" || m.KeyCheck == validate.KeyCheck {
 		return nil, nil
@@ -691,10 +694,19 @@ func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string,
 		lostOwn = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !carriedServerSpecific(k) })
 		keys = slices.DeleteFunc(keys, carriedServerSpecific)
 	}
+	keys = slices.DeleteFunc(keys, writtenBySilo)
 	if len(keys) > 0 {
 		_, _ = fmt.Fprintf(out, "Cleared %d encrypted settings this SECRET_KEY cannot read; enter them again after Silo starts: %s\n", len(keys), strings.Join(keys, ", "))
 	}
 	return lostOwn, nil
+}
+
+// writtenBySilo reports whether only Silo writes the encrypted setting key: the
+// web push key pair, generated when it is missing, and a staged storage change,
+// which a restore drops (InterruptWork). The signing keys are generated too, but
+// a restore has already replaced them (rotateSigningSecrets).
+func writtenBySilo(key string) bool {
+	return key == notifications.SettingWebPushVAPIDKeypair || key == config.StorageTransitionTargetKey
 }
 
 // dropOmittedSubtitles removes, when the backup left provider subtitles out
