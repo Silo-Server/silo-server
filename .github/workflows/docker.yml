@@ -59,8 +59,8 @@ jobs:
           {
             echo "build_number=${build_number}"
             echo "built_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            # Re-running only failed jobs keeps this output, so it names the
-            # attempt that last started every job.
+            # The frontend depends on this job, so it is built again whenever
+            # this value changes.
             echo "attempt=$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_OUTPUT"
 
@@ -76,6 +76,7 @@ jobs:
   # output before it builds anything.
   frontend:
     name: Build frontend
+    needs: identity
     if: github.repository == 'Silo-Server/silo-server' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -171,6 +172,7 @@ jobs:
       contents: read
       packages: read
       statuses: read
+      actions: read
     outputs:
       sha256_amd64: ${{ steps.build.outputs.sha256_amd64 }}
       sha256_arm64: ${{ steps.build.outputs.sha256_arm64 }}
@@ -284,10 +286,9 @@ jobs:
           STARTED_ATTEMPT: ${{ needs.identity.outputs.attempt }}
         run: |
           # Prints "<state> <sha256>" for each result that counts, newest first. A
-          # success counts from the attempt that last started every job, because
-          # re-running only the binaries doesn't build the frontend again. A
-          # failure counts for this attempt only: a failed frontend always runs
-          # again together with the binaries.
+          # success counts from STARTED_ATTEMPT on, because re-running only the
+          # binaries doesn't build the frontend again. A failure counts for this
+          # attempt only, because re-running the failed jobs does.
           list_results() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq ".[]
               | select(.creator.login == \"github-actions[bot]\")
@@ -296,11 +297,30 @@ jobs:
               | select(\$attempt == $GITHUB_RUN_ATTEMPT or (.state == \"success\" and \$attempt >= $STARTED_ATTEMPT))
               | \"\(.state) \(.description)\""
           }
+          # Succeeds while a job that can still publish a result is unfinished, and
+          # when GitHub can't say.
+          frontend_unfinished() {
+            local count
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "Build frontend" or .name == "Announce frontend") | select(.status != "completed")] | length')" || return 0
+            [ "$count" != 0 ]
+          }
           results=
+          idle=0
           while [ -z "$results" ]; do
             # A failed request prints its error, so its output never counts.
-            results="$(list_results)" || { results=; sleep 25; }
-            [ -n "$results" ] || sleep 5
+            results="$(list_results)" || { results=; sleep 20; }
+            [ -z "$results" ] || break
+            # Nothing is coming when the announcement failed, or when one binary
+            # runs again after a failed frontend. GitHub lists the announcement a
+            # moment after the frontend ends, so give it a minute.
+            if frontend_unfinished; then
+              idle=0
+            elif (( ++idle == 6 )); then
+              echo "::error::The frontend published no result. Re-run all jobs."
+              exit 1
+            fi
+            sleep 10
           done
           read -r state sha256 <<< "$results"
           [ "$state" = success ] || { echo "::error::The frontend build failed."; exit 1; }
