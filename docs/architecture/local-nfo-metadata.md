@@ -36,7 +36,8 @@ builtin rows to the front of each chain.
   the capability up enabled and first through normal chain seeding, and the
   chain-less fallback includes it. That fallback is only for a level without
   rows: a level with every row switched off asks no provider, and the scheduled
-  refresh leaves alone an item whose libraries have every row off. A save that
+  refresh leaves alone an item whose libraries have every row off. Audiobook,
+  ebook and manga levels, which local metadata does not serve, still fall back. A save that
   omits the local row gets it back, enabled, at the next startup; turning local
   metadata off means saving the row disabled.
 - Without `.nfo` files or sidecar art the provider returns nothing, so a

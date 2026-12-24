@@ -356,8 +356,9 @@ func appendProviderToAllChainsChecked(ctx context.Context, db chainPlacementDB, 
 // ResolveChain builds the ordered list of Provider implementations for a given
 // media folder and content level. If the folder has chain entries for the level,
 // the enabled ones are used, so a level with every entry switched off resolves
-// to no providers. A folder without entries uses all enabled metadata provider
-// capabilities, ordered by their plugin manifest default_priority for the level.
+// to no providers. A folder without entries, or a book level with every entry
+// off, uses all enabled metadata provider capabilities, ordered by their plugin
+// manifest default_priority for the level.
 //
 // Providers whose underlying plugin installation is disabled are silently skipped.
 //
@@ -391,23 +392,18 @@ func ResolveChainWithChecker(
 		return nil, fmt.Errorf("getting chain for folder %d: %w", folderID, err)
 	}
 
-	if len(chainEntries) == 0 {
+	enabled := slices.DeleteFunc(slices.Clone(chainEntries), func(e ChainEntry) bool { return !e.Enabled })
+	if len(chainEntries) == 0 || (len(enabled) == 0 && isBookLevel(contentLevel)) {
 		return resolveEnabledProvidersByPriority(ctx, contentLevel, resolver, chainRepo.pool, checker)
 	}
-
-	chainEntries = slices.DeleteFunc(chainEntries, func(e ChainEntry) bool { return !e.Enabled })
-	return resolveChainEntries(ctx, chainEntries, resolver, chainRepo.pool, checker), nil
+	return resolveChainEntries(ctx, enabled, resolver, chainRepo.pool, checker), nil
 }
 
-// LibraryAsksProvidersSQL is false when ResolveChain finds every entry of the
-// library switched off at the content level: the level's own entries decide,
-// then the legacy flat ones, and a library with neither uses the default
-// providers. Both arguments are SQL expressions.
-func LibraryAsksProvidersSQL(folder, level string) string {
-	enabled := func(level string) string {
-		return `(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = ` + folder + ` AND c.content_level = ` + level + `)`
-	}
-	return `COALESCE(` + enabled(level) + `, ` + enabled(`''`) + `, TRUE)`
+// isBookLevel reports a level whose sweep takes a library without providers to
+// be waiting for one. It retries those books ahead of other libraries', so a
+// book level with every entry switched off keeps the default providers.
+func isBookLevel(contentLevel string) bool {
+	return contentLevel == "audiobook" || contentLevel == "ebook" || contentLevel == "manga"
 }
 
 // capabilityKey identifies one installation's metadata capability.

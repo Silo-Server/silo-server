@@ -74,15 +74,14 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
-// metadataRefreshDebtProvidersPredicate leaves out a target when every library
-// that could refresh it has all providers switched off at the target's content
-// level: the refresh would ask nobody and only record a failure. The row stays,
-// so the target is due again once a provider is switched on. The first check
-// keeps a server with nothing switched off from looking at each target.
-var metadataRefreshDebtProvidersPredicate = `(
+// metadataRefreshDebtProvidersPredicate leaves out a target whose refresh would
+// ask nobody, because every library holding it has all providers switched off,
+// and would only record a failure. The row stays, so the target is due again
+// once a provider is switched on. The first check keeps a server with nothing
+// switched off from looking at each target.
+const metadataRefreshDebtProvidersPredicate = `(
 		NOT EXISTS (
-			SELECT 1 FROM media_folders f, ` + refreshDebtLevels + `
-			WHERE NOT ` + LibraryAsksProvidersSQL("f.id", "l.level") + `
+			SELECT 1 FROM ` + refreshDebtLibraryLevels + ` WHERE NOT asks
 		)
 		OR (d.target_type = 'item' AND EXISTS (
 			SELECT 1
@@ -90,31 +89,35 @@ var metadataRefreshDebtProvidersPredicate = `(
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			WHERE mi.content_id = d.content_id
 			  AND mil.media_folder_id = COALESCE(d.match_folder_id, mil.media_folder_id)
-			  AND (mil.media_folder_id, mi.type) IN ` + refreshDebtAskingLibraries + `
+			  AND (mi.type NOT IN ('movie', 'series') OR (mil.media_folder_id, mi.type) IN (
+				SELECT id, level FROM ` + refreshDebtLibraryLevels + ` WHERE enabled AND asks
+			  ))
 		))
-		OR (d.target_type = 'season' AND EXISTS (
+		-- A season's or an episode's refresh asks both levels' providers, of
+		-- every library that holds the series.
+		OR (d.target_type <> 'item' AND EXISTS (
 			SELECT 1
-			FROM seasons s
-			JOIN media_item_libraries mil ON mil.content_id = s.series_id
-			WHERE s.content_id = d.content_id
-			  AND (mil.media_folder_id, 'season') IN ` + refreshDebtAskingLibraries + `
-		))
-		OR (d.target_type = 'episode' AND EXISTS (
-			SELECT 1
-			FROM episode_libraries el
-			WHERE el.episode_id = d.content_id
-			  AND (el.media_folder_id, 'episode') IN ` + refreshDebtAskingLibraries + `
+			FROM media_item_libraries mil
+			WHERE mil.content_id = CASE d.target_type
+				WHEN 'season' THEN (SELECT series_id FROM seasons WHERE content_id = d.content_id)
+				ELSE (SELECT series_id FROM episodes WHERE content_id = d.content_id)
+			  END
+			  AND mil.media_folder_id IN (
+				SELECT id FROM ` + refreshDebtLibraryLevels + ` WHERE enabled AND asks AND level IN ('season', 'episode')
+			  )
 		))
 	)`
 
-const refreshDebtLevels = `(VALUES ('movie'), ('series'), ('season'), ('episode')) AS l(level)`
-
-// refreshDebtAskingLibraries lists the enabled libraries and the content levels
-// at which each asks a provider.
-var refreshDebtAskingLibraries = `(
-				SELECT f.id, l.level FROM media_folders f, ` + refreshDebtLevels + `
-				WHERE f.enabled AND ` + LibraryAsksProvidersSQL("f.id", "l.level") + `
-			  )`
+// refreshDebtLibraryLevels tells for each library and video level whether
+// ResolveChain asks anyone there: the level's own entries decide, then the
+// legacy flat ones, and a library with neither uses the default providers.
+const refreshDebtLibraryLevels = `(
+				SELECT f.id, f.enabled, l.level, COALESCE(
+					(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = f.id AND c.content_level = l.level),
+					(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = f.id AND c.content_level = ''),
+					TRUE) AS asks
+				FROM media_folders f, (VALUES ('movie'), ('series'), ('season'), ('episode')) AS l(level)
+			) library_levels`
 
 const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
 	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id

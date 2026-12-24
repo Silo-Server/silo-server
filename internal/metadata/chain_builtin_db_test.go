@@ -70,10 +70,9 @@ func insertTestFolder(t *testing.T, pool *pgxpool.Pool, folderType string) int {
 	return id
 }
 
-// The chain-less fallback must skip default_enabled=false capabilities: a
-// chain-less library, and a library whose only chain row is the disabled
-// seeded NFO entry, must not activate the provider. Default-enabled providers
-// must also declare support for the requested content level.
+// The chain-less fallback must skip default_enabled=false capabilities.
+// Default-enabled providers must also declare support for the requested
+// content level.
 func TestChainlessFallback_SkipsDefaultDisabledCapability(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -90,33 +89,18 @@ func TestChainlessFallback_SkipsDefaultDisabledCapability(t *testing.T) {
 		`{"display_name":"Test Series","default_priority":{"series":1},"default_enabled":true}`)
 	chainRepo := NewChainRepository(pool)
 
-	assertNotResolved := func(folderID int, scenario string) {
-		t.Helper()
-		providers, err := ResolveChainWithChecker(ctx, folderID, "movie", chainRepo, nil, nil)
-		if err != nil {
-			t.Fatalf("%s: resolve chain: %v", scenario, err)
+	providers, err := ResolveChainWithChecker(ctx, insertTestFolder(t, pool, "movies"), "movie", chainRepo, nil, nil)
+	if err != nil {
+		t.Fatalf("resolve chain: %v", err)
+	}
+	for _, p := range providers {
+		if p.Slug() == capID {
+			t.Error("default_enabled=false capability leaked into the fallback")
 		}
-		for _, p := range providers {
-			if p.Slug() == capID {
-				t.Errorf("%s: default_enabled=false capability leaked into the fallback", scenario)
-			}
-			if p.Slug() == seriesCapID {
-				t.Errorf("%s: series-only capability leaked into the movie fallback", scenario)
-			}
+		if p.Slug() == seriesCapID {
+			t.Error("series-only capability leaked into the movie fallback")
 		}
 	}
-
-	// Chain-less library.
-	assertNotResolved(insertTestFolder(t, pool, "movies"), "chain-less library")
-
-	// Library whose only row is the disabled seeded entry (all-disabled chain).
-	folderID := insertTestFolder(t, pool, "movies")
-	if err := chainRepo.SetChain(ctx, folderID, []ChainEntry{
-		{PluginInstallationID: installationID, CapabilityID: capID, ContentLevel: "movie", Priority: 0, Enabled: false},
-	}); err != nil {
-		t.Fatalf("set chain: %v", err)
-	}
-	assertNotResolved(folderID, "all-disabled chain")
 }
 
 type stubMetadataResolver struct{}
@@ -138,7 +122,7 @@ func newProvidersOffFixture(t *testing.T) providersOffFixture {
 	f := providersOffFixture{pool: chainBuiltinTestPool(t), capability: fmt.Sprintf("test-off-%d", time.Now().UnixNano())}
 	RegisterBuiltinProvider(f.capability, func() Provider { return &builtinStubProvider{slug: f.capability} })
 	f.installation = insertTestInstallation(t, f.pool, "builtin", true)
-	insertTestCapability(t, f.pool, f.installation, f.capability, `{"default_priority":{"movie":1,"series":1,"episode":1}}`)
+	insertTestCapability(t, f.pool, f.installation, f.capability, `{"default_priority":{"movie":1,"series":1,"episode":1,"ebook":1}}`)
 	return f
 }
 
@@ -185,7 +169,7 @@ func TestEveryProviderOffResolvesToNone(t *testing.T) {
 		defaults bool
 	}{
 		{"no list", f.library(t, false), true},
-		{"every entry off", f.library(t, false, "series", "episode"), false},
+		{"every entry off", f.library(t, false, "series", "episode", "ebook"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chain, err := ResolveChain(ctx, tc.library, "series", NewChainRepository(f.pool), nil)
@@ -194,6 +178,16 @@ func TestEveryProviderOffResolvesToNone(t *testing.T) {
 			}
 			if got := slices.Contains(providerSlugs(chain), f.capability); got != tc.defaults || (!tc.defaults && len(chain) != 0) {
 				t.Errorf("chain = %v, want defaults %t", providerSlugs(chain), tc.defaults)
+			}
+
+			// Without providers a book sweep retries this library's books ahead of
+			// other libraries', so books keep the defaults.
+			books, err := ResolveChain(ctx, tc.library, "ebook", NewChainRepository(f.pool), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(providerSlugs(books), f.capability) {
+				t.Errorf("ebook chain = %v, want the defaults", providerSlugs(books))
 			}
 
 			order, err := catalog.ReadSeasonRequestOrder(ctx, f.pool, f.item(t, "series", tc.library))
@@ -238,9 +232,9 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 
 	// Above every other row, so a claim of this size takes only these.
 	const priority = 1_000_000
-	queue := func(priority int, libraries ...int) string {
-		id := f.item(t, "movie", libraries...)
-		if err := debts.RequestDue(ctx, RefreshTargetItem, id, priority, RefreshDebtReasonCoreMetadataIncomplete, time.Now().Add(-time.Minute), 0); err != nil {
+	due := func(target, id string, priority int) string {
+		t.Helper()
+		if err := debts.RequestDue(ctx, target, id, priority, RefreshDebtReasonCoreMetadataIncomplete, time.Now().Add(-time.Minute), 0); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -258,8 +252,20 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 		return ids
 	}
 
+	queue := func(priority int, libraries ...int) string {
+		return due(RefreshTargetItem, f.item(t, "movie", libraries...), priority)
+	}
+
 	offItem := queue(priority+1, off)
 	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on)}
+	want = append(want, due(RefreshTargetItem, f.item(t, "ebook", off), priority))
+	// The episode providers alone can complete a season.
+	episodesOn := f.library(t, false, "season")
+	season := f.item(t, "series", episodesOn) + "-s1"
+	if _, err := f.pool.Exec(ctx, `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, left($1, -3), 1)`, season); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, due(RefreshTargetSeason, season, priority))
 	slices.Sort(want)
 	metrics, err := debts.GetMetrics(ctx, 1)
 	if err != nil {
