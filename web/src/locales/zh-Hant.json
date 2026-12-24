@@ -28095,6 +28095,36 @@
       "value": "執行中"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "線上標記查詢已關閉。請變更「標記來源」以開啟。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "沒有任何標記提供者啟用取得標記。請在「標記提供者」中變更。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "「儲存線上標記」未設為「儲存至媒體庫」。需要時仍會擷取標記。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "線上標記查詢已暫停，直到你在 /setup 完成設定。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "已略過"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -62357,13 +62387,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo 中符合資格的文字 AI 請求會使用你的 ChatGPT 方案。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
+      "value": "若要讓符合資格的文字 AI 請求使用你的方案，請將「文字模型」的提供者設為「ChatGPT 方案」，選擇模型，然後儲存。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的 ChatGPT 方案"
+      "value": "你的 ChatGPT 方案已連結"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63153,6 +63183,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "請在「提供者」下連結或管理你的 ChatGPT 帳號。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66550,16 +66586,64 @@
       "value": "一般"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "儲存提供者提供的各種語言電影和影集標題，讓每個個人檔案都能以自己的語言檢視和搜尋。每 1,000 個項目約使用 4 MB 資料庫空間。現有項目會在下次重新整理時更新。"
+      "value": "所有語言"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "儲存所有語言的標題"
+      "value": "每 1,000 個項目約使用 10 MB 資料庫空間。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "以你選擇的語言儲存來自提供者的標題和簡介，讓個人檔案能以自己的語言查看這些內容並搜尋作品。AI 翻譯只會補上缺少的簡介。現有項目會在下次重新整理時更新。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "其他語言的標題和簡介"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "每種語言每 1,000 個項目約使用 0.5 MB 資料庫空間。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "請至少選擇一種語言。在你選擇之前，此設定會維持關閉。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "要儲存的語言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "選擇語言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "選取的語言"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -84326,6 +84410,12 @@
     {
       "type": 0,
       "value": "執行記錄"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "詳細資料"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -132983,6 +133073,12 @@
     {
       "type": 0,
       "value": "設定私人 S3 頭像儲存空間，即可啟用上傳個人檔案頭像。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "使用姓名縮寫"
     }
   ],
   "web.profiles.excludedTags.hint": [

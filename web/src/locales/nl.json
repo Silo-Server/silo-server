@@ -30582,6 +30582,36 @@
       "value": "actief"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Online markers opzoeken staat uit. Wijzig Markerbron om het aan te zetten."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Er is geen markerprovider ingeschakeld om markers op te halen. Wijzig dit onder Markerproviders."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Online markers opslaan staat niet op Opslaan in bibliotheek. Markers worden nog steeds opgehaald wanneer dat nodig is."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Online markers opzoeken is gepauzeerd tot je de installatie voltooit via /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "overgeslagen"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -68523,13 +68553,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geschikte AI-verzoeken voor tekst in Silo gebruiken je ChatGPT-abonnement. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
+      "value": "Om je abonnement te gebruiken voor geschikte AI-verzoeken voor tekst, selecteer je ChatGPT-abonnement als provider voor Tekstmodel, kies je een model en sla je op. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Je gebruikt je ChatGPT-abonnement"
+      "value": "Je ChatGPT-abonnement is verbonden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69362,6 +69392,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbind of beheer je ChatGPT-account onder Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72794,16 +72830,64 @@
       "value": "Algemeen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Slaat film- en serietitels van providers in alle talen op, zodat profielen ze in hun eigen taal zien en erop kunnen zoeken. Gebruikt ongeveer 4 MB databaseruimte per 1.000 items. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
+      "value": "Alle talen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Titels in alle talen opslaan"
+      "value": "Gebruikt ongeveer 10 MB databaseruimte per 1.000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Slaat titels en beschrijvingen van providers op in de talen die je kiest, zodat profielen ze kunnen zien en titels in hun eigen taal kunnen zoeken. AI-vertaling vult alleen ontbrekende beschrijvingen aan. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titels en beschrijvingen in andere talen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Elke taal gebruikt ongeveer 0,5 MB databaseruimte per 1.000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Kies minstens één taal. Tot je dat doet, blijft deze instelling uit."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Op te slaan talen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Talen kiezen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Uit"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Geselecteerde talen"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -90878,6 +90962,12 @@
     {
       "type": 0,
       "value": "Uitvoeringsgeschiedenis"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -142843,6 +142933,12 @@
     {
       "type": 0,
       "value": "Configureer privé-S3-opslag voor avatars om geüploade profielavatars mogelijk te maken."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Initialen gebruiken"
     }
   ],
   "web.profiles.excludedTags.hint": [

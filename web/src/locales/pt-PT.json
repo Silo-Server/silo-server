@@ -33971,6 +33971,36 @@
       "value": "em execução"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "A pesquisa de marcadores online está desativada. Altere a definição Fonte dos marcadores para a ativar."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nenhum fornecedor de marcadores está ativado para obter marcadores. Altere isto em Fornecedores de marcadores."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "A definição Guardar marcadores online não está em Guardar na biblioteca. Os marcadores continuam a ser obtidos quando necessário."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "As pesquisas de marcadores online estão em pausa até concluir a configuração em /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ignorada"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -76348,13 +76378,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Os pedidos de IA de texto elegíveis no Silo usam o seu plano ChatGPT. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
+      "value": "Para usar o seu plano em pedidos de IA de texto elegíveis, selecione Plano ChatGPT como fornecedor do Modelo de texto, escolha um modelo e guarde. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Está a usar o seu plano ChatGPT"
+      "value": "O seu plano ChatGPT está ligado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77274,6 +77304,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ligue ou gira a sua conta ChatGPT em Fornecedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -80717,16 +80753,64 @@
       "value": "Geral"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Guarda os títulos de filmes e séries dos fornecedores em todos os idiomas, para que os perfis os vejam e pesquisem no seu próprio idioma. Usa cerca de 4 MB de espaço na base de dados por cada 1,000 itens. Os itens existentes são atualizados na próxima atualização."
+      "value": "Todos os idiomas"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Guardar títulos em todos os idiomas"
+      "value": "Usa cerca de 10 MB de espaço na base de dados por cada 1000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Guarda os títulos e as descrições dos fornecedores nos idiomas que escolher, para que os perfis os possam ver e pesquisar títulos no seu próprio idioma. A tradução por IA só preenche as descrições em falta. Os itens existentes são atualizados na próxima atualização."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Títulos e descrições noutros idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Cada idioma usa cerca de 0,5 MB de espaço na base de dados por cada 1000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Escolha pelo menos um idioma. Até o fazer, a definição permanece desativada."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Idiomas a guardar"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Escolher idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Idiomas selecionados"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -99405,6 +99489,12 @@
     {
       "type": 0,
       "value": "Histórico de execuções"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalhes"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -156044,6 +156134,12 @@
     {
       "type": 0,
       "value": "Configure o armazenamento S3 privado de avatares para permitir carregar avatares de perfil."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Usar iniciais"
     }
   ],
   "web.profiles.excludedTags.hint": [

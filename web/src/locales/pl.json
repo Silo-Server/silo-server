@@ -37342,6 +37342,36 @@
       "value": "w toku"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wyłączone. Aby je włączyć, zmień ustawienie Źródło znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Żaden dostawca znaczników nie ma włączonego pobierania znaczników. Zmień to w sekcji Dostawcy znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Opcja Zapisuj znaczniki online nie jest ustawiona na Zapisz w bibliotece. Znaczniki są nadal pobierane w razie potrzeby."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wstrzymane, dopóki nie ukończysz konfiguracji w /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "pominięto"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -84243,13 +84273,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kwalifikujące się tekstowe żądania AI w aplikacji Silo korzystają z twojego planu ChatGPT. Dostępem Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
+      "value": "Aby używać swojego planu do kwalifikujących się tekstowych żądań AI, w sekcji Model tekstowy ustaw „Plan ChatGPT” jako dostawcę, wybierz model i zapisz. Dostępem aplikacji Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Korzystasz z planu ChatGPT"
+      "value": "Twój plan ChatGPT jest połączony"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85236,6 +85266,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Połącz konto ChatGPT lub zarządzaj nim w sekcji Dostawcy."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88702,16 +88738,64 @@
       "value": "Ogólne"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Zapisuje tytuły filmów i seriali od dostawców we wszystkich językach, aby w każdym profilu były wyświetlane i wyszukiwane w jego języku. Zajmuje około 4 MB miejsca w bazie danych na 1000 elementów. Istniejące elementy zostaną zaktualizowane przy następnym odświeżeniu."
+      "value": "Wszystkie języki"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Zapisywanie tytułów we wszystkich językach"
+      "value": "Zajmuje około 10 MB miejsca w bazie danych na 1000 elementów."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Zapisuje tytuły i opisy od dostawców w wybranych językach, aby profile mogły je wyświetlać i wyszukiwać tytuły we własnym języku. Tłumaczenie AI uzupełnia tylko brakujące opisy. Istniejące elementy zostaną zaktualizowane przy następnym odświeżeniu."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tytuły i opisy w innych językach"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Każdy język zajmuje około 0,5 MB miejsca w bazie danych na 1000 elementów."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Wybierz co najmniej jeden język. Do tego czasu to ustawienie pozostaje wyłączone."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Języki do zapisania"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Wybierz języki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Wyłączone"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Wybrane języki"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -107914,6 +107998,12 @@
     {
       "type": 0,
       "value": "Historia uruchomień"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Szczegóły"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -169011,6 +169101,12 @@
     {
       "type": 0,
       "value": "Skonfiguruj prywatny magazyn S3 na awatary, aby włączyć przesyłanie awatarów profili."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Użyj inicjałów"
     }
   ],
   "web.profiles.excludedTags.hint": [

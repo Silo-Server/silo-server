@@ -42362,6 +42362,36 @@
       "value": "قيد التشغيل"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "البحث عن العلامات عبر الإنترنت معطّل. غيّر «مصدر العلامات» لتفعيله."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "لا يوجد مزود علامات مفعّل لجلب العلامات. غيّر ذلك ضمن «مزودو العلامات»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "لم يُضبط «حفظ العلامات من الإنترنت» على «حفظ في المكتبة». لا تزال العلامات تُجلب عند الحاجة."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "البحث عن العلامات عبر الإنترنت متوقف مؤقتًا حتى تُكمل الإعداد في \u200E/setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "تم التخطي"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -95946,13 +95976,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "تستخدم طلبات الذكاء الاصطناعي النصية المؤهلة في Silo خطة ChatGPT الخاصة بك. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
+      "value": "لاستخدام خطتك في طلبات الذكاء الاصطناعي النصية المؤهلة، اختر «خطة ChatGPT» مزودًا لـ«نموذج النص»، ثم اختر نموذجًا واحفظ. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "أنت تستخدم خطة ChatGPT الخاصة بك"
+      "value": "تم ربط خطة ChatGPT الخاصة بك"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -97061,6 +97091,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "اربط حساب ChatGPT أو أدره ضمن «المزودون»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -100548,16 +100584,64 @@
       "value": "عام"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "يحفظ عناوين الأفلام والمسلسلات من المزودين بكل اللغات، لتتمكن الملفات الشخصية من رؤيتها والبحث عنها بلغتها. يستخدم نحو 4 MB من مساحة قاعدة البيانات لكل 1000 عنصر. تُحدَّث العناصر الحالية عند تحديثها التالي."
+      "value": "كل اللغات"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "حفظ العناوين بكل اللغات"
+      "value": "يستخدم نحو 10 MB من مساحة قاعدة البيانات لكل 1000 عنصر."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "يحفظ العناوين والأوصاف الواردة من المزودين باللغات التي تختارها، لتتمكن الملفات الشخصية من عرضها والبحث عن العناوين بلغتها. لا تملأ الترجمة بالذكاء الاصطناعي إلا الأوصاف الناقصة. تُحدَّث العناصر الموجودة عند تحديثها التالي."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "العناوين والأوصاف بلغات أخرى"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "تستخدم كل لغة نحو 0.5 MB من مساحة قاعدة البيانات لكل 1000 عنصر."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "اختر لغة واحدة على الأقل. يبقى هذا الخيار معطّلًا حتى تفعل ذلك."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "اللغات المراد حفظها"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "اختيار اللغات"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "معطّل"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "لغات محددة"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -120463,6 +120547,12 @@
     {
       "type": 0,
       "value": "سجل التنفيذ"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "التفاصيل"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -188781,6 +188871,12 @@
     {
       "type": 0,
       "value": "اضبط تخزين S3 خاصًا للصور الرمزية لتفعيل رفع صور الملفات الشخصية."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "استخدام الأحرف الأولى"
     }
   ],
   "web.profiles.excludedTags.hint": [
