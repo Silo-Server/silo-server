@@ -37,7 +37,7 @@ const ITEM = "GET /api/v2/catalog/items/{id}";
 const EDITIONS = "GET /api/v2/admin/books/{id}/editions";
 const LINK = "PUT /api/v2/admin/books/{id}/editions/{content_id}";
 const MOVE_OUT = "DELETE /api/v2/admin/books/{id}/editions/{content_id}";
-const [narrated, , ebook] = book.book.editions;
+const [narrated, second, ebook] = book.book.editions;
 
 const OTHER = {
   ...book,
@@ -110,7 +110,7 @@ describe("the page of a book", () => {
     expect(startPlayback.mock.calls[0]![0]).toMatchObject({
       contentId: "1840000000000000003",
       narrator: "Sam Okoro",
-      initialPositionSeconds: 0,
+      initialPositionSeconds: second!.position_seconds! - 10, // the player's small step back
     });
   });
 
