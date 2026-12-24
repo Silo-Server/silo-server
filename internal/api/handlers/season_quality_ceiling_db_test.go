@@ -59,13 +59,16 @@ func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
 			f.exec(t, `INSERT INTO media_files (episode_id, media_folder_id, file_path, file_size, resolution, missing_since)
 				VALUES ($1, $2, '/' || $1, 1, $3, CASE WHEN $4 THEN now() END)`, id, f.library, ep.resolution, ep.missing)
 		}
-		if err := store.MarkWatched(ctx, "viewer", series+"-s1e1", 600); err != nil {
-			t.Fatal(err)
+		// Everything listed under the ceiling is watched.
+		for _, episode := range []string{"-s1e1", "-s3e1"} {
+			if err := store.MarkWatched(ctx, "viewer", series+episode, 600); err != nil {
+				t.Fatal(err)
+			}
 		}
 
 		for ceiling, want := range map[string]string{
-			"":      "[1:2 played=false 2:1 played=false 3:1 played=false]",
-			"1080p": "[1:1 played=true 3:1 played=false]",
+			"":      "[1:2 played=false 2:1 played=false 3:1 played=true]",
+			"1080p": "[1:1 played=true 3:1 played=true]",
 		} {
 			viewer := ItemViewer{UserID: f.account, ProfileID: "viewer", Access: catalog.AccessFilter{
 				UserID: f.account, ProfileID: "viewer", AllowedLibraryIDs: []int{f.library}, MaxPlaybackQuality: ceiling,
@@ -104,12 +107,8 @@ func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			left := 0
-			for _, season := range list {
-				left += season.UserData.UnplayedCount
-			}
-			if detail.SeasonUserData == nil || detail.SeasonUserData.UnplayedCount != left {
-				t.Errorf("rows %t, ceiling %q: series watch state = %+v, want %d unplayed as its seasons", rows, ceiling, detail.SeasonUserData, left)
+			if played := detail.SeasonUserData != nil && detail.SeasonUserData.Played; played != (ceiling != "") {
+				t.Errorf("rows %t, ceiling %q: series played = %t", rows, ceiling, played)
 			}
 			// A season above the ceiling must not fail the cards requested with it.
 			batch, err := h.ItemCardsBatch(ctx, viewer, []string{series + "-S01", series + "-S02", series + "-S03"})
